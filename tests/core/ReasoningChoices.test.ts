@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
-import { adaptReasoningEffort, reasoningChoices, localReasoningChoice } from "@agent-harness/core/reasoning/Choices";
-import { providerDisplayName } from "@agent-harness/core/models/ProviderDisplay";
+import { adaptReasoningEffort, reasoningChoices, localReasoningChoice, providerDisplayName } from "@agent-harness/core/ModelSelection";
 import { checkChat } from "@agent-harness/core/Execution";
 import { defaultClient } from "@agent-harness/core/bindings/Defaults";
 import { isAiCallError } from "@agent-harness/core/generation/Result";

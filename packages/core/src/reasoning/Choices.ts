@@ -1,4 +1,4 @@
-import { AI_REASONING_EFFORTS, AiReasoningEffort } from "../generation/Settings";
+import { AI_REASONING_EFFORTS, AiReasoningEffort } from "./Effort";
 
 /** Composer presentation is deliberately smaller than the compatible engine/wire vocabulary. */
 export const LOCAL_REASONING_CHOICES = [AiReasoningEffort.Off, AiReasoningEffort.Low, AiReasoningEffort.Medium, AiReasoningEffort.High, AiReasoningEffort.XHigh] as const;

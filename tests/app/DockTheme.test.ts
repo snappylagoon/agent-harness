@@ -15,6 +15,7 @@ const read = (file: string): string => readFileSync(join(SRC, file), "utf8");
 const dockCss = read("features/layout/dock-theme.css");
 const tabCss = read("components/ui/tab-look.css");
 const appCss = read("index.css");
+const tokenCss = read("theme/tokens.css");
 
 const declarations = (css: string): [string, string][] =>
   [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1]!, match[2]!.trim()]);
@@ -43,8 +44,9 @@ describe("dock theme", () => {
   });
 
   test("the tokens exist for both themes", () => {
+    expect(appCss).toContain('@import "./theme/tokens.css"');
     for (const token of ["--background", "--foreground", "--card", "--muted", "--muted-foreground", "--accent", "--border", "--ring", "--primary"]) {
-      expect(appCss.match(new RegExp(`^\\s*${token}:`, "gm"))?.length).toBeGreaterThanOrEqual(2); // :root and .dark
+      expect(tokenCss.match(new RegExp(`^\\s*${token}:`, "gm"))?.length).toBeGreaterThanOrEqual(2); // :root and .dark
     }
   });
 

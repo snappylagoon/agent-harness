@@ -67,14 +67,14 @@ export function CollectionToolbar<V extends string = CollectionView>({
   const choices = (views ?? COLLECTION_VIEWS) as readonly { readonly value: V; readonly label: string }[];
   return (
     <div className="mb-4 flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2" role="toolbar" aria-label={`Tools for the ${noun}`}>
-        <InputGroup className="max-w-sm min-w-48 flex-1">
+      <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0" role="toolbar" aria-label={`Tools for the ${noun}`}>
+        <InputGroup className="h-(--chrome-control-height) max-w-sm min-w-48 flex-1">
           <InputGroupAddon>
             <SearchIcon aria-hidden="true" />
           </InputGroupAddon>
-          <InputGroupInput type="search" value={search} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} onChange={(event) => onSearch(event.target.value)} />
+          <InputGroupInput className="h-(--chrome-control-height)" type="search" value={search} placeholder={`Search ${noun}`} aria-label={`Search ${noun}`} onChange={(event) => onSearch(event.target.value)} />
         </InputGroup>
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-2">
           {view === undefined || onView === undefined ? null : (
             <ToggleGroup
               variant="outline"
@@ -111,7 +111,7 @@ export function CollectionToolbar<V extends string = CollectionView>({
           )}
         </div>
       </div>
-      {filters === undefined ? null : <div className="flex flex-wrap items-center gap-2" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
+      {filters === undefined ? null : <div className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&>*]:shrink-0 [&_button]:h-(--chrome-control-height) [&_select[data-slot=native-select]]:h-(--chrome-control-height)" role="group" aria-label={`Filters for the ${noun}`}>{filters}</div>}
     </div>
   );
 }

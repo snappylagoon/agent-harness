@@ -179,10 +179,10 @@ export function TerminalPane({ paneId, scope, terminal }: { paneId: PaneId; scop
         <div ref={mountRef} className="absolute inset-1 overflow-clip bg-background text-foreground [--vscode-scrollbar-shadow:var(--border)]" />
       </div>
       {phase.name === "ended" ? (
-        <div role="status" data-slot="terminal-ended" className="flex items-center gap-3 border-t bg-muted px-3 py-2 text-sm">
-          <span className="min-w-0 flex-1">{phase.note}</span>
-          {respawnError === null ? null : <span className="text-destructive">{respawnError}</span>}
-          <Button size="sm" onClick={() => void respawn()}>
+        <div role="status" data-slot="terminal-ended" className="flex h-(--chrome-height) shrink-0 items-center gap-3 overflow-x-auto [scrollbar-width:none] border-t bg-muted px-3 text-sm">
+          <span className="min-w-0 flex-1 truncate" title={phase.note}>{phase.note}</span>
+          {respawnError === null ? null : <span className="min-w-0 truncate text-destructive" title={respawnError}>{respawnError}</span>}
+          <Button size="sm" className="h-(--chrome-control-height) shrink-0" onClick={() => void respawn()}>
             Respawn
           </Button>
         </div>

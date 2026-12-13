@@ -30,6 +30,7 @@ export function ModelsViewToggle({ address }: { address: string }) {
   const view = modelsViewFromAddress(address);
   return (
     <ToggleGroup
+      className="h-(--chrome-height) max-w-full shrink-0 items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
       variant="outline"
       aria-label="Models view"
       value={[view]}
@@ -115,8 +116,8 @@ function ModelsList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: 
   const groups = groupByLab(catalogue, search);
   return (
     <div className="flex flex-col gap-6" data-slot="models-view">
-      <div className="flex gap-2">
-        <Input aria-label="Search models" type="search" placeholder="Search models" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <div role="toolbar" aria-label="Model tools" className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
+        <Input className="h-(--chrome-control-height) min-w-24" aria-label="Search models" type="search" placeholder="Search models" value={search} onChange={(event) => setSearch(event.target.value)} />
         <Button type="button" onClick={() => onEdit({ kind: KIND.Model, id: null })}>
           <PlusIcon aria-hidden="true" data-icon="inline-start" />
           Add model
@@ -159,7 +160,7 @@ function ModelsList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: 
 function ProvidersList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: (editing: Editing) => void }) {
   return (
     <div className="flex flex-col gap-4" data-slot="providers-view">
-      <div>
+      <div role="toolbar" aria-label="Provider tools" className="flex h-(--chrome-height) shrink-0 items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
         <Button type="button" onClick={() => onEdit({ kind: KIND.Provider, id: null })}>
           <PlusIcon aria-hidden="true" data-icon="inline-start" />
           Add provider
@@ -200,8 +201,8 @@ function LinksList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: (
   const shown = catalogue.links.filter((row) => matchesSearch(search, row.id, nameOf(modelOfLink(catalogue, row) ?? row)));
   return (
     <div className="flex flex-col gap-4" data-slot="links-view">
-      <div className="flex gap-2">
-        <Input aria-label="Search provider models" type="search" placeholder="Search provider models" value={search} onChange={(event) => setSearch(event.target.value)} />
+      <div role="toolbar" aria-label="Provider model tools" className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
+        <Input className="h-(--chrome-control-height) min-w-24" aria-label="Search provider models" type="search" placeholder="Search provider models" value={search} onChange={(event) => setSearch(event.target.value)} />
         <Button type="button" onClick={() => onEdit({ kind: KIND.Link, id: null })}>
           <PlusIcon aria-hidden="true" data-icon="inline-start" />
           Add provider model

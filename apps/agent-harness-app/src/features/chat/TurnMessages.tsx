@@ -21,6 +21,7 @@ import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
 import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
+import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
 
 // One `TurnView` through the shadcn chat patterns: the person's text in a Message and Bubble, the reasoning and each tool call as a
 // Trace line, the model's text through `Markdown` (the sanitising rule of docs/APP.md). Tool input and output stay plain text in a Code
@@ -145,20 +146,23 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           </MessageContent>
         </Message>
       )}
-      {userContent === undefined && view.userText === "" ? null : (
-        <Message align="end">
+      {view.userMessages.map((message, index) => message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined) ? null : (
+        <Message align="end" key={message.messageId ?? index}>
           <MessageContent>
             <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
-            {userContent ?? (
+            {(index === 0 ? userContent : undefined) ?? (
               <Bubble align="end" variant="muted">
-                <BubbleContent className="whitespace-pre-wrap">{view.userText}</BubbleContent>
+                <BubbleContent className="flex min-w-0 flex-col gap-2 whitespace-pre-wrap">
+                  {message.text === "" ? null : <span>{message.text}</span>}
+                  {message.attachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} />)}
+                </BubbleContent>
               </Bubble>
             )}
             <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
-            {userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
+            {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
           </MessageContent>
         </Message>
-      )}
+      ))}
       <Message className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />

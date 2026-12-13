@@ -5,6 +5,8 @@ import { asArray, asDict, asString, pick } from "../lib/Json";
 import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
 import { TurnStage, stageOf } from "./TurnStage";
+import { attachmentsOf } from "../features/attachments/MessageAttachments";
+import type { UserMessageView } from "../features/attachments/MessageAttachments";
 
 // The live view of one turn, folded from its feed. `reduceFeed` is pure: the same lines in the same order always give the same state,
 // a line at or below `lastSeq` is dropped (a resume may replay one), and a kind it does not know changes nothing.
@@ -47,6 +49,7 @@ export type LiveTurn = {
   readonly turnId: string | null;
   /** The first user message without its result blocks: what the person said ("" for a turn a result started). */
   readonly userText: string;
+  readonly userMessages: readonly UserMessageView[];
   /** The first user message has come (its blocks may have left `userText` empty). */
   readonly userSeen: boolean;
   /** What started the turn when it was not a person (`job_result`), and the job of its first result. */
@@ -77,7 +80,9 @@ export type LiveTurn = {
 export const emptyLiveTurn = (userText = "", turnId: string | null = null): LiveTurn => ({
   turnId,
   userText,
-  userSeen: userText !== "",
+  userMessages: userText === "" ? [] : [{ messageId: null, text: userText, attachments: [] }],
+  // The text above is optimistic. The first feed message replaces it with canonical text and files.
+  userSeen: false,
   trigger: null,
   jobId: null,
   delegateResults: [],
@@ -205,6 +210,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
           turnId,
           userSeen: true,
           userText: first ? rest : state.userText,
+          userMessages: [...(first ? [] : state.userMessages), { messageId: null, text: rest, attachments: attachmentsOf(message) }],
           trigger: started ? JOB_RESULT_TRIGGER : state.trigger,
           jobId: started ? (results[0]?.job_id ?? null) : state.jobId,
           delegateResults: results.length === 0 ? state.delegateResults : [...state.delegateResults, ...results],

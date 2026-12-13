@@ -1,0 +1,15 @@
+/* The header slot accepts buttons and badges. Tooltip triggers replace data-slot,
+   so target only direct controls at this chrome boundary. Popup portals and
+   transcript actions keep their own geometry. Extra actions scroll in one row. */
+.chat-header > :is(button, a),
+.chat-header-actions > :is(button, a) {
+  box-sizing: border-box;
+  height: var(--chrome-control-height);
+  min-width: var(--chrome-control-height);
+  flex-shrink: 0;
+}
+
+.chat-header {
+  scrollbar-width: none;
+  overflow-y: hidden;
+}

@@ -37,8 +37,8 @@ the tokens rather than separate `h-10`, `h-8` or pixel declarations.
 
 Rows include their borders in the 40px height, do not shrink or wrap taller, and
 center their 32px controls. Long labels truncate or scroll horizontally while
-remaining accessible. The content sidebar's project selector belongs inside its
-40px footer. A narrow navigation rail can stack 40px action rows; its two footer
+remaining accessible. The project selector owns its own 40px content-sidebar footer row, above
+the separate 40px navigation row (80px total by default). A narrow navigation rail can stack 40px action rows; its two footer
 actions remain two rows. Its collapsed width stays 40px and its expanded width
 stays 160px, independent of the content sidebar's width.
 

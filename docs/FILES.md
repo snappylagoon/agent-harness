@@ -194,3 +194,11 @@ Each unit is a vector owner of kind `file_unit` (owner id: the unit's id; docs/M
 ## A model that cannot take a document
 
 When the gate refuses a document (the model takes no files, or the file is over its limits) and the file has units, the resolver sends their text as one labelled text part, each unit under a heading that names the file and the unit ("## report.docx, section Risks"), capped by the shared helper at the model's text limit. When the units are not ready (`pending`, `extracting`, `skipped`) and an extractor is mounted, the resolver extracts the file now, bounded by the extractor's limits and timeout with no unit open, stores the units in a short unit of its own (unless `files.ingest` is off for the session, then they are used for the call only) and sends them. A file with no units to offer (an image, a failed extraction, no extractors) ends the call `file_unsupported` as before.
+
+## Composer paste and send delivery
+
+The composer stages readable pasted images/files and converts text above 2,500 Unicode code points OR 100 logical lines into a UTF-8 text File. Normal text retains browser-default caret/selection paste. Generated text has Inspect, Remove and Move into message actions. Paste itself does not upload anything. Attachment-only Send is supported, subject to existing server/session/model limits.
+
+Both existing-chat and new-session sends keep files.attach receipts and include current-batch stored_file references in the SDK structured user message. A successful upload alone does not include that file in a turn. Previously stored session files are not implicitly added to every message. The existing resolver enforces identity/hash/access, supported model media and the text cap of at most 100,000 characters or the model's lower limit; a text attachment does not bypass context limits.
+
+Completed upload receipts survive known-failure retries. An unknown upload acknowledgement requires inspection and explicit removal of its local entry before continuing, without automatically duplicating or deleting a potentially committed server file. Original creation/start request keys protect uncertain retries; failures restore the captured payload without overwriting newer input. Native OS paste/undo and platform-specific MIME exposure remain unverified; synthetic extraction and actual fake-resolver byte delivery are tested.

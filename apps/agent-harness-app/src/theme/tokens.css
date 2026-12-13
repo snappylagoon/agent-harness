@@ -46,6 +46,9 @@
 }
 
 :root {
+    /* Persistent application chrome; keep controls centered inside the row. */
+    --chrome-height: 40px;
+    --chrome-control-height: 32px;
     /* App extensions: Input opts into field controls; the rest are adapter hooks. */
     --radius-field: var(--radius);
     --radius-selector: calc(var(--radius) * 0.8);

@@ -28,6 +28,25 @@ Tailwind sm/md/lg/xl/2xl/3xl/4xl radii at 0.6/0.8/1/1.4/1.8/2.2/2.6 times that
 value. Geist Variable remains the sans and heading font; Tailwind's mono font
 default is retained.
 
+## App chrome geometry
+
+Persistent application headers, footers and tab strips share `--chrome-height`
+(`40px`); their buttons and single-line controls share `--chrome-control-height`
+(`32px`). Define these values once in the owning token stylesheet. Consumers use
+the tokens rather than separate `h-10`, `h-8` or pixel declarations.
+
+Rows include their borders in the 40px height, do not shrink or wrap taller, and
+center their 32px controls. Long labels truncate or scroll horizontally while
+remaining accessible. The content sidebar's project selector belongs inside its
+40px footer. A narrow navigation rail can stack 40px action rows; its two footer
+actions remain two rows. Its collapsed width stays 40px and its expanded width
+stays 160px, independent of the content sidebar's width.
+
+This contract covers application chrome, including chat headers and dock/panel
+tabs. Content headings, cards, transcript blocks, dialog bodies and the multiline
+composer are not fixed-height chrome. Existing behavioral state, navigation,
+focus, menus, resizing and scroll ownership remain with their current owners.
+
 ## Application extensions
 
 These are runtime custom properties, consumed directly with Tailwind arbitrary

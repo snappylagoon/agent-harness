@@ -206,4 +206,6 @@ Completed upload receipts survive known-failure retries. An unknown upload ackno
 
 ## Attachments in messages
 
+Website file transfers in a native Browser pane are separate from session attachments. A website upload uses its native chooser; a download uses the app's confirmation and Save As picker. Neither automatically adds a file to a session message or exposes it to the model. See [BROWSER.md](BROWSER.md) for transfer status, cancellation, permissions and workspace profile behavior.
+
 The chat displays references from each message's own content, preserving occurrence order in live feeds, replay and stored history. A file's session association or nullable message_id does not assign it to every message. Attachment-only messages remain visible. PNG/JPEG/GIF/WebP and other supported raster previews use authenticated files.get/files.read calls and owned blob URLs, without credentials in image URLs; SVG and active formats are not rendered inline. Text is plain, with a bounded 4-KB preview and a truncation label for larger files. Metadata cards link to the existing file detail route. Deleted files remain visible as unavailable references; transient preview failures can be retried. Unmount or reference changes abort pending reads, ignore late results and revoke URLs.

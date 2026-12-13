@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [2026-12-13-full-browser-integration.md](reports/2026-12-13-full-browser-integration.md) | Coordinator review: native Windows Browser and independent authority/lifecycle review accepted; documentation and final activation receipt |
 | [2026-12-13-transcript-fixes-integration.md](reports/2026-12-13-transcript-fixes-integration.md) | Integrated: message attachments, danger tool outcomes, strict seconds validation and concise orchestrator routing; combined verification and activation evidence |
 | [2026-12-13-orchestrator-routing-benchmark.md](reports/2026-12-13-orchestrator-routing-benchmark.md) | Built: 198-word orchestrator-only correction, bounded fake-tool model comparison and explicit binding activation proof; production-context limitations recorded |
 | [2026-12-13-composer-clipboard-investigation.md](2026-12-13-composer-clipboard-investigation.md) | Investigation complete: actual composer/attachment owners, three pinned public implementations, policy and native verification limits; implementation evidence in the companion plan |

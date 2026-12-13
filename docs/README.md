@@ -8,6 +8,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 
 | Page | What it covers |
 |---|---|
+| [BROWSER.md](BROWSER.md) | Windows native Browser navigation, workspace profiles, file/permission decisions, local-preview fallback and verified limits |
 | [GETTING_STARTED.md](GETTING_STARTED.md) | Build a program on the host only: the shortest path from nothing to a running agent |
 | [CONFIGURATION.md](CONFIGURATION.md) | Where a setting comes from: the four layers, `explain` and `doctor`; the one `operations.<aspect>` shape (six aspects, ten operations) |
 | [DECISION_MODELS.md](DECISION_MODELS.md) | Decision, rerank and extractions kinds: the wire, the backends, the executor chain and cascade rules (shadow mode, never an allow on failure), the operation mappings, recorded features, agreement and calibration, the evaluation script, promoting a shadow entry |

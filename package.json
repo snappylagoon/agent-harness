@@ -57,7 +57,10 @@
     "app:desktop:build": "bun run app:sidecar && bun run --cwd apps/agent-harness-app tauri build",
     "app:test": "bun test tests/app --path-ignore-patterns tests/app/Ui.test.tsx && bun test tests/app/Ui.test.tsx",
     "clean:work": "bun tests/bdd/CleanWork.ts",
-    "typecheck:core": "tsc --noEmit -p packages/core/tsconfig.json"
+    "typecheck:core": "tsc --noEmit -p packages/core/tsconfig.json",
+    "i18n:extract": "bun packages/i18n/scripts/Catalogs.ts extract",
+    "i18n:compile": "bun packages/i18n/scripts/Catalogs.ts compile",
+    "i18n:check": "bun packages/i18n/scripts/Catalogs.ts check"
   },
   "dependencies": {
     "@agent-harness/core": "workspace:*",
@@ -100,7 +103,8 @@
     "@aws-sdk/credential-provider-node": "^3.972.99",
     "@agent-harness/api": "workspace:*",
     "@agent-harness/cli": "workspace:*",
-    "@agent-harness/client-sdk": "workspace:*"
+    "@agent-harness/client-sdk": "workspace:*",
+    "@agent-harness/i18n": "workspace:*"
   },
   "devDependencies": {
     "@cucumber/cucumber-expressions": "^20.2.0",

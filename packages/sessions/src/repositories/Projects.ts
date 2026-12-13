@@ -6,7 +6,8 @@ import type { Project, ProjectPerson, ProjectRepo, SessionProject } from "../rec
  */
 export interface IProjectRepository {
   create(project: Project): Promise<void>;
-  get(tenant: string, id: string): Promise<Project | null>;
+  /** `lock` orders project workspace setup with deletion until the caller's transaction ends. */
+  get(tenant: string, id: string, options?: { readonly lock?: boolean }): Promise<Project | null>;
   getBySlug(tenant: string, slug: string): Promise<Project | null>;
   /** The tenant's projects, oldest first; `ownerId` keeps only those the person owns. */
   list(tenant: string, ownerId?: string): Promise<readonly Project[]>;

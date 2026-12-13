@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
+import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
+import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
 import { HookDispatcher } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
@@ -799,6 +801,7 @@ export interface IHost {
   addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView>;
   /** One project with its repos; `project_not_found` also for one the caller may not view. */
   getProject(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectView>;
+  ensureProjectOrchestrator(input: ProjectCaller & { readonly projectId: string }): Promise<EnsureProjectOrchestratorOutput>;
   /** The projects the caller may view, oldest first. */
   listProjects(input: ProjectCaller): Promise<Project[]>;
   /** Rename or pin the kind; `expectedUpdatedAt` is the compare-and-set token (`project_conflict`). */
@@ -1312,6 +1315,14 @@ class Host implements IHost {
 
   /** Flows (requests, detached turns) on the one unit a store without concurrent units shares: a failure rolls the unit back only when it is alone on it. */
   private sharing = 0;
+  // SQLite shares a unit: project setup/savepoints and deletion must finish before
+  // the next workspace command starts. PostgreSQL also locks the project row.
+  private projectWorkspaceTail: Promise<unknown> = Promise.resolve();
+  private projectWorkspaceCommand<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.projectWorkspaceTail.then(work, work);
+    this.projectWorkspaceTail = next.catch(() => undefined);
+    return next;
+  }
 
   /** The turns running without a caller waiting on them (`runDetached`). */
   private readonly detached = new Set<Promise<void>>();
@@ -2284,6 +2295,14 @@ class Host implements IHost {
     return hostGetProject(this, input);
   }
 
+  async ensureProjectOrchestrator(input: ProjectCaller & { readonly projectId: string }): Promise<EnsureProjectOrchestratorOutput> {
+    return await this.projectWorkspaceCommand(async () => {
+      const made = await this.withEnv((env) => ensureProjectOrchestrator(env, { ...input, tenant: this.tenant, agentRef: this.agentRefFor() }));
+      await this.bindings.refresh(made.session);
+      return made;
+    });
+  }
+
   listProjects(input: ProjectCaller): Promise<Project[]> {
     return hostListProjects(this, input);
   }
@@ -2293,7 +2312,7 @@ class Host implements IHost {
   }
 
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>> {
-    return hostRemoveProject(this, input);
+    return this.projectWorkspaceCommand(() => hostRemoveProject(this, input));
   }
 
   listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]> {

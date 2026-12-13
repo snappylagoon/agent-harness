@@ -53,9 +53,9 @@
     "\"{string} of tenant {string} calls {string} with\"": 1
   },
   "deepImport": {
-    "agent->core": 259,
+    "agent->core": 253,
     "harnesses->agent": 25,
-    "harnesses->core": 58,
+    "harnesses->core": 56,
     "host->agent": 2,
     "host->core": 1,
     "host->sessions": 15,
@@ -76,7 +76,7 @@
     "plugin-tools->sessions": 4,
     "plugin-trace->agent": 1,
     "sessions->agent": 96,
-    "sessions->core": 144,
+    "sessions->core": 142,
     "storage->agent": 4,
     "storage->sessions": 51,
     "storage-mikro-libsql->storage": 5,

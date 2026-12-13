@@ -5,7 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, Workspace, WorkspaceCreated } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, Session, Workspace, WorkspaceCreated } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -13,6 +13,19 @@ const workspaceName = str.min(1).meta({ description: "The task folder's name: no
 const repoId = Id.meta({ description: "The repo's id or its name in the project" });
 
 export const projects = methodsOf([
+  defineMethod({
+    method: "projects.orchestrator.ensure",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/projects/{project_id}/orchestrator`, status: 200 },
+    summary: "Reuse an accessible active project Orchestrator, or create one without starting a turn",
+    params: z.strictObject({ project_id: projectId }),
+    result: z.object({ session: Session, created: z.boolean() }),
+    errors: ["project_not_found", "project_forbidden", "project_conflict", "agent_not_found", "agent_unresolved", "session_settings_forbidden", "session_being_made"],
+    scope: Scope.SessionsWrite,
+    host: "ensureProjectOrchestrator",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
   defineMethod({
     method: "projects.create",
     transport: "rest",

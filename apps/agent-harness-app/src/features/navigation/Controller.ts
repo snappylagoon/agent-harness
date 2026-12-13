@@ -1,4 +1,5 @@
 import { isAgentError } from "@agent-harness/client-sdk";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../../client/Query";
@@ -103,10 +104,25 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         const projectId = route.scope.id;
         await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), staleTime: refresh ? 0 : 5_000, retry: false }), requestResolution.signal);
       }
+      // Setup is a command during route resolution, never a render effect. The saved
+      // marker survives tab closure; obsolete requests cannot write any layout.
+      const setupScope = (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New) && route.scope.kind === LayoutScopeKind.Project ? route.scope : null;
+      const setup = setupScope !== null && getLayout(setupScope).projectSetup === undefined
+        ? await activeResult(client.projects.orchestrator.ensure({ projectId: setupScope.id }, { signal: requestResolution.signal }), requestResolution.signal)
+        : null;
       const besideIds = requestParams.getAll("beside_session");
       if (besideIds.length > 64 || besideIds.some((id) => id.trim() === "")) throw new Error("Invalid session placement request");
       const beside = await Promise.all(besideIds.map((id) => resolveSession(id, refresh, requestResolution.signal)));
+      if (setup?.created) await queries.invalidateQueries({ queryKey: keys.sessions.all });
       if (stopped || state.requestId !== requestId) return;
+      if (setupScope !== null && setup !== null) {
+        updateLayout(setupScope, (doc) => {
+          if (doc.projectSetup !== undefined) return doc;
+          const opened = openSessionPane(doc, setup.session.id, { mode: "open-or-activate", title: setup.session.title ?? "Untitled session" });
+          const selected = doc.active === null ? opened : focusPane(opened, doc.active);
+          return { ...selected, projectSetup: { sessionId: setup.session.id } };
+        });
+      }
       if (route.kind === WorkspaceRouteKind.New) {
         target = newSessionPath(route.scope);
       } else if (route.kind === WorkspaceRouteKind.Workspace) {
@@ -153,7 +169,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
       accept(requestId, target, route, rootId, mode);
     } catch (error) {
       if (stopped || state.requestId !== requestId) return;
-      const missing = isAgentError(error) && /_not_found$/.test(error.code);
+      const missing = isAgentError(error) && (error.code === AiErrorCode.ProjectNotFound || error.code === "session_not_found");
       if (missing && restoringBoot) { void request(target.startsWith(PROJECTS_PATH) ? PROJECTS_PATH : CHATS_PATH, "replace"); return; }
       if (missing && refresh && previous.phase === NavigationPhase.Ready && (previous.route.kind === "workspace" || previous.route.kind === "new")) {
         const old = previous.route;

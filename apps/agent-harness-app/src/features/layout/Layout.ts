@@ -30,6 +30,8 @@ export type LayoutDoc = {
   readonly dock: DockTree;
   readonly panes: Readonly<Record<PaneId, PaneRef>>;
   readonly active: PaneId | null;
+  /** Completed once per project workspace; closing the session tab retains this marker. */
+  readonly projectSetup?: { readonly sessionId: string };
 };
 
 const emptyGroup = (id: string): DockGroup => ({ type: "group", id, tabs: [], active: null });
@@ -136,7 +138,8 @@ export function parseLayout(raw: unknown, scope: LayoutScope, sessionExists?: (s
       return defaultLayout(scope);
     }
     const active = typeof raw.active === "string" ? raw.active : null;
-    return normalize({ v: LAYOUT_VERSION, scope, dock: raw.dock as DockTree, panes: raw.panes as Record<PaneId, PaneRef>, active }, sessionExists);
+    const projectSetup = scope.kind === LayoutScopeKind.Project && isRecord(raw.projectSetup) && typeof raw.projectSetup.sessionId === "string" && raw.projectSetup.sessionId.length > 0 ? { sessionId: raw.projectSetup.sessionId } : undefined;
+    return normalize({ v: LAYOUT_VERSION, scope, dock: raw.dock as DockTree, panes: raw.panes as Record<PaneId, PaneRef>, active, ...(projectSetup === undefined ? {} : { projectSetup }) }, sessionExists);
   } catch {
     return defaultLayout(scope);
   }

@@ -1,6 +1,7 @@
 import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IDockviewPanelProps } from "dockview-react";
 import { DockviewReact } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
+import { KanbanIcon } from "lucide-react";
 import type { FunctionComponent, ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
@@ -55,7 +56,8 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     return () => subscription.dispose();
   }, [api]);
   return (
-    <div className="dv-default-tab">
+    <div className="dv-default-tab gap-2">
+      {pinned ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}
       <div className="dv-default-tab-content">{title}</div>
       {pinned ? null : <div
         className="dv-default-tab-action"

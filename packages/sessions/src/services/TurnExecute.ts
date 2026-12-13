@@ -5,6 +5,7 @@ import type { IAiDelegateRunner } from "@agent-harness/agent/Delegates";
 import type { AiRecall } from "@agent-harness/agent/records/Recall";
 import { budgeted } from "@agent-harness/agent/records/Recall";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import { aiPermissionSettingsNarrowed, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage } from "@agent-harness/core";
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { SessionApprover } from "../Answers";
@@ -50,6 +51,7 @@ export type DelegateRunnerFactory = (
   sessionId: string,
   turnId: string,
   explicit: AiApprover | null,
+  permissions: AiPermissionSettings,
 ) => IAiDelegateRunner;
 
 /** Start a turn and execute it here, in one call: yields the loop's events and, last, a `TurnResult`. */
@@ -324,6 +326,8 @@ export async function* executeClaimed(
         context = rebuilt;
       }
       // ⑦
+      // Invalid permission requests are still refused by the run's ordinary validation, before any delegation can happen.
+      const permissions = aiPermissionSettingsNarrowed(made.defaults.permissions, effective.permissions);
       agentRun = made.request(request.message, {
         context,
         caller: request.caller,
@@ -335,7 +339,7 @@ export async function* executeClaimed(
         // background tools start their jobs here: stored, run in this process, and delivered by `deliverJob`
         jobs: new SessionJobHost(env, sessionId, turnId, env.worker),
         // a delegate of the agent runs in a child session of this turn
-        delegateRunner: options.delegates(env, sessionId, turnId, explicitApprover),
+        ...(typeof permissions === "string" ? {} : { delegateRunner: options.delegates(env, sessionId, turnId, explicitApprover, permissions) }),
         // the loop's events are this turn's, numbered on after the session layer's
         turnId,
         seq: events.seq,

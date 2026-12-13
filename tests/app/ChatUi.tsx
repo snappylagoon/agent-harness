@@ -265,7 +265,7 @@ export function chatTests(): void {
       await waitFor(() => within(ui.view.getByLabelText("Files to attach")).getByText("dropped.md"));
     });
 
-    test("the header keeps the title, Attachments, Settings and New session, and nothing else", async () => {
+    test("the header keeps the tablet toggle, title, Attachments, Settings and New session", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       const ui = open(`#/sessions/${session.id}`, connection);
@@ -278,8 +278,22 @@ export function chatTests(): void {
       });
       await waitFor(() => within(header).getByText("Lead"));
       const names = [...header.querySelectorAll("button, a[href]")].map((node) => node.getAttribute("aria-label") ?? node.textContent ?? "");
-      expect(names).toEqual(["Choose a session", "Attachments", "Session settings", "New session"]);
+      expect(names).toEqual(["Toggle sidebar", "Choose a session", "Attachments", "Session settings", "New session"]);
       expect(ui.view.queryByRole("complementary", { name: "Session details" })).toBeNull();
+    });
+
+    test("at 800px the existing chat-header toggle still controls the content sidebar", async () => {
+      const previousWidth = window.innerWidth;
+      window.innerWidth = 800;
+      try {
+        const connection = demoConnection();
+        const { session } = await connection.client.sessions.create({ title: "Tablet chat" });
+        const ui = open(`#/sessions/${session.id}`, connection);
+        fireEvent.click(await ui.view.findByRole("button", { name: "Toggle sidebar" }));
+        expect(document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-state")).toBe("collapsed");
+      } finally {
+        window.innerWidth = previousWidth;
+      }
     });
 
     test("the branches of the session are in the settings dialog, where a branch can be made active", async () => {

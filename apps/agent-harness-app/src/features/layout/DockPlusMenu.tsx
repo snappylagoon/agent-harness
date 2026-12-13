@@ -73,7 +73,7 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
 
   return (
     <DropdownMenu onOpenChange={(open) => (open ? onGroup() : undefined)}>
-      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" aria-label={PLUS_MENU_TEXT.trigger} data-dock-plus="true" />}>
+      <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" className="size-(--chrome-control-height)" aria-label={PLUS_MENU_TEXT.trigger} data-dock-plus="true" />}>
         <PlusIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">

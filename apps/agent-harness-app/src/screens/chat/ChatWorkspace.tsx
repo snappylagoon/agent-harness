@@ -30,9 +30,9 @@ function AgentTab({ sessionId, workspaceId, onShowChat }: { sessionId: string; w
   const [tasks, setTasks] = useState(false);
   return (
     <>
-      <div role="group" aria-label="Agent view" className="flex shrink-0 gap-1 px-2 pt-1">
-        <Button type="button" size="xs" variant={tasks ? "outline" : "secondary"} aria-pressed={!tasks} onClick={() => setTasks(false)}>Chat</Button>
-        <Button type="button" size="xs" variant={tasks ? "secondary" : "outline"} aria-pressed={tasks} onClick={() => setTasks(true)}>Tasks</Button>
+      <div role="group" aria-label="Agent view" className="flex h-(--chrome-height) shrink-0 items-center gap-1 px-2">
+        <Button type="button" size="xs" className="h-(--chrome-control-height)" variant={tasks ? "outline" : "secondary"} aria-pressed={!tasks} onClick={() => setTasks(false)}>Chat</Button>
+        <Button type="button" size="xs" className="h-(--chrome-control-height)" variant={tasks ? "secondary" : "outline"} aria-pressed={tasks} onClick={() => setTasks(true)}>Tasks</Button>
       </div>
       <div className={tasks ? "hidden" : "flex min-h-0 min-w-0 flex-1 flex-col"}>
         <ChatView sessionId={sessionId} embedded workspaceId={workspaceId} onShowChat={onShowChat} />
@@ -49,7 +49,7 @@ function AddTab({ rootId, opened, onOpen }: { rootId: string; opened: readonly T
   const rows = sortAgents(delegates.data ?? []).map(rowView).filter((row) => !taken.has(row.id));
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Open a tab" className="ml-1 inline-flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
+      <DropdownMenuTrigger aria-label="Open a tab" className="ml-1 inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
         <PlusIcon className="size-4" aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-56">
@@ -69,7 +69,7 @@ function AddTab({ rootId, opened, onOpen }: { rootId: string; opened: readonly T
 }
 
 const tabClass = (selected: boolean): string =>
-  cn("flex h-8 max-w-56 shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "bg-background font-medium" : "border-transparent text-muted-foreground hover:bg-accent/50");
+  cn("flex h-(--chrome-control-height) max-w-56 shrink-0 items-center gap-1.5 rounded-t-md border border-b-0 px-2.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50", selected ? "bg-background font-medium" : "border-transparent text-muted-foreground hover:bg-accent/50");
 
 function CloseMark({ onClose }: { onClose: () => void }) {
   return (
@@ -80,7 +80,7 @@ function CloseMark({ onClose }: { onClose: () => void }) {
         event.stopPropagation();
         onClose();
       }}
-      className="inline-flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+      className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
     >
       <XIcon className="size-3" />
     </span>
@@ -101,8 +101,8 @@ function Workspace({ sessionId, orchestrator }: { sessionId: string; orchestrato
   const shown = strip.tabs.find((tab) => tab.id === (orchestrator === true ? strip.active : CHAT_TAB_ID))!;
   return (
     <section aria-label="Chat workspace" aria-busy={orchestrator === null ? "true" : undefined} className="flex min-w-0 flex-1 flex-col overflow-hidden">
-      <div className="flex h-9 shrink-0 items-end border-b bg-muted/30 px-2">
-        {orchestrator === true ? <div role="tablist" aria-label="Chat tabs" className="flex min-w-0 items-end gap-0.5 overflow-x-auto">
+      <div data-chat-workspace-tabs className="flex h-(--chrome-height) shrink-0 items-center border-b bg-muted/30 px-2">
+        {orchestrator === true ? <div role="tablist" aria-label="Chat tabs" className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]">
           {strip.tabs.map((tab) => {
             const Icon = TAB_ICON[tab.kind];
             const selected = tab.id === strip.active;
@@ -131,7 +131,7 @@ function Workspace({ sessionId, orchestrator }: { sessionId: string; orchestrato
                       event.stopPropagation();
                       strip.close(tab.id);
                     }}
-                    className="inline-flex size-4 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                    className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
                   >
                     <XIcon className="size-3" />
                   </span>

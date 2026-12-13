@@ -1,4 +1,4 @@
-Status: Proposed; investigation complete; all native feasibility and product implementation steps unexecuted.
+Status: Blocked at G1 after native G0 proof; strict protected-endpoint isolation failed; no product remote integration implemented.
 
 # Full in-app Browser implementation plan — 2026-12-13
 
@@ -14,7 +14,7 @@ Status: Proposed; investigation complete; all native feasibility and product imp
 | Preserve | Route-owned project/global layouts, dock tabs, terminal/chat state, shared 40px chrome /32px controls, existing typed EventBus and transactional persisted-event path |
 | No shortcut | Do not widen shared `LocalUrl`, strip site protections, proxy remote pages, relax shell CSP globally, disable TLS/sandbox, copy Brave data or inject harness bridge into content |
 | Product defaults | One persistent app-owned browser profile per workspace scope; same-scope tabs share session; separate scopes isolate; search provider default recommended Brave Search with visible setting |
-| Questions | None blocking documentation; runtime composition, popup relationship and native-isolation feasibility are G0–G5 engineering gates; optional Brave extras require separate scope decision |
+| Questions | G1 strict protected-endpoint request isolation fails for WebSockets in the executed native fixture; coordinator security-boundary review required before product integration; optional Brave extras remain separate scope |
 
 ## 2. Current Flow Graph
 
@@ -138,7 +138,9 @@ flowchart TD
 | any live state | close / route host teardown | closing -> closed; hide first, cancel requests, detach callbacks, close controller |
 | closing/closed | duplicate/late callback | ignore; release any late-created native resource |
 
-### Hard feasibility gates — planned, not executed
+### Hard feasibility gates — G0 observed; G1 failed; G2–G5 unexecuted
+
+- Execution evidence: [native fixture and strict G1 counterexample](reports/2026-12-13-full-browser-native-gates.md); no gate relaxation or production integration.
 
 | Gate | Bounded proof / representative target | Pass / failure action |
 | --- | --- | --- |
@@ -155,7 +157,7 @@ flowchart TD
 
 ## 5. Implementation Steps
 
-- [ ] S0 / R4–R5,R11 — D freezes typed contracts; B executes G0/G1 in isolated fixture with explicit deadline and disposable data; publish native feasibility report before feature/dependency edits.
+- [ ] S0 / R4–R5,R11 — G0 native fixture evidence published; G1 failed; resolve the reviewed isolation boundary and replay hostile direct/worker/frame checks before product feature/dependency edits.
 - [ ] S1 / R1,R2,R4–R6 — A/B/C integrate one Browser pane end to end: normalization -> trusted adapter -> native navigation -> committed toolbar/layout URL; isolated app profile and unsupported-build alternative; prove links/redirect/back/stop/error.
 - [ ] S2 / R3,R9,R10 — C integrates scoped multiple panes, measured content bounds, scale/focus, all visibility/overlay owners and teardown; B owns controller disposal; pass G2 and existing workspace regression tests before enabling broadly.
 - [ ] S3 / R6,R10 — B persists scope-to-profile UUID registry atomically; C retains v1 layout URL compatibility; prove G3, corrupt/missing metadata recovery, shell reload reconciliation and explicit retry after crash.
@@ -172,4 +174,4 @@ flowchart TD
 - [ ] Build verification / R4,R5,R11 — Later `cargo check --locked` and focused `cargo test --locked --lib` in `src-tauri`, plus app typecheck and `bun run test:guards`; no protected prompt text changes; run docs checks after behavior docs update.
 - [ ] Execution discipline — Every future command has internal deadline; long checks background to task log with elapsed progress every 30–60s and 120s no-growth kill; clean only owned fixtures/processes; no concurrent full `bun test`; never use preparation that stops user's desktop.
 - [ ] Documentation-only verification now — `bun run docs:check`, explicit spec relative-link/format checks, `git diff --check`, docs-only staged diff and clean post-commit status; record results in investigation.
-- [ ] Limitations — No native probe, compile, remote site/login/transfer test or performance measurement executed in this investigation; exact popup compatibility, isolation and compositor success remain hard gates, not delivered browser functionality.
+- [ ] Limitations — Native fixture compiled and rendered loopback plus anonymous public HTTPS; strict G1 failed on WebSocket request isolation; no product integration, login/transfer proof, performance measurement or G2–G5 dock/compositor/popup proof delivered.

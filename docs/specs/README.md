@@ -60,6 +60,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 ## Evidence
 
+- [Full Browser native gates](reports/2026-12-13-full-browser-native-gates.md): actual Tauri/Wry/WebView2 child surfaces and strict G1 WebSocket isolation failure; product integration blocked (2026-12-13).
+
 - [DeepSeek and OpenRouter defaults](reports/DEEPSEEK_OPENROUTER_DEFAULTS.md): built and locally verified; three exact offerings, bounded live calls, credentials and desktop runtime evidence (2026-12-13).
 - [Composer provider identity and reasoning](reports/2026-12-13-composer-provider-reasoning.md): serving-provider grouping, five local reasoning choices, native adaptation, real calls, replay and browser persistence evidence (2026-12-13).
 

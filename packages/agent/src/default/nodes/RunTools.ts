@@ -97,6 +97,7 @@ export class RunTools extends AiNode {
       jobs: step.jobs,
       delegates: step.delegates,
       conversationId: input.context.conversationId,
+      permissions: step.permissions,
     });
 
     try {

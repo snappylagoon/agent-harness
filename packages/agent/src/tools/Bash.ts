@@ -64,7 +64,7 @@ export function bashDescription(shell: ShellSpec, spills = false): string {
     `secrets are not in its environment. \`timeout_seconds\` defaults to ${DEFAULT_SECONDS} and is at most ${MAX_SECONDS}; a command still running then is killed. ` +
     `A job that needs longer: start it detached with its output in a file (\`${detachedIdiom(shell)}\`), then read the file later; a pipe held by a background child keeps this call open until the timeout. ` +
     `${spills ? `Long output is cut in the middle: the marker names a file with the full output, to read in parts with ${reader}. ` : "Long output is cut in the middle. "}` +
-    `Read-only commands (listing, reading, searching, git status and the like) run at once; anything that changes or removes files, or reaches the network, asks the person first.`
+    `Active permissions, explicit rules and safety guards decide approval.`
   );
 }
 

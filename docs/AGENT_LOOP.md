@@ -245,7 +245,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 **Delegates** ([Delegates.ts](../packages/agent/src/Delegates.ts)). `new AiAgent(..., { delegates: [{ name, description, agent }] })` mounts an `AiDelegateRuntime` (namespace `agents`) as the agent's own tools, so each delegate is just a tool `name(task)` to the loop.
 
 - A delegate knows only its task. Its final answer is the tool result.
-- Its writes ask the lead's person through the lead's approver; with no one to ask, write tools are not offered to it. A refusal fails the lead's call as `denied`.
+- It inherits the effective parent permission grant, capped by explicit child restrictions. A Full access child writes within its authorized folders without asking; explicit ask/deny rules and safety guards remain in force. Required approvals ask the lead's person through the lead's approver. A refusal fails the lead's call as `denied`.
 - Own budget: `maxSteps` default 8, `maxSeconds` default 60. Spent: the call fails (`subagent_exhausted`) and the lead goes on. Its tokens and cost are not added to the lead's budget (reported to `onFinish`).
 - The lead's cancel aborts the call's signal and cancels the delegate. Depth is fixed at build time (`MAX_DELEGATION_DEPTH = 3`).
 - Delegate events are not in the lead's stream; `onEvent` receives them with the call they belong to. A `background` delegate becomes a job (`IAiJobHost`); `delegateRunner` can run it in a child session.

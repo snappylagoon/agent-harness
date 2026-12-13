@@ -98,10 +98,9 @@ export function workspaceSkill(path: string, project = false, shell: string | nu
  * told until a list that was told is taken away.
  */
 export function foldersNote(folders: readonly GivenFolder[], shell: string | null = null): AiTurnNote {
-  const verb = shell === null ? "writes" : "commands that change things";
   const list = [...folders]
     .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
-    .map((folder) => `${folder.path} (${folder.access === "full" ? `${verb} run without asking` : `${verb} ask first`})`)
+    .map((folder) => `${folder.path} (folder access: ${folder.access})`)
     .join("; ");
   return {
     name: FOLDERS_NOTE,
@@ -109,7 +108,7 @@ export function foldersNote(folders: readonly GivenFolder[], shell: string | nul
     text:
       folders.length === 0
         ? "You were given no folders besides your working folder: you cannot access anything outside it. This replaces any earlier list."
-        : `Besides your working folder you were given these folders, which you name by absolute path${shell === null ? "" : " (as the workdir of a command)"}: ${list}. You cannot access anything outside your working folder and these folders. This list replaces any earlier one.`,
+        : `Besides your working folder you were given these folders, which you name by absolute path${shell === null ? "" : " (as the workdir of a command)"}: ${list}. Active permissions and explicit rules decide approval; folder access is the fallback, and safety guards still apply. You cannot access anything outside your working folder and these folders. This list replaces any earlier one.`,
   };
 }
 

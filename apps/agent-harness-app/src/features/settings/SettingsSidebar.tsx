@@ -40,7 +40,9 @@ export function SettingsSidebar() {
           <ArrowLeftIcon className="size-4" aria-hidden="true" />
           {engine.t("app.settings.back")}
         </Link>
-        <h2 className="min-w-0 truncate text-sm font-semibold">{engine.t("app.settings.title")}</h2>
+      </SidebarHeader>
+      <SidebarHeader className="justify-start">
+        <h2 className="min-w-0 truncate px-2 text-sm font-semibold">{engine.t("app.settings.title")}</h2>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-2 pb-2">
         <div role="tablist" aria-orientation="vertical" aria-label={engine.t("app.settings.title")} className="app-tabs">

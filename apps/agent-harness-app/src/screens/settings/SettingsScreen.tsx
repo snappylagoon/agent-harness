@@ -40,7 +40,7 @@ export function SettingsScreen() {
   const ctx = { route: "settings", operator, report: operator ? doctor.data : null, explainKey: hashParam("key") };
   return (
     <div className="settings flex min-h-0 flex-1 flex-col">
-      <header className={`flex h-(--chrome-height) shrink-0 items-center gap-3 overflow-hidden border-b ${PAGE_GUTTERS}`}>
+      <header className="flex h-(--chrome-height) shrink-0 items-center gap-3 overflow-hidden border-b">
         <h2 className="max-w-full shrink-0 truncate text-sm font-semibold" id="settings-title" title={title}>{title}</h2>
         {known === undefined ? null : <p className="min-w-0 truncate text-sm text-muted-foreground" title={known.about}>{known.about}</p>}
       </header>

@@ -163,8 +163,8 @@ describe("what the model can do in a given folder", () => {
     const folders = sessionFolders(opened.host.kernel.root);
     expect(folders).toEqual(opened.host.listWorkspaceFolders().items);
     const note = foldersNote(folders).text;
-    expect(note).toContain(`${opened.given} (writes run without asking)`);
-    expect(note).toContain(`${other} (writes ask first)`);
+    expect(note).toContain(`${opened.given} (folder access: full)`);
+    expect(note).toContain(`${other} (folder access: ask)`);
     expect(note).toContain("You cannot access anything outside your working folder and these folders");
     // the system text carries none of the list: a folder another session gave does not move it
     expect(workspaceNote("/work/s1")).not.toContain(opened.given);

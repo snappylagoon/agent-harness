@@ -1,0 +1,16 @@
+[
+  { "id": "app.projects.select", "message": "Select a project", "comment": "Project selector when none is selected." },
+  { "id": "app.projects.selected", "message": "Project: {name}", "comment": "Project selector accessible name; name is user content and must stay intact." },
+  { "id": "app.projects.repoCount", "message": "{count, plural, one {# repo} other {# repos}}", "comment": "Repository count beside the project selector." },
+  { "id": "app.projects.new", "message": "New project", "comment": "Project list button and selector menu action." },
+  { "id": "app.projects.settings", "message": "Project settings", "comment": "Selector menu action." },
+  { "id": "app.projects.tasks", "message": "Tasks", "comment": "Selector menu action." },
+  { "id": "app.projects.manage", "message": "Manage projects", "comment": "Selector menu action." },
+  { "id": "app.projects.addFolder", "message": "Add folder", "comment": "Selector menu action." },
+  { "id": "app.projects.list", "message": "Project list", "comment": "Accessible name of the project list when shown in the sidebar." },
+  { "id": "app.projects.title", "message": "Projects", "comment": "Project screen heading and accessible section name." },
+  { "id": "app.projects.loading", "message": "Loading projects...", "comment": "Project list pending status." },
+  { "id": "app.projects.loadFailed", "message": "Projects could not be loaded.", "comment": "App-owned project query failure message; backend prose is not translated." },
+  { "id": "app.projects.empty", "message": "Create a project to get started.", "comment": "Project list empty state." },
+  { "id": "app.projects.tasksTitle", "message": "Project tasks", "comment": "Board title for a validated project's tasks." }
+]

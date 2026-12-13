@@ -1,3 +1,4 @@
+import { useLocalization } from "@agent-harness/i18n/react";
 import { FolderClosed, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
@@ -19,6 +20,7 @@ const rowClass = "flex h-(--chrome-height) shrink-0 items-center px-1";
 
 /** Global shell navigation; its label width is independent of the content sidebar. */
 export function ShellNavigation({ routes, home, width, onWidthChange }: { routes: readonly RouteDef[]; home: string; width: number; onWidthChange: (width: number) => void }) {
+  const { engine } = useLocalization();
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
   const workspace = useResolvedWorkspace();
   const navigation = useWorkspaceNavigation();
@@ -28,7 +30,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
   const drag = useRef<{ x: number; width: number } | null>(null);
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;
-  const label = (text: string) => expanded ? <span className="whitespace-nowrap pr-2">{text}</span> : null;
+  const label = (text: string) => expanded ? <span className="min-w-0 truncate pr-2" title={text}>{text}</span> : null;
   const settings = routes.find((route) => route.id === "settings");
   const finishDrag = (element: HTMLDivElement, pointerId: number, cancel: boolean) => {
     const start = drag.current;
@@ -39,13 +41,13 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
 
   return (
     <TooltipGroup>
-      <nav aria-label="Shell" data-slot="shell-navigation" data-expanded={expanded} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground" style={{ width: shownWidth }}>
+      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground" style={{ width: shownWidth }}>
         <header className={rowClass}>
-          {tip("Home", <Link to={home} aria-label="Home" onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label("Home")}</Link>)}
+          {tip(engine.t("app.shell.home"), <Link to={home} aria-label={engine.t("app.shell.home")} onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label(engine.t("app.shell.home"))}</Link>)}
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-1">
-          {tip("New session", <Link to={newSessionPath(workspace?.scope ?? GLOBAL_WORKSPACE)} aria-label="New session" onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label("New session")}</Link>)}
-          {[{ path: CHATS_PATH, label: "Chats", Icon: MessageCircle }, { path: PROJECTS_PATH, label: "Projects", Icon: FolderClosed }].map((one) => {
+          {tip(engine.t("app.shell.newSession"), <Link to={newSessionPath(workspace?.scope ?? GLOBAL_WORKSPACE)} aria-label={engine.t("app.shell.newSession")} onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label(engine.t("app.shell.newSession"))}</Link>)}
+          {[{ path: CHATS_PATH, label: engine.t("app.shell.chats"), Icon: MessageCircle }, { path: PROJECTS_PATH, label: engine.t("app.shell.projects"), Icon: FolderClosed }].map((one) => {
             const Icon = one.Icon;
             return <div key={one.path}>{tip(one.label, <Button variant="ghost" aria-label={one.label} aria-pressed={navigation?.state.phase === "ready" && (navigation.state.target === one.path || navigation.state.target.startsWith(`${one.path}/`) || navigation.state.target.startsWith(`${one.path}?`))} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
               navigate(one.path);
@@ -55,9 +57,9 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
         </div>
         <footer className="flex shrink-0 flex-col">
           <div className={rowClass}><InboxButton expanded={expanded} /></div>
-          {settings === undefined ? null : <div className={rowClass}>{tip("Settings", <Link to={settings.path} aria-label="Settings" aria-current={matchRoute(routes, path)?.route.id === settings.id ? "page" : undefined} onClick={() => setOpenMobile(false)} className={controlClass}><span className={iconClass}><SettingsIcon aria-hidden="true" /></span>{label("Settings")}</Link>)}</div>}
+          {settings === undefined ? null : <div className={rowClass}>{tip(engine.t("app.shell.settings"), <Link to={settings.path} aria-label={engine.t("app.shell.settings")} aria-current={matchRoute(routes, path)?.route.id === settings.id ? "page" : undefined} onClick={() => setOpenMobile(false)} className={controlClass}><span className={iconClass}><SettingsIcon aria-hidden="true" /></span>{label(engine.t("app.shell.settings"))}</Link>)}</div>}
         </footer>
-        {isMobile ? null : <div role="separator" aria-label="Resize shell navigation" aria-orientation="vertical" aria-valuemin={RAIL_COLLAPSED_WIDTH} aria-valuemax={RAIL_EXPANDED_WIDTH} aria-valuenow={shownWidth} aria-valuetext={expanded ? `Labels shown, ${shownWidth} pixels` : "Icons only, 40 pixels"} tabIndex={0} data-slot="shell-navigation-resize" className="absolute inset-y-0 -right-1 z-30 w-2 touch-none cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-sidebar-border hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring" onKeyDown={(event) => {
+        {isMobile ? null : <div role="separator" aria-label={engine.t("app.shell.resize")} aria-orientation="vertical" aria-valuemin={RAIL_COLLAPSED_WIDTH} aria-valuemax={RAIL_EXPANDED_WIDTH} aria-valuenow={shownWidth} aria-valuetext={expanded ? engine.t("app.shell.labelsShown", { pixels: shownWidth }) : engine.t("app.shell.iconsOnly", { pixels: shownWidth })} tabIndex={0} data-slot="shell-navigation-resize" className="absolute inset-y-0 -right-1 z-30 w-2 touch-none cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-sidebar-border hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring" onKeyDown={(event) => {
           const next = railWidthAfterKey(width, event.key);
           if (next !== null) { event.preventDefault(); onWidthChange(next); }
         }} onDoubleClick={() => onWidthChange(RAIL_COLLAPSED_WIDTH)} onPointerDown={(event) => {

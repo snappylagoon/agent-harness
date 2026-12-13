@@ -1,3 +1,5 @@
+import { createLocalization } from "@agent-harness/i18n";
+import { useLocalization } from "@agent-harness/i18n/react";
 import { useQuery } from "@tanstack/react-query";
 import { CheckIcon, ChevronsUpDownIcon, PlusIcon, SettingsIcon } from "lucide-react";
 import { useState } from "react";
@@ -17,12 +19,12 @@ import { NewProjectDialog } from "./NewProjectDialog";
 // menu of every project, then Tasks, Manage projects and Add folder, and "New project" as the first menu item, which opens the creation modal. There is
 // no "No project" choice: chats with none are the Chats segment. The choice is `useCurrentProject()`.
 
-const NO_PROJECT_LABEL = "Select a project";
 
 /** "2 repos", "1 repo". */
-export const repoCountLine = (count: number): string => `${count} ${count === 1 ? "repo" : "repos"}`;
+export const repoCountLine = (count: number, translate = createLocalization().t): string => translate("app.projects.repoCount", { count });
 
 export function ProjectSelector() {
+  const { engine } = useLocalization();
   const client = useClient();
   const [creating, setCreating] = useState(false);
   const projectId = useSidebarProject();
@@ -30,13 +32,13 @@ export function ProjectSelector() {
   const current = projects.data?.find((project) => project.id === projectId) ?? null;
   // The repo count is on the detail, as the old Projects segment read it.
   const detail = useQuery({ queryKey: keys.projects.get(current?.id ?? ""), queryFn: () => client.projects.get({ projectId: current?.id as string }), enabled: current !== null, retry: false });
-  const name = current?.name ?? NO_PROJECT_LABEL;
-  const repos = detail.data === undefined ? null : repoCountLine(detail.data.repos.length);
+  const name = current?.name ?? engine.t("app.projects.select");
+  const repos = detail.data === undefined ? null : repoCountLine(detail.data.repos.length, engine.t);
   return (
     <div className="min-w-24 flex-1">
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label={`Project: ${name}`}
+        aria-label={engine.t("app.projects.selected", { name })}
         aria-description={repos ?? undefined}
         title={name}
         className="flex h-(--chrome-control-height) w-full min-w-0 items-center gap-1 rounded-lg px-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
@@ -48,7 +50,7 @@ export function ProjectSelector() {
       <DropdownMenuContent side="top" align="start" className="min-w-56">
         <DropdownMenuItem onClick={() => setCreating(true)}>
           <PlusIcon aria-hidden="true" />
-          New project
+          {engine.t("app.projects.new")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {(projects.data ?? []).map((project) => (
@@ -61,13 +63,13 @@ export function ProjectSelector() {
         {current === null ? null : (
           <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&project=${encodeURIComponent(current.id)}`)}>
             <SettingsIcon aria-hidden="true" />
-            Project settings
+            {engine.t("app.projects.settings")}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem disabled={current === null} onClick={() => navigate(BOARD_ROUTE)}>Tasks</DropdownMenuItem>
-        <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects`)}>Manage projects</DropdownMenuItem>
+        <DropdownMenuItem disabled={current === null} onClick={() => navigate(BOARD_ROUTE)}>{engine.t("app.projects.tasks")}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects`)}>{engine.t("app.projects.manage")}</DropdownMenuItem>
         {/* The add-folder form lives in the Projects tab (`ProjectsTab`), so this opens that tab; it carries `add=folder` for a tab that reads it. */}
-        <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&add=folder`)}>Add folder</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&add=folder`)}>{engine.t("app.projects.addFolder")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
     <NewProjectDialog open={creating} onOpenChange={setCreating} />

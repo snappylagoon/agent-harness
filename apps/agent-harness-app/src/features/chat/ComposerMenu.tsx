@@ -1,3 +1,4 @@
+import { useLocalization } from "@agent-harness/i18n/react";
 import { EyeIcon, FolderPlusIcon, PaperclipIcon, PlusIcon, SparklesIcon, SquareSlashIcon } from "lucide-react";
 import { Suspense, lazy } from "react";
 import type { Dispatch, ReactNode } from "react";
@@ -35,11 +36,12 @@ export type ComposerMenuProps = {
 };
 
 function ViewAttachments({ sessionId, onOpen }: { sessionId: string; onOpen: () => void }) {
+  const { engine } = useLocalization();
   const { files } = useSessionFiles(sessionId);
   return (
     <DropdownMenuItem onClick={onOpen}>
       <EyeIcon />
-      {files.length === 0 ? "View attachments" : `View attachments (${files.length})`}
+      {files.length === 0 ? engine.t("app.composer.viewAttachments") : engine.t("app.composer.viewAttachmentsCount", { count: files.length })}
     </DropdownMenuItem>
   );
 }
@@ -47,6 +49,7 @@ function ViewAttachments({ sessionId, onOpen }: { sessionId: string; onOpen: () 
 type SubProps = { readonly sub: PlusSub; readonly label: string; readonly icon: ReactNode; readonly hint?: ReactNode; readonly plus: PlusState; readonly onPlus: Dispatch<PlusEvent>; readonly children: ReactNode };
 
 function Sub({ sub, label, icon, hint, plus, onPlus, children }: SubProps) {
+  const { engine } = useLocalization();
   const open = plus.kind === PlusKind.Open && plus.sub === sub;
   return (
     <DropdownMenuSub open={open} onOpenChange={(next) => onPlus(next ? { type: PlusEventType.SubOpened, sub } : { type: PlusEventType.SubClosed, sub })}>
@@ -57,17 +60,18 @@ function Sub({ sub, label, icon, hint, plus, onPlus, children }: SubProps) {
         {hint === undefined ? null : <DropdownMenuShortcut className="ml-0 flex items-center gap-1">{hint}</DropdownMenuShortcut>}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent className="w-80 max-w-[calc(100vw-2rem)]" aria-label={label} role="group">
-        <Suspense fallback={<div className="px-2 py-2 text-sm text-muted-foreground">Loading</div>}>{children}</Suspense>
+        <Suspense fallback={<div className="px-2 py-2 text-sm text-muted-foreground">{engine.t("app.composer.loading")}</div>}>{children}</Suspense>
       </DropdownMenuSubContent>
     </DropdownMenuSub>
   );
 }
 
 export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAddFolder, plus, onPlus, onChoose }: ComposerMenuProps) {
+  const { engine } = useLocalization();
   return (
     <DropdownMenu open={plus.kind === PlusKind.Open} onOpenChange={(open) => onPlus(open ? { type: PlusEventType.Opened, sub: null } : { type: PlusEventType.Closed })}>
-      <Tip label="Add">
-        <DropdownMenuTrigger render={<InputGroupButton aria-label="Add" size="icon-xs" />}>
+      <Tip label={engine.t("app.composer.add")}>
+        <DropdownMenuTrigger render={<InputGroupButton aria-label={engine.t("app.composer.add")} size="icon-xs" />}>
           <PlusIcon />
         </DropdownMenuTrigger>
       </Tip>
@@ -75,19 +79,19 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
             <PaperclipIcon />
-            Attachments
+            {engine.t("app.composer.attachments")}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent className="w-56">
             <DropdownMenuItem onClick={onAttachFiles}>
               <PaperclipIcon />
-              Attach files…
+              {engine.t("app.composer.attachFiles")}
             </DropdownMenuItem>
             {sessionId === null || onViewAttachments === undefined ? null : <ViewAttachments sessionId={sessionId} onOpen={onViewAttachments} />}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         <Sub
           sub="skills"
-          label="Skills"
+          label={engine.t("app.composer.skills")}
           icon={<SparklesIcon />}
           plus={plus}
           onPlus={onPlus}
@@ -111,12 +115,12 @@ export function ComposerMenu({ sessionId, onAttachFiles, onViewAttachments, onAd
             }}
           />
         </Sub>
-        <Sub sub="commands" label="Commands" icon={<SquareSlashIcon />} hint={<Kbd>/</Kbd>} plus={plus} onPlus={onPlus}>
+        <Sub sub="commands" label={engine.t("app.composer.commands")} icon={<SquareSlashIcon />} hint={<Kbd>/</Kbd>} plus={plus} onPlus={onPlus}>
           <CommandsList sessionId={sessionId} onChoose={onChoose} />
         </Sub>
         <DropdownMenuItem onClick={onAddFolder}>
           <FolderPlusIcon />
-          Add folder…
+          {engine.t("app.composer.addFolder")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

@@ -1,3 +1,4 @@
+import { useLocalization } from "@agent-harness/i18n/react";
 import { Button } from "@/components/ui/button";
 import { InputGroupButton } from "@/components/ui/input-group";
 import { Tip } from "../sidebar/Tip";
@@ -17,9 +18,10 @@ function Square({ className }: { className: string }) {
 
 /** In the composer's footer, beside Send and Queue. */
 export function ComposerStop({ onStop }: { onStop: () => void }) {
+  const { engine } = useLocalization();
   return (
-    <Tip label="Stop">
-      <InputGroupButton type="button" size="icon-sm" aria-label="Stop" className={classes} onClick={onStop}>
+    <Tip label={engine.t("app.composer.stop")}>
+      <InputGroupButton type="button" size="icon-sm" aria-label={engine.t("app.composer.stop")} className={classes} onClick={onStop}>
         <Square className="size-4" />
       </InputGroupButton>
     </Tip>
@@ -28,9 +30,10 @@ export function ComposerStop({ onStop }: { onStop: () => void }) {
 
 /** On the message that is streaming. */
 export function MessageStop({ onStop }: { onStop: () => void }) {
+  const { engine } = useLocalization();
   return (
-    <Tip label="Stop">
-      <Button type="button" size="icon-xs" aria-label="Stop" className={classes} onClick={onStop}>
+    <Tip label={engine.t("app.composer.stop")}>
+      <Button type="button" size="icon-xs" aria-label={engine.t("app.composer.stop")} className={classes} onClick={onStop}>
         <Square className="size-3.5" />
       </Button>
     </Tip>

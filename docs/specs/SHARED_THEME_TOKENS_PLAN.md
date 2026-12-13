@@ -1,4 +1,4 @@
-Status: Planned; baseline committed; implementation assigned to an Orca Codex worker.
+Status: Built and verified on 2026-12-13; shared base shadcn contract and Input field adapter. See reports/2026-12-13-shared-theme-tokens.md and ../THEME_TOKENS.md.
 
 # Shared theme tokens for base shadcn
 
@@ -65,13 +65,13 @@ flowchart LR
 
 ## 5. Implementation Steps
 
-- [ ] R1-R3: inspect CSS consumers and extract the existing contract into one imported stylesheet; retain standard names, values, font and radius behavior.
-- [ ] R4: add shape/sizing/effect extension defaults; avoid alias cycles between @theme names and runtime properties; do not redefine a runtime property as an alias to itself.
-- [ ] R4: select minimal useful existing consumers where safe; explicitly document extensions that remain available for future component adapters, especially depth/noise; do not claim automatic third-party consumption.
-- [ ] R2: retain the current Theme.ts, ThemeProvider and theme-init behavior unless a demonstrated dependency requires a small change.
-- [ ] R5: keep ReUI semantic extensions, daisyUI packages and other library adapters outside this milestone.
-- [ ] R6: run focused theme tests with --reporter=verbose; build the app; verify emitted CSS or a browser-rendered representative component in light/dark and under a token override.
-- [ ] Integration: run bun run test:guards and bun run docs:check; run the app typecheck if relevant; record pre-existing failures separately without unrelated fixes.
-- [ ] Integration: use internal command timeouts, background logs and progress reports for long checks; one full bun test at a time; stop and report logs stale for two minutes.
-- [ ] Integration: update implementation docs and plan status; review the final diff and commit verified implementation milestones on the worker branch.
-- [ ] Limitations: no visual redesign, theme-builder UI, theme registration framework, other-library adapter or guaranteed effect of extension tokens on unadapted third-party components.
+- [x] R1-R3: inspect CSS consumers and extract the existing contract into one imported stylesheet; retain standard names, values, font and radius behavior.
+- [x] R4: add shape/sizing/effect extension defaults; avoid alias cycles between @theme names and runtime properties; do not redefine a runtime property as an alias to itself.
+- [x] R4: select minimal useful existing consumers where safe; explicitly document extensions that remain available for future component adapters, especially depth/noise; do not claim automatic third-party consumption.
+- [x] R2: retain the current Theme.ts, ThemeProvider and theme-init behavior unless a demonstrated dependency requires a small change.
+- [x] R5: keep ReUI semantic extensions, daisyUI packages and other library adapters outside this milestone.
+- [x] R6: run focused theme tests with detailed output (Bun 1.4.5 rejects --reporter=verbose; default reporter used); build the app; verify emitted CSS or a browser-rendered representative component in light/dark and under a token override.
+- [x] Integration: run bun run test:guards and bun run docs:check; run the app typecheck if relevant; record pre-existing failures separately without unrelated fixes.
+- [x] Integration: use internal command timeouts, background logs and progress reports for long checks; one full bun test at a time; stop and report logs stale for two minutes.
+- [x] Integration: update implementation docs and plan status; review the final diff and commit verified implementation milestones on the worker branch.
+- [x] Limitations: no visual redesign, theme-builder UI, theme registration framework, other-library adapter or guaranteed effect of extension tokens on unadapted third-party components.

@@ -1,3 +1,5 @@
+import { useLocalization } from "@agent-harness/i18n/react";
+import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from "react";
 
@@ -7,7 +9,6 @@ import { useSidebar } from "@/components/ui/sidebar";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
 import { useClient } from "../../client/ClientProvider";
 import { messageOf } from "../../lib/Errors";
-import { formatBytes } from "../../lib/Format";
 import { native } from "../../native/Native";
 import { notifyError, notifyInfo } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
@@ -107,6 +108,8 @@ export type ComposerProps = {
 export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
 
 export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onEditLast, draftModel, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+  const { engine } = useLocalization();
+  const display = useDisplayFormat();
   // The draft is the host's (modules/ComposerApi), per session: a replacement composer shares it, so it is still here when the plugin goes away.
   const boxId = boxKey(sessionId ?? undefined);
   const hostBox = useBox(boxId);
@@ -446,7 +449,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       >
         {chips.length === 0 ? null : (
           <InputGroupAddon align="block-start">
-            <AttachmentGroup aria-label="Files to attach">
+            <AttachmentGroup aria-label={engine.t("app.composer.files")}>
               {chips.map((chip) => (
                 <Attachment key={chip.id} size="sm" data-file={chip.file.name}>
                   <AttachmentMedia>
@@ -454,11 +457,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
                   </AttachmentMedia>
                   <AttachmentContent>
                     <AttachmentTitle>{chip.file.name}</AttachmentTitle>
-                    <AttachmentDescription>{pastedTextOf(chip.file) === undefined ? "" : "Pasted text · "}{formatBytes(chip.file.size)}</AttachmentDescription>
+                    <AttachmentDescription>{pastedTextOf(chip.file) === undefined ? display.formatBytes(chip.file.size) : engine.t("app.composer.pastedTextSize", { size: display.formatBytes(chip.file.size) })}</AttachmentDescription>
                   </AttachmentContent>
                   <AttachmentActions>
-                    {pastedTextOf(chip.file) === undefined ? null : <AttachmentAction aria-label={`Inspect ${chip.file.name}`} onClick={() => setPreview({ kind: PreviewKind.Text, file: chip.file })}><FileIcon /></AttachmentAction>}
-                    <AttachmentAction aria-label={`Remove ${chip.file.name}`} onClick={() => setChips((current) => current.filter((other) => other.id !== chip.id))}>
+                    {pastedTextOf(chip.file) === undefined ? null : <AttachmentAction aria-label={engine.t("app.composer.inspectFile", { name: chip.file.name })} onClick={() => setPreview({ kind: PreviewKind.Text, file: chip.file })}><FileIcon /></AttachmentAction>}
+                    <AttachmentAction aria-label={engine.t("app.composer.removeFile", { name: chip.file.name })} onClick={() => setChips((current) => current.filter((other) => other.id !== chip.id))}>
                       <XIcon />
                     </AttachmentAction>
                   </AttachmentActions>
@@ -468,10 +471,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           </InputGroupAddon>
         )}
         <InputGroupTextarea
-          aria-label="Message"
+          aria-label={engine.t("app.composer.message")}
           ref={box}
           {...(readOnly ? { "aria-disabled": true, readOnly: true } : {})}
-          placeholder={readOnly ? READ_ONLY_NOTE : editing !== null ? "Editing a queued message. Enter to save, Esc to cancel" : running ? "Enter to queue behind the running turn" : "Message the model. Enter to send, Shift+Enter for a new line"}
+          placeholder={readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint")}
           value={draft}
           rows={2}
           autoFocus={autoFocus}
@@ -515,31 +518,31 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
             <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} />
             {controls.cancelEdit === "hidden" ? null : (
-              <Tip label="Cancel edit (Esc)">
-                <InputGroupButton type="button" variant="secondary" size="icon-sm" aria-label="Cancel edit" className="rounded-full" disabled={controls.cancelEdit === "disabled"} onClick={() => void cancelEdit()}>
+              <Tip label={engine.t("app.composer.cancelEditTip")}>
+                <InputGroupButton type="button" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.cancelEdit")} className="rounded-full" disabled={controls.cancelEdit === "disabled"} onClick={() => void cancelEdit()}>
                   <XIcon />
                 </InputGroupButton>
               </Tip>
             )}
             {controls.save === "hidden" ? null : (
-              <Tip label="Save edit (Enter)">
-                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Save edit" className="rounded-full" disabled={controls.save === "disabled"}>
+              <Tip label={engine.t("app.composer.saveEditTip")}>
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.saveEdit")} className="rounded-full" disabled={controls.save === "disabled"}>
                   <ArrowUpIcon />
                 </InputGroupButton>
               </Tip>
             )}
             {controls.queue === "hidden" ? null : (
-              <Tip label="Queue (Enter)">
-                <InputGroupButton type="submit" variant="secondary" size="icon-sm" aria-label="Queue message" className="rounded-full" disabled={controls.queue === "disabled"}>
+              <Tip label={engine.t("app.composer.queueTip")}>
+                <InputGroupButton type="submit" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.queue")} className="rounded-full" disabled={controls.queue === "disabled"}>
                   <ArrowUpRightIcon />
                 </InputGroupButton>
               </Tip>
             )}
             {controls.stop && onStop !== undefined ? <ComposerStop onStop={onStop} /> : null}
-            {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label="Cancel send" onClick={() => boxSendStore(boxId).abort?.abort()}>Cancel send</InputGroupButton>}
+            {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label={engine.t("app.composer.cancelSend")} onClick={() => boxSendStore(boxId).abort?.abort()}>{engine.t("app.composer.cancelSend")}</InputGroupButton>}
             {controls.send === "hidden" ? null : (
-              <Tip label="Send (Enter)">
-                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Send" className="rounded-full" disabled={controls.send === "disabled"}>
+              <Tip label={engine.t("app.composer.sendTip")}>
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label={engine.t("app.composer.send")} className="rounded-full" disabled={controls.send === "disabled"}>
                   <ArrowUpIcon />
                 </InputGroupButton>
               </Tip>

@@ -1,0 +1,5 @@
+[
+  { "id": "common.actions.cancel", "message": "Cancel", "comment": "Cancel the current action." },
+  { "id": "common.items.count", "message": "{count, plural, one {# item} other {# items}}", "comment": "Item count; count is numeric." },
+  { "id": "common.greeting.hello", "message": "Hello, {name}", "comment": "Greeting; name is a display name, never translated." }
+]

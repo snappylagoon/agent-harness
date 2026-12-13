@@ -1,0 +1,191 @@
+{
+  "status": "Observed Windows basic native Browser verification; exact final commit is reported separately after artifact commit",
+  "codeBase": "b4c9e6762d656bf79ccb02b1e42e51ab494661c2",
+  "nativeIntegrationMilestone": "620b8ea3f9f21cad5fbe12c8844daf622325e988",
+  "approvedChatInput": "4a9087788be0eb8d7e837d6aef54da5d928fe9d8",
+  "originalG1": "FAILED; unauthenticated WebSocket reachability counterexample retained",
+  "revisedG1b": {
+    "status": "accepted by coordinator and observed against final product native construction",
+    "driverSeconds": 29.9,
+    "privateDispatch": 0,
+    "privateSubscriptions": 0,
+    "privateSideEffects": 0,
+    "remoteBridgeOrSecretDelivery": false,
+    "residuals": [
+      "unauthenticated request reachability",
+      "public liveness",
+      "documented DNS assumptions",
+      "bounded unauthenticated resource cost; no flood resistance claim"
+    ]
+  },
+  "nativeProofs": {
+    "G2": {
+      "status": "pass",
+      "seconds": 25.4
+    },
+    "G3": {
+      "status": "pass",
+      "seconds": 30.0
+    },
+    "G4": {
+      "status": "pass; native pushState/hash/back and real transfer/dialog bytes",
+      "seconds": 18.9
+    },
+    "G5": {
+      "status": "pass; actual60s expiry, TLS, crash, restart",
+      "seconds": 90.5
+    },
+    "G6": {
+      "status": "pass; actual App/dock/fallback/native keys/parent hide/widget/HTTPS/rebind",
+      "seconds": 32.7,
+      "root": ".tmp\\browser-gate-run-product-profile-lSEBgN"
+    }
+  },
+  "checks": [
+    {
+      "command": [
+        "bun",
+        "run",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "seconds": 173.5,
+      "log": ".tmp/browser-release-types.log"
+    },
+    {
+      "command": [
+        "bun",
+        "run",
+        "app:build"
+      ],
+      "exitCode": 0,
+      "seconds": 6.6,
+      "log": ".tmp/browser-release-build.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "check",
+        "--offline",
+        "--locked",
+        "--manifest-path",
+        "apps/agent-harness-app/src-tauri/Cargo.toml"
+      ],
+      "environment": {
+        "TAURI_CONFIG": "{\"bundle\":{\"externalBin\":[],\"resources\":[]}}"
+      },
+      "exitCode": 0,
+      "seconds": 55.3,
+      "log": ".tmp/browser-checkpoint-cargo.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "tests/app/BrowserAddress.test.ts",
+        "tests/app/BrowserFraming.test.ts",
+        "tests/app/Csp.test.ts",
+        "tests/protocol/LocalUrl.test.ts",
+        "tests/app/BrowserContract.test.ts",
+        "tests/app/BrowserSurface.test.ts",
+        "tests/app/BrowserShellCommands.test.ts",
+        "tests/app/NativeBrowserPane.test.tsx",
+        "tests/app/WorkspaceNavigation.test.ts",
+        "tests/app/WorkspaceCommands.test.ts",
+        "tests/app/SyncDock.test.ts",
+        "tests/app/Layout.test.ts",
+        "tests/app/LayoutCommands.test.ts",
+        "tests/app/DockAdapter.test.ts",
+        "tests/app/ComposerPaste.test.ts",
+        "tests/app/ComposerState.test.ts",
+        "tests/app/ComposerBox.test.ts"
+      ],
+      "exitCode": 0,
+      "pass": 385,
+      "fail": 0,
+      "assertions": 629,
+      "seconds": 5.3,
+      "log": ".tmp/browser-release-focused.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "--preload",
+        "./tests/app/BrowserFixturePreload.ts",
+        "tests/app/WorkspaceNavigationUi.test.tsx",
+        "tests/app/DockRenders.test.tsx"
+      ],
+      "exitCode": 0,
+      "pass": 16,
+      "fail": 0,
+      "assertions": 63,
+      "log": ".tmp/browser-checkpoint-workspace-ui.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "--preload",
+        "./tests/app/BrowserFixturePreload.ts",
+        "tests/app/Ui.test.tsx",
+        "-t",
+        "adaptive clipboard paste|composer buttons|composer keys|the attachments dialog|the \\+ menu"
+      ],
+      "exitCode": 1,
+      "pass": 47,
+      "fail": 3,
+      "log": ".tmp/browser-checkpoint-clipboard-ui.log",
+      "classification": "Same3 names/assertions reproduced on exact678bd41 baseline: retired session hashes and existing Commands-list Base UI axe focus guards"
+    },
+    {
+      "command": [
+        "bun",
+        "run",
+        "test:guards"
+      ],
+      "exitCode": 0,
+      "pass": 44,
+      "fail": 0,
+      "seconds": 18.1,
+      "log": ".tmp/browser-release-guards.log"
+    },
+    {
+      "command": [
+        "bun",
+        "run",
+        "docs:check"
+      ],
+      "exitCode": 0,
+      "pages": 59,
+      "seconds": 1.3,
+      "log": ".tmp/browser-release-docs.log"
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "fixtureCorrection": "DockRenders uses existing PluginState reset and canonical sessionPath(GLOBAL,id); same3 corrected tests pass on current and reviewed23cc2b0 product source; no product navigation edit",
+  "unexecuted": [
+    "packaged clean install/update/missing-runtime bootstrap",
+    "physical multi-monitor DPI/physical pointer/tray interaction",
+    "release devtools UI/customized context menus",
+    "real-account/OAuth/opener flows",
+    "Brave extras/extensions",
+    "DRM/media",
+    "non-Windows parity"
+  ],
+  "cleanup": "All owned native host/process/UDF/listener/synthetic file/certificate/source archive junction resources removed; only logs/evidence/build caches retained",
+  "mainDesktopOr1420Mutation": false,
+  "realClipboardOrBrowserProfileAccess": false,
+  "staleSteps": [
+    "Historical two initial G2 asset steps hit owned40s deadlines; correct build owner used and repeated",
+    "No final check hit120s no-growth watchdog"
+  ],
+  "bunReporter": "Bun1.4.5 default per-test named output; --reporter=verbose rejected; Bounded.py supplies elapsed logs/deadline/no-growth watchdog"
+}

@@ -58,13 +58,13 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | Spec | What it holds |
 |---|---|
 | [2026-12-13-full-browser-investigation.md](2026-12-13-full-browser-investigation.md) | Current Browser restriction owners, locked native stack, Brave/WebView2/CEF comparison, official API evidence and unverified native feasibility gates |
-| [2026-12-13-full-browser-plan.md](2026-12-13-full-browser-plan.md) | Proposed Windows-first native browsing slices, typed state/events, isolated profiles, dock geometry/security gates, ownership and verification; no product changes implemented |
+| [2026-12-13-full-browser-plan.md](2026-12-13-full-browser-plan.md) | Built Windows basic native Browser, typed adapter/state, isolated profiles, native dock/security proof and explicit deferred capabilities |
 
 ## Evidence
 
-- [Full Browser G1b authority proof](reports/2026-12-13-full-browser-g1b-authority.md): explicitly revised gate, real API/native hostile main/frame/worker observations, no private authority/credential delivery, residual reachability and coordinator review pending (2026-12-13).
+- [Full Browser G1b authority proof](reports/2026-12-13-full-browser-g1b-authority.md): explicitly revised gate, real API/native hostile main/frame/worker observations, no private authority/credential delivery, accepted authority boundary with explicit residual reachability (2026-12-13).
 
-- [Full Browser native gates](reports/2026-12-13-full-browser-native-gates.md): actual Tauri/Wry/WebView2 child surfaces and strict G1 WebSocket isolation failure; product integration blocked (2026-12-13).
+- [Full Browser native gates](reports/2026-12-13-full-browser-native-gates.md): actual Tauri/Wry/WebView2 child surfaces and original strict G1 WebSocket isolation failure; preserved counterexample, later revised G1b accepted (2026-12-13).
 
 - [DeepSeek and OpenRouter defaults](reports/DEEPSEEK_OPENROUTER_DEFAULTS.md): built and locally verified; three exact offerings, bounded live calls, credentials and desktop runtime evidence (2026-12-13).
 - [Composer provider identity and reasoning](reports/2026-12-13-composer-provider-reasoning.md): serving-provider grouping, five local reasoning choices, native adaptation, real calls, replay and browser persistence evidence (2026-12-13).
@@ -105,4 +105,4 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 A spec starts with a `Status:` line (proposed, decided, built, superseded) and the date or commit it was written against. When part of it is built, say which part and where the code departs from it, and move the how-it-works text into a page of `docs/`.
 
-- [Native browser implementation evidence](reports/2026-12-13-full-browser-native-implementation.md) ? product-construction G1b and later native MVP gates.
+- [Native browser implementation evidence](reports/2026-12-13-full-browser-native-implementation.md) - actual product G1b/G2-G6 proofs, App integration, combined verification and exact capability limits.

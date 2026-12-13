@@ -1,7 +1,7 @@
 import {afterEach,expect,test} from "bun:test";
 import {act} from "react";
 import type {BrowserAdapter,BrowserCommand,BrowserFact} from "@/features/browser/Contract";
-const {render,waitFor,cleanup,releaseDom}=await import("./Dom");
+const {render,waitFor,cleanup,releaseDom,fireEvent}=await import("./Dom");
 const {NativeBrowserPane}=await import("@/features/browser/NativeBrowserPane");
 const {BrowserRuntimeProvider}=await import("@/features/browser/BrowserRuntime");
 const {BrowserSurface}=await import("@/features/browser/BrowserSurface");
@@ -46,4 +46,14 @@ test("late focus from a hidden cached native tab cannot select it again",async()
  const view=render(<NativeBrowserPane {...props} visible/>);await waitFor(()=>expect(f.commands.some(command=>command.kind==="create")).toBe(true));const identity=f.commands.find(command=>command.kind==="create")!;
  view.rerender(<NativeBrowserPane {...props} visible={false}/>);await act(async()=>f.emit({...identity,kind:"focused",seq:1}));expect(focused).toBe(0);
  view.rerender(<NativeBrowserPane {...props} visible/>);await act(async()=>f.emit({...identity,kind:"focused",seq:2}));expect(focused).toBe(1);
+});
+
+
+test("address draft survives toolbar focus until its explicit external action",async()=>{
+ const f=fixture(),opened:string[]=[];const restore=setNative({browser:f.adapter,notify:async()=>undefined,openExternal:async url=>{opened.push(url);},openPath:async()=>false,pickFiles:async()=>[]});
+ try{
+  const view=render(<NativeBrowserPane {...callbacks} adapter={f.adapter} scopeKey="owned" paneId="one" apiOrigin="http://127.0.0.1:10001" visible url="https://example.com/"/>);
+  const address=view.getByRole("textbox",{name:"Address"});fireEvent.change(address,{target:{value:"brave.com/new"}});fireEvent.blur(address);fireEvent.click(view.getByRole("button",{name:"Open externally"}));
+  await waitFor(()=>expect(opened).toEqual(["https://brave.com/new"]));
+ }finally{restore();}
 });

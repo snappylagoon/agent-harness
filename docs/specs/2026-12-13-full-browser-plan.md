@@ -1,4 +1,4 @@
-Status: Windows native Browser MVP implemented and native G1b/G2-G6 proofs recorded; final combined verification in progress; original zero-request G1 remains failed, R12 and packaged installation/multi-monitor proof remain deferred.
+Status: Built Windows basic native Browser with recorded G1b/G2-G6 proofs and combined verification; original zero-request G1 remains failed; R12, packaged install/update and physical multi-monitor proof remain deferred.
 
 # Full in-app Browser implementation plan — 2026-12-13
 
@@ -18,6 +18,8 @@ Status: Windows native Browser MVP implemented and native G1b/G2-G6 proofs recor
 | Later integration input | Combined UI/Projects/clipboard head `678bd41c7be6edd063f12a2b2d1e0e7596253137`, only after G1b approval; preserve route scope, Tasks/projectSetup policy and header/close styles; no composer/send overlap |
 
 ## 2. Current Flow Graph
+
+Baseline at8c945b9; implemented native flow is described in the expected graph and actual-contract table below.
 
 ```mermaid
 flowchart TD
@@ -150,7 +152,7 @@ The following design vocabulary is retained for comparison; actual exported name
 | any live state | close / route host teardown | closing -> closed; hide first, cancel requests, detach callbacks, close controller |
 | closing/closed | duplicate/late callback | ignore; release any late-created native resource |
 
-### Hard feasibility gates — G0 observed; G1 failed; G1b proof under review; G2–G5 unexecuted
+### Hard feasibility gates - G0 and revised G1b accepted; G2-G6 native proofs recorded
 
 - Original execution evidence: [native fixture and strict G1 counterexample](reports/2026-12-13-full-browser-native-gates.md); failure preserved; coordinator explicitly approved revised G1b and scoped product integration.
 - Explicit coordinator-authorized revision: [G1b real API authority proof and residual reachability](reports/2026-12-13-full-browser-g1b-authority.md); no claim that original G1 passed; authority boundary accepted explicitly by coordinator; no zero-network claim.
@@ -159,7 +161,7 @@ The following design vocabulary is retained for comparison; actual exported name
 | --- | --- | --- |
 | G0 runtime | Isolated throwaway fixture using locked Tauri 2.13.0, Windows child creation, thread marshalling and interface queries; read actual runtime version; audit native arguments/default security; no second live desktop | Compile and display top-level HTTPS; missing interface fails closed; document exact feature pin; failure -> evaluate bridge-free WebView2 adapter, then CEF only if justified |
 | G1 privilege separation | Disposable hostile origin attempts existing/custom invoke commands, shell event subscriptions, app/agh-ui schemes, app-origin storage, redirects, subframes, fetch/forms/websocket to actual sidecar endpoint; shell retains necessary operations | Zero harness authority/token/storage/module disclosure; verify label+origin policy even after navigation to local hosts; failed isolation blocks all remote product integration |
-| G1b authority revision | Owned real API/fake host with random synthetic token withheld from native main/frame/opaque/dedicated/shared contexts; observe Origin refusal, auth before real dispatch, private state/event log and trusted controls | Review required: no bridge/IPC/storage/module/credential delivery or authenticated private operation; unauthenticated reachability, public routes and bounded resource pressure explicitly accepted residuals; original G1 failure retained |
+| G1b authority revision | Owned real API/fake host with random synthetic token withheld from native main/frame/opaque/dedicated/shared contexts; observe Origin refusal, auth before real dispatch, private state/event log and trusted controls | Accepted revision: no bridge/IPC/storage/module/credential delivery or authenticated private operation; unauthenticated reachability, public routes and bounded resource pressure explicitly accepted residuals; original G1 failure retained |
 | G2 dock composition | Two split browsers + hidden tabs; actual screenshot/pointer bounds, sash drag, move group, maximize/restore, sidebars, token overrides, modal/palette/menu/drag overlay, tray hide/restore; DPI 100/125/150/200% | Content never paints/captures over shell overlay/chrome; no focus theft; no duplicate/lost controller; unsupported native stacking blocks rollout |
 | G3 profiles/login | Disposable local HTTPS cookie/login fixture, two scoped profiles + shell, close/restart, redirect + same-document history; later user-authorized test account on representative supported login site | Persist same-scope session; isolate scopes/shell; no Brave data reuse; record provider-specific failure rather than bypassing restrictions |
 | G4 popups | Fixture target-blank/middle-click + synchronous window.open/about:blank/document-write/opener postMessage/window.close; related profile/environment native adoption; GitHub login navigation and Google account flow only with later test-account authorization | Basic links dock correctly for MVP; full scripted popup/OAuth only after opener relationship demonstrated; Tauri separate-window return is not proof; failure -> defer scripted parity with explicit support limitation |
@@ -171,21 +173,32 @@ The following design vocabulary is retained for comparison; actual exported name
 
 ## 5. Implementation Steps
 
-- [x] S0 / R4–R5,R11 — G0 and revised G1b fixture evidence published; original G1 failed; obtain coordinator review of authority/residual-resource boundary before product feature/dependency edits.
-- [x] S1 / R1,R2,R4–R6 — A/B/C integrate one Browser pane end to end: normalization -> trusted adapter -> native navigation -> committed toolbar/layout URL; isolated app profile and unsupported-build alternative; prove links/redirect/back/stop/error.
-- [x] S2 / R3,R9,R10 — C integrates scoped multiple panes, measured content bounds, scale/focus, all visibility/overlay owners and teardown; B owns controller disposal; pass G2 and existing workspace regression tests before enabling broadly.
-- [x] S3 / R6,R10 — B resolves scope to deterministic app-owned v1 profile directory without a second registry; C retains v1 layout URL compatibility; prove G3, corrupt/missing metadata recovery, shell reload reconciliation and explicit retry after crash.
-- [x] S4 / R7,R8 — B/C add ordinary new-link dock tabs, native permission/external-protocol/TLS decisions, download destination/status/cancel and upload dialogs; A renders trusted request/error UI; pass basic G4/G5.
-- [ ] S5 / R9,R11 — A/B/C complete keyboard/context menu/devtools focus routing and capability diagnostics; D verifies packaged Windows runtime/bootstrap/update behavior and records exact supported features.
-- [ ] MVP integration / R1–R11 — Review G0/G1b and pass G2/G3 plus basic G4/G5, native geometry/security checks and focused regressions; preserve original G1 failure as superseded engineering requirement; coordinate owned APP/TESTING docs; mark built only for evidenced slices.
-- [ ] Later / R12 — Preserve scripted popup/opener semantics if G4 proves adoption; test representative login/OAuth providers; expose explicit external fallback for rejected embedded flows.
-- [ ] Later / R12 — Separately scope profile management/clear data/private mode, bookmarks/global history, extension API/store support, Brave-specific extras and cross-platform adapters; no runtime migration until a recorded gate failure justifies it.
-- [ ] Compatibility / R6,R11 — Keep shell UDF and prior layout source; optional metadata remains additive; structural schema change requires explicit migration and confirmed durable write before source removal; no automatic browser data deletion on downgrade/uninstall.
-- [ ] Packaging / R11 — Keep locked Tauri runtime binding versions coherent; feature-detect COM interfaces; Evergreen default with bootstrap/offline policy; Fixed Version only with explicit security-update owner; CEF alternative must price binaries/subprocesses/sandbox/licenses/update cadence.
-- [ ] Generated ownership / R4,R11 — Modify source owners before running `tauri_build`, protocol generator or UI mirror generator; no hand edits to native schemas/bundled resource copies; no unrelated UI plugin wire expansion.
-- [ ] Focused verification / R1–R11 — Later `bun test tests/app/BrowserAddress.test.ts tests/app/BrowserFraming.test.ts tests/app/Csp.test.ts tests/app/Layout.test.ts tests/app/SyncDock.test.ts tests/app/WorkspaceNavigation.test.ts tests/protocol/LocalUrl.test.ts`; use Bun 1.4.5 default per-test named output through the bounded progress/log runner below; its rejected `--reporter=verbose` option must not be used; add short table tests for new reducer/correlation/profile policy; delete obsolete iframe-only native tests while retaining explicit web-preview tests.
-- [ ] Native verification / R3,R5–R10 — Later extend existing `tests/e2e/Browser.webview2.ts` and dock/navigation helpers; run selected specs only in isolated fixture with disposable data and test-owned process cleanup; DOM-only tests do not prove native geometry.
-- [ ] Build verification / R4,R5,R11 — Later `cargo check --locked` and focused `cargo test --locked --lib` in `src-tauri`, plus app typecheck and `bun run test:guards`; no protected prompt text changes; run docs checks after behavior docs update.
-- [ ] Execution discipline — Every future command has internal deadline; long checks background to task log with elapsed progress every 30–60s and 120s no-growth kill; clean only owned fixtures/processes; no concurrent full `bun test`; never use preparation that stops user's desktop.
-- [ ] Documentation-only verification now — `bun run docs:check`, explicit spec relative-link/format checks, `git diff --check`, docs-only staged diff and clean post-commit status; record results in investigation.
-- [ ] Limitations — G0 and explicit G1b real-API/native authority proof observed; original G1 failed on WebSocket reachability; G1b awaits review; no product integration, login/transfer proof, load measurement or G2–G5 dock/compositor/popup proof delivered.
+- [x] S0 / R4-R5,R11: accepted G0/revised G1b; preserve original G1 failure and accepted reachability/DNS/resource residuals; bridge-free Wry selected after observed Tauri bridge injection.
+- [x] S1 / R1-R2,R4-R6: native Browser vertical slice; HTTPS/search normalization, native committed metadata/history/stop/error, trusted adapter and explicit preview alternative.
+- [x] S2 / R3,R9-R10: scoped multiple dock/fallback controllers, actual content bounds/scale/visibility/focus, acknowledged overlay leases, route/parent hide/rebind/close lifecycle; G2/G6 recorded.
+- [x] S3 / R6,R10: deterministic native app-owned v1 scope profiles without a second registry; same-scope synthetic login/storage restart and scope/shell isolation; G3 recorded. No prior native profile metadata exists to migrate; filesystem errors fail closed.
+- [x] S4 / R7-R8: ordinary user-initiated HTTP new tabs; correlated permission/Save As/download/cancel/upload; TLS refusal, external-protocol refusal, stale cancellation/crash/retry/expiry; G4/G5 recorded.
+- [x] S5 basic / R9,R11: native-focused shell shortcuts through existing action owners/EventBus, duplicate/remount cleanup; truthful unsupported native/local-preview paths. Native editing/context-menu defaults retained.
+- [x] Integration: exact approved UI/Projects/clipboard/localization and4a90877 chat correction merged only into worker branch; App.tsx locale wrapper, composer/send and production navigation preserved.
+- [x] Compatibility: existing v1 layout URL/pane metadata and restrictive protocol LocalUrl/candidate_view unchanged; scoped search choice uses existing PluginState; browser profile is never Brave/user data.
+- [x] Source/build ownership: supported Cargo dependencies/features only after gate evidence; generated schemas/locks through native source owners; no global CSP, remote capability or API-auth weakening; no runtime installation.
+- [x] Verification: actual product G1b/G2-G6 native proofs, fake adapter/reducer/bus tests, App workspace/dock and clipboard regressions, root types/app build/Cargo/guards/docs/diff; see implementation report and verification artifact for exact results and classified pre-existing failures.
+- [x] Documentation handoff: own specs/index/evidence updated; coordinator-owned APP/FILES notes supplied in `.tmp/full-browser-implementation.md`.
+- [ ] Packaging / R11: full clean packaged install/update and missing-runtime bootstrap smoke; no installer/runtime/OS policy change is authorized or claimed by this implementation.
+- [ ] Extended R9: release devtools UI and customized native context-menu/keyboard support; no implication from debug defaults.
+- [ ] Later / R12: opener-preserving scripted popup/OAuth, representative authorized real-account login, background/resumable transfer/history, profile management/private mode/clear-data UI, bookmarks/password manager, Brave extras/extensions, DRM/media and cross-platform adapters.
+- [ ] Physical platform follow-up: multi-monitor DPI transition and physical pointer/tray interaction; current proof uses actual Windows scale1.25, controlled native zoom ratios, owned parent hide/restore and native fixture input.
+
+| Verified command family | Bounded execution / evidence |
+| --- | --- |
+| `bun run typecheck` |240s internal deadline, elapsed log progress; root/packages/apps |
+| `bun run app:build` |120s; existing build owner, no desktop startup/StopStaleDesktop |
+| `cargo check --offline --locked --manifest-path apps/agent-harness-app/src-tauri/Cargo.toml` |180s; build-only TAURI_CONFIG bundle externalBin/resources override because checkout has no packaged sidecar executable; existing product target |
+| `bun test tests/app/BrowserContract.test.ts tests/app/BrowserSurface.test.ts tests/app/BrowserShellCommands.test.ts tests/app/NativeBrowserPane.test.tsx` |60s; default per-test named Bun1.4.5 output; installed Bun rejects `--reporter=verbose` |
+| Existing layout/navigation/composer/LocalUrl/preview/CSP tests |385 focused cases; exact17-file command and log in verification artifact; no full suite/provider benchmark |
+| Workspace/dock and filtered clipboard UI | Synthetic local-port probe preload prevents legacy preview probes to1420;16 workspace/dock pass;47 clipboard/overlay pass,3 previously classified baseline failures |
+| `Run.py --mode product-dock`, `ProfileGate.ts`, `BehaviorGate.ts`, `SecurityGate.ts`, `IntegrationGate.ts`, product `ApiGate.ts` | Owned isolated raw native fixture/profile/ports; actual HWND/COM facts and captured windows; mandatory cleanup; no main desktop/provider/user data |
+| `bun run test:guards`, `bun run docs:check`, `git diff --check` |70s/60s/bounded Git command; exact final results in artifact |
+
+- Execution discipline: `python scripts/spikes/browser-native-gate/Bounded.py <owned-label> <seconds> <command...>` retains logs, reports elapsed progress every30s, stops only its process tree on deadline/120s no-growth; no concurrent full `bun test`.
+- Release scope: Windows basic in-app browser, not Brave UI/Shields/extensions or universal browser/login parity; R9/R11 limits above remain explicit; original zero-request G1 did not pass.

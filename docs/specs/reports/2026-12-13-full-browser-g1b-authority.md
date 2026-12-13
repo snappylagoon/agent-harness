@@ -1,4 +1,4 @@
-Status: Revised G1b proof observed in an owned real-API/native fixture; coordinator review required before product integration; original G1 remains failed.
+Status: Revised G1b authority boundary accepted by coordinator at0d7ca9e; final product construction replay is recorded in the implementation report; original zero-request G1 remains failed.
 
 # Full Browser G1b authority and isolation proof — 2026-12-13
 

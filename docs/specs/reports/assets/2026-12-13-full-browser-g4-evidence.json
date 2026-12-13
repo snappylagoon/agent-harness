@@ -1,0 +1,3289 @@
+{
+  "facts": [
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 1,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 2,
+        "phase": "loading",
+        "title": "",
+        "url": "about:blank"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 2,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 2,
+        "phase": "loading",
+        "title": "",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 3,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 2,
+        "phase": "loading",
+        "title": "",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 4,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 2,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 5
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 6,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 2,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 7,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+        "navigationId": 2,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 8,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 2,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 9
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "new_tab",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 10,
+      "url": "http://127.0.0.1:54058/child"
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 1,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 4,
+        "phase": "loading",
+        "title": "",
+        "url": "about:blank"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 2,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 4,
+        "phase": "loading",
+        "title": "",
+        "url": "http://127.0.0.1:54058/child"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 3,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 4,
+        "phase": "loading",
+        "title": "",
+        "url": "http://127.0.0.1:54058/child"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 4,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 4,
+        "phase": "loading",
+        "title": "Owned child tab",
+        "url": "http://127.0.0.1:54058/child"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 5
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 6,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 4,
+        "phase": "ready",
+        "title": "Owned child tab",
+        "url": "http://127.0.0.1:54058/child"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 7,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+        "navigationId": 4,
+        "phase": "ready",
+        "title": "Owned child tab",
+        "url": "http://127.0.0.1:54058/child"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "snapshot",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 8,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 4,
+        "phase": "ready",
+        "title": "Owned child tab",
+        "url": "http://127.0.0.1:54058/child"
+      }
+    },
+    {
+      "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+      "kind": "closed",
+      "paneId": "tab0",
+      "scopeKey": "behavior",
+      "seq": 9
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 11,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 5,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 12,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 5,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 13,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 5,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 14,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 5,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 15
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 16,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+        "navigationId": 5,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 17,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+        "navigationId": 5,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 18,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+        "navigationId": 5,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 19,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 5,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 20,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 6,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 21,
+      "snapshot": {
+        "canBack": false,
+        "canForward": true,
+        "error": null,
+        "favicon": null,
+        "navigationId": 6,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 22,
+      "snapshot": {
+        "canBack": false,
+        "canForward": true,
+        "error": null,
+        "favicon": null,
+        "navigationId": 6,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 23,
+      "snapshot": {
+        "canBack": false,
+        "canForward": true,
+        "error": null,
+        "favicon": null,
+        "navigationId": 6,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 24
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 25,
+      "snapshot": {
+        "canBack": false,
+        "canForward": true,
+        "error": null,
+        "favicon": null,
+        "navigationId": 6,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 26,
+      "snapshot": {
+        "canBack": false,
+        "canForward": true,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 6,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 27,
+      "snapshot": {
+        "canBack": false,
+        "canForward": true,
+        "error": null,
+        "favicon": null,
+        "navigationId": 7,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 28,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 7,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 29,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 7,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 30,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 7,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 31
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 32,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 7,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 33,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 7,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 34,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 8,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 35,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 8,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 36
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 37,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 8,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 38,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 8,
+        "phase": "ready",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 39,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 9,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 40,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": null,
+        "navigationId": 9,
+        "phase": "error",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 41,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 9,
+        "phase": "error",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 42,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 10,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/next"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 43,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 10,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 44,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 10,
+        "phase": "loading",
+        "title": "Owned next page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 45,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 10,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "notice",
+      "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 46
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 47,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 10,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 48,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 10,
+        "phase": "ready",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 49
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 50,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 51,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "error",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 52,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 11,
+        "phase": "error",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "prompt",
+      "paneId": "main",
+      "prompt": {
+        "filename": "owned.txt",
+        "kind": "download",
+        "requestId": "1",
+        "url": "http://127.0.0.1:54058/file"
+      },
+      "scopeKey": "behavior",
+      "seq": 53
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 54
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 55
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "request_closed",
+      "paneId": "main",
+      "requestId": "1",
+      "scopeKey": "behavior",
+      "seq": 56
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 57
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 58
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 59,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 12,
+        "phase": "loading",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 60,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": null,
+        "navigationId": 12,
+        "phase": "error",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 61,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 12,
+        "phase": "error",
+        "title": "Owned behavior page",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "prompt",
+      "paneId": "main",
+      "prompt": {
+        "filename": "owned.txt",
+        "kind": "download",
+        "requestId": "2",
+        "url": "http://127.0.0.1:54058/file"
+      },
+      "scopeKey": "behavior",
+      "seq": 62
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 63
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 64
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "download",
+      "paneId": "main",
+      "phase": "running",
+      "requestId": "2",
+      "scopeKey": "behavior",
+      "seq": 65
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "request_closed",
+      "paneId": "main",
+      "requestId": "2",
+      "scopeKey": "behavior",
+      "seq": 66
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "download",
+      "paneId": "main",
+      "phase": "completed",
+      "requestId": "2",
+      "scopeKey": "behavior",
+      "seq": 67
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 68
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 69,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 12,
+        "phase": "error",
+        "title": "owned_upload_complete",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 70
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "prompt",
+      "paneId": "main",
+      "prompt": {
+        "kind": "permission",
+        "permission": "notifications",
+        "requestId": "3",
+        "url": "http://127.0.0.1:54058/"
+      },
+      "scopeKey": "behavior",
+      "seq": 71
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 72
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 73
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "request_closed",
+      "paneId": "main",
+      "requestId": "3",
+      "scopeKey": "behavior",
+      "seq": 74
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 75,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 12,
+        "phase": "error",
+        "title": "permission_granted",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 76
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 77
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "prompt",
+      "paneId": "main",
+      "prompt": {
+        "kind": "permission",
+        "permission": "notifications",
+        "requestId": "4",
+        "url": "http://127.0.0.1:54058/"
+      },
+      "scopeKey": "behavior",
+      "seq": 78
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 79
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 80
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "request_closed",
+      "paneId": "main",
+      "requestId": "4",
+      "scopeKey": "behavior",
+      "seq": 81
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 82,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 12,
+        "phase": "error",
+        "title": "permission_denied",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 83
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 84
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 85,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 13,
+        "phase": "loading",
+        "title": "permission_denied",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 86,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": null,
+        "navigationId": 13,
+        "phase": "error",
+        "title": "permission_denied",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 87,
+      "snapshot": {
+        "canBack": true,
+        "canForward": false,
+        "error": "Navigation failed (9)",
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+        "navigationId": 13,
+        "phase": "error",
+        "title": "permission_denied",
+        "url": "http://127.0.0.1:54058/behavior"
+      }
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "prompt",
+      "paneId": "main",
+      "prompt": {
+        "filename": "stream.txt",
+        "kind": "download",
+        "requestId": "5",
+        "url": "http://127.0.0.1:54058/stream"
+      },
+      "scopeKey": "behavior",
+      "seq": 88
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 89
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "focused",
+      "paneId": "main",
+      "scopeKey": "behavior",
+      "seq": 90
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "download",
+      "paneId": "main",
+      "phase": "running",
+      "requestId": "5",
+      "scopeKey": "behavior",
+      "seq": 91
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "request_closed",
+      "paneId": "main",
+      "requestId": "5",
+      "scopeKey": "behavior",
+      "seq": 92
+    },
+    {
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "kind": "download",
+      "paneId": "main",
+      "phase": "interrupted",
+      "requestId": "5",
+      "scopeKey": "behavior",
+      "seq": 93
+    }
+  ],
+  "profilePhase": "behavior",
+  "rows": [
+    {
+      "bounds": {
+        "height": 733,
+        "width": 1377,
+        "x": 0,
+        "y": 219
+      },
+      "browserProcessId": 37412,
+      "focused": false,
+      "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+      "paneId": "main",
+      "revision": 18,
+      "scopeKey": "behavior",
+      "visible": true,
+      "windowScale": 1.25
+    }
+  ],
+  "steps": [
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 2,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 3,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 4,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 5
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "native initial page and blocked scripted popup"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 4,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 5
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 7,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 8,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "native favicon rendered from bounded PNG bytes"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 4,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 4,
+            "phase": "loading",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 5
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 7,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 8,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        }
+      ],
+      "step": "ordinary user link opens second scoped native tab"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 5
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 7,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "snapshot",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 8,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned child tab",
+            "url": "http://127.0.0.1:54058/child"
+          }
+        },
+        {
+          "instanceId": "fdcdf129-931c-4758-b33b-911868d68dfa",
+          "kind": "closed",
+          "paneId": "tab0",
+          "scopeKey": "behavior",
+          "seq": 9
+        }
+      ],
+      "step": "close popup tab destroys its native controller"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 15
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 16,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 5,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 17,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 5,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 18,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 5,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 19,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 5,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        }
+      ],
+      "step": "actual native next/history"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 22,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 23,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 24
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 25,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 26,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 6,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "actual native back"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 22,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 23,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 24
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 25,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 26,
+          "snapshot": {
+            "canBack": false,
+            "canForward": true,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 6,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "native favicon survives same-icon history navigation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 29,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "loading",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 30,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 31
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 32,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 33,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 7,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        }
+      ],
+      "step": "actual native forward"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 34,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 8,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 35,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 8,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 36
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 37,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 8,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 38,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 8,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        }
+      ],
+      "step": "actual native reload loading and completion"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 35,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 8,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 36
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 37,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 8,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 38,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 8,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 39,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        }
+      ],
+      "step": "native slow navigation is loading"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 37,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 8,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 38,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 8,
+            "phase": "ready",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 39,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 40,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "error",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 41,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 9,
+            "phase": "error",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/next"
+          }
+        }
+      ],
+      "step": "native stop cancels pending navigation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 44,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 10,
+            "phase": "loading",
+            "title": "Owned next page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 45,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 10,
+            "phase": "loading",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "notice",
+          "message": "A popup was blocked; scripted popup/OAuth windows are not supported yet",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 46
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 47,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 10,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 48,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 10,
+            "phase": "ready",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "ready for actual file transfers"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 51,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": null,
+            "navigationId": 11,
+            "phase": "error",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 52,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 11,
+            "phase": "error",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "filename": "owned.txt",
+            "kind": "download",
+            "requestId": "1",
+            "url": "http://127.0.0.1:54058/file"
+          },
+          "scopeKey": "behavior",
+          "seq": 53
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 54
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 55
+        }
+      ],
+      "step": "deferred native download prompts before writing"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 52,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 11,
+            "phase": "error",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "filename": "owned.txt",
+            "kind": "download",
+            "requestId": "1",
+            "url": "http://127.0.0.1:54058/file"
+          },
+          "scopeKey": "behavior",
+          "seq": 53
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 54
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 55
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "1",
+          "scopeKey": "behavior",
+          "seq": 56
+        }
+      ],
+      "step": "native download denial completes request"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 52,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 11,
+            "phase": "error",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "filename": "owned.txt",
+            "kind": "download",
+            "requestId": "1",
+            "url": "http://127.0.0.1:54058/file"
+          },
+          "scopeKey": "behavior",
+          "seq": 53
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 54
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 55
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "1",
+          "scopeKey": "behavior",
+          "seq": 56
+        }
+      ],
+      "step": "download denial restores native content"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 60,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": null,
+            "navigationId": 12,
+            "phase": "error",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 61,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "Owned behavior page",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "filename": "owned.txt",
+            "kind": "download",
+            "requestId": "2",
+            "url": "http://127.0.0.1:54058/file"
+          },
+          "scopeKey": "behavior",
+          "seq": 62
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 63
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 64
+        }
+      ],
+      "step": "second native download request"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 63
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 64
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "running",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 65
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 66
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "completed",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 67
+        }
+      ],
+      "step": "native Save As and completed download"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 63
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 64
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "running",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 65
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 66
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "completed",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 67
+        }
+      ],
+      "step": "save dialog restores native allocation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "running",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 65
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 66
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "completed",
+          "requestId": "2",
+          "scopeKey": "behavior",
+          "seq": 67
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 68
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 69,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "owned_upload_complete",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "native upload file picker sends synthetic bytes"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 69,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "owned_upload_complete",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 70
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "3",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 71
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 72
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 73
+        }
+      ],
+      "step": "native origin-specific permission prompt"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "3",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 71
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 72
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 73
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "3",
+          "scopeKey": "behavior",
+          "seq": 74
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 75,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "permission_granted",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "native notification permission allow once"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "3",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 71
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 72
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 73
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "3",
+          "scopeKey": "behavior",
+          "seq": 74
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 75,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "permission_granted",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "permission dialog closes"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 76
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 77
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "4",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 78
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 79
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 80
+        }
+      ],
+      "step": "allow once is not saved in browser profile"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "4",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 78
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 79
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 80
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "4",
+          "scopeKey": "behavior",
+          "seq": 81
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 82,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "native permission denied without notification/device use"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "4",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 78
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 79
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 80
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "4",
+          "scopeKey": "behavior",
+          "seq": 81
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 82,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "permission denial restores content"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "4",
+            "url": "http://127.0.0.1:54058/"
+          },
+          "scopeKey": "behavior",
+          "seq": 78
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 79
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 80
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "4",
+          "scopeKey": "behavior",
+          "seq": 81
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 82,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 12,
+            "phase": "error",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        }
+      ],
+      "step": "starting cancellable transfer"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 86,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": null,
+            "navigationId": 13,
+            "phase": "error",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 87,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABvElEQVR4nJRTu0oDQRQ9M5uNiYIPbERE7JRUVoKIlT+Qzj/wFwQViYggVn6AvSn0EwSRdDY2Eknnu1BBDRKN2R3P3NndrEksvMvM3rlzz7mPmckglhI0Ryj6BqaRwQICTMATyx1Hhfu1Tl8Vwe3f0DjO/zZXyxwDJHHSkt0PzmXOm9jDQ4xRKXCB2jFymEFDLCHXLiPDiIojT/0TVa6LUTbKEZQwyrkCn6l/oUndRy8x+EYfsvS44mqRuBctZltVLgVWCUQlZTrNF588swRLkRJKGCNFlc0ajBKOSVVXfGcLxSPEG+eCprJE8LBUHPejG4xfe6F0ZMRiLdcUEzP8Apl7g9skzicQDLGaTF7C/18hnS3hlr1V0VHFaf4lRnysr8PcW9AJSerSmHb9pic43nNNrLOQU40t3HBR5jFqbrWiKOggadusj/M9xA6uXVyNNd6wmlwSe1lMAjYJkbM1xafBi6SwbjPScDfxmbAiuat8AVk5JBOduR2uco1+wlu45CgKhuIl/TzDE+ZxRHdrm5TH5FP3YBsd0PbIIAesfAW7LDv1mJykn/Mqhhhrjtqs0AW4wDvOsY/XTt8fAAAA//+6KRvfAAAABklEQVQDAPhPnBanVu+cAAAAAElFTkSuQmCC",
+            "navigationId": 13,
+            "phase": "error",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:54058/behavior"
+          }
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "filename": "stream.txt",
+            "kind": "download",
+            "requestId": "5",
+            "url": "http://127.0.0.1:54058/stream"
+          },
+          "scopeKey": "behavior",
+          "seq": 88
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 89
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 90
+        }
+      ],
+      "step": "streaming native download request"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "filename": "stream.txt",
+            "kind": "download",
+            "requestId": "5",
+            "url": "http://127.0.0.1:54058/stream"
+          },
+          "scopeKey": "behavior",
+          "seq": 88
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 89
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 90
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "running",
+          "requestId": "5",
+          "scopeKey": "behavior",
+          "seq": 91
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "5",
+          "scopeKey": "behavior",
+          "seq": 92
+        }
+      ],
+      "step": "native streaming download is running"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 89
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "behavior",
+          "seq": 90
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "running",
+          "requestId": "5",
+          "scopeKey": "behavior",
+          "seq": 91
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "5",
+          "scopeKey": "behavior",
+          "seq": 92
+        },
+        {
+          "instanceId": "4b5f27a3-d47e-4334-97bf-7b3968c53e09",
+          "kind": "download",
+          "paneId": "main",
+          "phase": "interrupted",
+          "requestId": "5",
+          "scopeKey": "behavior",
+          "seq": 93
+        }
+      ],
+      "step": "native cancel interrupts the active operation"
+    }
+  ]
+}

@@ -1,4 +1,4 @@
-Status: In progress; product native construction passed revised G1b and owned native dock composition G2; G3 profiles proved across real host/browser restart; product pane mounting and G4-G5 remain pending.
+Status: In progress; revised G1b and native G2/G3/basic G4 proved; product pane mounting and G5 remain pending.
 
 # Desktop browser implementation evidence - 2026-12-13
 
@@ -49,4 +49,30 @@ The first profile attempt failed an owned-manifest path precondition because Win
 
 The repeat profile proof completed in27.1s, with all five real site observations checked and owned cleanup complete. This proves synthetic site login/storage persistence and isolation, not universal OAuth, password-manager reuse or Brave profile compatibility. Product mounting and transfer/permission/TLS/crash G4-G5 remain pending. The approved localization checkpoint cf2090f2450bf7dbf6162ed67c90a883fc2ad119 was merged and bun install --frozen-lockfile passed; later approved main5cbe08e remains an integration input, with no main desktop/process action by this worker.
 
+## G4-G5 request contract
+
+| State | Input | Transition / invariant |
+| --- | --- | --- |
+| Idle | Download / permission | One Deferred request, exact surface instance + request ID + document navigation ID; excess requests denied |
+| Deferred | Confirm / deny | Complete once; download requires an absolute path selected in trusted native Save As; permissions apply only to this request |
+| Deferred | Navigation / close / renderer failure / timeout | Deny/cancel and complete deferral; stale decisions cannot authorize anything |
+| Download running | Native state changed | Native completed/interrupted fact; close cancels owned active operations |
+| Any | Script popup / external scheme | Deny default native window/OS launch; ordinary user-initiated HTTP links may request a scoped shell tab |
+
+The upcoming proof must observe actual native requests and file bytes, not infer completion from a JavaScript click or a supported API name. This table describes the next implementation slice, not a passed gate.
+
 G3 milestone follow-up: G2 repeated in29.6s with the retained adapter channel and positive native title facts from all three views; evidence/images replaced with that replay. Focused reducer/allocation tests4 passed27 assertions, product Cargo check passed offline/locked with the build-only bundle override, app TypeScript passed and docs check59 pages passed. No additional stale command in this milestone.
+
+## G4 native ordinary navigation and file transfers
+
+[Actual native facts/steps](assets/2026-12-13-full-browser-g4-evidence.json), [observed file bytes/dialog ownership](assets/2026-12-13-full-browser-g4-transfers.json) and [owned shell capture](assets/2026-12-13-full-browser-g4-window.png) record the16.3s successful replay. The actual product NativeBrowserPane and native module open a second same-scope raw native view from a user-initiated target link; script popups are denied. Actual native Back/Forward/Reload/Stop, title and loading/error facts passed. Favicon image bytes come from WebView2 GetFavicon as PNG with a64KiB cap and navigation/request generation checks; the shell only renders a data URL under its existing img-src policy. The fixture CSP was corrected to match that existing product data-image allowance; product CSP was not widened. A repeated icon URL on Back does not always raise FaviconChanged; completion now refreshes the native icon too, and that case is proved.
+
+Downloads start cancelled/deferred and wait for a trusted shell prompt plus the existing native Save As plugin. Remote content receives no path selector/filesystem bridge. The real owned Save As dialog selected a new task-owned file;31 downloaded bytes matched the service fixture exactly. Cancelled and stale decisions could not save; a streaming download entered native running then interrupted after the Cancel download action. One active download and one pending decision per pane are supported; there is no download-history manager or automatic file opening. The real WebView2 upload dialog selected only a synthetic task file and the service received its29 bytes. HWND/PID/descendant checks restricted automation to the owned fixture; no clipboard was used. Common dialogs were not screenshot/read for user file listings. The capture shows the trusted prompt occluding native content, not a fabricated transfer UI.
+
+Permission decisions are correlated to native request/document/instance IDs; unsupported permission kinds are denied. The actual notification permission prompt showed the requesting site, Allow once returned granted, a subsequent request prompted again, and Cancel returned denied. No Notification object, real device capture, clipboard read or real account was used. Pending requests cancel on navigation/close/hidden pane/failure, have a60s deadline with cancelled timer ownership, and reject stale/kind-mismatched decisions. Actual timeout, TLS and crash proofs remain G5; this paragraph is implementation behavior, not a passed proof for those cases. External app schemes currently fail closed with no OS launch; confirmed external-protocol support and scripted OAuth remain limited.
+
+Native input was injected through fixture-only debug CDP Input mouse events, with each move/press/release acknowledged before the next; it exercises native content and real WebView2 events but is not a physical-pointer claim. Initial input delivery/dialog-initialization attempts failed and were corrected; they were not waived passes. The owned dialog observer waits for visible, fully constructed file controls and an upload phase marker. A duplicate task-only Cargo cache created by one check was removed after verifying its exact path; normal builds use the established owned target. No main desktop/1420/user profile/provider process was launched or changed.
+
+Product Cargo check passed, app types passed, four reducer/allocation tests passed27 assertions, and docs check59 pages passed. The first guards run identified a UUID helper duplication and a nullable snapshot phase shape; these were corrected using the existing core ID factory and a discriminated error snapshot. Cargo files were regenerated by Cargo source owners; baseline schannel was fetched/preserved after offline resolution tried a downgrade. Root Bun manifests/lock and running native framework/runtime installations were not changed. G5 and final combined product integration checks remain required.
+
+G4 checks after owner corrections:44 guards passed, docs59 pages passed, product Cargo check offline/locked passed, app types passed; no new staleness in this slice. Later approved main23cc2b0 (including5cbe08e) must be preserved at integration; no main process action was taken here.

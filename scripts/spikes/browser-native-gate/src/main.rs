@@ -69,6 +69,10 @@ fn fixture_log(message: String) {
     );
 }
 #[tauri::command]
+fn fixture_click(instance_id: String, x: f64, y: f64) -> Result<(), String> {
+    product_browser::windows::fixture_click(&instance_id, x, y)
+}
+#[tauri::command]
 fn fixture_observe(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
     product_browser::windows::inspect(&window.as_ref().window())
 }
@@ -100,6 +104,7 @@ fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> 
         root.join(match evidence["profilePhase"].as_str() {
             Some("write") => "g3-write-evidence.json",
             Some("read") => "g3-read-evidence.json",
+            Some("behavior") => "g4-evidence.json",
             _ => "g2-evidence.json",
         }),
         serde_json::to_string_pretty(&evidence).map_err(|e| e.to_string())?,
@@ -260,13 +265,20 @@ fn main() {
             let _ = stream.write_all(response.as_bytes());
         }
     });
-    std::thread::spawn(|| {
-        std::thread::sleep(Duration::from_secs(45));
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(
+            if matches!(mode, GateMode::ProductDock | GateMode::ProductProfile) {
+                80
+            } else {
+                45
+            },
+        ));
         eprintln!("STALE: native fixture deadline");
         std::process::exit(2);
     });
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log])
+        .plugin(tauri_plugin_dialog::init())
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log, fixture_click])
         .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
             if matches!(mode,GateMode::ProductDock|GateMode::ProductProfile) {
@@ -278,7 +290,7 @@ fn main() {
                     let page=tauri::Url::parse(value["pageOrigin"].as_str().expect("site origin"))?;
                     assert_eq!(page.host_str(),Some("127.0.0.1"));assert_eq!(page.scheme(),"http");assert_ne!(page.port(),Some(1420));value
                 }else{config};
-                let entry=if mode==GateMode::ProductProfile{"gen/G3.html"}else{"gen/G2.html"};
+                let entry=if mode==GateMode::ProductProfile{if config["profilePhase"]=="behavior"{"gen/G4.html"}else{"gen/G3.html"}}else{"gen/G2.html"};
                 tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App(entry.into()))
                     .title("Browser native dock - owned fixture").inner_size(1100.,760.)
                     .data_directory(root.join("shell"))

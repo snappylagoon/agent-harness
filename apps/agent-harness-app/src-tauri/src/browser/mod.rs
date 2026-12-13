@@ -2,6 +2,8 @@
 use serde::Deserialize;
 use tauri::{ipc::Channel, WebviewWindow};
 #[cfg(windows)]
+mod requests;
+#[cfg(windows)]
 pub(crate) mod windows;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +39,24 @@ pub enum Action {
     },
     Geometry {
         geometry: Geometry,
+    },
+    #[serde(rename_all = "camelCase")]
+    ResolveDownload {
+        request_id: String,
+        path: Option<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    ResolvePermission {
+        request_id: String,
+        allow: bool,
+    },
+    #[serde(rename_all = "camelCase")]
+    CancelRequest {
+        request_id: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    CancelDownload {
+        request_id: String,
     },
     Back,
     Forward,

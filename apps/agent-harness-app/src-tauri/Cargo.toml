@@ -27,6 +27,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
 [target.'cfg(windows)'.dependencies]
+base64 = "=0.22.1"
+tokio = { version = "1", features = ["time"] }
 wry = "=0.58.2"
 webview2-com = "=0.39.1"
 windows = { version = "=0.62.2", features = ["Win32_System_Com"] }

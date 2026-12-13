@@ -1,0 +1,17 @@
+{
+  "downloadRequests": 2,
+  "downloadBytes": 31,
+  "uploadedBytes": 29,
+  "save": {
+    "pid": 37724,
+    "title": "Save browser download",
+    "file": "download.txt",
+    "elapsed": 5.471327000006568
+  },
+  "open": {
+    "pid": 564,
+    "title": "Open",
+    "file": "upload.txt",
+    "elapsed": 7.0261406999779865
+  }
+}

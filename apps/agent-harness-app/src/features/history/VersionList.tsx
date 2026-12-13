@@ -1,4 +1,4 @@
-import type { DocumentKind } from "@agent-harness/client-sdk";
+import type { ConfigDocumentKind } from "@agent-harness/client-sdk";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -59,7 +59,7 @@ export function VersionList({ rows, selected, onToggle, onRestore }: VersionList
 }
 
 export type VersionKeyListProps = {
-  readonly kind: DocumentKind;
+  readonly kind: ConfigDocumentKind;
   /** The key a person picks to see its history (a deleted one can be restored from there). */
   readonly onPick: (key: string) => void;
   /** Start with only the deleted documents shown. */

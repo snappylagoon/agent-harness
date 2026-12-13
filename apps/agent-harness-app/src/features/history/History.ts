@@ -1,5 +1,5 @@
 import { isAgentError } from "@agent-harness/client-sdk";
-import type { AgentClient, DocumentKind, VersionDiff, VersionSource } from "@agent-harness/client-sdk";
+import type { AgentClient, ConfigDocumentKind, VersionDiff, VersionSource } from "@agent-harness/client-sdk";
 
 // The shared part of the version history UI (docs/APP.md, "Version history"): one row shape and one `HistorySource` adapter, so the same list, compare and
 // restore components serve the file-backed kinds (`versions.*`) and the settings kinds (`sessions.settings.*`, `session_types.settings.*`). The adapter
@@ -39,7 +39,7 @@ export type HistorySource = {
 const numberOf = (ref: VersionRef): number | undefined => (ref === "latest" ? undefined : ref);
 
 /** The history of one file-backed document: an agent, a prompt, a skill or an MCP server. */
-export function documentSource(client: AgentClient, kind: DocumentKind, key: string): HistorySource {
+export function documentSource(client: AgentClient, kind: ConfigDocumentKind, key: string): HistorySource {
   return {
     kind,
     key,

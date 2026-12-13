@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { isAgentError } from "@agent-harness/client-sdk";
-import { AiFileMedium, mediaTypeFor } from "@agent-harness/core/BrowserInput";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -29,9 +28,10 @@ export function MessageAttachmentCard({ attachment }: { readonly attachment: Mes
     let url: string | null = null;
     setPreview({ kind: PreviewKind.Loading });
     if (file.data !== undefined && !file.isError) {
-      const mediaType = file.data.mediaType;
+      // Browser previews have their own format policy; unfamiliar metadata still gets a file card.
+      const mediaType = file.data.mediaType.split(";", 1)[0]!.trim().toLowerCase();
       const image = /^image\/(png|jpeg|gif|webp|avif|bmp)$/i.test(mediaType);
-      const text = mediaTypeFor(mediaType).medium === AiFileMedium.Text;
+      const text = /^text\//.test(mediaType) || /^application\/(json|xml|yaml|x-yaml|rtf)$/.test(mediaType);
       if (!image && !text) setPreview({ kind: PreviewKind.File });
       else void (async () => {
         try {

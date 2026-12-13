@@ -18,7 +18,7 @@ async function world(dock: boolean) {
   const demo = createDemoBackend({ validate: true });
   const p = await demo.client.projects.create({ name: "Project One" });
   const q = await demo.client.projects.create({ name: "Project Two" });
-  const a = (await demo.client.sessions.create({ title: "First project session", project: p.id })).session;
+  const a = (await demo.client.sessions.create({ title: "First project session", project: p.id, agent: "orchestrator" })).session;
   const b = (await demo.client.sessions.create({ title: "Second project session", project: p.id })).session;
   const loose = (await demo.client.sessions.create({ title: "Loose session" })).session;
   const scope = { kind: LayoutScopeKind.Project, id: p.id };
@@ -57,6 +57,7 @@ describe("real route-owned sidebar activation", () => {
   test.each([true, false])("dock=%s: project Tasks has no close affordance", async (dock) => {
     const { view } = await world(dock);
     const pinned = view.getByRole("tab", { name: /^Tasks/ });
+    expect(pinned.querySelector("svg.lucide-kanban")).toBeTruthy();
     expect(pinned.querySelector(".dv-default-tab-action,[data-slot=tab-close]")).toBeNull();
   });
 

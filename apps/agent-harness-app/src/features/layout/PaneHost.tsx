@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { KanbanIcon } from "lucide-react";
 import type { DockviewApi, IDockviewHeaderActionsProps } from "dockview-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -421,7 +422,7 @@ function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc:
   const tabs = groupsOf(doc.dock).flatMap((group) => group.tabs);
   return <section aria-label="Chat workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div role="tablist" aria-label="Workspace tabs" className="flex h-(--chrome-height) shrink-0 items-center overflow-x-auto border-b lg:[scrollbar-width:none]">
-      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent"><span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
+      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
     </div>
     {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "flex min-h-0 min-w-0 flex-1" : "hidden"}>{renderPane(id)}</div>)}
   </section>;

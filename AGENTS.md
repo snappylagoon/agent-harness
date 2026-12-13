@@ -25,6 +25,12 @@ Entities map camelCase fields to snake_case columns one by one (`packages/storag
 - Publish persisted changes through the existing transactional bus path so subscribers cannot observe rolled-back state. Keep subscription setup and cleanup with its owner; handle duplicate delivery, ordering, reconnect/replay and stale events where the bus contract requires it. Reuse the established UI invalidation path rather than subscribing independently in every component.
 - Keep synchronous local transitions in their owning reducer or function; they do not need a global bus round trip. Share contracts and proven common primitives across slices, not feature internals or a new generic framework.
 
+## App chrome geometry
+
+- Use the shared `--chrome-height` (40px by default) for shell, sidebar and main-content header/footer rows, project-selector rows and tab strips. Center controls using `--chrome-control-height` (32px by default); icon buttons use that size on both axes. Multiple stacked rows each retain the row height.
+- Consume the tokens from their existing owner in `apps/agent-harness-app/src/theme/tokens.css`; do not introduce independent fixed sizes for equivalent chrome. Keep rows bounded and nonwrapping, with truncation or accessible scrolling for overflow. Content headings, transcript actions, dialog bodies and the multiline composer are not chrome rows.
+- Preserve existing sidebar toggles and responsive navigation owners. Desktop shell surfaces apply at 1024px and above; tablet/mobile layout redesign is deferred. Verify actual row/control geometry and token overrides when changing chrome; DOM-only tests cannot prove layout.
+
 ## Tests: short and focused
 
 - One behaviour per scenario or test. Minimal set-up: reuse the existing steps and worlds before adding new ones.

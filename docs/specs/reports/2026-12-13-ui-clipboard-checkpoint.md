@@ -1,10 +1,10 @@
 Status: reviewed, merged into main and activated locally.
 
-# UI, Projects and clipboard checkpoint
+# UI, Projects, clipboard and localization checkpoints
 
 - Reviewed combined source: `678bd41c7be6edd063f12a2b2d1e0e7596253137`.
 - Included: tab close `4d947f3`, chat polish/tablet correction `fb9f9be`, Projects `b03b385`, clipboard `1b4c511` and final integration `678bd41`.
-- Excluded: unfinished native browser implementation and localization pilot. They remain independent branch work, not blockers for this verified checkpoint.
+- The initial UI checkpoint excluded native browsing and localization. The reviewed localization pilot was subsequently added at cf2090f; native browser product work remains separate.
 
 ## Review and verification
 
@@ -26,4 +26,14 @@ No checkpoint implementation step hit its no-growth watchdog. Owned browser fixt
 
 ## Activation
 
-Main fast-forwarded to9a6992f; dependency synchronization and desktop resource/sidecar rebuild passed. Native compilation completed in57 seconds; Agent Harness window34776 opened. Backend health on port56657 and frontend1420 returned HTTP200. The startup watchdog was released, leaving the development service running. Existing Vite config/file-watcher and badge-count permission warnings remain. No coordinator command went stale. No push or worktree deletion.
+Main fast-forwarded to 9a6992f; dependency synchronization and desktop resource/sidecar rebuild passed. Native compilation completed in 57 seconds; Agent Harness window 34776 opened. Backend health on port 56657 and frontend 1420 returned HTTP 200. The startup watchdog was released. Existing Vite config/file-watcher and badge-count permission warnings remain. No coordinator command went stale. No push or worktree deletion.
+
+## Localization review and second activation
+
+Reviewed foundation 98d390c and combined app 6652aee, including guarded preference ports, latest-request/provider lifecycle publication, pure core and separate React exports, deterministic typed ICU catalogs, explicit app preference and provider-bound formatting without changing currency values. Exact baseline source isolation and per-case comparison proved all eleven broader UI failures inherited from the pre-localization source, not a new localization regression; the baseline report retains all failures and makes no full-suite claim. The only coordinator merge conflict was additive spec-index rows, resolved by retaining both.
+
+Foundation checks passed 37 tests, package/catalog validation, root workspace types, build, 44 required guards and browser dependency/React/Vite proofs. App checks passed 26 localization/source cases, 108 formatter/clipboard logic cases, 46 selected UI cases, two project cases, affected root/app types, build, 44 guards and actual expanded-text geometry at 1137/1280 with 40/32 and 48/36 tokens. Counts include separate/overlapping worker selections. A 180-second all-workspace deadline was undersized and recovered with sequential affected checks; a bounded tooltip selector wait was corrected to the actual DOM. These incidents remain documented in the worker report; no full-suite pass is claimed.
+
+Main then advanced to cf2090f, with the reviewed localization code, shared UI and behavior documentation. Frozen dependency synchronization and desktop resource/sidecar rebuild passed. Native compilation completed in 12 seconds; window 46036 opened. Backend health on port 53807 and frontend 1420 returned HTTP 200. Installed-checkout i18n validation passed all 84 descriptors, docs passed 59 files, and whitespace/status checks were clean. The new startup watchdog was released and the desktop remains running for user testing.
+
+Production languages remain English only; development pseudo is explicit. Remaining translation inventory, real OS clipboard/undo verification and browser native MVP checks are separate. No coordinator command went stale, nothing was pushed and existing worktrees were retained.

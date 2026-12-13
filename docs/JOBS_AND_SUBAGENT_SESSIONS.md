@@ -74,6 +74,10 @@ deny, denied-command or read-only shell rules. A Full access child can create an
 authorized workspace and project-linked folders without approval. File-root checks, main-checkout blocks, secret guards and
 plugin-install approval remain in force. Protected source paths use the effective Full access grant; other modes still ask.
 
+Bare in-memory delegates inherit the same effective parent permissions through the host's tool invocation context, including
+turn-only narrowing and explicit denials. Generated project/folder notes and file/edit/bash descriptions defer approval to
+active permissions and safety guards; fallback folder access does not instruct a Full access child to ask before writing.
+
 - The lead's tool result for a delegate ends with `(sub-agent session <id>)`, and the tool call's provenance carries
   `childSessionId`, so a person or a client can open it from the lead's transcript.
 - `listSubAgentSessions(parent)` lists a session's, or a turn's, children. Reading one needs the right to view the parent.

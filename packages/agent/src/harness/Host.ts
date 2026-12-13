@@ -662,6 +662,7 @@ async function invoke(
     signal: abort.signal,
     ...(step.jobs ? { jobs: step.jobs } : {}),
     ...(step.delegates ? { delegates: step.delegates } : {}),
+    ...(step.permissions ? { permissions: step.permissions } : {}),
   });
   return await invokeSafely(step.tools, invocation);
 }

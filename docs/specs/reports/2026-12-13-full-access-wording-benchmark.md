@@ -1,4 +1,4 @@
-Status: synthetic baseline recorded before permission-text edits; runtime and wording corrections follow in a separate commit.
+Status: implemented after separately committed synthetic baseline c07acbb; generated permission wording and bare-delegate grant propagation corrected, focused verification recorded below.
 
 # Full access permission wording and bare delegation
 
@@ -41,6 +41,16 @@ Replace the unconditional approval sentences with concise wording that assigns a
 Carry the existing effective permission object from the graph/harness invocation owner to the bare delegate runtime, then use the existing inherited-grant function and copied agent defaults. Model arguments cannot supply this host context. Do not introduce a bypass flag, change session resumption architecture or grant unrelated operations.
 
 After the report commit, update the existing bash evidence row and append file/edit/project/folder evidence rows using these stable generated fixtures. Add focused regression cases for mode-neutral generated text and real authorized/denied bare writes, and rerun the synthetic benchmark plus affected types, guards and docs.
+
+## Result after the baseline commit
+
+The same benchmark now reports no unconditional-ask match in any of the five generated producers, and all five behavior expectations match. Full access writes the exact fixture content without asking; Manual, parent cap and turn-only narrowing each ask once and do not write after refusal; explicit denial never writes. The final rerun took 234 ms of benchmark time. This comparison measures generated strings and tool effects, not a live model's decision to ask conversationally.
+
+Production notes keep their existing signatures. The folder note explicitly identifies folder access as a fallback to active permissions and explicit rules, while retaining safety guards. Project paths, task-worktree guidance, reference read-only instructions and outside-folder restrictions are preserved. Descriptions for file creation, editing and bash use a short permission-dependent approval sentence. The existing bash evidence row is updated and four rows are appended for generated file/edit/project/folder strings; no row is removed, and the minimum-row ratchet rises from 9 to 13.
+
+Bare delegation now receives the existing effective permission object from the graph batch or harness host as trusted invocation context, separate from model tool arguments. `AiDelegateRuntime` caps the child's explicit settings against that object and binds a copy before requesting its run. Parent caps, ask/deny rules, denied commands and read-only shell restrictions therefore reach the bare child without adding a bypass state. A low-level runtime invocation with no parent permission context keeps its previous standalone behavior. Session-host binding and resumption architecture are unchanged.
+
+Focused regression coverage includes real file creation/editing and Windows shell writes, project-linked folders, protected source paths, Manual and narrowed modes, parent denials, denied commands and read-only shell profiles, and outside-root/workdir refusal. Both graph and harness invocation routes execute an actual child write. A child model's captured request proves the generated note and tool descriptions were supplied before the linked-folder mutation. Existing cancellation and refusal tests still pass. The ten-file focused run passes 314 tests with 715 assertions in 41.74 seconds; separate final guard/type/doc results are recorded in the worker handoff report.
 
 ## Limits
 

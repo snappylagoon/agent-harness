@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added server-only `@agent-harness/sessions/selfedit` preparation entry: canonical worktree capture, restricted opaque environment copy, owned receipts/cleanup and callback-disabled trusted Git. Automatic lifecycle execution remains separate.
+
 - Added server-only `@agent-harness/playwright-runner` entry for immutable executor request/result/cancel contracts and hard-gated admission. Managed execution is unavailable pending S0 isolation proof; no production browser runtime dependency is installed.
 
 - **Added:** `@agent-harness/core/ModelSelection`, a browser-safe public entry for shared reasoning choices/adaptation, their types and serving-provider display names; no client or binding imports. Existing generation effort exports are preserved.

@@ -1,4 +1,4 @@
-Status: verified implementation benchmark; desktop activation pending.
+Status: verified and activated locally on main.
 
 # Chrome sizing and desktop shell evidence
 
@@ -33,3 +33,7 @@ Record the verified common token contract in AGENTS.md so future chrome changes 
 ## Coordinator instruction checks
 
 After the instruction and hash update, frozen-lockfile installation, all 44 guards and docs checks passed. The first guard attempt was stopped after a missing workspace dependency error; installing dependencies in the new integration worktree resolved it. A PowerShell hash API unavailable in this shell was replaced with its supported SHA256 implementation before verification. Neither was a stale step. Final source and whitespace review passed; the reviewed code is unchanged from the worker's tested combined head apart from this instruction/evidence documentation.
+
+## Activation
+
+Main fast-forwarded to `c42776b`, then dependencies, copied desktop resources and the backend sidecar rebuilt successfully. Native Tauri development startup completed in about a minute. The Agent Harness window opened (PID 40804); the checkout-owned backend `/healthz` on port 54020 and frontend port 1420 both returned HTTP 200. Existing badge-count permission and Vite file-watcher/config warnings remain. The startup watchdog was released after these health checks; development processes intentionally remain running for user testing. No coordinator command went stale. Nothing was pushed and existing worktrees were retained.

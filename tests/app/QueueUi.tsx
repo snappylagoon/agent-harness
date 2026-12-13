@@ -5,7 +5,8 @@ import { queueTiming } from "@agent-harness/app/features/chat/useQueue";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
-import { body, chat, press, type } from "./ComposerUi";
+import { body, chat, paste, press, type } from "./ComposerUi";
+import { readBox } from "@agent-harness/app/modules/ComposerApi";
 import { cleanup, fireEvent, waitFor, waitUntilGone, within } from "./Dom";
 
 // The queue menu and the edit of a queued message: the groups, the three buttons of an item, Steer, Delete and Edit, the composer's Editing mode
@@ -121,6 +122,20 @@ export function queueTests(): void {
       await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
       return menu;
     };
+
+    test("files pasted during edit return to the normal draft without entering saved text", async () => {
+      const ui = await queued("queued text");
+      type(ui.box, "normal draft");
+      paste(ui.box, "", [new File(["before"], "before.png", { type: "image/png" })]);
+      await startEdit(ui, "queued text");
+      paste(ui.box, "", [new File(["during"], "during.png", { type: "image/png" })]);
+      expect(paste(ui.box, "x".repeat(2501)).defaultPrevented).toBe(false);
+      type(ui.box, "edited text");
+      fireEvent.click(ui.form.getByRole("button", { name: "Save edit" }));
+      await waitFor(() => expect(ui.box.value).toBe("normal draft"));
+      expect(readBox(ui.sessionId).files.map((file) => file.name)).toEqual(["before.png", "during.png"]);
+      expect((await waitingTexts(ui))[0]!.text).toBe("edited text");
+    });
 
     test("the message goes in the box, the buttons become Save and Cancel, and the old draft is kept", async () => {
       const ui = await queued("first", "second");

@@ -11,3 +11,4 @@ export * from "./Never";
 export * from "./DelegateState";
 export * from "./DelegateResults";
 export * from "./Versions";
+export { DEFAULT_PROJECT_AGENT } from "./wire/Projects";

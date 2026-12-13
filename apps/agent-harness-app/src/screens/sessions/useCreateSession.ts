@@ -11,20 +11,20 @@ import { labelsForModel } from "../../features/chat/Settings";
 // default agent), an optional title, and the model and reasoning level as session labels (`labelsForModel`). The permission choice the person made last
 // (`PermissionMode.ts`) is written into the new session's settings. Refreshes the sessions list.
 
-export type NewSession = { readonly agent?: string; /** A catalogue agent to bind the new session to (`agents.list`); refused, no session is made. */ readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string; /** A project (its id) the session works in; left out, the sidebar's current project (none: a chat with no project). */ readonly project?: string };
+export type NewSession = { readonly agent?: string; /** A catalogue agent to bind the new session to (`agents.list`); refused, no session is made. */ readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string; /** A project (its id) the session works in; left out, the sidebar's current project (none: a chat with no project). */ readonly project?: string; /** Reuse only when retrying the same creation attempt. */ readonly idempotencyKey?: string };
 
 export function useCreateSession() {
   const client = useClient();
   const queries = useQueryClient();
   const currentProject = useSidebarProject();
-  return async ({ agent = "", catalogAgent = null, title = "", model = "", reasoning = "", project = currentProject ?? undefined }: NewSession = {}) => {
+  return async ({ agent = "", catalogAgent = null, title = "", model = "", reasoning = "", project = currentProject ?? undefined, idempotencyKey }: NewSession = {}) => {
     const created = await client.sessions.create({
       ...(project === undefined ? {} : { project }),
       ...(catalogAgent === null ? {} : { agent: catalogAgent }),
       ...(agent.trim() === "" ? {} : { agentRef: agent.trim() }),
       ...(title.trim() === "" ? {} : { title: title.trim() }),
       labels: labelsForModel(model, reasoning),
-    });
+    }, idempotencyKey === undefined ? undefined : { idempotencyKey });
     // the permission choice the person made last goes with them into the new session (`ask` is what a session has without one)
     const choice = loadPermissionChoice();
     if (choice !== PermissionChoice.Ask) {

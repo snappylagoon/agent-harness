@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
+import { KanbanIcon } from "lucide-react";
 import type { DockviewApi, IDockviewHeaderActionsProps } from "dockview-react";
 import type { ReactNode } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { MainSidebarToggle } from "@/layout/MainSidebarToggle";
 import { cn } from "cn";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -401,27 +403,28 @@ export function PaneHost({ scope }: { scope: LayoutScope }) {
     setReady(true);
   }, []);
 
-  if (empty) {
-    return (
+  return <div data-workspace-host className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+    <div data-workspace-main-control className="absolute left-0 top-0 z-10 hidden h-(--chrome-height) w-(--chrome-height) items-center justify-center lg:flex"><MainSidebarToggle /></div>
+    {empty ? (
       <section aria-label="Chat workspace" data-dock-empty="true" className="flex min-w-0 flex-1 items-center justify-center text-sm text-muted-foreground">
         No pane is open
       </section>
-    );
-  }
-  if (!dock) return <FallbackWorkspace doc={doc} renderPane={renderPane} onFocusPane={onFocusPane} onClosePane={onClosePane} />;
-  return (
+    ) : !dock ? <FallbackWorkspace doc={doc} renderPane={renderPane} onFocusPane={onFocusPane} onClosePane={onClosePane} /> : (
     <div data-dock-host="true" data-dock-scope={scope.kind} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <DockHost key={`${scope.kind}:${scope.id}`} doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} onClosePane={onClosePane} />
     </div>
-  );
+    )}
+  </div>;
 }
 
 /** Same scoped document and policy as the dock; only the presentation differs. */
 function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc: LayoutDoc; renderPane: (id: string) => ReactNode; onFocusPane: (id: string) => void; onClosePane: (id: string) => void }) {
   const tabs = groupsOf(doc.dock).flatMap((group) => group.tabs);
   return <section aria-label="Chat workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
-    <div role="tablist" aria-label="Workspace tabs" className="flex h-(--chrome-height) shrink-0 items-center overflow-x-auto border-b">
-      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent"><span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}>{"\u00D7"}</span>}</button>)}
+    <div data-workspace-tab-band className="flex h-(--chrome-height) shrink-0 border-b lg:pl-(--chrome-height)">
+    <div role="tablist" aria-label="Workspace tabs" className="flex min-w-0 flex-1 items-center overflow-x-auto lg:[scrollbar-width:none]">
+      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
+    </div>
     </div>
     {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "flex min-h-0 min-w-0 flex-1" : "hidden"}>{renderPane(id)}</div>)}
   </section>;

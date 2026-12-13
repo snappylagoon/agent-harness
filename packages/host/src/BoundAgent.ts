@@ -124,7 +124,7 @@ export function hostAgentCatalog(root: Root): IAgentCatalog {
 }
 
 /** The shipped catalog agent every chat, in a project or not, is bound to when none is asked for (only when the catalog has it). */
-export const DEFAULT_PROJECT_AGENT = "orchestrator";
+export { DEFAULT_PROJECT_AGENT } from "@agent-harness/core";
 
 /** The agent a turn runs as: its id (null when unbound) and the catalog ids it may delegate to. */
 export type CatalogLead = { readonly id: string | null; readonly delegates: readonly string[] };

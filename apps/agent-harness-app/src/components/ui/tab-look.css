@@ -90,8 +90,7 @@
   box-shadow: none;
 }
 
-/* the close mark of a tab: a small icon button */
-.app-tab-close,
+/* Preserve the dock's existing controls below the desktop breakpoint. */
 .dock-theme .dv-tab .dv-default-tab .dv-default-tab-action {
   display: inline-flex;
   align-items: center;
@@ -103,10 +102,53 @@
   border-radius: var(--radius-sm);
   color: var(--tab-foreground);
 }
-.app-tab-close:hover,
 .dock-theme .dv-tab .dv-default-tab-action:hover {
   color: var(--tab-foreground-selected);
   background: var(--accent);
+}
+
+/* Desktop close controls share a chrome-sized target and an inset hover mark. */
+@media (min-width: 1024px) {
+  .app-tab-close,
+  .dock-theme .dv-tab .dv-default-tab > .dv-default-tab-action {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    width: var(--chrome-control-height);
+    height: var(--chrome-control-height);
+    padding: 0;
+    border-radius: var(--radius-sm);
+    color: var(--tab-foreground);
+  }
+  .app-tab-close::before,
+  .dock-theme .dv-tab .dv-default-tab > .dv-default-tab-action::before {
+    content: "";
+    position: absolute;
+    inset: var(--spacing);
+    border-radius: var(--radius-sm);
+    pointer-events: none;
+  }
+  .app-tab-close > svg,
+  .dock-theme .dv-tab .dv-default-tab > .dv-default-tab-action > svg {
+    position: relative;
+  }
+  .app-tab-close:hover,
+  .dock-theme .dv-tab .dv-default-tab > .dv-default-tab-action:hover {
+    color: var(--tab-foreground-selected);
+    background: transparent;
+  }
+  .app-tab-close:hover::before,
+  .dock-theme .dv-tab .dv-default-tab > .dv-default-tab-action:hover::before {
+    background: var(--accent);
+  }
+
+  /* A close target already supplies the trailing space; plain/pinned tabs keep theirs. */
+  .app-pane-tab:has(> .app-tab-close),
+  .dock-theme .dv-tab:has(.dv-default-tab > .dv-default-tab-action) {
+    padding-inline-end: 0;
+  }
 }
 
 /* ---- the dock's tab header (dockview): the strip, its tabs, the focus ring */

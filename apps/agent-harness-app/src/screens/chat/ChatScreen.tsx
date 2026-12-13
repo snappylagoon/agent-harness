@@ -21,6 +21,8 @@ import { ThreadNotice } from "./ThreadNotice";
 import { useAnswer } from "../../features/approvals/Approvals";
 import { contextWindowOf } from "../../features/chat/Adapter";
 import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
+import { boxKey, boxSendStore } from "../../modules/ComposerApi";
+import { runSend } from "../../features/chat/SendSteps";
 import type { AskAnswer } from "../../features/chat/ComposerContextMenu";
 import { AskKind, openAskOf } from "../../features/chat/ComposerContextMenuAsk";
 import type { OpenAsk } from "../../features/chat/ComposerContextMenuAsk";
@@ -53,7 +55,7 @@ import { TRACE_ROUTE } from "../traces/paths";
 
 type Outgoing = { readonly text: string; readonly files: readonly File[] };
 
-/** `embedded`: shown in a tab of another chat's workspace, so it has no header (the workspace has the title and the sidebar toggle stays on the chat tab). */
+/** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
 export function ChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean }) {
   const client = useClient();
@@ -143,16 +145,20 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
 
   const send = useMutation({
     mutationFn: async ({ text, files }: Outgoing) => {
-      for (const file of files) {
-        await client.files.attach({ sessionId, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type });
-      }
-      if (files.length > 0) {
-        await queries.invalidateQueries({ queryKey: keys.files.all });
-      }
-      return client.turns.start({ sessionId, message: text, expandCommands: true, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }), ...(settings === undefined ? {} : { settings }) });
+      const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
+      await runSend(boxSendStore(boxKey(sessionId)), {
+        create: async () => sessionId,
+        attach: (id, file, signal) => client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal }),
+        start: async (id, message, idempotencyKey, signal) => {
+          result.value = await client.turns.start({ sessionId: id, message, expandCommands: true, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }), ...(settings === undefined ? {} : { settings }) }, { idempotencyKey, signal });
+        },
+      }, files, text);
+      if (result.value === null) throw new Error("This session already has a send in flight.");
+      return result.value;
     },
     onSuccess: (started, { text }) => settle(started, text),
     onError: notifyError,
+    onSettled: (_result, _error, { files }) => files.length === 0 ? undefined : queries.invalidateQueries({ queryKey: keys.files.all }),
   });
 
   const regenerate = useMutation({
@@ -250,7 +256,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   const slotContext = { sessionId, sessionType: session.data?.session.sessionType ?? null, route: "chat" };
   return (
     <section aria-label="Chat panel" className={`${CHAT_CONTAINER} relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
-      {/* The header keeps only what a conversation needs at hand: the sidebar toggle (the menu bar above it has the mobile one), the session title and
+      {/* The header keeps only what a conversation needs at hand: the session title and
           selector, then Attachments, Settings (branches, details, usage and the settings of the session are in that dialog) and New session. Its own
           layer (relative z-20) above the history: the session selector opens out of it, over the thread. It never wraps; titles truncate. */}
       {embedded ? (
@@ -261,7 +267,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
       <header className={`chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto border-b ${CHAT_GUTTERS}`}>
         <TooltipGroup>
           <Tip label="Toggle sidebar (Ctrl+B)" side="bottom">
-            <SidebarTrigger className="hidden md:inline-flex" aria-label="Toggle sidebar" />
+            <SidebarTrigger className="hidden md:inline-flex lg:hidden" aria-label="Toggle sidebar" />
           </Tip>
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
           <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
@@ -297,7 +303,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
 
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
           <MessageScroller className="min-w-0 flex-1">
             <MessageScrollerViewport aria-live="polite" className={`pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>

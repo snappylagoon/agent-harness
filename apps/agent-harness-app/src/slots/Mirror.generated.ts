@@ -324,6 +324,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "terminals.ack": "terminals:run",
   "terminals.watch": "terminals:read",
   "terminals.shells": "terminals:read",
+  "projects.orchestrator.ensure": "sessions:write",
   "projects.create": "projects:write",
   "projects.add": "projects:write",
   "projects.get": "projects:read",

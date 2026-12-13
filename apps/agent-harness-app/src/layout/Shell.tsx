@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { useBusInvalidation } from "../features/events/useBusInvalidation";
 import { InspectHost } from "../features/inspect/InspectHost";
 import { NavigationPhase, displayedNavigation } from "../features/navigation/State";
+import { WorkspaceRouteKind, parseWorkspaceRoute } from "../features/navigation/Routes";
 import { useWorkspaceNavigation } from "../features/navigation/WorkspaceNavigation";
 import { NotificationSync } from "../features/notifications/Inbox";
 import { SidebarFrame } from "../features/sidebar/SidebarFrame";
@@ -78,7 +79,7 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
       navigationWidth={railWidth}
       before={<NotificationSync />}
       left={navigation !== null && displayed === null ? null : match?.route.sidebar === undefined ? <SidebarFrame routes={routes} /> : <match.route.sidebar />}
-      main={<MainArea title={match?.route.title ?? "Agent Harness"} fullBleed={fullBleed} outlet={outlet} pending={navigation?.state.phase === NavigationPhase.Resolving} />}
+      main={<MainArea title={match?.route.title ?? "Agent Harness"} fullBleed={fullBleed} workspaceHeader={parseWorkspaceRoute(acceptedPath).kind === WorkspaceRouteKind.Workspace} outlet={outlet} pending={navigation?.state.phase === NavigationPhase.Resolving} />}
       right={<RightSidebar />}
     >
       <Suspense fallback={null}>

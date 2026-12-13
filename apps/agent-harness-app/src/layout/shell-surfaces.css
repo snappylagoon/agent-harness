@@ -1,53 +1,52 @@
-/* Tailwind lg: only desktop gets the continuous shell and inset body surfaces.
+/* All widths share the continuous shell and inset body surfaces.
    These classes belong to actual layout containers, never popup descendants. */
-@media (min-width: 1024px) {
-  .desktop-shell,
-  .desktop-shell > [data-slot="sidebar-inset"],
-  .desktop-shell > [data-surface="sidebar-right"],
-  .desktop-shell > [data-surface="sidebar-right-closed"] {
-    background: var(--sidebar);
-  }
 
-  .desktop-shell > [data-slot="sidebar"] > [data-slot="sidebar-container"],
-  .desktop-shell > [data-surface="sidebar-right"],
-  .desktop-shell > [data-surface="sidebar-right-closed"],
-  .desktop-shell [data-slot="right-sidebar-header"],
-  .desktop-shell .settings > header,
-  .desktop-shell [data-chat-workspace-tabs] {
-    border-width: 0;
-  }
+.desktop-shell,
+.desktop-shell > [data-slot="sidebar-inset"],
+.desktop-shell > [data-surface="sidebar-right"],
+.desktop-shell > [data-surface="sidebar-right-closed"] {
+  background: var(--sidebar);
+}
 
-  .desktop-shell [data-slot="sidebar-footer"] {
-    border-top-width: 0;
-  }
+.desktop-shell > [data-slot="sidebar"] > [data-slot="sidebar-container"],
+.desktop-shell > [data-surface="sidebar-right"],
+.desktop-shell > [data-surface="sidebar-right-closed"],
+.desktop-shell [data-slot="right-sidebar-header"],
+.desktop-shell .settings > header,
+.desktop-shell [data-chat-workspace-tabs] {
+  border-width: 0;
+}
 
-  .desktop-shell [data-slot="shell-navigation-resize"]::after {
-    background: transparent;
-  }
+.desktop-shell [data-slot="sidebar-footer"] {
+  border-top-width: 0;
+}
 
-  .desktop-shell [data-slot="shell-navigation-resize"]:is(:hover, :focus-visible)::after {
-    background: var(--sidebar-ring);
-  }
+.desktop-shell [data-slot="shell-navigation-resize"]::after {
+  background: transparent;
+}
 
-  .main-surface {
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    background: var(--background);
-  }
+.desktop-shell [data-slot="shell-navigation-resize"]:is(:hover, :focus-visible)::after {
+  background: var(--sidebar-ring);
+}
 
-  .dock-panel-frame {
-    padding: 0 4px 8px;
-  }
+.main-surface {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  background: var(--background);
+}
 
-  .routed-surface {
-    margin: 8px;
-  }
+.dock-panel-frame {
+  padding: 0 4px 8px;
+}
 
-  .headed-surface {
-    margin: 0 4px 8px;
-  }
+.routed-surface {
+  margin: 8px;
+}
 
-  .desktop-shell [data-chat-workspace-tabs] {
-    background: transparent;
-  }
+.headed-surface {
+  margin: 0 4px 8px;
+}
+
+.desktop-shell [data-chat-workspace-tabs] {
+  background: transparent;
 }

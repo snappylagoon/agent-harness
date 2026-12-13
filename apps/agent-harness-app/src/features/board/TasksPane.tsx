@@ -57,7 +57,7 @@ export function TasksPane({ sessionId }: { sessionId: string }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-4 sm:p-6">
       {scope.ownNumber === null ? null : (
-        <div role="group" aria-label="Tasks shown" className="flex shrink-0 gap-1">
+        <div role="group" aria-label="Tasks shown" className="flex h-(--chrome-height) shrink-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
           {MODES.map((one) => (
             <Button key={one.value} type="button" size="sm" variant={mode === one.value ? "secondary" : "outline"} aria-pressed={mode === one.value} onClick={() => setMode(one.value)}>
               {one.label}

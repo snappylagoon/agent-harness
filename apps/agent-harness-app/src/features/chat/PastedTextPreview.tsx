@@ -7,7 +7,7 @@ export type Preview = { readonly kind: typeof PreviewKind.Closed } | { readonly 
 
 export function PastedTextPreview({ name, text, onClose, onMove }: { readonly name: string; readonly text: string; readonly onClose: () => void; readonly onMove: () => void }) {
   return <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
-    <DialogContent className="sm:max-w-2xl">
+    <DialogContent className="sm:max-w-2xl" data-pasted-text-preview>
       <DialogHeader>
         <DialogTitle>{name}</DialogTitle>
         <DialogDescription>Pasted text. Uploads when sent. The model receives at most 100,000 characters, or its lower text limit; the full file stays available.</DialogDescription>

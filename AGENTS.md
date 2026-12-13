@@ -13,6 +13,18 @@
 
 Entities map camelCase fields to snake_case columns one by one (`packages/storage/src/orm/mikro/Entities*.ts`).
 
+## Implementation: state machines, events and vertical slices
+
+- Before implementing behavior, identify its states, events, legal transitions and invariants. Use a compact transition table or graph when the flow has multiple steps.
+- Represent mutually exclusive modes and lifecycle phases with one named enum or discriminated union. Follow the existing `as const` enum-object pattern; keep state-specific data in the matching union member so invalid combinations cannot be constructed.
+- Do not model one lifecycle with loosely related flags such as `isLoading`, `isReady` and `hasFailed`. Keep transitions in one owning reducer or pure function, handle events exhaustively, and derive UI flags and available actions from the state.
+- Include failure, cancellation, retry and stale-event behavior where applicable. Test transitions and boundary cases with focused tables using existing helpers.
+- Booleans are appropriate for independent yes/no facts or values derived from state. Do not add a framework, duplicate state or refactor unrelated code just to satisfy this rule.
+- Implement each change as a vertical slice of one observable behavior: trace the trigger through the UI/API, application/domain logic and storage/adapters it needs, with its tests and documentation. Keep feature-specific state, events and behavior with their owning feature; preserve existing package boundaries and public entrypoints instead of reorganizing unrelated layers.
+- Distinguish commands (requests to do something) from events (facts that happened). Use typed event payloads and shared enum event kinds; events drive state transitions. Reuse the existing `@agent-harness/event-bus` and its `EventType` constants for cross-feature or cross-process notifications rather than introducing another event emitter, polling loop or direct mutation of a sibling feature's state.
+- Publish persisted changes through the existing transactional bus path so subscribers cannot observe rolled-back state. Keep subscription setup and cleanup with its owner; handle duplicate delivery, ordering, reconnect/replay and stale events where the bus contract requires it. Reuse the established UI invalidation path rather than subscribing independently in every component.
+- Keep synchronous local transitions in their owning reducer or function; they do not need a global bus round trip. Share contracts and proven common primitives across slices, not feature internals or a new generic framework.
+
 ## Tests: short and focused
 
 - One behaviour per scenario or test. Minimal set-up: reuse the existing steps and worlds before adding new ones.

@@ -1,0 +1,12 @@
+[
+  { "id": "app.settings.title", "message": "Settings", "comment": "Settings heading and tablist accessible name." },
+  { "id": "app.settings.back", "message": "Back", "comment": "Settings sidebar return link." },
+  { "id": "app.settings.backSessions", "message": "Back to sessions", "comment": "Settings return link accessible name." },
+  { "id": "app.settings.language", "message": "Language", "comment": "App-only language preference label and accessible name." },
+  { "id": "app.settings.languageHelp", "message": "Choose the language of this app. System uses your device language when supported, otherwise English.", "comment": "Language preference explanation; does not claim that all app content is translated." },
+  { "id": "app.settings.system", "message": "System", "comment": "Follow system locale preference choice." },
+  { "id": "app.settings.english", "message": "English", "comment": "Supported production language choice." },
+  { "id": "app.settings.pseudo", "message": "Pseudo (development only)", "comment": "Explicitly development-only expanded test locale choice." },
+  { "id": "app.settings.languageLoading", "message": "Loading language…", "comment": "Locale engine loading status; app stays mounted." },
+  { "id": "app.settings.languageFailed", "message": "The selected language could not be loaded. English is available.", "comment": "Locale engine failure status with English fallback." }
+]

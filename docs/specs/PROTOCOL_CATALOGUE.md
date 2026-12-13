@@ -818,6 +818,8 @@ Reading a feed for a UI: `model.delta` for the typing effect (drop it with `incl
 
 ### 4.15 Counts
 
+Current registry (2026-12-13): **226 methods**: **199 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure`. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
+
 | Section | Methods | EXISTS | EXTEND | NEW | SERVER | rest | ws | rest+ws |
 |---|---|---|---|---|---|---|---|---|
 | 4.1 Meta | 3 | 1 | 0 | 0 | 2 | 3 | 0 | 0 |
@@ -1079,6 +1081,7 @@ A project is a named folder under the projects base (`projects` option, `AGENT_H
 | `projects.create` | rest | `POST /api/v1/harness/projects` | NEW | NEW | none (the caller owns what it creates) |
 | `projects.add` | rest | `POST /api/v1/harness/projects/add` | NEW | NEW | none (the caller owns what it creates) |
 | `projects.get` | rest | `GET /api/v1/harness/projects/{project_id}` | NEW | NEW | view (a project) |
+| `projects.orchestrator.ensure` | rest | `POST /api/v1/harness/projects/{project_id}/orchestrator` | `ensureProjectOrchestrator` | EXISTS | project view and session view/run for reuse; project admin for creation; token `sessions:write` |
 | `projects.list` | rest | `GET /api/v1/harness/projects` | NEW | NEW | view (a project) |
 | `projects.update` | rest | `PATCH /api/v1/harness/projects/{project_id}` | NEW | NEW | admin (a project) |
 | `projects.remove` | rest | `DELETE /api/v1/harness/projects/{project_id}` | NEW | NEW | admin (a project) |
@@ -1098,6 +1101,7 @@ A project is a named folder under the projects base (`projects` option, `AGENT_H
 | `projects.create` | `name` *req*; `repos` (absolute paths of existing folders, in order) | `ProjectDetail`: a `Project` with `repos: ProjectRepo[]` | `project_path_invalid`, `project_repo_duplicate` | the folder `<base>/<slug>` is made with `workspaces`, `repos` and `scratch` inside; a refused path leaves nothing behind; the slug comes from the name and a taken one gets `-2`, `-3` |
 | `projects.add` | `path` *req* (an absolute path) | `ProjectDetail` | `project_path_invalid` | one call: a project named for the folder, with that folder as its one repo |
 | `projects.get` | none (`project_id` in the path: the id or the slug) | `ProjectDetail` | `project_not_found` | |
+| `projects.orchestrator.ensure` | `project_id` *req* (the path: id or slug) | `{ session: Session, created: boolean }` | `project_not_found`, `project_forbidden`, `project_conflict`, `agent_not_found`, `agent_unresolved`, `session_settings_forbidden`, `session_being_made` | reuses an accessible active root project chat bound to the primary Orchestrator; otherwise creates a real session and root timeline with agent/project bindings, idempotently per project/caller; no provider turn; preserves existing identities and titles |
 | `projects.list` | none | `{ items: Project[], next_cursor: null }`, oldest first | none | only the projects the caller may view |
 | `projects.update` | `name`; `kind` (`folder`, `coding` or null); `expected_updated_at` | `ProjectDetail` | `project_not_found`, `project_forbidden`, `project_conflict` | the slug and folder stay on rename; `kind` pins a kind (null removes the pin); `expected_updated_at` is the `updated_at` the caller read: another write since is `project_conflict` (409); left out, the stored one |
 | `projects.remove` | none | `{}` | `project_not_found`, `project_forbidden` | removes the row and the folder the engine made (only inside the base); a linked repo is never touched |

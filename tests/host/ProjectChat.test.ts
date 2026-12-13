@@ -124,6 +124,16 @@ describe("project workspace Orchestrator initialization", () => {
     expect((await host.getSessionProject({ caller: ann, sessionId: made.session.id })).project).toBeNull();
     await expect(host.ensureProjectOrchestrator({ caller: ann, projectId })).rejects.toMatchObject({ code: "project_not_found" });
   });
+  test("a deleted default session can initialize again without reviving the deleted identity", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const first = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    await host.deleteSession({ caller: ann, sessionId: first.session.id });
+    const next = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    expect(next.created).toBe(true);
+    expect(next.session.id).not.toBe(first.session.id);
+    expect((await host.listSessions({ caller: ann, projectId })).items).toHaveLength(1);
+  });
 });
 
 /** The tool names the model is sent on the first turn of a session. */

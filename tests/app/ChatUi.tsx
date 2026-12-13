@@ -265,7 +265,7 @@ export function chatTests(): void {
       await waitFor(() => within(ui.view.getByLabelText("Files to attach")).getByText("dropped.md"));
     });
 
-    test("the header keeps the tablet toggle, title, Attachments, Settings and New session", async () => {
+    test("the chat header keeps conversation controls and never contains a sidebar toggle", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       const ui = open(`#/sessions/${session.id}`, connection);
@@ -278,19 +278,22 @@ export function chatTests(): void {
       });
       await waitFor(() => within(header).getByText("Lead"));
       const names = [...header.querySelectorAll("button, a[href]")].map((node) => node.getAttribute("aria-label") ?? node.textContent ?? "");
-      expect(names).toEqual(["Toggle sidebar", "Choose a session", "Attachments", "Session settings", "New session"]);
+      expect(names).toEqual(["Choose a session", "Attachments", "Session settings", "New session"]);
       expect(ui.view.queryByRole("complementary", { name: "Session details" })).toBeNull();
     });
 
-    test("at 800px the existing chat-header toggle still controls the content sidebar", async () => {
+    test.each([390, 720, 800, 1024, 1280])("at %spx the workspace header owns the only sidebar toggle", async (width) => {
       const previousWidth = window.innerWidth;
-      window.innerWidth = 800;
+      window.innerWidth = width;
       try {
         const connection = demoConnection();
         const { session } = await connection.client.sessions.create({ title: "Tablet chat" });
         const ui = open(`#/sessions/${session.id}`, connection);
-        fireEvent.click(await ui.view.findByRole("button", { name: "Toggle sidebar" }));
-        expect(document.querySelector('[data-slot="sidebar"]')?.getAttribute("data-state")).toBe("collapsed");
+        await ui.view.findByRole("textbox", { name: "Message" });
+        const toggle = await ui.view.findByRole("button", { name: "Toggle sidebar" });
+        expect(toggle.closest("[data-workspace-main-control]")).toBeTruthy();
+        expect(ui.view.container.querySelector("[data-main-mobile-header]")).toBeNull();
+        expect(ui.view.queryAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
       } finally {
         window.innerWidth = previousWidth;
       }

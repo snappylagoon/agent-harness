@@ -6,7 +6,6 @@ import { useEffect, useMemo, useReducer, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
@@ -266,9 +265,6 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
       ) : (
       <header className={`chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto border-b ${CHAT_GUTTERS}`}>
         <TooltipGroup>
-          <Tip label="Toggle sidebar (Ctrl+B)" side="bottom">
-            <SidebarTrigger className="hidden md:inline-flex lg:hidden" aria-label="Toggle sidebar" />
-          </Tip>
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
           <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
           <div className="chat-header-actions ml-auto flex shrink-0 items-center gap-2">

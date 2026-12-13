@@ -1,4 +1,4 @@
-param([ValidateSet('node', 'browser', 'deadline', 'cancel')][string]$Mode = 'browser')
+param([ValidateSet('node', 'browser', 'browser_local', 'browser_local_no_crashpad', 'browser_direct', 'browser_native', 'browser_native_full', 'browser_native_full_no_crashpad', 'deadline', 'cancel', 'spawn_ignore', 'spawn_pipe', 'spawn_files', 'spawn_local', 'native_pipe')][string]$Mode = 'browser')
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $fixtureRoot = Join-Path $repoRoot '.tmp/playwright-runtime-fixture'
@@ -31,7 +31,29 @@ try { require('@playwright/test'); result.playwright_import = 'ok'; }
 catch (error) { result.playwright_import = String(error.stack).slice(0, 4000); }
 async function main() {
   let browser;
+  let restoreStdio;
   try {
+    if (mode.startsWith('spawn_') || mode === 'native_pipe') {
+      const spawn = require('node:child_process').spawn;
+      const local = mode === 'spawn_local' ? await require('./LocalStdio.cjs').localPair() : null;
+      let localOutput = '';
+      if (local) local.parent.on('data', chunk => { localOutput += chunk.toString(); });
+      const stdio = mode === 'spawn_ignore' ? 'ignore' : mode === 'spawn_pipe' ? ['ignore', 'pipe', 'pipe'] : ['ignore', local ? local.child : fs.openSync(path.join(root, 'scratch', 'child-output.log'), 'w'), fs.openSync(path.join(root, 'scratch', 'child-error.log'), 'w')];
+      progress('minimal child spawn entered: ' + mode);
+      const executable = mode === 'native_pipe' ? path.join(root, 'native-pipe-probe.exe') : process.execPath;
+      const child = spawn(executable, mode === 'native_pipe' ? [] : ['-e', 'process.stdout.write("synthetic-child");'], { stdio, windowsHide: true });
+      progress('minimal child spawn returned: pid=' + child.pid);
+      if (local) local.child.destroy();
+      if (mode === 'spawn_pipe') { child.stdout.resume(); child.stderr.resume(); }
+      result.child_exit = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+      progress('minimal child closed: ' + result.child_exit);
+      if (local) {
+        result.local_pipe_output = localOutput;
+        local.parent.destroy();
+      }
+      if (mode === 'native_pipe') result.native_pipe = fs.readFileSync(path.join(root, 'scratch', 'child-output.log'), 'utf8');
+      return;
+    }
     if (mode === 'deadline' || mode === 'cancel') {
       const child = require('node:child_process').spawn(process.execPath, ['-e', 'while(true){}'], { stdio: 'ignore' });
       progress('nested child spawned ' + child.pid);
@@ -50,8 +72,27 @@ async function main() {
       }
       return;
     }
+    if (mode === 'browser_direct') {
+      const executable = path.join(root, 'browsers', 'chromium_headless_shell-1259', 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+      const outputFd = fs.openSync(path.join(root, 'scratch', 'browser-direct-output.log'), 'w');
+      const errorFd = fs.openSync(path.join(root, 'scratch', 'browser-direct-error.log'), 'w');
+      const args = ['--headless', '--no-first-run', '--no-default-browser-check', '--disable-background-networking', '--disable-component-update', '--enable-logging=stderr', '--v=1', '--user-data-dir=' + path.join(root, 'scratch', 'direct-browser-profile'), '--dump-dom', 'data:text/html,<h1>Synthetic fixture</h1>'];
+      progress('direct browser file-stdio launch entered; sandbox retained');
+      const child = require('node:child_process').spawn(executable, args, { stdio: ['ignore', outputFd, errorFd], windowsHide: true });
+      progress('direct browser file-stdio returned: pid=' + child.pid);
+      result.browser_direct_exit = await new Promise((resolve, reject) => { child.once('error', reject); child.once('close', resolve); });
+      result.browser_direct_stderr = fs.readFileSync(path.join(root, 'scratch', 'browser-direct-error.log'), 'utf8').slice(0, 8000);
+      result.browser_direct_stdout = fs.readFileSync(path.join(root, 'scratch', 'browser-direct-output.log'), 'utf8').slice(0, 8000);
+      progress('direct browser closed: ' + result.browser_direct_exit);
+      return;
+    }
     progress('browser launch requested');
-    browser = await require('playwright').chromium.launch({ headless: true, chromiumSandbox: true, timeout: 10000 });
+    const executablePath = path.join(root, 'browsers', 'chromium_headless_shell-1259', 'chrome-headless-shell-win64', 'chrome-headless-shell.exe');
+    if (mode.startsWith('browser_local')) {
+      restoreStdio = await require('./LocalStdio.cjs').installBrowserLocalStdio(executablePath, progress);
+      progress('AppContainer LOCAL stdio pairs prepared');
+    }
+    browser = await require('playwright').chromium.launch({ headless: true, chromiumSandbox: true, timeout: 10000, ...(mode.startsWith('browser_local') ? { executablePath } : {}), ...(mode.endsWith('_no_crashpad') ? { args: ['--disable-crashpad-for-testing'] } : {}) });
     progress('browser launched');
     result.browser_version = browser.version();
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -64,15 +105,22 @@ async function main() {
   finally {
     fs.writeFileSync(path.join(root, 'scratch', 'node-proof.json'), JSON.stringify(result));
     if (browser) await browser.close();
+    if (restoreStdio) restoreStdio();
   }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });
 '@
 Set-Content -LiteralPath (Join-Path $fixtureRoot 'probe.cjs') -Value $probeSource -Encoding UTF8
 Set-Content -LiteralPath (Join-Path $fixtureRoot 'mode.txt') -Value $Mode -Encoding ASCII
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LocalStdio.cjs') -Destination (Join-Path $fixtureRoot 'LocalStdio.cjs')
 $phaseLog = Join-Path $scratchRoot 'phase.log'
 if (Test-Path -LiteralPath $phaseLog) { Remove-Item -LiteralPath $phaseLog }
-Add-Type -Path (Join-Path $PSScriptRoot 'AppContainer.cs')
+Add-Type -Path @((Join-Path $PSScriptRoot 'AppContainer.cs'), (Join-Path $PSScriptRoot 'ProcessDiagnostics.cs'))
+if ($Mode -eq 'native_pipe') {
+    $nativePipeExe = Join-Path $fixtureRoot 'native-pipe-probe.exe'
+    if (Test-Path -LiteralPath $nativePipeExe) { Remove-Item -LiteralPath $nativePipeExe }
+    Add-Type -Path (Join-Path $PSScriptRoot 'NamedPipeProbe.cs') -OutputAssembly $nativePipeExe -OutputType ConsoleApplication
+}
 $created = $false
 try {
     $sid = [PlaywrightAppContainerProbe]::Create($profileName)
@@ -84,8 +132,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Task scratch ACL grant failed' }
     & icacls.exe $scratchRoot /setintegritylevel '(OI)(CI)L' /T /Q
     if ($LASTEXITCODE -ne 0) { throw 'Task scratch integrity label failed' }
+    $diagnosticPaths = @((Join-Path $fixtureRoot 'node.exe'), (Join-Path $fixtureRoot 'browsers/chromium_headless_shell-1259/chrome-headless-shell-win64/chrome-headless-shell.exe'), $scratchRoot)
+    foreach ($diagnosticPath in $diagnosticPaths) {
+        if (!(Test-Path -LiteralPath $diagnosticPath)) { continue }
+        $ownRules = @((Get-Acl -LiteralPath $diagnosticPath).Access | Where-Object { $_.IdentityReference.Value -eq $sid } | ForEach-Object { [string]$_.AccessControlType + ':' + [string]$_.FileSystemRights })
+        Write-Output ('Owned AppContainer ACL ' + [System.IO.Path]::GetFileName($diagnosticPath) + ': ' + ($ownRules -join ','))
+    }
     $deadlineMs = if ($Mode -eq 'deadline') { 1500 } else { 15000 }
     try {
+        if ($Mode -in @('browser_native', 'browser_native_full', 'browser_native_full_no_crashpad')) {
+            [PlaywrightAppContainerProbe]::DisableCrashpadForTesting = $Mode.EndsWith('_no_crashpad')
+            $browserRelativePath = if ($Mode.StartsWith('browser_native_full')) { 'browsers/chromium-1259/chrome-win64/chrome.exe' } else { 'browsers/chromium_headless_shell-1259/chrome-headless-shell-win64/chrome-headless-shell.exe' }
+            $browserExe = Join-Path $fixtureRoot $browserRelativePath
+            $launchReceipt = [PlaywrightAppContainerProbe]::Launch($browserExe, $null, $fixtureRoot, $scratchRoot, $profileName, $deadlineMs, $cancelPath)
+            Write-Output $launchReceipt
+            if ($launchReceipt -notlike '*exit_code=0') { throw 'Native broker browser startup failed' }
+            if ((Get-Content -LiteralPath (Join-Path $scratchRoot 'native-output.log') -Raw) -notlike '*Synthetic fixture*') { throw 'Native browser did not produce synthetic DOM' }
+            return
+        }
         Write-Output ([PlaywrightAppContainerProbe]::Launch((Join-Path $fixtureRoot 'node.exe'), (Join-Path $fixtureRoot 'probe.cjs'), $fixtureRoot, $scratchRoot, $profileName, $deadlineMs, $cancelPath))
     } catch {
         $expectedStop = ($Mode -eq 'deadline' -and $_.Exception.Message -like '*exceeded 1500ms*') -or ($Mode -eq 'cancel' -and $_.Exception.Message -like '*cancelled: owned*')
@@ -103,7 +167,11 @@ try {
         if ($receipt.node -ne 'v24.24.0' -or $receipt.playwright_import -ne 'ok') { throw 'Pinned Node/Playwright cold import failed' }
         if ($receipt.outside_read -notin @('EPERM', 'EACCES') -or $receipt.outside_write -notin @('EPERM', 'EACCES')) { throw 'Synthetic filesystem containment failed' }
         if ($Mode -eq 'node' -and $receipt.loopback_connect -eq 'ALLOWED') { throw 'Synthetic loopback containment failed' }
-        if ($Mode -eq 'browser' -and $receipt.browser_assertion -ne 'passed') { throw 'Pinned browser did not complete its isolated assertion; S0 remains gated' }
+        if (($Mode.StartsWith('spawn_') -or $Mode -eq 'native_pipe') -and $receipt.child_exit -ne 0) { throw 'Minimal child exit was unsuccessful' }
+        if ($Mode -eq 'spawn_local' -and $receipt.local_pipe_output -ne 'synthetic-child') { throw 'AppContainer-local stdio did not deliver the child marker' }
+        if ($Mode -eq 'native_pipe' -and ($receipt.native_pipe -notlike '*libuv_namespace_win32_error=5*' -or $receipt.native_pipe -notlike '*app_container_local_win32_error=0*')) { throw 'Native pipe namespace comparison did not match' }
+        if ($Mode -eq 'browser_direct' -and ($receipt.browser_direct_exit -ne 0 -or $receipt.browser_direct_stdout -notlike '*Synthetic fixture*')) { throw 'Direct browser startup did not complete the synthetic DOM fixture' }
+        if (($Mode -eq 'browser' -or $Mode.StartsWith('browser_local')) -and $receipt.browser_assertion -ne 'passed') { throw 'Pinned browser did not complete its isolated assertion; S0 remains gated' }
     } else { throw 'Node did not produce its synthetic proof receipt' }
 } finally {
     if (Test-Path -LiteralPath (Join-Path $scratchRoot 'native-output.log')) { Get-Content -LiteralPath (Join-Path $scratchRoot 'native-output.log') -Tail 30 }

@@ -1,12 +1,12 @@
 /* The one look of every tab in the app: the right sidebar's tabs, the settings sidebar's tabs and the dock's tab header (dockview). A tab is the shadcn
-   Tabs trigger: 1.75rem high, the medium radius, `text-sm` medium, muted text that turns to the foreground on hover, the page colour when it is the
+   Tabs trigger: the chrome control height, the medium radius, `text-sm` medium, muted text that turns to the foreground on hover, the page colour when it is the
    selected one, a 3px ring on keyboard focus. Written once here, so the three cannot drift: the plain classes are for markup we render
    (`role="tab"` buttons), the `.dock-theme .dv-*` selectors are the same declarations for the markup the dock library renders. Colours are tokens only
    (`--background`, `--muted`, ...): the light and the dark theme both follow the app's. */
 
 :root {
   --tab-strip-background: var(--muted);
-  --tab-height: 1.75rem;
+  --tab-height: var(--chrome-control-height);
   --tab-radius: var(--radius-md);
   --tab-foreground: var(--muted-foreground);
   --tab-foreground-selected: var(--foreground);
@@ -20,13 +20,18 @@
   display: flex;
   align-items: center;
   gap: 2px;
-  padding: 3px;
+  box-sizing: border-box;
+  height: var(--chrome-height);
+  flex-shrink: 0;
+  padding: 0 3px;
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
   border-radius: var(--radius-lg);
   background: var(--tab-strip-background);
 }
 .app-tabs[aria-orientation="vertical"] {
+  height: auto;
   flex-direction: column;
   align-items: stretch;
   gap: 1rem;
@@ -71,8 +76,8 @@
 }
 .app-tabs[aria-orientation="vertical"] .app-tab {
   width: 100%;
-  height: auto;
-  padding: 0.375rem 0.625rem;
+  height: var(--chrome-control-height);
+  padding: 0 0.625rem;
   justify-content: flex-start;
   text-align: left;
   border-radius: var(--radius-lg);
@@ -87,12 +92,13 @@
 
 /* the close mark of a tab: a small icon button */
 .app-tab-close,
-.dock-theme .dv-tab .dv-default-tab-action {
+.dock-theme .dv-tab .dv-default-tab .dv-default-tab-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 1rem;
-  height: 1rem;
+  flex-shrink: 0;
+  width: var(--chrome-control-height);
+  height: var(--chrome-control-height);
   padding: 0;
   border-radius: var(--radius-sm);
   color: var(--tab-foreground);
@@ -107,6 +113,7 @@
 
 .dock-theme .dv-tabs-and-actions-container {
   box-sizing: border-box;
+  align-items: center;
   border-bottom: 1px solid var(--border);
 }
 .dock-theme .dv-tab {
@@ -168,4 +175,21 @@
 .dock-theme .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash:hover::after,
 .dock-theme .dv-split-view-container.dv-vertical > .dv-sash-container > .dv-sash:active::after {
   height: 3px;
+}
+
+/* Dockview gives React action hosts the strip height; center their controls. */
+.dock-theme .dv-right-actions-container > .dv-react-part,
+.dock-theme .dv-left-actions-container > .dv-react-part {
+  display: flex;
+  align-items: center;
+}
+
+/* Keep long titles from pushing the tab close target out of the strip. */
+.dock-theme .dv-tab {
+  max-width: min(20rem, 100%);
+}
+.dock-theme .dv-default-tab-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

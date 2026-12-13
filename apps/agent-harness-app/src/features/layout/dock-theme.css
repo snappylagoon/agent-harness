@@ -25,7 +25,7 @@
   --dv-edge-dock-indicator-color: var(--primary);
   --dv-tabs-container-scrollbar-color: var(--border);
   --dv-tabs-and-actions-container-font-size: 0.875rem;
-  --dv-tabs-and-actions-container-height: 2.25rem;
+  --dv-tabs-and-actions-container-height: var(--chrome-height);
   --dv-tab-font-size: 0.875rem;
   --dv-tab-margin: 0 2px;
   --dv-tab-border-radius: var(--radius-md);

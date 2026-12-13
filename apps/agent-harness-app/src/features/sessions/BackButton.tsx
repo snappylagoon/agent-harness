@@ -60,7 +60,7 @@ export function BackButton({ parentId, workspaceId, onShowChat, keys: keysOn = t
   const label = `Back to ${parent.data?.session.title ?? "Untitled session"}`;
   return (
     <Tip label={`${label} (Alt+Left)`} side="bottom">
-      <Button variant="ghost" size="icon-sm" aria-label={label} onClick={go}>
+      <Button variant="ghost" size="icon-sm" className="size-(--chrome-control-height)" aria-label={label} onClick={go}>
         <ArrowLeftIcon />
       </Button>
     </Tip>

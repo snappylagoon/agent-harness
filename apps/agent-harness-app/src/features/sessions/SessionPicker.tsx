@@ -40,7 +40,7 @@ export function SessionPicker({ currentId, title }: { currentId: string; title: 
   };
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<button type="button" aria-label="Choose a session" className="flex min-w-0 max-w-[min(20rem,50cqw)] items-center gap-1.5 rounded-lg px-2 py-1.5 text-base font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
+      <PopoverTrigger render={<button type="button" aria-label="Choose a session" className="flex h-(--chrome-control-height) min-w-16 max-w-[min(20rem,50cqw)] items-center gap-1.5 rounded-lg px-2 text-base font-medium outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50" />}>
         <span className="truncate">{title}</span>
         <ChevronsUpDownIcon className="size-4 shrink-0 text-muted-foreground" />
       </PopoverTrigger>

@@ -259,7 +259,7 @@ describe("stopping", () => {
     let reconnect!: () => void;
     const events = Object.create(demo.client.events) as AgentClient["events"];
     events.subscribe = (params, options) => {
-      reconnect = () => options?.onReconnected?.();
+      reconnect = () => options?.onReconnected?.({ head: null });
       return demo.client.events.subscribe(params, options);
     };
     const calls: string[][] = [];

@@ -1,5 +1,4 @@
-import { newId } from "@agent-harness/core";
-import { AutomationScriptState } from "@agent-harness/protocol";
+import { newId, AutomationScriptState } from "@agent-harness/core";
 
 export type AutomationManifest = { apiVersion: 1; language: "javascript" | "typescript" };
 export type AutomationScript = {

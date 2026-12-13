@@ -50060,7 +50060,7 @@
               "ui_plugin",
               "automation_script"
             ],
-            "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+            "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"
           },
           "key": {
             "type": "string",
@@ -50169,7 +50169,7 @@
               "ui_plugin",
               "automation_script"
             ],
-            "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+            "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"
           },
           "key": {
             "type": "string",

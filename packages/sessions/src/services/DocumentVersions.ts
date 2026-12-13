@@ -10,7 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
-import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/protocol";
+import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/core";
 
 import { AiErrorCode, diffDocuments, scrubText, VERSION_LIMITS, VERSION_RETENTION } from "@agent-harness/core";
 import type { DocumentDiff, DocumentKind, VersionSource } from "@agent-harness/core";

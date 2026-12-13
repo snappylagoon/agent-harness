@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
-import { AiErrorCode, type AiCaller } from "@agent-harness/core";
-import { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";
+import { AiErrorCode, type AiCaller, AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { newAutomationScript, type AutomationManifest, type AutomationScript, type AutomationScriptDocument, type AutomationScriptSummary } from "../records/AutomationScript";
@@ -20,7 +19,7 @@ const sourceHash = (source: string): string => createHash("sha256").update(sourc
 const missing = (): SessionNotFound => new SessionNotFound(AiErrorCode.AutomationScriptNotFound, "no automation script or revision");
 const conflict = (): SessionConflict => new SessionConflict(AiErrorCode.VersionConflict, "the automation script revision changed");
 function validate(input: AutomationSourceInput): void {
-  if (typeof input.name !== "string" || input.name.trim().length === 0 || input.name.length > 200 || typeof input.source !== "string" || !input.source.isWellFormed() || Buffer.byteLength(input.source, "utf8") > AUTOMATION_SOURCE_MAX_BYTES || input.manifest?.apiVersion !== 1 || !["javascript", "typescript"].includes(input.manifest.language) || Object.keys(input.manifest).some((key) => key !== "apiVersion" && key !== "language")) {
+  if (typeof input.name !== "string" || input.name.trim().length === 0 || input.name.length > 200 || !input.name.isWellFormed() || input.name.includes("\0") || typeof input.source !== "string" || !input.source.isWellFormed() || Buffer.byteLength(input.source, "utf8") > AUTOMATION_SOURCE_MAX_BYTES || input.manifest?.apiVersion !== 1 || !["javascript", "typescript"].includes(input.manifest.language) || Object.keys(input.manifest).some((key) => key !== "apiVersion" && key !== "language")) {
     throw new SessionRefused(AiErrorCode.InvalidInput, "invalid automation name, UTF-8 source or manifest");
   }
 }

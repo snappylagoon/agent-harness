@@ -1,7 +1,7 @@
 /** `MikroDocumentVersionRepository`: `IDocumentVersionRepository` over MikroORM. One row per (kind, key, version); no tenant. */
 
 import type { DocumentKind } from "@agent-harness/core";
-import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/protocol";
+import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/core";
 import type {
   DocumentKeySummary,
   DocumentVersion,

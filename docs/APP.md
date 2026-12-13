@@ -902,44 +902,20 @@ Vite warns that chunks pass 500 kB (the shell `index` does). Nothing here is a b
 
 ## Models in the desktop app
 
-The engine's plugins file is `config/plugins.desktop.yaml`: the consumer set with the model catalogue and the Bedrock, Ollama and scripted providers. `bun run app:sidecar` copies it, `config/model_labs.yaml` and `config/model_providers.yaml` to `src-tauri/resources/`, and the app starts the sidecar with `AGENT_HARNESS_MODEL_LABS`, `AGENT_HARNESS_MODEL_PROVIDERS` and `AGENT_HARNESS_AGENT_MODEL`. "This environment has no agent source" means no agent model was given (a named plugins file gets none by default).
+The engine's plugins file is `config/plugins.desktop.yaml`: the consumer set with the three-offering model catalogue and the DeepSeek direct and OpenRouter providers. `bun run app:sidecar` copies it, `config/model_labs.yaml` and `config/model_providers.yaml` to `src-tauri/resources/`, and the app starts the sidecar with `AGENT_HARNESS_MODEL_LABS`, `AGENT_HARNESS_MODEL_PROVIDERS` and `AGENT_HARNESS_AGENT_MODEL`. "This environment has no agent source" means no agent model was given (a named plugins file gets none by default).
 
 **Where the model's files go.** The model's shell (`bash`, and the file tools the `builtin` row lists) works in a folder per session: `<base>/<session id>`, where the base is `Documents/Agent Harness` (`documentDir()` of the Tauri path API, passed to the sidecar as `AGENT_HARNESS_WORKSPACES_DIR`; where the platform gives no Documents folder, `workspaces` in the app data folder). The folder is made when a tool first needs it, so nothing appears in Documents until then. The `builtin` row of `config/plugins.desktop.yaml` has no `root`, so each session has its own folder, the model is told its absolute path (a system piece named `workspace`, listed in the context meter), and the path is read with `sessions.workspace.get` (`{ path, exists }`; the demo backend answers `C:DemoAgent Harness<session id>`). The `builtin` row lists `tools: [bash, list_files, read_file, write_file, edit_file]` (the shell and the four file tools the shipped builder uses); `DEFAULT_BUILTIN_TOOLS` is `bash` alone, and `move_file`, `grep`, `glob`, `http_get` and `current_time` are served only when a row lists them. `core:path:default` in the window capability already allows the path API, so no permission was added. docs/PLUGINS.md, "The built-in tools and the working folder", has the contract.
 
-**The default is the scripted test model `fake:scripted`.** No AWS profile, region or credential is a default of the app, and none is read until a call uses a Bedrock model. Which provider a person uses, and how they sign in, is a product decision still to be made (a settings screen with secret references, see [SECRETS.md](SECRETS.md)).
+**The default is DeepSeek V4.1 Flash, `deepseek:deepseek-flash`.** The only other shipped choices are `deepseek:deepseek-v4-pro` and `openrouter:openai/gpt-6-luna`. Credentials are the environment references `DEEPSEEK_API_KEY` and `OPENROUTER_API_KEY`, resolved in the sidecar. AWS CLI and AWS credentials are unnecessary for these defaults. Embeddings remain disabled. The [verification report](specs/reports/DEEPSEEK_OPENROUTER_DEFAULTS.md) records real completions, streamed tools and an isolated desktop plugin runtime; the running main desktop was not restarted.
 
-### Trying real models (a developer's test aid)
+### Credential setup and model overrides
 
-To check the app against real models on a development machine, give the sidecar a model and the credentials of its provider through the environment. For Bedrock with an SSO profile:
+Set `DEEPSEEK_API_KEY` and `OPENROUTER_API_KEY` privately in the launch environment or a supported local secrets store (see [SECRETS.md](SECRETS.md)). Never put key values in a model file. On Windows, if they already exist in User environment but the terminal is stale, load them privately into that terminal before launch:
 
 ```powershell
-aws sso login --profile apex-dev
-$env:AWS_PROFILE = "apex-dev"
-$env:VITE_AWS_PROFILE = "apex-dev"   # the app passes this to the sidecar as AWS_PROFILE
-$env:VITE_AGENT_MODEL = "bedrock-eu:eu.anthropic.claude-sonnet-5-5"   # any <provider>:<offering> of config/model_providers.yaml
+$env:DEEPSEEK_API_KEY = [Environment]::GetEnvironmentVariable("DEEPSEEK_API_KEY", "User")
+$env:OPENROUTER_API_KEY = [Environment]::GetEnvironmentVariable("OPENROUTER_API_KEY", "User")
 bun run app:desktop
 ```
 
-The same in cmd (no spaces around `=`, no quotes: they would become part of the value). Only in a real cmd window: in PowerShell `set` is `Set-Variable`, which sets nothing the app can see and prints no error, and the app then fails with `Could not load credentials from any providers`. A prompt that starts with `PS` is PowerShell.
-
-```cmd
-aws sso login --profile apex-dev
-set AWS_PROFILE=apex-dev
-set VITE_AWS_PROFILE=apex-dev
-set VITE_AGENT_MODEL=bedrock-eu:eu.anthropic.claude-sonnet-5-5
-bun run app:desktop
-```
-
-The same in Git Bash or another POSIX shell:
-
-```bash
-aws sso login --profile apex-dev
-export AWS_PROFILE=apex-dev
-export VITE_AWS_PROFILE=apex-dev
-export VITE_AGENT_MODEL=bedrock-eu:eu.anthropic.claude-sonnet-5-5
-bun run app:desktop
-```
-
-The team profile is `apex-dev`. Run all four lines in the same terminal. When the SSO token expires, run the first line again and restart the app. A profile that does not exist yet is made once with `aws configure sso`.
-
-The sidecar inherits the environment of the app (the standard AWS credential chain). Checked live in Dec 2026 with a development profile, `bedrock-eu` and Haiku 4.5: the compiled sidecar listed 15 models and a turn ended `completed`. The app does not rely on the Tauri shell plugin to pass `AWS_PROFILE` on: `VITE_AWS_PROFILE` is copied into the sidecar's environment (`src/native/Tauri.ts`), the same way as `VITE_AGENT_MODEL`. Both are read when the dev server starts, so restart `bun run app:desktop` after changing them. The new-session dialog lists every catalogue model; a Bedrock one fails with a coded error when no credentials are there.
+A desktop that is already running retains its inherited environment and bundled resources; rebuild and restart it to activate changed defaults or credentials. The app does not execute Pi's credential commands. A launcher's `AGENT_HARNESS_AGENT_MODEL` wins over the developer build's `VITE_AGENT_MODEL`, which wins over the shipped Flash default. User session/model settings remain overrides. Explicit Bedrock or Ollama configurations still work through their library bindings and provider plugins; they are outside the shipped catalogue.

@@ -117,11 +117,11 @@ const costUsd = priced.unpriced ? null : priced.usd;          // SessionMessageU
   any mix of eight- and eighteen-place costs) and is `null` while any message is unpriced (`unpricedMessages`), as before.
 - **No offering pricing.** A model whose offering has none, or an address that resolves to nothing (a harness's own model), is unpriced: its
   message records `costUsd: null`, and so does its turn. There is no tenant price list (it was removed), so a budget by cost (`maxCostUsd`)
-  needs priced offerings. The shipped Bedrock offerings are priced (next section), except the two named there.
+  needs priced offerings. The historical Bedrock fixture offerings are priced (next section), except the two named there. The current DeepSeek/OpenRouter defaults have no configured price; unverified costs stay null.
 
 ## The shipped Bedrock price list
 
-USD per 1M tokens, as written in `config/model_providers.yaml` (per token there). Source: the AWS Price List API (`AmazonBedrockFoundationModels` for Claude and Cohere Embed, `AmazonBedrock` for the rest; on-demand, standard tier), read 2026-12-12; effective 2026-11-01 (Claude), 2026-07-01 (Cohere Embed), 2026-12-01 (the rest). Claude's global rates match Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing) and its note that regional endpoints carry a 10 percent premium. The `eu.` / `us.` (geo) profile is priced at the regional rate and `global.` at the global rate; that mapping of a profile to a rate is AWS's naming (`..._global_...` against plain usage types), not checked against a billed line. Batch, flex, priority and provisioned throughput are not modelled.
+Historical USD per 1M tokens, preserved in `tests/fixtures/model-catalogue/bedrock-model_providers.yaml` (per token there). These are not the current enabled offerings. Source: the AWS Price List API (`AmazonBedrockFoundationModels` for Claude and Cohere Embed, `AmazonBedrock` for the rest; on-demand, standard tier), read 2026-12-12; effective 2026-11-01 (Claude), 2026-07-01 (Cohere Embed), 2026-12-01 (the rest). Claude's global rates match Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing) and its note that regional endpoints carry a 10 percent premium. The `eu.` / `us.` (geo) profile is priced at the regional rate and `global.` at the global rate; that mapping of a profile to a rate is AWS's naming (`..._global_...` against plain usage types), not checked against a billed line. Batch, flex, priority and provisioned throughput are not modelled.
 
 | Offering (wire id, provider) | Rate | Input | Output | Cache read | 5-min write | 1-h write |
 |---|---|---|---|---|---|---|

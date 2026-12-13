@@ -8,11 +8,25 @@ No model is listed in the code. What a model is, who serves it and what it costs
 | [`config/model_providers.yaml`](../config/model_providers.yaml) | **providers** (protocol, connection, defaults) and their **offerings**: one model as one provider serves it, with its own limits, parameters, prices |
 
 The shapes are OpenRouter's model object and endpoint object ([research/openrouter-model-card.md](specs/research/openrouter-model-card.md)),
-in snake_case in YAML and camelCase in code (`AGENTS.md`). The comments at the top of each file describe every field. The decisions
+in snake_case in YAML and camelCase in code (`AGENTS.md`). The field reference below describes the supported fields. The decisions
 are in [MODEL_CATALOGUE_PLAN.md](specs/MODEL_CATALOGUE_PLAN.md); prices in [PRICING.md](PRICING.md).
 
 A Claude on Bedrock needs no offering: it resolves from its id (`core/bindings/bedrock/Describe.ts`, with a floor of 200k context and
 32k output). An offering is for a model with more room than that, or one the binding does not know.
+
+## Shipped defaults
+
+Only three offerings are enabled:
+
+| Address | Display name |
+|---|---|
+| `deepseek:deepseek-flash` | DeepSeek V4.1 Flash (direct) |
+| `deepseek:deepseek-v4-pro` | DeepSeek V4 Pro (direct) |
+| `openrouter:openai/gpt-6-luna` | OpenAI GPT-6 Luna (OpenRouter) |
+
+The desktop starts on Flash. Both providers are catalogued; no discovery imports extra models. The credentials are `secret:env:DEEPSEEK_API_KEY` and `secret:env:OPENROUTER_API_KEY`; values stay in the sidecar environment or the configured secrets store. Prices are omitted, so unverified costs remain null. Embeddings are disabled; no embedding or rerank offering ships. Other bindings and explicit user configurations remain supported. The Bedrock examples below illustrate configuration syntax; their old deployment is retained only as test fixtures.
+
+See [live verification](specs/reports/DEEPSEEK_OPENROUTER_DEFAULTS.md) for exact IDs, authoritative sources, parameters, calls and runtime limits.
 
 ## A card, an offering, a provider
 
@@ -143,14 +157,13 @@ the same parser, so an error in a user row names `models.user.yaml` and the row.
 A call resolves its model through the links catalogue (`core/models/Route.ts`, `resolveRoutes`; [CONVERTERS.md](CONVERTERS.md)): a card id lists every link (offering) of the card, an address `<provider>:<wire id>` is one link. `provider.only` and `provider.ignore` pick providers by id, `provider.order` ranks them, `provider.allow_fallbacks: false` keeps the first candidate only, `provider.require_parameters: true` makes a parameter the model does not list a refusal instead of a drop, and `models` adds fallback cards after every link of the first. A link whose capabilities refuse the request is skipped; the next link is tried only after a retryable failure, once the binding's own retries are spent and before anything was delivered. An empty answer is the `no_route` request error; a name with no colon is a card id, so an unknown one is `no_route`.
 
 A model can be asked for by its card id (`vendor/slug`) with an optional `provider` preference (`only`, `order`, `allow_fallbacks`), or by the
-`<provider>:<wire id>` shorthand; a card id wins when both read (`core/models/Identity`). Every shipped address resolves exactly as it did before the layer
-existed (`tests/core/ModelCatalogueFile.test.ts`, against `tests/fixtures/model-catalogue/golden-addresses.json`).
+`<provider>:<wire id>` shorthand; a card id wins when both read (`core/models/Identity`). Historical addresses retain their fixture coverage in
+`tests/core/ModelCatalogueFile.test.ts`, against `tests/fixtures/model-catalogue/golden-addresses.json`; the enabled deployment is the three-offering catalogue above.
 
 ## Where the files are
 
 `AGENT_HARNESS_MODEL_LABS` and `AGENT_HARNESS_MODEL_PROVIDERS` (paths; a path that does not exist is an error), else `config/model_labs.yaml`
-and `config/model_providers.yaml` under the working directory, else the copies beside the source. A missing file is empty; with no providers
-file a process still has the built-in `ollama`, `bedrock-eu` and `bedrock-us`. `OLLAMA_BASE_URL` and `OLLAMA_CONTEXT_LENGTH`, when set,
+and `config/model_providers.yaml` under the working directory, else the copies beside the source. A missing file is empty; with no providers file a process has no implicit providers. `OLLAMA_BASE_URL` and `OLLAMA_CONTEXT_LENGTH`, when set,
 replace the connection of the provider called `ollama`.
 
 
@@ -169,7 +182,7 @@ A card or an offering may carry `pricing`: USD per token as decimal strings (`pr
 call's usage and the time (`core/models/Pricing.ts`, [PRICING.md](PRICING.md)) where the usage is recorded (`sessions/Usage.ts`): exact,
 `null` while any part of it has no price (never $0). A model whose offering has no pricing stays unpriced (`costUsd: null`; there is no tenant price list).
 
-**The shipped Bedrock offerings carry the AWS list price** (table in [PRICING.md](PRICING.md#the-shipped-bedrock-price-list), read 2026-12-12 from the AWS Price List API; Claude also checked against Anthropic's pricing page). The price sits on the OFFERING, not the card, because Bedrock prices the profile of the wire id: `global.` at the global rate, `eu.`/`us.` and single-region ids at the regional rate (10% above global for Claude). An offering with no verified price (GLM 5.3, Titan Multimodal Embeddings G1) stays unpriced: its cost is `null`, never $0. A price is written only where its source can be cited; the comment on top of `model_providers.yaml` says where each was read.
+The imported Bedrock catalogue fixture carries the historical AWS list prices described in [PRICING.md](PRICING.md#the-shipped-bedrock-price-list). The current three offerings have no configured price; their cost stays null unless a provider reports it or a verified price is configured.
 
 ## Import a model from OpenRouter
 
@@ -189,11 +202,11 @@ examples of the research file (`tests/fixtures/openrouter/`).
 ## Check what this account can call
 
 ```
-AWS_PROFILE=apex-dev bun examples/ProbeModels.ts
+bun examples/ProbeModels.ts
 ```
 
 calls every keyed enabled chat model once (and embeds once with an embedding model) and prints which answered. A model the account has no
-access to shows the Bedrock error.
+access to shows the provider error.
 
 ## The live tests follow the files
 
@@ -206,10 +219,7 @@ LIVE=1 SKIP_OLLAMA=1 FILTER="The model catalogue" bun test tests/bdd/Live.bdd.te
 
 The decision-model loop has its own live scenarios (`FILTER=decision`, see [TESTING.md](TESTING.md)).
 
-The seeded rows are the models the platform lists today. They exist to test through Bedrock; they are not defaults of the code, so remove any
-you do not want. The embedding rows carry the measured figures of [LIVE_BEDROCK_CHECK.md](specs/reports/LIVE_BEDROCK_CHECK.md): Titan v2 8,192 tokens and
-50,000 characters; Titan multimodal about 100 tokens of text (the card says 128, the service cuts silently); Cohere v3 512 tokens, 2,048 characters
-per text, 96 inputs per call; Cohere v4 128,000 tokens, 96 per call, text only (our binding does not send images).
+The shipped rows are the three chat offerings above. Historical Bedrock embedding limits remain covered by the imported catalogue fixture and [LIVE_BEDROCK_CHECK.md](specs/reports/LIVE_BEDROCK_CHECK.md); they are not enabled defaults.
 
 ## Reasoning
 
@@ -227,7 +237,8 @@ wire model id (a Bedrock binding that was handed only an id), else by the protoc
 | `zai`, GLM 5.3 | flat `reasoning_effort` (`reasoning/FlatEffort.ts`) | low, medium, high, xhigh, max; always thinks | unsigned text | nothing |
 | `zai`, GLM 5 | nothing to send | none declared | none seen | nothing |
 | `moonshotai` (Kimi K3) | flat `reasoning_effort`; `off` is sent as `none` (without a value it reasons at its maximum) | off, low, medium, high, xhigh, max | unsigned text | nothing (it fails when it gets it) |
-| `deepseek`, `qwen` | nothing to send | none declared | none seen | nothing |
+| `deepseek` direct (`connection.dialect: deepseek`) | `thinking.type` and `reasoning_effort` | off, low, high, max | unsigned text | its own text as `reasoning_content` |
+| `deepseek` on Bedrock, `qwen` | nothing to send | none declared | none seen | nothing |
 | `ollama` (discovered) | `think: true/false` | off, high (when the model lists `thinking`) | `thinking` text | its own text |
 | `fake` (test double) | n/a | as its test declares | n/a | its own |
 

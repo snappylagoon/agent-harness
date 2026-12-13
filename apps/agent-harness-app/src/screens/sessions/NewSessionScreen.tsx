@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -16,11 +16,11 @@ import { formatRelative } from "../../lib/Format";
 import { hashParam } from "../../lib/Hash";
 import { notifyError } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
-import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
+import { Link, navigate, pathFor, pathOfHash, useHashPath } from "../../router/Router";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
-import type { SendState } from "./SendSteps";
-import { IDLE_SEND, runSend } from "./SendSteps";
+import { runSend } from "./SendSteps";
+import { boxKey, boxSendStore } from "../../modules/ComposerApi";
 import { useCreateSession } from "./useCreateSession";
 
 // The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
@@ -47,24 +47,26 @@ export function NewSessionScreen() {
   }, [path]);
 
   // The submit is three calls; a retry after a failure resumes at the step that failed, on the session already made (SendSteps.ts).
-  const submit = useRef<SendState>(IDLE_SEND);
+  const submit = boxSendStore(boxKey(undefined));
   const send = async (text: string, files: readonly File[]): Promise<void> => {
+    const originRoute = pathOfHash(window.location.hash);
     try {
       const sessionId = await runSend<File>(
         submit,
         {
-          create: async () => (await createSession(choice)).session.id,
-          attach: async (id, file) => {
-            await client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type });
+          create: async (idempotencyKey) => (await createSession({ ...choice, idempotencyKey })).session.id,
+          attach: async (id, file, signal) => {
+            return await client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal });
           },
-          start: async (id) => {
+          start: async (id, message, idempotencyKey, signal) => {
             const settings = turnSettings(labelsForModel(choice.model, choice.reasoning));
-            await client.turns.start({ sessionId: id, message: text, expandCommands: true, ...(settings === undefined ? {} : { settings }) });
+            await client.turns.start({ sessionId: id, message, expandCommands: true, ...(settings === undefined ? {} : { settings }) }, { idempotencyKey, signal });
           },
         },
         files,
+        text,
       );
-      if (sessionId !== null) {
+      if (sessionId !== null && pathOfHash(window.location.hash) === originRoute) {
         navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
       }
     } catch (error) {

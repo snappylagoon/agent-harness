@@ -126,7 +126,7 @@ export function textAfterEnd(end: Exclude<EditEventType, typeof EditEventType.Be
   }
 }
 
-export function phaseOf(running: boolean, hasDraft: boolean, pending: Pending, edit: ComposerEdit<unknown> = NO_EDIT): Phase {
+export function phaseOf(running: boolean, hasDraft: boolean, pending: Pending, edit: ComposerEdit<unknown> = NO_EDIT, hasFiles = false): Phase {
   if (edit.kind === EditKind.Editing) {
     return pending === PendingKind.Save ? PhaseKind.Saving : hasDraft ? PhaseKind.Editing : PhaseKind.EditingEmpty;
   }
@@ -139,6 +139,7 @@ export function phaseOf(running: boolean, hasDraft: boolean, pending: Pending, e
   if (pending === PendingKind.Command) {
     return PhaseKind.Commanding;
   }
+  hasDraft ||= hasFiles;
   if (running) {
     return hasDraft ? PhaseKind.RunningDrafting : PhaseKind.Running;
   }

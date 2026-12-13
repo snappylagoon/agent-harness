@@ -1,0 +1,175 @@
+Status: Proposed; investigation complete; all native feasibility and product implementation steps unexecuted.
+
+# Full in-app Browser implementation plan — 2026-12-13
+
+## 1. Problem Summary
+
+| Item | Decision / boundary |
+| --- | --- |
+| Scope | Windows desktop full remote browsing in existing Browser dock panes; React/Tauri shell preserved; desktop >=1024px; tablet/mobile deferred |
+| Evidence | [Investigation and official versioned sources](2026-12-13-full-browser-investigation.md); base `8c945b9`; Tauri 2.13.0 / Wry 0.58.2 / webview2-com 0.39.1 |
+| Recommendation | Native WebView2 adapter; prove Tauri child webviews first; retain bridge-free Wry/WebView2 content-controller option if G1 fails on bridge/protocol isolation |
+| Brave preference | No supported desktop embedding SDK found; installed Brave cannot replace WebView2 runtime; full Brave UI/security/extensions not inherited |
+| Fallback | Explicit external-browser action; optional separately designed external Brave launch; separate window is not in-app success |
+| Preserve | Route-owned project/global layouts, dock tabs, terminal/chat state, shared 40px chrome /32px controls, existing typed EventBus and transactional persisted-event path |
+| No shortcut | Do not widen shared `LocalUrl`, strip site protections, proxy remote pages, relax shell CSP globally, disable TLS/sandbox, copy Brave data or inject harness bridge into content |
+| Product defaults | One persistent app-owned browser profile per workspace scope; same-scope tabs share session; separate scopes isolate; search provider default recommended Brave Search with visible setting |
+| Questions | None blocking documentation; runtime composition, popup relationship and native-isolation feasibility are G0–G5 engineering gates; optional Brave extras require separate scope decision |
+
+## 2. Current Flow Graph
+
+```mermaid
+flowchart TD
+  Route[WorkspaceScreen validated route scope] --> Host[PaneHost + LayoutStore scoped document]
+  Host --> Pane[BrowserPane React toolbar]
+  Plugin[PaneContext actions.setUrl] --> Address[normalizeAddress]
+  Pane --> Address
+  Address --> Local[protocol localUrl: loopback HTTP only]
+  Local -->|reject| Alert[Local-only alert + external action]
+  Local -->|accept| History[Typed-address history + onNavigate]
+  History --> Store[LayoutStore -> PluginState shell storage]
+  History --> Frame[Sandboxed iframe]
+  Frame --> CSP[Shell frame-src loopback only]
+  CSP --> Site[Site XFO/frame-ancestors + cross-origin boundary]
+  Pane --> Probe[Native.frameHeaders -> Tauri frame_headers -> loopback TCP]
+  Probe --> Notice[Framing refusal or no-load timer]
+  Alert --> Open[Native.openExternal -> opener OS default]
+  Host --> Dock[Dockview always-mounted allocation / MainSurface inset]
+```
+
+| Boundary | Code evidence / observed limitation |
+| --- | --- |
+| Route / pane | `apps/agent-harness-app/src/screens/chat/WorkspaceScreen.tsx:7`; `src/features/layout/PaneHost.tsx:213,265,282` |
+| Validation / frame | `apps/agent-harness-app/src/features/browser/Address.ts:24`; `packages/protocol/src/LocalUrl.ts:26`; `BrowserPane.tsx:204`; `src-tauri/tauri.conf.json:31` |
+| Native | `apps/agent-harness-app/src/native/Native.ts:23`; `Tauri.ts:151`; `src-tauri/src/lib.rs:203,234,269`; no native browser content controller |
+| Dock / persistence | `apps/agent-harness-app/src/features/layout/DockviewAdapter.ts:26`; `DockviewView.tsx:87`; `LayoutStore.ts:40`; `src/lib/PluginState.ts:1` |
+| Unknown | Loaded WebView2 runtime, native child overlay allocation and popup/controller compatibility; resolve G0–G5 |
+
+## 3. Expected Behaviour & Flow Graph
+
+```mermaid
+flowchart TD
+  Input[Address / browser chord / trusted plugin intent] -->|R1| Policy[Browser-only URL policy]
+  Policy -->|reject / external protocol| Decision[Visible refusal or origin-aware confirmation R7]
+  Policy -->|HTTP or HTTPS| Owner[Scoped browser owner + pure reducer R2 R10]
+  Dock[Route + Dockview measured content + overlay owners] -->|R3 geometry/visibility| Owner
+  Owner -->|typed commands R4| Adapter[Trusted Native browser port]
+  Adapter --> Runtime[Isolated native content controller R5 R6]
+  Runtime --> Site[Top-level untrusted website; no harness authority]
+  Runtime -->|native facts + epoch/nav id/seq| Adapter
+  Adapter -->|R2 committed snapshot/error/cancel| Owner
+  Owner --> Chrome[React address/title/favicon/history/loading/error R2]
+  Owner -->|R6 safe committed URL| Layout[Existing scoped LayoutStore]
+  Runtime -->|R8 popup/download/upload| Request[Correlated native request]
+  Request --> SafeUI[Trusted shell decision; reject stale requests R7]
+  SafeUI --> Runtime
+  Runtime -->|process failed| Failure[Crashed R10]
+  Failure -->|explicit retry / fresh epoch| Adapter
+  Owner -->|close/scope teardown R3 R10| Dispose[Hide -> cancel requests -> release hooks -> close]
+```
+
+| ID | Rule | Observable proof / release |
+| --- | --- | --- |
+| R1 | Browser-specific normalization: `google.pt` -> `https://google.pt/`; words -> encoded configured search URL; keep `3000`, `:3000`, localhost:port HTTP shortcuts; explicit HTTP/HTTPS retained | Table covers whitespace, IDN, paths, query/fragment, port bounds, malformed URL, URL credentials; no insecure remote HTTP fallback from HTTPS failure; MVP |
+| R2 | Native authority for committed URL/title/favicon, redirect and same-document changes, back/forward, reload/stop, loading/error; draft address separate from committed page | Click links then Back/Forward, redirect, pushState/hash, dynamic title, stop/retry/error; controls reflect native stack; old typed-only history removed for native path; MVP |
+| R3 | Multiple Browser panes independently follow scoped dock lifecycle: visible split panes, hidden tab, resize/move/maximize, route teardown, tray hide, close | No content leaks into another group/scope, modal or toolbar; scale/focus correct at 100/125/150/200%; 40px/32px token overrides measured; G2/MVP |
+| R4 | Typed command/fact adapter; unique scope+pane+instance identity; no direct UI imports of Tauri/COM or new polling/emitter architecture | Browser fake runs in DOM tests; native ownership checked; duplicate/stale facts ignored; MVP |
+| R5 | Untrusted main/subframe/popup content has no harness IPC authority, filesystem, provider keys, launch token, app-origin storage or shell module access | Adversarial fixture fails invoke/read/event/subresource/app-origin/sidecar attempts; shell remains functional; no global CSP/TLS/sandbox weakening; G1/MVP |
+| R6 | App-owned persisted profiles; same-scope cookies/login survive restart; different scope and shell storage isolated | Disposable session fixture survives restart; second scope cannot read cookie/localStorage/IndexedDB; no Brave or shell profile touched; G3/MVP |
+| R7 | Origin-aware permission decisions; TLS fails safely; external protocols require user action/confirmation; dangerous/internal schemes rejected | Allow/deny/cancel/timeout/navigation-away/close tested; no stale grants, auto launch or certificate bypass; G1/G5/MVP |
+| R8 | Ordinary target-blank/middle-click links open a dock Browser tab; downloads show safe destination/status/cancel; page uploads use native picker | Correct scope/profile, no duplicate tab; save/cancel/interruption and upload cancellation work; G4/G5/MVP |
+| R9 | Browser keyboard, native context menu and devtools focus routing | Ctrl+L, Alt+Left/Right, Ctrl+R/F5, Escape stop, find/copy/paste/zoom; Ctrl+K/dock reserved chords hand off to shell; page text editing preserved; MVP basic, extended customization later |
+| R10 | Cleanup/crash/retry has one owner; cancellation and stale events cannot revive closed panes | Close during create/navigation/download prompt, crash fixture and retry; no orphan controller/listener or infinite reload; fresh generation; MVP |
+| R11 | Unsupported builds/runtime report truthful capability and retain local preview/external action | Plain web build and missing native interface render supported alternative; packaged Windows runtime diagnostic; MVP |
+| R12 | Advanced browser parity independently scoped | Opener-preserving scripted popups/OAuth proven before claim; extensions, Brave extras, bookmarks/global history/password manager, media/DRM and macOS/Linux each need later gates; no universal login promise |
+
+| Input class | Recommended native-browser policy R1/R5/R7 |
+| --- | --- |
+| Empty | Keep current page; address hint; no implicit search |
+| Scheme without `://` | Recognize before domain/search parsing; reject javascript/data/file/tauri/agh-ui/chrome/brave/about except host-created blank page |
+| mailto/tel/custom protocol | Explicit trusted-shell confirmation; deny unsupported/unsafe schemes; never send to shell command string |
+| Public HTTP(S) | Parse with URL; reject credentials/control characters; HTTPS default for bare remote domain; preserve explicit HTTP warning semantics |
+| Local development HTTP(S) | Allow ordinary dev pages; deny shell origins (including localhost:1420) and actual sidecar endpoint; apply to redirects/subresources/popups, not only address input |
+| Existing candidate preview / agent tools | Keep protocol `localUrl`, native frame probe and `candidate_view` restrictive; no remote agent-automation authority added |
+
+## 4. Key Changes
+
+| Disjoint owner | Rules / responsibility | Proof required |
+| --- | --- | --- |
+| A: browser feature — existing `apps/agent-harness-app/src/features/browser/Address.ts`, `BrowserPane.tsx`; proposed State/Controller/Contracts files beside them | R1/R2/R4/R7/R9/R10; pure reducers, commands/facts, toolbar/draft/search/diagnostics; fake native port | Normalization/transition tables; native navigation snapshot assertions; no duplicated browser stack |
+| B: native runtime — existing `apps/agent-harness-app/src/native/Native.ts`, `Tauri.ts`, `src-tauri/src/lib.rs`; proposed browser native modules | R4/R5/R6/R7/R8/R10/R11; registry, Windows COM thread, runtime version, native hooks, disposable profile root | G0/G1/G3/G4/G5; scoped ACL, callback cleanup, native status and crash proofs |
+| B: native security/build — `src-tauri/Cargo.toml`, `Cargo.lock`, `build.rs`, `capabilities/default.json`, `tauri.conf.json` | R5/R11; explicit shell-only webview grants/custom-command caller validation; locked feature change only after G0; no remote capability grant | Compile locked feature set, adversarial content; inspect generated schema diff through build owner; shell CSP retained |
+| C: dock/navigation — `apps/agent-harness-app/src/features/layout/PaneHost.tsx`, `DockviewView.tsx`, `DockviewAdapter.ts`, `Layout.ts`, `LayoutStore.ts`, `useDockKeys.ts`, `KeyRouting.ts`; `src/screens/chat/WorkspaceScreen.tsx` | R3/R6/R9/R10; measured placeholder, explicit group visibility, renderer replacement/scope disposal, browser tab creation, geometry adapter; no route ownership rewrite | G2; existing navigation/layout regression tests; route and fallback renderer compatibility |
+| C: overlay integration — existing `src/layout/ShellFrame.tsx`, UI dialog/alert-dialog/sheet owners, `src/screens/chat/Overlay.ts`, command palette and Dockview drag/menu owners | R3/R7; single shell-owned native-surface occlusion lease registry; hide before overlay opens, restore after all leases end | G2 modal/palette/nested overlay/drag/menu screenshots and pointer proof; no MutationObserver polling as lifecycle owner |
+| D: integration/contracts — `packages/event-bus/src/Types.ts`, existing `src/features/events/useBusInvalidation.ts`, public package entrypoints | R4; shared EventType entries only for necessary app cross-feature facts; native transport feeds owning reducer once; persistent host data uses established transaction/outbox/invalidation | Duplicate/order/reconnect snapshots; no new event emitter, cookie/key payload or per-pane host subscription |
+| D: packaging/docs/tests — `apps/agent-harness-app/scripts/PrepareSidecar.ts`, `scripts/Tauri.ts`, `scripts/GenerateProtocol.ts`, `GenerateUiMirror.ts`, existing test owners; `docs/APP.md`, `docs/TESTING.md` | R11/R12; inspect source before generated changes; runtime bootstrap/minimum interfaces, honest support matrix and staged documentation | Packaged clean-profile Windows install/update proof; source-generated diffs only; no edit to protected prompt text |
+
+- Ownership scheduling: A/B/C may proceed independently only after D freezes adapter contract and G0/G1 result; D integrates shared contracts and final evidence; each file has one writer.
+- Browser profile/path resolution stays native; browser UI stores an opaque id, never a path/cookie/token; no storage/ORM additions for MVP.
+- Existing `PaneRef.profile` remains terminal-compatible; resolve browser profile by workspace scope in native registry; browser-specific override metadata only in later slice.
+
+### Typed boundary and state ownership
+
+| Contract | Proposed shape / owner |
+| --- | --- |
+| Enum pattern | Named `as const` BrowserPhase, BrowserNavigationPhase, BrowserCommandKind, BrowserEventKind; discriminated unions; exhaustive reducer in browser feature |
+| Lifecycle union | `absent`; `creating {instanceId}`; `attached {instanceId, presentation, navigation}`; `crashed {instanceId, lastSafeUrl, error}`; `closing {instanceId}`; `closed`; state-specific data only |
+| Presentation union | `hidden {reason}` or `visible {boundsRevision, rect, scale}`; focused pane derived from dock/native focus facts; do not conflate active group with all visible panes |
+| Navigation union | `empty`; `loading {navigationId, requestedUrl, previousCommit}`; `ready {commit}`; `failed {navigationId, error, previousCommit}`; engine history flags in committed snapshot |
+| Request/transfer unions | Prompt: pending -> answered/denied/expired; download: choosing_destination -> downloading -> completed/interrupted/cancelled; cancel invalidates request id; MVP pane close cancels owned transfers and records cancellation; background continuation/resume deferred until G5 proves lifecycle |
+| Commands | create, navigate, back, forward, reload, stop, set_bounds, set_presentation, focus, respond_permission, respond_popup, respond_download, close; internal camelCase fields, snake_case native wire args/kinds |
+| Facts | created, navigation_started/committed/completed/failed/cancelled, metadata_changed, history_changed, focus_changed, permission_requested, popup_requested, download_changed, process_failed, closed |
+| Correlation | Scope key + pane id + instance generation; native navigation id and monotonic instance seq; correlated request id/expiry for permission/popup/download decisions; avoid invented navigation IDs from page scripts |
+| Invariants | At most one controller per scoped pane instance; one native navigation history; no show until bounds applied; hidden never focuses; closed instance accepts no facts; URL/title change never overwrites editing draft |
+| Bus boundary | Local toolbar/reducer transitions direct; native facts through one typed trusted adapter subscription; necessary cross-feature notifications use existing EventBus/EventType; durable host writes publish only after commit through existing bus path |
+| Reconnect | Reattach retrieves native snapshot/last seq; ignore duplicate seq/stale generations; gap requests snapshot; close idempotent; shell reload reconciles/orphan-closes registry before creating replacements |
+
+| Current state | Event / command result | Legal next state / stale behavior |
+| --- | --- | --- |
+| absent | create | creating with fresh generation |
+| creating | created / create_failed | attached hidden with empty navigation / crashed |
+| creating | close | closing; late created controller immediately disposed |
+| attached | navigate/back/forward/reload accepted | native navigation_started -> loading; never synthesize successful commit |
+| loading | newer navigation / stop | supersede previous id / cancel that id; native snapshot settles history; stale completion ignored |
+| loading | commit + completion / failure | ready / failed with previous commit preserved; HTTP error page distinct from transport/TLS failure |
+| attached | visible/hidden/bounds/overlay changed | attached with updated presentation; apply bounds revision before show; no navigation restart |
+| attached | process_failed | crashed; pending decision deferrals cancelled; controller released |
+| crashed | retry | creating fresh generation + last safe URL; no automatic retry loop |
+| any live state | close / route host teardown | closing -> closed; hide first, cancel requests, detach callbacks, close controller |
+| closing/closed | duplicate/late callback | ignore; release any late-created native resource |
+
+### Hard feasibility gates — planned, not executed
+
+| Gate | Bounded proof / representative target | Pass / failure action |
+| --- | --- | --- |
+| G0 runtime | Isolated throwaway fixture using locked Tauri 2.13.0, Windows child creation, thread marshalling and interface queries; read actual runtime version; audit native arguments/default security; no second live desktop | Compile and display top-level HTTPS; missing interface fails closed; document exact feature pin; failure -> evaluate bridge-free WebView2 adapter, then CEF only if justified |
+| G1 privilege separation | Disposable hostile origin attempts existing/custom invoke commands, shell event subscriptions, app/agh-ui schemes, app-origin storage, redirects, subframes, fetch/forms/websocket to actual sidecar endpoint; shell retains necessary operations | Zero harness authority/token/storage/module disclosure; verify label+origin policy even after navigation to local hosts; failed isolation blocks all remote product integration |
+| G2 dock composition | Two split browsers + hidden tabs; actual screenshot/pointer bounds, sash drag, move group, maximize/restore, sidebars, token overrides, modal/palette/menu/drag overlay, tray hide/restore; DPI 100/125/150/200% | Content never paints/captures over shell overlay/chrome; no focus theft; no duplicate/lost controller; unsupported native stacking blocks rollout |
+| G3 profiles/login | Disposable local HTTPS cookie/login fixture, two scoped profiles + shell, close/restart, redirect + same-document history; later user-authorized test account on representative supported login site | Persist same-scope session; isolate scopes/shell; no Brave data reuse; record provider-specific failure rather than bypassing restrictions |
+| G4 popups | Fixture target-blank/middle-click + synchronous window.open/about:blank/document-write/opener postMessage/window.close; related profile/environment native adoption; GitHub login navigation and Google account flow only with later test-account authorization | Basic links dock correctly for MVP; full scripted popup/OAuth only after opener relationship demonstrated; Tauri separate-window return is not proof; failure -> defer scripted parity with explicit support limitation |
+| G5 transfers/security | Fixture attachment/blob/redirect download, destination collision/cancel/interruption, file input upload/cancel; geolocation/camera deny/allow with no device capture by default, TLS-invalid fixture, mailto cancellation, process-failure fixture | Basic download/upload and safe request handling gate MVP; progress/resume capability advertised only when verified; no universal OAuth/media promise |
+
+- Public navigation targets for later smoke: `https://google.pt/`, `https://example.com/`, `https://github.com/`; capture final URL/title/back behavior, never assume header/site stability.
+- Native popup/permission design evidence: [NewWindowRequested deferral/adoption](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2newwindowrequestedeventargs), [PermissionRequested URI/deferral](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2permissionrequestedeventargs).
+- Runtime evidence: [Tauri 2.13.0 unstable child builder](https://docs.rs/tauri/2.13.0/tauri/webview/struct.WebviewBuilder.html), [WebView2 controller bounds/visibility](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller).
+
+## 5. Implementation Steps
+
+- [ ] S0 / R4–R5,R11 — D freezes typed contracts; B executes G0/G1 in isolated fixture with explicit deadline and disposable data; publish native feasibility report before feature/dependency edits.
+- [ ] S1 / R1,R2,R4–R6 — A/B/C integrate one Browser pane end to end: normalization -> trusted adapter -> native navigation -> committed toolbar/layout URL; isolated app profile and unsupported-build alternative; prove links/redirect/back/stop/error.
+- [ ] S2 / R3,R9,R10 — C integrates scoped multiple panes, measured content bounds, scale/focus, all visibility/overlay owners and teardown; B owns controller disposal; pass G2 and existing workspace regression tests before enabling broadly.
+- [ ] S3 / R6,R10 — B persists scope-to-profile UUID registry atomically; C retains v1 layout URL compatibility; prove G3, corrupt/missing metadata recovery, shell reload reconciliation and explicit retry after crash.
+- [ ] S4 / R7,R8 — B/C add ordinary new-link dock tabs, native permission/external-protocol/TLS decisions, download destination/status/cancel and upload dialogs; A renders trusted request/error UI; pass basic G4/G5.
+- [ ] S5 / R9,R11 — A/B/C complete keyboard/context menu/devtools focus routing and capability diagnostics; D verifies packaged Windows runtime/bootstrap/update behavior and records exact supported features.
+- [ ] MVP integration / R1–R11 — Pass G0–G3 and basic G4/G5, native geometry/security checks and focused regressions; update `docs/APP.md` and `docs/TESTING.md`; mark this plan built only for evidenced slices.
+- [ ] Later / R12 — Preserve scripted popup/opener semantics if G4 proves adoption; test representative login/OAuth providers; expose explicit external fallback for rejected embedded flows.
+- [ ] Later / R12 — Separately scope profile management/clear data/private mode, bookmarks/global history, extension API/store support, Brave-specific extras and cross-platform adapters; no runtime migration until a recorded gate failure justifies it.
+- [ ] Compatibility / R6,R11 — Keep shell UDF and prior layout source; optional metadata remains additive; structural schema change requires explicit migration and confirmed durable write before source removal; no automatic browser data deletion on downgrade/uninstall.
+- [ ] Packaging / R11 — Keep locked Tauri runtime binding versions coherent; feature-detect COM interfaces; Evergreen default with bootstrap/offline policy; Fixed Version only with explicit security-update owner; CEF alternative must price binaries/subprocesses/sandbox/licenses/update cadence.
+- [ ] Generated ownership / R4,R11 — Modify source owners before running `tauri_build`, protocol generator or UI mirror generator; no hand edits to native schemas/bundled resource copies; no unrelated UI plugin wire expansion.
+- [ ] Focused verification / R1–R11 — Later `bun test --reporter=verbose tests/app/BrowserAddress.test.ts tests/app/BrowserFraming.test.ts tests/app/Csp.test.ts tests/app/Layout.test.ts tests/app/SyncDock.test.ts tests/app/WorkspaceNavigation.test.ts tests/protocol/LocalUrl.test.ts`; add short table tests for new reducer/correlation/profile policy; delete obsolete iframe-only native tests while retaining explicit web-preview tests.
+- [ ] Native verification / R3,R5–R10 — Later extend existing `tests/e2e/Browser.webview2.ts` and dock/navigation helpers; run selected specs only in isolated fixture with disposable data and test-owned process cleanup; DOM-only tests do not prove native geometry.
+- [ ] Build verification / R4,R5,R11 — Later `cargo check --locked` and focused `cargo test --locked --lib` in `src-tauri`, plus app typecheck and `bun run test:guards`; no protected prompt text changes; run docs checks after behavior docs update.
+- [ ] Execution discipline — Every future command has internal deadline; long checks background to task log with elapsed progress every 30–60s and 120s no-growth kill; clean only owned fixtures/processes; no concurrent full `bun test`; never use preparation that stops user's desktop.
+- [ ] Documentation-only verification now — `bun run docs:check`, explicit spec relative-link/format checks, `git diff --check`, docs-only staged diff and clean post-commit status; record results in investigation.
+- [ ] Limitations — No native probe, compile, remote site/login/transfer test or performance measurement executed in this investigation; exact popup compatibility, isolation and compositor success remain hard gates, not delivered browser functionality.

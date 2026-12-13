@@ -1,0 +1,11 @@
+[
+  { "id": "app.shell.navigation", "message": "Shell", "comment": "Accessible name of the global navigation rail." },
+  { "id": "app.shell.home", "message": "Home", "comment": "Rail link, accessible name and tooltip." },
+  { "id": "app.shell.newSession", "message": "New session", "comment": "Rail link, accessible name and tooltip." },
+  { "id": "app.shell.chats", "message": "Chats", "comment": "Rail workspace button, accessible name and tooltip." },
+  { "id": "app.shell.projects", "message": "Projects", "comment": "Rail workspace button, accessible name and tooltip." },
+  { "id": "app.shell.settings", "message": "Settings", "comment": "Rail link, accessible name and tooltip." },
+  { "id": "app.shell.resize", "message": "Resize shell navigation", "comment": "Accessible name of the rail resize separator." },
+  { "id": "app.shell.labelsShown", "message": "Labels shown, {pixels} pixels", "comment": "Resize separator value text; pixels is the actual width." },
+  { "id": "app.shell.iconsOnly", "message": "Icons only, {pixels} pixels", "comment": "Resize separator value text; pixels is the actual width." }
+]

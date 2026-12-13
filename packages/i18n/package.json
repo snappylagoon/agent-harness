@@ -1,0 +1,11 @@
+{
+  "name": "@agent-harness/i18n",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": { ".": "./src/index.ts", "./react": "./src/react.tsx" },
+  "scripts": { "typecheck": "bun scripts/Catalogs.ts check && tsc --noEmit", "test": "bun test ./tests/Foundation.test.ts ./tests/React.test.tsx" },
+  "dependencies": { "@lingui/core": "6.13.0", "@lingui/react": "6.13.0" },
+  "peerDependencies": { "react": "^19.3.1" },
+  "devDependencies": { "@lingui/cli": "6.13.0", "@lingui/message-utils": "6.13.0", "@lingui/format-json": "6.13.0", "typescript": "^7.0.2" }
+}

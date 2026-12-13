@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@agent-harness/client-sdk";
 import { cn } from "cn";
 import { LoadState, loadState } from "../../client/LoadState";
-import { formatShort } from "../../lib/Format";
+import { useDisplayFormat } from "../localization/DisplayFormat";
 import { Link, navigate, pathFor } from "../../router/Router";
 import { SESSIONS_ROUTE, SESSION_ROUTE } from "../../screens/sessions/paths";
 import { useWaiting } from "../approvals/Approvals";
@@ -39,9 +39,10 @@ function AgentBadge({ agentRef, muted }: { agentRef: string; muted: boolean }) {
 }
 
 function Time({ iso }: { iso: string }) {
+  const display = useDisplayFormat();
   return (
-    <time dateTime={iso} title={new Date(iso).toLocaleString()} className="shrink-0 text-xs text-muted-foreground tabular-nums [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0">
-      {formatShort(iso)}
+    <time dateTime={iso} title={display.formatTime(iso)} className="shrink-0 text-xs text-muted-foreground tabular-nums [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0">
+      {display.formatShort(iso)}
     </time>
   );
 }

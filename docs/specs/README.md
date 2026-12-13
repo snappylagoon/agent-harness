@@ -6,6 +6,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [2026-12-13-transcript-fixes-integration.md](reports/2026-12-13-transcript-fixes-integration.md) | Integrated: message attachments, danger tool outcomes, strict seconds validation and concise orchestrator routing; combined verification and activation evidence |
+| [2026-12-13-orchestrator-routing-benchmark.md](reports/2026-12-13-orchestrator-routing-benchmark.md) | Built: 198-word orchestrator-only correction, bounded fake-tool model comparison and explicit binding activation proof; production-context limitations recorded |
 | [2026-12-13-composer-clipboard-investigation.md](2026-12-13-composer-clipboard-investigation.md) | Investigation complete: actual composer/attachment owners, three pinned public implementations, policy and native verification limits; implementation evidence in the companion plan |
 | [2026-12-13-composer-clipboard-plan.md](2026-12-13-composer-clipboard-plan.md) | Built: adaptive image/text paste, host draft ownership, receipt-aware explicit file delivery; synthetic/SDK/resolver checks pass; native paste/undo/platform gate open |
 | [SHARED_THEME_TOKENS_PLAN.md](SHARED_THEME_TOKENS_PLAN.md) | Built and verified: shared base shadcn contract and Input field adapter; see [verification](reports/2026-12-13-shared-theme-tokens.md); no daisyUI dependency |

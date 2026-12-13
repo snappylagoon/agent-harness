@@ -42,6 +42,33 @@ export const runGit: GitRunner = (args, cwd, options) => {
   return done.stdout.toString().trim();
 };
 
+/** Local preparation must not execute repository-selected programs before its child boundary. */
+export function trustedWorktreeGit(runner: GitRunner = runGit): GitRunner {
+  const nullFile = process.platform === "win32" ? "NUL" : "/dev/null";
+  const environment: Record<string, string> = {
+    GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_SYSTEM: nullFile, GIT_CONFIG_GLOBAL: nullFile, GIT_ATTR_NOSYSTEM: "1",
+  };
+  for (const name of ["PATH", "SystemRoot", "TEMP", "TMP"]) {
+    const value = process.env[name];
+    if (value !== undefined) environment[name] = value;
+  }
+  const config = ["-c", `core.hooksPath=${nullFile}`, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", `core.attributesFile=${nullFile}`, "-c", "init.templateDir="];
+  return (args, cwd) => {
+    const options = { timeoutMs: 20_000, environment };
+    try {
+      // Config inspection itself runs no callbacks. Include repository/worktree includes, never print their values.
+      const names = runner([...config, "config", "--includes", "--name-only", "--list"], cwd, options);
+      if (names.split(/\r?\n/).some((name) => /^filter\./i.test(name))) {
+        // Refuse rather than silently skip required external transformations or change user configuration.
+        throw new Error("external_filter");
+      }
+      return runner([...config, ...args], cwd, options);
+    } catch {
+      throw new Error(`Trusted preparation Git ${args[0] ?? "operation"} refused configuration or failed`);
+    }
+  };
+}
+
 /** A path as a comparison key: absolute, forward slashes, no trailing slash, lower case on Windows. */
 export function normalizePath(path: string): string {
   const slashed = resolve(path).replace(/\\/g, "/").replace(/\/+$/, "");

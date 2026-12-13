@@ -1,4 +1,4 @@
-Status: Implementation in progress; original G1 failed and accepted revised G1b remains explicit; product native construction and owned G2 composition and G3 profile restart plus basic G4 native navigation/transfers proved; G5 pending.
+Status: Implementation in progress; original G1 failed and accepted revised G1b remains explicit; product native construction and owned G2 composition and G3 profiles and basic G4/G5 native navigation/transfers/failure proofs passed; product integration pending.
 
 # Full in-app Browser implementation plan — 2026-12-13
 

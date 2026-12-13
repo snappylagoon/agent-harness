@@ -1,0 +1,1318 @@
+{
+  "facts": [
+    {
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "security",
+      "seq": 1,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "loading",
+        "title": "",
+        "url": "about:blank"
+      }
+    },
+    {
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "security",
+      "seq": 2,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "loading",
+        "title": "",
+        "url": "http://127.0.0.1:51411/security"
+      }
+    },
+    {
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "security",
+      "seq": 3,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "loading",
+        "title": "",
+        "url": "http://127.0.0.1:51411/security"
+      }
+    },
+    {
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "security",
+      "seq": 4,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "loading",
+        "title": "Owned security page",
+        "url": "http://127.0.0.1:51411/security"
+      }
+    },
+    {
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "security",
+      "seq": 5,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": null,
+        "navigationId": 11,
+        "phase": "ready",
+        "title": "Owned security page",
+        "url": "http://127.0.0.1:51411/security"
+      }
+    },
+    {
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "kind": "snapshot",
+      "paneId": "main",
+      "scopeKey": "security",
+      "seq": 6,
+      "snapshot": {
+        "canBack": false,
+        "canForward": false,
+        "error": null,
+        "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+        "navigationId": 11,
+        "phase": "ready",
+        "title": "Owned security page",
+        "url": "http://127.0.0.1:51411/security"
+      }
+    }
+  ],
+  "profilePhase": "security",
+  "rows": [
+    {
+      "bounds": {
+        "height": 764,
+        "width": 1377,
+        "x": 0,
+        "y": 188
+      },
+      "browserProcessId": 25348,
+      "focused": false,
+      "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+      "paneId": "main",
+      "revision": 1,
+      "scopeKey": "security",
+      "visible": true,
+      "windowScale": 1.25
+    }
+  ],
+  "steps": [
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 2,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 3,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 4,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 5,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "native owned site ready"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 5,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 2,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 7,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 3,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "notice",
+          "message": "TLS certificate verification failed; navigation was blocked",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 8
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 9,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": null,
+            "navigationId": 3,
+            "phase": "error",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "untrusted TLS certificate fails closed"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 10,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": "Navigation failed (9)",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 3,
+            "phase": "error",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 11,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 4,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 12,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 4,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 13,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 14,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 4,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "recovery from TLS error uses ordinary navigation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 15
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "notice",
+          "message": "A protected or unsupported address was blocked",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 16
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 17,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 5,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 18,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": "Navigation stopped",
+            "favicon": null,
+            "navigationId": 5,
+            "phase": "error",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 19,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": "Navigation stopped",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 5,
+            "phase": "error",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "native unsupported protocol blocked without OS launch"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 19,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": "Navigation stopped",
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 5,
+            "phase": "error",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 20
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "1",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 21
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 22
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 23
+        }
+      ],
+      "step": "native permission deferred before navigation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 27,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:51411/security?new-document"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 28,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:51411/security?new-document"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 29,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security?new-document"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 30,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 6,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security?new-document"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 31,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 6,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security?new-document"
+          }
+        }
+      ],
+      "step": "navigation cancels the exact native permission request"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 32,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security?new-document"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 33,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 34,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 35,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 7,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 36,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 7,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "ready after request cancellation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 37
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 38
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "2",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 39
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 40
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 41
+        }
+      ],
+      "step": "permission before hidden-pane transition"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "2",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 39
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 40
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 41
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "2",
+          "scopeKey": "security",
+          "seq": 42
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 43,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 7,
+            "phase": "ready",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "hidden pane denies its pending permission"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "2",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 39
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 40
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 41
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "2",
+          "scopeKey": "security",
+          "seq": 42
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 43,
+          "snapshot": {
+            "canBack": true,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 7,
+            "phase": "ready",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "hidden-pane dialog completes"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 44
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 45
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "3",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 46
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 47
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 48
+        }
+      ],
+      "step": "permission before renderer crash"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 47
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 48
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "3",
+          "scopeKey": "security",
+          "seq": 49
+        },
+        {
+          "error": "Browser process stopped; reopen this pane to retry",
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "failed",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 50
+        },
+        {
+          "instanceId": "048687be-69ad-4bc7-a07f-eca9bd3b14a3",
+          "kind": "closed",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 51
+        }
+      ],
+      "step": "actual renderer failure closes native request and exposes retry"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 2,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 3,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 4,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 5,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 9,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 9,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "retry creates a fresh native generation"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 6,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 9,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 7
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "1",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 8
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 9
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 10
+        }
+      ],
+      "step": "permission held for actual sixty-second expiry"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "1",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 8
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 9
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 10
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "1",
+          "scopeKey": "security",
+          "seq": 11
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 12,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 9,
+            "phase": "ready",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "actual native sixty-second expiry denies permission"
+    },
+    {
+      "elapsed": 59994.89999997616,
+      "step": "native request expiry measured"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "prompt",
+          "paneId": "main",
+          "prompt": {
+            "kind": "permission",
+            "permission": "notifications",
+            "requestId": "1",
+            "url": "http://127.0.0.1:51411/"
+          },
+          "scopeKey": "security",
+          "seq": 8
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 9
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "focused",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 10
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "request_closed",
+          "paneId": "main",
+          "requestId": "1",
+          "scopeKey": "security",
+          "seq": 11
+        },
+        {
+          "instanceId": "9ce1ffe9-1769-4c5f-9579-78b6b5083a6d",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 12,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAABXklEQVR4nKRT7VXCQBDcy/O/UIGxArACoAPtACqQDkgHSgXagbECoAKTCpJUYKwgzuQmeFz8x743L7ub3bnbj0sskq7rlsALUHV/8gW8AWkcnwSJEyZC/QCWct8LE2AOHBQzJuBPYBokrJxzNQF9A6T0AU43mpwJxHpC8FqnN0rsBfoRn4Ik0Lf4lsDOxEbmCtgDLbBQ3skuZaGbfer7zBslYnpXsqnW2sZSqgxTbA489vWwRlytUDnf7APsNsxWzRX8U9kkO5Cgg9MFgRd2RDKKTexKIUEdLUg7jOifEtrAZq+KG/Nd5eaVQXwGu4047pSYBXZPwG5yiRqdUAMzG48xNb8LlFtgbWy2WF/pRH82fAvQd9BXUQk8ZA9/rsVjP7cuqI8BR/MLxdE+aQPPIwMeWC4wxz/qfpU5czmcAmugf31BMsvjxv6YfxO9jOathMz8Rs7kbtSrfLjVIL8AAAD//7VmeZQAAAAGSURBVAMAPa7EYxzoGdAAAAAASUVORK5CYII=",
+            "navigationId": 9,
+            "phase": "ready",
+            "title": "permission_denied",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "expiry closes trusted dialog"
+    },
+    {
+      "facts": [
+        {
+          "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 1,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 11,
+            "phase": "loading",
+            "title": "",
+            "url": "about:blank"
+          }
+        },
+        {
+          "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 2,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 11,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 3,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 11,
+            "phase": "loading",
+            "title": "",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 4,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 11,
+            "phase": "loading",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        },
+        {
+          "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+          "kind": "snapshot",
+          "paneId": "main",
+          "scopeKey": "security",
+          "seq": 5,
+          "snapshot": {
+            "canBack": false,
+            "canForward": false,
+            "error": null,
+            "favicon": null,
+            "navigationId": 11,
+            "phase": "ready",
+            "title": "Owned security page",
+            "url": "http://127.0.0.1:51411/security"
+          }
+        }
+      ],
+      "step": "native owned site ready"
+    },
+    {
+      "rows": [
+        {
+          "bounds": {
+            "height": 764,
+            "width": 1377,
+            "x": 0,
+            "y": 188
+          },
+          "browserProcessId": 25348,
+          "focused": false,
+          "instanceId": "d4a2de8c-5f79-44e1-a358-5a949b6fa3c3",
+          "paneId": "main",
+          "revision": 1,
+          "scopeKey": "security",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "shell reload reconciles to one fresh native generation"
+    }
+  ]
+}

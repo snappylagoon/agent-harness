@@ -8,15 +8,13 @@ import threading
 import time
 
 parser = argparse.ArgumentParser()
-parser.add_argument('mode', choices=['node', 'browser', 'deadline', 'cancel'])
+parser.add_argument('mode', choices=['node', 'browser', 'browser_local', 'browser_local_no_crashpad', 'browser_direct', 'browser_native', 'browser_native_full', 'browser_native_full_no_crashpad', 'deadline', 'cancel', 'spawn_ignore', 'spawn_pipe', 'spawn_files', 'spawn_local', 'native_pipe'])
 args = parser.parse_args()
 root = pathlib.Path(__file__).resolve().parents[3]
 fixture = root / '.tmp/playwright-runtime-fixture'
 env = {key: os.environ[key] for key in ['SystemRoot', 'TEMP', 'TMP'] if key in os.environ}
-control = subprocess.Popen([str(fixture / 'node.exe'), '-e', 'setInterval(()=>{},1000)'], env=env, cwd=fixture, creationflags=subprocess.CREATE_NO_WINDOW)
+control = None
 listener = socket.socket()
-listener.bind(('127.0.0.1', 0))
-listener.listen()
 listener.settimeout(.1)
 accepted = []
 stopping = threading.Event()
@@ -32,15 +30,19 @@ def serve():
             continue
 
 
-server = threading.Thread(target=serve)
-server.start()
-port = listener.getsockname()[1]
-(fixture / 'network-port.txt').write_text(str(port))
-with socket.create_connection(('127.0.0.1', port), timeout=1):
-    pass
+server = None
 start = time.monotonic()
 child = None
 try:
+    control = subprocess.Popen([str(fixture / 'node.exe'), '-e', 'setInterval(()=>{},1000)'], env=env, cwd=fixture, creationflags=subprocess.CREATE_NO_WINDOW)
+    listener.bind(('127.0.0.1', 0))
+    listener.listen()
+    server = threading.Thread(target=serve)
+    server.start()
+    port = listener.getsockname()[1]
+    (fixture / 'network-port.txt').write_text(str(port))
+    with socket.create_connection(('127.0.0.1', port), timeout=1):
+        pass
     for path in [fixture / 'scratch/phase.log', fixture / 'scratch/cleanup-proof.json', fixture / 'cancel.request']:
         path.unlink(missing_ok=True)
     print('[0.0s] positive-control loopback listener and unrelated owned Node started', flush=True)
@@ -68,10 +70,12 @@ finally:
     if child is not None and child.poll() is None:
         subprocess.run(['taskkill', '/PID', str(child.pid), '/T', '/F'], timeout=10, capture_output=True)
         child.wait(timeout=5)
-    control.terminate()
-    control.wait(timeout=5)
+    if control is not None:
+        control.terminate()
+        control.wait(timeout=5)
     stopping.set()
-    server.join(timeout=2)
+    if server is not None:
+        server.join(timeout=2)
     listener.close()
     for path in [fixture / 'network-port.txt', fixture / 'cancel.request']:
         path.unlink(missing_ok=True)

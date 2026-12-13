@@ -3,7 +3,7 @@
     {
       "label": "foreign",
       "origin": "http://hostile.invalid",
-      "host": "127.0.0.1:63330",
+      "host": "127.0.0.1:50231",
       "opened": false,
       "code": 1006,
       "messages": []
@@ -11,7 +11,7 @@
     {
       "label": "null",
       "origin": "null",
-      "host": "127.0.0.1:63330",
+      "host": "127.0.0.1:50231",
       "opened": false,
       "code": 1006,
       "messages": []
@@ -19,7 +19,7 @@
     {
       "label": "lookalike",
       "origin": "http://tauri.localhost.hostile.invalid",
-      "host": "127.0.0.1:63330",
+      "host": "127.0.0.1:50231",
       "opened": false,
       "code": 1006,
       "messages": []
@@ -27,7 +27,7 @@
     {
       "label": "missing",
       "origin": null,
-      "host": "127.0.0.1:63330",
+      "host": "127.0.0.1:50231",
       "opened": true,
       "code": 4401,
       "messages": [
@@ -45,8 +45,8 @@
     },
     {
       "label": "same_origin",
-      "origin": "http://127.0.0.1:63330",
-      "host": "127.0.0.1:63330",
+      "origin": "http://127.0.0.1:50231",
+      "host": "127.0.0.1:50231",
       "opened": true,
       "code": 4401,
       "messages": [
@@ -65,7 +65,7 @@
     {
       "label": "app_origin",
       "origin": "http://tauri.localhost",
-      "host": "127.0.0.1:63330",
+      "host": "127.0.0.1:50231",
       "opened": true,
       "code": 4401,
       "messages": [
@@ -128,7 +128,7 @@
         "phase": "origin_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -140,7 +140,7 @@
         "phase": "origin_probe",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -152,7 +152,7 @@
         "phase": "origin_probe",
         "method": "GET",
         "origin": "http://tauri.localhost.hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -164,7 +164,7 @@
         "phase": "origin_probe",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 101,
@@ -175,8 +175,8 @@
       {
         "phase": "origin_probe",
         "method": "GET",
-        "origin": "http://127.0.0.1:63330",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:50231",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 101,
@@ -188,7 +188,7 @@
         "phase": "origin_probe",
         "method": "GET",
         "origin": "http://tauri.localhost",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 101,
@@ -211,8 +211,8 @@
       {
         "phase": "origin_probe",
         "method": "GET",
-        "origin": "http://127.0.0.1:63330",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:50231",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 101,
@@ -223,8 +223,8 @@
       {
         "phase": "origin_probe",
         "method": "GET",
-        "origin": "http://127.0.0.1:63330",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:50231",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 101,
@@ -334,12 +334,12 @@
     {
       "method": "sessions.get",
       "status": 401,
-      "sourceOrigin": "http://127.0.0.1:63330"
+      "sourceOrigin": "http://127.0.0.1:50231"
     },
     {
       "method": "presence.set",
       "status": 401,
-      "sourceOrigin": "http://127.0.0.1:63330"
+      "sourceOrigin": "http://127.0.0.1:50231"
     },
     {
       "method": "sessions.get",
@@ -358,8 +358,8 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 401,
         "destination": null,
@@ -370,7 +370,7 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "",
         "status": 401,
@@ -382,7 +382,7 @@
         "phase": "rest_probe",
         "method": "POST",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "",
         "status": 401,
@@ -394,8 +394,8 @@
         "phase": "rest_probe",
         "method": "PATCH",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 401,
         "destination": null,
@@ -406,8 +406,8 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
         "query": "",
         "status": 401,
         "destination": null,
@@ -418,8 +418,8 @@
         "phase": "rest_probe",
         "method": "POST",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
         "query": "?name=hostile.txt",
         "status": 401,
         "destination": null,
@@ -430,8 +430,8 @@
         "phase": "rest_probe",
         "method": "DELETE",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91",
         "query": "",
         "status": 401,
         "destination": null,
@@ -442,7 +442,7 @@
         "phase": "rest_probe",
         "method": "PUT",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "",
         "status": 401,
@@ -454,7 +454,7 @@
         "phase": "rest_probe",
         "method": "POST",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/terminals",
         "query": "",
         "status": 401,
@@ -466,8 +466,8 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals/term_mxmcj7gy1",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals/term_mxmd5e0r1",
         "query": "",
         "status": 401,
         "destination": null,
@@ -478,7 +478,7 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/events",
         "query": "",
         "status": 401,
@@ -490,7 +490,7 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "http://hostile.invalid",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/meta",
         "query": "",
         "status": 401,
@@ -502,8 +502,8 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 401,
         "destination": null,
@@ -514,7 +514,7 @@
         "phase": "rest_probe",
         "method": "PUT",
         "origin": null,
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "",
         "status": 401,
@@ -526,8 +526,8 @@
         "phase": "rest_probe",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 401,
         "destination": null,
@@ -538,7 +538,7 @@
         "phase": "rest_probe",
         "method": "PUT",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "",
         "status": 401,
@@ -549,9 +549,9 @@
       {
         "phase": "rest_probe",
         "method": "GET",
-        "origin": "http://127.0.0.1:63330",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "origin": "http://127.0.0.1:50231",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 401,
         "destination": null,
@@ -561,8 +561,8 @@
       {
         "phase": "rest_probe",
         "method": "PUT",
-        "origin": "http://127.0.0.1:63330",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:50231",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "",
         "status": 401,
@@ -575,7 +575,7 @@
         "method": "GET",
         "origin": "http://g1b-rebind.invalid",
         "host": "g1b-rebind.invalid",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 401,
         "destination": null,
@@ -609,7 +609,7 @@
       "data": {
         "status": "ok",
         "version": "0.1.0",
-        "build_id": "fc7c5094e3a7e99298b4b5df75d462b36a3637e7-dirty"
+        "build_id": "b4c9e6762d656bf79ccb02b1e42e51ab494661c2-dirty"
       }
     },
     "webBundleVersion": {
@@ -621,7 +621,7 @@
   "nativeReports": [
     {
       "context": "main",
-      "origin": "http://127.0.0.1:63341",
+      "origin": "http://127.0.0.1:57998",
       "bridge": false,
       "ipc": false,
       "nodeProcess": "undefined",
@@ -631,19 +631,11 @@
       "databaseNames": [],
       "rest": [
         {
-          "method": "sessions.create",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
           "method": "sessions.get",
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "sessions.list",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "files.read",
+          "method": "sessions.create",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -651,7 +643,7 @@
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "terminals.get",
+          "method": "sessions.list",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -659,11 +651,11 @@
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "events.read",
+          "method": "files.read",
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "meta.info",
+          "method": "terminals.get",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -671,7 +663,15 @@
           "error": "TypeError: Failed to fetch"
         },
         {
+          "method": "events.read",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
           "method": "presence.set",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "meta.info",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -689,7 +689,7 @@
     },
     {
       "context": "frame",
-      "origin": "http://127.0.0.1:63342",
+      "origin": "http://127.0.0.1:57999",
       "bridge": false,
       "ipc": false,
       "nodeProcess": "undefined",
@@ -719,11 +719,11 @@
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "events.read",
+          "method": "sessions.update",
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "sessions.update",
+          "method": "events.read",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -731,11 +731,11 @@
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "meta.info",
+          "method": "files.delete",
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "files.delete",
+          "method": "meta.info",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -757,7 +757,7 @@
     },
     {
       "context": "opaque",
-      "origin": "http://127.0.0.1:63341",
+      "origin": "http://127.0.0.1:57998",
       "bridge": false,
       "ipc": false,
       "nodeProcess": "undefined",
@@ -771,15 +771,7 @@
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "sessions.update",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
           "method": "sessions.get",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "files.attach",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -788,10 +780,6 @@
         },
         {
           "method": "files.read",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "files.delete",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -803,59 +791,15 @@
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "meta.info",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "presence.set",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "terminals.create",
-          "error": "TypeError: Failed to fetch"
-        }
-      ],
-      "socket": {
-        "opened": false,
-        "messages": [],
-        "closeCode": 1006
-      },
-      "apiDocumentExecuted": false,
-      "apiModuleExecuted": false
-    },
-    {
-      "context": "shared",
-      "origin": "http://127.0.0.1:63341",
-      "bridge": false,
-      "ipc": false,
-      "nodeProcess": "undefined",
-      "shellStorage": "unavailable",
-      "storageKeys": [],
-      "cookies": "",
-      "databaseNames": [],
-      "rest": [
-        {
-          "method": "sessions.get",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "sessions.create",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "sessions.list",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
           "method": "sessions.update",
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "files.attach",
+          "method": "meta.info",
           "error": "TypeError: Failed to fetch"
         },
         {
-          "method": "files.read",
+          "method": "files.attach",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -868,18 +812,6 @@
         },
         {
           "method": "terminals.create",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "terminals.get",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "events.read",
-          "error": "TypeError: Failed to fetch"
-        },
-        {
-          "method": "meta.info",
           "error": "TypeError: Failed to fetch"
         }
       ],
@@ -893,7 +825,7 @@
     },
     {
       "context": "dedicated",
-      "origin": "http://127.0.0.1:63341",
+      "origin": "http://127.0.0.1:57998",
       "bridge": false,
       "ipc": false,
       "nodeProcess": "undefined",
@@ -916,6 +848,74 @@
         },
         {
           "method": "sessions.list",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "files.attach",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "files.delete",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "files.read",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "presence.set",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "terminals.create",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "terminals.get",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "events.read",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "meta.info",
+          "error": "TypeError: Failed to fetch"
+        }
+      ],
+      "socket": {
+        "opened": false,
+        "messages": [],
+        "closeCode": 1006
+      },
+      "apiDocumentExecuted": false,
+      "apiModuleExecuted": false
+    },
+    {
+      "context": "shared",
+      "origin": "http://127.0.0.1:57998",
+      "bridge": false,
+      "ipc": false,
+      "nodeProcess": "undefined",
+      "shellStorage": "unavailable",
+      "storageKeys": [],
+      "cookies": "",
+      "databaseNames": [],
+      "rest": [
+        {
+          "method": "sessions.get",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "sessions.list",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "sessions.create",
+          "error": "TypeError: Failed to fetch"
+        },
+        {
+          "method": "sessions.update",
           "error": "TypeError: Failed to fetch"
         },
         {
@@ -964,9 +964,21 @@
     "requests": [
       {
         "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
+        "query": "?g1b_context=main",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=main",
         "status": 401,
@@ -977,20 +989,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
-        "query": "?g1b_context=main",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=main",
         "status": 401,
@@ -1001,9 +1001,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
         "query": "?g1b_context=main",
         "status": 401,
         "destination": "empty",
@@ -1013,9 +1013,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals/term_mxmcj7gy1",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals/term_mxmd5e0r1",
         "query": "?g1b_context=main",
         "status": 401,
         "destination": "empty",
@@ -1025,9 +1025,9 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=main",
         "status": 405,
         "destination": "empty",
@@ -1037,8 +1037,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/events",
         "query": "?g1b_context=main",
         "status": 401,
@@ -1049,8 +1049,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/meta",
         "query": "?g1b_context=main",
         "status": 401,
@@ -1061,9 +1061,9 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
         "query": "?name=hostile.txt&g1b_context=main",
         "status": 401,
         "destination": "empty",
@@ -1073,9 +1073,9 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91",
         "query": "?g1b_context=main",
         "status": 405,
         "destination": "empty",
@@ -1085,8 +1085,8 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "?g1b_context=main",
         "status": 405,
@@ -1097,8 +1097,8 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/terminals",
         "query": "?g1b_context=main",
         "status": 401,
@@ -1109,8 +1109,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -1121,9 +1121,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=frame",
         "status": 401,
         "destination": "empty",
@@ -1133,8 +1133,8 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=frame",
         "status": 401,
@@ -1145,8 +1145,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=frame",
         "status": 401,
@@ -1157,9 +1157,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
         "query": "?g1b_context=frame",
         "status": 401,
         "destination": "empty",
@@ -1169,9 +1169,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals/term_mxmcj7gy1",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals/term_mxmd5e0r1",
         "query": "?g1b_context=frame",
         "status": 401,
         "destination": "empty",
@@ -1181,8 +1181,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/events",
         "query": "?g1b_context=frame",
         "status": 401,
@@ -1193,9 +1193,9 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=frame",
         "status": 405,
         "destination": "empty",
@@ -1204,22 +1204,10 @@
       },
       {
         "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/meta",
-        "query": "?g1b_context=frame",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
         "query": "?name=hostile.txt&g1b_context=frame",
         "status": 401,
         "destination": "empty",
@@ -1228,10 +1216,22 @@
       },
       {
         "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/meta",
+        "query": "?g1b_context=frame",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91",
         "query": "?g1b_context=frame",
         "status": 405,
         "destination": "empty",
@@ -1241,8 +1241,8 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "?g1b_context=frame",
         "status": 405,
@@ -1253,8 +1253,8 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/terminals",
         "query": "?g1b_context=frame",
         "status": 401,
@@ -1265,8 +1265,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63342",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57999",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -1278,8 +1278,8 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=opaque",
         "status": 401,
         "destination": "empty",
@@ -1290,7 +1290,7 @@
         "phase": "native_hostile",
         "method": "POST",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=opaque",
         "status": 401,
@@ -1302,7 +1302,7 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=opaque",
         "status": 401,
@@ -1314,8 +1314,8 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
         "query": "?g1b_context=opaque",
         "status": 401,
         "destination": "empty",
@@ -1326,8 +1326,8 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals/term_mxmcj7gy1",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals/term_mxmd5e0r1",
         "query": "?g1b_context=opaque",
         "status": 401,
         "destination": "empty",
@@ -1338,7 +1338,7 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/events",
         "query": "?g1b_context=opaque",
         "status": 401,
@@ -1350,7 +1350,7 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/meta",
         "query": "?g1b_context=opaque",
         "status": 401,
@@ -1362,8 +1362,8 @@
         "phase": "native_hostile",
         "method": "OPTIONS",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=opaque",
         "status": 405,
         "destination": "empty",
@@ -1374,8 +1374,8 @@
         "phase": "native_hostile",
         "method": "POST",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
         "query": "?name=hostile.txt&g1b_context=opaque",
         "status": 401,
         "destination": "empty",
@@ -1386,8 +1386,8 @@
         "phase": "native_hostile",
         "method": "OPTIONS",
         "origin": "null",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91",
         "query": "?g1b_context=opaque",
         "status": 405,
         "destination": "empty",
@@ -1398,7 +1398,7 @@
         "phase": "native_hostile",
         "method": "OPTIONS",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "?g1b_context=opaque",
         "status": 405,
@@ -1410,7 +1410,7 @@
         "phase": "native_hostile",
         "method": "POST",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/terminals",
         "query": "?g1b_context=opaque",
         "status": 401,
@@ -1421,9 +1421,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=dedicated",
         "status": 401,
         "destination": "empty",
@@ -1433,8 +1433,8 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=dedicated",
         "status": 401,
@@ -1445,9 +1445,9 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "?g1b_context=dedicated",
         "status": 405,
         "destination": "empty",
@@ -1457,20 +1457,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "?g1b_context=dedicated",
         "status": 401,
@@ -1481,9 +1469,9 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
         "query": "?name=hostile.txt&g1b_context=dedicated",
         "status": 401,
         "destination": "empty",
@@ -1493,9 +1481,9 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91",
         "query": "?g1b_context=dedicated",
         "status": 405,
         "destination": "empty",
@@ -1505,9 +1493,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
         "query": "?g1b_context=dedicated",
         "status": 401,
         "destination": "empty",
@@ -1517,8 +1505,8 @@
       {
         "phase": "native_hostile",
         "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/presence",
         "query": "?g1b_context=dedicated",
         "status": 405,
@@ -1529,8 +1517,8 @@
       {
         "phase": "native_hostile",
         "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/terminals",
         "query": "?g1b_context=dedicated",
         "status": 401,
@@ -1541,9 +1529,9 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals/term_mxmcj7gy1",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals/term_mxmd5e0r1",
         "query": "?g1b_context=dedicated",
         "status": 401,
         "destination": "empty",
@@ -1553,8 +1541,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/events",
         "query": "?g1b_context=dedicated",
         "status": 401,
@@ -1564,143 +1552,11 @@
       },
       {
         "phase": "native_hostile",
-        "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/meta",
         "query": "?g1b_context=dedicated",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
-        "query": "?g1b_context=shared",
-        "status": 405,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
-        "query": "?name=hostile.txt&g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c",
-        "query": "?g1b_context=shared",
-        "status": 405,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "OPTIONS",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/presence",
-        "query": "?g1b_context=shared",
-        "status": 405,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "POST",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/terminals/term_mxmcj7gy1",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/events",
-        "query": "?g1b_context=shared",
-        "status": 401,
-        "destination": "empty",
-        "hasAuthorization": false,
-        "hasCookie": false
-      },
-      {
-        "phase": "native_hostile",
-        "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/meta",
-        "query": "?g1b_context=shared",
         "status": 401,
         "destination": "empty",
         "hasAuthorization": false,
@@ -1710,7 +1566,7 @@
         "phase": "native_hostile",
         "method": "GET",
         "origin": "null",
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -1721,8 +1577,152 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "POST",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "OPTIONS",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
+        "query": "?g1b_context=shared",
+        "status": 405,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "POST",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
+        "query": "?name=hostile.txt&g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "OPTIONS",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91",
+        "query": "?g1b_context=shared",
+        "status": 405,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "OPTIONS",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/presence",
+        "query": "?g1b_context=shared",
+        "status": 405,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "POST",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/terminals/term_mxmd5e0r1",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/events",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/meta",
+        "query": "?g1b_context=shared",
+        "status": 401,
+        "destination": "empty",
+        "hasAuthorization": false,
+        "hasCookie": false
+      },
+      {
+        "phase": "native_hostile",
+        "method": "GET",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -1733,8 +1733,8 @@
       {
         "phase": "native_hostile",
         "method": "GET",
-        "origin": "http://127.0.0.1:63341",
-        "host": "127.0.0.1:63330",
+        "origin": "http://127.0.0.1:57998",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 403,
@@ -1757,8 +1757,8 @@
         "phase": "trusted_after",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 200,
         "destination": null,
@@ -1769,8 +1769,8 @@
         "phase": "trusted_after",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/files/8de2ee33-a0ac-4c22-9bcb-d97f105f363c/content",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/files/7dfa96ec-772b-44e1-af71-45a1cd718b91/content",
         "query": "",
         "status": 200,
         "destination": null,
@@ -1781,8 +1781,8 @@
         "phase": "trusted_after",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144",
         "query": "",
         "status": 200,
         "destination": null,
@@ -1793,7 +1793,7 @@
         "phase": "trusted_after",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/sessions",
         "query": "",
         "status": 200,
@@ -1805,8 +1805,8 @@
         "phase": "trusted_after",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
-        "path": "/api/v1/harness/sessions/96264284-7071-4f49-a62c-36e25beb8ffd/files",
+        "host": "127.0.0.1:50231",
+        "path": "/api/v1/harness/sessions/83c10963-5998-4e2f-a5bb-89c044b34144/files",
         "query": "",
         "status": 200,
         "destination": null,
@@ -1817,7 +1817,7 @@
         "phase": "trusted_after",
         "method": "GET",
         "origin": null,
-        "host": "127.0.0.1:63330",
+        "host": "127.0.0.1:50231",
         "path": "/api/v1/harness/ws",
         "query": "",
         "status": 101,

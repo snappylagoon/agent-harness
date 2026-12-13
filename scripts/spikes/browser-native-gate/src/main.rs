@@ -244,6 +244,18 @@ fn fixture_move(window: tauri::WebviewWindow, x: f64, y: f64) -> Result<(), Stri
     Ok(())
 }
 #[tauri::command]
+fn fixture_visibility(window: tauri::WebviewWindow, visible: bool) -> Result<(), String> {
+    if window.label() != "main" {
+        return Err("Owned fixture window required".into());
+    }
+    if visible {
+        window.show()
+    } else {
+        window.hide()
+    }
+    .map_err(|error| error.to_string())
+}
+#[tauri::command]
 fn fixture_resize(window: tauri::WebviewWindow, width: f64, height: f64) -> Result<(), String> {
     window
         .set_size(tauri::LogicalSize::new(width, height))
@@ -432,7 +444,7 @@ fn main() {
     });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
         .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
             if matches!(mode,GateMode::ProductDock|GateMode::ProductProfile) {

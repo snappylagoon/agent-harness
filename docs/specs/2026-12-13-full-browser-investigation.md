@@ -2,9 +2,9 @@ Status: Windows bridge-free Wry/WebView2 Browser implementation and native proof
 
 # Full in-app Browser investigation — 2026-12-13
 
-Follow-up: [native G0/G1 execution report](reports/2026-12-13-full-browser-native-gates.md). The initial investigation below records what was known before execution; its unexecuted-probe entries are historical, not the current gate status. No product remote-browsing implementation followed the failed isolation gate.
+Follow-up: [native G0/G1 execution report](reports/2026-12-13-full-browser-native-gates.md). The initial investigation below records what was known before execution; its unexecuted-probe entries are historical, not the current gate status. Product integration remained blocked until the coordinator explicitly accepted revised G1b; the implementation report records the later authorized construction and proof.
 
-Subsequent authorized proof: [G1b real API authority boundary](reports/2026-12-13-full-browser-g1b-authority.md). The coordinator explicitly revised zero network requests to no authenticated harness authority/private-data or bridge/storage/module/credential exposure, with residual unauthenticated reachability and public routes recorded for review. Original G1 remains failed; Tauri content bridge remains disallowed; bridge-free candidate only; no product rollout approval inferred.
+Subsequent authorized proof: [G1b real API authority boundary](reports/2026-12-13-full-browser-g1b-authority.md). The coordinator explicitly revised zero network requests to no authenticated harness authority/private-data or bridge/storage/module/credential exposure, with residual unauthenticated reachability and public routes recorded for review. Original G1 remains failed; Tauri content bridge remains disallowed; bridge-free candidate only; later explicit coordinator approval authorized the implementation documented in [native implementation evidence](reports/2026-12-13-full-browser-native-implementation.md).
 
 ## Decision
 

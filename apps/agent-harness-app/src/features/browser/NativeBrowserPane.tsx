@@ -65,7 +65,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
         current.current.onTitle(fact.snapshot.title||browserTitle(fact.snapshot.url));
       }
       if(fact.kind==="new_tab")current.current.onNewTab(fact.url);
-      if(fact.kind==="focused"&&current.current.visible){nativeFocused.current=true;current.current.onFocus?.();}
+      if(fact.kind==="focused"&&current.current.visible){nativeFocused.current=true;setField({kind:"page",text:pageUrl.current});current.current.onFocus?.();}
       if(fact.kind==="blurred")nativeFocused.current=false;
       if(fact.kind==="shell_key"){
         const route=resolveKey(fact,{terminalFocused:false,browserFocused:true,dialogOpen:document.querySelector("[role=dialog]")!==null,editableFocused:false});
@@ -117,7 +117,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Forward" disabled={!snapshot?.canForward} onClick={()=>command({kind:"forward"})}><ArrowRightIcon/></Button>
       <Button type="button" variant="ghost" size="icon-sm" aria-label={snapshot?.phase==="loading"?"Stop":"Reload"} onClick={()=>command({kind:snapshot?.phase==="loading"?"stop":"reload"})}>{snapshot?.phase==="loading"?<XIcon/>:<RefreshCwIcon/>}</Button>
       {snapshot?.favicon?<img alt="" aria-hidden src={snapshot.favicon} className="size-4 shrink-0"/>:null}
-      <input ref={address} aria-label="Address" className="h-(--chrome-control-height) min-w-20 flex-1 rounded border bg-background px-2 text-sm" value={text} onChange={event=>setField({kind:"draft",text:event.target.value})} onBlur={()=>setField({kind:"page",text:pageUrl.current})} placeholder="Address or search" spellCheck={false}/>
+      <input ref={address} aria-label="Address" className="h-(--chrome-control-height) min-w-20 flex-1 rounded border bg-background px-2 text-sm" value={text} onChange={event=>setField({kind:"draft",text:event.target.value})} placeholder="Address or search" spellCheck={false}/>
       {props.settings}
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Open externally" onClick={()=>{try{void native.openExternal(webAddress(text,props.searchUrl)).catch(error=>setNotice(String(error)));}catch(error){setNotice(String(error));}}}><ExternalLinkIcon/></Button>
     </form>

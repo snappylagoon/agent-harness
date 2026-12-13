@@ -115,12 +115,13 @@ export function surfacesTests(): void {
       expect(view.queryByText("Hello side")).toBeNull();
     });
 
-    test("a single entry has no tab strip, its panel shows its own title", async () => {
+    test("a single entry names the fixed header without a tab strip and keeps its panel title", async () => {
       const { demo, connection } = world();
       demo.setUi([side("notes", "Notes", "Hello side")]);
       const view = open(`#/sessions/${await chat(connection)}`, connection);
       await view.findByText("Hello side");
       expect(view.queryByRole("tablist", { name: "Right sidebar tabs" })).toBeNull();
+      expect(column()!.querySelector('[data-slot="right-sidebar-header"]')!.textContent).toBe("Notes");
       expect(view.getAllByRole("heading", { name: "Notes" })).toHaveLength(1);
     });
 

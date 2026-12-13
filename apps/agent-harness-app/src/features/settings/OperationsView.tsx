@@ -26,6 +26,7 @@ export function SessionsViewToggle({ address }: { address: string }) {
   const view = viewFromAddress(address);
   return (
     <ToggleGroup
+      className="h-(--chrome-height) max-w-full shrink-0 items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0"
       variant="outline"
       aria-label="Sessions view"
       value={[view]}

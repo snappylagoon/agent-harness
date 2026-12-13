@@ -75,10 +75,12 @@ function Widget({ entry }: { entry: Contribution<typeof UiSlot.AppFloating> }) {
   const title = entry.label ?? entry.id;
   return (
     <div ref={box} role="group" aria-label={title} data-surface="floating" data-entry={entry.id} style={{ left: point.x, top: point.y, width: entryWidth(entry) ?? FALLBACK_WIDTH }} className="pointer-events-auto absolute flex flex-col rounded-lg border bg-popover text-popover-foreground shadow-lg">
-      <button type="button" aria-label={`Move ${title}`} onPointerDown={startDrag} onKeyDown={onKey} className="flex cursor-grab touch-none items-center gap-1 rounded-t-lg border-b px-2 py-1 text-xs text-muted-foreground active:cursor-grabbing">
-        <GripVerticalIcon className="size-3.5" aria-hidden />
-        <span className="truncate">{title}</span>
-      </button>
+      <div data-slot="floating-header" className="flex h-(--chrome-height) shrink-0 items-center rounded-t-lg border-b px-1">
+        <button type="button" aria-label={`Move ${title}`} onPointerDown={startDrag} onKeyDown={onKey} className="flex h-(--chrome-control-height) min-w-0 flex-1 cursor-grab touch-none items-center gap-1 rounded-md px-1 text-xs text-muted-foreground active:cursor-grabbing">
+          <GripVerticalIcon className="size-3.5 shrink-0" aria-hidden />
+          <span className="truncate">{title}</span>
+        </button>
+      </div>
       <div className="p-3">
         <SlotEntry entry={entry} ctx={{}} position={{ index: 0, count: 1 }} />
       </div>

@@ -50,10 +50,12 @@ export function RightSidebar() {
   const commit = (next: Partial<Saved>): void => save({ ...saved, ...next });
   if (!saved.open) {
     return (
-      <div className="flex shrink-0 flex-col items-center border-l p-1" data-surface="sidebar-right-closed">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Show the right sidebar" aria-expanded={false} onClick={() => commit({ open: true })}>
-          <PanelRightOpenIcon />
-        </Button>
+      <div className="flex w-(--chrome-height) shrink-0 flex-col items-center border-l" data-surface="sidebar-right-closed">
+        <div className="flex h-(--chrome-height) shrink-0 items-center">
+          <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="Show the right sidebar" aria-expanded={false} onClick={() => commit({ open: true })}>
+            <PanelRightOpenIcon />
+          </Button>
+        </div>
       </div>
     );
   }
@@ -101,9 +103,9 @@ export function RightSidebar() {
         onKeyDown={onKey}
         className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize hover:bg-border focus-visible:bg-ring"
       />
-      <div className="flex items-center gap-1 border-b px-2 py-1">
+      <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-2">
         {entries.length > 1 ? (
-          <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs flex-1">
+          <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1">
             {entries.map((entry) => (
               <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active.id} onClick={() => commit({ tab: entry.id })}>
                 {entry.label ?? entry.id}
@@ -111,9 +113,9 @@ export function RightSidebar() {
             ))}
           </div>
         ) : (
-          <div className="flex-1" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active.label ?? active.id}>{active.label ?? active.id}</span>
         )}
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Hide the right sidebar" aria-expanded onClick={() => commit({ open: false })}>
+        <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="Hide the right sidebar" aria-expanded onClick={() => commit({ open: false })}>
           <PanelRightCloseIcon />
         </Button>
       </div>

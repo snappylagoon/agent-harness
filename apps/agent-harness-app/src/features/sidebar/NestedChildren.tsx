@@ -1,28 +1,58 @@
+import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
+import { useId, useState } from "react";
+
 import { rowView } from "./Agents";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { StateBadge } from "../subagents/StateBadge";
+import { countLabel, rollup } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
 import { sessionTabId } from "../tabs/Tabs";
 import { openAgentSession, useChatTabs } from "../tabs/useChatTabs";
 
-// The sub-agents of the open chat (nested ones too), nested under its row in the sidebar list. Mounted for ONE row (the open chat's root), so the
-// list makes one `sessions.delegates` read (`useDelegates`, shared with the Agents pane), never one per row. A click opens the child as a tab of the root chat, like a row of the Agents pane.
+// Shared by the Chats and Projects lists. Only the visible root reads its whole delegate tree; the disclosure is a sibling of the parent link.
 
-export function NestedChildren({ rootId, currentId }: { rootId: string; currentId: string | null }) {
-  const children = (useDelegates({ sessionId: rootId }).data ?? []).map(rowView);
+export function NestedChildren({ rootId, currentId, title }: { rootId: string; currentId: string | null; title: string }) {
+  const query = useDelegates({ sessionId: rootId });
+  const children = (query.data ?? []).map(rowView);
+  const [expanded, setExpanded] = useState(true);
+  const listId = useId();
   const { active } = useChatTabs(rootId, "");
+  if (query.isPending) {
+    return <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p>;
+  }
+  if (query.isError && query.data === undefined) {
+    return <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be loaded.</p>;
+  }
   if (children.length === 0) {
-    return null;
+    return query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null;
   }
   const open = (childId: string, name: string): void => {
     navigate(pathFor(SESSION_ROUTE, { id: openAgentSession(rootId, childId, name) }));
   };
+  const state = rollup(children.map((child) => child.view));
   return (
-    <ul aria-label="Sub-agents" className="ml-5 flex flex-col gap-0.5 border-l border-sidebar-border pl-1.5">
-      {children.map((child) => {
-        return (
-          <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state}>
+    <div className="pb-1">
+      <button
+        type="button"
+        aria-label={`${expanded ? "Collapse" : "Expand"} ${countLabel(children.length)} of ${title}`}
+        aria-expanded={expanded}
+        aria-controls={listId}
+        onClick={(event) => {
+          event.stopPropagation();
+          setExpanded((value) => !value);
+        }}
+        className="ml-2 inline-flex items-center gap-1 rounded-md border border-sidebar-border px-1.5 py-0.5 text-xs text-muted-foreground outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
+      >
+        <GitBranchIcon className="size-3" aria-hidden="true" />
+        <span className="tabular-nums">{children.length}</span>
+        <ChevronDownIcon className={expanded ? "size-3" : "size-3 -rotate-90"} aria-hidden="true" />
+      </button>
+      {!expanded && state !== null ? <span className="ml-2"><StateBadge view={state} /></span> : null}
+      {query.isError ? <p role="alert" className="px-4 py-1 text-xs text-destructive">Sub-agents could not be refreshed.</p> : null}
+      <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-5 flex flex-col pt-1" : "hidden"}>
+        {expanded ? children.map((child) => (
+          <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state} className="relative pl-4 before:absolute before:top-0 before:bottom-0 before:left-0 before:border-l before:border-sidebar-border last:before:hidden after:absolute after:top-0 after:left-0 after:h-4 after:w-3 after:rounded-bl-lg after:border-b after:border-l after:border-sidebar-border">
             <button
               type="button"
               aria-current={child.id === currentId || active === sessionTabId(child.id) ? "page" : undefined}
@@ -33,8 +63,8 @@ export function NestedChildren({ rootId, currentId }: { rootId: string; currentI
               <StateBadge view={child.view} />
             </button>
           </li>
-        );
-      })}
-    </ul>
+        )) : null}
+      </ul>
+    </div>
   );
 }

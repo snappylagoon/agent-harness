@@ -5,8 +5,8 @@ import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetLayouts, getLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
-import { LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
-import { openPane } from "@agent-harness/app/features/layout/Layout";
+import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
+import { openPane, splitActive } from "@agent-harness/app/features/layout/Layout";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
 import { navigate } from "@agent-harness/app/router/Router";
 import { sessionPath, workspacePath, GLOBAL_WORKSPACE } from "@agent-harness/app/features/navigation/Routes";
@@ -34,6 +34,13 @@ async function clickSession(view: ReturnType<typeof render>, id: string) {
 }
 
 describe("real route-owned sidebar activation", () => {
+  test.each([true, false])("dock=%s: split groups share exactly one main-header sidebar control", async (dock) => {
+    const { view, scope, a } = await world(dock);
+    await act(async () => updateLayout(scope, (doc) => splitActive(doc, Axis.Row, "split-chat", { kind: PaneKind.Chat, sessionId: a.id, title: "Second view" })));
+    await waitFor(() => expect(view.container.querySelectorAll("[data-main-sidebar-toggle]")).toHaveLength(1));
+    expect(view.container.querySelector("[data-workspace-main-control] [data-main-sidebar-toggle]")).toBeTruthy();
+    if (dock) expect(view.container.querySelectorAll("[data-workspace-main-space]")).toHaveLength(1);
+  });
   test.each([[true, "tasks"], [false, "tasks"], [true, "changes"], [false, "changes"]] as const)("dock=%s: a row activates the actual chat from %s", async (dock, association) => {
     const { view, scope, a } = await world(dock);
     const tasks = await view.findByRole("tab", { name: /^Tasks/ });

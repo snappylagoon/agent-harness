@@ -1,4 +1,4 @@
-Status: Implementation in progress from reviewed main 074d04c on 2026-12-13; gated supervisor primitives verified; complete job-to-worktree-to-merge-to-restart integration and actual activation gates remain pending.
+Status: Implementation in progress from reviewed main 074d04c on 2026-12-13; durable requested-job API/CLI, preparation and gated supervisor primitives verified; complete job-to-worktree-to-merge-to-restart integration and actual activation gates remain pending.
 
 # Complete local self-edit implementation plan
 

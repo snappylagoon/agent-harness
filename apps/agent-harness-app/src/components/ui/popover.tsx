@@ -1,9 +1,12 @@
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
 import * as React from "react"
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { cn } from "cn"
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  const [localOpen, setLocalOpen] = React.useState(props.defaultOpen ?? false)
+  const nativeOverlay = useBrowserOcclusion(props.open ?? localOpen)
+  return <PopoverPrimitive.Root data-slot="popover" {...props} open={nativeOverlay.managed ? nativeOverlay.open : props.open} onOpenChangeComplete={(open) => { nativeOverlay.complete(open); props.onOpenChangeComplete?.(open) }} onOpenChange={(open, details) => { setLocalOpen(open); props.onOpenChange?.(open, details) }} />
 }
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {

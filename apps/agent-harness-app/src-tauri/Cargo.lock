@@ -21,6 +21,9 @@ dependencies = [
  "tauri-plugin-opener",
  "tauri-plugin-shell",
  "tauri-plugin-updater",
+ "webview2-com",
+ "windows",
+ "wry",
 ]
 
 [[package]]

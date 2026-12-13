@@ -1,5 +1,8 @@
 "use client"
 
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
+
+
 import * as React from "react"
 import { Dialog as SheetPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
@@ -8,7 +11,9 @@ import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
-  return <SheetPrimitive.Root data-slot="sheet" {...props} />
+  const [localOpen, setLocalOpen] = React.useState(props.defaultOpen ?? false)
+  const nativeOverlay = useBrowserOcclusion(props.open ?? localOpen)
+  return <SheetPrimitive.Root data-slot="sheet" {...props} open={nativeOverlay.managed ? nativeOverlay.open : props.open} onOpenChangeComplete={(open) => { nativeOverlay.complete(open); props.onOpenChangeComplete?.(open) }} onOpenChange={(open, details) => { setLocalOpen(open); props.onOpenChange?.(open, details) }} />
 }
 
 function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { HARNESS_NAME as NAME } from "@agent-harness/core/Identity";
 
-import { staleOf } from "../../scripts/StopStaleDesktop";
+import { staleOf, stopStaleDesktop } from "../../scripts/StopStaleDesktop";
 import type { Running } from "../../scripts/StopStaleDesktop";
 
 // What an earlier run of the desktop app leaves behind is stopped before the next start (the build cannot replace a running sidecar): only this checkout's own.
@@ -23,6 +23,9 @@ describe("which processes are stale", () => {
     ["the sidecar of the release build", one(3, API, win(TARGET, "release", API)), true],
     ["the same path in another case or with slashes", one(4, API, `c:/work/${NAME.replace("a", "A")}/apps/${NAME}-app/src-tauri/target/debug/${API}`), true],
     ["the Vite server of the app", one(5, "node.exe", null, vite(ROOT)), true],
+    ["a surviving sidecar with hidden executable metadata", one(11, API, null, `"${win(TARGET, "debug", API)}" --fixture`), true],
+    ["an unquoted sidecar executable token", one(12, API, null, `${win(TARGET, "debug", API)} --fixture`), true],
+    ["a same-named foreign executable mentioning this checkout", one(13, API, null, `"C:\\Other\\${API}" "${win(TARGET, "debug", API)}"`), false],
     ["an app of another checkout", one(6, APP, win("C:", "Other", NAME, "apps", `${NAME}-app`, "src-tauri", "target", "debug", APP)), false],
     ["a test build outside the checkout", one(7, APP, win("C:", "Temp", "ah-e2e", "tauri-target", "debug", APP)), false],
     ["a Vite server of another folder", one(8, "node.exe", null, 'node "C:\Other\app\node_modules\vite\bin\vite.js"'), false],
@@ -36,4 +39,24 @@ describe("which processes are stale", () => {
     const own = one(77, API, win(TARGET, "debug", API));
     expect(staleOf([own], ROOT, 77)).toEqual([]);
   });
+});
+
+test("shutdown rescans late children and ignores already-exited stop races", () => {
+  const app = one(1, APP, win(TARGET, 'debug', APP));
+  const child = one(2, API, null, `"${win(TARGET, 'debug', API)}"`);
+  const lists = [[app], [child], [], []];
+  const stopped: number[] = [];
+  const result = stopStaleDesktop(ROOT, { list: () => lists.shift() ?? [], stop: (process) => { stopped.push(process.id); return 'already exited'; } });
+  expect(stopped).toEqual([1, 2]);
+  expect(result.failed).toEqual([]);
+});
+
+test("shutdown remains bounded and reports the surviving checkout process", () => {
+  const child = one(2, API, null, `"${win(TARGET, 'debug', API)}"`);
+  const foreign = one(3, API, win('C:', 'Other', API));
+  const stopped: number[] = [];
+  const result = stopStaleDesktop(ROOT, { list: () => [child, foreign], stop: (process) => { stopped.push(process.id); return 'denied'; } });
+  expect(stopped).toEqual([2, 2, 2]);
+  expect(result.stopped).toEqual([]);
+  expect(result.failed.map(one => ({ id: one.process.id, why: one.why }))).toEqual([{ id: 2, why: 'denied' }]);
 });

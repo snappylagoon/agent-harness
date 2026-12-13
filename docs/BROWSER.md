@@ -1,0 +1,35 @@
+# Browser panes
+
+The Windows desktop app opens ordinary HTTP and HTTPS websites in a native Wry/WebView2 child surface. Rendering uses Microsoft's Chromium-based WebView2 runtime. Brave Search is the default search service; the app does not embed Brave's executable, profile, extensions or Shields.
+
+## Open and navigate
+
+Choose **Open browser pane** in the command palette, use Ctrl+Alt+B, or choose Browser from the workspace's pane menu. Browser panes belong to the current Chats or project workspace and save their current address in the layout.
+
+The address field accepts full HTTP(S) addresses, bare domains, local development ports and search text. Bare domains use HTTPS; `localhost:3000`, `3000` and `:3000` use local HTTP. Browser settings switches between Brave Search and Google for the current workspace.
+
+Back, Forward, Reload and Stop use the native page history and loading state, including page-driven navigation. The toolbar follows the native title and favicon. Ordinary user-initiated links that request another window open a scoped browser tab. Scripted popup/OAuth windows and external application protocols are blocked. **Open externally** remains available.
+
+Ctrl+L selects the address field. Ctrl+B and Ctrl+K reach the existing sidebar and palette owners when native content has focus; configured dock shortcuts retain their existing routing. Chrome uses the shared 40px row and 32px control tokens. App overlays hide intersecting native surfaces after acknowledgement and restore them when the overlay ends; the web page keeps running while hidden.
+
+## Storage, files and permissions
+
+Cookies, login state, local storage and IndexedDB persist in an app-owned profile for each workspace scope. Browser panes in one scope share that profile; other scopes and the main app remain separate. Profiles live under the app data directory in `browser-profiles/v1/`, with an encoded scope directory. Existing Brave or other browser profiles are not reused. Profile management and private mode are not built.
+
+Website uploads use the native file chooser. Downloads require the trusted app's **Save download?** confirmation and Save As picker. Each pane permits one pending permission/download decision and one active transfer, with status and cancellation. Decisions expire after 60 seconds and are rejected after a navigation or instance change. Supported website permissions use **Allow once**; permissions are not saved as permanent grants.
+
+Browser uploads and downloads are website operations. They do not automatically become harness session attachments or model input. Attach a file in the composer to include it in a message; see [FILES.md](FILES.md).
+
+## Runtime and isolation
+
+The native adapter is available only in the trusted Windows Tauri shell. Plain web clients, unsupported platforms and sidecar-served self-edit UI use the existing local-preview capability. **Use local preview** is also available after a native failure. The fallback retains its loopback-only iframe and framing checks; `LocalUrl` and `candidate_view` are unchanged.
+
+Remote content has no Tauri bridge, initialization script, host object, app token, shell storage or command bus. Native controls use one private trusted-shell channel. Protected app/API pages and scripts are excluded, TLS errors fail closed, and the API's existing Origin/authentication checks remain authoritative. Unauthenticated local-network reachability remains possible; the boundary protects app authority rather than providing a complete network sandbox. See the [authority evidence](specs/reports/2026-12-13-full-browser-g1b-authority.md).
+
+A renderer failure disposes its surface and offers **Retry browser**. Scope changes, hidden panes, layout changes, shell teardown and backend endpoint changes reconcile native ownership; stale instance/navigation/geometry events cannot restore a retired surface.
+
+## Verification and limits
+
+Native fixtures verified authority isolation, real geometry and occlusion, scope persistence, basic navigation/transfers/permissions, TLS/crash/expiry handling and real App/dock/fallback integration. The [implementation report](specs/reports/2026-12-13-full-browser-native-implementation.md) records commands, artifacts and boundaries.
+
+Packaged clean install/update and missing-runtime bootstrap, physical multi-monitor/tray testing, real-account/opener-preserving OAuth, advanced media/DRM, extensions, release devtools UI and cross-platform parity remain unverified or deferred. Downloads have no background/resume/history manager. No full-browser parity claim is made.

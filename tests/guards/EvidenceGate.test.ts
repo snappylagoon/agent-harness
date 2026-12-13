@@ -20,7 +20,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 8;
+const MIN_ROWS = 9;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -56,6 +56,7 @@ const identityContext = {
  */
 const producers: Record<string, () => string | null | Promise<string | null>> = {
   repository_agent_instructions: () => fileText("AGENTS.md"),
+  orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   system_prompt: () => fileText("config/system_prompt.md"),
   bash_description: () => bashDescription(shell),
   note_git_header: () => GIT_NOTE_HEADER,

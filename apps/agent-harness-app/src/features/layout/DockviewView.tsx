@@ -43,10 +43,8 @@ type PaneParams = { paneId: string };
 const CloseTab = createContext<((paneId: string) => void) | null>(null);
 const LayoutContext = createContext<LayoutDoc | null>(null);
 const NativeLayoutRevision = createContext(0);
-const PanelGeometry = createContext({ visible: true, revision: 0 });
-/** Native surfaces consume the dock library visibility fact; cached hidden DOM remains mounted. */
-export const useDockPanelGeometry = (): {visible:boolean;revision:number} => useContext(PanelGeometry);
-export const useDockPanelVisible = (): boolean => useDockPanelGeometry().visible;
+import { PanelGeometry } from "./PaneGeometry";
+export { useDockPanelGeometry,useDockPanelVisible } from "./PaneGeometry";
 
 /** Reserve the one workspace control's existing tab-band space in the top-left
  * group (or the maximized group). The control itself lives outside every group. */

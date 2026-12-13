@@ -33,12 +33,18 @@ pub enum Action {
         url: String,
         api_origin: String,
         geometry: Geometry,
+        #[serde(default)]
+        shell_keys: Vec<String>,
     },
     Navigate {
         url: String,
     },
     Geometry {
         geometry: Geometry,
+    },
+    #[serde(rename_all = "camelCase")]
+    Keys {
+        shell_keys: Vec<String>,
     },
     #[serde(rename_all = "camelCase")]
     ResolveDownload {
@@ -63,6 +69,7 @@ pub enum Action {
     Reload,
     Stop,
     Focus,
+    FocusShell,
     Close,
 }
 /// The one session channel is bound once. Re-deserializing it for every command resets Tauri ordering counters.

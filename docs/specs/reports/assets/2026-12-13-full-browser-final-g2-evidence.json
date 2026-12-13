@@ -1,0 +1,2806 @@
+{
+  "pixelRatio": 1.875,
+  "steps": [
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 934.2000427246094,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 547.2000122070312,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 547.2000122070312
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 1026
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "two real native split browsers plus hidden tab"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 934.2000427246094,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 547.2000122070312,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 547.2000122070312
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 1026
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "all three surfaces deliver actual ordered native titles"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 934.2000427246094,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 547.2000122070312,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 547.2000122070312
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 1026
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": true,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "native controller focus received"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 934.2000427246094,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 547.2000122070312,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 547.2000122070312
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 1026
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": true,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "owned HWND move preserves content geometry"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 2,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 2,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "switch active tab"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 0,
+            "top": 120.00000762939452,
+            "width": 0,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 734.0000610351562,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 2,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 4,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 2,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 1376,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 2,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "maximize native surface"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 5,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 2,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 3,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "restore split geometry"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 6,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 3,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 4,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "dock drag lease hides native composition"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 734.0000610351562,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 734.0000610351562,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 734.0000610351562,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 1376,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 9,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 1376,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 5,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 1376,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 6,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "move to group restores only its active browser"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 0,
+            "right": 367.0000305175781,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 507.00003814697266,
+            "height": 387.0000305175781,
+            "left": 367.0000305175781,
+            "right": 734.0000610351562,
+            "top": 120.00000762939452,
+            "width": 367.0000305175781,
+            "x": 367.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 10,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 6,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 688,
+            "x": 688,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 7,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "move to split measures new native allocation"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 11,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 7,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 8,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "native resize and pixel-ratio composition"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 876,
+            "height": 756,
+            "left": 0,
+            "right": 639,
+            "top": 120,
+            "width": 639,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 876,
+            "height": 756,
+            "left": 0,
+            "right": 639,
+            "top": 120,
+            "width": 639,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 876,
+            "height": 756,
+            "left": 639,
+            "right": 1277,
+            "top": 120,
+            "width": 638,
+            "x": 639,
+            "y": 120
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1,
+      "rows": [
+        {
+          "bounds": {
+            "height": 756,
+            "width": 639,
+            "x": 0,
+            "y": 120
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 13,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 756,
+            "width": 639,
+            "x": 0,
+            "y": 120
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 9,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 756,
+            "width": 638,
+            "x": 639,
+            "y": 120
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 10,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "actual CSS pixel ratio 1"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 701,
+            "height": 581,
+            "left": 0,
+            "right": 511,
+            "top": 120,
+            "width": 511,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 701,
+            "height": 581,
+            "left": 0,
+            "right": 511,
+            "top": 120,
+            "width": 511,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 701,
+            "height": 581,
+            "left": 511,
+            "right": 1022,
+            "top": 120,
+            "width": 511,
+            "x": 511,
+            "y": 120
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.25,
+      "rows": [
+        {
+          "bounds": {
+            "height": 726,
+            "width": 639,
+            "x": 0,
+            "y": 150
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 15,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 639,
+            "x": 0,
+            "y": 150
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 11,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 726,
+            "width": 639,
+            "x": 639,
+            "y": 150
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 12,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "actual CSS pixel ratio 1.25"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 584,
+            "height": 464,
+            "left": 0,
+            "right": 426,
+            "top": 120,
+            "width": 426,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 584,
+            "height": 464,
+            "left": 0,
+            "right": 426,
+            "top": 120,
+            "width": 426,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 584,
+            "height": 464,
+            "left": 426,
+            "right": 851,
+            "top": 120,
+            "width": 425,
+            "x": 426,
+            "y": 120
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.5,
+      "rows": [
+        {
+          "bounds": {
+            "height": 696,
+            "width": 639,
+            "x": 0,
+            "y": 180
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 17,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 696,
+            "width": 639,
+            "x": 0,
+            "y": 180
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 13,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 696,
+            "width": 638,
+            "x": 639,
+            "y": 180
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 14,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "actual CSS pixel ratio 1.5"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 0,
+            "right": 320,
+            "top": 120,
+            "width": 320,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 0,
+            "right": 320,
+            "top": 120,
+            "width": 320,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 320,
+            "right": 639,
+            "top": 120,
+            "width": 319,
+            "x": 320,
+            "y": 120
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 2,
+      "rows": [
+        {
+          "bounds": {
+            "height": 636,
+            "width": 640,
+            "x": 0,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 19,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 636,
+            "width": 640,
+            "x": 0,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 15,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 636,
+            "width": 638,
+            "x": 640,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 16,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "actual CSS pixel ratio 2"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 0,
+            "right": 226,
+            "top": 120,
+            "width": 226,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 0,
+            "right": 226,
+            "top": 120,
+            "width": 226,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 226,
+            "right": 451,
+            "top": 120,
+            "width": 225,
+            "x": 226,
+            "y": 120
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 2,
+      "rows": [
+        {
+          "bounds": {
+            "height": 636,
+            "width": 452,
+            "x": 0,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 20,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 636,
+            "width": 452,
+            "x": 0,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 16,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 636,
+            "width": 450,
+            "x": 452,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 17,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "narrow split stays inside actual pane allocation"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        },
+        {
+          "button": 32,
+          "row": 40
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 0,
+            "right": 320,
+            "top": 120,
+            "width": 320,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 0,
+            "right": 320,
+            "top": 120,
+            "width": 320,
+            "x": 0,
+            "y": 120
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 438,
+            "height": 318,
+            "left": 320,
+            "right": 639,
+            "top": 120,
+            "width": 319,
+            "x": 320,
+            "y": 120
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 2,
+      "rows": [
+        {
+          "bounds": {
+            "height": 636,
+            "width": 640,
+            "x": 0,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 21,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 636,
+            "width": 640,
+            "x": 0,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 17,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 636,
+            "width": 638,
+            "x": 640,
+            "y": 240
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 18,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "restore native split allocation"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 23,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 19,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 20,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "restore native shell zoom"
+    },
+    {
+      "chrome": [
+        {
+          "button": 36,
+          "row": 48.000003814697266
+        },
+        {
+          "button": 36,
+          "row": 48.000003814697266
+        },
+        {
+          "button": 36,
+          "row": 48.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 459.0000305175781,
+            "height": 323.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 136,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 136
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.0000305175781,
+            "height": 323.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 144,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 144
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.0000305175781,
+            "height": 323.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 144,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 144
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 606,
+            "width": 639,
+            "x": 0,
+            "y": 270
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 25,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 606,
+            "width": 639,
+            "x": 0,
+            "y": 255
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 21,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 606,
+            "width": 638,
+            "x": 639,
+            "y": 270
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 22,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "shared chrome token override keeps native content below toolbar"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 27,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 23,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 24,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "restore 40px chrome and 32px controls"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 28,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 24,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 25,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "real dialog hides native HWND surfaces"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 29,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 25,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 26,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "dialog release restores native bounds"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 30,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 26,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 27,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "real menu hides native HWND surfaces"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "12051ebd-b3d9-4719-aa03-76886ffad54d",
+          "paneId": "three",
+          "revision": 31,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "8b231fb1-e717-443a-a11c-d6e45596cb6d",
+          "paneId": "one",
+          "revision": 27,
+          "scopeKey": "scope-a",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 6108,
+          "focused": false,
+          "instanceId": "bf144fa8-5c20-4af2-ad97-f61c1ea3b1bf",
+          "paneId": "two",
+          "revision": 28,
+          "scopeKey": "scope-a",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "menu release restores native bounds"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "false"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 45364,
+          "focused": false,
+          "instanceId": "8875c054-9417-4a8b-885a-85f4cbe9d10e",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-b",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 45364,
+          "focused": false,
+          "instanceId": "d7d3b9a0-4c01-48ac-8bdf-ca08ddceb45f",
+          "paneId": "one",
+          "revision": 1,
+          "scopeKey": "scope-b",
+          "visible": false,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 45364,
+          "focused": false,
+          "instanceId": "f283a524-a5c3-48c9-9c74-54f12c1d0d3b",
+          "paneId": "three",
+          "revision": 1,
+          "scopeKey": "scope-b",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "scope teardown closes exact old generations"
+    },
+    {
+      "chrome": [
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        },
+        {
+          "button": 32,
+          "row": 40.000003814697266
+        }
+      ],
+      "dom": [
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 0,
+            "right": 341.0000305175781,
+            "top": 120.00000762939452,
+            "width": 341.0000305175781,
+            "x": 0,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        },
+        {
+          "rect": {
+            "bottom": 467.00003814697266,
+            "height": 347.0000305175781,
+            "left": 341.0000305175781,
+            "right": 681.0000610351562,
+            "top": 120.00000762939452,
+            "width": 340.0000305175781,
+            "x": 341.0000305175781,
+            "y": 120.00000762939452
+          },
+          "visible": "true"
+        }
+      ],
+      "pixelRatio": 1.875,
+      "rows": [
+        {
+          "bounds": {
+            "height": 651,
+            "width": 638,
+            "x": 639,
+            "y": 225
+          },
+          "browserProcessId": 45364,
+          "focused": false,
+          "instanceId": "8875c054-9417-4a8b-885a-85f4cbe9d10e",
+          "paneId": "two",
+          "revision": 1,
+          "scopeKey": "scope-b",
+          "visible": true,
+          "windowScale": 1.25
+        },
+        {
+          "bounds": {
+            "height": 651,
+            "width": 639,
+            "x": 0,
+            "y": 225
+          },
+          "browserProcessId": 45364,
+          "focused": false,
+          "instanceId": "d7d3b9a0-4c01-48ac-8bdf-ca08ddceb45f",
+          "paneId": "one",
+          "revision": 2,
+          "scopeKey": "scope-b",
+          "visible": true,
+          "windowScale": 1.25
+        }
+      ],
+      "step": "pane close destroys native instance"
+    }
+  ]
+}

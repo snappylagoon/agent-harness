@@ -68,11 +68,11 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
                     raise subprocess.TimeoutExpired(command, 45)
                 if elapsed > 8 and not captured:
                     captured = capture(child.pid, root / 'native-window.png')
-                if mode == 'product-dock':
+                if mode in ['product-dock','product-profile']:
                     native_text = log.read_text(encoding='utf-8',errors='replace')
                     progress_lines = [line for line in native_text.splitlines() if line.startswith('G2 shell:')]
                     latest_phase = progress_lines[-1] if progress_lines else ''
-                    for marker,name in [('dock drag lease hides native composition','drag'),('real dialog hides native HWND surfaces','dialog'),('real menu hides native HWND surfaces','menu')]:
+                    for marker,name in [('dock drag lease hides native composition','drag'),('real dialog hides native HWND surfaces','dialog'),('real menu hides native HWND surfaces','menu'),('G6 real native Ctrl+K opens palette after hiding content','app-palette'),('G6 real floating widget hides only its measured native overlap','app-floating'),('G6 real fallback presentation keeps exactly one native browser visible','app-fallback'),('G6 anonymous HTTPS Google opens in a real native main document','app-https'),('G6 real Boot restart overlay waits for native teardown','app-restart')]:
                         if marker in latest_phase and name not in phase_captures:
                             if capture(child.pid, root / ('native-' + name + '.png')):
                                 phase_captures.add(name)

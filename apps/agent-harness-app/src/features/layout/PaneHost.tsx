@@ -25,9 +25,10 @@ import { setJumpScope } from "../attention/useAttention";
 import { ISSUE_STATE } from "../board/Board";
 import { ProjectTasksView } from "../board/ProjectTasksView";
 import { useIssues } from "../board/useBoard";
-import type { AddressReason } from "../browser/Address";
 import { normalizeAddress, reasonText } from "../browser/Address";
-import { BrowserPane } from "../browser/BrowserPane";
+import { BrowserSurface } from "../browser/BrowserSurface";
+import { BrowserRuntimeProvider,useBrowserRuntime } from "../browser/BrowserRuntime";
+import { webAddress } from "../browser/WebAddress";
 import { ChangesPane } from "../changes/ChangesPane";
 import { useSessionWatch } from "../chat/useSessionWatch";
 import { sessionDropPath } from "../navigation/Routes";
@@ -37,14 +38,15 @@ import { useFlag } from "../settings/Flags";
 import { useTerminalsAvailable } from "../terminal/Available";
 import { TerminalPane } from "../terminal/TerminalPane";
 import { useCloseRemovedTerminals } from "../terminal/useCloseRemoved";
-import { Axis, LayoutScopeKind, PaneKind } from "./Constants";
+import { Axis, LayoutScopeKind, PaneKind, layoutKey } from "./Constants";
+import { PanelGeometry,useDockPanelGeometry } from "./PaneGeometry";
 import { DockHost } from "./DockHost";
 import { DockPlusMenu } from "./DockPlusMenu";
 import { rendererOf, sameArrangement, sizesKey, toDockview } from "./DockviewAdapter";
 import type { ExternalDrop } from "./DockviewView";
 import { setFocusedPane } from "./FocusedPane";
 import type { DockTree, LayoutDoc, LayoutScope, PaneId } from "./Layout";
-import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, setPaneUrl, updatePaneRef } from "./Layout";
+import { chatPanesToSuspend, closePane, focusPane, groupOfPane, groupsOf, setPaneUrl, updatePaneRef,newBrowserPaneId,openPane } from "./Layout";
 import { updateLayout, useLayout } from "./LayoutStore";
 import type { PaneContextValue } from "./PaneContext";
 import { PaneContext, paneIsReadOnly as paneIsReadOnlyOf } from "./PaneContext";
@@ -182,15 +184,6 @@ function TasksBody({ paneId, projectId, titleOf }: { paneId: PaneId; projectId: 
   return <ProjectTasksView projectId={projectId} />;
 }
 
-/** The tab title of a browser pane: the host and port of its page, else "Browser". */
-const browserTitle = (url: string): string => {
-  try {
-    return new URL(url).host || "Browser";
-  } catch {
-    return "Browser";
-  }
-};
-
 /** The pane of a plugin entry that is not there (uninstalled, disabled, turned off, or a contract too new): the layout keeps it, this stands in. */
 export function MissingPluginPane({ entryId, onClose }: { entryId: string; onClose: () => void }) {
   return (
@@ -206,6 +199,8 @@ export function MissingPluginPane({ entryId, onClose }: { entryId: string; onClo
 function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; titleOf: (paneId: PaneId, title: string) => void }) {
   probeRender(`pane:${paneId}`);
   const { doc } = useLayout(scope);
+  const browserRuntime=useBrowserRuntime();
+  const geometry=useDockPanelGeometry();
   const waiting = useWaiting();
   const ref = doc.panes[paneId];
   const sessionId = ref?.sessionId ?? null;
@@ -213,9 +208,9 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   const hidden = groupsOf(doc.dock).flatMap((group) => group.tabs.filter((id) => id !== group.active));
   const suspended = chatPanesToSuspend(doc, hidden).includes(paneId);
   const readOnly = useMemo(() => paneIsReadOnlyOf(doc, paneId), [doc, paneId]);
-  // an address a plugin sets goes through the same rule as the one a person types (only loopback); a refusal is shown with the built-in's own text
+  // Browser-only native addresses never widen protocol LocalUrl/candidate previews.
   const pluginEntries = usePaneEntries();
-  const [refusal, setRefusal] = useState<AddressReason | null>(null);
+  const [refusal, setRefusal] = useState<string | null>(null);
   const actions = useMemo<PaneContextValue["actions"]>(
     () => ({
       close: () => updateLayout(scope, (current) => closePane(current, paneId)),
@@ -227,14 +222,17 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
         }
       },
       setUrl: (url) => {
+        if(ref?.kind===PaneKind.Browser&&browserRuntime.kind==="native"){
+          try{const address=webAddress(url);setRefusal(null);updateLayout(scope,current=>setPaneUrl(current,paneId,address));}catch(error){setRefusal(String(error));}return;
+        }
         const result = normalizeAddress(url);
-        setRefusal(result.ok ? null : result.reason);
+        setRefusal(result.ok ? null : reasonText(result.reason));
         if (result.ok) {
           updateLayout(scope, (current) => setPaneUrl(current, paneId, result.url));
         }
       },
     }),
-    [scope, paneId, pluginEntries],
+    [scope, paneId, pluginEntries,ref?.kind,browserRuntime.kind],
   );
   const paneRef = useMemo<PaneContextValue["ref"]>(() => (ref === undefined ? null : { kind: ref.kind, terminalId: ref.terminalId ?? null, url: ref.url ?? null }), [ref?.kind, ref?.terminalId, ref?.url]);
   const value = useMemo<PaneContextValue>(() => ({ paneId, sessionId, ref: paneRef, focused, readOnly, actions }), [paneId, sessionId, paneRef, focused, readOnly, actions]);
@@ -257,13 +255,6 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
       titleOf(paneId, title);
     }
   }, [paneId, title, titleOf]);
-  // a browser pane has no session: its tab is named by the host of its page
-  const browserUrl = ref?.kind === PaneKind.Browser ? (ref.url ?? "") : null;
-  useEffect(() => {
-    if (browserUrl !== null) {
-      titleOf(paneId, browserTitle(browserUrl));
-    }
-  }, [paneId, browserUrl, titleOf]);
   const onNavigate = useCallback((url: string): void => updateLayout(scope, (current) => setPaneUrl(current, paneId, url)), [scope, paneId]);
   const terminals = useTerminalsAvailable();
   const focus = (): void => updateLayout(scope, (current) => (current.active === paneId ? current : focusPane(current, paneId)));
@@ -281,7 +272,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   } else if (ref?.kind === PaneKind.Tasks && scope.kind === LayoutScopeKind.Project && isProjectTasksPane(doc, paneId)) {
     body = <TasksBody paneId={paneId} projectId={scope.id} titleOf={titleOf} />;
   } else if (ref?.kind === PaneKind.Browser) {
-    body = <BrowserPane url={ref.url} onNavigate={onNavigate} />;
+    body = <BrowserSurface scopeKey={layoutKey(scope.kind,scope.id)} paneId={paneId} url={ref.url} focused={focused} visible={geometry.visible} layoutRevision={geometry.revision} onNavigate={onNavigate} onTitle={title=>titleOf(paneId,title)} onFocus={focus} onClose={()=>actions?.close()} onNewTab={url=>updateLayout(scope,current=>current.panes[paneId]?.kind!==PaneKind.Browser?current:openPane(focusPane(current,paneId),newBrowserPaneId(current),{kind:PaneKind.Browser,url,title:"Browser"}))}/>;
   } else if (ref?.kind === PaneKind.Changes) {
     body = <ChangesPane sessionId={sessionId} />;
   } else if (ref?.kind === PaneKind.Terminal) {
@@ -313,7 +304,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
         {waitingHere ? <StateDot state={AttentionState.NeedsYou} className="absolute right-2 top-2 z-10" /> : null}
         {refusal === null || replacement === undefined ? null : (
           <p role="alert" className="flex items-center gap-2 border-b px-2 py-1 text-xs text-destructive">
-            {reasonText(refusal)}
+            {refusal}
           </p>
         )}
         {body}
@@ -325,6 +316,9 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
 // ---- the host
 
 export function PaneHost({ scope }: { scope: LayoutScope }) {
+  const scopeKey=layoutKey(scope.kind,scope.id);return <BrowserRuntimeProvider key={scopeKey} scopeKey={scopeKey}><WorkspacePaneHost scope={scope}/></BrowserRuntimeProvider>;
+}
+function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const { doc } = useLayout(scope);
   const dock = useFlag("dockEnabled");
   const navigation = useWorkspaceNavigation();
@@ -426,6 +420,6 @@ function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc:
       {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="app-pane-tab flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent">{isProjectTasksPane(doc, id) ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}<span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span className="app-tab-close" aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}><span className="relative">{"\u00D7"}</span></span>}</button>)}
     </div>
     </div>
-    {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "dock-panel-frame flex min-h-0 min-w-0 flex-1" : "hidden"}><div className="main-surface flex min-h-0 min-w-0 flex-1 overflow-hidden">{renderPane(id)}</div></div>)}
+    {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "dock-panel-frame flex min-h-0 min-w-0 flex-1" : "hidden"}><div className="main-surface flex min-h-0 min-w-0 flex-1 overflow-hidden"><PanelGeometry.Provider value={{visible:doc.active===id,revision:0}}>{renderPane(id)}</PanelGeometry.Provider></div></div>)}
   </section>;
 }

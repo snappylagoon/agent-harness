@@ -1,0 +1,72 @@
+{
+  "observations": [
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    },
+    {
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null
+    }
+  ],
+  "inMemoryFakeConnection": true,
+  "sidecarStarted": false,
+  "mainPortContacted": false
+}

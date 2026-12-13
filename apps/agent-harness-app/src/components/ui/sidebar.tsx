@@ -5,6 +5,7 @@ import { mergeProps } from "@base-ui/react/merge-props"
 import { useRender } from "@base-ui/react/use-render"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
+import {nativeShellCommands,NativeShellCommandKind} from "../../features/browser/ShellCommands"
 
 import { useIsMobile } from "@/components/ui/hooks/use-mobile"
 import { Button } from "@/components/ui/button"
@@ -109,6 +110,9 @@ function SidebarProvider({
   const toggleSidebar = React.useCallback(() => {
     return isMobile ? setOpenMobile((open) => !open) : setOpen((open) => !open)
   }, [isMobile, setOpen, setOpenMobile])
+  const nativeToggle=React.useRef(toggleSidebar)
+  nativeToggle.current=toggleSidebar
+  React.useEffect(()=>nativeShellCommands.listen(NativeShellCommandKind.Sidebar,()=>nativeToggle.current()),[])
 
   // Adds a keyboard shortcut to toggle the sidebar.
   React.useEffect(() => {

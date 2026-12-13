@@ -26,6 +26,7 @@ import { useTerminalsAvailable } from "../terminal/Available";
 import { openTerminal } from "../terminal/OpenTerminal";
 import { useTheme } from "../theme/ThemeProvider";
 import { placesOf, sessionSearchText } from "./Palette";
+import {nativeShellCommands,NativeShellCommandKind} from "../browser/ShellCommands";
 
 // The command palette (Ctrl or Cmd + K): go to any screen of the route table, start a session, open a session found by title, switch the
 // theme. The actions are the `app.palette.item` slot: the built-ins (slots/Builtins.tsx) and any plugin's item. The sessions are the same query as the sessions screen, so they cost no extra call when that screen has been open.
@@ -34,6 +35,7 @@ export function CommandPalette({ routes }: { routes: readonly RouteDef[] }) {
   const client = useClient();
   const { resolved, setChoice } = useTheme();
   const [open, setOpen] = useState(false);
+  useEffect(()=>nativeShellCommands.listen(NativeShellCommandKind.Palette,()=>setOpen(value=>!value)),[]);
   const [saving, setSaving] = useState<LayoutScope | null>(null);
   const scope = open ? dockScope() : null;
   const saved = useSavedLayouts(scope);

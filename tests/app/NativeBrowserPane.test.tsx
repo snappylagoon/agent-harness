@@ -1,0 +1,49 @@
+import {afterEach,expect,test} from "bun:test";
+import {act} from "react";
+import type {BrowserAdapter,BrowserCommand,BrowserFact} from "@/features/browser/Contract";
+const {render,waitFor,cleanup,releaseDom}=await import("./Dom");
+const {NativeBrowserPane}=await import("@/features/browser/NativeBrowserPane");
+const {BrowserRuntimeProvider}=await import("@/features/browser/BrowserRuntime");
+const {BrowserSurface}=await import("@/features/browser/BrowserSurface");
+const {ClientProvider}=await import("@/client/ClientProvider");
+const {setNative}=await import("@/native/Native");
+const {createEndpointRef}=await import("@agent-harness/client-sdk");
+const {createSwapChannel}=await import("@/connection/Swap");
+releaseDom();afterEach(cleanup);
+function fixture(){const commands:BrowserCommand[]=[],listeners=new Set<(fact:BrowserFact)=>void>();const adapter:BrowserAdapter={async command(command){commands.push(command);},subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};}};return{commands,adapter,emit(fact:BrowserFact){for(const listener of listeners)listener(fact);}};}
+const callbacks={onNavigate:(_url:string)=>undefined,onTitle:(_title:string)=>undefined,onNewTab:(_url:string)=>undefined,onFocus:()=>undefined,onClose:()=>undefined};
+test("native URL facts do not echo navigation, while a changed trusted pane URL becomes one native intent",async()=>{
+ const f=fixture(),props={...callbacks,adapter:f.adapter,scopeKey:"owned",paneId:"one",apiOrigin:"http://127.0.0.1:10001",visible:true};
+ const view=render(<NativeBrowserPane {...props} url="https://example.com/"/>);
+ await waitFor(()=>expect(f.commands.some(command=>command.kind==="create")).toBe(true));const identity=f.commands.find(command=>command.kind==="create")!;
+ await act(async()=>f.emit({...identity,kind:"snapshot",seq:1,snapshot:{url:"https://example.com/page",title:"Page",canBack:true,canForward:false,phase:"ready",navigationId:1,error:null}}));
+ view.rerender(<NativeBrowserPane {...props} url="https://example.com/page"/>);
+ view.rerender(<NativeBrowserPane {...props} url="https://example.com/from-plugin"/>);
+ await waitFor(()=>expect(f.commands.filter(command=>command.kind==="navigate")).toEqual([{scopeKey:identity.scopeKey,paneId:identity.paneId,instanceId:identity.instanceId,kind:"navigate",url:"https://example.com/from-plugin"}]));
+});
+test("workspace endpoint handover retires old native instances without delivering shell tokens",async()=>{
+ const f=fixture(),ref=createEndpointRef({baseUrl:"http://127.0.0.1:10001/path",token:"synthetic-shell-only-token"}),swap=createSwapChannel(ref);
+ const restore=setNative({browser:f.adapter,notify:async()=>undefined,openExternal:async()=>undefined,openPath:async()=>false,pickFiles:async()=>[]});
+ try{
+  const view=render(<ClientProvider value={{client:{} as any,swap,mode:"tauri",label:"owned"}}><BrowserRuntimeProvider><BrowserSurface {...callbacks} scopeKey="owned" paneId="one" visible layoutRevision={0} url="https://example.com/"/></BrowserRuntimeProvider></ClientProvider>);
+  await waitFor(()=>expect(f.commands.filter(command=>command.kind==="create").length).toBe(1));const first=f.commands.find(command=>command.kind==="create")!;
+  await act(async()=>swap.markPending());await waitFor(()=>expect(f.commands.some(command=>command.kind==="close"&&command.instanceId===first.instanceId)).toBe(true));
+  await act(async()=>swap.provide({baseUrl:"http://127.0.0.1:10002/other",token:"another-synthetic-token"}));
+  await waitFor(()=>expect(f.commands.filter(command=>command.kind==="create").length).toBe(2));
+  const created=f.commands.filter(command=>command.kind==="create");expect(created[1]).toMatchObject({scopeKey:"owned",paneId:"one",apiOrigin:"http://127.0.0.1:10002"});expect(created[1]!.instanceId).not.toBe(first.instanceId);
+  expect(JSON.stringify(f.commands)).not.toContain("synthetic-token");expect(JSON.stringify(f.commands)).not.toContain("shell-only-token");view.unmount();
+ }finally{restore();}
+});
+test("scope replacement queues native close before the replacement create",async()=>{
+ const f=fixture(),props={...callbacks,adapter:f.adapter,paneId:"one",apiOrigin:"http://127.0.0.1:10001",visible:true,url:"https://example.com/"};
+ const view=render(<NativeBrowserPane {...props} scopeKey="first"/>);await waitFor(()=>expect(f.commands.filter(command=>command.kind==="create").length).toBe(1));
+ view.rerender(<NativeBrowserPane {...props} scopeKey="second"/>);await waitFor(()=>expect(f.commands.filter(command=>command.kind==="create").length).toBe(2));
+ const oldClose=f.commands.findIndex(command=>command.kind==="close"&&command.scopeKey==="first"),newCreate=f.commands.findIndex(command=>command.kind==="create"&&command.scopeKey==="second");expect(oldClose).toBeGreaterThan(-1);expect(oldClose).toBeLessThan(newCreate);
+});
+
+test("late focus from a hidden cached native tab cannot select it again",async()=>{
+ const f=fixture();let focused=0;const props={...callbacks,adapter:f.adapter,scopeKey:"owned",paneId:"one",apiOrigin:"http://127.0.0.1:10001",url:"https://example.com/",onFocus:()=>{focused++;}};
+ const view=render(<NativeBrowserPane {...props} visible/>);await waitFor(()=>expect(f.commands.some(command=>command.kind==="create")).toBe(true));const identity=f.commands.find(command=>command.kind==="create")!;
+ view.rerender(<NativeBrowserPane {...props} visible={false}/>);await act(async()=>f.emit({...identity,kind:"focused",seq:1}));expect(focused).toBe(0);
+ view.rerender(<NativeBrowserPane {...props} visible/>);await act(async()=>f.emit({...identity,kind:"focused",seq:2}));expect(focused).toBe(1);
+});

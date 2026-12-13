@@ -1,4 +1,4 @@
-Status: Implementation in progress; original G1 failed and accepted revised G1b remains explicit; product native construction and owned G2 composition and G3 profiles and basic G4/G5 native navigation/transfers/failure proofs passed; product integration pending.
+Status: Windows native Browser MVP implemented and native G1b/G2-G6 proofs recorded; final combined verification in progress; original zero-request G1 remains failed, R12 and packaged installation/multi-monitor proof remain deferred.
 
 # Full in-app Browser implementation plan — 2026-12-13
 
@@ -106,10 +106,21 @@ flowchart TD
 | D: packaging/docs/tests — `apps/agent-harness-app/scripts/PrepareSidecar.ts`, `scripts/Tauri.ts`, `scripts/GenerateProtocol.ts`, `GenerateUiMirror.ts`, existing test owners; `docs/APP.md`, `docs/TESTING.md` | R11/R12; inspect source before generated changes; runtime bootstrap/minimum interfaces, honest support matrix and staged documentation | Packaged clean-profile Windows install/update proof; source-generated diffs only; no edit to protected prompt text |
 
 - Ownership scheduling: A/B/C may proceed independently only after D freezes adapter contract and G0/G1 result; D integrates shared contracts and final evidence; each file has one writer.
-- Browser profile/path resolution stays native; browser UI stores an opaque id, never a path/cookie/token; no storage/ORM additions for MVP.
+- Browser profile/path resolution stays native; scope identity selects a collision-free hex-encoded native directory, never a UI path/cookie/token; no storage/ORM additions for MVP.
 - Existing `PaneRef.profile` remains terminal-compatible; resolve browser profile by workspace scope in native registry; browser-specific override metadata only in later slice.
 
 ### Typed boundary and state ownership
+
+| Implemented source of truth | Actual contract |
+| --- | --- |
+| `Contract.ts` / `browserTransition` | creating, live with loading/ready/error snapshot, failed, closed; stale instance/sequence rejected |
+| `native/Browser.ts` / `browser/mod.rs` | one `browser_connect(adapterId, Channel)` per session, typed `browser_command`; scope/pane/instance identity; no remote transport |
+| `browser/windows.rs` / `requests.rs` | UI-thread Creating/Live registry; native nav IDs, bounded favicon, one pending decision and active transfer; timers/deferrals cancel on teardown |
+| `BrowserRuntime.tsx` / `BrowserSurface.tsx` | one existing workspace endpoint-metadata subscription; native / paused / explicit local-preview capability; scoped persisted Brave/Google search choice |
+| `Surface.ts` / overlay hooks | acknowledged global/rectangular occlusion leases; nested/late mounts/stale cleanup; affected native surface hidden as a whole; focus after dock placement |
+| `ShellCommands.ts` / existing action owners | existing typed EventBus live-only commands, generation/sequence deduplication and cancellation on owner disposal; no replay |
+
+The following design vocabulary is retained for comparison; actual exported names and unions above govern implementation.
 
 | Contract | Proposed shape / owner |
 | --- | --- |
@@ -123,7 +134,7 @@ flowchart TD
 | Correlation | Scope key + pane id + instance generation; native navigation id and monotonic instance seq; correlated request id/expiry for permission/popup/download decisions; avoid invented navigation IDs from page scripts |
 | Invariants | At most one controller per scoped pane instance; one native navigation history; no show until bounds applied; hidden never focuses; closed instance accepts no facts; URL/title change never overwrites editing draft |
 | Bus boundary | Local toolbar/reducer transitions direct; native facts through one typed trusted adapter subscription; necessary cross-feature notifications use existing EventBus/EventType; durable host writes publish only after commit through existing bus path |
-| Reconnect | Reattach retrieves native snapshot/last seq; ignore duplicate seq/stale generations; gap requests snapshot; close idempotent; shell reload reconciles/orphan-closes registry before creating replacements |
+| Reconnect | One retained ordered Channel per adapter session; ignore duplicate seq/stale generations; shell reload retires native session/controllers before replacements. Arbitrary transport reconnect/gap recovery is not advertised; failed connection requires browser retry/reload |
 
 | Current state | Event / command result | Legal next state / stale behavior |
 | --- | --- | --- |
@@ -141,8 +152,8 @@ flowchart TD
 
 ### Hard feasibility gates — G0 observed; G1 failed; G1b proof under review; G2–G5 unexecuted
 
-- Original execution evidence: [native fixture and strict G1 counterexample](reports/2026-12-13-full-browser-native-gates.md); failure preserved; product integration remains unapproved.
-- Explicit coordinator-authorized revision: [G1b real API authority proof and residual reachability](reports/2026-12-13-full-browser-g1b-authority.md); no claim that original G1 passed; no product approval inferred.
+- Original execution evidence: [native fixture and strict G1 counterexample](reports/2026-12-13-full-browser-native-gates.md); failure preserved; coordinator explicitly approved revised G1b and scoped product integration.
+- Explicit coordinator-authorized revision: [G1b real API authority proof and residual reachability](reports/2026-12-13-full-browser-g1b-authority.md); no claim that original G1 passed; authority boundary accepted explicitly by coordinator; no zero-network claim.
 
 | Gate | Bounded proof / representative target | Pass / failure action |
 | --- | --- | --- |
@@ -160,11 +171,11 @@ flowchart TD
 
 ## 5. Implementation Steps
 
-- [ ] S0 / R4–R5,R11 — G0 and revised G1b fixture evidence published; original G1 failed; obtain coordinator review of authority/residual-resource boundary before product feature/dependency edits.
-- [ ] S1 / R1,R2,R4–R6 — A/B/C integrate one Browser pane end to end: normalization -> trusted adapter -> native navigation -> committed toolbar/layout URL; isolated app profile and unsupported-build alternative; prove links/redirect/back/stop/error.
-- [ ] S2 / R3,R9,R10 — C integrates scoped multiple panes, measured content bounds, scale/focus, all visibility/overlay owners and teardown; B owns controller disposal; pass G2 and existing workspace regression tests before enabling broadly.
-- [ ] S3 / R6,R10 — B persists scope-to-profile UUID registry atomically; C retains v1 layout URL compatibility; prove G3, corrupt/missing metadata recovery, shell reload reconciliation and explicit retry after crash.
-- [ ] S4 / R7,R8 — B/C add ordinary new-link dock tabs, native permission/external-protocol/TLS decisions, download destination/status/cancel and upload dialogs; A renders trusted request/error UI; pass basic G4/G5.
+- [x] S0 / R4–R5,R11 — G0 and revised G1b fixture evidence published; original G1 failed; obtain coordinator review of authority/residual-resource boundary before product feature/dependency edits.
+- [x] S1 / R1,R2,R4–R6 — A/B/C integrate one Browser pane end to end: normalization -> trusted adapter -> native navigation -> committed toolbar/layout URL; isolated app profile and unsupported-build alternative; prove links/redirect/back/stop/error.
+- [x] S2 / R3,R9,R10 — C integrates scoped multiple panes, measured content bounds, scale/focus, all visibility/overlay owners and teardown; B owns controller disposal; pass G2 and existing workspace regression tests before enabling broadly.
+- [x] S3 / R6,R10 — B resolves scope to deterministic app-owned v1 profile directory without a second registry; C retains v1 layout URL compatibility; prove G3, corrupt/missing metadata recovery, shell reload reconciliation and explicit retry after crash.
+- [x] S4 / R7,R8 — B/C add ordinary new-link dock tabs, native permission/external-protocol/TLS decisions, download destination/status/cancel and upload dialogs; A renders trusted request/error UI; pass basic G4/G5.
 - [ ] S5 / R9,R11 — A/B/C complete keyboard/context menu/devtools focus routing and capability diagnostics; D verifies packaged Windows runtime/bootstrap/update behavior and records exact supported features.
 - [ ] MVP integration / R1–R11 — Review G0/G1b and pass G2/G3 plus basic G4/G5, native geometry/security checks and focused regressions; preserve original G1 failure as superseded engineering requirement; coordinate owned APP/TESTING docs; mark built only for evidenced slices.
 - [ ] Later / R12 — Preserve scripted popup/opener semantics if G4 proves adoption; test representative login/OAuth providers; expose explicit external fallback for rejected embedded flows.

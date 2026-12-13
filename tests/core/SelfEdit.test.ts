@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { nextSelfEditState, selfEditSourceMerged, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent } from "@agent-harness/core/selfedit/State";
-export const initial = (): SelfEditJob => ({ jobId: "j", requestId: "r", tenant: "default", callerId: "ann", sessionId: "s", issueId: null,
+import { nextSelfEditState, selfEditSourceMerged, SelfEditChildState as C, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditChildBinding } from "@agent-harness/core/selfedit/State";
+export const initial = (): SelfEditJob => ({ jobId: "j", requestId: "r", tenant: "default", callerId: "ann", sessionId: "s", issueId: "issue",
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
   authorization: { worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z",
   attempt: 1, revision: 0, leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [], phase: P.Requested });
@@ -8,6 +8,7 @@ export function event(job: SelfEditJob, fact: SelfEditFact, eventId = `e${job.re
   return { ...fact, eventId, jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: "2026-12-13T23:00:00.000Z" };
 }
 const workspace = { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" };
+const binding: SelfEditChildBinding = { childSessionId: "builder", childTurnId: "child-turn", parentTurnId: "parent-turn", parentCallId: "parent-call", projectId: "project", workspaceId: "w", issueId: "issue" };
 const path: SelfEditFact[] = [
   { kind: E.RequestValidated, payload: { reservationId: "res" } }, { kind: E.WorkspaceReady, payload: { workspace } },
   { kind: E.CandidateCommitted, payload: { candidateSha: "b".repeat(40) } }, { kind: E.GatesPassed, payload: {} },
@@ -17,16 +18,22 @@ const path: SelfEditFact[] = [
   { kind: E.SupervisorAccepted, payload: { supervisorReceiptId: "supervised" } }, { kind: E.OldExitAndSnapshotVerified, payload: {} },
   { kind: E.NewEngineStarted, payload: {} }, { kind: E.HealthAndRebindAccepted, payload: { resultReceiptId: "healthy" } },
 ];
-export function advance(count: number): SelfEditJob {
+function bindFor(job: SelfEditJob, fact: SelfEditFact | undefined): SelfEditJob {
+  const kind = fact?.kind === E.CandidateCommitted ? E.BuilderBound : fact?.kind === E.ReviewAccepted ? E.ReviewerBound : null;
+  if (!kind) return job;
+  const r = nextSelfEditState(job, event(job, { kind, payload: { ...binding, childSessionId: kind === E.BuilderBound ? "builder" : "reviewer" } }, `bind:${job.revision}`));
+  if (!r.accepted) throw Error(r.reason); return r.job;
+}
+export function advance(count: number, bindNext = true): SelfEditJob {
   let job = initial();
-  for (const fact of path.slice(0, count)) { const r = nextSelfEditState(job, event(job, fact)); if (!r.accepted) throw new Error(r.reason); job = r.job; }
-  return job;
+  for (const fact of path.slice(0, count)) { job = bindFor(job, fact); const r = nextSelfEditState(job, event(job, fact)); if (!r.accepted) throw new Error(r.reason); job = r.job; }
+  return bindNext ? bindFor(job, path[count]) : job;
 }
 describe("self-edit transitions", () => {
   test.each(path.map((fact, i) => [i, fact] as const))("checkpoint %i accepts its next verified fact and replay", (i, fact) => {
     const job = advance(i); const e = event(job, fact); const result = nextSelfEditState(job, e);
     expect(result.accepted).toBe(true);
-    if (result.accepted) { expect(result.job.revision).toBe(i + 1); expect(nextSelfEditState(result.job, e)).toEqual({ accepted: true, duplicate: true, job: result.job }); }
+    if (result.accepted) { expect(result.job.revision).toBe(job.revision + 1); expect(nextSelfEditState(result.job, e)).toEqual({ accepted: true, duplicate: true, job: result.job }); }
   });
   test.each(["attempt", "expectedRevision", "leaseGeneration"] as const)("stale %s refuses without change", field => {
     const job = initial(); const e = event(job, path[0]!); expect(nextSelfEditState(job, { ...e, [field]: e[field] + 1 })).toEqual({ accepted: false, reason: "stale" }); expect(job.revision).toBe(0);
@@ -86,5 +93,30 @@ describe("self-edit transitions", () => {
     expect(selfEditSourceMerged(cancelling.job)).toBeNull();
     const result = nextSelfEditState(cancelling.job, event(cancelling.job, { kind: E.CancellationVerified, payload: { resultReceiptId: "reconciled", sourceMerged } }));
     expect(result.accepted && selfEditSourceMerged(result.job)).toBe(sourceMerged);
+  });
+  test.each([2, 4])("checkpoint %i requires child binding before accepting its result", i => {
+    const job = advance(i, false); expect(nextSelfEditState(job, event(job, path[i]!)).accepted).toBe(false);
+  });
+  test.each([
+    { workspaceId: "wrong" }, { issueId: "wrong" }, { childSessionId: "s" }, { childSessionId: "" },
+  ])("builder binding refuses mismatched identity %j", override => {
+    const job = advance(2, false); expect(nextSelfEditState(job, event(job, { kind: E.BuilderBound, payload: { ...binding, ...override } })).accepted).toBe(false);
+  });
+  test("reviewer must be a separate child in the builder project", () => {
+    const job = advance(4, false);
+    expect(nextSelfEditState(job, event(job, { kind: E.ReviewerBound, payload: binding })).accepted).toBe(false);
+    expect(nextSelfEditState(job, event(job, { kind: E.ReviewerBound, payload: { ...binding, childSessionId: "reviewer", projectId: "other" } })).accepted).toBe(false);
+  });
+  test("cancellation retains bound child identity and refuses a late candidate", () => {
+    const job = advance(2); const cancelled = nextSelfEditState(job, event(job, { kind: E.CancelRequested, payload: {} }));
+    if (!cancelled.accepted) throw Error();
+    expect(cancelled.job).toMatchObject({ checkpoint: { builder: { state: C.Bound, binding } } });
+    expect(nextSelfEditState(cancelled.job, event(cancelled.job, path[2]!)).accepted).toBe(false);
+  });
+  test("binding replay keeps identity, while a second binding fact cannot replace the child", () => {
+    const job = advance(2, false); const e = event(job, { kind: E.BuilderBound, payload: binding });
+    const first = nextSelfEditState(job, e); if (!first.accepted) throw Error();
+    expect(nextSelfEditState(first.job, e)).toEqual({ accepted: true, duplicate: true, job: first.job });
+    expect(nextSelfEditState(first.job, event(first.job, { kind: E.BuilderBound, payload: { ...binding, childSessionId: "different" } })).accepted).toBe(false);
   });
 });

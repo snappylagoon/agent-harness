@@ -3,6 +3,7 @@ import { AiErrorCode, AiCallerSchema } from "@agent-harness/core";
 import { SelfEditPhase as P, SelfEditEventKind as E, type SelfEditFact, type SelfEditJob } from "@agent-harness/core/selfedit/State";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { SelfEditJobsService } from "@agent-harness/sessions/services/SelfEditJobs";
+import { newIssue } from "@agent-harness/sessions";
 import type { IStorage } from "@agent-harness/storage/Storage";
 import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { EventType } from "@agent-harness/event-bus";
@@ -108,6 +109,20 @@ describe("durable self-edit jobs", () => {
     const preparing = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "res" } }));
     const blocked = await service.apply(fact(preparing, { kind: E.StepFailed, payload: { failureCode: "prepare_failed" } }, "failed"));
     await expect(service.retry(ann, { jobId: job.jobId, commandId: "again", expectedRevision: blocked.revision })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+  });
+  test("child binding commits before execution and survives cancellation as a checkpoint", async () => {
+    const issue = newIssue({ tenant: "default", projectId: "project", sessionId, title: "fixture", createdByKind: "person", createdByRef: ann.id });
+    await uow.issues.create(issue);
+    let job = await service.create(ann, { ...request(), issueId: issue.id });
+    job = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "res" } }, "validated"));
+    job = await service.apply(fact(job, { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" } } }, "ready"));
+    const binding = { childSessionId: "child", childTurnId: "turn", parentTurnId: "parent", parentCallId: "call", projectId: "project", workspaceId: "w", issueId: issue.id };
+    job = await service.apply(fact(job, { kind: E.BuilderBound, payload: binding }, "bound"));
+    await uow.commit();
+    expect(await service.get(ann, job.jobId)).toMatchObject({ builder: { state: "bound", binding } });
+    const cancelled = await service.cancel(ann, { jobId: job.jobId, commandId: "stop", expectedRevision: job.revision });
+    await uow.commit();
+    expect(cancelled).toMatchObject({ phase: P.Cancelling, checkpoint: { builder: { state: "bound", binding } } });
   });
   test.each([
     { target: { ...request().target, token: "canary" } }, { authorization: { ...request().authorization, token: "canary" } },

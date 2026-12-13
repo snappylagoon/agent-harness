@@ -5,7 +5,7 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { UI_ORIGIN_OTHER, UI_ORIGIN_WINDOWS, UI_SCHEME, uiOriginFor } from "@agent-harness/app/modules/UiOrigin";
 
 // The Content-Security-Policy of the desktop app (src-tauri/tauri.conf.json). Plugin modules load from the `agh-ui` scheme (docs/UI_PLUGINS.md,
-// "Code modules"); the policy may grow by those two origins in script-src and style-src and by nothing else.
+// "Code modules"); only img-src additionally permits owned blob previews; script/connect boundaries remain narrow.
 
 const conf = JSON.parse(readFileSync(new URL(`../../apps/${HARNESS_NAME}-app/src-tauri/tauri.conf.json`, import.meta.url), "utf8")) as {
   app: { security: { csp: string; devCsp: string } };
@@ -40,7 +40,7 @@ describe("the release CSP", () => {
 
   test("the other directives are unchanged", () => {
     expect(release.get("default-src")).toBe("'self'");
-    expect(release.get("img-src")).toBe("'self' data:");
+    expect(release.get("img-src")).toBe("'self' data: blob:");
     expect(release.get("connect-src")).toBe("'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:*");
     expect([...release.keys()].sort()).toEqual(["connect-src", "default-src", "frame-src", "img-src", "script-src", "style-src"]);
   });
@@ -49,8 +49,12 @@ describe("the release CSP", () => {
     expect(release.get("script-src")?.split(" ")).not.toContain(source);
   });
 
-  test.each(["unsafe-eval", "blob:"])("no directive contains %s", (source) => {
+  test.each(["unsafe-eval"])("no directive contains %s", (source) => {
     for (const [name, value] of release) expect(`${name}: ${value}`).not.toContain(source);
+  });
+
+  test.each([["release",release],["dev",directives(conf.app.security.devCsp)]] as const)("%s confines blob URLs to images",(_name,policy)=>{
+    expect([...policy].filter(([,value])=>value.split(" ").includes("blob:")).map(([name])=>name)).toEqual(["img-src"]);
   });
 
   test("the only wildcards are the loopback ports of connect-src and frame-src", () => {

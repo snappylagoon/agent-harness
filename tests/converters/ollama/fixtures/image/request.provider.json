@@ -1,0 +1,16 @@
+{
+  "model": "qwen3:8b",
+  "messages": [
+    {
+      "role": "user",
+      "content": "what is this",
+      "images": [
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg=="
+      ]
+    }
+  ],
+  "stream": false,
+  "options": {
+    "num_ctx": 4096
+  }
+}

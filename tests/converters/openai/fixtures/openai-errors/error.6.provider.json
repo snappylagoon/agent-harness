@@ -1,0 +1,10 @@
+{
+  "status": 500,
+  "body": {
+    "error": {
+      "message": "The server had an error",
+      "type": "server_error",
+      "code": null
+    }
+  }
+}

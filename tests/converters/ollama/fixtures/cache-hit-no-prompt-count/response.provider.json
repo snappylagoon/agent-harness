@@ -1,0 +1,11 @@
+{
+  "model": "qwen3:8b",
+  "done": true,
+  "done_reason": "stop",
+  "message": {
+    "role": "assistant",
+    "content": "ok"
+  },
+  "eval_count": 4,
+  "prompt_eval_cached_count": 50
+}

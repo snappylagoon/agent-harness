@@ -1,0 +1,57 @@
+{
+  "model": "qwen3:8b",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Weather in Lisbon?"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "call_a",
+          "function": {
+            "name": "weather",
+            "arguments": {
+              "city": "Lisbon"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "tool",
+      "content": "18C, clear",
+      "tool_name": "weather"
+    },
+    {
+      "role": "user",
+      "content": "And Porto?"
+    }
+  ],
+  "stream": false,
+  "options": {
+    "num_ctx": 4096
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "weather",
+        "description": "Current weather",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "city": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "city"
+          ]
+        }
+      }
+    }
+  ]
+}

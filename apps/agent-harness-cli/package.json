@@ -1,0 +1,29 @@
+{
+  "name": "@agent-harness/cli",
+  "version": "0.1.0",
+  "description": "The agent-harness command line (agha): one program over the client SDK, human output or --json, in-process with --local",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "agent-harness": "./src/bin.ts",
+    "agha": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bun ../../scripts/BuildSidecar.ts src/bin.ts dist/agent-harness --minify --worker ../../packages/plugin-extractors/src/Worker.ts"
+  },
+  "dependencies": {
+    "@agent-harness/api": "workspace:*",
+    "@agent-harness/client-sdk": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/host": "workspace:*",
+    "@agent-harness/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

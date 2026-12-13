@@ -1,0 +1,244 @@
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeftIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { ProblemAlert } from "@/components/ProblemAlert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
+import { messageOf } from "../../lib/Errors";
+import { originLabel, readOnlyTools } from "../settings/Mcp";
+import { StatusBadge } from "../settings/McpServers";
+import { closeInspect, inspect, inspectBack, useInspected } from "./Inspect";
+import type { Inspected } from "./Inspect";
+import { schemaNote, schemaRows } from "./Schema";
+
+// The one dialog that shows what a skill, a tool or an MCP server is (docs/APP.md, "Inspecting"): a skill's instructions and how it is called, a tool's description and
+// the JSON Schemas of its input and its result, a server's state, address and tools. Any list opens it with `inspect(...)`; a server's tool opens the tool and Back
+// returns to the server. It only reads: changing a server (connect, disconnect, remove) is the MCP servers page's.
+
+const Section = ({ title, children }: { title: string; children: ReactNode }) => (
+  <section className="flex flex-col gap-1.5" aria-label={title}>
+    <h3 className="text-sm font-medium">{title}</h3>
+    {children}
+  </section>
+);
+
+const Muted = ({ children }: { children: ReactNode }) => <p className="text-sm text-muted-foreground">{children}</p>;
+
+function Loading({ what, error }: { what: string; error: unknown }) {
+  return error === null || error === undefined ? (
+    <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+      <Spinner className="size-4" />
+      Loading {what}
+    </div>
+  ) : (
+    <ProblemAlert message={messageOf(error)} />
+  );
+}
+
+/** A JSON Schema as a table of its properties and, folded, as the document itself. */
+function SchemaView({ schema, label }: { schema: Readonly<Record<string, unknown>>; label: string }) {
+  const rows = schemaRows(schema);
+  const note = schemaNote(schema);
+  return (
+    <div className="flex flex-col gap-2">
+      {note === null ? (
+        <Table aria-label={`${label} properties`}>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Name</TableHead>
+              <TableHead>Type</TableHead>
+              <TableHead>Description</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.name} data-property={row.name}>
+                <TableCell className="align-top">
+                  <code className="font-mono text-xs">{row.name}</code>
+                  {row.required ? <Badge variant="secondary" className="ml-1.5">required</Badge> : null}
+                </TableCell>
+                <TableCell className="align-top font-mono text-xs whitespace-normal">{row.type}</TableCell>
+                <TableCell className="align-top whitespace-normal text-muted-foreground">
+                  {row.description}
+                  {row.choices.length === 0 ? null : <span className="block text-xs">One of: {row.choices.join(", ")}</span>}
+                  {row.defaultValue === null ? null : <span className="block text-xs">Default: <code>{row.defaultValue}</code></span>}
+                </TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      ) : (
+        <Muted>{note}</Muted>
+      )}
+      <details className="text-sm">
+        <summary className="cursor-pointer text-muted-foreground">The schema itself</summary>
+        <pre aria-label={`${label} schema`} className="mt-2 max-h-64 overflow-auto rounded-md bg-muted p-3 font-mono text-xs">{JSON.stringify(schema, null, 2)}</pre>
+      </details>
+    </div>
+  );
+}
+
+function SkillBody({ name }: { name: string }) {
+  const client = useClient();
+  const skill = useQuery({ queryKey: keys.commands.skill(name), queryFn: async () => (await client.skills.get({ name })).skill, retry: false });
+  if (skill.data === undefined) {
+    return <Loading what="the skill" error={skill.error} />;
+  }
+  const one = skill.data;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant="secondary">{one.loading === "inline" ? "always in the system message" : "loaded when used"}</Badge>
+        <Badge variant="outline">{one.plugin ?? "no plugin"}</Badge>
+      </div>
+      <Muted>{one.description}</Muted>
+      <Section title="How it is called">
+        <p className="text-sm">
+          {one.userInvocable ? (
+            <>
+              You type <code className="font-mono text-xs">${one.name}</code> or <code className="font-mono text-xs">/{one.name}</code>, and the model calls it with its <code className="font-mono text-xs">skills</code> tool when the request fits the description.
+            </>
+          ) : (
+            <>Only the model calls it, with its <code className="font-mono text-xs">skills</code> tool, when the request fits the description.</>
+          )}
+        </p>
+      </Section>
+      {one.inputs.length === 0 ? null : (
+        <Section title="Inputs">
+          <ul className="flex flex-col gap-1 text-sm">
+            {one.inputs.map((input) => (
+              <li key={input.name}>
+                <code className="font-mono text-xs">{input.name}</code> <span className="text-muted-foreground">{input.description}</span>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {one.allowedTools.length === 0 ? null : (
+        <Section title="Tools it names">
+          <div className="flex flex-wrap gap-1.5">
+            {one.allowedTools.map((tool) => (
+              <Badge key={tool} variant="outline" className="font-mono">{tool}</Badge>
+            ))}
+          </div>
+          <Muted>Recorded only: the permission choice decides what runs.</Muted>
+        </Section>
+      )}
+      <Section title="Instructions">
+        <pre aria-label="The instructions" className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{one.body}</pre>
+      </Section>
+    </div>
+  );
+}
+
+function ToolBody({ name }: { name: string }) {
+  const client = useClient();
+  const tool = useQuery({ queryKey: keys.commands.tool(name), queryFn: async () => (await client.tools.get({ name })).tool, retry: false });
+  if (tool.data === undefined) {
+    return <Loading what="the tool" error={tool.error} />;
+  }
+  const one = tool.data;
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant={one.access === "write" ? "outline" : "secondary"}>{one.access === "write" ? "can change things: asks first" : "only reads"}</Badge>
+        {one.server === null ? <Badge variant="outline">{one.plugin ?? "no plugin"}</Badge> : (
+          <Button type="button" variant="outline" size="xs" onClick={() => inspect({ kind: "mcp", id: one.server! })}>
+            MCP server {one.server}
+          </Button>
+        )}
+      </div>
+      <Muted>{one.description}</Muted>
+      <Section title="Input">
+        <SchemaView schema={one.inputSchema} label="Input" />
+      </Section>
+      <Section title="Result">
+        {one.outputSchema === null ? <Muted>It returns text; it declares no structure.</Muted> : <SchemaView schema={one.outputSchema} label="Result" />}
+      </Section>
+    </div>
+  );
+}
+
+function McpBody({ id }: { id: string }) {
+  const client = useClient();
+  const list = useQuery({ queryKey: keys.mcp.servers, queryFn: async () => (await client.mcp.servers.list({})).items, retry: false });
+  if (list.data === undefined) {
+    return <Loading what="the server" error={list.error} />;
+  }
+  const server = list.data.find((one) => one.id === id);
+  if (server === undefined) {
+    return <Muted>No server named {id} is declared now.</Muted>;
+  }
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <StatusBadge server={server} />
+        <Badge variant="secondary">{server.transport}</Badge>
+        <Badge variant="outline">{originLabel(server.origin)}</Badge>
+      </div>
+      {server.status === "failed" ? <p role="alert" className="text-sm text-destructive">{server.error}</p> : null}
+      <Section title="Address">
+        <p className="rounded-md bg-muted p-3 font-mono text-xs break-all">{server.target}</p>
+        <Muted>A token or key is never shown: a server holds it as the name of an environment variable.</Muted>
+      </Section>
+      <Section title={`Tools (${server.tools.length}, ${readOnlyTools(server)} read-only)`}>
+        {server.tools.length === 0 ? (
+          <Muted>No tool: the server is not connected.</Muted>
+        ) : (
+          <ul className="flex flex-col divide-y rounded-md border" aria-label={`Tools of ${server.id}`}>
+            {server.tools.map((tool) => (
+              <li key={tool.name} className="flex flex-col gap-0.5 px-3 py-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="font-mono text-xs font-medium underline-offset-2 hover:underline focus-visible:underline" onClick={() => inspect({ kind: "tool", name: tool.name })}>
+                    {tool.name}
+                  </button>
+                  <Badge variant={tool.access === "read" ? "secondary" : "outline"}>{tool.access}</Badge>
+                </div>
+                {tool.description === "" ? null : <span className="text-sm text-muted-foreground">{tool.description}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
+        <Muted>A tool is read-only only when the server says so and the server is trusted; every other tool asks first.</Muted>
+      </Section>
+    </div>
+  );
+}
+
+const TITLE: Readonly<Record<Inspected["kind"], string>> = { skill: "Skill", tool: "Tool", mcp: "MCP server" };
+const nameOf = (target: Inspected): string => (target.kind === "mcp" ? target.id : target.name);
+
+/** Mounted once, in the shell. */
+export function InspectDialog() {
+  const { current, back } = useInspected();
+  return (
+    <Dialog open={current !== null} onOpenChange={(open) => (open ? undefined : closeInspect())}>
+      <DialogContent className="flex max-h-[85vh] flex-col sm:max-w-2xl" data-inspect={current?.kind}>
+        {current === null ? null : (
+          <>
+            <DialogHeader>
+              {back === null ? null : (
+                <Button type="button" variant="ghost" size="xs" className="-ml-2 w-fit" onClick={inspectBack}>
+                  <ArrowLeftIcon aria-hidden="true" data-icon="inline-start" />
+                  Back to {nameOf(back)}
+                </Button>
+              )}
+              <DialogTitle className="font-mono">{nameOf(current)}</DialogTitle>
+              <DialogDescription>{TITLE[current.kind]}</DialogDescription>
+            </DialogHeader>
+            <div className="min-h-0 flex-1 overflow-auto pr-1">
+              {current.kind === "skill" ? <SkillBody name={current.name} /> : current.kind === "tool" ? <ToolBody name={current.name} /> : <McpBody id={current.id} />}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}

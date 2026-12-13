@@ -1,0 +1,55 @@
+import { describe, expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { DOCK_THEME, DOCKVIEW_OPTIONS, rendererOf } from "@agent-harness/app/features/layout/DockviewAdapter";
+import { PaneKind } from "@agent-harness/app/features/layout/Constants";
+
+// The dock follows the app's shadcn theme: our own theme class replaces the library's default dark one, and the CSS maps the library variables to the app's
+// tokens (`--background`, `--border`, ...), which the `.dark` class of the root switches. So light and dark both follow with no colour of the dock's own.
+
+// the app is the one folder of apps/ with a dock theme
+const APPS = join(import.meta.dir, "..", "..", "apps");
+const SRC = join(APPS, readdirSync(APPS).find((name) => readdirSync(join(APPS, name)).includes("src") && readdirSync(join(APPS, name, "src")).includes("features"))!, "src");
+const read = (file: string): string => readFileSync(join(SRC, file), "utf8");
+const dockCss = read("features/layout/dock-theme.css");
+const tabCss = read("components/ui/tab-look.css");
+const appCss = read("index.css");
+
+const declarations = (css: string): [string, string][] =>
+  [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((match) => [match[1]!, match[2]!.trim()]);
+const LITERAL_COLOUR = /#[0-9a-f]{3,8}\b|\b(?:rgb|rgba|hsl|hsla|oklch|oklab|lab|lch|hwb)\(|(?<![-\w])(?:white|black|red|green|blue|gray|grey|dodgerblue)(?![-\w])/i;
+const colourVariable = (name: string): boolean => /color|background|border/.test(name) && !/size|radius|width|transition|delay|duration/.test(name);
+
+describe("dock theme", () => {
+  test("the library is given our theme class, not its default one", () => {
+    expect(DOCK_THEME.className).toBe("dock-theme");
+    expect(DOCK_THEME.name).not.toMatch(/abyss|dark|light/i);
+    expect(dockCss).toContain(`.${DOCK_THEME.className} {`);
+  });
+
+  const variables = declarations(dockCss).filter(([name]) => name.startsWith("--dv-"));
+  test.each(variables.filter(([name]) => colourVariable(name)))("%s is a token or transparent, never a literal colour", (_name, value) => {
+    expect(value).not.toMatch(LITERAL_COLOUR);
+    expect(value === "transparent" || value.includes("var(--")).toBe(true);
+  });
+
+  test("the tab look and the sidebars' share one set of token colours", () => {
+    for (const [, value] of declarations(tabCss)) {
+      expect(value).not.toMatch(LITERAL_COLOUR);
+    }
+    expect(tabCss.replace(/\/\*[\s\S]*?\*\//g, "")).not.toMatch(LITERAL_COLOUR);
+    expect(appCss).toContain("tab-look.css");
+  });
+
+  test("the tokens exist for both themes", () => {
+    for (const token of ["--background", "--foreground", "--card", "--muted", "--muted-foreground", "--accent", "--border", "--ring", "--primary"]) {
+      expect(appCss.match(new RegExp(`^\\s*${token}:`, "gm"))?.length).toBeGreaterThanOrEqual(2); // :root and .dark
+    }
+  });
+
+  test("only the Tasks board unmounts while hidden", () => {
+    expect(DOCKVIEW_OPTIONS.defaultRenderer).toBe("always");
+    expect(Object.values(PaneKind).filter((kind) => rendererOf(kind) !== "always")).toEqual([PaneKind.Tasks]);
+  });
+});

@@ -1,0 +1,122 @@
+/**
+ * The approval of a promotion (docs/specs/SELF_EDIT_CORE_PLAN.md, S3.5). `requestApproval` runs the policy: `auto_approve` is recorded without asking;
+ * `needs_user` publishes one `self_edit.approval_requested` event (the app shows the card, the notification service raises a `self_edit_approval`
+ * notification) and waits for `self_edit.approval_answered`; no answer in time is a rejection. The answer is written to proof.json and proof.md.
+ * Pure over its inputs: the channel, the clock and the writer are injected, so a test needs no bus, no timer and no disk.
+ */
+import { EventType } from "@agent-harness/event-bus";
+import { abortableSleep, isBusGap } from "@agent-harness/event-bus";
+import type { Bus } from "@agent-harness/event-bus";
+import type { Sleep } from "@agent-harness/event-bus";
+
+import { evaluate, PolicyDecision } from "./Policy";
+import type { SelfEditPolicy } from "./Policy";
+import { ApprovalBy, ApprovalDecision, withApproval, writeProof } from "./Proof";
+import type { Approval, ProofBundle, ProofWriter } from "./Proof";
+
+export const ANSWER = { Approve: "approve", Reject: "reject" } as const;
+export type Answer = (typeof ANSWER)[keyof typeof ANSWER];
+
+/** Ten minutes: a person is away from the keyboard sometimes, a candidate is not held forever. */
+export const DEFAULT_APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
+
+/** What the card shows: ids and small state only, never file contents. */
+export type ApprovalRequest = {
+  approvalId: string;
+  sha: string;
+  gates: { id: string; status: string }[];
+  costUsd: number;
+  protectedTouched: string[];
+  diffStat: { files: number; insertions: number; deletions: number };
+  reasons: string[];
+};
+
+/** Where the question goes and the answer comes from. `wait` resolves `null` when nothing came in `timeoutMs`. */
+export type ApprovalChannel = {
+  publish: (request: ApprovalRequest) => Promise<void>;
+  wait: (approvalId: string, timeoutMs: number) => Promise<Answer | null>;
+};
+
+export type ApprovalDeps = {
+  bundle: ProofBundle;
+  policy: SelfEditPolicy;
+  channel: ApprovalChannel;
+  now: () => Date;
+  newId: () => string;
+  /** With `dir` and `writer`, the answer is written to proof.json and proof.md. */
+  dir?: string;
+  writer?: ProofWriter;
+  timeoutMs?: number;
+};
+
+export type ApprovalOutcome = { approved: boolean; approval: Approval; bundle: ProofBundle };
+
+/** The wire object of the request event (snake_case on the bus). */
+export function requestData(request: ApprovalRequest): Record<string, unknown> {
+  return {
+    approval_id: request.approvalId,
+    sha: request.sha,
+    gates: request.gates,
+    cost_usd: request.costUsd,
+    protected_touched: request.protectedTouched,
+    diff_stat: request.diffStat,
+    reasons: request.reasons,
+  };
+}
+
+export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutcome> {
+  const { bundle } = deps;
+  const result = evaluate(deps.policy, bundle);
+  let approval: Approval;
+  if (result.decision === PolicyDecision.AutoApprove) {
+    approval = { decision: ApprovalDecision.AutoApproved, by: ApprovalBy.Policy, at: deps.now().toISOString() };
+  } else {
+    const approvalId = deps.newId();
+    await deps.channel.publish({
+      approvalId,
+      sha: bundle.sha,
+      gates: bundle.gates.map((gate) => ({ id: gate.id, status: gate.status })),
+      costUsd: bundle.costUsd,
+      protectedTouched: bundle.protectedTouched,
+      diffStat: { files: bundle.diffStat.files, insertions: bundle.diffStat.insertions, deletions: bundle.diffStat.deletions },
+      reasons: result.reasons,
+    });
+    const answer = await deps.channel.wait(approvalId, deps.timeoutMs ?? DEFAULT_APPROVAL_TIMEOUT_MS);
+    const at = deps.now().toISOString();
+    if (answer === ANSWER.Approve) approval = { decision: ApprovalDecision.Approved, by: ApprovalBy.User, at };
+    else if (answer === ANSWER.Reject) approval = { decision: ApprovalDecision.Rejected, by: ApprovalBy.User, at };
+    else approval = { decision: ApprovalDecision.Rejected, by: ApprovalBy.Timeout, at };
+  }
+  const done = withApproval(bundle, approval);
+  if (deps.dir !== undefined && deps.writer !== undefined) writeProof(deps.dir, done, deps.writer);
+  return { approved: approval.decision !== ApprovalDecision.Rejected, approval, bundle: done };
+}
+
+/** The channel over a bus: the request is published, the answer is the first `self_edit.approval_answered` of that id (read from the head at publish time). */
+export function busApprovalChannel(bus: Bus, sleep: Sleep = abortableSleep): ApprovalChannel {
+  let after = 0;
+  return {
+    publish: async (request) => {
+      after = await bus.head();
+      await bus.publish({ type: EventType.SelfEditApprovalRequested, source: "host", subject: null, data: requestData(request) });
+    },
+    wait: async (approvalId, timeoutMs) => {
+      const stop = new AbortController();
+      const answered = (async (): Promise<Answer | null> => {
+        for await (const item of bus.subscribe([EventType.SelfEditApprovalAnswered], { after, signal: stop.signal })) {
+          if (isBusGap(item)) continue;
+          const event = item;
+          if (event.data["approval_id"] !== approvalId) continue;
+          return event.data["decision"] === ANSWER.Approve ? ANSWER.Approve : ANSWER.Reject;
+        }
+        return null;
+      })();
+      const expired = sleep(timeoutMs, stop.signal).then(() => null);
+      try {
+        return await Promise.race([answered, expired]);
+      } finally {
+        stop.abort();
+      }
+    },
+  };
+}

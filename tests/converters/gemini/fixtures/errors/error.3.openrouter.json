@@ -1,0 +1,14 @@
+{
+  "status": 524,
+  "body": {
+    "error": {
+      "code": 524,
+      "message": "The request timed out.",
+      "metadata": {
+        "error_type": "timeout",
+        "provider_code": "DEADLINE_EXCEEDED"
+      }
+    }
+  },
+  "retryable": true
+}

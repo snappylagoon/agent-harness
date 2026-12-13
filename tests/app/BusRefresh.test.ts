@@ -1,0 +1,210 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { EventType } from "@agent-harness/event-bus";
+import type { AgentClient } from "@agent-harness/client-sdk";
+
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import type { DemoOptions } from "@agent-harness/app/demo/Backend";
+import { createEndpointRef } from "@agent-harness/client-sdk";
+import { createSwapChannel } from "@agent-harness/app/connection/Swap";
+import { INVALIDATES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
+import { keys } from "@agent-harness/app/client/Query";
+
+import { sleep, until } from "./CountingClient";
+
+// The app's one bus-driven refresh (`startBusInvalidation`) on the demo's event log: what an event invalidates, one invalidation per burst, the
+// subscribe that resumes `after` the head read first, a gap, and a dropped connection. One behaviour per test.
+
+const saved = { ...busTiming };
+const stops: (() => void)[] = [];
+beforeEach(() => Object.assign(busTiming, { debounceMs: 20, firstPauseMs: 10, longestPauseMs: 20, swapWaitMs: 5_000 }));
+afterEach(() => {
+  while (stops.length > 0) {
+    stops.pop()!();
+  }
+  Object.assign(busTiming, saved);
+});
+
+const ids = (list: readonly (readonly unknown[])[]): string[] => list.map((key) => JSON.stringify(key)).sort();
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all]);
+
+/** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
+async function world(options: DemoOptions = {}) {
+  const demo = createDemoBackend({ validate: true, ...options });
+  const calls: string[][] = [];
+  return {
+    demo,
+    calls,
+    put: (type: string, n = 1) => demo.bus.publish({ type, source: "host", subject: "s", data: { n } }),
+    start: async () => {
+      stops.push(startBusInvalidation(demo.client, (list) => calls.push(ids(list))));
+      await until(() => calls.length === 1, "the first look");
+      await sleep(3 * busTiming.debounceMs);
+    },
+  };
+}
+
+describe("what an event invalidates", () => {
+  test("the first look is at everything", async () => {
+    const { calls, start } = await world();
+    await start();
+    expect(calls).toEqual([EVERYTHING]);
+  });
+
+  const cases = Object.entries(INVALIDATES).filter(([type]) => [EventType.SessionUpdated, EventType.TurnEnded, EventType.ApprovalAsked, EventType.DelegateStarted, EventType.MemoryChanged].includes(type as never));
+  test.each(cases)("%s invalidates its keys once", async (type, wanted) => {
+    const { calls, put, start } = await world();
+    await start();
+    await put(type);
+    await until(() => calls.length === 2, "the invalidation");
+    expect(calls[1]).toEqual(ids(wanted));
+  });
+
+  test("a burst is one invalidation with the union of the keys", async () => {
+    const { calls, put, start } = await world();
+    await start();
+    for (let n = 0; n < 6; n += 1) {
+      await put(n % 2 === 0 ? EventType.TurnEnded : EventType.ApprovalAsked, n);
+    }
+    await sleep(6 * busTiming.debounceMs);
+    expect(calls.length).toBe(2);
+    expect(calls[1]).toEqual(ids([...INVALIDATES[EventType.TurnEnded]!, ...INVALIDATES[EventType.ApprovalAsked]!].filter((key, at, all) => all.findIndex((other) => JSON.stringify(other) === JSON.stringify(key)) === at)));
+  });
+
+  test("a type the table does not list invalidates nothing", async () => {
+    const { calls, put, start } = await world();
+    await start();
+    await put(EventType.NotificationCreated);
+    await sleep(4 * busTiming.debounceMs);
+    expect(calls.length).toBe(1);
+  });
+});
+
+describe("resuming", () => {
+  test("the first subscribe passes `after` the head, and a commit between the read and the subscribe is seen", async () => {
+    const { demo, put } = await world();
+    await put(EventType.SessionUpdated, 1);
+    await put(EventType.SessionUpdated, 2);
+    const subscribed: unknown[] = [];
+    const seen: number[] = [];
+    let committed = false;
+    const spy = (client: AgentClient): AgentClient => {
+      const events = Object.create(client.events) as AgentClient["events"];
+      events.read = async (params) => {
+        const answer = await client.events.read(params);
+        if (!committed) {
+          committed = true;
+          await put(EventType.TurnEnded, 3); // after the head was read, before the subscribe
+        }
+        return answer;
+      };
+      events.subscribe = (params, options) => {
+        subscribed.push(params);
+        const stream = client.events.subscribe(params, options);
+        const next = stream.next.bind(stream);
+        stream.next = async () => {
+          const item = await next();
+          if (item.done !== true) {
+            seen.push((item.value as { seq: number }).seq);
+          }
+          return item;
+        };
+        return stream;
+      };
+      return { ...client, events } as AgentClient;
+    };
+    const calls: string[][] = [];
+    stops.push(startBusInvalidation(spy(demo.client), (list) => calls.push(ids(list))));
+    await until(() => seen.includes(3), "the commit made between the read and the subscribe");
+    expect(subscribed).toEqual([expect.objectContaining({ after: "2" })]);
+  });
+
+  test("a gap looks at everything again", async () => {
+    const { demo, calls, put, start } = await world({ retention: { maxEvents: 2 } });
+    await start();
+    demo.faults.dropConnections();
+    for (let n = 1; n <= 6; n += 1) {
+      await put(EventType.MemoryChanged, n);
+    }
+    await until(() => calls.length === 2, "the look after the gap");
+    expect(calls[1]).toEqual(EVERYTHING);
+  });
+});
+
+describe("a dropped connection", () => {
+  test("what happened while it was down is refetched once, not twice and not lost", async () => {
+    const { demo, calls, put, start } = await world();
+    await start();
+    demo.faults.dropConnections();
+    await put(EventType.TurnEnded, 1);
+    await until(() => calls.length === 2, "the refetch after the reconnect");
+    await sleep(6 * busTiming.debounceMs);
+    expect(calls.length).toBe(2);
+    expect(calls[1]).toEqual(ids(INVALIDATES[EventType.TurnEnded]!));
+    await put(EventType.ApprovalSettled, 2); // and the stream is live again
+    await until(() => calls.length === 3, "the next event after the reconnect");
+  });
+});
+
+describe("a host that is restarting", () => {
+  const endpoint = { baseUrl: "http://127.0.0.1:2", token: "t" };
+  /** The demo with the swap channel and a spy on every subscribe (its `after`). */
+  async function swapWorld() {
+    const w = await world();
+    const swap = createSwapChannel(createEndpointRef({ baseUrl: "http://127.0.0.1:1", token: "t" }));
+    const afters: unknown[] = [];
+    const events = Object.create(w.demo.client.events) as AgentClient["events"];
+    events.subscribe = (params, options) => {
+      afters.push(params.after);
+      return w.demo.client.events.subscribe(params, options);
+    };
+    const client = { ...w.demo.client, events } as AgentClient;
+    stops.push(startBusInvalidation(client, (list) => w.calls.push(ids(list)), { swap }));
+    await until(() => w.calls.length === 1, "the first look");
+    await sleep(3 * busTiming.debounceMs);
+    return { ...w, swap, afters };
+  }
+
+  test("the stream is not reopened until the new endpoint arrives, then it resumes after the last seq and looks at everything", async () => {
+    const { demo, calls, put, swap, afters } = await swapWorld();
+    await put(EventType.HostRestarting);
+    await until(() => swap.pending(), "the swap marked pending");
+    demo.faults.dropConnections();
+    await put(EventType.MemoryChanged, 1); // while the old engine is going away
+    await sleep(8 * busTiming.firstPauseMs); // no growing-pause retry while pending
+    expect(afters.length).toBe(1);
+    const seen = Number(afters[0]);
+    swap.provide(endpoint);
+    await until(() => afters.length === 2, "the second subscribe");
+    expect(Number(afters[1])).toBeGreaterThan(seen); // after the restart notice, not the head read first
+    await until(() => calls.length === 2, "the look after the swap");
+    expect(calls[1]).toEqual(EVERYTHING);
+    expect(swap.pending()).toBe(false);
+  });
+
+  test("a swap that never completes falls back to the usual retry", async () => {
+    busTiming.swapWaitMs = 30;
+    const { demo, put, swap, afters } = await swapWorld();
+    await put(EventType.HostRestarting);
+    await until(() => swap.pending(), "the swap marked pending");
+    demo.faults.dropConnections();
+    await until(() => afters.length === 2, "the retry after the wait timed out");
+  });
+
+  test("without a pending swap a dropped stream is retried at once, as before", async () => {
+    const { demo, afters } = await swapWorld();
+    demo.faults.dropConnections();
+    await until(() => afters.length === 2, "the plain retry");
+  });
+});
+
+describe("stopping", () => {
+  test("after the stop an event invalidates nothing", async () => {
+    const { calls, put, start } = await world();
+    await start();
+    stops.pop()!();
+    await put(EventType.TurnEnded);
+    await sleep(4 * busTiming.debounceMs);
+    expect(calls.length).toBe(1);
+  });
+});

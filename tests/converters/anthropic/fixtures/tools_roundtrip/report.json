@@ -1,0 +1,10 @@
+{
+  "dropped": [
+    {
+      "field": "tools[1]",
+      "reason": "openrouter:web_search is an OpenRouter server tool, not a Claude one"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

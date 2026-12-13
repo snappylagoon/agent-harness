@@ -1,0 +1,24 @@
+{
+  "name": "@agent-harness/notifications",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/event-bus": "workspace:*",
+    "@agent-harness/storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

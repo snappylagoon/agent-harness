@@ -1,0 +1,3 @@
+# Files the sidecar step rewrites at every start; watching them restarted the running app (docs/APP.md)
+/binaries
+/resources

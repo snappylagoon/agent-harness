@@ -1,0 +1,9 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "x"
+    }
+  ],
+  "model": "anthropic/claude-sonnet-4.5"
+}

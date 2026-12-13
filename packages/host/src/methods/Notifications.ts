@@ -1,0 +1,157 @@
+/**
+ * Notifications for a client (`notifications.*`, `presence.set`): the inbox, the preferences and the presence of the one {@link NotificationService} of the host.
+ * The service sees every session; each caller is checked here: a row that names a session is listed only when the caller may view that session, as
+ * `events.read` does for an event. Preferences live in one small JSON file (`AGENT_HARNESS_NOTIFICATION_PREFERENCES`; with no file they live in memory).
+ */
+
+import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
+import type { AiCaller } from "@agent-harness/core";
+import { EventType } from "@agent-harness/event-bus";
+import type { ConsumerFactory } from "@agent-harness/event-bus";
+import type { Bus } from "@agent-harness/event-bus";
+import { NotificationService } from "@agent-harness/notifications";
+import type { NotificationPreferences, Presence, PreferencesStore, PresenceReport } from "@agent-harness/notifications";
+import type { INotificationRepository, NotificationRecord } from "@agent-harness/storage";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import type { OpsHost } from "./Context";
+
+export const NOTIFICATION_PREFERENCES_ENV = "AGENT_HARNESS_NOTIFICATION_PREFERENCES";
+
+export type NotificationView = {
+  readonly id: string;
+  readonly kind: string;
+  readonly title: string;
+  readonly sessionId: string | null;
+  readonly createdAt: Date;
+  readonly seenAt: Date | null;
+  readonly dismissedAt: Date | null;
+};
+export type ListNotificationsInput = { readonly caller: AiCaller; readonly includeSeen?: boolean; readonly limit?: number };
+export type ListNotificationsOutput = { readonly items: readonly NotificationView[]; readonly unseenCount: number };
+export type MarkNotificationsSeenInput = { readonly caller: AiCaller; readonly ids: readonly string[] | null };
+export type DismissNotificationsInput = { readonly caller: AiCaller; readonly ids: readonly string[] };
+export type PresenceInput = PresenceReport;
+export const SELF_EDIT_DECISIONS = { Approve: "approve", Reject: "reject" } as const;
+export type SelfEditDecision = (typeof SELF_EDIT_DECISIONS)[keyof typeof SELF_EDIT_DECISIONS];
+export type AnswerSelfEditInput = { readonly approvalId: string; readonly decision: SelfEditDecision };
+
+/** The card's answer goes on the bus as `self_edit.approval_answered`: the waiting promotion script reads it from there (ids and the decision only). */
+export async function answerSelfEditOf(bus: Bus, input: AnswerSelfEditInput): Promise<void> {
+  await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { approval_id: input.approvalId, decision: input.decision } });
+}
+
+/** The inbox table of a unit: the storage unit has it (`MikroSessionUnitOfWork.notifications`), the sessions port does not name it. */
+const inboxOf = (env: { readonly uow: unknown }): INotificationRepository => (env.uow as { readonly notifications: INotificationRepository }).notifications;
+
+/** The repository on the host's own units: each call is one unit, committed when it returns. */
+export function hostNotificationRepository(host: Pick<OpsHost, "withEnv">): INotificationRepository {
+  return {
+    add: (record) => host.withEnv((env) => inboxOf(env).add(record)),
+    get: (id) => host.withEnv((env) => inboxOf(env).get(id)),
+    findUnseen: (kind, subject) => host.withEnv((env) => inboxOf(env).findUnseen(kind, subject)),
+    list: (options) => host.withEnv((env) => inboxOf(env).list(options)),
+    unseenCount: () => host.withEnv((env) => inboxOf(env).unseenCount()),
+    markSeen: (ids, at) => host.withEnv((env) => inboxOf(env).markSeen(ids, at)),
+    dismiss: (id, at) => host.withEnv((env) => inboxOf(env).dismiss(id, at)),
+  };
+}
+
+/** The preferences in a JSON file; a missing, unreadable or malformed file is "nothing stored" (the defaults). With no path: memory. */
+export function filePreferences(path: string | undefined): PreferencesStore {
+  let memory: unknown = null;
+  return {
+    get: async () => {
+      if (path === undefined || path === "") {
+        return memory;
+      }
+      try {
+        return existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as unknown) : null;
+      } catch {
+        return null;
+      }
+    },
+    set: async (preferences) => {
+      if (path === undefined || path === "") {
+        memory = preferences;
+        return;
+      }
+      mkdirSync(dirname(path), { recursive: true });
+      writeFileSync(path, JSON.stringify(preferences, null, 2));
+    },
+  };
+}
+
+/** The one service of a host over its bus: started here (a durable consumer), stopped by the host. */
+export async function startNotificationService(host: Pick<OpsHost, "withEnv">, bus: Bus, presence: Presence, preferences: PreferencesStore): Promise<NotificationService> {
+  const service = new NotificationService({ bus: bus as Bus & { consumer: ConsumerFactory }, repository: hostNotificationRepository(host), presence, preferences });
+  await service.start();
+  return service;
+}
+
+async function visibleTo(host: OpsHost, caller: AiCaller, rows: readonly NotificationRecord[]): Promise<NotificationRecord[]> {
+  return await host.withEnv(async (env) => {
+    const kept: NotificationRecord[] = [];
+    const seen = new Map<string, boolean>();
+    for (const row of rows) {
+      if (row.sessionId === null) {
+        kept.push(row);
+        continue;
+      }
+      if (!seen.has(row.sessionId)) {
+        const session = await env.uow.sessions.get(row.sessionId);
+        seen.set(row.sessionId, session !== null && env.access.canView(caller, session));
+      }
+      if (seen.get(row.sessionId) === true) {
+        kept.push(row);
+      }
+    }
+    return kept;
+  });
+}
+
+const viewOf = (row: NotificationRecord): NotificationView => ({
+  id: row.id,
+  kind: row.kind,
+  title: NOTIFICATION_TITLES[row.kind as NotificationKind] ?? row.kind,
+  sessionId: row.sessionId,
+  createdAt: row.createdAt,
+  seenAt: row.seenAt,
+  dismissedAt: row.dismissedAt,
+});
+
+/** The caller's inbox: unseen rows (and seen ones with `includeSeen`) of the sessions it may view; the count is of its own unseen rows. */
+export async function listNotificationsOf(host: OpsHost, service: NotificationService, input: ListNotificationsInput): Promise<ListNotificationsOutput> {
+  const shown = await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: input.includeSeen ?? false, ...(input.limit === undefined ? {} : { limit: input.limit }) }));
+  const unseen = input.includeSeen === true ? await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: false })) : shown;
+  return { items: shown.map(viewOf), unseenCount: unseen.length };
+}
+
+/** Marks the caller's rows seen (`ids` null: all of its unseen ones); other callers' rows are left. Returns how many changed. */
+export async function markSeenOf(host: OpsHost, service: NotificationService, input: MarkNotificationsSeenInput): Promise<number> {
+  const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: input.ids !== null }))).map((row) => row.id));
+  const ids = (input.ids ?? [...mine]).filter((id) => mine.has(id));
+  return ids.length === 0 ? 0 : (await service.markSeen(ids)).length;
+}
+
+export async function dismissOf(host: OpsHost, service: NotificationService, input: DismissNotificationsInput): Promise<number> {
+  const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: true }))).map((row) => row.id));
+  let dismissed = 0;
+  for (const id of input.ids) {
+    if (mine.has(id) && (await service.dismiss(id)) !== null) {
+      dismissed += 1;
+    }
+  }
+  return dismissed;
+}
+
+/** A partial change laid over the stored preferences. */
+export function mergePreferences(current: NotificationPreferences, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): NotificationPreferences {
+  const next = structuredClone(current) as Record<string, Record<string, boolean>>;
+  for (const [kind, channels] of Object.entries(change)) {
+    if (next[kind] !== undefined) {
+      Object.assign(next[kind], channels);
+    }
+  }
+  return next as NotificationPreferences;
+}

@@ -1,0 +1,6 @@
+{
+  "refused": {
+    "field": "logit_bias",
+    "message": "unsupported and provider.require_parameters is true"
+  }
+}

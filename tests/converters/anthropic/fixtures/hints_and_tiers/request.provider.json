@@ -1,0 +1,27 @@
+{
+  "model": "claude-sonnet-5-5",
+  "max_tokens": 16384,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Reply as JSON."
+        }
+      ]
+    }
+  ],
+  "system": "Reply with one valid JSON object and nothing else.",
+  "thinking": {
+    "type": "adaptive",
+    "display": "summarized"
+  },
+  "output_config": {
+    "effort": "low"
+  },
+  "service_tier": "standard_only",
+  "metadata": {
+    "user_id": "user-1"
+  }
+}

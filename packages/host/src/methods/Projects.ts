@@ -1,0 +1,157 @@
+import { resolve } from "node:path";
+
+import { WorkspaceAccess, workspaceFolderStore } from "@agent-harness/agent";
+import { PROJECTS_ENV } from "@agent-harness/core";
+import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
+import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
+import { ProjectService, ProjectWorkspaceService, getSessionProject } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+
+import type { IHost } from "../Host";
+
+/**
+ * The host's methods of projects (docs/PROJECTS.md): a named folder under the projects base that holds one or many repos. They are the
+ * `ProjectService` run in a unit of work that is committed when the method returns. The service asks the access policy; a repo's folder is
+ * also given to the file tools through the list of workspace folders, when the host keeps one.
+ */
+
+type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit">;
+
+/** The projects base: the host's option, else the environment variable, else `projects` in the working directory. Absolute. */
+export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
+  const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
+  return resolve(named ?? "projects");
+}
+
+/** What the file tools may reach: a repo is added with `ask` access (a write asks first), and taken away with the repo. */
+function registryOf(host: ProjectsHost): ProjectFolderRegistry | null {
+  const file = host.workspaceFoldersFile;
+  if (file === null) {
+    return null;
+  }
+  const store = workspaceFolderStore(file);
+  return { add: (path) => void store.add(path, WorkspaceAccess.Ask), remove: (path) => void store.remove(path) };
+}
+
+async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Promise<T>): Promise<T> {
+  const folders = registryOf(host);
+  return await host.withEnv((env) => work(new ProjectService({ uow: env.uow, access: liveAccess(host.kernel.root), tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders })));
+}
+
+export type CallerInput = { readonly caller: AiCaller };
+
+/** The project a session works in and its task folder (`project` null when bound to none). */
+export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+  return await host.withEnv((env) => getSessionProject(env, input));
+}
+
+export async function hostCreateProject(host: ProjectsHost, input: CallerInput & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
+  return await run(host, (service) => service.create(input.caller, { name: input.name, repos: input.repos }));
+}
+
+export async function hostAddProject(host: ProjectsHost, input: CallerInput & { readonly path: string }): Promise<ProjectView> {
+  return await run(host, (service) => service.add(input.caller, { path: input.path }));
+}
+
+export async function hostGetProject(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<ProjectView> {
+  return await run(host, (service) => service.get(input.caller, input.projectId));
+}
+
+export async function hostListProjects(host: ProjectsHost, input: CallerInput): Promise<Project[]> {
+  return [...(await run(host, (service) => service.list(input.caller)))];
+}
+
+export async function hostUpdateProject(host: ProjectsHost, input: CallerInput & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {
+  const { caller, projectId, ...changes } = input;
+  return await run(host, (service) => service.update(caller, projectId, changes));
+}
+
+export async function hostRemoveProject(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<Record<string, never>> {
+  await run(host, (service) => service.remove(input.caller, input.projectId));
+  return {};
+}
+
+export async function hostListProjectRepos(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<ProjectRepo[]> {
+  return [...(await run(host, (service) => service.listRepos(input.caller, input.projectId)))];
+}
+
+export async function hostAddProjectRepo(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly path?: string; readonly url?: string; readonly name?: string }): Promise<ProjectRepo> {
+  return await run(host, (service) => service.addRepo(input.caller, input.projectId, { path: input.path, url: input.url, name: input.name }));
+}
+
+export async function hostRemoveProjectRepo(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly repoId: string; readonly force?: boolean }): Promise<Record<string, never>> {
+  await run(host, (service) => service.removeRepo(input.caller, input.projectId, input.repoId, { force: input.force }));
+  return {};
+}
+
+export async function hostListProjectPeople(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<ProjectPerson[]> {
+  return [...(await run(host, (service) => service.listPeople(input.caller, input.projectId)))];
+}
+
+export async function hostAddProjectPerson(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly person: string; readonly role?: ProjectRole }): Promise<ProjectPerson> {
+  return await run(host, (service) => service.addPerson(input.caller, input.projectId, { person: input.person, role: input.role }));
+}
+
+export async function hostRemoveProjectPerson(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly person: string }): Promise<Record<string, never>> {
+  await run(host, (service) => service.removePerson(input.caller, input.projectId, input.person));
+  return {};
+}
+
+export async function hostRedetectProjectRepo(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly repoId: string }): Promise<ProjectRepo> {
+  return await run(host, (service) => service.redetect(input.caller, input.projectId, input.repoId));
+}
+
+/**
+ * The task folders of a project (docs/PROJECTS.md, "Task folders and worktrees"): the `ProjectWorkspaceService` over the same project service.
+ * A setup command needs an approval, and the host has no way to approve a command outside a turn, so no hook runner is wired: a `setup`
+ * is refused per repo (`hook: refused`) and never run unguarded.
+ */
+async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorkspaceService) => Promise<T>): Promise<T> {
+  const folders = registryOf(host);
+  return await host.withEnv((env) => {
+    const access = liveAccess(host.kernel.root);
+    const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders });
+    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks }));
+  });
+}
+
+export async function hostCreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
+  const { caller, projectId, ...rest } = input;
+  return await runWorkspaces(host, (service) => service.create(caller, projectId, rest));
+}
+
+export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
+  return [...(await runWorkspaces(host, (service) => service.list(input.caller, input.projectId)))];
+}
+
+export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
+  await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
+  return {};
+}
+
+/** The project a given folder is in: its id and kind (`workspace.folders.add` and `.list` carry it). */
+export type FolderProject = { readonly id: string; readonly kind: ProjectKind };
+
+const folderProjectOf = (view: ProjectView): FolderProject => ({ id: view.project.id, kind: view.project.kind });
+
+/**
+ * The project of a folder just given to the file tools: the one it is already in, else the one made now (`add`'s one-call form). The folder
+ * is already stored, so this never fails the caller: any refusal or failure (no project store, a folder git cannot read) is null.
+ */
+export async function hostEnsureFolderProject(host: ProjectsHost, input: CallerInput & { readonly path: string }): Promise<FolderProject | null> {
+  try {
+    return folderProjectOf(await run(host, (service) => service.ensure(input.caller, { path: input.path })));
+  } catch {
+    return null;
+  }
+}
+
+/** For each path, the project it is in (that the caller may view) or null. A host that cannot read its projects gives null for all. */
+export async function hostFolderProjects(host: ProjectsHost, input: CallerInput & { readonly paths: readonly string[] }): Promise<(FolderProject | null)[]> {
+  try {
+    return (await run(host, (service) => service.lookup(input.caller, input.paths))).map((view) => (view === null ? null : folderProjectOf(view)));
+  } catch {
+    return input.paths.map(() => null);
+  }
+}

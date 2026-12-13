@@ -1,0 +1,5 @@
+{
+  "status": 429,
+  "text": "{\"error\":\"too many requests\"}",
+  "modelId": "qwen3:8b"
+}

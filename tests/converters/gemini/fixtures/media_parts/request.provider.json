@@ -1,0 +1,47 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Compare these."
+        },
+        {
+          "inlineData": {
+            "mimeType": "image/png",
+            "data": "iVBORw0KGgo="
+          }
+        },
+        {
+          "inlineData": {
+            "mimeType": "image/jpeg",
+            "data": "/9j/4AAQ"
+          }
+        },
+        {
+          "fileData": {
+            "fileUri": "https://www.youtube.com/watch?v=abc"
+          }
+        },
+        {
+          "inlineData": {
+            "mimeType": "audio/wav",
+            "data": "UklGRg=="
+          }
+        },
+        {
+          "inlineData": {
+            "mimeType": "application/pdf",
+            "data": "JVBERi0="
+          }
+        },
+        {
+          "fileData": {
+            "mimeType": "text/plain",
+            "fileUri": "https://generativelanguage.googleapis.com/v1beta/files/abc"
+          }
+        }
+      ]
+    }
+  ]
+}

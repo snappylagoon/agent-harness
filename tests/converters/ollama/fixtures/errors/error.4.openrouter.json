@@ -1,0 +1,14 @@
+{
+  "status": 400,
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "the context length of 4096 was exceeded",
+      "metadata": {
+        "error_type": "context_length_exceeded",
+        "provider_code": "context_overflow"
+      }
+    }
+  },
+  "retryable": false
+}

@@ -1,0 +1,25 @@
+{
+  "name": "@agent-harness/openrouter",
+  "version": "0.1.0",
+  "description": "The OpenRouter API shapes as zod schemas, generated from the vendored OpenAPI spec. Browser-safe: zod is the only runtime dependency",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@hey-api/openapi-ts": "0.99.0",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2",
+    "typescript-legacy": "npm:typescript@5.9.3"
+  }
+}

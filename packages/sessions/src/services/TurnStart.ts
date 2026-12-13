@@ -1,0 +1,179 @@
+/** Steps ① to ③ of a turn: what the session can take, what a turn runs with, and writing the turn (`TurnRunner.ts` re-exports them). */
+
+import { type AiAgentConfig, AiAgentConfigSchema, aiAgentConfigOverriddenBy } from "@agent-harness/agent";
+import { aiAgentConfigNarrowedBy } from "@agent-harness/agent/records/AgentConfig";
+import type { FactLabels } from "@agent-harness/core";
+import { SessionConflict, SessionRefused } from "../Errors";
+import { hydrateTurns } from "../Hydrate";
+import {
+  type Session,
+  type SessionConfig,
+  SessionState,
+  type SessionTimeline,
+  type SessionTurn,
+  SessionTurnState,
+  newSessionTurn,
+} from "../records";
+import { activeBindingOf } from "../EffectiveAgent";
+import { agentLayerOf, cappedOutput, effectiveRuntime, effectiveSessionConfig } from "../SettingsLadder";
+import { type AgentSpec, specOf } from "../Spec";
+import { type TurnRequest, turnRequestStored } from "./TurnRequest";
+import type { RunSettings } from "./TurnTypes";
+import { type SessionEnv, requireState } from "./Support";
+
+export async function loadRunSettings(env: SessionEnv, session: Session): Promise<RunSettings> {
+  const typeLayer = await env.uow.sessionTypes.latestSettings(session.sessionType);
+  const sessionLayer = await env.uow.sessionSettings.latest(session.id);
+  const binding = await activeBindingOf(env.uow, session.id);
+  return {
+    // code default < type < agent (the active binding) < session
+    config: effectiveSessionConfig(typeLayer, sessionLayer, agentLayerOf(binding)),
+    binding,
+    runtime: effectiveRuntime(typeLayer),
+    typeSettingsVersion: typeLayer !== null ? typeLayer.version : null,
+    sessionSettingsVersion: sessionLayer !== null ? sessionLayer.version : null,
+  };
+}
+
+/**
+ * Refuse, before anything is written, a turn the session cannot take now: it is closed, no agent source is there, a turn
+ * is still running, or a limit of the session is reached. Returns the settings it read, for whoever goes on to run the turn.
+ */
+export async function ensureCanRun(env: SessionEnv, session: Session, given: RunSettings | null = null): Promise<RunSettings> {
+  requireState(session, [SessionState.Active], "run a turn");
+  if (env.agents === null) {
+    throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run a turn");
+  }
+  if (await env.uow.turns.inFlight(session.id)) {
+    throw new SessionConflict("turn_in_flight", "a turn of this session is still running or waiting");
+  }
+  const settings = given ?? (await loadRunSettings(env, session));
+  const limits = settings.config.limits ?? {};
+  if (Object.values(limits).some((value) => value !== undefined)) {
+    const used = await env.uow.turns.usage(session.id);
+    const checks: readonly (readonly [string, number, number | undefined])[] = [
+      ["maxTurns", used.turns, limits.maxTurns],
+      ["maxTotalTokens", used.tokens, limits.maxTotalTokens],
+      ["maxCostUsd", Number(used.costUsd), limits.maxCostUsd],
+    ];
+    for (const [name, spent, limit] of checks) {
+      if (limit !== undefined && spent >= limit) {
+        throw new SessionRefused(
+          "limit_reached",
+          `this session has reached its ${name} (${spent} of ${limit}): it takes no more turns`,
+        );
+      }
+    }
+  }
+  return settings;
+}
+
+/**
+ * What the loop runs the turn with: the session's agent settings, then the request's, and a cost budget no wider than what
+ * the session has left of `limits.maxCostUsd` (its settled turns' cost), so one turn cannot spend past it.
+ */
+export async function turnSettings(
+  env: SessionEnv,
+  session: Session,
+  config: SessionConfig,
+  request: TurnRequest,
+): Promise<AiAgentConfig> {
+  const base = withSessionOperations(config.agent ?? AiAgentConfigSchema.parse({}), config);
+  const settings = cappedOutput(aiAgentConfigNarrowedBy(base, request.settings), config.limits?.maxOutputTokens);
+  const limit = config.limits?.maxCostUsd;
+  if (limit === undefined) {
+    return settings;
+  }
+  const left = limit - Number((await env.uow.turns.usage(session.id)).costUsd);
+  const own = settings.budget?.maxCostUsd;
+  if (own !== undefined && own !== null && own <= left) {
+    return settings;
+  }
+  // `ensureCanRun` refuses a session with nothing left
+  const capped = Math.max(left, 0.00000001);
+  return aiAgentConfigOverriddenBy(settings, AiAgentConfigSchema.parse({ budget: { maxCostUsd: capped } }));
+}
+
+/** The agent's settings with the session's `operations` laid over the agent's own (the layers' merge: a group the session sets replaces field by field). */
+export function withSessionOperations(settings: AiAgentConfig, config: SessionConfig): AiAgentConfig {
+  return config.operations === undefined ? settings : aiAgentConfigOverriddenBy(settings, AiAgentConfigSchema.parse({ operations: config.operations }));
+}
+
+/**
+ * The settings with the label registry as the extraction's own argument (`labels`): the operation chooses among them. It is a
+ * turn's data, not a setting a layer may write, so it goes in after the schema (`options.labels` of a layer is the mode only).
+ */
+export function withFactLabels(settings: AiAgentConfig, labels: FactLabels): AiAgentConfig {
+  const memory = settings.operations?.memory;
+  const extract = memory?.operations?.extract;
+  const given = { ...extract, options: { ...extract?.options, labels } };
+  return { ...settings, operations: { ...settings.operations, memory: { ...memory, operations: { ...memory?.operations, extract: given } } } };
+}
+
+/**
+ * Steps ① to ③: refuse what the session cannot take, check the history, and write the turn after the last one on
+ * `timeline`: `pending` for a worker to claim, or `running` and claimed by `claimFor` when the caller runs it itself. It
+ * does not commit: whoever calls it commits, and until then the turn is not there for anyone else. `activate` makes
+ * `timeline` the session's active one (a regeneration or an edit: the branch the person is now looking at). `externalRef`
+ * is the client's id for the turn, unique in the session's tenant.
+ */
+export async function createTurn(
+  env: SessionEnv,
+  session: Session,
+  timeline: SessionTimeline,
+  given: TurnRequest,
+  options: { readonly claimFor?: string | null; readonly activate?: boolean; readonly externalRef?: string | null } = {},
+): Promise<SessionTurn> {
+  const claimFor = options.claimFor ?? null;
+  const uow = env.uow;
+  await ensureCanRun(env, session);
+  const turns = [...(await uow.turns.onTimeline(timeline.id))];
+  hydrateTurns(turns, await uow.messages.ofTurns(turns.map((turn) => turn.id)));
+  const head = turns[turns.length - 1] ?? null;
+  const now = env.clock.now();
+  let request = given;
+  if (request.agent === null) {
+    // a message that names no spec (queued, or a steer a CLI turn did not take) runs with the timeline's latest; on a
+    // coding timeline it is written on the turn, since that is what a worker routes on (the code sandbox runtime)
+    const latest = latestOnTurns(turns);
+    if (latest !== null && latest.codeSandbox !== null) {
+      request = { ...request, agent: latest };
+    }
+  }
+  const turn = newSessionTurn({
+    sessionId: session.id,
+    originTimelineId: timeline.id,
+    parentTurnId: head !== null ? head.id : null,
+    depth: (head !== null ? head.depth : 0) + 1,
+    state: claimFor === null ? SessionTurnState.Pending : SessionTurnState.Running,
+    claimedBy: claimFor,
+    startedAt: claimFor !== null ? now : null,
+    // a pending turn's is when it was queued: `claimNext` takes the oldest first
+    lastEventAt: now,
+    request: turnRequestStored({ ...request, queuedAt: now }),
+    metadata: { ...request.metadata },
+    trigger: request.metadata["trigger"] ?? null,
+    jobId: request.metadata["job_id"] ?? null,
+    tenant: session.tenant,
+    externalRef: options.externalRef ?? null,
+  });
+  await uow.turns.add(turn);
+  await uow.timelines.append({ timelineId: timeline.id, turnId: turn.id, depth: turn.depth });
+  if (options.activate === true) {
+    session.activeTimelineId = timeline.id;
+  }
+  session.updatedAt = now;
+  await uow.sessions.save(session);
+  return turn;
+}
+
+/** The spec the latest turn on a timeline that names one was asked with. */
+function latestOnTurns(turns: readonly SessionTurn[]): AgentSpec | null {
+  for (const turn of [...turns].reverse()) {
+    const spec = specOf(turn);
+    if (spec !== null) {
+      return spec;
+    }
+  }
+  return null;
+}

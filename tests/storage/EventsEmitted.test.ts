@@ -1,0 +1,200 @@
+import { afterAll, describe, expect, test } from "bun:test";
+
+import { AiJobState } from "@agent-harness/agent/tools/Jobs";
+import { EventType } from "../../packages/event-bus/src";
+import {
+  MemoryChangeAction,
+  newSessionApprovalAsk,
+  newSessionJob,
+  newSessionMemoryChange,
+  SessionApprovalState,
+  SessionMoveKind,
+  SessionTurnState,
+  TurnEventKind,
+} from "@agent-harness/sessions";
+import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
+import { eventsCommitted, onEventsCommitted } from "@agent-harness/storage";
+import { seedSession, seedTurn, START } from "../db/support";
+import { openTestStore, type TestStore } from "../event-bus/StoreSupport";
+
+const store: TestStore = await openTestStore();
+afterAll(async () => await store.close());
+
+type Seeded = Awaited<ReturnType<typeof seedSession>>;
+
+/** A committed session with its timeline; a turn and the like are made by the row. */
+async function open(): Promise<{ uow: ISessionUnitOfWork; seeded: Seeded; head: () => Promise<number> }> {
+  const uow = await store.storage.unitOfWork();
+  const seeded = await seedSession(uow);
+  await uow.commit();
+  const head = async (): Promise<number> => {
+    const fresh = await store.storage.unitOfWork();
+    try {
+      return await (fresh as unknown as { eventLog: { head(): Promise<number> } }).eventLog.head();
+    } finally {
+      await fresh.commit();
+    }
+  };
+  return { uow, seeded, head };
+}
+
+async function eventsAfter(seq: number, storage = store.storage) {
+  const fresh = await storage.unitOfWork();
+  try {
+    return await (fresh as unknown as { eventLog: { read(a: number, l: number): Promise<{ type: string; subject: string | null; data: Record<string, unknown> }[]> } }).eventLog.read(seq, 100);
+  } finally {
+    await fresh.commit();
+  }
+}
+
+type Row = {
+  name: string;
+  run: (uow: ISessionUnitOfWork, s: Seeded) => Promise<void>;
+  type: string;
+  subject: (s: Seeded) => string;
+  keys: string[];
+};
+
+const ROWS: Row[] = [
+  { name: "session save", run: async (u, s) => await u.sessions.save(s.session), type: EventType.SessionUpdated, subject: (s) => s.session.id, keys: ["session_id"] },
+  { name: "session move", run: async (u, s) => void (await u.sessions.move(s.session, SessionMoveKind.Suspend)), type: EventType.SessionUpdated, subject: (s) => s.session.id, keys: ["session_id"] },
+  { name: "session title", run: async (u, s) => await u.sessions.setTitle(s.session.id, "T", null), type: EventType.SessionUpdated, subject: (s) => s.session.id, keys: ["session_id", "title"] },
+  { name: "session delete", run: async (u, s) => void (await u.sessions.delete(s.session.id)), type: EventType.SessionDeleted, subject: (s) => s.session.id, keys: ["session_id"] },
+  {
+    name: "job start",
+    run: async (u, s) => await u.jobs.add(newSessionJob({ id: "j_start", sessionId: s.session.id, turnId: "t", callId: "c", tool: "x", startedAt: START })),
+    type: EventType.JobStarted,
+    subject: () => "j_start",
+    keys: ["job_id", "session_id", "status"],
+  },
+  {
+    name: "job finish",
+    run: async (u, s) => {
+      await u.jobs.add(newSessionJob({ id: "j_fin", sessionId: s.session.id, turnId: "t", callId: "c", tool: "x", startedAt: START }));
+      await u.jobs.finish("j_fin", { state: AiJobState.Succeeded, at: START });
+    },
+    type: EventType.JobFinished,
+    subject: () => "j_fin",
+    keys: ["job_id", "session_id", "status"],
+  },
+  {
+    name: "job fail",
+    run: async (u, s) => {
+      await u.jobs.add(newSessionJob({ id: "j_bad", sessionId: s.session.id, turnId: "t", callId: "c", tool: "x", startedAt: START }));
+      await u.jobs.markLost("j_bad", START);
+    },
+    type: EventType.JobFailed,
+    subject: () => "j_bad",
+    keys: ["job_id", "session_id", "status"],
+  },
+  {
+    name: "delegate finish",
+    run: async (u, s) => {
+      await u.jobs.add(newSessionJob({ id: "j_del", sessionId: s.session.id, turnId: "t", callId: "c", tool: "x", startedAt: START, childSessionId: "child" }));
+      await u.jobs.finish("j_del", { state: AiJobState.Succeeded, at: START });
+    },
+    type: EventType.DelegateFinished,
+    subject: () => "child",
+    keys: ["session_id", "parent_session_id", "job_id", "status"],
+  },
+  {
+    name: "ask raised",
+    run: async (u, s) => await u.approvalAsks.add(newSessionApprovalAsk({ id: "a_raise", askId: "k", rootSessionId: s.session.id, raisedSessionId: s.session.id, raisedTurnId: "t", path: [s.session.id], tool: "bash", createdAt: START })),
+    type: EventType.ApprovalAsked,
+    subject: () => "a_raise",
+    keys: ["approval_id", "session_id", "tool"],
+  },
+  {
+    name: "ask closed",
+    run: async (u, s) => {
+      await u.approvalAsks.add(newSessionApprovalAsk({ id: "a_close", askId: "k", rootSessionId: s.session.id, raisedSessionId: s.session.id, raisedTurnId: "t", path: [s.session.id], tool: "bash", createdAt: START }));
+      await u.approvalAsks.close("a_close", { state: SessionApprovalState.Answered, at: START });
+    },
+    type: EventType.ApprovalSettled,
+    subject: () => "a_close",
+    keys: ["approval_id", "session_id", "tool", "decision"],
+  },
+  {
+    name: "memory change",
+    run: async (u, s) => await u.memories.addChange(newSessionMemoryChange({ id: "mc", sessionId: s.session.id, tenant: "default", action: MemoryChangeAction.Added, memoryIds: ["m1"], at: START })),
+    type: EventType.MemoryChanged,
+    subject: () => "m1",
+    keys: ["memory_id", "change", "change_id", "session_id"],
+  },
+  {
+    name: "turn waiting",
+    run: async (u, s) => {
+      const turn = await seedTurn(u, s.session, s.timeline, 0);
+      await u.turns.move(turn, { kind: TurnEventKind.HoldApproval });
+    },
+    type: EventType.TurnWaiting,
+    subject: (s) => s.session.id,
+    keys: ["session_id", "turn_id", "state", "reason", "ask_id"],
+  },
+  {
+    name: "turn ended",
+    run: async (u, s) => {
+      const turn = await seedTurn(u, s.session, s.timeline, 0);
+      await u.turns.move(turn, { kind: TurnEventKind.End, to: SessionTurnState.FinalAnswer });
+    },
+    type: EventType.TurnEnded,
+    subject: (s) => s.session.id,
+    keys: ["session_id", "turn_id", "state", "outcome"],
+  },
+  {
+    name: "turn cancelled",
+    run: async (u, s) => {
+      const turn = await seedTurn(u, s.session, s.timeline, 0, { state: SessionTurnState.Pending });
+      await u.turns.cancelPending(turn.id, START, "stop");
+    },
+    type: EventType.TurnCancelled,
+    subject: (s) => s.session.id,
+    keys: ["session_id", "turn_id", "state"],
+  },
+];
+
+describe("storage writes append their events", () => {
+  test.each(ROWS)("$name", async (row) => {
+    const { uow, seeded, head } = await open();
+    const before = await head();
+    await row.run(uow, seeded);
+    await uow.commit();
+    const found = (await eventsAfter(before)).filter((event) => event.type === row.type);
+    expect(found.length).toBeGreaterThanOrEqual(1);
+    const event = found[found.length - 1]!;
+    expect(event.subject).toBe(row.subject(seeded));
+    expect(Object.keys(event.data).sort()).toEqual([...row.keys].sort());
+  });
+
+  test("a rolled back unit appends nothing", async () => {
+    const { uow, seeded, head } = await open();
+    const before = await head();
+    await uow.sessions.save(seeded.session);
+    await uow.rollback();
+    expect(await eventsAfter(before)).toEqual([]);
+  });
+
+  test("the event and its row commit together", async () => {
+    const { uow, seeded, head } = await open();
+    const before = await head();
+    await uow.sessions.setTitle(seeded.session.id, "Hello", null);
+    await uow.commit();
+    expect((await eventsAfter(before)).map((event) => event.type)).toEqual([EventType.SessionUpdated]);
+    expect((await uow.sessions.get(seeded.session.id))?.title).toBe("Hello");
+    await uow.commit();
+  });
+
+  test("a commit wakes the in-process listeners, once", async () => {
+    const { uow, seeded } = await open();
+    let woken = 0;
+    const off = onEventsCommitted(() => (woken += 1));
+    await uow.sessions.save(seeded.session);
+    expect(woken).toBe(0);
+    await uow.commit();
+    expect(woken).toBe(1);
+    eventsCommitted();
+    off();
+    eventsCommitted();
+    expect(woken).toBe(2);
+  });
+});

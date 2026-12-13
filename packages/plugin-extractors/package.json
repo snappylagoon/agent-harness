@@ -1,0 +1,27 @@
+{
+  "name": "@agent-harness/plugin-extractors",
+  "version": "0.1.0",
+  "description": "File extractors (text, Word, PowerPoint, Excel, PDF) behind the IFileExtractor port",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Worker": "./src/Worker.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/sessions": "workspace:*",
+    "fast-xml-parser": "4.5.7",
+    "fflate": "0.8.2",
+    "unpdf": "2.2.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

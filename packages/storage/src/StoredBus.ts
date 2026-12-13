@@ -1,0 +1,393 @@
+import { newId } from "@agent-harness/core";
+/**
+ * `StoredBus`: the event bus over the event log tables (`IEventLog`, docs/EVENT_BUS.md). It is dialect neutral: it knows
+ * the log port and a way to open a unit, nothing of the ORM.
+ *
+ * - `publish(event, within)` appends in the transaction of `within` (it never commits it) and wakes the local readers
+ *   after that transaction commits; without `within` it appends on a unit of its own, commits, and wakes at once.
+ * - Readers hold only a cursor. They are woken by in-process publishes and by one shared `head()` poll (`pollMs`) that
+ *   notices another process publishing to the same store.
+ * - Retention (age and count) is applied at start and every hour.
+ * - A durable consumer keeps its offset in `event_consumers` under a lease, so one process of several runs it.
+ */
+
+import {
+  afterCommitOf,
+  type Bus,
+  type BusEvent,
+  type BusGap,
+  type ConsumerHandle,
+  type ConsumerHandler,
+  type ConsumerOptions,
+  type ConsumerStore,
+  completeEvent,
+  type DeadLetter,
+  matchesAny,
+  type NewEvent,
+  type ReadResult,
+  runConsumer,
+  type SubscribeOptions,
+  type TopicFilter,
+  type UnitOfWork,
+} from "@agent-harness/event-bus";
+import type { EventAppend, IEventLog } from "./EventLog";
+import { onEventsCommitted } from "./EventWake";
+import type { IStorage } from "./Storage";
+import type { MikroSessionUnitOfWork } from "./orm/mikro/UnitOfWork";
+
+/** A unit that has the event log: what `StoredBus` needs of a database unit. `MikroSessionUnitOfWork` is one. */
+export type EventUnit = {
+  readonly eventLog: IEventLog;
+  /** True while statements of the unit are not yet committed (a shared unit may hold the work of another flow). */
+  readonly pending?: boolean;
+  commit(): Promise<void>;
+  rollback(): Promise<void>;
+};
+
+export type StoredBusOptions = {
+  /** Keep events this long (ms). Default 7 days. */
+  maxAgeMs?: number;
+  /** Keep at most this many events. Default 100000. */
+  maxEvents?: number;
+  /** How often a reader checks the head for a publish of another process (ms). Default 1000. */
+  pollMs?: number;
+  /** How often the retention runs (ms). Default one hour. */
+  trimEveryMs?: number;
+  /** Injectable timer for the retention: returns the function that cancels it. */
+  schedule?: (fn: () => void, ms: number) => () => void;
+  now?: () => number;
+  /** Consumer lease (ms) and renewal period; defaults 30 s and 10 s. A consumer's own options win. */
+  leaseMs?: number;
+  renewMs?: number;
+  /** This bus's lease owner id. Default a random id. */
+  owner?: string;
+};
+
+const DEFAULT_MAX_AGE_MS = 7 * 24 * 3_600_000;
+const DEFAULT_MAX_EVENTS = 100_000;
+const DEFAULT_POLL_MS = 1000;
+const DEFAULT_TRIM_EVERY_MS = 3_600_000;
+const DEFAULT_LEASE_MS = 30_000;
+const DEFAULT_RENEW_MS = 10_000;
+const PAGE = 200;
+
+type LogRun = <T>(body: (log: IEventLog) => Promise<T>, write?: boolean) => Promise<T>;
+
+export class StoredBus implements Bus {
+  private readonly options: StoredBusOptions;
+  private readonly owner: string;
+  private readonly now: () => number;
+  private readonly pollMs: number;
+  private readonly changed = new Set<() => void>();
+  private readonly consumers = new Set<ConsumerHandle>();
+  private version = 0;
+  private subscribers = 0;
+  private lastHead: number | null = null;
+  private pollTimer: ReturnType<typeof setInterval> | null = null;
+  private polling = false;
+  private cancelTrim: (() => void) | null = null;
+  private stopWake: (() => void) | null = null;
+  private closed = false;
+
+  private constructor(
+    private readonly openUnit: () => Promise<EventUnit>,
+    options: StoredBusOptions,
+  ) {
+    this.options = options;
+    this.owner = options.owner ?? newId();
+    this.now = options.now ?? Date.now;
+    this.pollMs = Math.max(1, options.pollMs ?? DEFAULT_POLL_MS);
+  }
+
+  /** Opens the bus: applies the retention once and schedules it every `trimEveryMs`. */
+  static async open(openUnit: () => Promise<EventUnit>, options: StoredBusOptions = {}): Promise<StoredBus> {
+    const bus = new StoredBus(openUnit, options);
+    // a repository commit of events (any unit of this process) wakes the readers without waiting for the head poll
+    bus.stopWake = onEventsCommitted(() => bus.wake());
+    await bus.trim();
+    const every = options.trimEveryMs ?? DEFAULT_TRIM_EVERY_MS;
+    const schedule =
+      options.schedule ??
+      ((fn: () => void, ms: number): (() => void) => {
+        const timer = setInterval(fn, ms);
+        return () => clearInterval(timer);
+      });
+    bus.cancelTrim = schedule(() => {
+      void bus.trim().catch(() => undefined);
+    }, every);
+    return bus;
+  }
+
+  /** One short unit: committed after the body unless another flow of a shared unit has uncommitted work in it. */
+  private readonly run: LogRun = async (body, write = false) => {
+    const unit = await this.openUnit();
+    const mine = write || unit.pending !== true;
+    try {
+      const result = await body(unit.eventLog);
+      if (mine) {
+        await unit.commit();
+      }
+      return result;
+    } catch (error) {
+      if (mine) {
+        await unit.rollback().catch(() => undefined);
+      }
+      throw error;
+    }
+  };
+
+  async publish(event: NewEvent, within?: UnitOfWork): Promise<void> {
+    const { seq: _seq, ...stored } = completeEvent(event, 0, this.now());
+    const append: EventAppend = stored;
+    const afterCommit = afterCommitOf(within);
+    const log = (within as Partial<EventUnit> | undefined)?.eventLog;
+    if (afterCommit && log) {
+      await log.append(append);
+      afterCommit(() => this.wake());
+      return;
+    }
+    await this.run(async (own) => await own.append(append), true);
+    this.wake();
+  }
+
+  async head(): Promise<number> {
+    return await this.run(async (log) => await log.head());
+  }
+
+  async read(filter: TopicFilter, after: number, limit: number): Promise<ReadResult> {
+    return await this.run(async (log) => {
+      // head first: a row appended while reading is then never covered by the head returned
+      const head = await log.head();
+      const floor = await log.floor();
+      const events: BusEvent[] = [];
+      let cursor = Math.max(after, floor - 1);
+      while (filter.length > 0 && events.length < limit && cursor < head) {
+        const rows = await log.read(cursor, PAGE);
+        for (const row of rows) {
+          if (matchesAny(filter, row.type)) {
+            events.push(row);
+            if (events.length >= limit) {
+              break;
+            }
+          }
+        }
+        const last = rows[rows.length - 1];
+        if (last === undefined || rows.length < PAGE) {
+          break;
+        }
+        cursor = last.seq;
+      }
+      return { events, floor, head };
+    });
+  }
+
+  subscribe(filter: TopicFilter, options: SubscribeOptions = {}): AsyncIterable<BusEvent | BusGap> {
+    // The start is fixed now, not at the first next(), so "live only" means from this call.
+    const start = options.after === undefined ? this.head() : Promise.resolve(options.after);
+    start.catch(() => undefined);
+    return this.iterate(filter, start, options.signal);
+  }
+
+  consumer(
+    name: string,
+    filter: TopicFilter,
+    handler: ConsumerHandler,
+    options: ConsumerOptions = {},
+  ): Promise<ConsumerHandle> {
+    const leaseMs = options.leaseMs ?? this.options.leaseMs ?? DEFAULT_LEASE_MS;
+    const renewMs = options.renewMs ?? this.options.renewMs ?? DEFAULT_RENEW_MS;
+    const store = new StoredConsumerStore(this.run, this.owner, leaseMs);
+    return this.track(runConsumer(this, store, name, filter, handler, { ...options, leaseMs, renewMs }));
+  }
+
+  /** Test hook of the contract harness: drops every event with seq below `floor`, so the floor becomes `floor`. */
+  async trimTo(floor: number): Promise<void> {
+    await this.run(async (log) => await log.trimBefore(floor), true);
+  }
+
+  /** Applies the retention (age, then count). */
+  async trim(): Promise<void> {
+    const maxAgeMs = this.options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
+    const maxEvents = this.options.maxEvents ?? DEFAULT_MAX_EVENTS;
+    await this.run(async (log) => {
+      await log.trimByAge(new Date(this.now() - maxAgeMs));
+      await log.trimToCount(maxEvents);
+    }, true);
+  }
+
+  /** Stops the poller, the retention timer and the consumers (their leases are released); open iterators end. */
+  async close(): Promise<void> {
+    this.closed = true;
+    this.cancelTrim?.();
+    this.cancelTrim = null;
+    this.stopWake?.();
+    this.stopWake = null;
+    this.stopPoll();
+    this.wake();
+    await Promise.all([...this.consumers].map(async (handle) => await handle.stop()));
+  }
+
+  private async track(pending: Promise<ConsumerHandle>): Promise<ConsumerHandle> {
+    const handle = await pending;
+    this.consumers.add(handle);
+    const stop = handle.stop.bind(handle);
+    return {
+      name: handle.name,
+      gaps: handle.gaps,
+      settled: () => handle.settled(),
+      stop: async () => {
+        this.consumers.delete(handle);
+        await stop();
+      },
+    };
+  }
+
+  private wake(): void {
+    this.version += 1;
+    for (const fn of [...this.changed]) {
+      fn();
+    }
+  }
+
+  private waitChange(seen: number, signal?: AbortSignal): Promise<void> {
+    return new Promise<void>((resolve) => {
+      if (this.version !== seen || this.closed || signal?.aborted) {
+        resolve();
+        return;
+      }
+      const done = (): void => {
+        this.changed.delete(done);
+        signal?.removeEventListener("abort", done);
+        resolve();
+      };
+      this.changed.add(done);
+      signal?.addEventListener("abort", done, { once: true });
+    });
+  }
+
+  private startPoll(): void {
+    this.subscribers += 1;
+    if (this.pollTimer !== null || this.closed) {
+      return;
+    }
+    this.pollTimer = setInterval(() => {
+      if (this.polling) {
+        return;
+      }
+      this.polling = true;
+      this.head().then(
+        (head) => {
+          this.polling = false;
+          if (this.lastHead === null || head !== this.lastHead) {
+            this.wake();
+          }
+          this.lastHead = head;
+        },
+        () => {
+          this.polling = false;
+        },
+      );
+    }, this.pollMs);
+  }
+
+  private endPoll(): void {
+    this.subscribers -= 1;
+    if (this.subscribers <= 0) {
+      this.stopPoll();
+    }
+  }
+
+  private stopPoll(): void {
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = null;
+    }
+    this.lastHead = null;
+  }
+
+  private async *iterate(
+    filter: TopicFilter,
+    start: Promise<number>,
+    signal?: AbortSignal,
+  ): AsyncGenerator<BusEvent | BusGap, void, undefined> {
+    this.startPoll();
+    try {
+      let cursor = await start;
+      while (!signal?.aborted && !this.closed) {
+        const seen = this.version;
+        const page = await this.read(filter, cursor, PAGE);
+        if (cursor < page.floor - 1) {
+          yield { kind: "gap", floor: page.floor, head: page.head };
+          cursor = page.head;
+          continue;
+        }
+        for (const next of page.events) {
+          cursor = next.seq;
+          yield next;
+        }
+        if (page.events.length >= PAGE) {
+          continue;
+        }
+        cursor = Math.max(cursor, page.head);
+        await this.waitChange(seen, signal);
+      }
+    } finally {
+      this.endPoll();
+    }
+  }
+}
+
+/** The consumer offsets and dead letters in the log's tables, under the lease of one owner. */
+class StoredConsumerStore implements ConsumerStore {
+  private readonly known = new Set<string>();
+
+  constructor(
+    private readonly run: LogRun,
+    private readonly owner: string,
+    private readonly leaseMs: number,
+  ) {}
+
+  async loadOffset(name: string): Promise<number | null> {
+    const row = await this.run(async (log) => await log.loadConsumer(name));
+    if (row === null) {
+      return null;
+    }
+    this.known.add(name);
+    return row.lastSeq;
+  }
+
+  async saveOffset(name: string, seq: number): Promise<boolean> {
+    if (!this.known.has(name)) {
+      // the first save of a new consumer creates its row (a concurrent creation keeps the stored offset)
+      await this.run(async (log) => await log.createConsumer(name, seq), true);
+      this.known.add(name);
+      return true;
+    }
+    return await this.run(async (log) => await log.advanceOffset(name, this.owner, seq), true);
+  }
+
+  async acquire(name: string): Promise<boolean> {
+    return await this.run(async (log) => await log.tryAcquireLease(name, this.owner, this.leaseMs), true);
+  }
+
+  async renew(name: string): Promise<boolean> {
+    return await this.run(async (log) => await log.renewLease(name, this.owner, this.leaseMs), true);
+  }
+
+  async release(name: string): Promise<void> {
+    await this.run(async (log) => await log.releaseLease(name, this.owner), true);
+  }
+
+  async appendDeadLetter(letter: DeadLetter): Promise<void> {
+    await this.run(async (log) => await log.addDeadLetter(letter), true);
+  }
+
+  async listDeadLetters(consumer?: string): Promise<DeadLetter[]> {
+    return await this.run(async (log) => await log.listDeadLetters(consumer));
+  }
+}
+
+/** A `StoredBus` over a storage's event log (each operation takes the storage's unit of work). */
+export async function createStoredBus(storage: IStorage, options: StoredBusOptions = {}): Promise<StoredBus> {
+  return await StoredBus.open(async () => (await storage.unitOfWork()) as unknown as MikroSessionUnitOfWork, options);
+}

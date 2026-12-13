@@ -1,0 +1,43 @@
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 200,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "text",
+          "text": "Hi."
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Name three colours."
+        },
+        {
+          "type": "text",
+          "text": "Use lower case."
+        }
+      ]
+    }
+  ],
+  "system": "You are terse.\n\nAnswer in English.",
+  "temperature": 0.5,
+  "stop_sequences": [
+    "END"
+  ],
+  "stream": true
+}

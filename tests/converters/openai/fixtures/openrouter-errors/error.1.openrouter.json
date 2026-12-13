@@ -1,0 +1,13 @@
+{
+  "status": 402,
+  "body": {
+    "error": {
+      "code": 402,
+      "message": "Insufficient credits",
+      "metadata": {
+        "error_type": "payment_required"
+      }
+    }
+  },
+  "retryable": false
+}

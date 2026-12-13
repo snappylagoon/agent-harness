@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "text": "{\"error\":\"the context length of 4096 was exceeded\"}",
+  "modelId": "qwen3:8b"
+}

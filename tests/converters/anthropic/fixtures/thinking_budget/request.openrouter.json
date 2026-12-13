@@ -1,0 +1,7 @@
+{
+  "model": "claude-sonnet-4-5",
+  "reasoning": { "max_tokens": 40000, "exclude": true },
+  "max_tokens": 8000,
+  "temperature": 1,
+  "messages": [{ "role": "user", "content": "Plan a trip." }]
+}

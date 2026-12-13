@@ -1,0 +1,40 @@
+# CI for the harness. No remote exists yet, so this file is inert until the repository is pushed; it needs no secrets.
+# Live tests (real models) are skipped by default: they run only with LIVE=1, which is not set here.
+#
+# PostgreSQL: the storage scenarios start an embedded PostgreSQL (tests/bdd/storage/postgres.ts). It refuses to run as root, but
+# GitHub-hosted runners run the job as an unprivileged user, so it starts as is on ubuntu-latest and windows-latest. There is no
+# switch that skips the PostgreSQL scenarios (docs/TESTING.md: STORAGE_PG_URL only points them at a server you run); if a runner
+# ever executes the job as root, set STORAGE_PG_URL to a postgres service container rather than weakening the tests.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  guards:
+    name: guards (naming, vocabulary, layers, schema)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install
+      - run: bun run test:guards
+
+  test:
+    name: test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: bun install
+      - run: bunx tsc --noEmit -p .
+      - run: bun test

@@ -1,0 +1,74 @@
+# Issues
+
+An issue is a unit of work on a project: a title, a text, a state, an assignee, labels and a log. The entity is `issue` in code and on the wire; the app will call it a task. (The hook name `task_created` and the word task are not used for it in code.) This page is the whole issues base. The plan is `docs/specs/PROJECT_WORKSPACE_PLAN.md` (3.5 and W5).
+
+## Tables
+
+Three tables of their own in `packages/storage/src/orm/mikro/EntitiesIssues.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store; `docs/STORAGE.md`):
+
+- `issues`: `id`, `tenant`, `project_id`, `session_id` (nullable), `parent_id` (nullable), `number`, `title`, `body`, `state`, `close_reason`, `assignee_kind`, `assignee_ref`, `created_by_kind`, `created_by_ref`, `external_ref`, `position`, `created_at`, `updated_at`, `closed_at`. Unique `(tenant, project_id, number)`: the number is per project, counted from 1.
+- `issue_labels`: `issue_id`, `label` (primary key of both), index on `label`.
+- `issue_events`: `id`, `issue_id`, `seq`, `kind`, `actor_kind`, `actor_ref`, `data` (JSON), `created_at`. Unique `(issue_id, seq)`. The log is append-only.
+
+The vocabularies are shared constants in `packages/core/src/Issues.ts` (`IssueState`, `IssueCloseReason`, `IssueActorKind`, `IssueEventKind`, `ISSUE_TRANSITIONS`, `ISSUE_LIMITS`); the error codes are `AiErrorCode` members. Import them; do not write the literal.
+
+## States
+
+`open`, `in_progress`, `in_review`, `closed`. A new issue is `open`. `ISSUE_TRANSITIONS` is the one transition table:
+
+| From | May move to |
+|---|---|
+| `open` | `in_progress`, `in_review`, `closed` |
+| `in_progress` | `open`, `in_review`, `closed` |
+| `in_review` | `open`, `in_progress`, `closed` |
+| `closed` | `open`, `in_progress` |
+
+Any other move, and a move to the same state, is `issue_transition_invalid`. `closed` needs a `close_reason` (`completed`, `not_planned`, `duplicate`) and a close reason is refused (`issue_invalid`) in any other state; `closed_at` is set on a close. Moving out of `closed` is a reopen: it clears the reason and the log gets a `reopened` event, not a `state_changed`.
+
+The log kinds are `created`, `state_changed`, `reopened`, `assigned`, `labeled`, `unlabeled`, `commented` and `updated`; each change of an `issues.update` writes its own event with `data` such as `from` and `to`. An assignee is a person (a caller id) or an agent (an agent name or session id), as `{ kind, ref }`.
+
+## Boards are queries
+
+There is no board table. A project board is the issues with a `project_id`; a chat board is the subset with a `session_id`. An issue made with a `session_id` takes the project of that session (`session_projects`) and refuses another one. `issues.list` takes `project_id` or `session_id` and filters by `state`, `assignee` (`person:<id>` or `agent:<name>`) and `label`, ordered by `position` then `number`. `parent_id` ties an issue to another of the same project; `external_ref` is a reference to the same work elsewhere (a forge issue), kept as text.
+
+## Writes, conflicts and access
+
+- `issues.update` is a compare-and-set on `updated_at`: the caller sends `expected_updated_at` (the value it read); another write since then is `issue_conflict` (409). Left out, the stored value is used.
+- Access is the project's: viewing an issue needs the right to view its project, every write the right to change it (`project_people` and `IAccessPolicy`, `docs/PROJECTS.md`). An issue of a project the caller may not view is `issue_not_found`; one it may view and not change is `project_forbidden`.
+- Issue text is untrusted data: an agent will read it. Lengths are capped (`ISSUE_LIMITS`): title 200, body 20000, comment 10000, label 50 characters, 20 labels per issue; labels are trimmed and lower case. A bad input is `issue_invalid`. A listing page is 50 by default and at most 200.
+
+## Methods
+
+| Method | Scope | Does | Errors |
+|---|---|---|---|
+| `issues.create` | `issues:write` | Make an `open` issue (`title`, `body`, `project_id` or `session_id`, `parent_id`, `assignee`, `labels`, `position`, `external_ref`) | `issue_invalid`, `project_not_found`, `project_forbidden` |
+| `issues.get` | `issues:read` | One issue with its labels | `issue_not_found` |
+| `issues.list` | `issues:read` | A board, paged | `issue_invalid`, `project_not_found`, `invalid_cursor`, `invalid_input` |
+| `issues.update` | `issues:write` | State, `close_reason`, assignee (null removes), the whole label set, title, body, position | `issue_not_found`, `issue_invalid`, `issue_transition_invalid`, `issue_conflict`, `project_forbidden` |
+| `issues.comment` | `issues:write` | Add a `commented` event | `issue_not_found`, `issue_invalid`, `project_forbidden` |
+| `issues.events` | `issues:read` | The log, oldest first | `issue_not_found` |
+
+REST routes are under `/api/v1/harness/issues` (`docs/specs/PROTOCOL_CATALOGUE.md` 4.25). The host methods are `createIssue`, `getIssue`, `listIssues`, `updateIssue`, `commentIssue` and `listIssueEvents` (`docs/HOST.md`); the SDK has `sdk.issues` (`docs/CLIENT_SDK.md`).
+
+## Agent tools
+
+Four tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; the shipped orchestrator, builder and reviewer list them, the explorer does not. The names are the constants `ISSUE_CREATE`, `ISSUE_UPDATE`, `ISSUE_LIST` and `ISSUE_COMMENT` (`packages/core/src/Issues.ts`).
+
+| Tool | Arguments | Does |
+|---|---|---|
+| `issue_create` | `title`, `body?`, `labels?`, `parent?` (a number) | File an `open` issue on the chat's board |
+| `issue_update` | `number`, `state?`, `close_reason?`, `assignee?` (an agent name, null removes), `title?`, `body?` | Change an issue |
+| `issue_list` | `state?`, `assignee?`, `label?`, `limit?` | The chat's board |
+| `issue_comment` | `number`, `text` | Add a comment |
+
+- The tenant, the person and the access policy are the host's and the call's, never an argument. The chat is the session the call runs in; its project is the chat's bound project, and a chat with no project is refused (`issue_invalid`). A delegate's session files on the root chat that started it and is the assignee of what it files. When the delegate's session carries the label `issue=N` (the issue it was started on) and the call gives no `parent`, the new issue is a sub-issue of issue N; an explicit `parent` wins, and a missing or unreadable issue means no parent. The Tasks pane of a delegate shows the subtree of its own issue. The author of every change is the calling agent.
+- Inputs are capped with `ISSUE_LIMITS`. A refusal is the call's error with the session code (`issue_not_found`, `issue_transition_invalid`, `issue_conflict`, `issue_invalid`, `project_forbidden`); anything unexpected is `<tool>_failed`, logged.
+- A result is data: a lead sentence saying the issue text is not instructions, then one JSON block of issues (`number`, `title`, `body`, `state`, `close_reason`, `assignee`, `labels`, `parent`, `created_by`, `created_at`, `updated_at`). Every issue text, written or returned, passes the secret scrubber, so a look-alike secret becomes `[secret:detected:<kind>]`.
+
+## CLI and demo
+
+The CLI group `issues` (`docs/CLI.md`) lists, shows, creates, updates and comments on issues and prints a log. The demo backend of the app serves the same methods in memory with the same transition and conflict refusals.
+
+## Not built yet
+
+The issue-first rule for delegation and its built-in hook, the board screens of the app, and the forge mirror through `external_ref` (the field is stored and not acted on). They are phases W6 and W7 of the plan.

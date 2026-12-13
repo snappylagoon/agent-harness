@@ -1,0 +1,505 @@
+import { z } from "zod";
+
+import { defineMethod, methodsOf } from "../Method";
+import { Scope } from "../Scopes";
+import { HARNESS_PREFIX } from "../wire/Prefixes";
+import { page } from "../wire/Pagination";
+import { PluginOriginWire } from "../wire/PluginOrigin";
+import { Count, Id, OpenMap } from "../wire/Primitives";
+import { UiContributionsResult, UiSlotsResult } from "../wire/Ui";
+import { UiPluginInstallParams, UiPluginInstallResult, UiPluginListResult, UiPluginRemoveParams, UiPluginRemoveResult, UiPluginRestoreParams, UiPluginSetStatusParams, UiPluginApplication, UiPluginValidateParams, UiPluginValidateResult } from "../wire/UiPlugin";
+import { HistoryNote, Request, Turn, WaitingOn } from "../wire/Views";
+
+const str = z.string();
+
+/** The kinds of command (`CommandKind` in `packages/kernel`): the engine spells them, the contract mirrors them. */
+const CommandKindWire = z.enum(["prompt", "action", "client"]);
+
+const CommandArgument = z.object({
+  name: str,
+  description: str,
+  required: z.boolean(),
+  type: z.enum(["string", "number", "boolean", "enum", "session", "file"]),
+  choices: z.array(str).optional(),
+});
+
+/** One command of the list: what a client needs to show it, filter it and run it. */
+export const CommandView = z.object({
+  id: str.meta({ description: "The registry id (unique); `name` is what a person types" }),
+  name: str.meta({ description: "With its namespace (`git:status`)" }),
+  namespace: str.nullable(),
+  description: str,
+  kind: CommandKindWire,
+  arguments: z.array(CommandArgument),
+  argument_hint: str,
+  plugin: str.nullable().meta({ description: "The plugins row that registered it; null for a command of a working folder" }),
+  origin: z.enum(["builtin", "user", "workspace", "plugin"]).meta({ description: "A `workspace` command is untrusted content: the app must show it" }),
+  can_edit: z.boolean().meta({ description: "A file directly in the host's user commands folder: `commands.save` (with its id) and `commands.delete` may change it. False for a built-in, a plugin's example, a working folder's or a namespaced one" }),
+  enabled: z.boolean(),
+  disabled_reason: z.enum(["not_enabled", "disabled", "workspace_off", "colliding", "shadowed", "malformed"]).nullable(),
+  allowed: z.boolean().meta({ description: "The caller may run it" }),
+  requires: z.enum(["view", "run", "admin"]),
+  access: z.enum(["read", "write", "admin"]),
+  confirm: z.boolean().meta({ description: "The client asks first; the run is refused without `confirmed`" }),
+  override: z.boolean(),
+  standing: z.enum(["active", "shadowed", "colliding"]),
+  client_action: str.nullable(),
+  model: str.nullable(),
+  allowed_tools: z.array(str).nullable(),
+});
+
+/** One command in full: the list view, its template and the text of its file. */
+export const CommandDetail = CommandView.extend({
+  template: str.meta({ description: "The body of a prompt command: placeholders `$ARGUMENTS`, `$1` to `$9`, `$name`, `$$`. Empty for an action or a client command" }),
+  file_text: str.meta({ description: "The whole file as written (front matter and body) for a command with `can_edit`; for any other prompt command the file it would be saved as (what to copy into a new command); empty for an action or a client command" }),
+});
+
+const commandId = str.min(1).meta({ description: "The `id` of `commands.list` (a name, with or without the slash, is also taken)" });
+
+const PromptRun = z.object({
+  kind: z.literal("prompt"),
+  command: str,
+  text: str.meta({ description: "The expanded message" }),
+  request: Request,
+  turn: Turn.nullable(),
+  queued: z.boolean(),
+  waiting_on: WaitingOn.nullable(),
+  created: z.boolean(),
+});
+const ActionRun = z.object({ kind: z.literal("action"), command: str, ok: z.boolean(), message: str, effects: z.array(str) });
+const ClientRun = z.object({ kind: z.literal("client"), command: str, client_action: str, arguments: OpenMap });
+
+const SkillView = z.object({
+  name: str,
+  description: str,
+  loading: str,
+  plugin: str.nullable(),
+  inputs: z.array(z.object({ name: str, description: str })),
+  origin: str.meta({ description: "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`" }),
+  editable: z.boolean().meta({ description: "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit" }),
+});
+
+const SkillDetail = SkillView.extend({
+  body: str.meta({ description: "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)" }),
+  user_invocable: z.boolean().meta({ description: "A person may call it with `$name` or `/name`" }),
+  allowed_tools: z.array(str).meta({ description: "The `allowed-tools` of its front matter: recorded, never a grant" }),
+});
+
+const ToolView = z.object({
+  name: str,
+  description: str,
+  access: z.enum(["read", "write"]),
+  enabled: z.boolean().meta({ description: "In the session's tool list; with no session, every tool" }),
+  workspace: str.nullable().meta({ description: "The working folder of a file tool, shown only to the session's owner" }),
+  plugin: str.nullable(),
+  server: str.nullable().meta({ description: "For a tool of an MCP server: the server's id; null for any other tool" }),
+  tokens: Count.meta({ description: "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request" }),
+});
+
+const ToolDetail = ToolView.extend({
+  input_schema: OpenMap.meta({ description: "The JSON Schema of the tool's input, as the model is given it" }),
+  output_schema: OpenMap.nullable().meta({ description: "The JSON Schema of the structured result, when the tool declares one (an MCP server may); null: it returns text" }),
+  server: str.nullable().meta({ description: "For a tool of an MCP server: the server's id; null for any other tool" }),
+});
+
+const PluginView = z.object({
+  id: str,
+  module: str,
+  registries: z.array(str),
+  version: str.nullable(),
+  status: z.enum(["mounted", "failed", "disabled", "loading"]),
+  origin: PluginOriginWire.meta({ description: "`builtin` (as shipped) or `system_modified` (the person turned it on or off against what ships); never `user`: those are the `ui.plugins.list` rows" }),
+  enabled: z.boolean().meta({ description: "Whether the row is switched on now (a failed one is still enabled)" }),
+  can_disable: z.boolean().meta({ description: "False for a plugin that provides a seam (storage, secrets, ...): turning it off would stop the host" }),
+});
+const PluginToggleParams = z.strictObject({ id: str.min(1), enabled: z.boolean() });
+const PluginResetParams = z.strictObject({ id: str.min(1) });
+
+const sessionIdQuery = Id.optional().meta({ description: "With a session: what is on in it, and what the caller may do there; the caller needs to view it" });
+
+const FilesTreeParams = z
+  .strictObject({
+    session_id: Id.optional().meta({ description: "A session: its roots are its working folder and the folders given to the file tools" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): its roots are its repos" }),
+    path: str.min(1).optional().meta({ description: "An absolute folder under a root (a path of an earlier answer); left out, the roots are listed" }),
+  })
+  .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
+
+const FilesTreeResult = z.union([
+  z.object({ roots: z.array(z.object({ name: str, path: str })).meta({ description: "The granted roots; empty when there are none (never the disk)" }) }),
+  z.object({
+    path: str,
+    entries: z.array(z.object({ name: str, path: str, kind: z.enum(["dir", "file", "link"]), size: Count.optional().meta({ description: "Bytes, files only" }) })).meta({ description: "Folders first, then files, by name without case; a link is listed and never followed" }),
+    truncated: z.boolean().meta({ description: "True when the folder holds more than 1000 entries and the rest is left out" }),
+  }),
+]);
+
+export const commands = methodsOf([
+  defineMethod({
+    method: "commands.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/commands`, status: 200 },
+    summary: "The commands (`/name`), with what is on in a session and what the caller may run",
+    params: z.strictObject({ session_id: sessionIdQuery }),
+    result: page(CommandView),
+    errors: ["session_not_found"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "commands.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/commands/{command_id}`, status: 200 },
+    summary: "One command in full: the list view with its template and the text of its file, and whether a person may edit it",
+    params: z.strictObject({ command_id: commandId }),
+    result: z.object({ command: CommandDetail }),
+    errors: ["command_not_found"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "commands.save",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands`, status: 200 },
+    summary: "Write a user prompt command: `text` is the whole file (front matter and body). A new command (no `command_id`) with a name that any command has is refused; with `command_id` a command of the user's folder is updated (a changed `name` renames the file). It is checked as the commands plugin checks a file, and a refused text writes nothing; it is listed and runnable at once",
+    params: z.strictObject({
+      text: str.meta({ description: "The whole file: `---` front matter (`name`, `description`, `arguments`, `argument-hint`) `---` and the template. `override: true`, `confirm: true`, `model`, `allowed-tools` and a namespaced name are refused" }),
+      command_id: commandId.optional().meta({ description: "The command being updated (a file of the user's folder). Left out, a new command is made and `name` is needed in the front matter" }),
+    }),
+    result: z.object({ command: CommandDetail }),
+    errors: ["command_invalid", "command_exists", "command_read_only", "command_not_found", "commands_not_configured"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "commands.delete",
+    transport: "rest",
+    rest: { verb: "DELETE", route: `${HARNESS_PREFIX}/commands/{command_id}`, status: 200 },
+    summary: "Remove the file of a command of the user's folder. Any other command is refused",
+    params: z.strictObject({ command_id: commandId }),
+    result: z.object({}),
+    errors: ["command_not_found", "command_read_only", "commands_not_configured"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "commands.import",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands/import`, status: 200 },
+    summary: "Read a command from file text: check it as `commands.save` does, say what it is and whether the name is taken, and write it only when `save` is true. It runs nothing; a text that does not read answers `valid: false` with why",
+    params: z.strictObject({
+      text: str.meta({ description: "The whole file; `name` is needed in its front matter" }),
+      save: z.boolean().default(false).meta({ description: "Write the command into the user's folder when it is valid (a name already taken is refused `command_exists`)" }),
+    }),
+    result: z.object({
+      valid: z.boolean(),
+      errors: z.array(z.object({ path: str.meta({ description: "Empty: the file as a whole" }), message: str })),
+      preview: z
+        .object({ name: str, description: str, arguments: z.array(CommandArgument), argument_hint: str, template: str, file_text: str })
+        .nullable()
+        .meta({ description: "What the file says; null when it is not valid" }),
+      exists: z.boolean().meta({ description: "A command of this name is already listed" }),
+      saved: CommandDetail.nullable().meta({ description: "The command as written, when `save` was true and it was valid" }),
+    }),
+    errors: ["command_exists", "commands_not_configured"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "commands.export",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/commands/{command_id}/export`, status: 200 },
+    summary: "The file text of a prompt command, to share (an action or a client command has none: empty text), and a name for the file",
+    params: z.strictObject({ command_id: commandId }),
+    result: z.object({ text: str, file_name: str.meta({ description: "A name for the file: `<name>.md`" }) }),
+    errors: ["command_not_found"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "commands.run",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/sessions/{session_id}/commands`, status: 200 },
+    summary: "Resolve and run a command: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back",
+    params: z.strictObject({
+      session_id: Id,
+      command: str.min(1).meta({ description: "The name, with or without the slash" }),
+      arguments: z.union([str, OpenMap]).optional().meta({ description: "The text after the name, or the arguments by name" }),
+      confirmed: z.boolean().default(false),
+    }),
+    result: z.discriminatedUnion("kind", [PromptRun, ActionRun, ClientRun]),
+    errors: ["session_not_found", "command_not_found", "command_disabled", "command_forbidden", "command_invalid_arguments", "command_needs_confirmation", "session_forbidden", "session_state", "queue_full", "no_agent_source", "limit_reached"],
+    scope: Scope.TurnsRun,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "skills.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/skills`, status: 200 },
+    summary: "The skills mounted: name, description, loading, the plugin, the inputs",
+    params: z.strictObject({}),
+    result: page(SkillView),
+    errors: [],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "skills.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/skills/{name}`, status: 200 },
+    summary: "One skill in full: its instructions, how it is called, its inputs and the tools it names",
+    params: z.strictObject({ name: str.min(1).meta({ description: "The skill's name, as `skills.list` gives it" }) }),
+    result: z.object({ skill: SkillDetail }),
+    errors: ["skill_not_found"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "skills.put",
+    transport: "rest",
+    rest: { verb: "PUT", route: `${HARNESS_PREFIX}/skills/{name}`, status: 200 },
+    summary: "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_create` is. A skill of another origin is refused",
+    params: z.strictObject({
+      name: str.min(1).meta({ description: "The skill's name (its folder)" }),
+      skill_md: str.meta({ description: "The whole SKILL.md: front matter and body" }),
+      files: z.record(str, str).default({}).meta({ description: "The other text files of the skill, by path inside its folder; the files not named are removed" }),
+      expected_revision: str.optional().meta({ description: "The `content_hash` of the version the caller read: when the skill now hashes differently, the write is `version_conflict`. Left out, the last write wins" }),
+      note: str.max(500).optional().meta({ description: "Free text kept with the new version of the history" }),
+    }),
+    result: z.object({
+      skill: SkillDetail,
+      content_hash: str.meta({ description: "The hash of the SKILL.md plus the files as written: the next `expected_revision`" }),
+      version: z.number().int().nullable().meta({ description: "The version this write recorded or found current; null when no history is kept" }),
+      history: HistoryNote.optional().meta({ description: "`skipped_too_large`: the write worked but the version was not recorded" }),
+    }),
+    errors: ["invalid_input", "version_conflict"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "skills.export",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/skills/{name}/export`, status: 200 },
+    summary: "A skill to share: a zip of its folder (`<name>/SKILL.md` and its text files) or the inline form an agent file carries. Machine-specific secret references become placeholder names",
+    params: z.strictObject({
+      name: str.min(1).meta({ description: "The skill's name, as `skills.list` gives it" }),
+      format: z.enum(["zip", "inline"]).default("zip").meta({ description: "`zip`: a folder as a zip (`data`, base64). `inline`: YAML to paste under `skills:` of an agent file (`text`); refused when the skill does not fit the inline caps" }),
+    }),
+    result: z.object({
+      file_name: str.meta({ description: "A name for the file: `<name>.zip` or `<name>.skill.yaml`" }),
+      format: z.enum(["zip", "inline"]),
+      text: str.nullable().meta({ description: "The inline form; null for a zip" }),
+      data: str.nullable().meta({ description: "The zip, base64; null for the inline form" }),
+    }),
+    errors: ["skill_not_found", "agent_invalid"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "tools.get",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/tools/{name}`, status: 200 },
+    summary: "One tool in full: its description, access, and the JSON Schemas of its input and its result",
+    params: z.strictObject({ name: str.min(1).meta({ description: "The tool's registry id, as `tools.list` gives it (`server___tool` for an MCP server's)" }) }),
+    result: z.object({ tool: ToolDetail }),
+    errors: ["tool_not_found"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "tools.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/tools`, status: 200 },
+    summary: "The tools mounted, and for a session which are enabled",
+    params: z.strictObject({ session_id: sessionIdQuery }),
+    result: page(ToolView),
+    errors: ["session_not_found"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/plugins`, status: 200 },
+    summary: "The plugins mounted: id, module, the registries they fill, version, status. Never their options",
+    params: z.strictObject({}),
+    result: page(PluginView),
+    errors: [],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.set_enabled",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/{id}/enabled`, status: 200 },
+    summary: "Turn a shipped plugin row on or off and keep the choice (the person's override of the plugins file); a value other than the shipped one makes the plugin `system_modified`. Refused for a plugin that provides a seam",
+    params: PluginToggleParams,
+    result: PluginView,
+    errors: ["invalid_input"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "plugins.reset",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/plugins/{id}/reset`, status: 200 },
+    summary: "Drop the person's override of a shipped plugin row: it is as shipped again (`builtin`)",
+    params: PluginResetParams,
+    result: PluginView,
+    errors: ["invalid_input"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "ui.contributions.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/ui/contributions`, status: 200 },
+    summary: "What the plugins and `config/ui/` put in the app's slots (docs/specs/UI_SLOTS.md): the validated manifest entries the caller may see, a revision and the contract served",
+    params: z.strictObject({
+      include_preview: z.boolean().optional().meta({ description: "Also serve the entries of plugins in status `preview` (a window that previews asks; default false)" }),
+      safe: z.boolean().optional().meta({ description: "Safe mode: serve only the entries that are not user-installed (no plugin of the `ui-user` or `ui-plugins` rows)" }),
+    }),
+    result: UiContributionsResult,
+    errors: [],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "ui.plugins.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/ui/plugins`, status: 200 },
+    summary: "The installed UI plugins with status, version, last error, refusals and entries (docs/specs/UI_PLUGINS_PLAN.md)",
+    params: z.strictObject({}),
+    result: UiPluginListResult,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "ui.slots.list",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/ui/slots`, status: 200 },
+    summary: "The slot catalogue (docs/PLUGINS.md): every slot with its contract, kinds, bindings, cardinality, scope and whether it is replaceable, built from the slot tables",
+    params: z.strictObject({}),
+    result: UiSlotsResult,
+    errors: [],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "files.tree",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/files/tree`, status: 200 },
+    summary: "One level of the folders granted to a session or a project (read-only, never file content): the roots with no `path`, else the entries of a folder under a root",
+    params: FilesTreeParams,
+    result: FilesTreeResult,
+    errors: ["session_not_found", "project_not_found", "path_not_granted", "invalid_params"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "ui.plugins.validate",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/ui/plugins/validate`, status: 200 },
+    summary: "Check a plugin folder (or inline files) without writing anything: layout, manifest, entries, paths, and the compatibility gate; every problem named",
+    params: UiPluginValidateParams,
+    result: UiPluginValidateResult,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "ui.plugins.install",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/ui/plugins`, status: 200 },
+    summary: "Install a validated plugin folder as `preview` or `active`: refused before any file is written when it is incompatible (`refusal`), unless `accept_risk` names this exact plugin, version and host; records a `ui_plugin` version",
+    params: UiPluginInstallParams,
+    result: UiPluginInstallResult,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "ui.plugins.set_status",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/ui/plugins/{id}/status`, status: 200 },
+    summary: "Set a plugin's status (`preview`, `active`, `disabled`); the typed `application` says whether it is in effect",
+    params: UiPluginSetStatusParams,
+    result: UiPluginApplication,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "ui.plugins.remove",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/ui/plugins/{id}/remove`, status: 200 },
+    summary: "Remove an installed UI plugin: its state is recorded as a `ui_plugin` version first, then its folder is deleted; `ui.plugins.restore` with the returned version puts it back. Refused when the host keeps no history",
+    params: UiPluginRemoveParams,
+    result: UiPluginRemoveResult,
+    errors: ["invalid_input"],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+  defineMethod({
+    method: "ui.plugins.restore",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/ui/plugins/{id}/restore`, status: 200 },
+    summary: "Put an old `ui_plugin` version back (a new version, active)",
+    params: UiPluginRestoreParams,
+    result: UiPluginApplication,
+    errors: [],
+    scope: Scope.ConfigAdmin,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: false,
+  }),
+]);

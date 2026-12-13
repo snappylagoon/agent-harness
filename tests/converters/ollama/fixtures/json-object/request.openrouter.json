@@ -1,0 +1,11 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "json"
+    }
+  ],
+  "response_format": {
+    "type": "json_object"
+  }
+}

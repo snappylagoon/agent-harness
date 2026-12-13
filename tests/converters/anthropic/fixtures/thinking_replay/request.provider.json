@@ -1,0 +1,49 @@
+{
+  "model": "claude-opus-4-8",
+  "max_tokens": 4000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "What is 17 * 23?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "type": "thinking",
+          "thinking": "17 * 23 = 391",
+          "signature": "sig-abc"
+        },
+        {
+          "type": "redacted_thinking",
+          "data": "redacted-xyz"
+        },
+        {
+          "type": "text",
+          "text": "391"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "And times 2?"
+        }
+      ]
+    }
+  ],
+  "thinking": {
+    "type": "adaptive",
+    "display": "summarized"
+  },
+  "output_config": {
+    "effort": "high"
+  }
+}

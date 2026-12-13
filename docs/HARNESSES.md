@@ -1,0 +1,275 @@
+# Harnesses
+
+> **Experimental** ([EXPERIMENTAL.md](EXPERIMENTAL.md)): the `pi` and `codex` harnesses and the model gateway. `agent-harness` and `claude_code` are the supported ones. `config/plugins.yaml` mounts only those two; `pi` and `codex` are opt in (`config/plugins.experimental.yaml`).
+
+A harness is whatever runs the loop of one turn. This page covers the four we have (`agent-harness`, `claude_code`, `pi`,
+`codex`), the port they sit behind, how a request reaches one, and how to add another. Everything here was read in the code
+named; where it comes from a doc (`docs/MODEL_GATEWAY.md`) or a test, it says so.
+
+## TLDR
+
+- A harness is an `IAiHarness` (`packages/agent/src/harness/Port.ts`): `run(context, step, { closer })` returns how the turn ended.
+- `agent-harness` is our own graph; every other harness is an `AiSignalHarness` that **yields signals** and `drive` (`Drive.ts`)
+  turns them into the same events, records and spend, so subscribers cannot tell which one ran.
+- `claude_code`, `pi` and `codex` are all one class, `CliHarness`, plus a small per-CLI **binding** (`packages/harnesses/src/bindings/`).
+- Claude Code and Codex can run on any model through a local **model gateway** (`packages/harnesses/src/model-gateway/`) that
+  translates their vendor API into a call of our own client.
+- Each harness is mounted as a plugin (`packages/plugin-harnesses`); `HarnessRouter` picks one by id and fails loudly, never
+  falling back to another.
+
+## Where things live
+
+| Path | What it is |
+|---|---|
+| `packages/agent/src/harness/Port.ts` | `IAiHarness`, `IAiSuspendingHarness`, `AiSignalHarness`, `AiHarnessCapabilities` |
+| `packages/agent/src/harness/Drive.ts` | `drive`: signals in, events/records/spend out; handles cancel and deadline |
+| `packages/agent/src/harness/Signals.ts`, `Services.ts` | the signals a harness reports; `IAiHarnessServices`, all a harness may use of the turn (it never emits) |
+| `packages/agent/src/harness/Internal.ts` | `InternalHarness`: our graph as a harness |
+| `packages/agent/src/harness/Registry.ts` | `AiHarnessRegistry` (name to entry); `namedEntry` for name-only entries |
+| `packages/agent/src/harness/Host.ts`, `cli/Host.ts` | what we give a harness (our tools over MCP) and how we answer its approvals and `ask_user_question` |
+| `packages/agent/src/harness/cli/` | `Process`, `Lines`, `Normaliser`, `Prompt`, `Environment`, `Route`, `Harness` (`CliHarness`), `WindowsShim` |
+| `packages/harnesses/src/bindings/` | `ClaudeCode.ts`, `Pi.ts` (+ `assets/pi_atlas_mcp.ts`), `Codex.ts` |
+| `packages/harnesses/src/model-gateway/` | `Gateway.ts`, `Codec.ts`, `codecs/{Anthropic,OpenAiChat,OpenAiResponses,OpenAiCommon}.ts` |
+| `packages/plugin-harnesses/src/` | `AgentHarness`, `ClaudeCode`, `Pi`, `Codex` plugins; `Router.ts`, `Errors.ts`, `Support.ts`, `Cli.ts` |
+
+Dependency rule (from `packages/harnesses/src/index.ts`): `agent/` never imports `packages/harnesses`; a binding may import only
+`core/`, `tools/` and, from `agent/`, the harness port, records and identity, never the engine.
+
+## The port
+
+```ts
+interface IAiHarness {
+  readonly name: string;
+  readonly capabilities: AiHarnessCapabilities; // graph, graphEvents, approvals: "hold" | "none", suspend, needs
+  run(context, step, options: { closer }): Promise<AiGraphResult>;
+}
+```
+
+- `InternalHarness.run` just runs its graph. It is the only harness with `graph`, `graphEvents` and `suspend` true
+  (`INTERNAL_HARNESS_CAPABILITIES`), and the only `IAiSuspendingHarness` (it has `resume`).
+- `AiSignalHarness.run` does three things: `recallInto` (facts recalled before the harness reads its context, so a CLI prompt
+  includes them), then `signals(context, services)` (an async generator the subclass writes), then `drive(...)`.
+- `drive` maps signals to events (model call started to `model.requested`, a delta to `model.delta`, approval asked to
+  `tool.approval_requested`, and so on; the table is in the header of `Drive.ts`). A harness that reports a tool call nothing
+  asked for gets an `AiHarnessError`.
+- `stop()` is called by `drive` on cancel or deadline **before** the stream is closed, because a waiting JS generator cannot be
+  closed until its wait ends. `held()` reports seconds a person kept the harness waiting; the deadline leaves those out.
+- `capabilities.needs` is `cli` and `filesystem` for the CLI harnesses (`CLI_CAPABILITIES`, `packages/harnesses/src/index.ts`).
+- A CLI harness has no graph: `graph` and assistant routing are refused (`harness_has_no_graph`, per the header of
+  `packages/harnesses/src/index.ts`).
+
+## How a request is routed to a harness
+
+```mermaid
+flowchart TD
+  A["Agent asks for harness id + options<br/>(harnessRouter.harnessFor)"] --> B["route(id): try id, id with _ for -, id with - for _"]
+  B --> C{"id in live 'harnesses' registry?"}
+  C -- "no" --> E1["HarnessRouteError: no harness mounted<br/>(lists what is mounted)"]
+  C -- "yes" --> D["entry.factory(options)"]
+  D --> D2["merge plugin defaults + call options + services<br/>(models, providers, tools, skills, storage)"]
+  D2 --> F{"spec.build returns?"}
+  F -- "null and entry.own" --> G["agent-harness: the agent runs its own graph"]
+  F -- "null and not own" --> E2["HarnessRouteError: cannot be built,<br/>prerequisites missing"]
+  F -- "CliHarness(binding)" --> H["HarnessLeases.adopt: busy counter,<br/>emits harness/built"]
+  H --> I["AiSignalHarness.run: recallInto, signals, drive"]
+  G --> J["InternalHarness / graph.run"]
+```
+
+Notes, all from `plugin-harnesses/src/Router.ts` and `Support.ts`:
+
+- The registry is looked up **per request**, so the next request after a plugin swap reaches the new plugin. A harness already
+  built keeps running; if its plugin goes away it is stopped at once when idle, or after its current turn when busy
+  (`HarnessLeases`, which also emits `harness/released`).
+- `legacyRegistry()` returns an `AiHarnessRegistry` over what is mounted now, for code written against the old registry. Its
+  `build` throws if the factory is async (use `harnessFor`).
+- Separately, `registerHarnesses(registry)` and `registerHarnessNames(registry)` in `packages/harnesses/src/index.ts` fill an
+  `AiHarnessRegistry` without plugins; the second registers names and capabilities only (`AiNamedHarness`, which throws if run)
+  for a process that dispatches turns but never runs them. It also registers `strands` by name; Strands is outside this page.
+
+## A CLI harness turn through the model gateway
+
+`CliHarness` owns the process; the binding owns the CLI's flags and parser. When the binding's `route()` returns
+`modelEndpoint: true`, `CliHarness` calls `binding.startModelEndpoint` before spawning (it ends the turn with
+`cli_model_endpoint_unavailable` if that throws) and stops the gateway after the process ends.
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant H as "CliHarness"
+  participant G as "Gateway (127.0.0.1, port 0)"
+  participant CLI as "CLI process"
+  participant C as "Codec"
+  participant P as "AiClient / provider"
+  participant N as "Normaliser"
+  participant D as "drive"
+
+  H->>G: "startModelGateway(generator, address): per-turn token"
+  H->>CLI: "spawn with gateway URL + token in env, prompt on stdin"
+  CLI->>G: "POST /v1/messages | /v1/responses | /v1/chat/completions"
+  G->>G: "constant-time token check (else 401 in the path's format)"
+  G->>C: "decode(body) to a ChatRequest"
+  G->>P: "generator.stream(request): model from routes or turn address"
+  P-->>G: "AiStreamEvent stream"
+  G->>C: "encodeStream(events)"
+  C-->>CLI: "SSE in the vendor's wire format"
+  CLI-->>H: "JSON lines on stdout"
+  H->>H: "LineFramer to binding.parse(line): AiCliEvent[]"
+  H->>N: "feed(events)"
+  N-->>D: "signals (model_started, delta, model_finished, tool_*, harness_end)"
+  D-->>D: "model.*, tool.* events, records, spend"
+  CLI--xG: "disconnect cancels the model call"
+```
+
+What each hop does, from code:
+
+- **Which CLI uses the gateway.** Codex always (`CodexBinding.route` returns `modelEndpoint: true` whatever the provider, and
+  `startModelEndpoint` writes a throw-away `CODEX_HOME` with a `config.toml`; the token goes in `ATLAS_GATEWAY_TOKEN`). Claude
+  Code only for a Bedrock model that is not Anthropic's (`provider.protocol === BEDROCK_CONVERSE && !anthropic(wire)`); an
+  Anthropic model on Bedrock uses Claude Code's own Bedrock route, and Ollama is reached at its base URL directly. Pi never
+  uses the gateway (`modelEndpoint: false`): Bedrock natively or Ollama through a written `models.json`.
+- **Gateway** (`Gateway.ts`): `Bun.serve` on `127.0.0.1`, port 0. Auth is `Authorization: Bearer <token>` or `x-api-key`.
+  Unknown path or non-POST gives 404; bad JSON gives 400, both in the path's codec's error shape. The request's `model` is
+  looked up in `options.routes`; any other name is the turn's own address, so the CLI cannot choose a model. `maxTokens` is
+  capped to the model's output ceiling, `temperature`/`topP` dropped when the model does not take sampling, tool choice dropped
+  when no tools. Cache points (Anthropic only) are limited to `MAX_CACHE_POINTS = 2`.
+- **Codecs** (`Codec.ts`): pure functions `decode`, `encodeStream`, `encodeMessage`, `errorBody`, `requestErrorBody`,
+  `statusBody`. Paths: `anthropic` serves `/v1/messages` and `/v1/messages/count_tokens`, `openai-chat` serves
+  `/v1/chat/completions`, `openai-responses` serves `/v1/responses` (per `docs/MODEL_GATEWAY.md`).
+- **Errors/cancel**: a failure before the first event is an HTTP error in the format's shape; after streaming begins it is the
+  format's own error event. If the CLI goes away, closing the stream calls the call's `cancel`.
+- **The gateway records and spends nothing**; the CLI's own report is what the turn counts (doc and `Gateway.ts` header).
+- **Normaliser** (`cli/Normaliser.ts`) builds one assistant message from the blocks a CLI prints, starts a tool call when its
+  message is whole, ends it from the printed result, and holds the end until the process has exited, since an exit code that
+  disagrees with a clean result is a failure. It never invents a stop reason.
+
+## CLI process lifecycle
+
+```mermaid
+stateDiagram-v2
+  [*] --> Preflight
+  Preflight --> Failed: "no approver but CLI could write (cli_approval_unavailable), cli_not_found, cli_version_unsupported"
+  Preflight --> Starting: "checks pass"
+  Starting --> Failed: "route refused, skill invalid, model endpoint unavailable"
+  Starting --> Running: "scratch dir, route files, gateway, MCP host open, prompt built (replay capped), process spawned"
+  Running --> AwaitingPerson: "CLI asks approval / ask_user_question"
+  AwaitingPerson --> Running: "person answers (that wait is not counted against the deadline)"
+  Running --> Canceling: "drive calls stop() aborts and kills the process tree"
+  Canceling --> Stopped
+  Running --> TimedOut: "deadline reached (maxSeconds left + held)"
+  TimedOut --> Exited: "tree killed"
+  Running --> Exited: "process exit item"
+  Exited --> Finished: "normaliser.finish - result, usage, harness run record, end"
+  Failed --> [*]
+  Stopped --> [*]
+  Finished --> [*]
+```
+
+Facts behind it:
+
+- **Preflight** (`CliHarness.signals`): `host.refusal()` ends the turn with `cli_approval_unavailable` if the CLI would hold
+  something that can change things and nobody can approve. The executable is `command` or `Bun.which(executable)`. The version
+  is checked once per harness instance: via `versionArgv` (Pi, Codex run `--version`, two tries of 20 s), or from the stream
+  (Claude Code's `system/init`). A version not starting with a `recordedAgainst` prefix is refused.
+- **Starting**: state goes in `stateDir` if given (kept across turns) else a `mkdtemp` scratch dir removed afterwards. The agent's
+  skills are written as directories into the binding's `skillsHome`. `AiCliHost.open()` serves our tools over a local MCP
+  endpoint and writes its config to a file (the token is never in an argument).
+- **Replay bound.** The prompt on stdin is built by `conversationPrompt` (`cli/Prompt.ts`): instructions, the conversation
+  before this turn (user and assistant text only, not earlier tool traffic), recalled facts, the user's message. The replayed
+  conversation is capped at `REPLAY_TOKENS = 60_000` rough tokens: newest messages are kept, a summary is always kept, and
+  the loop stops at the first non-summary message that does not fit, with a note `(N earlier messages are left out: too long to
+  repeat)`.
+- **Running**: `runProcess` yields stdout lines (max 1,000,000 chars per line) and keeps a bounded 16,000-byte stderr tail. Lines
+  go to an inbox, are parsed, and normalised. Lines the binding cannot read become `unrecognised`, kept on
+  `CliHarness.unrecognised`, not in records or events.
+- **Approvals/asks**: handled by `AiCliHost` (see the table below); `held()` seconds extend the process deadline.
+- **Cancel**: `stop()` aborts the pump and puts a `stopped` item into the inbox; on POSIX the process group gets `SIGKILL`, on
+  Windows `taskkill /T /F`; `runProcess` waits for the reap (up to 10 s, then `SIGKILL` on the leader).
+- **Deadline**: `deadline` option, else `budget.maxSeconds` minus elapsed. `CliHarness.grace = 15` so the process's own stop at
+  the deadline is what counts, and the turn ends `exhausted` (seconds) if no result was printed.
+- **One turn at a time per instance**: it keeps `unrecognised`, `routeDescription` and the version check on itself.
+
+## The four harnesses compared
+
+| | `agent-harness` | `claude_code` | `pi` | `codex` |
+|---|---|---|---|---|
+| Who runs the loop | our graph (`InternalHarness`) | `claude -p --output-format stream-json` process | `pi --mode json` process | `codex exec --json` process |
+| Who owns the tools | our tool runtime | the CLI's built-ins (`Bash`, `Read`, `Edit`, ... for a coding turn) plus ours over MCP (`mcp__atlas__<tool>`) | the CLI's built-ins (`read`, `bash`, `edit`, ...) plus ours via the `pi_atlas_mcp.ts` extension (Pi has no MCP) | the CLI's `shell` and `apply_patch` plus ours over MCP, only those needing no approval |
+| Sessions / history | our records; the graph holds the transcript; `suspend` and `resume` supported | prompt rebuilt from our records each turn (replay capped at 60,000 rough tokens). With `stateDir` the CLI keeps its session (`persist`; `sessionId`/`resume` options; needs a UUID and the same absolute cwd) | same replay; with `stateDir`, `--session-id` keeps/resumes Pi's session | same replay; **no resume** (`--ephemeral`, throw-away `CODEX_HOME`) |
+| Streaming | graph emits `model.delta` | partial messages (`--include-partial-messages`) become text and reasoning deltas | `text_delta`, `thinking_delta`, tool-call start events | the parser emits no text deltas (none in `Codex.ts`); items arrive as whole messages |
+| Approvals | `hold` | `hold`: `--permission-prompt-tool` asks us; `--allowedTools` lists what runs unasked; a PreToolUse hook on `Bash` enforces command rules | `hold`: the extension blocks any tool the person did not approve, fails closed | **none in practice**: `approval_policy=never`, sandbox `read-only` (or `workspace-write` for a coding turn); a tool needing approval is withheld |
+| Model route | any model, our client | Anthropic on Bedrock natively; other Bedrock via gateway (`anthropic` codec); Ollama directly | Bedrock natively; Ollama via `models.json` | always the gateway (`openai-responses` codec) |
+| Recorded versions | n/a | `2.1.` | `0.73.`, `1.3.` | `codex-cli 0.161.` |
+| Verified live | `tests/bdd/features/live/*` rows `own` on bedrock, ollama (and `scripted`) | same live features, rows `claude_code` on bedrock, ollama | same live features, rows `pi` on bedrock, ollama | the real binary against a **scripted** local model only (`CodexBinary.feature`); no paid API, Bedrock/Ollama never called |
+| Stubbed offline | scripted `fake` provider | `StubCli.ts` stub executable (`FullLoop/CliHarnesses.feature`) | `StubPi.ts` stub | `StubCodex.ts` stub (`FullLoop/CodexHarness.feature`) |
+
+How the sources back the table: capabilities in `Internal.ts` and `harnesses/src/index.ts`; session flags in `ClaudeCode.ts`,
+`Pi.ts`, `Codex.ts`; live rows were grepped from `tests/bdd/features/live/*.feature` (the suite runs only with `LIVE=1`, per
+`tests/bdd/Live.bdd.test.ts`, and needs AWS credentials and Ollama).
+
+The default built-in tool of ours is `bash` (docs/PLUGINS.md): a CLI harness is served it over the local MCP endpoint like any tool of ours, so it needs a yes in `call` every time (the read-only pass of the in-process loop does not apply there); a coding turn keeps the CLI's own shell as well, and the command rules screen both.
+
+Approvals, in more detail (`cli/Host.ts`, `Host.ts`): a tool of ours that needs no approval, a read-only built-in (`READ_ONLY_BUILTINS`)
+and a built-in the run explicitly allows (`options.allowed`, which a coding turn sets) run unasked; everything else makes the CLI
+ask first, and the ask becomes an approval signal. A tool of ours that needs a yes is put to the person in `call` whatever the CLI
+does, so the gate does not depend on a vendor default. On an **ambient** route (no `model`/`profile`) the CLI reads the person's own
+settings, so a tool pre-allowed there runs without asking; only a route keeps the CLI to our approvals (`CliHarness` constructor doc).
+
+## Adding a harness as a plugin
+
+For another **coding CLI** (extends `docs/MODEL_GATEWAY.md` "How to add another CLI"):
+
+1. **Binding**: `packages/harnesses/src/bindings/<Cli>.ts` implementing `IAiCliBinding` (`cli/Harness.ts`): `name`, `executable`,
+   `recordedAgainst`, `versionArgv`/`versionEnv`, `argv`, `route`, `hostArgv`, `hostEnv`, `skillsHome`, `skillsArgv`, `prompt`
+   (use `conversationPrompt`), `parse(line)`, plus the `IAiCliNaming` members (`server`, `callIdKey`, `cliTool`, `plain`). If the
+   CLI can only talk one vendor API, return `modelEndpoint: true` from `route` and implement `startModelEndpoint`
+   (`IAiCliModelEndpointBinding`), starting `startModelGateway`; add a codec only for a wire we do not have.
+2. **Export it** from `bindings/index.ts`, and add `[Binding, description]` to `CLIS` in `packages/harnesses/src/index.ts` (this
+   feeds `registerHarnesses` and `registerHarnessNames`). Give it `codingTools` (the factory reads `binding.codingTools`).
+3. **Plugin**: `packages/plugin-harnesses/src/<Cli>.ts`, same shape as `Codex.ts`:
+   ```ts
+   export default harnessPlugin({
+     name: new MyBinding().name,
+     description: "...",
+     capabilities: CLI_CAPABILITIES,   // or a truer set, see limits
+     build: (options, plugin) => cliHarness(new MyBinding(), options, plugin),
+   });
+   ```
+   Export it from `plugin-harnesses/src/index.ts`. `harnessPlugin` injects `harnesses` and registers the entry; the plugin's
+   `command` option overrides the executable (that is how tests point at a stub).
+4. **Record before you parse**: run the CLI against a scripted local server, keep the output lines as fixtures, put the version
+   prefix in `RECORDED_AGAINST` (an unrecorded version is refused).
+5. **Tests**: a stub executable in `tests/bdd/plugins/Harnesses/`, a scenario in `tests/bdd/plugins/FullLoop/` (modelled on
+   `CodexHarness.feature`), and, where the binary can be installed, a skipped-when-absent scenario like `CodexBinary.feature`.
+
+For a **non-CLI** harness (an in-process SDK, say): extend `AiSignalHarness`, write `signals()` yielding `AiHarnessSignal`s, set
+honest `capabilities`, implement `stop()` if it owns anything that runs, and register it with `harnessPlugin({ ..., build })`.
+`Host.ts` says its host is shared by "a coding CLI and an in-process agent SDK alike".
+
+## Known limits
+
+All from code or `docs/MODEL_GATEWAY.md`.
+
+- **`model.requested` is our request, not the CLI's.** The CLI sends its own system prompt, tools and compaction. Temperature,
+  top-p, stop sequences, reasoning and `maxOutputTokens` do not reach the model on a CLI harness (index header).
+- **No graph, routing or forced tool choice** on CLI harnesses; step budget is judged when the CLI's model call starts (Claude
+  also gets `--max-turns`; Pi has no equivalent); `maxCostUsd` counts priced tokens only, the vendor's cost is information.
+- **Results are text**: an image or blob a CLI returns becomes a string; a failed turn keeps the error message, not stderr.
+- **Context**: the CLI compacts its own history; the next turn replays only what was said, bounded at 60,000 rough tokens.
+- **Safe use**: give CLI harnesses only agents with someone to approve; a CLI that could write is not started without one.
+- **Capabilities are shared.** All three CLI harnesses report `approvals: "hold"` via `CLI_CAPABILITIES`, yet the Codex binding
+  has no approvals channel and withholds tools that need approval. Treat Codex as `none` in practice.
+- **Codex**: no session resume; only `codex-cli 0.161.` is recorded; the turn's usage is attached to its last message; our tools
+  over MCP (`enabled_tools`) were accepted by `--strict-config` but never called by a real Codex; on the Windows machine used
+  for recording, `read-only` and `workspace-write` sandboxes rejected `exec_command` (doc). Do not give Codex a coding turn
+  where a person's approval is the control.
+- **Gateway**: reasoning from a model is sent to Codex as a summary and dropped when Codex sends it back, so a model that needs
+  its own reasoning replayed loses it on that route; `store`, `previous_response_id`, `background` and WebSocket transport
+  are not served; some OpenAI error and Chat streaming shapes were not run against a real client (doc, "Not verified").
+- **Claude Code**: repository config is deliberately kept out (`--setting-sources user`): do not relax it.
+- **Pi**: no MCP and no permission prompts of its own, so approvals depend on the extension; `grep`/`find` are offered only if
+  `rg`/`fd` are on PATH.
+- **Unrecognised lines** are kept only on the harness object. Live scenarios need `LIVE=1`, AWS credentials and Ollama.
+
+## The CLI's folder per turn
+
+A CLI harness runs in the `cwd` of the turn's harness options (`cliHarness` reads it per turn; left out, the working directory), so the host can run a session bound to a project in the project's folder. A CLI keeps its session under the absolute cwd it was started in (Claude Code resumes only there), so a `resume` id is passed together with `resumeCwd`, the cwd that session started in: when the turn's absolute cwd differs, `resume` is dropped and the CLI starts a fresh session (no stale id). Without `resumeCwd` the id is used as before.

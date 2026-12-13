@@ -1,0 +1,55 @@
+{
+  "name": "@agent-harness/api",
+  "version": "0.1.0",
+  "description": "The API server: REST and WebSocket routes generated from the protocol catalogue, auth at the door, createDispatcher(host), the agent-harness-api binary",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "agent-harness-api": "./src/bin.ts"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./Serve": "./src/Serve.ts",
+    "./Modules": "./src/Modules.ts",
+    "./ConsumerPlugins": "./src/ConsumerPlugins.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "bun ../../scripts/BuildSidecar.ts src/Sidecar.ts dist/agent-harness-api --minify --worker ../../packages/plugin-extractors/src/Worker.ts"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/host": "workspace:*",
+    "@agent-harness/plugin-auth": "workspace:*",
+    "@agent-harness/plugin-clock": "workspace:*",
+    "@agent-harness/plugin-extractors": "workspace:*",
+    "@agent-harness/plugin-harnesses": "workspace:*",
+    "@agent-harness/plugin-models": "workspace:*",
+    "@agent-harness/plugin-commands": "workspace:*",
+    "@agent-harness/plugin-prompts": "workspace:*",
+    "@agent-harness/plugin-providers": "workspace:*",
+    "@agent-harness/plugin-seams": "workspace:*",
+    "@agent-harness/plugin-secrets": "workspace:*",
+    "@agent-harness/plugin-marketplace": "workspace:*",
+    "@agent-harness/plugin-mcp": "workspace:*",
+    "@agent-harness/plugin-projects": "workspace:*",
+    "@agent-harness/plugin-skills": "workspace:*",
+    "@agent-harness/openrouter": "workspace:*",
+    "@agent-harness/plugin-agents": "workspace:*",
+    "@agent-harness/plugin-ui": "workspace:*",
+    "@agent-harness/plugin-storage": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/storage": "workspace:*",
+    "@agent-harness/plugin-tools": "workspace:*",
+    "@agent-harness/plugin-trace": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "storage-mikro-libsql": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

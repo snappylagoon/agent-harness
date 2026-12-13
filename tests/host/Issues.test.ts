@@ -1,0 +1,103 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { AiCallerSchema } from "@agent-harness/core/Caller";
+import { IssueCloseReason, IssueEventKind, IssueState } from "@agent-harness/core";
+import { createHost } from "@agent-harness/host";
+import type { IHost } from "@agent-harness/host";
+
+// The issues methods of the host over a temporary database: the service's own rules are in tests/sessions/Issues.test.ts; this proves
+// the host runs it committed, with the access policy of the project, and that a chat's board is a subset of the project's.
+
+const ann = AiCallerSchema.parse({ id: "ann" });
+const bob = AiCallerSchema.parse({ id: "bob" });
+const dirs: string[] = [];
+const hosts: IHost[] = [];
+
+async function open() {
+  const dir = mkdtempSync(join(tmpdir(), "host-iss-"));
+  dirs.push(dir);
+  const host = await createHost({
+    plugins: [
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: [] } },
+      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+    ] as never,
+    projects: join(dir, "projects"),
+    workspaceFolders: join(dir, "state", "workspace-folders.json"),
+    agent: { model: "fake:scripted" },
+    embedding: "none",
+    loops: { embedding: false, files: false, recovery: false, turns: false } as never,
+  });
+  hosts.push(host);
+  const projectId = (await host.createProject({ caller: ann, name: "Board" })).project.id;
+  return { host, projectId };
+}
+
+afterEach(async () => {
+  await Promise.all(hosts.splice(0).map((host) => host.dispose()));
+  for (const dir of dirs.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // a file the OS still holds is a temp file: left for it
+    }
+  }
+});
+
+describe("the board of a project and of a chat", () => {
+  test("a chat's board is a subset of the project's; filters narrow it", async () => {
+    const { host, projectId } = await open();
+    const { session } = await host.createSession({ caller: ann, project: projectId });
+    const onProject = await host.createIssue({ caller: ann, projectId, title: "On the project", labels: ["b"] });
+    const onChat = await host.createIssue({ caller: ann, sessionId: session.id, title: "On the chat", labels: ["a"] });
+    expect(onChat.issue).toMatchObject({ projectId, sessionId: session.id, number: 2, state: IssueState.Open });
+
+    const board = (await host.listIssues({ caller: ann, projectId })).map((one) => one.issue.id);
+    const chat = (await host.listIssues({ caller: ann, sessionId: session.id })).map((one) => one.issue.id);
+    expect(board).toEqual([onProject.issue.id, onChat.issue.id]);
+    expect(chat).toEqual([onChat.issue.id]);
+    expect((await host.listIssues({ caller: ann, projectId, label: "b" })).map((one) => one.issue.id)).toEqual([onProject.issue.id]);
+    expect(await host.listIssues({ caller: ann, projectId, state: IssueState.Closed })).toEqual([]);
+  });
+
+  test("another caller does not see the project's issues", async () => {
+    const { host, projectId } = await open();
+    const made = await host.createIssue({ caller: ann, projectId, title: "Private" });
+    await expect(host.getIssue({ caller: bob, issueId: made.issue.id })).rejects.toMatchObject({ code: "issue_not_found" });
+    await expect(host.listIssues({ caller: bob, projectId })).rejects.toMatchObject({ code: "project_not_found" });
+  });
+});
+
+describe("a change of an issue", () => {
+  test("a state that is not a transition is issue_transition_invalid; closing needs a reason", async () => {
+    const { host, projectId } = await open();
+    const { issue } = await host.createIssue({ caller: ann, projectId, title: "Work" });
+    await expect(host.updateIssue({ caller: ann, issueId: issue.id, state: IssueState.Open })).resolves.toMatchObject({ issue: { state: IssueState.Open } });
+    await expect(host.updateIssue({ caller: ann, issueId: issue.id, state: IssueState.Closed })).rejects.toMatchObject({ code: "issue_invalid" });
+    const closed = await host.updateIssue({ caller: ann, issueId: issue.id, state: IssueState.Closed, closeReason: IssueCloseReason.Completed });
+    expect(closed.issue).toMatchObject({ state: IssueState.Closed, closeReason: IssueCloseReason.Completed });
+    await expect(host.updateIssue({ caller: ann, issueId: issue.id, state: IssueState.InReview })).rejects.toMatchObject({ code: "issue_transition_invalid" });
+  });
+
+  test("a write over a copy that is out of date is issue_conflict", async () => {
+    const { host, projectId } = await open();
+    const { issue } = await host.createIssue({ caller: ann, projectId, title: "Race" });
+    await host.updateIssue({ caller: ann, issueId: issue.id, title: "First" });
+    await expect(host.updateIssue({ caller: ann, issueId: issue.id, title: "Second", expectedUpdatedAt: issue.updatedAt })).rejects.toMatchObject({ code: "issue_conflict" });
+  });
+
+  test("comments and changes are in the log, oldest first", async () => {
+    const { host, projectId } = await open();
+    const { issue } = await host.createIssue({ caller: ann, projectId, title: "Log" });
+    await host.commentIssue({ caller: ann, issueId: issue.id, text: "first" });
+    await host.updateIssue({ caller: ann, issueId: issue.id, state: IssueState.InProgress });
+    await host.commentIssue({ caller: ann, issueId: issue.id, text: "second" });
+    const events = await host.listIssueEvents({ caller: ann, issueId: issue.id });
+    expect(events.map((one) => one.kind)).toEqual([IssueEventKind.Created, IssueEventKind.Commented, IssueEventKind.StateChanged, IssueEventKind.Commented]);
+    expect(events.map((one) => one.seq)).toEqual([1, 2, 3, 4]);
+  });
+});

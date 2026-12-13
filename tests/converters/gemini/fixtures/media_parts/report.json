@@ -1,0 +1,10 @@
+{
+  "dropped": [
+    {
+      "field": "messages[0].content[3].video_url.processing",
+      "reason": "Gemini has no per-part video processing mode"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

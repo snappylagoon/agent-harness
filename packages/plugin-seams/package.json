@@ -1,0 +1,34 @@
+{
+  "name": "@agent-harness/plugin-seams",
+  "version": "0.1.0",
+  "description": "The session-side seams: embedding, access, screen, traceStore, tenant, files, extractors",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Access": "./src/Access.ts",
+    "./Embedding": "./src/Embedding.ts",
+    "./Extractors": "./src/Extractors.ts",
+    "./Files": "./src/Files.ts",
+    "./Screen": "./src/Screen.ts",
+    "./Tenant": "./src/Tenant.ts",
+    "./TraceStore": "./src/TraceStore.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-extractors": "workspace:*",
+    "@agent-harness/plugin-secrets": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

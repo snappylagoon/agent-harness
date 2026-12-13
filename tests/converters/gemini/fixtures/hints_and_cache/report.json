@@ -1,0 +1,29 @@
+{
+  "dropped": [
+    {
+      "field": "prediction",
+      "reason": "the Gemini Developer API has no slot for it; it stays in the run record"
+    },
+    {
+      "field": "metadata",
+      "reason": "the Gemini Developer API has no slot for it; it stays in the run record"
+    },
+    {
+      "field": "session_id",
+      "reason": "the Gemini Developer API has no slot for it; it stays in the run record"
+    },
+    {
+      "field": "cache_control",
+      "reason": "Gemini caches through a cachedContent resource made beforehand, and none was given"
+    }
+  ],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "top_logprobs",
+      "from": 50,
+      "to": 20,
+      "reason": "the provider takes 1 to 20"
+    }
+  ]
+}

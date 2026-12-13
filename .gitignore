@@ -1,0 +1,21 @@
+node_modules/
+dist/
+.env
+*.log
+.DS_Store
+examples/.live-*
+/references/
+.work-*/
+.tmp/
+# the default storage: a libSQL file under ./data (src/db/Storage.ts DEFAULT_URL)
+/data/
+# run output of the golden runner (scripts/Golden.ts: work/golden/report, work/golden/.lock) and the bench (scripts/Bench.ts: work/bench/); safe to delete
+/work/
+# a database or its journal files opened with the repository root as the working folder (the default is under /data/)
+/agent.db
+/*.db
+/*.db-wal
+/*.db-shm
+# the Syncthing patterns of this device (see AGENTS.md, "Syncthing"): per-device sync config, mirrors this file but is not shared
+/.stignore
+/PROVENANCE.local.md

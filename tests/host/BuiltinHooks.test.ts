@@ -1,0 +1,199 @@
+import { describe, expect, test } from "bun:test";
+
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { HookDecisionKind, HookDispatcher, HookEvent } from "@agent-harness/agent";
+
+import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
+
+import { BUILTIN_HOOKS, BUILTIN_HOOK_IDS, MAIN_CHECKOUT_ENV, PROTECTED_PATHS, protectedPathDecision, scrubbedResult, secretPathDecision, uiInstallDecision, uiProtectedPathDecision } from "../../packages/host/src/BuiltinHooks";
+
+const alnum = (length: number): string => "aB3dE5gH7jK9mN1pQ2rS4tU6vW8xY0zC".repeat(2).slice(0, length);
+
+describe("the secret path guard asks about a command that names a place of secrets", () => {
+  test.each<[string, unknown, boolean]>([
+    ["cat of a .env", { command: "cat .env" }, true],
+    ["a key under .ssh", { command: "cat ~/.ssh/id_rsa" }, true],
+    ["a git revision and a path", { command: "git show HEAD:.env" }, true],
+    ["a pipeline", { command: "ls | xargs cat .env.local" }, true],
+    ["the argv form", { argv: ["type", "secrets.json"] }, true],
+    ["a plain read", { command: "cat README.md" }, false],
+    ["a spill file of bash output", { command: "grep -n error C:\\Users\\me\\AppData\\Roaming\\app\\tool-output\\3333aaaa\\bash-1765540000000-1a2b3c4d.txt" }, false],
+    ["no command at all", { path: ".env" }, false],
+  ])("%s", (_name, input, asks) => {
+    expect(secretPathDecision(input)?.decision ?? null).toBe(asks ? HookDecisionKind.Ask : null);
+  });
+});
+
+const MAIN = `C:/work/${HARNESS_NAME}`;
+const ask = HookDecisionKind.Ask;
+const protectedRows: [string, string, unknown, typeof HookDecisionKind.Ask | typeof HookDecisionKind.Block | null][] = [
+  ["protocol scopes", "write_file", { path: "packages/protocol/src/Scopes.ts" }, ask],
+  ["tool permissions", "edit_file", { path: "packages/agent/src/tools/Permissions.ts" }, ask],
+  ["file paths", "write_file", { path: "packages/agent/src/tools/FilePaths.ts" }, ask],
+  ["shell risk", "write_file", { path: "packages/agent/src/tools/ShellRisk.ts" }, ask],
+  ["builtin hooks", "write_file", { path: "packages/host/src/BuiltinHooks.ts" }, ask],
+  ["guards folder", "write_file", { path: "tests/guards/Ratchet.ts" }, ask],
+  ["golden manifest", "edit_file", { path: "tests/golden/support/Manifest.ts" }, ask],
+  ["golden manifests test", "edit_file", { path: "tests/golden/harness/HarnessManifests.test.ts" }, ask],
+  ["golden script", "write_file", { path: "scripts/Golden.ts" }, ask],
+  ["shipped agents", "write_file", { path: "config/agents/builder.agent.yaml" }, ask],
+  ["CI", "write_file", { path: ".github/workflows/ci.yml" }, ask],
+  ["auth plugin", "write_file", { path: "packages/plugin-auth/src/Launch.ts" }, ask],
+  ["api auth", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Auth.ts` }, ask],
+  ["agent auth tool", "write_file", { path: "packages/agent/src/tools/Auth.ts" }, ask],
+  ["secrets plugin", "write_file", { path: "packages/plugin-secrets/src/Store.ts" }, ask],
+  ["api sidecar", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Sidecar.ts` }, ask],
+  ["app sidecar folder", "write_file", { path: `apps/${HARNESS_NAME}-app/src/sidecar/Manager.ts` }, ask],
+  ["sidecar prepare script", "write_file", { path: `apps/${HARNESS_NAME}-app/scripts/PrepareSidecar.ts` }, ask],
+  ["self-edit policy", "write_file", { path: "config/self-edit.policy.yaml" }, ask],
+  ["pty and terminal code", "write_file", { path: "packages/host/src/terminals/BunPtyDriver.ts" }, ask],
+  ["terminal methods", "write_file", { path: "packages/host/src/methods/Terminals.ts" }, ask],
+  ["api terminals", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Terminals.ts` }, ask],
+  ["websocket origin check", "write_file", { path: `apps/${HARNESS_NAME}-api/src/Origin.ts` }, ask],
+  ["a windows path", "write_file", { path: "C:\\w\\wt\\Tests\\Guards\\x.ts" }, ask],
+  ["a harmless path", "write_file", { path: "packages/core/src/Other.ts" }, null],
+  ["a shell command naming one", "bash", { command: "echo x >> packages/host/src/BuiltinHooks.ts" }, ask],
+  ["a shell cwd", "bash", { command: "ls", cwd: "config/agents" }, ask],
+  ["a harmless shell command", "bash", { command: "git status" }, null],
+  ["the main checkout", "bash", { command: "ls", cwd: `${MAIN}/packages` }, HookDecisionKind.Block],
+  ["a worktree beside the main checkout", "write_file", { path: `C:/work/${HARNESS_NAME}-worktrees/x/a.ts` }, null],
+];
+
+describe("the protected paths hook", () => {
+  test.each(protectedRows)("%s", (_name, toolName, toolInput, expected) => {
+    expect(protectedPathDecision({ toolName, toolInput, mainCheckout: MAIN })?.decision ?? null).toBe(expected);
+  });
+
+  test("the reason names the matched path; without the env nothing blocks", () => {
+    expect(protectedPathDecision({ toolName: "write_file", toolInput: { path: "x/.github/a.yml" }, mainCheckout: null })?.reason).toContain(".github/");
+    expect(protectedPathDecision({ toolName: "bash", toolInput: { command: `ls ${MAIN}` }, mainCheckout: null })).toBeNull();
+    expect(PROTECTED_PATHS.every((entry) => entry === entry.toLowerCase())).toBe(true);
+  });
+
+  test("it is registered for the shell tools and the writing file tools, and reads the main checkout from the env", async () => {
+    const hook = BUILTIN_HOOKS.find((one) => one.id === BUILTIN_HOOK_IDS.ProtectedPaths);
+    expect([hook?.event, hook?.kind, hook?.builtin]).toEqual([HookEvent.PreToolUse, "gate", true]);
+    expect(hook?.matcher).toEqual(expect.arrayContaining(["bash", "write_file", "edit_file", "move_file"]));
+    const earlier = process.env[MAIN_CHECKOUT_ENV];
+    process.env[MAIN_CHECKOUT_ENV] = MAIN;
+    try {
+      const verdict = await hook?.handler({ tool_name: "write_file", tool_input: { path: `${MAIN}/a.ts` } } as never, {} as never);
+      expect((verdict as { decision?: string } | undefined)?.decision).toBe(HookDecisionKind.Block);
+    } finally {
+      if (earlier === undefined) {
+        delete process.env[MAIN_CHECKOUT_ENV];
+      } else {
+        process.env[MAIN_CHECKOUT_ENV] = earlier;
+      }
+    }
+  });
+});
+
+describe("the UI install gate", () => {
+  test.each<[string, unknown]>([
+    ["named inline files", { files: { "ui.plugin.json": JSON.stringify({ id: "demo", version: "1.2.0" }) } }],
+    ["no input at all", undefined],
+    ["a plugin id and version", { id: "demo", version: "1.2.0" }],
+  ])("asks for %s", (_name, input) => {
+    expect(uiInstallDecision(input).decision).toBe(HookDecisionKind.Ask);
+  });
+
+  test("names the plugin and the version in its reason", () => {
+    expect(uiInstallDecision({ files: { "ui.plugin.json": JSON.stringify({ id: "demo", version: "1.2.0" }) } }).reason).toContain('"demo" (version 1.2.0)');
+  });
+});
+
+describe("the UI protected paths guard blocks a write into the live plugins folder", () => {
+  const live = "C:\\Users\\ann\\AppData\\app\\ui-plugins";
+  test.each<[string, string, unknown, boolean]>([
+    ["write_file into the folder", "write_file", { path: `${live}\\demo\\ui.plugin.json`, content: "{}" }, true],
+    ["edit_file with a ui-plugins segment", "edit_file", { path: "/data/ui-plugins/demo/ui.plugin.json" }, true],
+    ["a shell command naming the folder", "bash", { command: `cp x.json "${live}/demo/"` }, true],
+    ["a shell command run in the folder", "bash", { command: "ls", cwd: "/data/ui-plugins/demo" }, true],
+    ["the scaffold aimed at the folder", "ui_plugin_scaffold", { path: `${live}/new` }, true],
+    ["write_file in a workspace", "write_file", { path: "work/demo/ui.plugin.json" }, false],
+    ["file content that mentions the folder", "write_file", { path: "notes.md", content: `see ${live}/demo` }, false],
+    ["a shell command elsewhere", "bash", { command: "ls work" }, false],
+  ])("%s", (_name, toolName, toolInput, blocks) => {
+    expect(uiProtectedPathDecision({ toolName, toolInput, folder: live })?.decision ?? null).toBe(blocks ? HookDecisionKind.Block : null);
+  });
+});
+
+describe("the secret scrub", () => {
+  test("takes a look-alike out of text and says how many", () => {
+    const out = scrubbedResult(`ok\nAPI_TOKEN=${alnum(24)}\nAKIAIOSFODNN7EXAMPLE`);
+    expect(out?.text).toBe("ok\nAPI_TOKEN=[secret:detected:named_value]\n[secret:detected:aws_access_key]");
+    expect(out?.reason).toContain("2 look-alike secrets");
+  });
+
+  test.each<[string, unknown]>([["plain text", "3 files changed"], ["a result that is not text", { rows: 3 }]])("leaves %s alone", (_name, response) => {
+    expect(scrubbedResult(response)).toBeNull();
+  });
+});
+
+describe("registered on a dispatcher", () => {
+  const dispatcher = new HookDispatcher();
+  for (const hook of BUILTIN_HOOKS) {
+    dispatcher.register(hook);
+  }
+  const base = { session_id: "s", tenant: "default", turn_id: "t", at: new Date().toISOString(), seq: 1, tool_use_id: "u", step: 1, access: "delete" } as const;
+
+  test("only the shell tools invoke the guard", async () => {
+    const shell = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "bash", tool_input: { command: "cat .env" } } as never);
+    expect(shell.decision).toBe(HookDecisionKind.Ask);
+    // the secret guard and both protected-paths guards match a shell tool
+    expect(shell.ran).toBe(3);
+    const other = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "read_file", tool_input: { command: "cat .env" } } as never);
+    expect(other.ran).toBe(0);
+  });
+
+  test("the list holds the two UI hooks beside the others", () => {
+    expect(Object.values(BUILTIN_HOOK_IDS).sort()).toEqual([
+      "builtin:issue_before_delegation",
+      "builtin:protected_paths",
+      "builtin:secret_path_guard",
+      "builtin:secret_scrub",
+      "builtin:ui_install_gate",
+      "builtin:ui_protected_paths",
+    ]);
+    expect(BUILTIN_HOOKS.map((hook) => hook.id)).toContain(BUILTIN_HOOK_IDS.UiInstallGate);
+  });
+
+  test("the install gate asks for ui_plugin_install and the protected paths guard blocks a write into the live folder", async () => {
+    const asked = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "ui_plugin_install", tool_input: { id: "demo" } } as never);
+    expect(asked.decision).toBe(HookDecisionKind.Ask);
+    const earlier = process.env[UI_PLUGINS_DIR_ENV];
+    process.env[UI_PLUGINS_DIR_ENV] = "/srv/live-folder";
+    try {
+      const write = (path: string) => dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "write_file", tool_input: { path } } as never);
+      expect((await write("/srv/live-folder/demo/ui.plugin.json")).decision).toBe(HookDecisionKind.Block);
+      expect((await write("work/demo.json")).decision).not.toBe(HookDecisionKind.Block);
+    } finally {
+      if (earlier === undefined) {
+        delete process.env[UI_PLUGINS_DIR_ENV];
+      } else {
+        process.env[UI_PLUGINS_DIR_ENV] = earlier;
+      }
+    }
+  });
+
+  test("every tool result passes the scrub, which runs before a hook a person added", async () => {
+    const seen: unknown[] = [];
+    dispatcher.register({ id: "mine", event: HookEvent.PostToolUse, kind: "gate" as never, handler: (payload) => void seen.push((payload as { tool_response?: unknown }).tool_response) });
+    const verdict = await dispatcher.gate(HookEvent.PostToolUse, { ...base, event: "post_tool_use", tool_name: "anything", tool_input: {}, tool_response: `TOKEN=${alnum(20)}` } as never);
+    expect(verdict.modifiedOutput).toBe("TOKEN=[secret:detected:named_value]");
+    expect(seen).toEqual(["TOKEN=[secret:detected:named_value]"]);
+    expect(dispatcher.hooks(HookEvent.PostToolUse).map((hook) => hook.id)).toEqual([BUILTIN_HOOK_IDS.SecretScrub, "mine"]);
+  });
+
+  test("the built-ins do not count against a turn's hook cap", async () => {
+    const small = new HookDispatcher({ maxInvocationsPerTurn: 1 });
+    for (const hook of BUILTIN_HOOKS) {
+      small.register(hook);
+    }
+    for (let i = 0; i < 5; i += 1) {
+      const verdict = await small.gate(HookEvent.PostToolUse, { ...base, event: "post_tool_use", tool_name: "x", tool_input: {}, tool_response: `TOKEN=${alnum(20)}` } as never);
+      expect(verdict.modifiedOutput).toBe("TOKEN=[secret:detected:named_value]");
+    }
+  });
+});

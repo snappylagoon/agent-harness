@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.base.json",
+  "include": ["tests", "examples", "scripts"],
+  "exclude": ["tests/app", "tests/ui-sdk/fixtures"]
+}

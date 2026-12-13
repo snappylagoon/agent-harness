@@ -1,0 +1,10 @@
+{
+  "dropped": [
+    {
+      "field": "top_k",
+      "reason": "unsupported by this model"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

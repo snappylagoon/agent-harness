@@ -1,0 +1,219 @@
+import { existsSync, lstatSync, readFileSync, readlinkSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+
+import { normalizePath, runGit } from "./Git";
+import type { GitRunner } from "./Git";
+
+/** The suffix of the marker file `linkFolder` writes when a link cannot be made. */
+export const LINK_MARKER_SUFFIX = ".link.json";
+
+/**
+ * A branch name git accepts: no spaces, control characters, `~^:?*[\`, `..`, `@{`, leading `-` or `.`, trailing `/`, `.` or `.lock`.
+ * Every forbidden run collapses to one `-`; `/` between words is kept. Never empty (`task`).
+ */
+export function sanitizeBranchName(name: string): string {
+  let out = name
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\s\u0000-\u001f\u007f~^:?*[\]\\]+/g, "-")
+    .replace(/@\{/g, "-")
+    .replace(/\.{2,}/g, "-")
+    .replace(/\/{2,}/g, "/")
+    .replace(/-{2,}/g, "-");
+  for (let previous = ""; previous !== out; ) {
+    previous = out;
+    out = out
+      .replace(/^[-./]+/, "")
+      .replace(/[-./]+$/, "")
+      .replace(/\.lock(\/|$)/g, "-$1")
+      .replace(/\/\.+/g, "/")
+      .replace(/\/-+/g, "/");
+  }
+  return out === "" || out === "@" ? "task" : out;
+}
+
+/** One entry of `git worktree list --porcelain`. */
+export interface IWorktreeEntry {
+  readonly path: string;
+  /** The short branch name; null for a detached head or a bare entry. */
+  readonly branch: string | null;
+  readonly head: string | null;
+  readonly bare: boolean;
+  readonly detached: boolean;
+  readonly prunable: boolean;
+}
+
+/** Parses the porcelain output: blocks separated by a blank line, a Windows path stays as git printed it. */
+export function parseWorktreeList(porcelain: string): IWorktreeEntry[] {
+  const entries: IWorktreeEntry[] = [];
+  for (const block of porcelain.split(/\r?\n\r?\n/)) {
+    let path: string | null = null;
+    let branch: string | null = null;
+    let head: string | null = null;
+    let bare = false;
+    let detached = false;
+    let prunable = false;
+    for (const line of block.split(/\r?\n/)) {
+      if (line.startsWith("worktree ")) path = line.slice("worktree ".length).trim();
+      else if (line.startsWith("HEAD ")) head = line.slice("HEAD ".length).trim();
+      else if (line.startsWith("branch ")) branch = line.slice("branch ".length).trim().replace(/^refs\/heads\//, "");
+      else if (line === "bare") bare = true;
+      else if (line === "detached") detached = true;
+      else if (line === "prunable" || line.startsWith("prunable ")) prunable = true;
+    }
+    if (path !== null && path !== "") {
+      entries.push({ path, branch, head, bare, detached, prunable });
+    }
+  }
+  return entries;
+}
+
+/** The branch to path map of the entries (a detached or bare entry has no branch, so it is left out). */
+export function worktreesByBranch(entries: readonly IWorktreeEntry[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  for (const entry of entries) {
+    if (entry.branch !== null) map[entry.branch] = entry.path;
+  }
+  return map;
+}
+
+export function listWorktrees(repoPath: string, git: GitRunner = runGit): IWorktreeEntry[] {
+  return parseWorktreeList(git(["worktree", "list", "--porcelain"], repoPath));
+}
+
+function branchExists(repoPath: string, branch: string, git: GitRunner): boolean {
+  try {
+    git(["show-ref", "--verify", "--quiet", `refs/heads/${branch}`], repoPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface IAddedWorktree {
+  readonly path: string;
+  readonly branch: string;
+  /** False when the branch was already checked out at `dest`. */
+  readonly created: boolean;
+}
+
+/**
+ * A worktree of `repoPath` at `dest` on `branch`. Idempotent: the branch already checked out at `dest` is returned as is. A branch
+ * that exists is checked out; else it is created from `base` (default: the current head of the repo).
+ */
+export function addWorktree(repoPath: string, dest: string, branch: string, base?: string, git: GitRunner = runGit): IAddedWorktree {
+  const wanted = normalizePath(dest);
+  const present = listWorktrees(repoPath, git).find((entry) => normalizePath(entry.path) === wanted && !entry.prunable);
+  if (present !== undefined && present.branch === branch) {
+    return { path: dest, branch, created: false };
+  }
+  if (branchExists(repoPath, branch, git)) {
+    git(["worktree", "add", dest, branch], repoPath);
+  } else {
+    git(["worktree", "add", "-b", branch, dest, ...(base === undefined ? [] : [base])], repoPath);
+  }
+  return { path: dest, branch, created: true };
+}
+
+export interface IWorktreeStatus {
+  readonly branch: string | null;
+  /** Uncommitted files: `git status --porcelain` is not empty. */
+  readonly dirty: boolean;
+  /** The branch has commits that neither the default branch nor any remote has. */
+  readonly unmerged: boolean;
+}
+
+function resolves(path: string, ref: string, git: GitRunner): boolean {
+  try {
+    git(["rev-parse", "--verify", "--quiet", ref], path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The state of one worktree. `defaultBranch` is the repo's; one that does not resolve is ignored (remotes still count). */
+export function worktreeStatus(path: string, defaultBranch?: string | null, git: GitRunner = runGit): IWorktreeStatus {
+  const name = git(["rev-parse", "--abbrev-ref", "HEAD"], path);
+  const branch = name === "HEAD" ? null : name;
+  const dirty = git(["status", "--porcelain"], path) !== "";
+  const exclude = defaultBranch !== undefined && defaultBranch !== null && defaultBranch !== branch && resolves(path, defaultBranch, git) ? [defaultBranch] : [];
+  const count = git(["rev-list", "--count", branch ?? "HEAD", "--not", ...exclude, "--remotes"], path);
+  return { branch, dirty, unmerged: Number(count) > 0 };
+}
+
+/** Removes the worktree (`force` also drops a dirty one), prunes, and deletes its branch only when merged (`git branch -d`). */
+export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit): void {
+  let branch: string | null = null;
+  if (existsSync(dest)) {
+    try {
+      const name = git(["rev-parse", "--abbrev-ref", "HEAD"], dest);
+      branch = name === "HEAD" ? null : name;
+    } catch {
+      branch = null;
+    }
+    git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
+  }
+  git(["worktree", "prune"], repoPath);
+  if (branch !== null) {
+    try {
+      git(["branch", "-d", branch], repoPath);
+    } catch {
+      // not merged (or checked out elsewhere): the branch stays
+    }
+  }
+}
+
+export type LinkMode = "linked" | "marker";
+
+/**
+ * Makes `link` point at `target`: a directory symlink (a junction on Windows, which needs no privilege). When the link cannot be
+ * made, a marker file `<link>.link.json` with `{ "target": ... }` is written instead.
+ */
+export function linkFolder(target: string, link: string): LinkMode {
+  try {
+    symlinkSync(resolve(target), link, process.platform === "win32" ? "junction" : "dir");
+    return "linked";
+  } catch {
+    writeFileSync(`${link}${LINK_MARKER_SUFFIX}`, `${JSON.stringify({ target: resolve(target) })}\n`);
+    return "marker";
+  }
+}
+
+/** The target a link or its marker points at; null when `link` is neither. */
+export function linkTarget(link: string): string | null {
+  try {
+    if (lstatSync(link).isSymbolicLink()) {
+      return resolve(dirname(link), readlinkSafe(link));
+    }
+  } catch {
+    // no link: look for the marker
+  }
+  try {
+    return (JSON.parse(readFileSync(`${link}${LINK_MARKER_SUFFIX}`, "utf8")) as { target: string }).target;
+  } catch {
+    return null;
+  }
+}
+
+function readlinkSafe(link: string): string {
+  return readlinkSync(link);
+}
+
+/** Removes a link or marker made by `linkFolder`; the target is never touched. False when nothing was there. */
+export function unlinkFolder(link: string): boolean {
+  let removed = false;
+  try {
+    if (lstatSync(link).isSymbolicLink()) {
+      unlinkSync(link);
+      removed = true;
+    }
+  } catch {
+    // not there
+  }
+  const marker = `${link}${LINK_MARKER_SUFFIX}`;
+  if (existsSync(marker)) {
+    rmSync(marker, { force: true });
+    removed = true;
+  }
+  return removed;
+}

@@ -1,0 +1,83 @@
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { BotIcon, ChevronDownIcon } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+
+import { InputGroupButton } from "@/components/ui/input-group";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
+import { notifyError } from "../../lib/Toast";
+import { Mark, ModelList } from "../models/ModelPicker";
+import { useOfferings } from "../models/Offerings";
+import type { DraftModel } from "../models/Offerings";
+import { carryEffort, chipGroups, effortLabel, entryOf, shortName } from "./Models";
+import { SETTLED, finished, picked, shownChoice } from "./ModelPick";
+import type { Pick, PickStep } from "./ModelPick";
+import { choiceOf, withChoice } from "./Settings";
+import type { ModelChoice } from "./Settings";
+
+// The Model Selector: a popover from the composer footer around the `ModelPicker` list (search, filter chips, models grouped by maker, Ctrl+1 to Ctrl+4) with, pinned
+// under the list, the reasoning level of the chosen model. The picker answers an address; this wrapper composes the choice `{model, reasoning}`, kept as the session labels
+// `model` and `reasoning` (so any client sees it), and the chat sends both as the setting of every turn it starts (`turnSettings`).
+
+export function ModelSelector({ sessionId, labels, draft }: { sessionId: string | null; labels: Readonly<Record<string, string>> | undefined; draft?: DraftModel }) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const offerings = useOfferings();
+  const search = useRef<HTMLInputElement>(null);
+  // The choice being saved (see ModelPick.ts): the button shows the newest pick, and a pick made while one is in flight waits and goes after it.
+  const [pick, setPick] = useState<Pick>(SETTLED);
+  const pickRef = useRef<Pick>(SETTLED);
+  const current = draft === undefined ? shownChoice(pick, choiceOf(labels)) : draft.value;
+  const entries = useMemo(() => (offerings.data ?? []).map(entryOf), [offerings.data]);
+  const groups = useMemo(() => chipGroups(entries), [entries]);
+  const send = (choice: ModelChoice): void => {
+    // the labels the save builds on are the session's (the newest the screen has); a pick waiting behind this one is sent when this one ends
+    choose.mutate(choice, {
+      onSettled: () => step(finished(pickRef.current)),
+    });
+  };
+  const step = (next: PickStep): void => {
+    pickRef.current = next.state;
+    setPick(next.state);
+    if (next.send !== null) {
+      send(next.send);
+    }
+  };
+  const choose = useMutation({
+    mutationFn: (choice: ModelChoice) => (sessionId === null ? Promise.resolve(null) : client.sessions.update({ sessionId, labels: withChoice(labels, choice) })),
+    onSuccess: () => queries.invalidateQueries({ queryKey: keys.sessions.all }),
+    onError: notifyError,
+  });
+  const apply = (choice: ModelChoice): void => {
+    if (draft === undefined) {
+      step(picked(pickRef.current, choice));
+    } else {
+      draft.onChange(choice);
+    }
+  };
+
+  const entry = entries.find((one) => one.address === current.model);
+  const effort = carryEffort(entry, current.reasoning);
+  const name = current.model === "" ? "Default model" : entry === undefined ? current.model : shortName(entry, groups.find((one) => one.id === entry.groupId));
+  return (
+    <Popover>
+      <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
+        {current.model === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? current.model} />}
+        <span className="max-w-[min(10rem,30cqw)] truncate">{name}</span>
+        {effort === "" ? null : <span className="text-muted-foreground">{effortLabel(effort)}</span>}
+        <ChevronDownIcon aria-hidden />
+      </PopoverTrigger>
+      <PopoverContent side="top" align="start" initialFocus={search} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
+        <ModelList
+          input={search}
+          entries={entries}
+          value={current.model}
+          emptyLabel="Default model"
+          onChoose={(address) => apply({ model: address, reasoning: carryEffort(entries.find((one) => one.address === address), current.reasoning) })}
+          reasoning={{ value: current.reasoning, onChange: (level) => apply({ model: current.model, reasoning: level }) }}
+        />
+      </PopoverContent>
+    </Popover>
+  );
+}

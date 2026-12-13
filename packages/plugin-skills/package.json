@@ -1,0 +1,27 @@
+{
+  "name": "@agent-harness/plugin-skills",
+  "version": "0.1.0",
+  "description": "Skill directory plugin",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Authored": "./src/Authored.ts",
+    "./Directory": "./src/Directory.ts",
+    "./Internal": "./src/Internal.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

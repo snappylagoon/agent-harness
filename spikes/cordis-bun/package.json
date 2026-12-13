@@ -1,0 +1,12 @@
+{
+  "name": "cordis-bun-spike",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@deepseek-ai/cordis": "^4.1.0",
+    "@deepseek-ai/cordis-plugin-hmr": "latest",
+    "@deepseek-ai/cordis-plugin-include": "latest",
+    "@deepseek-ai/cordis-plugin-loader": "latest",
+    "@harness/kernel": "file:./harness-kernel"
+  }
+}

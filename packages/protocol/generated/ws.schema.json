@@ -1,0 +1,5760 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "agent-harness WebSocket protocol",
+  "description": "Frames of /api/v1/harness/ws (subprotocol agent-harness.v1, protocol version 1) and the feed events. Generated from packages/protocol: do not edit.",
+  "$ref": "#/$defs/WsFrame",
+  "x-feed-kinds": {
+    "commit": [
+      "request.received",
+      "turn.started",
+      "turn.suspended",
+      "turn.resumed",
+      "context.built",
+      "model.requested",
+      "model.generated",
+      "message.appended",
+      "tool.calls_requested",
+      "tool.approval_requested",
+      "tool.approval_accepted",
+      "tool.approval_denied",
+      "tool.started",
+      "tool.repair_requested",
+      "tool.repaired",
+      "tool.result",
+      "ask.requested",
+      "ask.answered",
+      "ask.declined",
+      "ask.expired",
+      "permission.requested",
+      "permission.approved",
+      "permission.denied",
+      "operation.completed",
+      "operation.failed",
+      "operation.skipped",
+      "control.accepted",
+      "control.applied"
+    ],
+    "observe": [
+      "request.refused",
+      "turn.ended",
+      "context.building",
+      "model.delta",
+      "model.retrying",
+      "model.failed",
+      "model.cache_miss_suspected",
+      "tool.redacted",
+      "tool.mock_applied",
+      "graph.entered",
+      "graph.exited",
+      "graph.routed",
+      "graph.budget_checked",
+      "control.rejected",
+      "job.started",
+      "job.settled",
+      "hook.started",
+      "hook.completed",
+      "hook.failed"
+    ],
+    "session": [
+      "session.created",
+      "session.state_changed",
+      "request.queued",
+      "request.applied",
+      "request.edit_started",
+      "request.edit_ended",
+      "request.promoted",
+      "request.updated",
+      "turn.appended",
+      "turn.claimed",
+      "turn.prepared",
+      "turn.separator",
+      "turn.persisted"
+    ],
+    "marker": [
+      "feed.gap",
+      "feed.end",
+      "trace.dropped"
+    ]
+  },
+  "x-methods": {
+    "turns.start": {
+      "transport": "rest+ws",
+      "scope": "turns:run",
+      "params": "turns.start.params",
+      "result": "turns.start.result"
+    },
+    "turns.steer": {
+      "transport": "rest+ws",
+      "scope": "turns:run",
+      "params": "turns.steer.params",
+      "result": "turns.steer.result"
+    },
+    "turns.cancel": {
+      "transport": "rest+ws",
+      "scope": "turns:run",
+      "params": "turns.cancel.params",
+      "result": "turns.cancel.result"
+    },
+    "turns.follow": {
+      "transport": "ws",
+      "scope": "sessions:read",
+      "params": "turns.follow.params",
+      "result": "turns.follow.result",
+      "event": "turns.follow.event"
+    },
+    "turns.answer": {
+      "transport": "rest+ws",
+      "scope": "turns:run",
+      "params": "turns.answer.params",
+      "result": "turns.answer.result"
+    },
+    "approvals.answer": {
+      "transport": "rest+ws",
+      "scope": "turns:run",
+      "params": "approvals.answer.params",
+      "result": "approvals.answer.result"
+    },
+    "terminals.create": {
+      "transport": "rest+ws",
+      "scope": "terminals:run",
+      "params": "terminals.create.params",
+      "result": "terminals.create.result"
+    },
+    "terminals.resize": {
+      "transport": "rest+ws",
+      "scope": "terminals:run",
+      "params": "terminals.resize.params",
+      "result": "terminals.resize.result"
+    },
+    "terminals.input": {
+      "transport": "ws",
+      "scope": "terminals:run",
+      "params": "terminals.input.params",
+      "result": "terminals.input.result"
+    },
+    "terminals.attach": {
+      "transport": "ws",
+      "scope": "terminals:run",
+      "params": "terminals.attach.params",
+      "result": "terminals.attach.result",
+      "event": "terminals.attach.event"
+    },
+    "terminals.ack": {
+      "transport": "ws",
+      "scope": "terminals:run",
+      "params": "terminals.ack.params",
+      "result": "terminals.ack.result"
+    },
+    "terminals.watch": {
+      "transport": "ws",
+      "scope": "terminals:read",
+      "params": "terminals.watch.params",
+      "result": "terminals.watch.result",
+      "event": "terminals.watch.event"
+    },
+    "sessions.watch": {
+      "transport": "ws",
+      "scope": "sessions:read",
+      "params": "sessions.watch.params",
+      "result": "sessions.watch.result",
+      "event": "sessions.watch.event"
+    },
+    "ui.watch": {
+      "transport": "ws",
+      "scope": "*",
+      "params": "ui.watch.params",
+      "result": "ui.watch.result",
+      "event": "ui.watch.event"
+    },
+    "approvals.watch": {
+      "transport": "ws",
+      "scope": "approvals:read",
+      "params": "approvals.watch.params",
+      "result": "approvals.watch.result",
+      "event": "approvals.watch.event"
+    },
+    "jobs.watch": {
+      "transport": "ws",
+      "scope": "jobs:read",
+      "params": "jobs.watch.params",
+      "result": "jobs.watch.result",
+      "event": "jobs.watch.event"
+    },
+    "memory.watch": {
+      "transport": "ws",
+      "scope": "memory:read",
+      "params": "memory.watch.params",
+      "result": "memory.watch.result",
+      "event": "memory.watch.event"
+    },
+    "host.events": {
+      "transport": "ws",
+      "scope": "admin:operator",
+      "params": "host.events.params",
+      "result": "host.events.result",
+      "event": "host.events.event"
+    },
+    "events.subscribe": {
+      "transport": "ws",
+      "scope": "events:read",
+      "params": "events.subscribe.params",
+      "result": "events.subscribe.result",
+      "event": "events.subscribe.event"
+    },
+    "events.read": {
+      "transport": "rest+ws",
+      "scope": "events:read",
+      "params": "events.read.params",
+      "result": "events.read.result"
+    },
+    "notifications.list": {
+      "transport": "rest+ws",
+      "scope": "notifications:read",
+      "params": "notifications.list.params",
+      "result": "notifications.list.result"
+    },
+    "notifications.mark_seen": {
+      "transport": "rest+ws",
+      "scope": "notifications:write",
+      "params": "notifications.mark_seen.params",
+      "result": "notifications.mark_seen.result"
+    },
+    "notifications.dismiss": {
+      "transport": "rest+ws",
+      "scope": "notifications:write",
+      "params": "notifications.dismiss.params",
+      "result": "notifications.dismiss.result"
+    },
+    "notifications.answer_self_edit": {
+      "transport": "rest+ws",
+      "scope": "notifications:write",
+      "params": "notifications.answer_self_edit.params",
+      "result": "notifications.answer_self_edit.result"
+    },
+    "notifications.settings.get": {
+      "transport": "rest+ws",
+      "scope": "notifications:read",
+      "params": "notifications.settings.get.params",
+      "result": "notifications.settings.get.result"
+    },
+    "notifications.settings.set": {
+      "transport": "rest+ws",
+      "scope": "notifications:write",
+      "params": "notifications.settings.set.params",
+      "result": "notifications.settings.set.result"
+    },
+    "presence.set": {
+      "transport": "rest+ws",
+      "scope": "notifications:write",
+      "params": "presence.set.params",
+      "result": "presence.set.result"
+    }
+  },
+  "$defs": {
+    "Caller": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "user",
+            "service"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "kind"
+      ]
+    },
+    "Features": {
+      "type": "object",
+      "properties": {
+        "embedding": {
+          "type": "string",
+          "description": "A model address or `none`"
+        },
+        "files": {
+          "type": "string"
+        },
+        "extractors": {
+          "type": "string"
+        },
+        "search_modes": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "hybrid",
+              "semantic",
+              "keyword",
+              "grep",
+              "glob"
+            ]
+          }
+        },
+        "trace": {
+          "type": "boolean"
+        },
+        "feed": {
+          "type": "boolean"
+        },
+        "terminals": {
+          "type": "boolean",
+          "description": "Whether the host runs terminals (`terminals.enabled`); a client hides the terminal kind when false"
+        }
+      },
+      "required": [
+        "embedding",
+        "files",
+        "extractors",
+        "search_modes",
+        "trace",
+        "feed",
+        "terminals"
+      ]
+    },
+    "FeedLine": {
+      "$ref": "#/$defs/FeedLine"
+    },
+    "AiMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "role": {
+          "type": "string",
+          "enum": [
+            "system",
+            "user",
+            "assistant",
+            "tool"
+          ]
+        },
+        "content": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AiMessagePart"
+          }
+        },
+        "caller": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Caller"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ]
+    },
+    "AiMessagePart": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "reasoning"
+            },
+            "text": {
+              "type": "string"
+            },
+            "signature": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "redacted_data": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "tool_use"
+            },
+            "tool_use_id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "input": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "kind",
+            "tool_use_id",
+            "name",
+            "input"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "tool_result"
+            },
+            "tool_use_id": {
+              "type": "string"
+            },
+            "output": {
+              "type": "string"
+            },
+            "is_error": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "kind",
+            "tool_use_id",
+            "output",
+            "is_error"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "file"
+            },
+            "media_type": {
+              "type": "string"
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "source": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "uri"
+                    },
+                    "uri": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "uri"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "bytes"
+                    },
+                    "data": {
+                      "type": "string",
+                      "description": "base64"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "data"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "provider_file"
+                    },
+                    "provider": {
+                      "type": "string"
+                    },
+                    "file_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "provider",
+                    "file_id"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "const": "stored_file"
+                    },
+                    "file_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "sha256": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "file_id",
+                    "sha256"
+                  ]
+                }
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "media_type",
+            "source"
+          ]
+        }
+      ]
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "content": {
+          "$ref": "#/$defs/AiMessage"
+        },
+        "author_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "author_kind": {
+          "type": "string",
+          "enum": [
+            "user",
+            "service"
+          ]
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "message",
+            "steer",
+            "answer"
+          ]
+        },
+        "disposition": {
+          "type": "string",
+          "enum": [
+            "next_turn",
+            "inject",
+            "redirect"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "queued",
+            "applied",
+            "coalesced",
+            "withdrawn",
+            "expired",
+            "dropped"
+          ]
+        },
+        "options": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timeline_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "applied_to_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "coalesced_into_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "applied_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "seq",
+        "content",
+        "author_id",
+        "author_kind",
+        "kind",
+        "disposition",
+        "state",
+        "options",
+        "reason",
+        "idempotency_key",
+        "timeline_id",
+        "applied_to_turn_id",
+        "coalesced_into_id",
+        "expires_at",
+        "created_at",
+        "applied_at"
+      ],
+      "additionalProperties": false
+    },
+    "Turn": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "origin_timeline_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "depth": {
+          "type": "integer"
+        },
+        "parent_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "continues_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trigger": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "job_result"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "What started the turn when it was not a person's message: `job_result` (a delegate's end delivered into the conversation); null for a person's"
+        },
+        "job_id": {
+          "description": "The job whose result started the turn (the first one when several results were batched into it); null unless `trigger` is set",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "agent_revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "external_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "awaiting_approval",
+            "awaiting_input",
+            "awaiting_tool",
+            "final_answer",
+            "exhausted",
+            "failed",
+            "canceled",
+            "timed_out"
+          ]
+        },
+        "suspended_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "suspension": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "deadline_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "input_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_read_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cache_write_tokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "steps_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "tool_calls_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "duration_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "waited_ms": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cost_usd": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "A decimal string, for example 0.0123"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "unpriced_messages": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "started_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "last_event_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancel_requested_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cancel_reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cancelling": {
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "cause_category": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "budget",
+                "model",
+                "approval",
+                "ask",
+                "tools",
+                "runtime",
+                "cancel",
+                "request",
+                "internal"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cause_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "budget_steps",
+                "budget_tokens",
+                "budget_cost",
+                "budget_seconds",
+                "output_truncated",
+                "context_window_exceeded",
+                "content_filter",
+                "model_refused_request",
+                "model_throttled",
+                "model_unavailable",
+                "model_stream_incomplete",
+                "approval_timeout",
+                "approval_declined",
+                "approver_failed",
+                "denied_by_rule",
+                "question_expired",
+                "ask_failed",
+                "tools_unavailable",
+                "runtime_unavailable",
+                "runtime_rejected",
+                "placement_refused",
+                "no_runtime",
+                "turn_lost",
+                "worker_lost",
+                "connection_lost",
+                "canceled_by_user",
+                "canceled_by_session",
+                "canceled_by_system",
+                "invalid_request",
+                "invalid_context",
+                "harness_unsupported",
+                "internal_error",
+                "routing_failed"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "cause_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "cause_detail": {
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error_code": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "error_message": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "model": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "harness": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "origin_timeline_id",
+        "depth",
+        "parent_turn_id",
+        "origin_turn_id",
+        "continues_turn_id",
+        "trigger",
+        "job_id",
+        "agent_revision",
+        "external_ref",
+        "state",
+        "suspended_at",
+        "suspension",
+        "deadline_at",
+        "input_tokens",
+        "output_tokens",
+        "cache_read_tokens",
+        "cache_write_tokens",
+        "steps_count",
+        "tool_calls_count",
+        "duration_ms",
+        "waited_ms",
+        "cost_usd",
+        "unpriced_messages",
+        "started_at",
+        "ended_at",
+        "last_event_at",
+        "cancel_requested_at",
+        "cancel_reason",
+        "cancelling",
+        "metadata",
+        "cause_category",
+        "cause_code",
+        "cause_message",
+        "cause_detail",
+        "error_code",
+        "error_message",
+        "model",
+        "harness"
+      ],
+      "additionalProperties": false
+    },
+    "WaitingOn": {
+      "type": "object",
+      "properties": {
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "pending",
+                "running",
+                "awaiting_approval",
+                "awaiting_input",
+                "awaiting_tool",
+                "final_answer",
+                "exhausted",
+                "failed",
+                "canceled",
+                "timed_out"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "since": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queue_depth": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "turn_id",
+        "state",
+        "since",
+        "queue_depth"
+      ],
+      "additionalProperties": false
+    },
+    "Ask": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ask_id": {
+          "type": "string"
+        },
+        "root_session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "raised_session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "raised_turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tool": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "answered",
+            "expired",
+            "canceled"
+          ]
+        },
+        "answer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Answer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "answered_by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "answered_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "ask_id",
+        "root_session_id",
+        "raised_session_id",
+        "raised_turn_id",
+        "path",
+        "tool",
+        "input",
+        "title",
+        "description",
+        "created_at",
+        "expires_at",
+        "state",
+        "answer",
+        "answered_by",
+        "answered_at"
+      ],
+      "additionalProperties": false
+    },
+    "Answer": {
+      "type": "object",
+      "properties": {
+        "ask_id": {
+          "type": "string"
+        },
+        "by": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "answered",
+            "declined"
+          ]
+        },
+        "approved": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "duration": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "once",
+                "turn",
+                "session"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question_id": {
+                "type": "string"
+              },
+              "chosen": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "custom": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "question_id",
+              "chosen"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "ask_id",
+        "by",
+        "at",
+        "outcome",
+        "approved",
+        "reason",
+        "duration",
+        "replies"
+      ],
+      "additionalProperties": false
+    },
+    "Terminal": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "title": {
+          "type": "string"
+        },
+        "cwd": {
+          "type": "string",
+          "description": "The absolute working folder the shell started in"
+        },
+        "cwd_source": {
+          "type": "string",
+          "enum": [
+            "explicit",
+            "session",
+            "project",
+            "default"
+          ]
+        },
+        "shell": {
+          "type": "string",
+          "description": "The id of the shell (`terminals.shells`)"
+        },
+        "pid": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The shell process; null when it is not known (a fake driver) or has ended"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "running",
+            "exited"
+          ]
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Set when `status` is `exited`"
+        },
+        "cols": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "head": {
+          "type": "integer",
+          "description": "The offset after the newest output"
+        },
+        "session_id": {
+          "description": "The chat the terminal was opened for, when there is one",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "opener": {
+          "type": "string",
+          "enum": [
+            "user",
+            "agent"
+          ],
+          "description": "Who opened it: the user, or the agent (`terminal_open`)"
+        },
+        "owner_session_id": {
+          "description": "For an agent-opened terminal, the chat of the agent that owns it",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "shared": {
+          "type": "boolean",
+          "description": "A terminal of the user that the agent may read and type into (`terminals.update`); an agent-opened terminal is the agent's own"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "cwd",
+        "cwd_source",
+        "shell",
+        "pid",
+        "status",
+        "exit_code",
+        "cols",
+        "rows",
+        "head",
+        "opener",
+        "shared"
+      ],
+      "additionalProperties": false
+    },
+    "Session": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "agent_ref": {
+          "type": "string"
+        },
+        "session_type": {
+          "type": "string"
+        },
+        "owner_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tenant": {
+          "type": "string"
+        },
+        "active_timeline_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "title_run_id": {
+          "description": "The run (`sessions.operations.get`) that set the title: a model's, or a person's rename recorded as a run; null while untitled",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "active",
+            "suspended",
+            "closed"
+          ]
+        },
+        "forked_from_session_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "forked_from_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "source": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "parent_session_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parent_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "parent_call_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "idempotency_key": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "labels": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "team_ref": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "agent_ref",
+        "session_type",
+        "owner_id",
+        "tenant",
+        "active_timeline_id",
+        "title",
+        "title_run_id",
+        "state",
+        "forked_from_session_id",
+        "forked_from_turn_id",
+        "trigger",
+        "source",
+        "parent_session_id",
+        "parent_turn_id",
+        "parent_call_id",
+        "idempotency_key",
+        "labels",
+        "team_ref",
+        "created_at",
+        "updated_at"
+      ],
+      "additionalProperties": false
+    },
+    "PendingApproval": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ask_id": {
+          "type": "string"
+        },
+        "root_session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "raised_session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "raised_turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "tool": {
+          "type": "string"
+        },
+        "input": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "created_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "ask_id",
+        "root_session_id",
+        "raised_session_id",
+        "raised_turn_id",
+        "path",
+        "tool",
+        "input",
+        "title",
+        "description",
+        "created_at",
+        "expires_at"
+      ],
+      "additionalProperties": false
+    },
+    "Job": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "call_id": {
+          "type": "string"
+        },
+        "tool": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "running",
+            "succeeded",
+            "failed",
+            "canceled",
+            "lost"
+          ]
+        },
+        "caller_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "output": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "error": {
+          "anyOf": [
+            {},
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "child_session_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivered_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivery": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "steered",
+                "continuation",
+                "new_turn",
+                "none"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "delivered_turn_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "session_id",
+        "turn_id",
+        "call_id",
+        "tool",
+        "state",
+        "caller_id",
+        "output",
+        "error",
+        "child_session_id",
+        "started_at",
+        "finished_at",
+        "delivered_at",
+        "delivery",
+        "delivered_turn_id"
+      ],
+      "additionalProperties": false
+    },
+    "WsFrame": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "params": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "result": {}
+              },
+              "required": [
+                "id",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sub": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cursor": {
+              "type": "string"
+            },
+            "event": {}
+          },
+          "required": [
+            "sub",
+            "cursor",
+            "event"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "auth.hello"
+                },
+                "token": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocol": {
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ]
+                },
+                "client": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "token",
+                "protocol"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "auth.ok"
+                },
+                "protocol": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "caller": {
+                  "$ref": "#/$defs/Caller"
+                },
+                "tenant": {
+                  "type": "string"
+                },
+                "features": {
+                  "$ref": "#/$defs/Features"
+                },
+                "limits": {
+                  "type": "object",
+                  "properties": {
+                    "max_frame_bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max_subscriptions": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "heartbeat_seconds": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "max_frame_bytes",
+                    "max_subscriptions",
+                    "heartbeat_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "protocol",
+                "caller",
+                "tenant",
+                "features",
+                "limits"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "auth.error"
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "ping"
+                },
+                "t": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ctl",
+                "t"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "pong"
+                },
+                "t": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ctl",
+                "t"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "unsubscribe"
+                },
+                "sub": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "ctl",
+                "sub"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "unsubscribed"
+                },
+                "sub": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "ctl",
+                "sub"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "closed"
+                },
+                "sub": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "ended",
+                    "lagged",
+                    "access_lost",
+                    "error"
+                  ]
+                },
+                "cursor": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "sub",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "goodbye"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "shutting_down"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    "ClientFrame": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "method": {
+              "type": "string",
+              "minLength": 1
+            },
+            "params": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "auth.hello"
+                },
+                "token": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "protocol": {
+                  "type": "object",
+                  "properties": {
+                    "min": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "min",
+                    "max"
+                  ]
+                },
+                "client": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "version"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "token",
+                "protocol"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "ping"
+                },
+                "t": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ctl",
+                "t"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "pong"
+                },
+                "t": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ctl",
+                "t"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "unsubscribe"
+                },
+                "sub": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "ctl",
+                "sub"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    "ServerFrame": {
+      "anyOf": [
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "result": {}
+              },
+              "required": [
+                "id",
+                "result"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "sub": {
+              "type": "string",
+              "minLength": 1
+            },
+            "cursor": {
+              "type": "string"
+            },
+            "event": {}
+          },
+          "required": [
+            "sub",
+            "cursor",
+            "event"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "auth.ok"
+                },
+                "protocol": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "caller": {
+                  "$ref": "#/$defs/Caller"
+                },
+                "tenant": {
+                  "type": "string"
+                },
+                "features": {
+                  "$ref": "#/$defs/Features"
+                },
+                "limits": {
+                  "type": "object",
+                  "properties": {
+                    "max_frame_bytes": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "max_subscriptions": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "heartbeat_seconds": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "max_frame_bytes",
+                    "max_subscriptions",
+                    "heartbeat_seconds"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "protocol",
+                "caller",
+                "tenant",
+                "features",
+                "limits"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "auth.error"
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "error"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "ping"
+                },
+                "t": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ctl",
+                "t"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "pong"
+                },
+                "t": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "ctl",
+                "t"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "unsubscribed"
+                },
+                "sub": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "ctl",
+                "sub"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "closed"
+                },
+                "sub": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "ended",
+                    "lagged",
+                    "access_lost",
+                    "error"
+                  ]
+                },
+                "cursor": {
+                  "type": "string"
+                },
+                "error": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "sub",
+                "reason"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "ctl": {
+                  "type": "string",
+                  "const": "goodbye"
+                },
+                "reason": {
+                  "type": "string",
+                  "enum": [
+                    "shutting_down"
+                  ]
+                }
+              },
+              "required": [
+                "ctl",
+                "reason"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    "WsRequest": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "method": {
+          "type": "string",
+          "minLength": 1
+        },
+        "params": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "method",
+        "params"
+      ],
+      "additionalProperties": false
+    },
+    "WsResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "result": {}
+      },
+      "required": [
+        "id",
+        "result"
+      ],
+      "additionalProperties": false
+    },
+    "WsError": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "integer"
+            }
+          ]
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string"
+            },
+            "details": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "details"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "WsNotification": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "event": {}
+      },
+      "required": [
+        "sub",
+        "cursor",
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "FeedNotification": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "event": {
+          "$ref": "#/$defs/FeedLine"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor",
+        "event"
+      ],
+      "additionalProperties": false
+    },
+    "Control": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "auth.hello"
+            },
+            "token": {
+              "type": "string",
+              "minLength": 1
+            },
+            "protocol": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "max": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ]
+            },
+            "client": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "name",
+                "version"
+              ]
+            }
+          },
+          "required": [
+            "ctl",
+            "token",
+            "protocol"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "auth.ok"
+            },
+            "protocol": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "caller": {
+              "$ref": "#/$defs/Caller"
+            },
+            "tenant": {
+              "type": "string"
+            },
+            "features": {
+              "$ref": "#/$defs/Features"
+            },
+            "limits": {
+              "type": "object",
+              "properties": {
+                "max_frame_bytes": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "max_subscriptions": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "heartbeat_seconds": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "max_frame_bytes",
+                "max_subscriptions",
+                "heartbeat_seconds"
+              ]
+            }
+          },
+          "required": [
+            "ctl",
+            "protocol",
+            "caller",
+            "tenant",
+            "features",
+            "limits"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "auth.error"
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "details"
+              ]
+            }
+          },
+          "required": [
+            "ctl",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "ping"
+            },
+            "t": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ctl",
+            "t"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "pong"
+            },
+            "t": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "ctl",
+            "t"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "unsubscribe"
+            },
+            "sub": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "ctl",
+            "sub"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "unsubscribed"
+            },
+            "sub": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "ctl",
+            "sub"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "closed"
+            },
+            "sub": {
+              "type": "string",
+              "minLength": 1
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "ended",
+                "lagged",
+                "access_lost",
+                "error"
+              ]
+            },
+            "cursor": {
+              "type": "string"
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string"
+                },
+                "details": {
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              },
+              "required": [
+                "code",
+                "message",
+                "details"
+              ]
+            }
+          },
+          "required": [
+            "ctl",
+            "sub",
+            "reason"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ctl": {
+              "type": "string",
+              "const": "goodbye"
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "shutting_down"
+              ]
+            }
+          },
+          "required": [
+            "ctl",
+            "reason"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "AuthHello": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "auth.hello"
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1
+        },
+        "protocol": {
+          "type": "object",
+          "properties": {
+            "min": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "min",
+            "max"
+          ]
+        },
+        "client": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "version": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "version"
+          ]
+        }
+      },
+      "required": [
+        "ctl",
+        "token",
+        "protocol"
+      ],
+      "additionalProperties": false
+    },
+    "AuthOk": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "auth.ok"
+        },
+        "protocol": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "caller": {
+          "$ref": "#/$defs/Caller"
+        },
+        "tenant": {
+          "type": "string"
+        },
+        "features": {
+          "$ref": "#/$defs/Features"
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "max_frame_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "max_subscriptions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "heartbeat_seconds": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "max_frame_bytes",
+            "max_subscriptions",
+            "heartbeat_seconds"
+          ]
+        }
+      },
+      "required": [
+        "ctl",
+        "protocol",
+        "caller",
+        "tenant",
+        "features",
+        "limits"
+      ],
+      "additionalProperties": false
+    },
+    "AuthError": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "auth.error"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string"
+            },
+            "details": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "details"
+          ]
+        }
+      },
+      "required": [
+        "ctl",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "Ping": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "ping"
+        },
+        "t": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ctl",
+        "t"
+      ],
+      "additionalProperties": false
+    },
+    "Pong": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "pong"
+        },
+        "t": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "ctl",
+        "t"
+      ],
+      "additionalProperties": false
+    },
+    "Unsubscribe": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "unsubscribe"
+        },
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "ctl",
+        "sub"
+      ],
+      "additionalProperties": false
+    },
+    "Unsubscribed": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "unsubscribed"
+        },
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "ctl",
+        "sub"
+      ],
+      "additionalProperties": false
+    },
+    "Closed": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "closed"
+        },
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "ended",
+            "lagged",
+            "access_lost",
+            "error"
+          ]
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "minLength": 1
+            },
+            "message": {
+              "type": "string"
+            },
+            "details": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "code",
+            "message",
+            "details"
+          ]
+        }
+      },
+      "required": [
+        "ctl",
+        "sub",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "Goodbye": {
+      "type": "object",
+      "properties": {
+        "ctl": {
+          "type": "string",
+          "const": "goodbye"
+        },
+        "reason": {
+          "type": "string",
+          "enum": [
+            "shutting_down"
+          ]
+        }
+      },
+      "required": [
+        "ctl",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "ErrorBody": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "type": "string"
+        },
+        "details": {
+          "anyOf": [
+            {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "code",
+        "message",
+        "details"
+      ]
+    },
+    "SubscriptionResult": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ]
+    },
+    "FeedGap": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "feed.gap"
+        },
+        "after": {
+          "type": "integer"
+        },
+        "through": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "after",
+        "through"
+      ],
+      "additionalProperties": {}
+    },
+    "FeedEnd": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "feed.end"
+        },
+        "state": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "running",
+            "awaiting_approval",
+            "awaiting_input",
+            "awaiting_tool",
+            "final_answer",
+            "exhausted",
+            "failed",
+            "canceled",
+            "timed_out"
+          ]
+        },
+        "seq": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "state",
+        "seq"
+      ],
+      "additionalProperties": {}
+    },
+    "TraceDropped": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "trace.dropped"
+        },
+        "seq": {
+          "type": "integer"
+        },
+        "count": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "kind",
+        "seq",
+        "count"
+      ],
+      "additionalProperties": {}
+    },
+    "turns.start.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/AiMessage"
+            }
+          ]
+        },
+        "timeline_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "settings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "x-wire-case": "verbatim",
+          "description": "E1: a sparse SessionConfig or AiAgentConfig, keys as its own schema spells them (camelCase)"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "stream": {
+          "default": true,
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "expires_in_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "external_ref": {
+          "type": "string"
+        },
+        "client_data": {
+          "description": "Stored, never read",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "traceparent": {
+          "type": "string"
+        },
+        "expand_commands": {
+          "default": false,
+          "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "turns.start.result": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/Request"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Turn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queued": {
+          "type": "boolean"
+        },
+        "waiting_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitingOn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request",
+        "turn",
+        "queued",
+        "waiting_on",
+        "created"
+      ],
+      "additionalProperties": false
+    },
+    "turns.steer.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "$ref": "#/$defs/AiMessage"
+            }
+          ]
+        },
+        "timeline_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "settings": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {},
+          "x-wire-case": "verbatim",
+          "description": "E1: a sparse SessionConfig or AiAgentConfig, keys as its own schema spells them (camelCase)"
+        },
+        "instructions": {
+          "type": "string"
+        },
+        "stream": {
+          "default": true,
+          "type": "boolean"
+        },
+        "metadata": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "idempotency_key": {
+          "type": "string"
+        },
+        "expires_in_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "external_ref": {
+          "type": "string"
+        },
+        "client_data": {
+          "description": "Stored, never read",
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "traceparent": {
+          "type": "string"
+        },
+        "expand_commands": {
+          "default": false,
+          "description": "A message that starts with /name is looked up as a command and, when it is a prompt command, replaced by its expansion (off unless the client says so)",
+          "type": "boolean"
+        },
+        "mode": {
+          "default": "inject",
+          "type": "string",
+          "enum": [
+            "inject",
+            "redirect"
+          ]
+        },
+        "reason": {
+          "description": "A redirect's why",
+          "type": "string"
+        },
+        "when_idle": {
+          "default": "next_turn",
+          "type": "string",
+          "enum": [
+            "next_turn",
+            "refuse"
+          ]
+        }
+      },
+      "required": [
+        "session_id",
+        "message"
+      ],
+      "additionalProperties": false
+    },
+    "turns.steer.result": {
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/Request"
+        },
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Turn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "queued": {
+          "type": "boolean"
+        },
+        "waiting_on": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WaitingOn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "created": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "request",
+        "turn",
+        "queued",
+        "waiting_on",
+        "created"
+      ],
+      "additionalProperties": false
+    },
+    "turns.cancel.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "default": "canceled",
+          "type": "string"
+        },
+        "clear_queue": {
+          "default": false,
+          "description": "Also drop what was queued",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "additionalProperties": false
+    },
+    "turns.cancel.result": {
+      "type": "object",
+      "properties": {
+        "turn": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Turn"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "changed": {
+          "type": "boolean"
+        },
+        "cancelling": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "turn",
+        "changed",
+        "cancelling"
+      ],
+      "additionalProperties": false
+    },
+    "turns.follow.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "default": "0",
+          "description": "The last seq the client has",
+          "type": "string"
+        },
+        "include_deltas": {
+          "default": true,
+          "description": "The model's stream, delta by delta",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id",
+        "turn_id"
+      ],
+      "additionalProperties": false
+    },
+    "turns.follow.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "turns.follow.event": {
+      "$ref": "#/$defs/FeedLine"
+    },
+    "turns.answer.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "turn_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ask_id": {
+          "type": "string"
+        },
+        "approved": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "duration": {
+          "type": "string",
+          "enum": [
+            "once",
+            "turn",
+            "session"
+          ]
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question_id": {
+                "type": "string"
+              },
+              "chosen": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "custom": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "question_id",
+              "chosen"
+            ]
+          }
+        }
+      },
+      "required": [
+        "session_id",
+        "turn_id",
+        "ask_id"
+      ],
+      "additionalProperties": false
+    },
+    "turns.answer.result": {
+      "type": "object",
+      "properties": {
+        "held": {
+          "type": "boolean"
+        },
+        "request_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "held",
+        "request_id"
+      ],
+      "additionalProperties": false
+    },
+    "approvals.answer.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ask_id": {
+          "type": "string"
+        },
+        "raised_session_id": {
+          "description": "Needed when two asks below session_id carry the same ask_id",
+          "type": "string",
+          "minLength": 1
+        },
+        "approved": {
+          "description": "Required unless the ask is a question",
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "duration": {
+          "type": "string",
+          "enum": [
+            "once",
+            "turn",
+            "session"
+          ]
+        },
+        "replies": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "question_id": {
+                "type": "string"
+              },
+              "chosen": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "custom": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "question_id",
+              "chosen"
+            ]
+          }
+        }
+      },
+      "required": [
+        "session_id",
+        "ask_id"
+      ],
+      "additionalProperties": false
+    },
+    "approvals.answer.result": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "$ref": "#/$defs/Ask"
+        },
+        "answer": {
+          "$ref": "#/$defs/Answer"
+        }
+      },
+      "required": [
+        "ask",
+        "answer"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.create.params": {
+      "type": "object",
+      "properties": {
+        "cwd": {
+          "description": "A folder: a granted workspace folder or inside one; never a free path",
+          "type": "string"
+        },
+        "session_id": {
+          "description": "The chat the terminal is for: its folder is the working folder, and it counts toward the per-session limit",
+          "type": "string",
+          "minLength": 1
+        },
+        "project_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "shell": {
+          "description": "The id of a shell from `terminals.shells`; default the host's first",
+          "type": "string"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "title": {
+          "type": "string"
+        },
+        "idempotency_key": {
+          "description": "A repeat with the same key answers the terminal it made",
+          "type": "string"
+        }
+      },
+      "required": [
+        "cols",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.create.result": {
+      "$ref": "#/$defs/Terminal"
+    },
+    "terminals.resize.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The terminal's id"
+        },
+        "cols": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "rows": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "intent": {
+          "default": "update",
+          "type": "string",
+          "enum": [
+            "claim",
+            "update"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "cols",
+        "rows"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.resize.result": {
+      "type": "object",
+      "properties": {
+        "cols": {
+          "type": "integer"
+        },
+        "rows": {
+          "type": "integer"
+        },
+        "owner": {
+          "type": "boolean",
+          "description": "Whether the caller owns the size after the call"
+        }
+      },
+      "required": [
+        "cols",
+        "rows",
+        "owner"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.input.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The terminal's id"
+        },
+        "data_b64": {
+          "type": "string",
+          "description": "Bytes, base64"
+        }
+      },
+      "required": [
+        "id",
+        "data_b64"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.input.result": {
+      "type": "object",
+      "properties": {
+        "bytes": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bytes"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.attach.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The terminal's id"
+        },
+        "after": {
+          "description": "The offset to continue from (the last event's offset plus its length)",
+          "type": "string"
+        },
+        "restore": {
+          "description": "`tail`: when `after` is older than the ring, send the kept screen after the gap marker",
+          "type": "string",
+          "enum": [
+            "tail",
+            "none"
+          ]
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.attach.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.attach.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "output"
+            },
+            "data_b64": {
+              "type": "string",
+              "description": "Bytes, base64"
+            },
+            "offset": {
+              "type": "integer",
+              "description": "The byte offset of the first byte of `data_b64`; the next event starts at offset plus its length"
+            }
+          },
+          "required": [
+            "kind",
+            "data_b64",
+            "offset"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "resized"
+            },
+            "cols": {
+              "type": "integer"
+            },
+            "rows": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "cols",
+            "rows"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "exit"
+            },
+            "exit_code": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "signal": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "exit_code"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "terminals.ack.params": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The terminal's id"
+        },
+        "chars": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "chars"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.ack.result": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "terminals.watch.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "terminals.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "terminals.watch.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "change": {
+              "type": "string",
+              "enum": [
+                "created",
+                "updated",
+                "closed"
+              ]
+            },
+            "terminal": {
+              "$ref": "#/$defs/Terminal"
+            }
+          },
+          "required": [
+            "change",
+            "terminal"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "sessions.watch.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "sessions.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "sessions.watch.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "enum": [
+                    "created",
+                    "updated"
+                  ]
+                },
+                "session": {
+                  "$ref": "#/$defs/Session"
+                }
+              },
+              "required": [
+                "change",
+                "session"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "const": "deleted"
+                },
+                "session": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "id"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "change",
+                "session"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "const": "turn_changes"
+                },
+                "session_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "turn_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "files": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "How many files the turn changed"
+                }
+              },
+              "required": [
+                "change",
+                "session_id",
+                "turn_id",
+                "files"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    "ui.watch.params": {
+      "type": "object",
+      "properties": {
+        "after": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "ui.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "ui.watch.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "revision": {
+              "type": "integer"
+            }
+          },
+          "additionalProperties": false
+        }
+      ]
+    },
+    "approvals.watch.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "approvals.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "approvals.watch.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "enum": [
+                    "raised",
+                    "settled"
+                  ]
+                },
+                "approval": {
+                  "$ref": "#/$defs/PendingApproval"
+                }
+              },
+              "required": [
+                "change",
+                "approval"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "const": "raised"
+                },
+                "turn": {
+                  "type": "object",
+                  "properties": {
+                    "session_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "turn_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "approval",
+                        "question"
+                      ]
+                    },
+                    "ask_id": {
+                      "type": "string"
+                    },
+                    "tool": {
+                      "type": "string"
+                    },
+                    "input": {
+                      "type": "object",
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "additionalProperties": {}
+                    },
+                    "title": {
+                      "type": "string"
+                    },
+                    "deadline": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "session_id",
+                    "turn_id",
+                    "kind",
+                    "ask_id",
+                    "tool",
+                    "input",
+                    "title",
+                    "deadline"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "change",
+                "turn"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "change": {
+                  "type": "string",
+                  "const": "settled"
+                },
+                "turn_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ask_id": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "change",
+                "turn_id",
+                "ask_id"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      ]
+    },
+    "jobs.watch.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "additionalProperties": false
+    },
+    "jobs.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "jobs.watch.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "change": {
+              "type": "string",
+              "enum": [
+                "started",
+                "settled"
+              ]
+            },
+            "job": {
+              "$ref": "#/$defs/Job"
+            }
+          },
+          "required": [
+            "change",
+            "job"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "memory.watch.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "memory.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "memory.watch.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "session_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "action": {
+              "type": "string",
+              "enum": [
+                "extracted",
+                "added",
+                "edited",
+                "removed"
+              ]
+            },
+            "memory_ids": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "source_turn_id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "old_statement": {
+              "type": "string"
+            },
+            "new_statement": {
+              "type": "string"
+            },
+            "by": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "session_id",
+            "action",
+            "memory_ids",
+            "at"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "host.events.params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "host.events.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "host.events.event": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "ran",
+            "failed"
+          ]
+        },
+        "loop": {
+          "type": "string",
+          "enum": [
+            "embedding",
+            "files",
+            "recovery",
+            "turns",
+            "turn",
+            "changes"
+          ]
+        },
+        "result": {},
+        "error": {
+          "type": "object",
+          "properties": {
+            "message": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "message"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "loop"
+      ],
+      "additionalProperties": false
+    },
+    "events.subscribe.params": {
+      "type": "object",
+      "properties": {
+        "types": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[a-z0-9_]+|\\*)(?:\\.(?:[a-z0-9_]+|\\*))*(?:\\.\\*\\*)?$|^\\*\\*$"
+          }
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "types"
+      ],
+      "additionalProperties": false
+    },
+    "events.subscribe.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "events.subscribe.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "seq": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "type": {
+              "type": "string"
+            },
+            "source": {
+              "type": "string"
+            },
+            "subject": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "time": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "data": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            }
+          },
+          "required": [
+            "seq",
+            "id",
+            "type",
+            "source",
+            "subject",
+            "time",
+            "data"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "events.read.params": {
+      "type": "object",
+      "properties": {
+        "types": {
+          "minItems": 1,
+          "maxItems": 32,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^(?:[a-z0-9_]+|\\*)(?:\\.(?:[a-z0-9_]+|\\*))*(?:\\.\\*\\*)?$|^\\*\\*$"
+          },
+          "description": "REST: repeated"
+        },
+        "after": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0
+        },
+        "limit": {
+          "default": 100,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        }
+      },
+      "required": [
+        "types"
+      ],
+      "additionalProperties": false
+    },
+    "events.read.result": {
+      "type": "object",
+      "properties": {
+        "events": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "type": {
+                "type": "string"
+              },
+              "source": {
+                "type": "string"
+              },
+              "subject": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "time": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "data": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {}
+              }
+            },
+            "required": [
+              "seq",
+              "id",
+              "type",
+              "source",
+              "subject",
+              "time",
+              "data"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "floor": {
+          "type": "integer"
+        },
+        "head": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "events",
+        "floor",
+        "head"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.list.params": {
+      "type": "object",
+      "properties": {
+        "include_seen": {
+          "default": false,
+          "type": "boolean"
+        },
+        "limit": {
+          "default": 100,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifications.list.result": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "kind": {
+                "type": "string",
+                "description": "approval_needed, question_waiting, turn_finished, turn_failed or self_edit_approval"
+              },
+              "title": {
+                "type": "string",
+                "description": "The fixed title of the kind"
+              },
+              "session_id": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "seen_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "dismissed_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "session_id",
+              "created_at",
+              "seen_at",
+              "dismissed_at"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "unseen_count": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "items",
+        "unseen_count"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.mark_seen.params": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "all": {
+          "default": false,
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "notifications.mark_seen.result": {
+      "type": "object",
+      "properties": {
+        "marked": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "marked"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.dismiss.params": {
+      "type": "object",
+      "properties": {
+        "ids": {
+          "minItems": 1,
+          "maxItems": 500,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "ids"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.dismiss.result": {
+      "type": "object",
+      "properties": {
+        "dismissed": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "dismissed"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.answer_self_edit.params": {
+      "type": "object",
+      "properties": {
+        "approval_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "decision": {
+          "type": "string",
+          "enum": [
+            "approve",
+            "reject"
+          ]
+        }
+      },
+      "required": [
+        "approval_id",
+        "decision"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.answer_self_edit.result": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.settings.get.params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "notifications.settings.get.result": {
+      "type": "object",
+      "properties": {
+        "preferences": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "required": [
+        "preferences"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.settings.set.params": {
+      "type": "object",
+      "properties": {
+        "preferences": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "required": [
+        "preferences"
+      ],
+      "additionalProperties": false
+    },
+    "notifications.settings.set.result": {
+      "type": "object",
+      "properties": {
+        "preferences": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "boolean"
+            }
+          }
+        }
+      },
+      "required": [
+        "preferences"
+      ],
+      "additionalProperties": false
+    },
+    "presence.set.params": {
+      "type": "object",
+      "properties": {
+        "client_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "visible": {
+          "type": "boolean"
+        },
+        "focused_session_id": {
+          "default": null,
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "client_id",
+        "visible"
+      ],
+      "additionalProperties": false
+    },
+    "presence.set.result": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "const": true
+        }
+      },
+      "required": [
+        "ok"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,419 @@
+import { fail } from "@agent-harness/client-sdk/testing";
+import type { Script } from "@agent-harness/client-sdk/testing";
+
+import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
+import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
+import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
+import { createCommandFiles } from "./CommandFiles";
+import type { DemoContext } from "./Context";
+import { hashOf } from "./Versions";
+import type { DemoVersions } from "./Versions";
+
+// Commands in the demo world (docs/COMMANDS.md): the lists the composer's pickers and menus show (`commands.list`, `skills.list`, `tools.list`,
+// `plugins.list`) with realistic data, and `commands.run` for a few of them. A prompt command expands its template and goes through `turns.start`
+// (so a running turn queues it, as in the engine); an action does what the demo can (rename, archive, label, stop ...); a client command is handed
+// back. The resolution order is the engine's: unknown, off, forbidden, arguments, confirmation, then the plan. Not the engine's: nothing is read
+// from a folder, and the settings of a session type do not turn a command off (the `workspace` one is always off, as the default is).
+
+type Kind = "prompt" | "action" | "client";
+type Argument = { readonly name: string; readonly description: string; readonly required: boolean; readonly type: "string" | "number" | "boolean" | "enum" | "session" | "file"; readonly choices?: readonly string[] };
+
+export type Command = {
+  readonly name: string;
+  readonly description: string;
+  readonly kind: Kind;
+  readonly arguments?: readonly Argument[];
+  readonly argumentHint?: string;
+  readonly plugin: string | null;
+  readonly origin: "builtin" | "user" | "workspace" | "plugin";
+  readonly requires?: "view" | "run" | "admin";
+  readonly access: "read" | "write" | "admin";
+  readonly confirm?: boolean;
+  readonly clientAction?: string;
+  readonly template?: string;
+  readonly disabledReason?: "workspace_off";
+  readonly standing?: "active" | "shadowed" | "colliding";
+  readonly override?: boolean;
+};
+
+const text = (name: string, description: string, required = false): Argument => ({ name, description, required, type: "string" });
+
+const COMMANDS: readonly Command[] = [
+  { name: "rename", description: "Rename this conversation; with no title, name it automatically now", kind: "action", arguments: [text("title", "The new title")], plugin: "commands-sessions", origin: "builtin", requires: "admin", access: "write" },
+  { name: "export", description: "Write this conversation to a file in its working folder", kind: "action", arguments: [text("options", "md or json, then an optional file name")], argumentHint: "[md|json] [name]", plugin: "commands-sessions", origin: "builtin", requires: "view", access: "read" },
+  { name: "archive", description: "Archive this conversation (close it)", kind: "action", plugin: "commands-sessions", origin: "builtin", requires: "admin", access: "admin", confirm: true },
+  { name: "restore", description: "Restore an archived conversation", kind: "action", plugin: "commands-sessions", origin: "builtin", requires: "admin", access: "admin" },
+  { name: "delete", description: "Delete this conversation for good", kind: "action", plugin: "commands-sessions", origin: "builtin", requires: "admin", access: "admin", confirm: true },
+  { name: "label", description: "Set a label of this conversation", kind: "action", arguments: [text("pair", "key=value", true)], argumentHint: "<key>=<value>", plugin: "commands-sessions", origin: "builtin", requires: "admin", access: "write" },
+  { name: "new", description: "Start a new conversation", kind: "client", arguments: [text("model", "The model to start with")], plugin: "commands-sessions", origin: "builtin", access: "read", clientAction: "new_session" },
+  { name: "stop", description: "Stop the running turn", kind: "action", plugin: "commands-turns", origin: "builtin", requires: "run", access: "write" },
+  { name: "steer", description: "Say something to the running turn", kind: "action", arguments: [text("text", "What to tell it", true)], plugin: "commands-turns", origin: "builtin", requires: "run", access: "write" },
+  { name: "compact", description: "Summarise the conversation so far, now", kind: "action", arguments: [text("instructions", "What the summary should keep or focus on")], argumentHint: "[instructions]", plugin: "commands-turns", origin: "builtin", requires: "run", access: "write" },
+  { name: "queue", description: "Open the queue of waiting messages", kind: "client", plugin: "commands-turns", origin: "builtin", access: "read", clientAction: "open_queue" },
+  { name: "cost", description: "Show what this conversation cost", kind: "client", plugin: "commands-turns", origin: "builtin", access: "read", clientAction: "open_cost" },
+  { name: "delegate", description: "Ask the model to hand a task to a sub-agent", kind: "prompt", arguments: [text("task", "The task to delegate", true)], plugin: "commands-turns", origin: "builtin", requires: "run", access: "write", template: "Delegate the following task to the sub-agent that fits it best (use its delegate tool), then report what it found.\n\nTask: $task" },
+  { name: "model", description: "Choose the model of this conversation", kind: "action", arguments: [text("name", "The model address", true)], plugin: "commands-models", origin: "builtin", requires: "admin", access: "write" },
+  { name: "settings", description: "Open the settings of this conversation", kind: "client", plugin: "commands-models", origin: "builtin", access: "read", clientAction: "open_settings" },
+  { name: "remember", description: "Remember something about this conversation", kind: "action", arguments: [text("text", "What to remember", true)], plugin: "commands-memory", origin: "builtin", requires: "admin", access: "write" },
+  { name: "memory", description: "Open the Memory screen", kind: "client", plugin: "commands-memory", origin: "builtin", access: "read", clientAction: "open_memory" },
+  { name: "pwd", description: "Show the working folder of this conversation", kind: "action", plugin: "commands-files", origin: "builtin", requires: "view", access: "read" },
+  { name: "attach", description: "Attach files to the next message", kind: "client", plugin: "commands-files", origin: "builtin", access: "read", clientAction: "attach_files" },
+  { name: "delegates", description: "Show the sub-agents of this conversation", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_delegates" },
+  { name: "tools", description: "List the tools", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_tools" },
+  { name: "plugins", description: "List the mounted plugins", kind: "client", plugin: "commands-debug", origin: "builtin", access: "read", clientAction: "open_plugins" },
+  { name: "help", description: "List the commands", kind: "client", arguments: [text("name", "A command to explain")], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "show_help" },
+  { name: "theme", description: "Change the theme", kind: "client", arguments: [{ name: "mode", description: "light, dark or system", required: false, type: "enum", choices: ["light", "dark", "system"] }], plugin: "commands-client", origin: "builtin", access: "read", clientAction: "set_theme" },
+  { name: "review", description: "Review the changes in the working folder", kind: "prompt", arguments: [text("focus", "What to look at (a file, or a concern such as security)")], argumentHint: "[focus]", plugin: "commands-examples", origin: "plugin", requires: "run", access: "write", template: "Review the changes in the working folder. List the files you looked at, then report bugs, risky changes and missing tests, most serious first. $focus" },
+  { name: "summarize", description: "Summarize a file or a folder", kind: "prompt", arguments: [{ name: "path", description: "The file or folder to summarize", required: false, type: "file" }], argumentHint: "[path]", plugin: "commands-examples", origin: "plugin", requires: "run", access: "write", template: "Summarize $path (the working folder when no path is given) in at most ten lines." },
+  { name: "git:status", description: "Say what changed in the working folder", kind: "prompt", plugin: "commands-directory", origin: "user", requires: "run", access: "write", template: "Say what changed in the working folder, file by file." },
+  { name: "triage", description: "Triage the open issues of this repository", kind: "prompt", plugin: null, origin: "workspace", requires: "run", access: "write", template: "Triage the open issues.", disabledReason: "workspace_off" },
+  { name: "rename", description: "Rename this conversation, with a date", kind: "prompt", plugin: "commands-directory", origin: "user", requires: "run", access: "write", template: "Suggest a title with today's date for this conversation.", standing: "colliding" },
+];
+
+/** What a command is called when the typed name is near no command: the engine's `suggestNames`, in small. */
+const near = (commands: readonly Command[], name: string): string[] =>
+  commands.filter((one) => one.standing !== "colliding" && (one.name.startsWith(name) || name.startsWith(one.name) || (name.length >= 3 && one.name.includes(name)) || distance(name, one.name) <= 2)).map((one) => one.name).slice(0, 5);
+
+function distance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i += 1) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      next.push(Math.min((next[j - 1] ?? 0) + 1, (row[j] ?? 0) + 1, (row[j - 1] ?? 0) + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[b.length] ?? 0;
+}
+
+const hintOf = (command: Command): string => command.argumentHint ?? (command.arguments ?? []).map((one) => (one.required ? `<${one.name}>` : `[${one.name}]`)).join(" ");
+
+const viewOf = (command: Command, canEdit = false): Record<string, unknown> => {
+  const requires = command.requires ?? (command.access === "admin" ? "admin" : command.access === "write" ? "run" : "view");
+  const standing = command.standing ?? "active";
+  const off = command.disabledReason ?? (standing === "active" ? null : standing);
+  const cut = command.name.lastIndexOf(":");
+  return {
+    id: command.origin === "builtin" ? command.name : `${command.name}@${command.origin}`,
+    name: command.name,
+    namespace: cut < 0 ? null : command.name.slice(0, cut),
+    description: command.description,
+    kind: command.kind,
+    arguments: command.arguments ?? [],
+    argumentHint: hintOf(command),
+    plugin: command.plugin,
+    origin: command.origin,
+    enabled: off === null,
+    disabledReason: off,
+    allowed: true,
+    requires,
+    access: command.access,
+    confirm: command.confirm === true,
+    override: command.override === true,
+    standing,
+    clientAction: command.clientAction ?? null,
+    model: null,
+    allowedTools: null,
+    canEdit,
+  };
+};
+
+/** The text after the name, split like the engine does for the demo's commands: the last argument takes the rest. */
+function valuesOf(command: Command, raw: string | Record<string, unknown>): Record<string, string> | string {
+  const declared = command.arguments ?? [];
+  if (typeof raw !== "string") {
+    const unknown = Object.keys(raw).find((key) => !declared.some((one) => one.name === key));
+    return unknown === undefined ? Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, String(value)])) : `${unknown} is not an argument of this command`;
+  }
+  const words = raw.trim() === "" ? [] : raw.trim().split(/\s+/);
+  const values: Record<string, string> = {};
+  declared.forEach((argument, index) => {
+    const given = index === declared.length - 1 ? words.slice(index).join(" ") : words[index];
+    if (given !== undefined && given !== "") {
+      values[argument.name] = given;
+    }
+  });
+  return words.length > declared.length && declared.length > 0 && declared[declared.length - 1]!.type !== "string" ? `unexpected "${words.slice(declared.length).join(" ")}"` : values;
+}
+
+/** The template with `$ARGUMENTS`, `$$` and the declared `$name`s filled in (one pass, as the engine does); another `$word` stays. */
+const expand = (command: Command, values: Record<string, string>, raw: string): string =>
+  (command.template ?? "").replace(/\$(\$|ARGUMENTS|[A-Za-z_][A-Za-z0-9_]*)/g, (whole, token: string) => {
+    if (token === "$") {
+      return "$";
+    }
+    if (token === "ARGUMENTS") {
+      return raw;
+    }
+    return (command.arguments ?? []).some((argument) => argument.name === token) ? (values[token] ?? "") : whole;
+  });
+
+/** What each demo skill says when a `$name` mention appends it (the engine renders the skill with no inputs; `pdf-report` needs one, so it stays a plain word). */
+const SKILL_BODIES: Readonly<Record<string, string>> = {
+  "release-notes": "Group the changes by kind: Added, Changed, Fixed. One line each, in the past tense.",
+  "house-style": "Use plain words and short sentences. No filler.",
+};
+
+/** The engine's skill mentions in small (docs/COMMANDS.md, "Skill mentions"): each distinct `$name` at a word start that names a skill is appended once as a block; the text stays. */
+export function withSkillMentions(text: string): string {
+  const names = [...text.matchAll(/(^|\s)\$([A-Za-z][A-Za-z0-9_-]*)/g)].map((found) => found[2]!.replace(/[-_]+$/, ""));
+  const known = [...new Set(names)].filter((name) => SKILL_BODIES[name] !== undefined).slice(0, 5);
+  return known.reduce((all, name) => `${all}\n\n[Skill: ${name}]\n${SKILL_BODIES[name]}\n[/Skill]`, text);
+}
+
+export type CommandsHooks = {
+  /** Call another method of the demo (`turns.start`, `sessions.update`): what an action does is what the method does. */
+  call(method: string, params: Record<string, unknown>): unknown;
+};
+
+export const SKILLS = [
+  { name: "pdf-report", description: "Turn findings into a short PDF report with a summary and a table", loading: "on_demand", plugin: "skills", inputs: [{ name: "title", description: "The title of the report" }], origin: "internal", editable: false },
+  { name: "release-notes", description: "Write release notes from a list of changes, grouped by kind", loading: "on_demand", plugin: "skills", inputs: [], origin: "internal", editable: false },
+  { name: "house-style", description: "The writing rules of the team: plain words, short sentences, no filler", loading: "inline", plugin: "skills", inputs: [], origin: "internal", editable: false },
+];
+
+/** The demo tools that work in the session's working folder. */
+const FOLDER_TOOLS = new Set(["bash"]);
+const TOOLS: readonly { name: string; description: string; access: "read" | "write" }[] = [
+  { name: "bash", description: "Run a shell command in the working folder (a read-only command runs, the rest ask first)", access: "write" },
+  { name: "current_time", description: "The time now", access: "read" },
+  { name: "lookup", description: "Look something up in the demo's notes", access: "read" },
+  { name: "write_note", description: "Save a note (asks first)", access: "write" },
+];
+
+/** The input schemas the demo shows for some tools; any other has an empty object schema. */
+const TOOL_SCHEMAS: Readonly<Record<string, Record<string, unknown>>> = {
+  bash: { type: "object", properties: { command: { type: "string" }, workdir: { type: "string" }, timeout_seconds: { type: "integer", default: 120 } }, required: ["command"] },
+};
+
+const PLUGINS = [
+  { id: "clock", module: "@agent-harness/plugin-clock/System", registries: [], version: null, status: "mounted" },
+  { id: "storage", module: "@agent-harness/plugin-storage/Storage", registries: [], version: null, status: "mounted" },
+  { id: "models", module: "@agent-harness/plugin-models/Catalogue", registries: ["models"], version: null, status: "mounted" },
+  { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock", registries: ["providers"], version: null, status: "mounted" },
+  { id: "ollama", module: "@agent-harness/plugin-providers/Ollama", registries: ["providers"], version: null, status: "failed" },
+  { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness", registries: ["harnesses"], version: null, status: "mounted" },
+  { id: "builtin", module: "@agent-harness/plugin-tools/Builtin", registries: ["tools"], version: null, status: "mounted" },
+  { id: "skills", module: "@agent-harness/plugin-skills/Directory", registries: ["skills"], version: null, status: "mounted" },
+  { id: "commands-sessions", module: "@agent-harness/plugin-commands/Sessions", registries: ["commands"], version: null, status: "mounted" },
+  { id: "commands-turns", module: "@agent-harness/plugin-commands/Turns", registries: ["commands"], version: null, status: "mounted" },
+  { id: "commands-examples", module: "@agent-harness/plugin-commands/Examples", registries: ["commands"], version: null, status: "mounted" },
+  { id: "commands-directory", module: "@agent-harness/plugin-commands/Directory", registries: ["commands"], version: null, status: "mounted" },
+];
+
+/** The demo's rows that provide a seam: turning them off would stop the host, so they cannot be turned off. */
+const PLUGIN_SEAMS: ReadonlySet<string> = new Set(["clock", "storage"]);
+
+export function createCommands(context: DemoContext, hooks: CommandsHooks, versions: DemoVersions): { readonly script: Script } {
+  // the person's own prompts (editable, in memory) come after the static commands
+  const files = createCommandFiles({ fixed: () => COMMANDS, view: viewOf });
+  const all = (): readonly Command[] => [...COMMANDS, ...files.own()];
+  // the person's switches of the shipped plugin rows (plugins.set_enabled), in memory; a switch equal to what ships is no override
+  const switched = new Map<string, boolean>();
+  const plugin = (id: string) => {
+    const row = PLUGINS.find((item) => item.id === id);
+    if (row === undefined) {
+      throw fail("invalid_input", `no plugin "${id}"`);
+    }
+    const shipped = row.status !== "disabled";
+    const enabled = switched.get(id) ?? shipped;
+    return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id) };
+  };
+  const script: Script = {
+    ...files.script,
+    "commands.list": (params) => {
+      if (params.sessionId !== undefined) {
+        context.sessionOf(params.sessionId);
+      }
+      return { items: all().map((command) => viewOf(command, files.own().includes(command))), nextCursor: null };
+    },
+    "commands.run": (params) => {
+      const session = context.sessionOf(params.sessionId);
+      const name = params.command.startsWith("/") ? params.command.slice(1) : params.command;
+      const command = all().find((one) => one.name === name && (one.standing ?? "active") === "active");
+      if (command === undefined) {
+        const suggestions = near(all(), name);
+        throw fail("command_not_found", `no command /${name}${suggestions.length === 0 ? "" : `: did you mean ${suggestions.map((one) => `/${one}`).join(", ")}?`}`, { command: name, suggestions });
+      }
+      if (command.disabledReason !== undefined) {
+        throw fail("command_disabled", `/${command.name} is off in this session (${command.disabledReason})`, { command: command.name, reason: command.disabledReason });
+      }
+      const raw = params.arguments ?? "";
+      const values = valuesOf(command, raw);
+      const missing = typeof values === "string" ? null : (command.arguments ?? []).find((argument) => argument.required && values[argument.name] === undefined);
+      if (typeof values === "string" || missing !== undefined) {
+        const message = typeof values === "string" ? values : `${missing!.name} is required (usage: ${hintOf(command)})`;
+        throw fail("command_invalid_arguments", `/${command.name}: ${message}`, { command: command.name, hint: hintOf(command), problems: [{ kind: typeof values === "string" ? "unexpected" : "missing", message }] });
+      }
+      if (command.confirm === true && params.confirmed !== true) {
+        throw fail("command_needs_confirmation", `/${command.name} asks for confirmation: run it again with confirmed set`, { command: command.name });
+      }
+      switch (command.kind) {
+        case "prompt": {
+          const expanded = expand(command, values, typeof raw === "string" ? raw.trim() : Object.values(values).join(" "));
+          const sent = hooks.call("turns.start", { sessionId: session.id, message: expanded }) as Record<string, unknown>;
+          return { kind: "prompt", command: command.name, text: expanded, ...sent };
+        }
+        case "client":
+          return { kind: "client", command: command.name, clientAction: command.clientAction ?? "", arguments: values };
+        case "action":
+          return { kind: "action", command: command.name, ...action(session.id, command.name, values) };
+        default:
+          return assertNever(command.kind, "command kind");
+      }
+    },
+    "skills.list": { items: SKILLS, nextCursor: null },
+    "skills.get": (params) => {
+      const skill = SKILLS.find((one) => one.name === params.name);
+      if (skill === undefined) {
+        throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
+      }
+      return { skill: { ...skill, body: SKILL_BODIES[skill.name] ?? (skill.name === "pdf-report" ? "Write the report titled $title as a PDF: a summary of a few lines, then a table of the findings." : `The instructions of ${skill.name}.`), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_file"] : [] } };
+    },
+    "skills.put": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const { name, skillMd, files, note } = params as { name: string; skillMd: string; files: Record<string, string>; note?: string };
+      if (SKILLS.some((one) => one.name === name)) {
+        throw fail("invalid_input", `'${name}' is not a skill of the user's: copy it to edit`);
+      }
+      const content = { name, skillMd, files };
+      const version = versions.record("skill", name, content, "app", note ?? null);
+      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, body: skillMd, userInvocable: true, allowedTools: [] };
+      return { skill, contentHash: hashOf(content), version };
+    },
+    "skills.export": (params) => {
+      const skill = SKILLS.find((one) => one.name === params.name);
+      if (skill === undefined) {
+        throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
+      }
+      if (params.format === "inline") {
+        return { fileName: `${skill.name}.skill.yaml`, format: "inline", text: `- name: ${skill.name}
+  description: ${JSON.stringify(skill.description)}
+  body: ${JSON.stringify(SKILL_BODIES[skill.name] ?? `The instructions of ${skill.name}.`)}
+`, data: null };
+      }
+      // an empty zip: the demo has no folders to pack
+      return { fileName: `${skill.name}.zip`, format: "zip", text: null, data: "UEsFBgAAAAAAAAAAAAAAAAAAAAAAAA==" };
+    },
+    "tools.get": (params) => {
+      const name = String(params.name);
+      const tool = TOOLS.find((one) => one.name === name);
+      if (tool !== undefined) {
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: 20 + tool.description.length } };
+      }
+      // a tool of a demo MCP server: `<server>___<tool>`, as the servers' own list has it
+      const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
+      for (const server of listed.items) {
+        const found = server.tools.find((one) => one.name === name);
+        if (found !== undefined) {
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: 40 } };
+        }
+      }
+      throw fail("tool_not_found", `no tool named '${name}' is mounted`);
+    },
+    "tools.list": (params) => {
+      if (params.sessionId !== undefined) {
+        context.sessionOf(params.sessionId);
+      }
+      return {
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", server: null, tokens: 20 + tool.description.length })),
+        nextCursor: null,
+      };
+    },
+    "plugins.list": () => ({ items: PLUGINS.map((row) => plugin(row.id)), nextCursor: null }),
+    "plugins.set_enabled": (params) => {
+      if (!params.enabled && !plugin(params.id).canDisable) {
+        throw fail("invalid_input", `plugin "${params.id}" provides a service the host needs; it cannot be turned off`);
+      }
+      switched.set(params.id, params.enabled);
+      return plugin(params.id);
+    },
+    "plugins.reset": (params) => {
+      plugin(params.id);
+      switched.delete(params.id);
+      return plugin(params.id);
+    },
+  };
+
+  /** What the demo's actions do: the same calls the engine's handlers make, through the demo's own methods. */
+  function action(sessionId: string, name: string, values: Record<string, string>): { ok: boolean; message: string; effects: string[] } {
+    const done = (message: string, ...effects: string[]) => ({ ok: true, message, effects });
+    // the refusals that say what to do first are answered in words (the engine's `friendly`); any other error goes on
+    const refusing = (work: () => { ok: boolean; message: string; effects: string[] }): { ok: boolean; message: string; effects: string[] } => {
+      try {
+        return work();
+      } catch (error) {
+        const code = (error as { code?: unknown }).code;
+        if (typeof code === "string" && (Object.values(SessionActionErrorCode) as string[]).includes(code)) {
+          return { ok: false, message: (error as Error).message, effects: [] };
+        }
+        throw error;
+      }
+    };
+    const count = (n: number): string => (n < 1000 ? String(n) : `${(n / 1000).toFixed(1)}k`);
+    const labels = (): Record<string, string> => ({ ...(context.sessionOf(sessionId).labels) });
+    switch (name) {
+      case "rename": {
+        if (values["title"] === undefined) {
+          return refusing(() => {
+            const made = hooks.call("sessions.operations.run", { sessionId, operation: OPERATIONS["title.generate"].id }) as { result: { text: string } };
+            return done(`Renamed to "${made.result.text}".`, "session.title");
+          });
+        }
+        hooks.call("sessions.update", { sessionId, title: values["title"] });
+        return done(`Renamed to "${values["title"]}".`, "session.title");
+      }
+      case "compact":
+        return refusing(() => {
+          const made = hooks.call("sessions.operations.run", { sessionId, operation: OPERATIONS["summaries.session"].id, ...(values["instructions"] === undefined ? {} : { input: { guidance: values["instructions"] } }) }) as { result: { tokensBefore: number; tokensAfter: number } };
+          const out = made.result;
+          return done(`Compacted: ${count(out.tokensBefore)} -> ${count(out.tokensAfter)} tokens`, "session.summary");
+        });
+      case "export":
+        return refusing(() => {
+          const words = (values["options"] ?? "").split(/\s+/).filter((word) => word !== "");
+          const first = words[0]?.toLowerCase();
+          const format = first === "json" ? "json" : "markdown";
+          const name = (first === "json" || first === "md" || first === "markdown" ? words.slice(1) : words).join(" ");
+          const out = hooks.call("sessions.export", { sessionId, format, ...(name === "" ? {} : { name }) }) as { path: string; bytes: number };
+          return done(`Exported to ${out.path} (${count(out.bytes)} bytes).`, "workspace.file");
+        });
+      case "archive":
+        hooks.call("sessions.update", { sessionId, state: "closed" });
+        return done("Archived.", "session.state");
+      case "restore":
+        hooks.call("sessions.update", { sessionId, state: "active" });
+        return done("Restored.", "session.state");
+      case "delete":
+        hooks.call("sessions.delete", { sessionId });
+        return done("Deleted.", "session.deleted");
+      case "label": {
+        const [key, ...rest] = (values["pair"] ?? "").split("=");
+        if (key === undefined || key === "" || rest.length === 0) {
+          return { ok: false, message: "/label takes a key and a value: /label <key>=<value>", effects: [] };
+        }
+        hooks.call("sessions.update", { sessionId, labels: { ...labels(), [key]: rest.join("=") } });
+        return done(`Label ${key} set.`, "session.labels");
+      }
+      case "model":
+        hooks.call("sessions.update", { sessionId, labels: { ...labels(), model: values["name"] ?? "" } });
+        return done(`Model set to ${values["name"]}.`, "session.labels");
+      case "stop": {
+        const out = hooks.call("turns.cancel", { sessionId }) as { turn: unknown };
+        return out.turn === null ? { ok: false, message: "No turn is running.", effects: [] } : done("Stopped.", "turn.canceled");
+      }
+      case "steer":
+        return done("Queued: it reaches the turn at its next step.", "request.steer");
+      case "remember":
+        return done("Remembered.", "memory.added");
+      case "pwd":
+        return done(`~/Documents/Agent Harness/${sessionId}`);
+      default:
+        return { ok: false, message: `/${name} is not in the demo`, effects: [] };
+    }
+  }
+
+  return { script };
+}

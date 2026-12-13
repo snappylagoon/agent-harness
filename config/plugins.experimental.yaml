@@ -1,0 +1,15 @@
+# The experimental plugins, opt in (docs/EXPERIMENTAL.md): no stability promise, they may change or be removed, and `doctor` warns for
+# each one that is loaded. Not part of config/plugins.yaml or config/plugins.consumer.yaml. Add these rows to your own plugins file
+# (the specifiers work from any project that depends on the packages), beside the `own` and `router` rows.
+#
+# - pi    the pi CLI as the loop, with our endpoint as an extension (harness id `pi`)
+# - codex the codex CLI as the loop; it always runs on a model through the model gateway (docs/MODEL_GATEWAY.md), which is
+#         experimental as well (harness id `codex`)
+#
+# A CLI harness refuses to be built until its CLI is installed and its version is recorded (docs/HARNESSES.md); `allowAmbientLogin`
+# is off, so the assistant names the model the CLI runs on.
+plugins:
+  - id: pi
+    module: "@agent-harness/plugin-harnesses/Pi"
+  - id: codex
+    module: "@agent-harness/plugin-harnesses/Codex"

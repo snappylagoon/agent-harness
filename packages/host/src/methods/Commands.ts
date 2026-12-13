@@ -1,0 +1,676 @@
+/**
+ * The host's commands methods (docs/COMMANDS.md): list the commands a session offers, run one, and the gate that expands a typed
+ * `/name` in a message. The rules live in the pure resolver of `plugin-commands` (`resolveCommand`); this file builds its inputs from the kernel
+ * (the `commands` registry, who registered what, the working folder's files) and the session (its effective settings, the access
+ * policy for the caller), and carries out what it resolved: one `switch` per union, each ending in `assertNever`.
+ *
+ * Also the read-only lists of the other menus: skills, tools and plugins. A plugin is listed by what it is, never by its options (which
+ * may hold secrets).
+ */
+
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, assertNever, commandInvocation, roughTextTokens } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/core";
+import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
+import type { CommandValues, ICommandArgument, ICommandEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
+import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
+import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
+import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { SKILL_NAME_RULE, writeSkillFolder } from "@agent-harness/plugin-skills/Authored";
+import { readSkillFiles, skillFolderSnapshot } from "@agent-harness/plugin-skills/Directory";
+import type { ISkillFolderEntry, SkillsFiles } from "@agent-harness/plugin-skills/Directory";
+import type { PluginOrigin } from "@agent-harness/protocol/wire";
+import { CommandExpansionKind } from "@agent-harness/sessions";
+import type { CommandExpansion, ICommandGate, Session } from "@agent-harness/sessions";
+import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, effectiveCommandSettings, loadSession, sessionConfigOf, toolServerOf } from "@agent-harness/sessions/services";
+import type { SendMessageOutput, SessionEnv } from "@agent-harness/sessions/services";
+import { defaultContentHash, scrubbedContentHash } from "@agent-harness/sessions/services";
+import { existsSync, readFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+
+import type { IHost } from "../Host";
+import { sessionWorkspace } from "../Workspace";
+import { originOfRow, providesSeam } from "./PluginOverrides";
+import { versionsOf } from "./Versions";
+
+/** The registry the commands come from, as a hook event and a trace name it. */
+export const COMMANDS_SOURCE = "commands";
+
+/** Whether the caller's token allows what a command needs (the API maps the requirement to a scope); the engine's own callers allow all. */
+export type CommandHolds = (requires: CommandRequires) => boolean;
+
+const allowAll: CommandHolds = () => true;
+
+// ── the catalogue ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** The commands of a working folder, when the `commandsWorkspace` seam is mounted and the folder is there. Read at each call. */
+function workspaceSources(host: IHost, sessionId: string): ICommandSource[] {
+  const root = host.kernel.root;
+  const folder = root.get("commandsWorkspace");
+  const path = folder === undefined ? null : sessionWorkspace(root, sessionId);
+  if (folder === undefined || path === null || !existsSync(path)) {
+    return [];
+  }
+  return folder.read(path).commands.map(({ id, entry }) => ({ id, entry, plugin: null }));
+}
+
+/** What the resolver is given for one caller in one session (or none): the catalogue, the policy, and what the caller may do. */
+type CommandState = {
+  readonly catalogue: readonly ICommandRow[];
+  readonly policy: ICommandPolicy;
+  readonly permits: (requires: CommandRequires) => boolean;
+};
+
+async function stateFor(host: IHost, env: SessionEnv, session: Session | null, caller: AiCaller, holds: CommandHolds): Promise<CommandState> {
+  const root = host.kernel.root;
+  const settings = session === null ? DEFAULT_COMMAND_POLICY : await effectiveCommandSettings(env, session);
+  const registered: ICommandSource[] = root.commands.list().map(({ id, entry, owner }) => ({ id, entry, plugin: owner ?? null }));
+  const files = session !== null && settings.workspace ? workspaceSources(host, session.id) : [];
+  const access = liveAccess(root);
+  const may = (requires: CommandRequires): boolean => {
+    if (session === null) {
+      return true;
+    }
+    switch (requires) {
+      case CommandRequires.View:
+        return access.canView(caller, session);
+      case CommandRequires.Run:
+        return access.canRun(caller, session);
+      case CommandRequires.Admin:
+        return access.canAdmin(caller, session);
+      default:
+        return assertNever(requires, "command requirement");
+    }
+  };
+  return {
+    catalogue: buildCatalogue([...registered, ...files]),
+    policy: { enabled: settings.enabled, disabled: settings.disabled, workspace: settings.workspace },
+    permits: (requires) => holds(requires) && may(requires),
+  };
+}
+
+// ── commands.list ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** A command a person may edit or remove: a file directly in the host's commands folder, read as the user's own (not a built-in, a plugin's example, a working folder's or a namespaced one). */
+export function canEditCommand(host: IHost, entry: ICommandEntry): boolean {
+  const folder = host.commandsDir;
+  return folder !== null && entry.origin === CommandOrigin.User && entry.file !== undefined && resolve(dirname(entry.file)) === resolve(folder);
+}
+
+export type ListCommandsInput = { readonly caller: AiCaller; readonly sessionId?: string | null; readonly holds?: CommandHolds };
+
+/** One command as a client lists it. */
+export type CommandListed = {
+  /** The registry id (unique); `name` is what a person types. */
+  readonly id: string;
+  readonly name: string;
+  readonly namespace: string | null;
+  readonly description: string;
+  readonly kind: CommandKind;
+  readonly arguments: readonly ICommandArgument[];
+  readonly argumentHint: string;
+  /** The plugins row that registered it; null for a command of a working folder. */
+  readonly plugin: string | null;
+  readonly origin: string;
+  /** A file of the user's commands folder: `commands.save` and `commands.delete` may change it. */
+  readonly canEdit: boolean;
+  /** On in this session's settings (and the active one of its name). */
+  readonly enabled: boolean;
+  /** Why it is off: `not_enabled`, `disabled`, `workspace_off`, `colliding`, `shadowed`, `malformed`. */
+  readonly disabledReason: string | null;
+  /** The caller may run it. */
+  readonly allowed: boolean;
+  readonly requires: CommandRequires;
+  readonly access: string;
+  readonly confirm: boolean;
+  readonly override: boolean;
+  readonly standing: CommandStanding;
+  readonly clientAction: string | null;
+  readonly model: string | null;
+  readonly allowedTools: readonly string[] | null;
+};
+
+export async function listCommands(host: IHost, input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }> {
+  return await host.withEnv(async (env) => {
+    const session = input.sessionId === undefined || input.sessionId === null ? null : await loadSession(env, input.sessionId, input.caller);
+    const state = await stateFor(host, env, session, input.caller, input.holds ?? allowAll);
+    return {
+      items: state.catalogue.map((row) => {
+        const off = disabledReason(row, state.policy);
+        const requires = requiresOf(row.entry);
+        return {
+          id: row.id,
+          name: row.name,
+          namespace: row.namespace,
+          description: row.entry.description,
+          kind: row.entry.kind,
+          arguments: row.entry.arguments ?? [],
+          argumentHint: argumentHint(row.entry),
+          plugin: row.plugin,
+          origin: row.origin,
+          canEdit: canEditCommand(host, row.entry),
+          enabled: off === null,
+          disabledReason: off,
+          allowed: state.permits(requires),
+          requires,
+          access: row.entry.access,
+          confirm: row.entry.confirm === true,
+          override: row.entry.override === true,
+          standing: row.standing,
+          clientAction: row.entry.clientAction ?? null,
+          model: row.entry.model ?? null,
+          allowedTools: row.entry.allowedTools ?? null,
+        };
+      }),
+    };
+  });
+}
+
+// ── commands.run ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+export type RunCommandInput = {
+  readonly caller: AiCaller;
+  readonly sessionId: string;
+  /** The name, with or without the slash. */
+  readonly command: string;
+  /** The text after the name, or the arguments by name. */
+  readonly arguments?: string | Readonly<Record<string, unknown>>;
+  /** The person confirmed a command that asks for it. */
+  readonly confirmed?: boolean;
+  readonly holds?: CommandHolds;
+};
+
+/** What a run did, by kind of command. */
+export type CommandRunOutput =
+  | { readonly kind: typeof CommandKind.Prompt; readonly command: string; readonly text: string; readonly sent: SendMessageOutput }
+  | { readonly kind: typeof CommandKind.Action; readonly command: string; readonly ok: boolean; readonly message: string; readonly effects: readonly string[] }
+  | { readonly kind: typeof CommandKind.Client; readonly command: string; readonly clientAction: string; readonly arguments: CommandValues };
+
+const slashless = (name: string): string => (name.startsWith("/") ? name.slice(1) : name);
+
+/** The refusal a resolution that did not resolve is, as the error a client reads. Exhaustive over the other states. */
+function refusalOf(resolution: Exclude<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): SessionRefused | SessionForbidden | SessionNotFound {
+  switch (resolution.kind) {
+    case ResolutionKind.Unknown:
+      return new SessionNotFound(CommandErrorCode.NotFound, `no command /${resolution.name}${resolution.suggestions.length === 0 ? "" : `: did you mean ${resolution.suggestions.map((one) => `/${one}`).join(", ")}?`}`, {
+        command: resolution.name,
+        suggestions: resolution.suggestions,
+      });
+    case ResolutionKind.Disabled:
+      return new SessionRefused(CommandErrorCode.Disabled, `/${resolution.command.name} is off in this session (${resolution.why})`, { command: resolution.command.name, reason: resolution.why });
+    case ResolutionKind.Forbidden:
+      return new SessionForbidden(CommandErrorCode.Forbidden, `you may not run /${resolution.command.name}: it needs the right to ${resolution.requires} this session`, { command: resolution.command.name, requires: resolution.requires });
+    case ResolutionKind.InvalidArguments:
+      return new SessionRefused(CommandErrorCode.InvalidArguments, `/${resolution.command.name}: ${resolution.problems.map(describeProblem).join("; ")}`, {
+        command: resolution.command.name,
+        hint: argumentHint(resolution.command.entry),
+        problems: resolution.problems.map((problem) => ({ kind: problem.kind, message: describeProblem(problem) })),
+      });
+    case ResolutionKind.NeedsConfirmation:
+      return new SessionRefused(CommandErrorCode.NeedsConfirmation, `/${resolution.command.name} asks for confirmation: run it again with confirmed set`, { command: resolution.command.name });
+    default:
+      return assertNever(resolution, "command resolution");
+  }
+}
+
+/** Carry out a resolved command: a prompt is sent as a message, an action runs with the caller's identity, a client command is handed back. */
+async function perform(host: IHost, input: RunCommandInput, resolution: Extract<Resolution, { readonly kind: typeof ResolutionKind.Resolved }>): Promise<CommandRunOutput> {
+  const { command, plan } = resolution;
+  host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: command.id, ref: input.sessionId });
+  switch (plan.kind) {
+    case CommandKind.Prompt: {
+      const sent = await host.startTurn({
+        caller: input.caller,
+        sessionId: input.sessionId,
+        message: plan.text,
+        metadata: { command: command.name },
+        mentionText: typedArguments(input.arguments),
+        expansion: { name: command.name, source: COMMANDS_SOURCE, argumentKeys: plan.argumentKeys },
+      });
+      return { kind: CommandKind.Prompt, command: command.name, text: plan.text, sent };
+    }
+    case CommandKind.Action: {
+      const outcome = await plan.handler(plan.values, { sessionId: input.sessionId, caller: input.caller, host });
+      return { kind: CommandKind.Action, command: command.name, ok: outcome.ok, message: outcome.message, effects: outcome.ok ? outcome.effects : [] };
+    }
+    case CommandKind.Client:
+      return { kind: CommandKind.Client, command: command.name, clientAction: plan.clientAction, arguments: plan.values };
+    default:
+      return assertNever(plan, "command plan");
+  }
+}
+
+export async function runCommand(host: IHost, input: RunCommandInput): Promise<CommandRunOutput> {
+  const resolution = await host.withEnv(async (env) => {
+    const session = await loadSession(env, input.sessionId, input.caller);
+    const state = await stateFor(host, env, session, input.caller, input.holds ?? allowAll);
+    return resolveCommand({ name: slashless(input.command), arguments: input.arguments ?? "", confirmed: input.confirmed === true, sessionId: input.sessionId, ...state });
+  });
+  switch (resolution.kind) {
+    case ResolutionKind.Resolved:
+      return await perform(host, input, resolution);
+    case ResolutionKind.Unknown:
+    case ResolutionKind.Disabled:
+    case ResolutionKind.Forbidden:
+    case ResolutionKind.InvalidArguments:
+    case ResolutionKind.NeedsConfirmation:
+      throw refusalOf(resolution);
+    default:
+      return assertNever(resolution, "command resolution");
+  }
+}
+
+// ── skill mentions ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The body of the skill `name` as a mention appends it: rendered with no inputs. A user mention is explicit, so a skill that keeps itself from
+ * the model (`disableModelInvocation`) is allowed; the commands settings do not gate skills. A name that is no skill, or a skill that needs inputs, is null.
+ */
+function renderedSkill(host: IHost, name: string, mention?: { readonly arguments: string; readonly sessionId: string }): string | null {
+  const entry = host.kernel.root.skills.get(name);
+  if (entry === undefined || entry.userInvocable === false) {
+    return null;
+  }
+  try {
+    if (mention !== undefined) {
+      // the trace names the skill and the hash of the text that was used (the entry's `version`)
+      host.kernel.root.provenance.record({ kind: "skill", registry: "skills" satisfies RegistryKey, id: name, ref: mention.sessionId });
+    }
+    return entry.invoke === undefined ? entry.render() : entry.invoke({ arguments: mention?.arguments ?? "", ...(mention === undefined ? {} : { sessionId: mention.sessionId }) });
+  } catch {
+    return null;
+  }
+}
+
+/** The text of the arguments a person typed: what `commands.run` reads for `$skill` mentions (never the command's own template). */
+const typedArguments = (given: RunCommandInput["arguments"]): string =>
+  typeof given === "string" ? given : Object.values(given ?? {}).filter((value): value is string => typeof value === "string").join(" ");
+
+// ── the message gate ────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The port the session layer asks (`env.commands`): the same resolver as `commands.run`. A name no command has is not a command
+ * (the message goes on as typed); a command that is off, forbidden or wrongly called refuses the send; a prompt command is expanded;
+ * an action or a client command is refused (`command_not_expandable`: a send has no one to confirm and no app to hand it to).
+ */
+export function commandGate(host: IHost): ICommandGate {
+  return {
+    skillBody: (name, mention) => renderedSkill(host, name, mention),
+    async expand({ env, session, caller, text }): Promise<CommandExpansion> {
+      const invocation = commandInvocation(text);
+      if (invocation === null) {
+        return { kind: CommandExpansionKind.NotACommand };
+      }
+      const state = await stateFor(host, env, session, caller, allowAll);
+      const resolution = resolveCommand({ name: invocation.name, arguments: invocation.rest, confirmed: false, sessionId: session.id, ...state });
+      switch (resolution.kind) {
+        case ResolutionKind.Unknown:
+          return { kind: CommandExpansionKind.NotACommand };
+        case ResolutionKind.Resolved: {
+          const plan = resolution.plan;
+          switch (plan.kind) {
+            case CommandKind.Prompt:
+              host.kernel.root.provenance.record({ kind: "command", registry: "commands" satisfies RegistryKey, id: resolution.command.id, ref: session.id });
+              return { kind: CommandExpansionKind.Expanded, text: plan.text, name: resolution.command.name, source: COMMANDS_SOURCE, argumentKeys: plan.argumentKeys };
+            case CommandKind.Action:
+            case CommandKind.Client:
+              throw new SessionRefused(CommandErrorCode.NotExpandable, `/${resolution.command.name} is ${plan.kind === CommandKind.Action ? "an action" : "something the app does"}, not a prompt: run it with commands.run`, { command: resolution.command.name });
+            default:
+              return assertNever(plan, "command plan");
+          }
+        }
+        case ResolutionKind.Disabled:
+        case ResolutionKind.Forbidden:
+        case ResolutionKind.InvalidArguments:
+        case ResolutionKind.NeedsConfirmation:
+          throw refusalOf(resolution);
+        default:
+          return assertNever(resolution, "command resolution");
+      }
+    },
+  };
+}
+
+// ── skills, tools and plugins ───────────────────────────────────────────────────────────────────────────────────────
+
+/** Where a skill comes from: a user-owned folder, a bundle (`<name>:` ids), a plugin's own (`internal`) or one a deployment ships. */
+export const SkillOrigin = { User: "user", Internal: "internal", Shipped: "shipped" } as const;
+
+export type SkillListed = {
+  readonly name: string;
+  readonly description: string;
+  readonly loading: string;
+  readonly plugin: string | null;
+  readonly inputs: readonly { readonly name: string; readonly description: string }[];
+  /** `user`, `bundle:<name>`, `internal` or `shipped`. */
+  readonly origin: string;
+  /** Only a user-owned skill can be written with `skills.put`: the others are copied to edit. */
+  readonly editable: boolean;
+};
+
+const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
+
+const skillFilesOf = (host: IHost): SkillsFiles | undefined => host.kernel.root.get("skillsFiles" as never) as SkillsFiles | undefined;
+
+/** The origin of a registered skill: a folder under a user-owned root is `user`, an id with a `<name>:` prefix is a bundle's, the internal plugin's is `internal`, the rest is shipped. */
+function originOf(host: IHost, id: string, entry: object, owner: string | undefined): string {
+  const directory = (entry as Partial<ISkillFolderEntry>).directory;
+  if (directory !== undefined && skillFilesOf(host)?.owns(directory) === true) {
+    return SkillOrigin.User;
+  }
+  const colon = id.indexOf(":");
+  if (colon > 0) {
+    return `bundle:${id.slice(0, colon)}`;
+  }
+  const module = owner === undefined ? undefined : host.kernel.snapshot().plugins.find((plugin) => plugin.id === owner)?.module;
+  return module === INTERNAL_SKILLS_MODULE ? SkillOrigin.Internal : SkillOrigin.Shipped;
+}
+
+const loadingOf = (entry: object): string => (entry as { readonly skill?: { readonly loading?: string } }).skill?.loading ?? "on_demand";
+
+/** `skills.list`: the skills mounted now. */
+export function listSkills(host: IHost): { readonly items: readonly SkillListed[] } {
+  return {
+    items: host.kernel.root.skills.list().map(({ id, entry, owner }) => {
+      const origin = originOf(host, id, entry, owner);
+      return {
+        name: id,
+        description: entry.description ?? "",
+        loading: loadingOf(entry),
+        plugin: owner ?? null,
+        inputs: Object.entries(entry.inputs ?? {}).map(([name, description]) => ({ name, description })),
+        origin,
+        editable: origin === SkillOrigin.User,
+      };
+    }),
+  };
+}
+
+export type SkillDetailed = SkillListed & {
+  readonly body: string;
+  readonly userInvocable: boolean;
+  readonly allowedTools: readonly string[];
+};
+
+/** `skills.get`: one skill in full, with what the model reads of it. */
+export function getSkill(host: IHost, name: string): SkillDetailed {
+  const row = host.kernel.root.skills.list().find((one) => one.id === name);
+  if (row === undefined) {
+    throw new SessionNotFound(InspectErrorCode.SkillNotFound, `no skill named '${name}' is mounted`);
+  }
+  const { entry, owner } = row;
+  const origin = originOf(host, name, entry, owner);
+  return {
+    name,
+    description: entry.description ?? "",
+    loading: loadingOf(entry),
+    plugin: owner ?? null,
+    inputs: Object.entries(entry.inputs ?? {}).map(([inputName, description]) => ({ name: inputName, description })),
+    origin,
+    editable: origin === SkillOrigin.User,
+    body: entry.render(),
+    userInvocable: entry.userInvocable !== false,
+    allowedTools: [...(entry.allowedTools ?? [])],
+  };
+}
+
+// ── the history of the person's own skills ──────────────────────────────────────────────────────────────────────────
+
+/**
+ * The content hash of a skill: of its SKILL.md and the text files beside it, as the history stores it (after the secret scrub), and nothing else (not the
+ * absolute folder, not the load hash). What `skills.put` answers as `content_hash` and takes as `expected_revision`.
+ */
+export const skillContentHash = (skillMd: string, files: Readonly<Record<string, string>>): string => scrubbedContentHash({ skillMd, files });
+
+/** The hash the registration gives a recorded (already scrubbed) skill content: the same fields as `skillContentHash`. */
+export function skillHashOf(content: Readonly<Record<string, unknown>> | null): string {
+  return content === null ? scrubbedContentHash(null) : defaultContentHash({ skillMd: content["skillMd"], files: content["files"] });
+}
+
+type SkillCaller = { readonly id: string };
+
+/** The folders a write may use: where this skill lives (a user-owned skill's own folder) or where a new one goes. */
+function writeTargetOf(host: IHost, name: string): { readonly root: string; readonly folder: string } {
+  const files = skillFilesOf(host);
+  const directory = files?.directory ?? null;
+  if (files === undefined || directory === null) {
+    throw new SessionRefused("invalid_input", "this host keeps no folder for the user's skills");
+  }
+  const row = host.kernel.root.skills.list().find((one) => one.id === name);
+  if (row !== undefined) {
+    const origin = originOf(host, name, row.entry, row.owner);
+    if (origin !== SkillOrigin.User) {
+      throw new SessionRefused("invalid_input", `'${name}' is a ${origin} skill and cannot be edited: copy it to your own skills (give it a new name) to change it`);
+    }
+    const folder = (row.entry as Partial<ISkillFolderEntry>).directory;
+    if (folder !== undefined && basename(folder) === name) {
+      return { root: dirname(folder), folder };
+    }
+  }
+  return { root: directory, folder: join(directory, name) };
+}
+
+/** The hash the skill folder has now (the hash of null when there is none): what a revision and a restore compare. */
+function liveHashOf(folder: string): string {
+  const path = join(folder, "SKILL.md");
+  return existsSync(path) ? skillContentHash(readFileSync(path, "utf8"), readSkillFiles(folder).files) : skillHashOf(null);
+}
+
+const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
+/**
+ * `skills.put`: write a user-owned skill (its `SKILL.md` and the text files beside it) through the writer `skill_create` uses; the files not named are removed.
+ * A skill of another origin is refused (copy it to your own), a name off the rule is refused, a folder that does not load is put back and refused. It runs no
+ * script: a dynamic `!command` in the body stays under the deployment's own `dynamicContext` policy when the skill is used. With `expectedRevision` a skill
+ * that no longer hashes so is `version_conflict` and nothing is written. The write is recorded after it succeeded (best effort: the save stands when the history fails).
+ */
+export async function putSkill(
+  host: IHost,
+  input: { readonly name: string; readonly skillMd: string; readonly files?: Readonly<Record<string, string>>; readonly expectedRevision?: string; readonly note?: string; readonly caller?: SkillCaller },
+): Promise<{ readonly skill: SkillDetailed; readonly contentHash: string; readonly version: number | null; readonly history?: "skipped_too_large" }> {
+  if (!SKILL_NAME_RULE.test(input.name)) {
+    throw new SessionRefused("invalid_input", `"${input.name}" is not a skill name: lowercase words joined by single hyphens`);
+  }
+  const target = writeTargetOf(host, input.name);
+  if (input.expectedRevision !== undefined && liveHashOf(target.folder) !== input.expectedRevision) {
+    throw new SessionConflict(AiErrorCode.VersionConflict, `'${input.name}' changed since it was read (revision ${input.expectedRevision}): read it again`);
+  }
+  let written: ReturnType<typeof writeSkillFolder>;
+  try {
+    written = writeSkillFolder(target.root, input.name, input.skillMd, input.files ?? {});
+  } catch (error) {
+    throw new SessionRefused("invalid_input", reasonOf(error));
+  }
+  skillFilesOf(host)?.refresh();
+  const snapshot = skillFolderSnapshot(target.folder, written.skill);
+  const recorder = versionsOf(host);
+  let version: number | null = null;
+  let history: "skipped_too_large" | undefined;
+  if (recorder?.enabled === true) {
+    try {
+      const recorded = await recorder.recordFull("skill", input.name, snapshot, {
+        author: input.caller?.id ?? null,
+        source: "api",
+        ...(input.note === undefined ? {} : { note: input.note }),
+        parentVersion: recorder.latestOf("skill", input.name),
+      });
+      version = recorded.version;
+      history = recorded.history;
+    } catch (error) {
+      console.warn(`skill history could not record '${input.name}': ${reasonOf(error)}`);
+    }
+  }
+  return {
+    skill: getSkill(host, input.name),
+    contentHash: skillContentHash(String(snapshot["skillMd"]), snapshot["files"] as Record<string, string>),
+    version,
+    ...(history === undefined ? {} : { history }),
+  };
+}
+
+/**
+ * The skills applier of the history (kind `skill`, key the skill name): a restore writes the recorded `SKILL.md` and files back through the same writer as
+ * `skills.put` (the loader's checks run again), and runs no script. It refuses when the skill on disk is not what the latest version recorded
+ * (`version_conflict`) and for a skill that is not the person's own.
+ */
+export function skillsApplier(host: IHost): IVersionApplier {
+  return {
+    async apply(key, content, context): Promise<void> {
+      if (!SKILL_NAME_RULE.test(key)) {
+        throw new SessionRefused(AiErrorCode.VersionKindUnsupported, `'${key}' is not the key of a skill`);
+      }
+      if (content === null) {
+        throw new SessionRefused(AiErrorCode.VersionKindUnsupported, "a skill has no tombstone to restore");
+      }
+      const target = writeTargetOf(host, key);
+      if (context.latestHash !== null && liveHashOf(target.folder) !== context.latestHash) {
+        throw new SessionConflict(AiErrorCode.VersionConflict, `'${key}' changed on disk since its latest version: save or reload it first`);
+      }
+      try {
+        writeSkillFolder(target.root, key, String(content["skillMd"] ?? ""), (content["files"] ?? {}) as Record<string, string>);
+      } catch (error) {
+        throw new SessionRefused("invalid_input", reasonOf(error));
+      }
+      skillFilesOf(host)?.refresh();
+    },
+  };
+}
+
+export type ToolDetailed = {
+  readonly name: string;
+  readonly description: string;
+  readonly access: "read" | "write";
+  readonly enabled: boolean;
+  readonly workspace: string | null;
+  readonly plugin: string | null;
+  readonly inputSchema: Readonly<Record<string, unknown>>;
+  readonly outputSchema: Readonly<Record<string, unknown>> | null;
+  readonly server: string | null;
+  readonly tokens: number;
+};
+
+/** A rough count of the tokens a tool's definition adds to every request (the estimate the context measure uses for it). */
+function definitionTokens(name: string, entry: { readonly description?: string; readonly inputSchema?: unknown }): number {
+  return roughTextTokens(JSON.stringify({ name, description: entry.description ?? "", inputSchema: entry.inputSchema ?? {} }));
+}
+
+/** `tools.get`: one tool in full: the schemas of its input and, when it declares one, of its result. Never a session's working folder. */
+export function getTool(host: IHost, name: string): ToolDetailed {
+  const row = host.kernel.root.tools.list().find((one) => one.id === name);
+  if (row === undefined) {
+    throw new SessionNotFound(InspectErrorCode.ToolNotFound, `no tool named '${name}' is mounted`);
+  }
+  const { entry, owner } = row;
+  return {
+    name,
+    description: entry.description ?? "",
+    access: entry.access === "read" ? "read" : "write",
+    enabled: true,
+    workspace: null,
+    plugin: owner ?? null,
+    inputSchema: entry.inputSchema ?? {},
+    outputSchema: entry.outputSchema ?? null,
+    server: toolServerOf(name),
+    tokens: definitionTokens(name, entry),
+  };
+}
+
+export type ToolListed = {
+  readonly name: string;
+  readonly description: string;
+  readonly access: "read" | "write";
+  /** In this session's tool list (`agent.tools.enabled`; unset: every tool). */
+  readonly enabled: boolean;
+  /** The working folder of a file tool, shown only to the session's owner; null otherwise. */
+  readonly workspace: string | null;
+  readonly plugin: string | null;
+  /** The MCP server the tool belongs to; null for any other tool. */
+  readonly server: string | null;
+  /** A rough count of the tokens its definition adds to every request. */
+  readonly tokens: number;
+};
+
+/** `tools.list`: the tools mounted, and for a session whether each is enabled in it. */
+export async function listTools(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
+  return await host.withEnv(async (env) => {
+    const session = input.sessionId === undefined || input.sessionId === null ? null : await loadSession(env, input.sessionId, input.caller);
+    const enabled = session === null ? null : ((await sessionConfigOf(env, session)).agent?.tools?.enabled ?? null);
+    const owner = session !== null && session.ownerId === input.caller.id;
+    const conversationId = session === null ? null : session.id.replaceAll("-", "");
+    return {
+      items: host.kernel.root.tools.list().map(({ id, entry, owner: plugin }) => ({
+        name: id,
+        description: entry.description ?? "",
+        access: entry.access ?? "write",
+        enabled: enabled === null || enabled.includes(id),
+        workspace: owner && entry.workspace !== undefined ? entry.workspace({ conversationId }) : null,
+        plugin: plugin ?? null,
+        server: toolServerOf(id),
+        tokens: definitionTokens(id, entry),
+      })),
+    };
+  });
+}
+
+/** What a plugin row is now, as a person reads it. */
+export const PluginListStatus = { Mounted: "mounted", Failed: "failed", Disabled: "disabled", Loading: "loading" } as const;
+export type PluginListStatus = (typeof PluginListStatus)[keyof typeof PluginListStatus];
+
+export type PluginListed = {
+  readonly id: string;
+  readonly module: string;
+  /** The registries it has entries in (`tools`, `skills`, `commands` ...). */
+  readonly registries: readonly string[];
+  /** The version one of its entries states, when one does. */
+  readonly version: string | null;
+  readonly status: PluginListStatus;
+  /** `builtin`, or `system_modified` when the person's override differs from what the plugins file ships. */
+  readonly origin: PluginOrigin;
+  /** Whether the row is switched on now. */
+  readonly enabled: boolean;
+  /** False for a row that provides a seam: turning it off would stop the host. */
+  readonly canDisable: boolean;
+};
+
+/** The four words of the wire for the kernel's eight statuses: a swap or a wait reads as loading, a lost plugin as failed. */
+function listStatus(status: PluginStatus): PluginListStatus {
+  switch (status) {
+    case PluginStatus.Active:
+      return PluginListStatus.Mounted;
+    case PluginStatus.Failed:
+    case PluginStatus.Lost:
+      return PluginListStatus.Failed;
+    case PluginStatus.Disabled:
+      return PluginListStatus.Disabled;
+    case PluginStatus.Pending:
+    case PluginStatus.Loading:
+    case PluginStatus.Unloading:
+    case PluginStatus.Swapping:
+      return PluginListStatus.Loading;
+    default:
+      return assertNever(status, "plugin status");
+  }
+}
+
+/** `plugins.list`: the plugins rows and what they are. Never their options: those may hold secrets. */
+export function listPlugins(host: IHost): { readonly items: readonly PluginListed[] } {
+  const snapshot = host.kernel.snapshot();
+  const overrides = host.pluginOverrides.current();
+  const keys = Object.keys(snapshot.registries) as RegistryKey[];
+  return {
+    items: snapshot.plugins.map((plugin) => {
+      const registries = keys.filter((key) => snapshot.registries[key].some((row) => row.owner === plugin.id));
+      const versions = registries.flatMap((key) => (host.kernel.root.get(key) as { list(): { owner?: string; entry: { version?: string } }[] } | undefined)?.list().filter((row) => row.owner === plugin.id).flatMap((row) => (row.entry.version === undefined ? [] : [row.entry.version])) ?? []);
+      const shipped = host.pluginOverrides.shippedEnabled(host.kernel, plugin.id);
+      return {
+        id: plugin.id,
+        module: plugin.module,
+        registries,
+        version: versions[0] ?? null,
+        status: listStatus(plugin.status),
+        origin: originOfRow(shipped, overrides[plugin.id]?.enabled),
+        enabled: plugin.enabled,
+        canDisable: !providesSeam(plugin.provides),
+      };
+    }),
+  };
+}

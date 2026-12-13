@@ -1,0 +1,25 @@
+{
+  "modelId": "eu.anthropic.claude-sonnet-4-6",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "hello"
+        }
+      ]
+    }
+  ],
+  "system": [
+    {
+      "text": "be brief"
+    }
+  ],
+  "inferenceConfig": {
+    "maxTokens": 4096,
+    "temperature": 0.4,
+    "stopSequences": [
+      "END"
+    ]
+  }
+}

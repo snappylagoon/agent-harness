@@ -1,0 +1,46 @@
+
+// A base package the desktop app bundles: it imports no engine package (their indexes pull Node-only code into the browser build), so these four
+// strings are copies of AiAgentEventKind and SessionEventKind; tests/event-bus/Types.test.ts fails when a copy drifts (ratchet exception, eventKind).
+
+/** Every event type the host publishes (EVENT_BUS_PLAN section 7). The one home of these strings: import, never retype. */
+export const EventType = {
+  SessionCreated: "session.created",
+  SessionUpdated: "session.updated",
+  SessionDeleted: "session.deleted",
+  TurnStarted: "turn.started",
+  TurnEnded: "turn.ended",
+  TurnFailed: "turn.failed",
+  TurnCancelled: "turn.cancelled",
+  TurnWaiting: "turn.waiting",
+  /** The snapshot of the folder after a turn is taken: `data` is `{ session_id, turn_id, files }`. */
+  TurnChangesRecorded: "turn_changes.recorded",
+  /** A turn's file changes were undone (the audit record): `data` is `{ session_id, turn_id, after, files, caller }`. */
+  TurnChangesUndone: "turn_changes.undone",
+  JobStarted: "job.started",
+  JobFinished: "job.finished",
+  JobFailed: "job.failed",
+  DelegateStarted: "delegate.started",
+  DelegateFinished: "delegate.finished",
+  ApprovalAsked: "approval.asked",
+  ApprovalSettled: "approval.settled",
+  MemoryChanged: "memory.changed",
+  UiPluginInstalled: "ui_plugin.installed",
+  UiPluginRemoved: "ui_plugin.removed",
+  UiPluginChanged: "ui_plugin.changed",
+  PluginEnabled: "plugin.enabled",
+  PluginDisabled: "plugin.disabled",
+  NotificationCreated: "notification.created",
+  NotificationSeen: "notification.seen",
+  WebhookDeliveryFailed: "webhook.delivery_failed",
+  /** The host drained and is about to be replaced: `data` is `{ reason, pending_swap? }` (ids and small state only). */
+  HostRestarting: "host.restarting",
+  SelfEditApprovalRequested: "self_edit.approval_requested",
+  SelfEditApprovalAnswered: "self_edit.approval_answered",
+} as const;
+
+export type EventTypeName = (typeof EventType)[keyof typeof EventType];
+
+/** The type of an inbound webhook event: `external.<name>.received`. */
+export function externalEventType(name: string): string {
+  return `external.${name}.received`;
+}

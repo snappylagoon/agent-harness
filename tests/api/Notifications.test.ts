@@ -1,0 +1,110 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { EventType } from "@agent-harness/event-bus";
+
+import { ANN, BOB, cleanup, startServer } from "./Support";
+import type { Running } from "./Support";
+
+// notifications.* and presence.set: one inbox row per waiting turn, the OS notice through one client only, none for a focused chat,
+// the caller's own sessions, and notification.seen clearing the badge.
+
+let running: Running;
+beforeAll(async () => {
+  running = await startServer();
+});
+afterAll(cleanup);
+
+const who = (caller: typeof ANN) => ({ caller, tenant: "default", scopes: ["*"] });
+
+async function rpc<T = Record<string, unknown>>(method: string, params: Record<string, unknown> = {}, caller = ANN): Promise<T> {
+  const output = await running.server.dispatch({ method, params, caller: who(caller) });
+  if (!output.ok) {
+    throw new Error(JSON.stringify(output.error));
+  }
+  return output.data as T;
+}
+
+type Item = { id: string; kind: string; title: string; session_id: string | null; seen_at: string | null };
+const list = (params: Record<string, unknown> = {}, caller = ANN) => rpc<{ items: Item[]; unseen_count: number }>("notifications.list", params, caller);
+
+let nextAsk = 0;
+/** A `turn.waiting` (approval) event of a new session, then the `notification.created` events it caused, once the consumer has handled it. */
+async function waiting(sessionId: string): Promise<{ created: { data: Record<string, unknown> }[] }> {
+  const bus = await running.host.bus();
+  const start = await bus.head();
+  await bus.publish({ type: EventType.TurnWaiting, source: "test", subject: sessionId, data: { session_id: sessionId, turn_id: "t1", reason: "approval", ask_id: `ask_${++nextAsk}` } });
+  const deadline = Date.now() + 4000;
+  for (;;) {
+    const page = await bus.read([EventType.NotificationCreated], start, 100);
+    const created = page.events.filter((entry) => entry.data["session_id"] === sessionId);
+    if (created.length > 0 || Date.now() > deadline) {
+      await Bun.sleep(100);
+      return { created: (await bus.read([EventType.NotificationCreated], start, 100)).events.filter((entry) => entry.data["session_id"] === sessionId) };
+    }
+    await Bun.sleep(25);
+  }
+}
+
+const sessionOf = async (caller = ANN): Promise<string> => (await running.host.createSession({ caller })).session.id;
+const present = (clientId: string, visible: boolean, focused: string | null = null) => rpc("presence.set", { client_id: clientId, visible, focused_session_id: focused });
+
+describe("the inbox and the OS notice", () => {
+  test("a waiting approval is one inbox row and one notification.created naming the one visible client", async () => {
+    const sessionId = await sessionOf();
+    await present("hidden", false);
+    await present("shown", true);
+    const { created } = await waiting(sessionId);
+    expect(created).toHaveLength(1);
+    expect(created[0]!.data).toMatchObject({ kind: "approval_needed", session_id: sessionId, os_client_id: "shown" });
+    const inbox = await list();
+    expect(inbox.items.filter((item) => item.session_id === sessionId)).toHaveLength(1);
+    expect(inbox.items.find((item) => item.session_id === sessionId)).toMatchObject({ kind: "approval_needed", title: expect.any(String), seen_at: null });
+  });
+
+  test("a client with the chat focused: no row and no notice", async () => {
+    const sessionId = await sessionOf();
+    await present("looking", true, sessionId);
+    const { created } = await waiting(sessionId);
+    expect(created).toHaveLength(0);
+    expect((await list()).items.filter((item) => item.session_id === sessionId)).toHaveLength(0);
+    await present("looking", true, null);
+  });
+
+  test("the inbox shows a caller only the sessions it may view", async () => {
+    const sessionId = await sessionOf();
+    await waiting(sessionId);
+    expect((await list({}, ANN)).items.some((item) => item.session_id === sessionId)).toBe(true);
+    expect((await list({}, BOB)).items.some((item) => item.session_id === sessionId)).toBe(false);
+  });
+});
+
+describe("seen, dismiss and settings", () => {
+  test("mark_seen publishes notification.seen and clears the unseen count; dismiss removes the row", async () => {
+    const bus = await running.host.bus();
+    const before = await bus.head();
+    const unseen = await list();
+    expect(unseen.unseen_count).toBeGreaterThan(0);
+    const marked = await rpc<{ marked: number }>("notifications.mark_seen", { all: true });
+    expect(marked.marked).toBe(unseen.unseen_count);
+    expect((await list()).unseen_count).toBe(0);
+    expect((await bus.read([EventType.NotificationSeen], before, 100)).events).toHaveLength(marked.marked);
+    const [row] = (await list({ include_seen: true })).items;
+    expect(await rpc("notifications.dismiss", { ids: [row!.id] })).toEqual({ dismissed: 1 });
+    expect((await list({ include_seen: true })).items.some((item) => item.id === row!.id)).toBe(false);
+  });
+
+  test.each([["neither ids nor all", {}], ["both", { ids: ["x"], all: true }]])("mark_seen with %s is invalid_params", async (_name, params) => {
+    expect(await running.server.dispatch({ method: "notifications.mark_seen", params, caller: who(ANN) })).toMatchObject({ ok: false, error: { code: "invalid_params" } });
+  });
+
+  test("settings: everything on by default; a change keeps the rest and an off channel gives no row", async () => {
+    const first = await rpc<{ preferences: Record<string, Record<string, boolean>> }>("notifications.settings.get");
+    expect(first.preferences["approval_needed"]).toMatchObject({ inbox: true, os: true });
+    const changed = await rpc<{ preferences: Record<string, Record<string, boolean>> }>("notifications.settings.set", { preferences: { approval_needed: { inbox: false, os: false } } });
+    expect(changed.preferences["approval_needed"]).toMatchObject({ inbox: false, os: false });
+    expect(changed.preferences["turn_failed"]).toMatchObject({ inbox: true, os: true });
+    const sessionId = await sessionOf();
+    expect((await waiting(sessionId)).created).toHaveLength(0);
+    await rpc("notifications.settings.set", { preferences: { approval_needed: { inbox: true, os: true } } });
+  });
+});

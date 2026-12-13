@@ -1,0 +1,26 @@
+{
+  "name": "@agent-harness/ui-sdk",
+  "version": "0.1.0",
+  "description": "The SDK of a UI module: the types and components a plugin imports, and buildUiModule() that bundles it against the host's React",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Build": "./src/Build.ts",
+    "./Components": "./src/Components.ts",
+    "./Declarations": "./src/Declarations.ts",
+    "./Template": "./src/Template.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/react": "19.3.3",
+    "react": "19.3.1",
+    "typescript": "^7.0.2"
+  }
+}

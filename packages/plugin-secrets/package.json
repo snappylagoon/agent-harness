@@ -1,0 +1,27 @@
+{
+  "name": "@agent-harness/plugin-secrets",
+  "version": "0.1.0",
+  "description": "The secrets seam: reference parsing, the environment and file providers, the redactor, and (its own entry) the encrypted database provider",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Db": "./src/Db.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

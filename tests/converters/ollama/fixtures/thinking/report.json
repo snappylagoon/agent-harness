@@ -1,0 +1,12 @@
+{
+  "dropped": [],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "reasoning.effort",
+      "from": "medium",
+      "to": true,
+      "reason": "think is a boolean for this model"
+    }
+  ]
+}

@@ -1,0 +1,135 @@
+import { useQuery } from "@tanstack/react-query";
+import { listAllSessions } from "../../features/sessions/ListAll";
+import { useEffect, useMemo, useRef, useState } from "react";
+
+import { LoadNotice } from "@/components/LoadNotice";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useClient } from "../../client/ClientProvider";
+import { loadState } from "../../client/LoadState";
+import { keys } from "../../client/Query";
+import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
+import { CHAT_CONTAINER, CHAT_GUTTERS, ComposerDock, dockPadding, useDock } from "../../features/chat/ComposerDock";
+import { MODEL_LABEL, NO_CHOICE, labelsForModel, turnSettings } from "../../features/chat/Settings";
+import type { ModelChoice } from "../../features/chat/Settings";
+import { formatRelative } from "../../lib/Format";
+import { hashParam } from "../../lib/Hash";
+import { notifyError } from "../../lib/Toast";
+import { APP_VERSION } from "../../lib/Version";
+import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
+import { IDLE_SEND, runSend } from "./SendSteps";
+import type { SendState } from "./SendSteps";
+import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
+import { recentSessions } from "./Recent";
+import { useCreateSession } from "./useCreateSession";
+
+// The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
+// composer at the bottom. Sending the first message creates the session (the same call as the new-session dialog, with the model chosen in
+// the composer), starts its first turn and opens the chat.
+
+type Recent = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
+
+export function NewSessionScreen() {
+  const client = useClient();
+  const createSession = useCreateSession();
+  const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
+  const dock = useDock();
+  const list = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}) });
+  const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
+
+  // The palette's "New session" (`#/sessions?new=1`) and the chat's New session button land here: the composer is focused on arrival (the
+  // `autoFocus` of the Composer); the query is dropped so a reload does not repeat it.
+  const path = useHashPath();
+  useEffect(() => {
+    if (hashParam(NEW_SESSION_PARAM) === "1") {
+      navigate(SESSIONS_ROUTE);
+    }
+  }, [path]);
+
+  // The submit is three calls; a retry after a failure resumes at the step that failed, on the session already made (SendSteps.ts).
+  const submit = useRef<SendState>(IDLE_SEND);
+  const send = async (text: string, files: readonly File[]): Promise<void> => {
+    try {
+      const sessionId = await runSend<File>(
+        submit,
+        {
+          create: async () => (await createSession(choice)).session.id,
+          attach: async (id, file) => {
+            await client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type });
+          },
+          start: async (id) => {
+            const settings = turnSettings(labelsForModel(choice.model, choice.reasoning));
+            await client.turns.start({ sessionId: id, message: text, expandCommands: true, ...(settings === undefined ? {} : { settings }) });
+          },
+        },
+        files,
+      );
+      if (sessionId !== null) {
+        navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
+      }
+    } catch (error) {
+      notifyError(error);
+      throw error;
+    }
+  };
+
+  return (
+    <section aria-label="New session" className={`${CHAT_CONTAINER} relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
+      <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
+        <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
+          <div className="flex flex-col items-center gap-1 text-center">
+            <h2 className="shimmer-text text-4xl font-semibold tracking-tight sm:text-5xl">Agent Harness</h2>
+            <p className="text-sm text-muted-foreground">v{APP_VERSION}</p>
+          </div>
+
+          <div className="flex w-full flex-col gap-2">
+            <h3 className="text-sm font-medium text-muted-foreground">Last used</h3>
+            <LoadNotice
+              state={loadState(list)}
+              error={list.error}
+              emptyNow={recent.length === 0}
+              loading={
+                <div className="flex flex-col gap-2" aria-label="Loading sessions" role="status">
+                  {[0, 1, 2].map((index) => (
+                    <Skeleton key={index} className="h-14 w-full" />
+                  ))}
+                </div>
+              }
+              empty={
+                <Empty className="border">
+                  <EmptyHeader>
+                    <EmptyTitle>No sessions yet</EmptyTitle>
+                    <EmptyDescription>Type a message below to start the first one.</EmptyDescription>
+                  </EmptyHeader>
+                </Empty>
+              }
+            />
+            <ItemGroup className="gap-2">
+              {recent.map((row) => (
+                <Item key={row.id} role="listitem" variant="outline" size="sm" render={<Link to={pathFor(SESSION_ROUTE, { id: row.id })} />}>
+                  <ItemContent>
+                    <ItemTitle>{row.title ?? "Untitled session"}</ItemTitle>
+                    <ItemDescription>
+                      {row.agentRef}
+                      {row.labels[MODEL_LABEL] === undefined ? "" : ` / ${row.labels[MODEL_LABEL]}`} /{" "}
+                      <time dateTime={row.updatedAt} title={new Date(row.updatedAt).toLocaleString()}>
+                        {formatRelative(row.updatedAt)}
+                      </time>
+                    </ItemDescription>
+                  </ItemContent>
+                </Item>
+              ))}
+            </ItemGroup>
+            <Link to={SESSIONS_ALL_ROUTE} className="self-end text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline">
+              All sessions
+            </Link>
+          </div>
+        </div>
+      </div>
+      <ComposerDock dockRef={dock.ref}>
+        <ComposerSlot sessionId={null} labels={undefined} running={false} autoFocus draftModel={{ value: choice, onChange: setChoice }} onSend={send} />
+      </ComposerDock>
+    </section>
+  );
+}

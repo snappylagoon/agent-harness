@@ -1,0 +1,82 @@
+{
+ "id": "openai/gpt-6.2-astra-pro",
+ "canonical_slug": "openai/gpt-6.2-astra-pro-20261117",
+ "hugging_face_id": null,
+ "name": "OpenAI: GPT-6.2 Astra Pro",
+ "created": 1794938432,
+ "description": "GPT-6.2 Astra Pro is the same underlying model as [GPT-6.2 Astra](https://openrouter.ai/openai/gpt-6.2-astra), served with `reasoning.mode` ... [description truncated by me]",
+ "context_length": 1050000,
+ "architecture": {
+  "modality": "text+image+file->text",
+  "input_modalities": [
+   "file",
+   "image",
+   "text"
+  ],
+  "output_modalities": [
+   "text"
+  ],
+  "tokenizer": "GPT",
+  "instruct_type": null
+ },
+ "pricing": {
+  "prompt": "0.000008",
+  "completion": "0.00004",
+  "web_search": "0.01",
+  "input_cache_read": "0.0000004",
+  "input_cache_write": "0.00001",
+  "overrides": [
+   {
+    "min_prompt_tokens": 272000,
+    "prompt": "0.000016",
+    "completion": "0.00006",
+    "input_cache_read": "0.0000008",
+    "input_cache_write": "0.00002"
+   }
+  ]
+ },
+ "top_provider": {
+  "context_length": 1050000,
+  "max_completion_tokens": 128000,
+  "is_moderated": true
+ },
+ "per_request_limits": null,
+ "supported_parameters": [
+  "include_reasoning",
+  "max_completion_tokens",
+  "max_tokens",
+  "reasoning",
+  "reasoning_effort",
+  "response_format",
+  "seed",
+  "structured_outputs",
+  "tool_choice",
+  "tools",
+  "verbosity"
+ ],
+ "default_parameters": {},
+ "supported_voices": null,
+ "knowledge_cutoff": null,
+ "expiration_date": null,
+ "links": {
+  "details": "/api/v1/models/openai/gpt-6.2-astra-pro-20261117/endpoints"
+ },
+ "endpoints": [
+  "/api/v1/chat/completions",
+  "/api/v1/completions",
+  "/api/v1/messages",
+  "/api/v1/responses"
+ ],
+ "reasoning": {
+  "mandatory": true,
+  "default_enabled": true,
+  "supported_efforts": [
+   "max",
+   "xhigh",
+   "high",
+   "medium",
+   "low"
+  ],
+  "default_effort": "medium"
+ }
+}

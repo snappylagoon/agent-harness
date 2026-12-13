@@ -1,0 +1,203 @@
+import { useState } from "react";
+import type { ReactNode } from "react";
+
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
+import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
+import type { ToolView } from "../../feed/Reducer";
+import type { TurnView } from "../../feed/TurnView";
+import { show } from "../../lib/Json";
+import { Markdown } from "../markdown/Markdown";
+import { bashTitle, bashView, reasoningLine, toolLine } from "./Adapter";
+import type { BashView } from "./Adapter";
+import { stepsHint } from "../settings/TypeSettings";
+import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
+import { UiSlot } from "../../slots/Slots";
+import { delegationsOf, GroupKind } from "../subagents/Rows";
+import { entriesOfDelegations, entriesOfResults, SubAgentGroup } from "./SubAgentRows";
+import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
+import { openedTerminal } from "../terminal/OpenedTerminal";
+import { TerminalCard } from "../terminal/TerminalCard";
+import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
+
+// One `TurnView` through the shadcn chat patterns: the person's text in a Message and Bubble, the reasoning and each tool call as a
+// Trace line, the model's text through `Markdown` (the sanitising rule of docs/APP.md). Tool input and output stay plain text in a Code
+// Block: they are untrusted and are never rendered as markdown or HTML.
+
+/** A shell call: the command with its folder and how it ended, then its output cut to a few lines with a button for the rest. Text only, never markup. */
+function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed: boolean }): ReactNode {
+  const [expanded, setExpanded] = useState(false);
+  const ending = view.timedOut ? "timed out" : view.aborted ? "aborted" : view.exit === null ? "no exit code" : `exit ${view.exit}`;
+  return (
+    <>
+      <CodeBlock size="sm">
+        <CodeBlockHeader>
+          <CodeBlockTitle>{view.workdir === null ? "Command" : `Command in ${view.workdir}`}</CodeBlockTitle>
+        </CodeBlockHeader>
+        <CodeBlockContent wrap className="max-h-64 font-mono">
+          {`$ ${view.command}`}
+        </CodeBlockContent>
+      </CodeBlock>
+      {view.output === "" && view.exit === null && !view.timedOut && !view.aborted ? null : (
+        <CodeBlock size="sm" variant={failed || (view.exit !== null && view.exit !== 0) || view.timedOut ? "destructive" : "default"}>
+          <CodeBlockHeader>
+            <CodeBlockTitle>{`Output (${ending})`}</CodeBlockTitle>
+          </CodeBlockHeader>
+          <CodeBlockContent wrap className="max-h-64 font-mono">
+            {expanded ? view.output : view.shown}
+          </CodeBlockContent>
+        </CodeBlock>
+      )}
+      {view.hiddenLines === 0 ? null : (
+        <button type="button" className="self-start text-xs text-muted-foreground underline" onClick={() => setExpanded(!expanded)}>
+          {expanded ? "Show less" : `Show ${view.hiddenLines} more lines`}
+        </button>
+      )}
+    </>
+  );
+}
+
+export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolView; sessionId?: string; turnId?: string }) {
+  const shell = bashView(tool);
+  const line = toolLine(tool);
+  // a shell call is titled by its command, as a terminal shows it
+  const title = shell === null || shell.command === "" ? line.title : `${line.title.replace(/ bash$/, "")} $ ${bashTitle(shell.command)}`;
+  // A plugin may show how this tool's result looks (the first entry by order). It replaces the Input and Output blocks only; the trace line stays.
+  const context = { sessionId, turnId, toolName: tool.name, input: tool.input, output: tool.output, tool: tool.name };
+  const renderers = useSlot(UiSlot.TurnPartTool, context, tool.name);
+  // An ask (an approval, or the model's questions) is answered in the composer; here only its small version shows, waiting or answered.
+  const isQuestion = tool.name === QUESTION_TOOL;
+  const opened = openedTerminal(tool.name, tool.output);
+  return (
+    <Trace data-tool={tool.name} data-status={tool.status}>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine status={line.status}>
+            <TraceTitle>{title}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="flex flex-col gap-2">
+          {isQuestion ? <TurnPartToolQuestion tool={tool} /> : <TurnPartToolApproval tool={tool} />}
+          {renderers[0] === undefined ? (
+            isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={tool.isError} /> : <>
+          <CodeBlock size="sm">
+            <CodeBlockHeader>
+              <CodeBlockTitle>Input</CodeBlockTitle>
+            </CodeBlockHeader>
+            <CodeBlockContent wrap className="max-h-64">
+              {show(tool.input)}
+            </CodeBlockContent>
+          </CodeBlock>
+          {tool.output === null ? null : (
+            <CodeBlock size="sm" variant={tool.isError ? "destructive" : "default"}>
+              <CodeBlockHeader>
+                <CodeBlockTitle>{tool.isError ? "Error" : "Output"}</CodeBlockTitle>
+              </CodeBlockHeader>
+              <CodeBlockContent wrap className="max-h-64">
+                {tool.output}
+              </CodeBlockContent>
+            </CodeBlock>
+          )}
+            </>
+          ) : (
+            <SlotEntry entry={renderers[0]} ctx={context} position={{ index: 0, count: 1 }} />
+          )}
+          {tool.reason === null ? null : <p className="text-xs text-muted-foreground">Reason: {tool.reason}</p>}
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+      {opened === null ? null : <TerminalCard terminal={opened} />}
+    </Trace>
+  );
+}
+
+export type TurnMessagesProps = {
+  readonly view: TurnView;
+  /** Replaces the person's bubble (the edit form). */
+  readonly userContent?: ReactNode;
+  /** After the agent's text and tool calls, inside its message (inline approvals). */
+  readonly children?: ReactNode;
+  /** Under the agent's message (state, usage, actions). */
+  readonly footer?: ReactNode;
+  /** Under the person's message (copy, edit, versions). */
+  readonly userFooter?: ReactNode;
+  /** The session's type: the step-limit message names where to change it. */
+  readonly sessionType?: string | null;
+  /** The session, for what a plugin's tool renderer may read. */
+  readonly sessionId?: string;
+};
+
+export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId }: TurnMessagesProps) {
+  const hint = stepsHint(view.state, view.error, sessionType);
+  const reasoning = reasoningLine(view.live);
+  // The delegating calls of the turn are one group row, drawn where the first of them is (not one tool row each).
+  const delegations = delegationsOf(view);
+  const delegated = new Set(delegations.map((one) => one.callId));
+  // What a plugin's note around a message may read (docs/specs/UI_SLOTS.md, "Context"). The slots add around the built-in content, never over it.
+  const turn = { sessionId: sessionId ?? "", turnId: view.turnId, turnState: view.state, sessionType: sessionType ?? null, route: "chat" };
+  return (
+    <>
+      {view.delegateResults.length === 0 ? null : (
+        <Message>
+          <MessageContent className="gap-2">
+            <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(view.delegateResults)} sessionId={sessionId ?? ""} />
+          </MessageContent>
+        </Message>
+      )}
+      {userContent === undefined && view.userText === "" ? null : (
+        <Message align="end">
+          <MessageContent>
+            <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
+            {userContent ?? (
+              <Bubble align="end" variant="muted">
+                <BubbleContent className="whitespace-pre-wrap">{view.userText}</BubbleContent>
+              </Bubble>
+            )}
+            <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
+            {userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
+          </MessageContent>
+        </Message>
+      )}
+      <Message className="flex-col">
+        <MessageContent className="gap-2">
+          <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
+          {view.reasoning === "" ? null : (
+            <>
+            <Trace>
+              <TraceCollapsible>
+                <TraceCollapsibleTrigger>
+                  <TraceLine status={reasoning.status}>
+                    <TraceTitle>{reasoning.title}</TraceTitle>
+                  </TraceLine>
+                </TraceCollapsibleTrigger>
+                <TraceCollapsibleContent className="whitespace-pre-wrap text-sm text-muted-foreground">{view.reasoning}</TraceCollapsibleContent>
+              </TraceCollapsible>
+            </Trace>
+            <Slot slot={UiSlot.TurnPartReasoning} ctx={turn} />
+            </>
+          )}
+          {view.parts.map((part, index) =>
+            part.kind === "text" ? (
+              <Markdown key={`t${index}`}>{part.text}</Markdown>
+            ) : delegated.has(part.callId) ? (
+              part.callId === delegations[0]?.callId ? <SubAgentGroup key="subagents" kind={GroupKind.KickedOff} entries={entriesOfDelegations(delegations)} sessionId={sessionId ?? ""} /> : null
+            ) : view.tools[part.callId] === undefined ? null : (
+              <ToolTrace key={part.callId} tool={view.tools[part.callId]!} sessionId={sessionId ?? ""} turnId={view.turnId} />
+            ),
+          )}
+          {view.streaming === "" ? null : <Markdown>{view.streaming}</Markdown>}
+          {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
+          {children}
+          {view.error === null ? null : (
+            <Alert variant="destructive">
+              <AlertDescription>{view.error}{hint === null ? null : <> {hint}</>}</AlertDescription>
+            </Alert>
+          )}
+          <Slot slot={UiSlot.TurnAssistantMessageAfter} ctx={turn} />
+        </MessageContent>
+        {footer === undefined ? null : <MessageFooter className="flex-wrap justify-start gap-2 px-0">{footer}</MessageFooter>}
+      </Message>
+    </>
+  );
+}

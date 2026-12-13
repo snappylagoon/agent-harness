@@ -1,0 +1,32 @@
+{
+  "name": "@agent-harness/sessions",
+  "version": "0.1.0",
+  "description": "Sessions: services, records, ports (repositories, unit of work) and the session graphs. Storage-agnostic.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./services": "./src/Operations.ts",
+    "./files/Extractor": "./src/files/Extractor.ts",
+    "./files/ExtractWorker": "./src/files/ExtractWorker.ts",
+    "./auth/Authenticator": "./src/auth/Authenticator.ts",
+    "./secrets/SecretStore": "./src/secrets/SecretStore.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/plugin-projects": "workspace:*",
+    "zod": "^4.6.7",
+    "ajv": "^8.20.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

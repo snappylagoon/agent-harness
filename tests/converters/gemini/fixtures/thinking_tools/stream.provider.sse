@@ -1,0 +1,8 @@
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Need the ","thought":true}]},"index":0}],"modelVersion":"gemini-3-pro-preview"}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"weather.","thought":true}]},"index":0}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"get_weather","args":{"city":"Lisbon"}},"thoughtSignature":"sig-call"}]},"index":0}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"id":"fc-2","name":"get_weather","args":{"city":"Porto"}}}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":15,"thoughtsTokenCount":25,"totalTokenCount":90}}
+

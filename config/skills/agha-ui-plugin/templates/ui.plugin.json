@@ -1,0 +1,27 @@
+{
+  "id": "my-plugin",
+  "name": "My plugin",
+  "version": "0.1.0",
+  "contract": 1,
+  "manifestVersion": 1,
+  "source": "workspace",
+  "entries": [
+    {
+      "id": "my-plugin.nav",
+      "slot": "app.nav.item",
+      "order": 900,
+      "kind": "panel",
+      "title": "My plugin",
+      "icon": "puzzle",
+      "blocks": [{ "kind": "markdown", "text": "# My plugin\n\nEdit ui.plugin.json." }]
+    },
+    {
+      "id": "my-plugin.settings",
+      "slot": "settings.tab",
+      "order": 900,
+      "kind": "panel",
+      "title": "My plugin",
+      "blocks": [{ "kind": "key_value", "rows": [{ "label": "Plugin", "value": "my-plugin" }, { "label": "Version", "value": "0.1.0" }] }]
+    }
+  ]
+}

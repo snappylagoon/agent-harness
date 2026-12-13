@@ -1,0 +1,12 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "17*3?"
+    }
+  ],
+  "reasoning": {
+    "effort": "medium"
+  },
+  "stream": true
+}

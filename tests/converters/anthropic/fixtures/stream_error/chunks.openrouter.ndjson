@@ -1,0 +1,3 @@
+{"id":"gen-1","object":"chat.completion.chunk","created":1700000000,"model":"claude-sonnet-4-5","choices":[{"index":0,"delta":{"role":"assistant","content":""},"finish_reason":null}]}
+{"id":"gen-1","object":"chat.completion.chunk","created":1700000000,"model":"claude-sonnet-4-5","choices":[{"index":0,"delta":{"content":"Partial"},"finish_reason":null}]}
+{"id":"gen-1","object":"chat.completion.chunk","created":1700000000,"model":"claude-sonnet-4-5","choices":[{"index":0,"delta":{},"finish_reason":"error"}],"error":{"code":529,"message":"Overloaded (request_id: req_9)","metadata":{"error_type":"provider_overloaded","provider_code":"overloaded_error"}}}

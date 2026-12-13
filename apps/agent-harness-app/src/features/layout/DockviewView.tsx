@@ -1,0 +1,136 @@
+import { DockviewReact } from "dockview-react";
+import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IDockviewPanelProps } from "dockview-react";
+import "dockview-react/dist/styles/dockview.css";
+import type { FunctionComponent, ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+
+import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
+import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
+import "./dock-theme.css";
+import type { LayoutDoc } from "./Layout";
+
+// The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
+
+export type DropEdge = "left" | "right" | "top" | "bottom" | "center";
+/** A sidebar session row dropped on the dock: on `edge` of the pane `paneId` (none when the drop was on empty space). */
+export type ExternalDrop = { readonly sessionId: string; readonly edge: DropEdge; readonly paneId?: string };
+
+export type DockviewViewProps = {
+  readonly doc: LayoutDoc;
+  /** What a pane shows; the host decides by the pane id. */
+  readonly renderPane: (paneId: string) => ReactNode;
+  readonly onLayoutChange: (doc: LayoutDoc) => void;
+  /** The library is ready: the host may keep the api (to focus or maximise a pane). */
+  readonly onReadyApi?: (api: DockviewApi) => void;
+  /** The active pane changed (a click on a pane or tab, or a command). */
+  readonly onFocusPane?: (paneId: string) => void;
+  /** A session row of the sidebar was dropped on the dock. */
+  readonly onExternalDrop?: (drop: ExternalDrop) => void;
+  /** What the right end of each group's tab header draws (the "+" menu). A stable component. */
+  /** The close mark of a tab was pressed. */
+  readonly onClosePane?: (paneId: string) => void;
+  readonly headerActions?: FunctionComponent<IDockviewHeaderActionsProps>;
+};
+
+type PaneParams = { paneId: string };
+
+/** What the close mark of a tab does: the host closes the pane through the layout (`closePane`, which also closes the Tasks tab of a chat); without a host the library closes the panel. */
+const CloseTab = createContext<((paneId: string) => void) | null>(null);
+
+/**
+ * The tab of a pane. The library draws it inside an element with role "tab", so a button in it is an interactive control inside one (axe: nested-interactive).
+ * The close mark is therefore a plain click target for the pointer; the keyboard closes a pane with the "Close pane" command.
+ */
+function DockTab({ api }: IDockviewPanelHeaderProps) {
+  const closeTab = useContext(CloseTab);
+  const [title, setTitle] = useState(api.title);
+  useEffect(() => {
+    setTitle(api.title);
+    const subscription = api.onDidTitleChange((change) => setTitle(change.title));
+    return () => subscription.dispose();
+  }, [api]);
+  return (
+    <div className="dv-default-tab">
+      <div className="dv-default-tab-content">{title}</div>
+      <div
+        className="dv-default-tab-action"
+        aria-hidden="true"
+        onPointerDown={(event) => event.preventDefault()}
+        onClick={(event) => {
+          event.preventDefault();
+          if (closeTab === null) {
+            api.close();
+          } else {
+            closeTab(api.id);
+          }
+        }}
+      >
+        <svg height="11" width="11" viewBox="0 0 28 28" focusable="false" className="dv-svg">
+          <path d="M2.1 27.3L0 25.2L11.55 13.65L0 2.1L2.1 0L13.65 11.55L25.2 0L27.3 2.1L15.75 13.65L27.3 25.2L25.2 27.3L13.65 15.75L2.1 27.3Z" />
+        </svg>
+      </div>
+    </div>
+  );
+}
+
+const carriesSession = (event: unknown): event is DragEvent => typeof DragEvent !== "undefined" && event instanceof DragEvent && event.dataTransfer?.types.includes(SESSION_DRAG_MIME) === true;
+
+export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, onClosePane }: DockviewViewProps) {
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  // The library fires layout changes while it is taken down (an empty grid): once this view is gone none may reach the host, or a dock that closes would save its panes as none.
+  const live = useRef(true);
+  useEffect(() => {
+    live.current = true;
+    return () => {
+      live.current = false;
+    };
+  }, []);
+  const components = useMemo(() => {
+    const Pane = (props: IDockviewPanelProps<PaneParams>) => <>{renderPane(props.params.paneId)}</>;
+    return Object.fromEntries(Object.values(PaneKind).map((kind) => [kind, Pane]));
+  }, [renderPane]);
+
+  const onReady = (event: DockviewReadyEvent) => {
+    event.api.fromJSON(toDockview(docRef.current) as never);
+    event.api.onDidLayoutChange(() => {
+      // A dock with no measured size (hidden, not laid out yet) serializes its grid as NaN: that is no layout to keep, and reading it as one would save the default over the person's panes.
+      const json = event.api.toJSON();
+      if (live.current && json.grid.width > 0 && json.grid.height > 0) {
+        onLayoutChange(fromDockview(json, docRef.current));
+      }
+    });
+    if (onFocusPane !== undefined) {
+      event.api.onDidActivePanelChange((change) => {
+        if (live.current && change.panel !== undefined) {
+          onFocusPane(change.panel.id);
+        }
+      });
+    }
+    if (onExternalDrop !== undefined) {
+      // A sidebar row is not a dock panel, so the library calls it "unhandled": accept it to get the drop overlay, then read the session from the drag data.
+      event.api.onUnhandledDragOver((over) => {
+        if (carriesSession(over.nativeEvent)) {
+          over.accept();
+        }
+      });
+      event.api.onDidDrop((drop) => {
+        const native = drop.nativeEvent;
+        const sessionId = carriesSession(native) ? native.dataTransfer?.getData(SESSION_DRAG_MIME) : undefined;
+        if (live.current && sessionId) {
+          const paneId = drop.group?.activePanel?.id ?? drop.panel?.id;
+          onExternalDrop({ sessionId, edge: drop.position, ...(paneId === undefined ? {} : { paneId }) });
+        }
+      });
+    }
+    onReadyApi?.(event.api);
+  };
+
+  return (
+    <div className="relative h-full w-full min-w-0 overflow-hidden">
+      <CloseTab.Provider value={onClosePane ?? null}>
+        <DockviewReact components={components} defaultTabComponent={DockTab} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
+      </CloseTab.Provider>
+    </div>
+  );
+}

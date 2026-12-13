@@ -1,0 +1,60 @@
+[
+  {
+    "modelId": "eu.anthropic.claude-sonnet-4-6",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "hello"
+          }
+        ]
+      }
+    ],
+    "system": [
+      {
+        "text": "be brief"
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 8192
+    }
+  },
+  {
+    "modelId": "eu.anthropic.claude-sonnet-4-6",
+    "messages": [
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "hello"
+          }
+        ]
+      },
+      {
+        "role": "assistant",
+        "content": [
+          {
+            "text": "hi there"
+          }
+        ]
+      },
+      {
+        "role": "user",
+        "content": [
+          {
+            "text": "and again"
+          }
+        ]
+      }
+    ],
+    "system": [
+      {
+        "text": "be brief"
+      }
+    ],
+    "inferenceConfig": {
+      "maxTokens": 8192
+    }
+  }
+]

@@ -1,0 +1,17 @@
+{
+  "model": "gemini-2.5-flash",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "Compare these." },
+        { "type": "image_url", "image_url": { "url": "data:image/png;base64,iVBORw0KGgo=", "detail": "high" } },
+        { "type": "image_url", "image_url": { "url": "https://example.com/a.jpg" } },
+        { "type": "video_url", "video_url": { "url": "https://www.youtube.com/watch?v=abc", "processing": "static" } },
+        { "type": "input_audio", "input_audio": { "data": "UklGRg==", "format": "wav" } },
+        { "type": "file", "file": { "file_data": "data:application/pdf;base64,JVBERi0=", "filename": "doc.pdf" } },
+        { "type": "file", "file": { "file_id": "https://generativelanguage.googleapis.com/v1beta/files/abc", "filename": "notes.txt" } }
+      ]
+    }
+  ]
+}

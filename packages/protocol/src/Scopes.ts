@@ -1,0 +1,85 @@
+// Authorisation scopes (docs/AUTH.md, docs/specs/AUTH_AND_SECRETS_PLAN.md "Scopes"). Each method names the scope a token needs; the
+// effective permission is the intersection of the token's scopes and the caller's access policy: a token only narrows.
+//
+// The catalogue's "Access" column is a `SessionAction` of the access policy (`view`, `run`, `admin`, `search_memory`, `search_history`,
+// `read_full`) or a role (`tenant admin`, `operator`). The scope names below are this package's mapping of that column, in the
+// vocabulary the auth docs already use (`sessions:read`, `turns:run`, `files:write`, `memory:admin`, `*`).
+
+export const Scope = {
+  /** No token at all (`meta.health`). */
+  Public: "public",
+  /** Any authenticated caller: the catalogue's "any caller". A token with `*` holds every scope. */
+  Any: "*",
+  SessionsRead: "sessions:read",
+  SessionsWrite: "sessions:write",
+  TurnsRun: "turns:run",
+  /** What a turn changed in the working folder: the list and the diff. */
+  TurnChangesRead: "turn_changes:read",
+  /** Putting a turn's files back: a write to the folder, an audit event. */
+  TurnChangesUndo: "turn_changes:undo",
+  FeedbackWrite: "feedback:write",
+  ApprovalsRead: "approvals:read",
+  FilesRead: "files:read",
+  FilesWrite: "files:write",
+  HistoryRead: "history:read",
+  MemoryRead: "memory:read",
+  MemoryWrite: "memory:write",
+  MemoryAdmin: "memory:admin",
+  UsageRead: "usage:read",
+  ConfigAdmin: "config:admin",
+  TracesRead: "traces:read",
+  JobsRead: "jobs:read",
+  EventsRead: "events:read",
+  NotificationsRead: "notifications:read",
+  NotificationsWrite: "notifications:write",
+  ProjectsRead: "projects:read",
+  ProjectsWrite: "projects:write",
+  WebhooksRead: "webhooks:read",
+  WebhooksWrite: "webhooks:write",
+  IssuesRead: "issues:read",
+  IssuesWrite: "issues:write",
+  /** A terminal is a shell: running one, typing into it and closing it. Never in an agent session token without a human approval. */
+  TerminalsRun: "terminals:run",
+  TerminalsRead: "terminals:read",
+  AdminOperator: "admin:operator",
+  /** Calls of the model API: `/api/v1/*` and `/api/alpha/*` (docs/AUTH.md, "Model API seam"). A token without it and without `*` is refused `forbidden_scope`. */
+  ModelsCall: "models:call",
+} as const;
+
+export type ScopeName = (typeof Scope)[keyof typeof Scope];
+
+/** The mapping, one row per catalogue access rule: what the rule is, and the scope a method with it declares. */
+export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
+  { access: "none, no token", scope: Scope.Public, methods: "meta.health" },
+  { access: "any caller", scope: Scope.Any, methods: "meta.info, meta.whoami, models.*, operations.catalogue, config.describe, config.explain, config.keys, session_types.* (reads), commands.list, commands.get, commands.export, skills.list, skills.get, skills.export, tools.list, tools.get, plugins.list, ui.contributions.list, ui.slots.list, files.tree (the access policy gates the session or project it names), ui.watch, agents.list, agents.get, agents.export" },
+  { access: "view (a session, its turns, queue, transcript, timelines, summaries, children, feedback)", scope: Scope.SessionsRead, methods: "sessions.get, list, children, delegates, mark_seen, timelines, agent.get, agent.history, transcript, summaries.list, context.measure, workspace.get, project.get, export, operations.list, operations.get; workspace.folders.list; turns.get, list, queue.list, follow, feedback.get; sessions.watch" },
+  { access: "none (the caller owns what it creates), admin (one session)", scope: Scope.SessionsWrite, methods: "sessions.create, update, delete, agent.bind, agent.unbind, branch_from_message, operations.run; workspace.folders.add, remove (full access: an operator)" },
+  { access: "run (start, steer, cancel, answer, withdraw, regenerate, edit, answer an approval, cancel a job)", scope: Scope.TurnsRun, methods: "turns.start, steer, cancel, answer, queue.withdraw, queue.promote, queue.edit.begin, queue.edit.commit, queue.edit.cancel; sessions.regenerate, edit_and_regenerate; approvals.answer; jobs.cancel; commands.run (and what the command wraps: its own requirement, view, run or admin, is held by the token too)" },
+  { access: "view (what a turn changed in the working folder)", scope: Scope.TurnChangesRead, methods: "sessions.turn_changes.list, diff" },
+  { access: "run (put a turn's files back)", scope: Scope.TurnChangesUndo, methods: "sessions.turn_changes.undo" },
+  { access: "view, and a person (rate, edit, remove a rating)", scope: Scope.FeedbackWrite, methods: "turns.feedback.rate, edit, remove" },
+  { access: "view (approvals)", scope: Scope.ApprovalsRead, methods: "approvals.list, waiting, watch" },
+  { access: "view (files)", scope: Scope.FilesRead, methods: "files.list, get, read, units.read" },
+  { access: "run (files)", scope: Scope.FilesWrite, methods: "files.attach, delete" },
+  { access: "search_history, view; turn_full also read_full", scope: Scope.HistoryRead, methods: "history.search, history.read" },
+  { access: "search_memory, view (facts)", scope: Scope.MemoryRead, methods: "memory.search, memory.facts.list, get, history, members; memory.watch" },
+  { access: "admin (one session's facts)", scope: Scope.MemoryWrite, methods: "memory.facts.add, edit, remove, import" },
+  { access: "tenant admin (memory)", scope: Scope.MemoryAdmin, methods: "memory.admin.*" },
+  { access: "view (usage and cost)", scope: Scope.UsageRead, methods: "usage.report, usage.active, sessions.usage, turns.calls" },
+  { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*" },
+  { access: "view (traces)", scope: Scope.TracesRead, methods: "traces.*" },
+  { access: "view (jobs)", scope: Scope.JobsRead, methods: "jobs.list, get, watch" },
+  { access: "view (events of the sessions the caller may view, and the host's own events)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
+  { access: "view (the inbox of the sessions the caller may view, the preferences)", scope: Scope.NotificationsRead, methods: "notifications.list, notifications.settings.get" },
+  { access: "none (the inbox and the preferences of the host; presence is the client own)", scope: Scope.NotificationsWrite, methods: "notifications.mark_seen, dismiss, settings.set; presence.set" },
+  { access: "view (a project and its repos)", scope: Scope.ProjectsRead, methods: "projects.get, list; projects.repos.list; projects.people.list; projects.workspaces.list" },
+  { access: "none (the caller owns what it creates), admin (one project)", scope: Scope.ProjectsWrite, methods: "projects.create, add, update, remove; projects.repos.add, remove, redetect; projects.people.add, remove; projects.workspaces.create, remove" },
+  { access: "view (the webhook subscriptions and their deliveries)", scope: Scope.WebhooksRead, methods: "webhooks.list, deliveries, inbound_list" },
+  { access: "admin (the webhook subscriptions)", scope: Scope.WebhooksWrite, methods: "webhooks.create, update, delete, test, inbound_create, inbound_delete" },
+  { access: "view (an issue and its log of a project the caller may view)", scope: Scope.IssuesRead, methods: "issues.get, list, events" },
+  { access: "admin (the issue's project)", scope: Scope.IssuesWrite, methods: "issues.create, update, comment" },
+  { access: "operator (a terminal is a shell: create, close, resize, type, attach, ack)", scope: Scope.TerminalsRun, methods: "terminals.create, update, close, resize, input, attach, ack" },
+  { access: "operator (list and watch the terminals, the shells to pick from)", scope: Scope.TerminalsRead, methods: "terminals.list, get, watch, shells" },
+  { access: "operator", scope: Scope.AdminOperator, methods: "admin.*, host.events" },
+  { access: "any caller (a call of a model, spent from the token's limits)", scope: Scope.ModelsCall, methods: "/api/v1/chat/completions, /api/v1/responses, /api/v1/messages, /api/v1/embeddings, /api/v1/rerank, /api/v1/models, /api/v1/models/{author}/{slug}/endpoints, /api/v1/generation, /api/v1/generation/content, /api/v1/systemone, /api/alpha/decisions (HTTP routes, not catalogue methods)" },
+];

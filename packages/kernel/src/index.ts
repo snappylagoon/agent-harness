@@ -1,0 +1,109 @@
+export { Context, Service } from "@deepseek-ai/cordis";
+export { definePlugin } from "./Plugin";
+export type { IPlugin, IPluginDefinition, ServiceKey } from "./Plugin";
+export { detectProjectType } from "./Detect";
+export type { IProjectTypeDetection } from "./Detect";
+export { DuplicateEntryError, Registry } from "./Registry";
+export type { IRegistryChange, IRegistryRow } from "./Registry";
+export {
+  AgentsRegistry,
+  CommandsRegistry,
+  HarnessesRegistry,
+  ModelsRegistry,
+  ProjectTypesRegistry,
+  PromptsRegistry,
+  ProvidersRegistry,
+  REGISTRY_KEYS,
+  REGISTRY_SERVICES,
+  SEAM_KEYS,
+  SkillsRegistry,
+  ToolsRegistry,
+  InvalidUiEntryError,
+  UiRegistry,
+  uiOwnerOf,
+} from "./Services";
+export type { RegistryKey, SeamKey } from "./Services";
+export { UI_CONTRACT, UI_SLOT_SINCE } from "@agent-harness/protocol/wire";
+export { CommandAccess, CommandArgumentType, CommandKind, CommandOrigin, CommandRequires } from "./Entries";
+export type {
+  CommandValues,
+  IAccessService,
+  IAgentEntry,
+  IAgentRequires,
+  IClockService,
+  ICommandArgument,
+  ICommandContext,
+  ICommandEntry,
+  ICommandOutcome,
+  ICommandsWorkspaceService,
+  IWorkspaceCommand,
+  IVersionApplier,
+  IVersionApplyContext,
+  IVersionKind,
+  IVersionRecordOptions,
+  IVersionRecordResult,
+  IVersionRegistration,
+  IVersionsService,
+  IEmbeddingService,
+  IEntry,
+  IHarnessEntry,
+  IProjectTypeEntry,
+  IProjectTypeMatch,
+  IModelEntry,
+  IPromptEntry,
+  IPromptParameter,
+  IProviderEntry,
+  IScreenService,
+  ISecretsService,
+  ISkillEntry,
+  IStorageService,
+  ITenantService,
+  IExtractorsService,
+  IAuthService,
+  IFilesService,
+  IToolCall,
+  IToolEntry,
+  IUiEntry,
+  ITraceStoreService,
+} from "./Entries";
+export { MissingExportError, bootHarness, modulesOf } from "./Boot";
+export type {
+  IBootConfig,
+  IKernel,
+  IKernelSnapshot,
+  IPluginSnapshot,
+  IReloadConfig,
+  IReloadSnapshot,
+  IWatchOptions,
+} from "./Boot";
+export { liveClock, liveService, onRegistryChange } from "./Live";
+export { isWatching, watchFiles } from "./Watch";
+export { Reloader } from "./reload";
+export type { PluginHandle, PluginInfo, PluginSpec, ReloadResult, ReloadStatus, SweepReport } from "./reload";
+export { PluginRowSchema, PluginsConfigSchema, loadPluginsConfig, parsePluginsConfig, parsePluginsYaml } from "./Config";
+export type { IPluginRow, IPluginRowInput, IPluginsConfig } from "./Config";
+export { ProvenanceService } from "./Provenance";
+export type { IProvenance, IProvenanceRecord, IProvenanceSubject } from "./Provenance";
+export {
+  CordisFiberState,
+  IllegalPluginTransition,
+  KernelDisposedError,
+  KernelEventKind,
+  KernelPhase,
+  KeyedQueue,
+  PluginEventKind,
+  PluginPhase,
+  PluginStatus,
+  PluginVia,
+  WatchEventKind,
+  WatchPhase,
+  fiberStatus,
+  kernelStep,
+  pluginStart,
+  pluginStatus,
+  pluginStep,
+  watchStep,
+} from "./Phases";
+export type { PluginEvent, PluginRecord } from "./Phases";
+export { LastGoodPhase, LastGoodSet, lastGoodStep } from "./LastGood";
+export type { ILastGoodOptions, LastGoodRead, LastGoodState } from "./LastGood";

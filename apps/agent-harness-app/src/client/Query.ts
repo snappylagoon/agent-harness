@@ -1,0 +1,174 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+
+/** Re-exported so the DOM tests can mount a hook under the same provider the app uses. */
+export { QueryClientProvider };
+
+import { isAgentError } from "@agent-harness/client-sdk";
+
+// The TanStack Query setup every screen shares, and the key factory. A key is built here and nowhere else, so two screens that read the
+// same thing share one cache entry and a mutation invalidates by the same prefix.
+
+/** Codes that retrying cannot fix: a missing thing, a refusal, a bad request. */
+const NO_RETRY = /_not_found$|^invalid_|_forbidden$|^unauthenticated$|^unsupported$|^not_scripted$/;
+
+export function createQueryClient(): QueryClient {
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        staleTime: 5_000,
+        refetchOnWindowFocus: true,
+        retry: (count, error) => count < 2 && !(isAgentError(error) && NO_RETRY.test(error.code)),
+      },
+    },
+  });
+}
+
+export const keys = {
+  /** What the host says about itself (`meta.info`): the features a client reads (terminals). */
+  meta: { info: ["meta", "info"] as const },
+  models: ["models"] as const,
+  /** The model catalogue's rows (`model_catalogue.read`): a successful edit reads them and `keys.models` again. */
+  modelCatalogue: { all: ["model_catalogue"] as const },
+  /** The agents of the catalogue (`agents.list`): the composer's picker. */
+  agentCatalogue: ["agents", "list"] as const,
+  /** The delegates of the sidebar's Agents pane (`sessions.delegates`): of one chat, or of a whole project. */
+  agents: {
+    all: ["delegates"] as const,
+    of: (scope: { readonly sessionId?: string | null; readonly projectId?: string | null }) => ["delegates", scope.sessionId ?? null, scope.projectId ?? null] as const,
+  },
+  sessions: {
+    all: ["sessions"] as const,
+    list: (filter: { readonly search?: string; readonly project?: string } = {}) => ["sessions", "list", filter] as const,
+    get: (sessionId: string) => ["sessions", "get", sessionId] as const,
+    /** A session's own settings layer and what it runs with (`sessions.settings.get`). */
+    settings: (sessionId: string) => ["sessions", "settings", sessionId] as const,
+    timelines: (sessionId: string) => ["sessions", "timelines", sessionId] as const,
+    /** The agent a session is bound to, and its past bindings (`sessions.agent.get`, `sessions.agent.history`). */
+    agent: (sessionId: string) => ["sessions", "agent", sessionId] as const,
+    agentHistory: (sessionId: string) => ["sessions", "agent", sessionId, "history"] as const,
+    /** What each turn changed in the working folder (`sessions.turn_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
+    turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,
+    transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
+    turns: (sessionId: string, timelineId: string) => ["sessions", "turns", sessionId, timelineId] as const,
+    /** The messages waiting behind the running turn (`turns.queue.list`). */
+    queue: (sessionId: string) => ["sessions", "queue", sessionId] as const,
+    /** Under `sessions`, so what refreshes the chat (a turn ended, the model changed) refreshes the meter. */
+    context: (sessionId: string, timelineId: string | null) => ["sessions", "context", sessionId, timelineId] as const,
+  },
+  /** What the host serves for the app's slots (`ui.contributions.list`). */
+  ui: {
+    all: ["ui"] as const,
+    contributions: ["ui", "contributions"] as const,
+    list: (preview: boolean, safe: boolean) => ["ui", "contributions", { preview, safe }] as const,
+    plugins: ["ui", "plugins"] as const,
+  },
+  /** The inbox (`notifications.list`): every `notification.*` event of the bus invalidates it. */
+  notifications: { all: ["notifications"] as const, list: ["notifications", "list"] as const },
+  approvals: {
+    all: ["approvals"] as const,
+    waiting: ["approvals", "waiting"] as const,
+    list: (sessionId: string) => ["approvals", "list", sessionId] as const,
+  },
+  files: {
+    all: ["files"] as const,
+    list: (sessionId: string) => ["files", "list", sessionId] as const,
+    get: (fileId: string) => ["files", "get", fileId] as const,
+    units: (fileId: string, from: number) => ["files", "units", fileId, from] as const,
+  },
+  memory: {
+    all: ["memory"] as const,
+    facts: (sessionId: string, superseded: boolean) => ["memory", "facts", sessionId, superseded] as const,
+    history: (memoryId: string) => ["memory", "history", memoryId] as const,
+    labels: ["memory", "labels"] as const,
+  },
+  tree: {
+    all: ["tree"] as const,
+    children: (sessionId: string) => ["tree", "children", sessionId] as const,
+    summaries: (sessionId: string, timelineId: string | null) => ["tree", "summaries", sessionId, timelineId] as const,
+  },
+  usage: {
+    all: ["usage"] as const,
+    session: (sessionId: string) => ["usage", "session", sessionId] as const,
+    turns: (sessionId: string) => ["usage", "turns", sessionId] as const,
+    calls: (sessionId: string, turnId: string) => ["usage", "calls", sessionId, turnId] as const,
+    report: (groupBy: string, labelKey: string) => ["usage", "report", groupBy, labelKey] as const,
+    active: ["usage", "active"] as const,
+  },
+  config: {
+    all: ["config"] as const,
+    describe: ["config", "describe"] as const,
+    doctor: ["config", "doctor"] as const,
+    keys: ["config", "keys"] as const,
+    explain: (key: string, sessionType: string) => ["config", "explain", key, sessionType] as const,
+    types: ["config", "types"] as const,
+    typeSettings: (code: string) => ["config", "type-settings", code] as const,
+  },
+  /** What the composer's pickers and the "+" menu list (`commands.list`, `skills.list`, `tools.list`, `plugins.list`); a session's own lists are under its id. */
+  commands: {
+    list: (sessionId: string | null) => ["commands", "list", sessionId] as const,
+    skills: ["commands", "skills"] as const,
+    tools: (sessionId: string | null) => ["commands", "tools", sessionId] as const,
+    plugins: ["commands", "plugins"] as const,
+    /** The Prompts tab's library (`commands.list` with no session), one prompt's file (`commands.get`) and its export (`commands.export`); a save, an import or a delete invalidates `["commands"]`, so the composer's lists follow. */
+    library: ["commands", "library"] as const,
+    file: (id: string) => ["commands", "file", id] as const,
+    exported: (id: string) => ["commands", "exported", id] as const,
+    /** One skill in full, or one tool with its schemas (`skills.get`, `tools.get`): what the inspect dialog reads. */
+    skill: (name: string) => ["commands", "skill", name] as const,
+    tool: (name: string) => ["commands", "tool", name] as const,
+  },
+  /** The prompts of the engine's operations (`prompts.*`): the list, and one in full. */
+  prompts: {
+    all: ["prompts"] as const,
+    list: ["prompts", "list"] as const,
+    get: (id: string) => ["prompts", "get", id] as const,
+  },
+  /** The version history of the file-backed documents (`versions.*`): the keys of a kind, the versions of a key, and one version in full (`v` is a number or `latest`). */
+  versions: {
+    all: ["versions"] as const,
+    keys: (kind: string) => ["versions", kind, "keys"] as const,
+    list: (kind: string, key: string) => ["versions", kind, "list", key] as const,
+    get: (kind: string, key: string, v: number | string) => ["versions", kind, "get", key, v] as const,
+  },
+  /** The operations' table (`operations.catalogue`) and a session's runs of them (`sessions.operations.list`, filtered and paged). */
+  operations: {
+    all: ["operations"] as const,
+    catalogue: ["operations", "catalogue"] as const,
+    runs: (sessionId: string, filter: object) => ["operations", "runs", sessionId, filter] as const,
+  },
+  /** The folders given to the file tools (`workspace.folders.*`). */
+  workspaceFolders: ["workspace", "folders"] as const,
+  /** The projects (`projects.*`): the list of the Projects tab and one project with its repos. */
+  projects: {
+    all: ["projects"] as const,
+    list: ["projects", "list"] as const,
+    get: (id: string) => ["projects", "get", id] as const,
+  },
+  /** The webhooks (`webhooks.*`): the subscriptions and the deliveries of one. */
+  webhooks: {
+    all: ["webhooks"] as const,
+    list: ["webhooks", "list"] as const,
+    deliveries: (id: string) => ["webhooks", "deliveries", id] as const,
+  },
+  /** The issues (the app's tasks): a board of a chat or a project (`issues.list`), one issue and its log. */
+  issues: {
+    all: ["issues"] as const,
+    list: (scope: object) => ["issues", "list", scope] as const,
+    get: (id: string) => ["issues", "get", id] as const,
+    events: (id: string) => ["issues", "events", id] as const,
+  },
+  /** The MCP servers of the settings screen (`mcp.servers.*`). */
+  mcp: {
+    servers: ["mcp", "servers"] as const,
+  },
+  /** The Skills tab of the settings: the marketplaces, the plugins, what is installed and the imported skill repositories (`marketplace.list`). */
+  marketplace: {
+    all: ["marketplace"] as const,
+    state: ["marketplace", "state"] as const,
+  },
+  traces: {
+    turn: (sessionId: string, turnId: string) => ["traces", "turn", sessionId, turnId] as const,
+    lines: (sessionId: string, turnId: string) => ["traces", "lines", sessionId, turnId] as const,
+    session: (sessionId: string) => ["traces", "session", sessionId] as const,
+  },
+} as const;

@@ -1,0 +1,99 @@
+# Example plugin rows for models and providers (config/plugins.yaml is the live file; copy rows from here).
+# Order does not matter: a plugin waits for the registries it needs.
+plugins:
+  # The model catalogue: config/model_labs.yaml (the model cards) and config/model_providers.yaml (the providers and their offerings)
+  # into the `models` registry, one entry per enabled offering (id `<provider>:<wire id>`, with its key, lab, card and pricing).
+  # The files are found by AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS, then config/ under the working directory.
+  # Swap it by pointing this row at ./packages/plugin-models/src/Inline.ts (a catalogue given as options, in the files' shapes).
+  - id: models
+    module: ./packages/plugin-models/src/Catalogue.ts
+    # options:                              # optional: the paths, when they are not the default
+    #   labs: config/model_labs.yaml
+    #   providers: config/model_providers.yaml
+
+  # Bedrock: one `providers` entry per provider row of model_providers.yaml with protocol bedrock_converse; the region and the
+  # profile are the row's `connection`. A plugin row is just module and enabled.
+  - id: bedrock
+    module: ./packages/plugin-providers/src/Bedrock.ts
+
+  # Ollama: one `providers` entry per provider row with protocol ollama (its host is the row's connection, or OLLAMA_BASE_URL; its
+  # window OLLAMA_CONTEXT_LENGTH). Models are discovered from the server, so none are registered.
+  - id: ollama
+    module: ./packages/plugin-providers/src/Ollama.ts
+
+  # For tests and demos only: a scripted provider and its model `fake:scripted`; no network.
+  - id: fake
+    module: ./packages/plugin-providers/src/Fake.ts
+    enabled: false
+    options:
+      replies: ["fake answer"]
+
+  # The session-side seams (docs/HOST.md). One provider each; the host options of createHost mount them from code instead.
+  - id: embedding
+    module: ./packages/plugin-seams/src/Embedding.ts
+    options:
+      model: none                           # or "bedrock-eu:amazon.titan-embed-text-v2:0"; dimensions and batch go beside it
+  - id: tenant
+    module: ./packages/plugin-seams/src/Tenant.ts
+    options: { tenant: default }
+  # - id: trace                             # where the full event log of turns is kept; off: no trace
+  #   module: ./packages/plugin-seams/src/TraceStore.ts
+  #   options: { directory: ./data/traces }
+  # - id: files                             # where the bytes of attachments live; off: attachments are refused
+  #   module: ./packages/plugin-seams/src/Files.ts
+  #   options: { kind: local, directory: ./data/files }        # or { kind: memory }, or:
+  #   # options: { kind: s3, bucket: my-bucket, endpoint: "https://minio.internal:9000", region: eu-west-1,
+  #   #            accessKeyIdEnv: FILES_S3_KEY, secretAccessKeyEnv: FILES_S3_SECRET, prefix: attachments/ }   # env NAMES keep secrets out of this file
+  # - id: extractors                       # turns attached documents (text, Word, PowerPoint, Excel, PDF) into text units that session_search and file_read find; off: files are stored and not ingested
+  #   module: ./packages/plugin-seams/src/Extractors.ts
+  #   options: { defaults: true, limits: { timeoutMs: 30000 } }   # or createHost({ extractors: true })
+  # - id: secrets                          # how secret:env:NAME and secret:file:/path references are resolved, and the redactor that scrubs resolved values from the feed, the trace and tool results (docs/SECRETS.md)
+  #   module: "@agent-harness/plugin-secrets"
+  #   options: { providers: [env, file] }                    # or createHost({ secrets }); a field that holds a secret takes a reference, never the value
+  # access (a policy) and screen (a function) are code: createHost({ access, screen })
+
+  # The prompts of the operations (op_title_generate, op_summaries_session, ...): config/prompts/op_<aspect>_<operation>.md replaces the built-in text, followed live.
+  # Precedence: a session type's setting, then this, then the built-in. A bad file is refused and the previous prompt stays.
+  - id: prompts
+    module: ./packages/plugin-prompts/src/Directory.ts
+    options:
+      directory: config/prompts
+      # prompts inline by prompt id, under the folder (a file for the same operation wins):
+      # prompts:
+      #   op_decide: "You answer one question with yes or no, and give a short reason."
+
+  # Commands (docs/COMMANDS.md): what a person starts with /name in the chat. One row per domain of built-in commands: leave a row out to leave that
+  # domain out. The model never calls a command.
+  - id: commands-sessions
+    module: ./packages/plugin-commands/src/Sessions.ts   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
+  - id: commands-turns
+    module: ./packages/plugin-commands/src/Turns.ts   # /stop /steer /approve /deny /delegate, and /queue /context /cost /usage
+  - id: commands-memory
+    module: ./packages/plugin-commands/src/Memory.ts   # /remember /forget, and /memory /labels
+  - id: commands-files
+    module: ./packages/plugin-commands/src/Files.ts   # /pwd, and /attach /files /workspace
+  - id: commands-models
+    module: ./packages/plugin-commands/src/Models.ts   # /model /reasoning /limits /approvals, and /settings
+  - id: commands-debug
+    module: ./packages/plugin-commands/src/Debug.ts   # /agents /skills /tools /plugins /trace /doctor /explain
+  - id: commands-client
+    module: ./packages/plugin-commands/src/Client.ts   # /help /theme /sidebar /version /search
+  # command files, one markdown file per command (config/commands/README.md; the folder holds the examples /review, /explain-file, /summarize, /commit-message, /test-plan); edits are followed live and a bad file is refused, the last good version stays.
+  # `directory` can be left out when `createHost({ commands })`, `agha serve --commands <dir>` or AGENT_HARNESS_COMMANDS_DIR names the user's folder.
+  # `workspace: true` also reads <working folder>/.commands of a session: untrusted content, and a session type must turn it on (commands.workspace).
+  - id: commands-directory
+    module: ./packages/plugin-commands/src/Directory.ts
+    options: { directory: config/commands, workspace: false }
+
+  # MCP servers (docs/MCP.md): tools from servers declared here, connected in Settings, or shipped by a bundle. Mount before `bundles`.
+  # - id: mcp
+  #   module: ./packages/plugin-mcp/src/Servers.ts
+  #   options: { stateDir: ./data/mcp, servers: { docs: { url: "https://mcp.example.com/mcp", headers: { Authorization: "Bearer secret:env:DOCS_TOKEN" } } } }
+
+  # plugin bundles and the marketplace that installs them (docs/MARKETPLACE.md): `/plugin:marketplace-add`, `/plugin:install` ... Off unless these rows are here.
+  # - id: marketplace
+  #   module: ./packages/plugin-marketplace/src/Marketplace.ts
+  #   options: { stateDir: ./data/plugins, project: . }
+  # - id: bundles
+  #   module: ./packages/plugin-marketplace/src/Bundles.ts
+  #   options: { stateDir: ./data/plugins, project: . }

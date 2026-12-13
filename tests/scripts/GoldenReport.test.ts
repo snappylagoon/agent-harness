@@ -1,0 +1,264 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, describe, expect, test } from "bun:test";
+
+import { ExitCode, LIVE_ENV, buildReport } from "../../scripts/Golden";
+import type { GoldenReport, ReportMeta, RunOutcome, StepRecord } from "../../scripts/Golden";
+import { calibrate, mergeReports, parseReportJson, readReport, renderCalibration, renderJson, renderMarkdown, writeReport } from "../../scripts/golden/Report";
+import { buildSteps, classifyGoldenFile, classifyLog, isolationEnv, parseBunCounts, parseCosts } from "../../scripts/golden/Steps";
+import type { GoldenFile } from "../../scripts/golden/Steps";
+import { ProcessRegistry } from "../../scripts/Golden";
+
+const T0 = Date.parse("2026-12-09T10:00:00.000Z");
+
+function record(id: string, tier: StepRecord["tier"], status: StepRecord["status"], over: Partial<StepRecord> = {}): StepRecord {
+  return { id, tier, lane: tier === "live" ? "live" : tier === "app" ? "app" : "static", command: `cmd ${id}`, status, reason: undefined, startedAt: T0, endedAt: T0 + 10_000, seconds: 10, tests: { passed: 1, failed: 0, skipped: 0 }, logPath: `r/${id}.log`, ...over };
+}
+
+const META: ReportMeta = { commit: "abc", dirty: false, awsProfile: "apex-dev", awsAccount: "1", models: [], usdPerModel: {}, warnings: [], tiers: ["fast", "live", "app"], gate: true };
+
+function outcome(records: StepRecord[], over: Partial<RunOutcome> = {}): RunOutcome {
+  return { records, laneWallMs: { static: 10_000 }, wallMs: 10_000, usd: 0, budgetExceeded: false, precondition: undefined, account: "1", ...over };
+}
+
+const report = (records: StepRecord[], meta: Partial<ReportMeta> = {}): GoldenReport => buildReport({ ...META, ...meta }, outcome(records));
+
+describe("report.md", () => {
+  test("the skipped count is on the first line", () => {
+    const text = renderMarkdown(report([record("a", "fast", "PASS"), record("b", "live", "SKIP"), record("c", "live", "SKIP")]));
+    expect(text.split("\n")[0]).toStartWith("skipped: 2");
+  });
+
+  test("a left-out live tier says NOT A MERGE GATE", () => {
+    const text = renderMarkdown(report([record("a", "fast", "PASS")], { tiers: ["fast"], gate: false }));
+    expect(text).toContain("NOT A MERGE GATE");
+  });
+
+  test("a tier that did not run is NOT RUN, never PASS", () => {
+    const r = report([record("a", "fast", "PASS")], { tiers: ["fast"] });
+    expect(r.tierStatus).toEqual({ fast: "PASS", live: "NOT RUN", app: "NOT RUN" });
+    expect(renderMarkdown(r)).toContain("| live | NOT RUN |");
+  });
+
+  test("each step shows its lane, ISO start and end, and a retry note", () => {
+    const text = renderMarkdown(report([record("L1", "live", "PASS", { retried: true })]));
+    expect(text).toContain("| PASS | L1 |  |  | live | live | 2026-12-09T10:00:00.000Z | 2026-12-09T10:00:10.000Z |");
+    expect(text).toContain("retried once: provider throttle");
+  });
+
+  test.each([
+    ["a known id", record("G07", "live", "PASS"), "| PASS | G07 | Skill and tool picking | A prompt that needs one skill or tool picks it, and nothing else. |"],
+    ["a step with several ids", record("G03a", "live", "PASS", { title: "Memory extraction; Memory recall", description: "x y" }), "| PASS | G03a | Memory extraction; Memory recall | x y |"],
+    ["a step name with a golden prefix", record("G30-Seams", "fast", "PASS"), "| PASS | G30-Seams | MCP and skills seams | MCP install, skill authoring and skill hot reload work together. |"],
+  ])("the Title and Description columns: %s", (_name, rec, row) => {
+    const text = renderMarkdown(report([rec]));
+    expect(text).toContain("| status | id | title | description | tier |");
+    expect(text).toContain(row);
+  });
+
+  test("an advisory failure is marked and does not fail the live tier", () => {
+    const r = report([record("L1", "live", "FAIL", { advisory: true }), record("L2", "live", "PASS")]);
+    expect(r.tierStatus.live).toBe("PASS");
+    expect(r.exitCode).toBe(ExitCode.Pass);
+    expect(renderMarkdown(r)).toContain("FAIL (advisory)");
+  });
+
+  test("cost per model and the live flake rate", () => {
+    const r = report([record("L1", "live", "FAIL"), record("L2", "live", "PASS")], { usdPerModel: { "m-a": 0.5 } });
+    const text = renderMarkdown(r);
+    expect(text).toContain("| m-a | 0.5000 |");
+    expect(text).toContain("live flake rate: 1/2");
+  });
+
+  test("a calibration section appears only when given", () => {
+    const r = report([record("L1", "live", "PASS")]);
+    expect(renderMarkdown(r)).not.toContain("## Calibration");
+    expect(renderMarkdown(r, calibrate([r]))).toContain("## Calibration");
+  });
+});
+
+describe("report.json", () => {
+  test("round trip", () => {
+    const r = report([record("a", "fast", "PASS"), record("L1", "live", "FAIL", { reason: "exit 1" })]);
+    expect(parseReportJson(renderJson(r))).toEqual(r);
+  });
+
+  test("it carries ISO start and end of the run", () => {
+    const parsed = JSON.parse(renderJson(report([record("a", "fast", "PASS")]))) as { startedAt: string; endedAt: string };
+    expect([parsed.startedAt, parsed.endedAt]).toEqual(["2026-12-09T10:00:00.000Z", "2026-12-09T10:00:10.000Z"]);
+  });
+
+  test("not a report gives undefined", () => {
+    expect([parseReportJson("nope"), parseReportJson("{}")]).toEqual([undefined, undefined]);
+  });
+
+  const dir = mkdtempSync(join(tmpdir(), "golden-report-"));
+  afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  test("writeReport writes both files and readReport reads them back", () => {
+    const r = report([record("a", "fast", "PASS")]);
+    const text = writeReport(dir, r);
+    expect(readFileSync(join(dir, "report.md"), "utf-8")).toBe(text);
+    expect(readReport(dir)).toEqual(r);
+  });
+});
+
+describe("merge of re-runs on the same sha", () => {
+  const before = report([record("a", "fast", "PASS"), record("L1", "live", "FAIL"), record("L2", "live", "PASS")]);
+
+  test("a re-run replaces its ids and keeps the rest, and the gate turns green", () => {
+    const rerun = buildReport({ ...META, tiers: ["live"] }, outcome([record("L1", "live", "PASS")]));
+    const merged = mergeReports(before, rerun);
+    expect(merged.steps.map((s) => `${s.id}:${s.status}`)).toEqual(["a:PASS", "L1:PASS", "L2:PASS"]);
+    expect(merged.exitCode).toBe(ExitCode.Pass);
+    expect(merged.tierStatus.live).toBe("PASS");
+  });
+
+  test("a re-run that fails again stays red", () => {
+    const rerun = buildReport({ ...META, tiers: ["live"] }, outcome([record("L1", "live", "FAIL")]));
+    expect(mergeReports(before, rerun).exitCode).toBe(ExitCode.Fail);
+  });
+
+  test("another commit starts over", () => {
+    const rerun = buildReport({ ...META, commit: "def", tiers: ["live"] }, outcome([record("L1", "live", "PASS")]));
+    expect(mergeReports(before, rerun)).toBe(rerun);
+  });
+
+  test("no earlier report gives the new one", () => {
+    expect(mergeReports(undefined, before)).toBe(before);
+  });
+
+  test("costs add up and the skipped count is recomputed", () => {
+    const first = report([record("L1", "live", "SKIP")], { usdPerModel: { m: 1 } });
+    const second = buildReport({ ...META, usdPerModel: { m: 2 } }, outcome([record("L2", "live", "PASS")]));
+    const merged = mergeReports(first, second);
+    expect([merged.skipped, merged.meta.usdPerModel.m]).toEqual([1, 3]);
+  });
+});
+
+describe("calibration", () => {
+  const run = (statuses: Record<string, StepRecord["status"]>): GoldenReport => report(Object.entries(statuses).map(([id, status]) => record(id, "live", status)));
+  const runs = [run({ G01: "PASS", G02: "FAIL" }), run({ G01: "PASS", G02: "PASS" }), run({ G01: "PASS", G02: "STALE" }), run({ G01: "PASS", G02: "SKIP" })];
+
+  test("pass rate per test, the advisory list and the flake rate", () => {
+    const c = calibrate(runs);
+    expect(c.rows).toEqual([
+      { id: "G01", passes: 4, runs: 4, rate: 1 },
+      { id: "G02", passes: 1, runs: 3, rate: 1 / 3 },
+    ]);
+    expect(c.advisory).toEqual(["G02"]);
+    expect(c.flakeRate).toBeCloseTo(2 / 7);
+    expect(c.gate).toBe(false);
+  });
+
+  test("no live executions gives rate 0 and an empty list", () => {
+    expect(calibrate([report([record("a", "fast", "PASS")])])).toMatchObject({ rows: [], advisory: [], flakeRate: 0 });
+  });
+
+  test("the text says it is not a gate and lists the advisory tests", () => {
+    const text = renderCalibration(calibrate(runs));
+    expect(text.split("\n")[0]).toContain("NOT A MERGE GATE");
+    expect(text).toContain("advisory list (below 100 percent): G02");
+  });
+});
+
+describe("parseBunCounts", () => {
+  const rows: [string, string, [number, number, number]][] = [
+    ["a green run", " 12 pass\n 0 fail\n 30 expect() calls\nRan 12 tests across 2 files.", [12, 0, 0]],
+    ["failures and skips", " 3 pass\n 2 skip\n 1 fail\n", [3, 1, 2]],
+    ["no summary", "something else", [0, 0, 0]],
+    ["the last summary wins", " 1 pass\n 0 fail\n 5 pass\n 1 fail\n", [5, 1, 0]],
+  ];
+  test.each(rows)("%s", (_name, text, [passed, failed, skipped]) => {
+    expect(parseBunCounts(text)).toEqual({ passed, failed, skipped });
+  });
+});
+
+describe("classifyLog", () => {
+  const rows: [string, string, ReturnType<typeof classifyLog>][] = [
+    ["throttling exception", "ThrottlingException: Too many requests", "throttle"],
+    ["http 429", "status 429 from the provider", "throttle"],
+    ["expired token", "ExpiredTokenException: the security token", "credentials"],
+    ["no credentials provider", "CredentialsProviderError: could not load", "credentials"],
+    ["sso token", "The SSO token has expired", "credentials"],
+    ["credentials win over a throttle", "ThrottlingException then ExpiredToken", "credentials"],
+    ["a plain failure", "expect(received).toBe(expected)", "none"],
+  ];
+  test.each(rows)("%s", (_name, text, expected) => {
+    expect(classifyLog(text)).toBe(expected);
+  });
+});
+
+describe("parseCosts", () => {
+  test("sums the cost lines per model and ignores other lines", () => {
+    const text = ["noise", "GOLDEN_COST_USD haiku 0.01", "GOLDEN_COST_USD sonnet 0.5", "GOLDEN_COST_USD haiku 0.02", "GOLDEN_COST_USD broken x"].join("\n");
+    const costs = parseCosts(text);
+    expect([Object.keys(costs).sort(), costs.haiku, costs.sonnet]).toEqual([["haiku", "sonnet"], 0.03, 0.5]);
+  });
+});
+
+describe("golden file discovery", () => {
+  const file = (path: string, text: string): GoldenFile => ({ path, text });
+  const rows: [string, GoldenFile, { name: string; ids: string[]; kind: string; alone: boolean; advisory: boolean }][] = [
+    ["a live manifest", file("tests/golden/FullFlow.golden.test.ts", 'defineManifest({ id: "G01", tier: "live", cost: "dollar" })'), { name: "G01", ids: ["G01"], kind: "live", alone: false, advisory: false }],
+    ["two manifests in one file", file("tests/golden/operations/Decisions.golden.test.ts", '{ id: "G04a" } { id: "G04b" }'), { name: "G04a", ids: ["G04a", "G04b"], kind: "live", alone: false, advisory: false }],
+    ["an alone lane", file("tests/golden/x/A.golden.test.ts", 'defineManifest({ id: "G09", lane: "alone" })'), { name: "G09", ids: ["G09"], kind: "live", alone: true, advisory: false }],
+    ["an advisory test", file("tests/golden/x/B.golden.test.ts", 'defineManifest({ id: "G12", advisory: true })'), { name: "G12", ids: ["G12"], kind: "live", alone: false, advisory: true }],
+    ["an offline file without a manifest", file("tests/golden/mcp/Seams.golden.test.ts", "// G30 (offline): seams"), { name: "G30-Seams", ids: ["G30"], kind: "offline", alone: false, advisory: false }],
+    ["an app file", file("tests/golden/host/Sidecar.golden.test.ts", '// G50 (tier app, free)\nspawnSidecar({ id: "G50" })'), { name: "G50", ids: ["G50"], kind: "app", alone: false, advisory: false }],
+    ["no id at all falls back to the file name", file("tests/golden/x/Odd.golden.test.ts", "test()"), { name: "Odd", ids: ["Odd"], kind: "live", alone: false, advisory: false }],
+  ];
+  test.each(rows)("%s", (_name, input, expected) => {
+    expect(classifyGoldenFile(input)).toMatchObject(expected);
+  });
+});
+
+describe("buildSteps", () => {
+  const files = {
+    golden: [
+      { path: "tests/golden/FullFlow.golden.test.ts", text: 'id: "G01"' },
+      { path: "tests/golden/a/Alone.golden.test.ts", text: 'id: "G09", lane: "alone"' },
+      { path: "tests/golden/mcp/Seams.golden.test.ts", text: "// G30 (offline)" },
+      { path: "tests/golden/host/Sidecar.golden.test.ts", text: '// G50 (tier app)\nspawnSidecar({ id: "G50" })' },
+    ],
+    helpers: ["tests/golden/support/Support.test.ts"],
+  };
+  const build = (skipOllama: boolean) => buildSteps({ args: { skipOllama }, registry: new ProcessRegistry(), root: ".", files });
+  const byId = (id: string) => build(false).find((s) => s.id === id);
+
+  test("lanes, tiers and timeouts", () => {
+    const rows = build(false).map((s) => `${s.id}:${s.tier}/${s.lane}${s.alone ? "/alone" : ""}`);
+    expect(rows).toEqual([
+      "G00-guards:fast/static",
+      "G00-docs:fast/static",
+      "G00-typecheck:fast/static",
+      "G00-unit:fast/static",
+      "G00-bdd:fast/static",
+      "G00-app:fast/static",
+      "G00-golden:fast/static",
+      "G30-Seams:fast/static",
+      "G00-full:fast/full",
+      "G01:live/live",
+      "G09:live/live/alone",
+      "G50:app/app/alone",
+      "G51:app/app/alone",
+    ]);
+    expect([byId("G01")?.timeoutMs, byId("G09")?.timeoutMs, byId("G00-full")?.timeoutMs]).toEqual([20 * 60_000, 5 * 60_000, 75 * 60_000]);
+  });
+
+  test("a live step shows LIVE=1 in its command and the live env is the shared constant", () => {
+    expect(byId("G01")?.command).toContain("(LIVE=1)");
+    expect(LIVE_ENV.LIVE).toBe("1");
+  });
+
+  test("the live steps cover their golden ids for --only", () => {
+    expect(byId("G01")?.covers).toEqual(["G01"]);
+  });
+
+  test("isolation: each step gets its own directories", () => {
+    const a = isolationEnv(join("r", "work", "G01"));
+    const b = isolationEnv(join("r", "work", "G09"));
+    expect(Object.keys(a).filter((k) => a[k] === b[k])).toEqual([]);
+  });
+});

@@ -1,0 +1,27 @@
+{
+  "dropped": [
+    {
+      "field": "provider",
+      "reason": "only OpenRouter takes this"
+    },
+    {
+      "field": "cache_control",
+      "reason": "an OpenAI server has no cache points: its prefix cache is automatic"
+    }
+  ],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "service_tier",
+      "from": "fast",
+      "to": "priority",
+      "reason": "fast is an alias of priority"
+    },
+    {
+      "field": "session_id",
+      "from": "s-1",
+      "to": "prompt_cache_key",
+      "reason": "no cache key was given"
+    }
+  ]
+}

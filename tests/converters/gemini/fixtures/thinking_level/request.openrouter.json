@@ -1,0 +1,10 @@
+{
+  "model": "gemini-3.6-flash",
+  "messages": [{ "role": "user", "content": "Plan a trip." }],
+  "reasoning": { "effort": "max", "exclude": true },
+  "temperature": 0.3,
+  "top_p": 0.8,
+  "frequency_penalty": 0.4,
+  "logprobs": false,
+  "max_tokens": 900
+}

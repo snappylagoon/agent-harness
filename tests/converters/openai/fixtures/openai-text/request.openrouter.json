@@ -1,0 +1,19 @@
+{
+  "model": "x",
+  "messages": [
+    {
+      "role": "developer",
+      "content": "Be brief."
+    },
+    {
+      "role": "user",
+      "content": "Say hi"
+    }
+  ],
+  "temperature": 0.5,
+  "max_tokens": 64,
+  "seed": 3,
+  "stop": "END",
+  "top_k": 5,
+  "user": "u1"
+}

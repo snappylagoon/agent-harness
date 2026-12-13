@@ -1,0 +1,572 @@
+/**
+ * `MikroSessionTurnRepository`: `ISessionTurnRepository` over MikroORM (every method).
+ *
+ * The claim, resolve and cancel calls are each one conditional `UPDATE` (`em.nativeUpdate` with a where clause on the
+ * state) whose count says who won: two workers that ask together get one `true` between them. It is the call an identity map
+ * and `flush` get wrong (a read, a change on the managed entity and a flush lets both win), which is why nothing here is
+ * managed. A turn the caller already loaded shows the change (`MikroUnit.refresh`), as a SQLAlchemy identity map would.
+ *
+ * Queries that join, group or compare in SQL (`claimNext`, `activeByState`, `usageReport`, `onTimeline`, `stale`) select ids or
+ * plain columns through `Support.ts`; the turns themselves are read back through the entity.
+ */
+
+import { raw } from "@mikro-orm/core";
+
+import { missingCause } from "@agent-harness/agent/records/Cause";
+import { decimalAdd } from "@agent-harness/agent";
+import {
+  CANCELLABLE_TURN_STATES,
+  HELD_TURN_STATES,
+  SUSPENDED_TURN_STATES,
+  type SessionTurn,
+  SessionState,
+  SessionTurnState,
+  type TurnEvent,
+  TurnEventKind,
+  WAITING_TURN_STATES,
+  turnSources,
+  turnTarget,
+} from "@agent-harness/sessions";
+import {
+  type ISessionTurnRepository,
+  type SessionUsage,
+  type TurnLiveness,
+  type UsageFilter,
+  UsageGroup,
+  type UsageRow,
+  sessionUsage,
+} from "@agent-harness/sessions/repositories/Turns";
+import { causeColumns, fillMissingCause } from "@agent-harness/sessions/TurnCause";
+import { EventType, type EventTypeName } from "@agent-harness/event-bus";
+import { decodeJson } from "../../../Json";
+import { SessionApprovalAskEntity, SessionTurnEntity } from "../Entities";
+import type { Dialect, MikroUnit } from "../Unit";
+import { emitEvent } from "./Emit";
+import { OPEN_TURN_STATES, type Sql, allOf, byIds, effectiveAgent, inList, jsonKey, select, visibilityClause, without } from "./Support";
+
+/** The sessions `executeTurn` runs a turn of. */
+const OPEN_SESSIONS: readonly SessionState[] = [SessionState.Active];
+
+const KIND = "turn";
+
+/** The columns a plain save writes: never the ones another writer owns (`state`, and the cancel mark). */
+function columnsOf(turn: SessionTurn): Record<string, unknown> {
+  return without(turn, "id", "state", "cancelRequestedAt", "cancelReason");
+}
+
+/** The cause columns an atomic close writes: the caller's, else the fill-in (`internal_error`, `missing_cause`). */
+function causeOrFill(cause: Readonly<Record<string, unknown>> | null | undefined, where: string): Record<string, unknown> {
+  return cause !== null && cause !== undefined && Object.keys(cause).length > 0 ? { ...cause } : causeColumns(missingCause(where));
+}
+
+/** The filters of a usage query, over `sessions` joined to its turns. */
+export function overFilter(dialect: Dialect, where: UsageFilter): (Sql | undefined)[] {
+  return [
+    visibilityClause(dialect, where.visible),
+    where.ownerId == null ? undefined : { text: "sessions.owner_id = ?", params: [where.ownerId] },
+    where.agentRef == null ? undefined : { text: `${effectiveAgent()} = ?`, params: [where.agentRef] },
+    where.sessionType == null ? undefined : { text: "sessions.session_type = ?", params: [where.sessionType] },
+    where.trigger == null ? undefined : { text: "sessions.trigger = ?", params: [where.trigger] },
+    where.source == null ? undefined : { text: "sessions.source = ?", params: [where.source] },
+    ...Object.entries(where.labels ?? {}).map(([key, value]) => ({ text: `${jsonKey(dialect, "sessions.labels", key)} = ?`, params: [value] })),
+  ];
+}
+
+type UsageSource = {
+  readonly sessionId: string;
+  readonly inputTokens: number;
+  readonly outputTokens: number;
+  readonly costUsd: string | null;
+  readonly endedAt: number | null;
+  readonly ownerId: string;
+  readonly agentRef: string;
+  readonly sessionType: string;
+  readonly trigger: string;
+  readonly source: string | null;
+  readonly labels: Record<string, string>;
+};
+
+/** Decimal strings compared exactly: negative, zero or positive. */
+function decimalCompare(a: string, b: string): number {
+  const difference = decimalAdd(a, b.startsWith("-") ? b.slice(1) : `-${b}`);
+  if (difference.startsWith("-")) {
+    return -1;
+  }
+  return /^0(\.0+)?$/.test(difference) ? 0 : 1;
+}
+
+/** The usage of one session, from all its turns. */
+function usageOf(rows: readonly SessionTurn[]): SessionUsage {
+  return sessionUsage({
+    turns: rows.length,
+    tokens: rows.reduce((total, row) => total + row.inputTokens + row.outputTokens, 0),
+    inputTokens: rows.reduce((total, row) => total + row.inputTokens, 0),
+    outputTokens: rows.reduce((total, row) => total + row.outputTokens, 0),
+    cacheReadTokens: rows.reduce((total, row) => total + row.cacheReadTokens, 0),
+    cacheWriteTokens: rows.reduce((total, row) => total + row.cacheWriteTokens, 0),
+    costUsd: decimalSum(rows.map((row) => row.costUsd)),
+    unpricedTurns: rows.filter((row) => row.costUsd === null && row.endedAt !== null).length,
+  });
+}
+
+/** The sum of decimal strings, exactly; none: "0". */
+function decimalSum(values: Iterable<string | null | undefined>): string {
+  let total = "0";
+  for (const value of values) {
+    if (value !== null && value !== undefined) {
+      total = decimalAdd(total, value);
+    }
+  }
+  return total;
+}
+
+export class MikroSessionTurnRepository implements ISessionTurnRepository {
+  constructor(private readonly unit: MikroUnit) {}
+
+  /** turn.* of a turn that just changed state: ids and the state only. */
+  private async announce(turn: Pick<SessionTurn, "id" | "sessionId" | "state">, type: EventTypeName, extra: Record<string, unknown> = {}): Promise<void> {
+    await emitEvent(this.unit, type, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, ...extra });
+  }
+
+  /** The event of a turn an atomic update just changed: read back, so the state is what the database holds. */
+  private async announceOf(turnId: string, type: EventTypeName): Promise<void> {
+    const turn = await this.row(turnId);
+    if (turn !== null) {
+      await this.announce(turn, type);
+    }
+  }
+
+  /** turn.waiting: the turn holds a call for a person (approval) or is suspended on an ask (question or approval). */
+  private async announceWaiting(turn: SessionTurn): Promise<void> {
+    const waiting = (turn.suspension as { waiting?: readonly { kind: string; ask: { id: string } }[] }).waiting?.[0];
+    let askId: string | null = waiting?.ask.id ?? null;
+    if (askId === null) {
+      // a held call: its ask row, when the approvals service already wrote it
+      const [ask] = await this.unit.rows<{ askId: string }>(SessionApprovalAskEntity, { raisedTurnId: turn.id, state: "pending" }, { orderBy: { createdAt: "desc" }, limit: 1 });
+      askId = ask?.askId ?? null;
+    }
+    const reason = waiting?.kind ?? (turn.state === SessionTurnState.AwaitingApproval ? "approval" : "question");
+    await this.announce(turn, EventType.TurnWaiting, { reason, ask_id: askId });
+  }
+
+  /** The event of a terminal state: cancelled and failed have their own, every other end is turn.ended with its state as the outcome. */
+  private async announceEnd(turn: SessionTurn): Promise<void> {
+    switch (turn.state) {
+      case SessionTurnState.Canceled:
+        return await this.announce(turn, EventType.TurnCancelled);
+      case SessionTurnState.Failed:
+        return await this.announce(turn, EventType.TurnFailed);
+      default:
+        return await this.announce(turn, EventType.TurnEnded, { outcome: turn.state });
+    }
+  }
+
+  private seen(turn: SessionTurn): SessionTurn {
+    return this.unit.remember(KIND, turn.id, turn);
+  }
+
+  private async row(turnId: string): Promise<SessionTurn | null> {
+    return await this.unit.one<SessionTurn>(SessionTurnEntity, { id: turnId });
+  }
+
+  /** The loaded turn, if there is one, shows what an atomic update wrote. */
+  private async changed(happened: boolean, turnId: string): Promise<boolean> {
+    if (happened) {
+      this.unit.refresh(KIND, turnId, await this.row(turnId));
+    }
+    return happened;
+  }
+
+  async get(turnId: string): Promise<SessionTurn | null> {
+    const found = await this.row(turnId);
+    return found === null ? null : this.seen(found);
+  }
+
+  async byExternalRef(tenant: string, externalRef: string): Promise<SessionTurn | null> {
+    const found = await this.unit.one<SessionTurn>(SessionTurnEntity, { tenant, externalRef });
+    return found === null ? null : this.seen(found);
+  }
+
+  async add(turn: SessionTurn): Promise<void> {
+    await this.unit.insert(SessionTurnEntity, turn);
+    this.seen(turn);
+    if (turn.state === SessionTurnState.Running) {
+      await this.announce(turn, EventType.TurnStarted);
+    }
+  }
+
+  async save(turn: SessionTurn): Promise<void> {
+    await this.unit.update(SessionTurnEntity, { id: turn.id }, columnsOf(turn));
+    this.seen(turn);
+  }
+
+  async move(turn: SessionTurn, event: TurnEvent, guard: { readonly lastEventAt?: Date | null } = {}): Promise<boolean> {
+    const to = turnTarget(event);
+    if (to === null) {
+      return false;
+    }
+    const was = turn.state;
+    turn.state = to;
+    fillMissingCause(turn, { where: "turns.move" }); // a missing label is filled in, never a turn that cannot end
+    const won = await this.unit.race(
+      SessionTurnEntity,
+      { id: turn.id, state: { $in: [...turnSources(event)] }, ...(guard.lastEventAt === undefined ? {} : { lastEventAt: guard.lastEventAt }) },
+      { ...columnsOf(turn), state: to },
+    );
+    if (won !== 1) {
+      turn.state = was; // the caller reloads: what another writer committed is the turn's state
+      return false;
+    }
+    this.seen(turn);
+    switch (event.kind) {
+      case TurnEventKind.Claim:
+        await this.announce(turn, EventType.TurnStarted);
+        break;
+      case TurnEventKind.HoldApproval:
+        await this.announceWaiting(turn);
+        break;
+      case TurnEventKind.Suspend:
+        if (to === SessionTurnState.AwaitingInput) {
+          await this.announceWaiting(turn);
+        }
+        break;
+      case TurnEventKind.End:
+      case TurnEventKind.CancelPending:
+      case TurnEventKind.CancelWaiting:
+        await this.announceEnd(turn);
+        break;
+      default:
+        break;
+    }
+    return true;
+  }
+
+  async touch(turnId: string, at: Date): Promise<boolean> {
+    const beat = await this.unit.race(SessionTurnEntity, { id: turnId, state: { $in: [...HELD_TURN_STATES] } }, { lastEventAt: at });
+    if (beat === 1) {
+      this.unit.refresh(KIND, turnId, { lastEventAt: at });
+    }
+    return beat === 1;
+  }
+
+  async usage(sessionId: string): Promise<SessionUsage> {
+    return usageOf(await this.unit.rows<SessionTurn>(SessionTurnEntity, { sessionId }));
+  }
+
+  async usageOfSessions(sessionIds: readonly string[]): Promise<ReadonlyMap<string, SessionUsage>> {
+    if (sessionIds.length === 0) {
+      return new Map();
+    }
+    const rows = await this.unit.rows<SessionTurn>(SessionTurnEntity, { sessionId: { $in: [...new Set(sessionIds)] } });
+    const grouped = new Map<string, SessionTurn[]>();
+    for (const row of rows) {
+      grouped.set(row.sessionId, [...(grouped.get(row.sessionId) ?? []), row]);
+    }
+    return new Map([...grouped].map(([sessionId, turns]) => [sessionId, usageOf(turns)] as const));
+  }
+
+  async onTimelines(timelineIds: readonly string[]): Promise<ReadonlyMap<string, readonly SessionTurn[]>> {
+    if (timelineIds.length === 0) {
+      return new Map();
+    }
+    const members = await select<{ timelineId: string; turnId: string }>(
+      this.unit,
+      `select timeline_id as "timelineId", turn_id as "turnId" from session_timeline_turns where ${inList("timeline_id", timelineIds).text} order by depth asc`,
+      timelineIds,
+    );
+    const turns = new Map((await byIds<SessionTurn>(this.unit, SessionTurnEntity, [...new Set(members.map((member) => member.turnId))])).map((turn) => [turn.id, this.seen(turn)] as const));
+    const out = new Map<string, SessionTurn[]>();
+    for (const member of members) {
+      const turn = turns.get(member.turnId);
+      if (turn !== undefined) {
+        out.set(member.timelineId, [...(out.get(member.timelineId) ?? []), turn]);
+      }
+    }
+    return out;
+  }
+
+  /** Read from the database, not from a loaded turn: it sees a state another unit wrote. */
+  async stateOf(turnId: string): Promise<SessionTurnState | null> {
+    return (await this.row(turnId))?.state ?? null;
+  }
+
+  async holderOf(turnId: string): Promise<string | null> {
+    return (await this.row(turnId))?.claimedBy ?? null;
+  }
+
+
+  async claim(turnId: string, worker: string, at: Date): Promise<boolean> {
+    const taken = await this.unit.race(
+      SessionTurnEntity,
+      { id: turnId, state: { $in: [...turnSources({ kind: TurnEventKind.Claim })] } },
+      {
+        state: turnTarget({ kind: TurnEventKind.Claim }),
+        claimedBy: worker,
+        // a resumed turn keeps the start it had
+        startedAt: raw("coalesce(started_at, ?)", [at.getTime()]),
+        lastEventAt: at,
+      },
+    );
+    const happened = await this.changed(taken === 1, turnId);
+    if (happened) {
+      await this.announceOf(turnId, EventType.TurnStarted);
+    }
+    return happened;
+  }
+
+  async claimNext(
+    worker: string,
+    at: Date,
+    options: { readonly metadata?: Readonly<Record<string, string>> | null } = {},
+  ): Promise<SessionTurn | null> {
+    const held = Object.entries(options.metadata ?? {}).map(([key, value]) => ({
+      text: `${jsonKey(this.unit.dialect, "session_turns.metadata", key)} = ?`,
+      params: [value],
+    }));
+    const states = inList("sessions.state", [...OPEN_SESSIONS]);
+    const where = allOf([{ text: "session_turns.state = ?", params: [SessionTurnState.Pending] }, states, ...held]);
+    // NULLs first: a turn never beaten is the oldest (SQLite sorts them first, PostgreSQL last: said so). Over PostgreSQL the row is locked and
+    // a turn another unit holds is skipped, not waited for: it is left to that unit.
+    const [oldest] = await select<{ id: string }>(
+      this.unit,
+      `select session_turns.id as id from session_turns inner join sessions on sessions.id = session_turns.session_id ` +
+        `where ${where.text} order by session_turns.last_event_at asc nulls first limit 1${this.unit.lockClause("skip", "session_turns")}`,
+      where.params,
+    );
+    if (oldest === undefined || !(await this.claim(oldest.id, worker, at))) {
+      return null;
+    }
+    return await this.get(oldest.id);
+  }
+
+  async current(sessionId: string): Promise<SessionTurn | null> {
+    const [found] = await this.unit.rows<SessionTurn>(SessionTurnEntity, { sessionId, state: { $in: [...OPEN_TURN_STATES] } }, { limit: 1 });
+    return found === undefined ? null : this.seen(found);
+  }
+
+  async resolve(turnId: string, resolutions: readonly Record<string, unknown>[], at: Date): Promise<boolean> {
+    const taken = await this.unit.race(
+      SessionTurnEntity,
+      { id: turnId, state: { $in: [...turnSources({ kind: TurnEventKind.Resolve })] } },
+      { state: turnTarget({ kind: TurnEventKind.Resolve }), resolutions: [...resolutions], claimedBy: null, lastEventAt: at },
+    );
+    return await this.changed(taken === 1, turnId);
+  }
+
+  async cancelWaiting(
+    turnId: string,
+    at: Date,
+    reason: string,
+    options: { readonly cause?: Readonly<Record<string, unknown>> | null } = {},
+  ): Promise<boolean> {
+    const closed = await this.unit.race(
+      SessionTurnEntity,
+      { id: turnId, state: { $in: [...turnSources({ kind: TurnEventKind.CancelWaiting })] } },
+      {
+        state: SessionTurnState.Canceled,
+        endedAt: at,
+        cancelRequestedAt: at,
+        cancelReason: reason,
+        ...causeOrFill(options.cause, "turns.cancel_waiting"),
+      },
+    );
+    const happened = await this.changed(closed === 1, turnId);
+    if (happened) {
+      await this.announceOf(turnId, EventType.TurnCancelled);
+    }
+    return happened;
+  }
+
+  async awaitingDue(now: Date, options: { readonly limit: number }): Promise<readonly SessionTurn[]> {
+    const rows = await this.unit.rows<SessionTurn>(
+      SessionTurnEntity,
+      { state: { $in: [...SUSPENDED_TURN_STATES] }, deadlineAt: { $ne: null, $lte: now } },
+      { orderBy: { deadlineAt: "asc" }, limit: options.limit, lock: "skip" },
+    );
+    return rows.map((turn) => this.seen(turn));
+  }
+
+  async cancelPending(
+    turnId: string,
+    at: Date,
+    reason: string,
+    options: { readonly cause?: Readonly<Record<string, unknown>> | null } = {},
+  ): Promise<boolean> {
+    const closed = await this.unit.race(
+      SessionTurnEntity,
+      { id: turnId, state: { $in: [...turnSources({ kind: TurnEventKind.CancelPending })] } },
+      {
+        state: SessionTurnState.Canceled,
+        endedAt: at,
+        cancelRequestedAt: at,
+        cancelReason: reason,
+        ...causeOrFill(options.cause, "turns.cancel_pending"),
+      },
+    );
+    const happened = await this.changed(closed === 1, turnId);
+    if (happened) {
+      await this.announceOf(turnId, EventType.TurnCancelled);
+    }
+    return happened;
+  }
+
+  async markCancel(turnId: string, at: Date, reason: string): Promise<boolean> {
+    const marked = await this.unit.race(
+      SessionTurnEntity,
+      { id: turnId, state: { $in: [...CANCELLABLE_TURN_STATES] }, cancelRequestedAt: null },
+      { cancelRequestedAt: at, cancelReason: reason },
+    );
+    return await this.changed(marked === 1, turnId);
+  }
+
+  async liveness(turnId: string): Promise<TurnLiveness | null> {
+    const found = await this.row(turnId);
+    if (found === null) {
+      return null;
+    }
+    return { state: found.state, cancelReason: found.cancelRequestedAt === null ? null : found.cancelReason || "canceled" };
+  }
+
+  async reload(turn: SessionTurn): Promise<void> {
+    const fresh = await this.row(turn.id);
+    if (fresh !== null) {
+      Object.assign(turn, fresh);
+    }
+  }
+
+  async stale(before: Date, options: { readonly limit: number }): Promise<readonly SessionTurn[]> {
+    const held = inList("state", [...HELD_TURN_STATES]);
+    const lastSign = "coalesce(last_event_at, started_at)";
+    const rows = await select<{ id: string }>(
+      this.unit,
+      `select id from session_turns where ${held.text} and ${lastSign} < ? order by ${lastSign} limit ?${this.unit.lockClause("skip")}`,
+      [...held.params, before.getTime(), options.limit],
+    );
+    return (await byIds<SessionTurn>(this.unit, SessionTurnEntity, rows.map((row) => row.id))).map((turn) => this.seen(turn));
+  }
+
+  async activeByState(where: UsageFilter): Promise<ReadonlyMap<SessionTurnState, number>> {
+    const clause = allOf([inList("session_turns.state", [...OPEN_TURN_STATES]), ...overFilter(this.unit.dialect, where)]);
+    const rows = await select<{ state: SessionTurnState; n: number }>(
+      this.unit,
+      `select session_turns.state as state, count(*) as n from session_turns inner join sessions on sessions.id = session_turns.session_id ` +
+        `where ${clause.text} group by session_turns.state`,
+      clause.params,
+    );
+    return new Map(rows.map((row) => [row.state, Number(row.n)] as const));
+  }
+
+  async waiting(where: UsageFilter, options: { readonly limit: number; readonly offset: number }): Promise<readonly SessionTurn[]> {
+    const clause = allOf([inList("session_turns.state", [...WAITING_TURN_STATES]), ...overFilter(this.unit.dialect, where)]);
+    const since = "coalesce(session_turns.suspended_at, session_turns.started_at)";
+    const rows = await select<{ id: string }>(
+      this.unit,
+      `select session_turns.id as id from session_turns inner join sessions on sessions.id = session_turns.session_id where ${clause.text} ` +
+        `order by ${since}, session_turns.id limit ? offset ?`,
+      [...clause.params, options.limit, options.offset],
+    );
+    const found = new Map((await byIds<SessionTurn>(this.unit, SessionTurnEntity, rows.map((row) => row.id))).map((turn) => [turn.id, turn] as const));
+    return rows.flatMap((row) => (found.has(row.id) ? [this.seen(found.get(row.id)!)] : []));
+  }
+
+  /**
+   * Grouped in code, not by SQL aggregate: the costs are decimal strings, and a SQL `SUM` would make them floats. Equal
+   * to the Python report: a fork's copied turns spend nothing of their own (their origin's cost is the origin's), a turn
+   * that has not started is in no window, and the rows come largest cost first.
+   */
+  async usageReport(
+    where: UsageFilter,
+    options: {
+      readonly group: UsageGroup;
+      readonly labelKey?: string | null;
+      readonly startedFrom?: Date | null;
+      readonly startedTo?: Date | null;
+    },
+  ): Promise<readonly UsageRow[]> {
+    const labelKey = options.labelKey ?? null;
+    const keyOf = (row: UsageSource): string | null => {
+      switch (options.group) {
+        case UsageGroup.None:
+          return null;
+        case UsageGroup.Owner:
+          return row.ownerId;
+        case UsageGroup.Agent:
+          return row.agentRef;
+        case UsageGroup.Type:
+          return row.sessionType;
+        case UsageGroup.Trigger:
+          return row.trigger;
+        case UsageGroup.Source:
+          return row.source;
+        case UsageGroup.Label:
+          return labelKey === null ? null : (row.labels[labelKey] ?? null);
+      }
+    };
+    const clause = allOf([
+      { text: "session_turns.started_at is not null", params: [] },
+      { text: "session_turns.origin_turn_id is null", params: [] },
+      ...overFilter(this.unit.dialect, where),
+      options.startedFrom == null ? undefined : { text: "session_turns.started_at >= ?", params: [options.startedFrom.getTime()] },
+      options.startedTo == null ? undefined : { text: "session_turns.started_at < ?", params: [options.startedTo.getTime()] },
+    ]);
+    const found = await select<Record<string, unknown>>(
+      this.unit,
+      `select session_turns.session_id as "sessionId", session_turns.input_tokens as "inputTokens", session_turns.output_tokens as "outputTokens", ` +
+        `session_turns.cost_usd as "costUsd", session_turns.ended_at as "endedAt", sessions.owner_id as "ownerId", ${effectiveAgent()} as "agentRef", ` +
+        `sessions.session_type as "sessionType", sessions."trigger" as "trigger", sessions.source as source, sessions.labels as labels ` +
+        `from session_turns inner join sessions on sessions.id = session_turns.session_id where ${clause.text}`,
+      clause.params,
+    );
+    const rows = found.map(
+      (row): UsageSource => ({
+        sessionId: String(row["sessionId"]),
+        inputTokens: Number(row["inputTokens"]),
+        outputTokens: Number(row["outputTokens"]),
+        costUsd: (row["costUsd"] as string | null) ?? null,
+        endedAt: row["endedAt"] === null ? null : Number(row["endedAt"]),
+        ownerId: String(row["ownerId"]),
+        agentRef: String(row["agentRef"]),
+        sessionType: String(row["sessionType"]),
+        trigger: String(row["trigger"]),
+        source: (row["source"] as string | null) ?? null,
+        labels: decodeJson(String(row["labels"])) as Record<string, string>,
+      }),
+    );
+    const groups = new Map<string | null, UsageSource[]>();
+    for (const row of rows) {
+      const key = keyOf(row);
+      groups.set(key, [...(groups.get(key) ?? []), row]);
+    }
+    if (options.group === UsageGroup.None && groups.size === 0) {
+      groups.set(null, []); // the total of nothing is one row of zeros, as an aggregate query gives
+    }
+    const out: UsageRow[] = [...groups.entries()].map(([key, members]) => ({
+      key,
+      sessions: new Set(members.map((member) => member.sessionId)).size,
+      turns: members.length,
+      inputTokens: members.reduce((total, member) => total + member.inputTokens, 0),
+      outputTokens: members.reduce((total, member) => total + member.outputTokens, 0),
+      costUsd: members.reduce((total, member) => (member.costUsd === null ? total : decimalAdd(total, member.costUsd)), "0"),
+      unpricedTurns: members.filter((member) => member.costUsd === null && member.endedAt !== null).length,
+    }));
+    return out.sort(
+      (a, b) =>
+        decimalCompare(b.costUsd, a.costUsd) ||
+        (a.key === b.key ? 0 : a.key === null ? -1 : b.key === null ? 1 : a.key < b.key ? -1 : 1),
+    );
+  }
+
+  async inFlight(sessionId: string): Promise<boolean> {
+    return (await this.unit.count(SessionTurnEntity, { sessionId, state: { $in: [...OPEN_TURN_STATES] } })) > 0;
+  }
+
+  async onTimeline(timelineId: string, options: { readonly throughDepth?: number | null } = {}): Promise<readonly SessionTurn[]> {
+    const through = options.throughDepth ?? null;
+    const members = await select<{ turnId: string }>(
+      this.unit,
+      `select turn_id as "turnId" from session_timeline_turns where timeline_id = ?${through === null ? "" : " and depth <= ?"} order by depth asc`,
+      through === null ? [timelineId] : [timelineId, through],
+    );
+    return (await byIds<SessionTurn>(this.unit, SessionTurnEntity, members.map((member) => member.turnId))).map((turn) => this.seen(turn));
+  }
+}

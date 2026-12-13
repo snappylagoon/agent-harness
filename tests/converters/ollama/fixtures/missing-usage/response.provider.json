@@ -1,0 +1,9 @@
+{
+  "model": "qwen3:8b",
+  "done": true,
+  "done_reason": "stop",
+  "message": {
+    "role": "assistant",
+    "content": "ok"
+  }
+}

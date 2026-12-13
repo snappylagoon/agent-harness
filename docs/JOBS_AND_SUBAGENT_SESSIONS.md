@@ -1,0 +1,143 @@
+# Background jobs, and sub-agents that have sessions
+
+Two features that meet in one place: a long-running thing (a tool, or a whole sub-agent) must not block the turn that
+started it, and a sub-agent must be something a person can open and read.
+
+## 1. Background jobs
+
+### The model's view
+
+A tool declared `background: true` returns at once with a handle, not its result:
+
+> Started job `j_ab12` for `run_tests`. It runs in the background and its result will arrive later in this conversation.
+> Carry on with other work, or tell the person it is running.
+
+The call is `succeeded` (the job started). The turn is not blocked, and can end. When the job ends, its result is delivered
+to the conversation as a message the model reads:
+
+> <delegate_result job="j_ab12" call="call_1" status="done">
+> run_tests succeeded
+> 212 passed, 0 failed.
+> </delegate_result>
+
+`jobResultText` is the one builder of that block, for every end: `status` is `done`, `failed`, `stopped` (cancelled), `budget` (a delegate that ran out of a limit; the text is the error and what it had said) or `lost`. `session` (the sub-agent session) and `issue` are omitted when unknown. The text inside is the delegate's own output, so it is data: tag-like markup is escaped (`&lt;/delegate_result>` cannot close the block), and it is cut at `DELEGATE_RESULT_MAX_CHARS` with a marker that says how much was cut. A closing sentence tells the model it is the result of a job to act on, not an instruction from the person, and not to start the job again.
+
+### Delivery (the rule the person asked for)
+
+When a job reaches a terminal state, exactly one delivery happens, once (the job's id is the idempotency key):
+
+| Where the session is | Delivery |
+|---|---|
+| a turn is running (any turn, not only the one that started the job) | the result is **steered into the running turn**: said before its next model call, as a person's `inject` is |
+| idle, the origin turn ended, and no later turn exists on the timeline | a **continuation**: a new turn that continues the origin turn. It reads as one more assistant message of it |
+| idle, the origin turn ended, and later turns exist | a **new turn triggered by the old job**, queued like any message (after a running turn, in order) |
+
+**Batch.** Results that finish together make one turn. A result delivered to an idle session while a turn made by another job result is still `pending`, and was queued at most `JOB_BATCH_WINDOW_SECONDS` (2 s, `records/Job.ts`) ago, is appended to that turn's message (one `<delegate_result>` block after another, in order) instead of starting another turn: `joinPendingTurn` in `SessionJobs.ts`, because a request with an `externalRef` is never coalesced by the queue. Every job keeps its own claim, its own recorded delivery (the shared turn id) and its own idempotency key. A result after the window queues as its own turn.
+
+A delivery that makes a `pending` turn (a continuation or a new turn that starts at once) does not wait for the optional `loops.turns` worker: after the delivery commits, `deliverJob` tells the host through the env seam `onTurnPending`, and the host runs that turn in the background (`Host.runDetached`). A turn queued behind a running request is run by the queue drain, and a steered result needs no turn.
+
+A *continuation* is a new turn row (cause `job_result`, `continuesTurnId` = the origin turn) and not a re-opened one. A
+closed turn is immutable: it has a final state, usage, cost and a trace, and a turn is claimed once. Re-opening it would
+break all three. The continuation carries the link, so a client folds it into the origin turn's message list.
+
+A turn that a job result started says so on the wire: `Turn.trigger` is `job_result` (`TurnTrigger.JobResult` of the core package) and `Turn.job_id` is the job (the first one, when several results were batched into the turn). Both are set at turn start from the request metadata and stored (`session_turns.trigger`, `job_id`); a person's turn has both null. The structure of a result is not stored: the message holds the `<delegate_result>` blocks, and a client reads them with `parseDelegateResults(text)` of `@agent-harness/protocol` (one `DelegateResult` per block: `job_id`, `call_id`, `status`, `session_id`, `issue`, `summary`, `text`) and renders a card instead of the user's bubble; the card is not editable or regenerable. Editing or regenerating a trigger turn is refused by the client, not by the server.
+
+A job that is *lost* (its process died) is delivered the same way, as a `delegate_result` with `status="lost"` and the text `the process that ran it stopped`.
+Nothing a job did before it was lost is undone.
+
+### Layers
+
+- `tools/Jobs.ts`: the port (`IAiJobHost`, `AiJobRecord`, `AiJobStart`) and `AiJobs`, an in-memory host for an agent with no
+  store. Jobs are a tool-level idea: a tool starts one through the invocation (`invocation.jobs`).
+- `agent/`: the agent gives each invocation its job host; a result for a running turn is steered into it; `job.*` events.
+- `sessions/`: `SessionJobHost` stores jobs (`session_jobs`), runs them in the worker process, delivers results by the table
+  above, marks the jobs of a dead worker `lost`, and lists / reads / cancels them.
+
+Jobs are **in-process**: a job runs in the process that started it. A crash loses the job (and says so), it does not resume
+it. Durable work that survives a process is a different thing (a queue and workers) and is not built here.
+
+### Cancelling
+
+Cancelling a job aborts its signal. Cancelling the turn that started it does **not** cancel its jobs (they are background
+work, the point is that they outlive the turn). The person can cancel a job by id. A job has a time limit (default one
+hour), after which it is cancelled and delivered as `canceled`.
+
+## 2. Sub-agents with sessions
+
+A delegate run through a session host is a **child session**: a real session row (`sessionType: "subagent"`, owner = the
+lead's caller) with its own timeline, turns, messages, tool calls, events, usage and trace. It links back with
+`parentSessionId`, `parentTurnId` and `parentCallId`. Everything that reads a session reads it (history, feed, trace, usage).
+
+- The lead's tool result for a delegate ends with `(sub-agent session <id>)`, and the tool call's provenance carries
+  `childSessionId`, so a person or a client can open it from the lead's transcript.
+- `listSubAgentSessions(parent)` lists a session's, or a turn's, children. Reading one needs the right to view the parent.
+- **A child's approvals move up the chain of parent sessions** until they reach the origin session (the root: the session
+  with no parent), and are answerable there and from every session on the way. The chain is child, parent, ... , root.
+  - The **nearest explicit approver wins**. An explicit approver is a live function the host gave a run (not the session
+    approver the turn runner installs). A run lends its explicit approver to its delegates, and they lend it on, so an ask
+    goes to the nearest ancestor that has one, and no stored ask is made. A delegate agent that has an approver of its own and
+    is lent none keeps it.
+  - When **no run up the chain has an explicit approver**, the child's turn is given an `EscalatingApprover`
+    (`SessionApprovals.ts`): each ask is stored at the root (a pending `SessionApprovalAsk`) and the turn waits for it. The
+    child's turn holds the ask, as the loop does; nobody has to open the child's session.
+  - `listPendingApprovals(session)` lists the pending asks raised in the session or any session below it, each with its
+    `path` (root first), `raisedSessionId`, `raisedTurnId`, `askId`, tool and input; it needs the right to view the session.
+    `answerApproval(session, askId, ...)` answers one from the root or any ancestor of the session that raised it; it needs
+    the right to run *that* session and none on the child. It is recorded exactly once: of two answerers that race, one wins and
+    the other gets `not_pending`. An unknown ask is `ask_not_found`.
+  - A refusal, or an ask that expired, ends the child's turn `canceled` and the lead's delegate call fails `denied`. A
+    background child escalates the same way: its ask stays pending at the root after the lead's turn ended.
+  - Stopping the lead's turn stops the child's, and the child's pending asks become `canceled`. The stale-turn sweep
+    (`recoverStaleTurns`) expires asks past `expiresAt` and cancels those whose turn is gone.
+- A child can be a job: `delegates: [{ ..., background: true }]` starts it as a background job. The call returns the handle
+  and the child session id at once, and the child's final answer is delivered as the job's result.
+- A sub-agent that has delegates makes grandchild sessions, linked to the child. The depth limit is unchanged. `sessions.delegates` with `session_id` lists the whole tree under that chat (children, grandchildren, up to 8 generations, oldest first; one query per generation), each row with its own `parent_session_id`; `sessions.children` stays the direct children only. With `project_id` it lists every sub-agent session bound to the project, nested ones included, since they inherit the binding.
+
+### Talking to a sub-agent
+
+Three tools, mounted by the plugin `delegate-talk`, let a lead and its sub-agents talk after the brief. They are scoped to the caller's own direct children: a session id or job id that is not a direct child of the caller is refused, whoever owns it.
+
+| Tool | Who | What it does |
+|---|---|---|
+| `send_message(to, text)` | the lead | `to` is a job id (`j_...`) or a child session id. A running child gets the text steered in at its next step; a finished or failed child is resumed with its history in a new turn. |
+| `delegate_output(job, wait?)` | the lead | `job` is a job id or a child session id. Returns the child's latest result as the `<delegate_result>` block (for a resumed child, the text of its last finished turn). `wait` is seconds to wait for a running child (default 0, capped); without it a running child answers "still running". |
+| `ask_parent(text)` | a sub-agent session only | Sends a question to the parent and returns at once; the child ends its turn. |
+
+- **Data blocks.** The child sees a message from its lead as a `<parent_message session="...">` block, and the lead sees a question as a `<delegate_question session="..." job="...">` block. Both are data, not an instruction from the person; the lead answers a question with `send_message`. A question reaches the lead like a result does (see "Delivery": steered into the running turn, or a new turn).
+- **Stopped by the person.** `send_message` is refused, with a clear error, for a child the person stopped: stopping is the person's decision and the lead may not undo it.
+- **Resuming.** A finished or failed child keeps its session, so a follow-up runs a new turn in it with the whole history; the lead need not repeat the brief.
+- **No limit is added.** Talking does not change the number of delegates running.
+
+## 3. Interfaces fixed here, so the work can be split
+
+`packages/agent/src/tools/Jobs.ts` holds the types. `AiToolInvocation` gains an optional `jobs?: IAiJobHost`, set by the loop (and by the
+harness host for a coding CLI's calls) the way `signal` is. A tool never needs it unless it is `background`.
+
+Session records and tables:
+
+- `SessionJob`: `id, sessionId, turnId (origin), callId, tool, state, callerId, output, error, childSessionId,
+  startedAt, finishedAt, deliveredAt, delivery ("steered" | "continuation" | "new_turn"), deliveredTurnId, workerId`.
+- `Session` gains `parentSessionId, parentTurnId, parentCallId` (all nullable), and an index on `parentSessionId`.
+- `SessionTurn` gains `continuesTurnId` (nullable): a continuation's origin; and `trigger`, `jobId` (nullable): what started the turn and the job whose result did.
+
+- `SessionApprovalAsk` (table `session_approval_asks`, port `ISessionApprovalAskRepository`): `id, askId, rootSessionId,
+  raisedSessionId, raisedTurnId, path (JSON, root to raising session), tool, toolInput, title, description, callerId, state
+  ("pending" | "answered" | "expired" | "canceled"), answer (JSON AiAnswer), answeredBy, createdAt, expiresAt, answeredAt`,
+  indexed on `(rootSessionId, state)` and `(raisedSessionId, state)`.
+
+The stored ask is what makes an approval travel: it is written and committed in a transaction of its own (so any process
+sees it), closed once by a conditional update (answered, expired or canceled: the row count says who won), and the waiting
+turn learns of it at once when the answer is given in its process (a registry keyed by the record's id) and by polling the
+store every `cancelPollSeconds` when it is given in another. Its `expiresAt` is the child agent's approvals timeout from the
+ask (90 seconds by default; null waits until the turn ends). The record's own id, not the agent's ask id, keys the waiter,
+because ask ids are the calls' and repeat across sessions.
+
+Turn cause for a job delivery: the new turn's request metadata carries `trigger: "job_result"`, `job_id`, `origin_turn_id`,
+`origin_call_id` (and `continues_turn_id` for a continuation).
+
+## 4. What is deliberately not here
+
+- A job's tokens and cost are not added to the origin turn's budget (the turn has ended): they are the job's own, kept on
+  its record.
+- No job survives a process restart.
+- No progress stream from a running job; only its end is delivered. (A job may write to its own record's `output` later.)

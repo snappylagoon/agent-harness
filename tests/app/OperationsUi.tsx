@@ -1,0 +1,100 @@
+import { afterEach, describe, expect, test } from "bun:test";
+
+import { App } from "@agent-harness/app/App";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { demoCatalogue } from "@agent-harness/app/demo/Operations";
+import { sharedEndpoints } from "@agent-harness/app/features/operations/Catalogue";
+import type { OperationCatalogue } from "@agent-harness/app/features/operations/Catalogue";
+import { DECISION_PRESET_LABEL } from "@agent-harness/app/features/operations/Settings";
+import { IMPLEMENTED_ENDPOINTS } from "../../packages/core/src/operations/Names";
+
+import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+
+// The Operations view of the Sessions page in the DOM, on the demo world: one card per aspect of the catalogue, the executor chain limited to the endpoints the
+// aspect allows, and the toggle between the two views, which lives in the address. Registered by `Ui.test.tsx`.
+
+const catalogue = demoCatalogue() as unknown as OperationCatalogue;
+const OPERATIONS_VIEW = "#/settings?tab=types&view=operations";
+
+function open(hash: string) {
+  const demo = createDemoBackend({ validate: true });
+  const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
+  window.location.hash = hash;
+  return render(<App connection={connection} />);
+}
+
+export function operationsTests(): void {
+  describe("the Operations view of the Sessions page", () => {
+    afterEach(() => cleanup());
+
+    test("there is one card per aspect of the catalogue", async () => {
+      const view = open(OPERATIONS_VIEW);
+      await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card]").length).toBe(catalogue.aspects.length));
+      expect([...view.container.querySelectorAll("[data-slot=operation-card]")].map((card) => card.getAttribute("data-aspect"))).toEqual(catalogue.aspects.map((aspect) => aspect.id));
+    });
+
+    test("the toggle changes the view in the address and keeps the other parameters", async () => {
+      const view = open("#/settings?tab=types");
+      await waitFor(() => view.getByRole("region", { name: "Limits" }));
+      expect(view.container.querySelector("[data-slot=operation-card]")).toBeNull();
+      fireEvent.click(view.getByRole("button", { name: "Operations" }));
+      await waitFor(() => expect(window.location.hash).toBe(OPERATIONS_VIEW));
+      await waitFor(() => expect(view.container.querySelectorAll("[data-slot=operation-card]").length).toBeGreaterThan(0));
+      expect(view.queryByRole("region", { name: "Limits" })).toBeNull();
+      fireEvent.click(view.getByRole("button", { name: "General" }));
+      await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=types"));
+      await waitFor(() => view.getByRole("region", { name: "Limits" }));
+    });
+
+    test.each(catalogue.aspects.map((aspect) => [aspect.id, aspect.title] as const))("the %s card offers only the endpoints its operations all allow, and marks those not built", async (id, title) => {
+      const view = open(OPERATIONS_VIEW);
+      const card = await waitFor(() => {
+        const found = view.container.querySelector<HTMLElement>(`[data-aspect=${id}]`);
+        if (found === null) {
+          throw new Error(`no ${id} card yet`);
+        }
+        return found;
+      });
+      fireEvent.click(within(card).getAllByRole("button", { name: "Add executor" })[0]!); // the first is the aspect's own chain, the others are overrides
+      fireEvent.click(await waitFor(() => within(card).getByRole("combobox", { name: "Executor 1 endpoint" })));
+      const offered = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent);
+      const aspect = catalogue.aspects.find((one) => one.id === id)!;
+      expect(offered).toEqual(sharedEndpoints(aspect).map((kind) => ((IMPLEMENTED_ENDPOINTS as readonly string[]).includes(kind) ? kind : `${kind} (not implemented yet)`)));
+      expect(title).toBe(aspect.title);
+    });
+    describe("the decision model picker and preset", () => {
+      const presetCard = async (view: ReturnType<typeof open>): Promise<HTMLElement> =>
+        waitFor(() => {
+          const found = [...view.container.querySelectorAll<HTMLElement>("[data-slot=operation-card]")].find((card) => within(card).queryAllByRole("combobox", { name: "Preset decision model" }).length > 0);
+          if (found === undefined) {
+            throw new Error("no card offers the preset yet");
+          }
+          return found;
+        });
+
+      test("the picker lists the models that answer a decision, cheapest first, with a badge and a price", async () => {
+        const view = open(OPERATIONS_VIEW);
+        const card = await presetCard(view);
+        fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
+        const options = (await waitFor(() => within(document.body).getAllByRole("option"))).map((option) => option.textContent ?? "");
+        expect(options.length).toBeGreaterThan(1);
+        expect(options.every((text) => /[(native|structured|plain)] .*(per 1M tokens|price unknown)$/.test(text))).toBe(true);
+        const inputs = options.map((text) => Number(/$([0-9.]+) in/.exec(text)?.[1] ?? Number.POSITIVE_INFINITY));
+        expect(inputs).toEqual([...inputs].sort((a, b) => a - b));
+      });
+
+      test("the preset button is off until a model is picked, then writes the decision chain", async () => {
+        const view = open(OPERATIONS_VIEW);
+        const card = await presetCard(view);
+        const button = within(card).getAllByRole("button", { name: DECISION_PRESET_LABEL })[0]!;
+        expect(button.hasAttribute("disabled")).toBe(true);
+        fireEvent.click(within(card).getAllByRole("combobox", { name: "Preset decision model" })[0]!);
+        fireEvent.click((await waitFor(() => within(document.body).getAllByRole("option")))[0]!);
+        await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+        fireEvent.click(button);
+        await waitFor(() => expect([...card.querySelectorAll("[data-slot=executor]")].map((row) => row.getAttribute("data-endpoint"))).toEqual(["decision", "chat"]));
+      });
+    });
+  });
+}

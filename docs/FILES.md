@@ -1,0 +1,196 @@
+# Files
+
+Where the bytes of attachments live, and how a session keeps them. The plan is `docs/specs/FILES_AND_INGESTION_PLAN.md` (Part A). Built: the file store port and its three adapters, the `session_files` table (docs/STORAGE.md), the `files` seam and `createHost({ files })`, the service layer below, and (F2) the reference a message holds, the resolver and capability gate, the `file_list` and `file_read` tools, the copy on branching and the embedding of a stored image. (F4) Ingestion: an attached document is read into text units (pages, slides, sheets) that `session_search`, `session_read` and `file_read` find and cite, and that a model without document support receives as text (the last section). OCR and passing a PDF straight to a model that takes documents are not built (F5).
+
+# File store
+
+## The port
+
+`IFileStore` (`packages/sessions/src/files/FileStore.ts`):
+
+| Method | Does |
+|---|---|
+| `put({ tenant, data, sha256?, maxBytes? })` | Stores bytes or a stream, returns `{ key, sha256, bytes, existed }`. Idempotent for the same bytes. |
+| `get(tenant, key, range?)` | A stream, optionally a byte range (`start` inclusive, `end` exclusive), or `null` when missing. |
+| `head(tenant, key)` | `{ bytes }` or `null`. |
+| `delete(tenant, key)` | Whether there was a blob. Deleting what is not there is not an error. |
+| `presign(tenant, key, { expiresSeconds })` | A time-limited URL, or `null` (local and memory, or a missing key). |
+
+The store knows nothing of sessions: who may read a file is the `session_files` rows, not the store.
+
+## Layout and rules (all adapters)
+
+A blob is `<tenant>/<aa>/<bb>/<sha256>`, `aa` and `bb` being the first two byte pairs of the lower-case hex hash. The checks live in `packages/sessions/src/files/Layout.ts`, shared by the three adapters:
+
+| Rule | Refusal (`FileStoreError.code`) |
+|---|---|
+| Tenant is 1 to 128 characters, does not start with `.`, has no `..`, `/`, `\`, `:*?"<>\|`, control characters or NUL | `invalid_tenant` |
+| A key is exactly the layout for that tenant and a 64-hex hash | `invalid_key` |
+| An adapter never serves, deletes or presigns a key under another tenant than the one given | `invalid_key` |
+| The data is hashed while it is read; reading stops as soon as it passes `maxBytes` (default 32 MB) | `too_large` |
+| An expected `sha256` that differs from the data's | `hash_mismatch` |
+| A backend failure (not "missing") | `store_failed`, with the cause |
+
+## Adapters
+
+- **`LocalFileStore({ directory })`**: writes to `<directory>/.tmp/<id>` while hashing, then renames into place; the temporary file is removed on any failure. Paths come from validated segments only. A rename onto an existing file (`EEXIST`, or `EPERM` on Windows) is the dedupe case. Long Windows paths get the `\\?\` prefix.
+- **`S3FileStore({ bucket, endpoint?, region?, accessKeyId?, secretAccessKey?, prefix? })`**: Bun's native S3 client (`Bun.S3Client`), no extra dependency. S3 needs the name before the upload and the name is the hash, so a put reads the data into memory (up to `maxBytes`), hashes it, stats (for `existed`), then uploads. Ranges go through `slice`, `head` through `stat`, `presign` through the client with the expiry. A missing object is `null` or `false`.
+- **`MemoryFileStore()`**: a map per tenant, for tests of other pieces.
+
+The adapters are not in a public entry; a program gives the host a store (`createHost({ files })`: an instance, or the options of a `files` row).
+
+## The contract test
+
+`tests/files/FileStoreContract.ts` is a function, `fileStoreRules(name, open)`, that registers the same tests for any adapter: round trip, same bytes twice, concurrent puts, tenant isolation, invalid tenants and keys (tables), `too_large` (and that a stream stops early), `hash_mismatch`, ranges (table), head, delete, presign. `tests/files/Memory.test.ts`, `tests/files/Local.test.ts` (a temp folder, removed after) and `tests/files/S3.test.ts` call it.
+
+## How the S3 test runs
+
+`tests/files/S3.test.ts` needs an S3 compatible server. `tests/db/MinIO.ts` starts one in Docker (`docker`, or `wsl docker`), like `tests/db/Pgvector.ts`:
+
+- a container named `<project name>-test-minio-<pid>` on a free local port, MinIO first (`minio/minio`, a folder of its data directory is the bucket), then `adobe/s3mock` when the MinIO image cannot be pulled; `S3_TEST_IMAGE=minio` or `=adobe` forces one;
+- a bounded wait for health (60 s), printing `STALE: ...` and failing on a hang;
+- the container is removed when the tests end and when the process exits, even after a failure; no other container is touched.
+
+`S3_TEST_URL=http://access:secret@host:port/bucket` uses a server that is already running (the bucket must exist). With neither Docker nor the URL the S3 tests are skipped with a warning.
+
+## The service layer
+
+`packages/sessions/src/services/SessionFiles.ts`, public from `@agent-harness/sessions/services`. Each function takes the env and one input; the unit is the caller's, and so is the commit (the host methods commit).
+
+| Function | Right needed | Does |
+|---|---|---|
+| `attachFile(env, { caller, sessionId, name, mediaType, data })` | run the session | Stores bytes or a stream and adds the row; returns the `SessionFile`. |
+| `listSessionFiles(env, { caller, sessionId })` | view | The live files, oldest first. |
+| `getSessionFile(env, { caller, fileId })` | view | One live file. |
+| `readSessionFile(env, { caller, fileId, range? })` | view | `{ file, stream }`, the stream from the store under the row's tenant; `range` is `{ start, end? }`. |
+| `deleteSessionFile(env, { caller, fileId })` | run | Marks the row deleted; the blob is left to the collector. |
+
+Refusals (codes in `AiErrorCode`, `core/src/ErrorCodes.ts`):
+
+| Code | Class | When |
+|---|---|---|
+| `files_not_configured` | `SessionRefused` | `env.files` is null (no store mounted). |
+| `file_too_large` | `SessionRefused` | Over `files.maxBytes` of the session's type (checked on bytes before the put, and while a stream is read). |
+| `file_limit_reached` | `SessionRefused` | The session already has `files.maxPerSession` live files. |
+| `file_unsupported` | `SessionRefused` | The media type is not in `files.allowedTypes`. |
+| `file_not_found` | `SessionNotFound` | No such live file, or the caller may not see its session (the same answer: existence is not leaked), or the blob is gone from the store (also logged). |
+
+The limits are `filesPolicy` of the session type's stored settings. A media type is looked up in the media registry (case, parameters such as `; charset=` and aliases are normalised: `TEXT/Plain; charset=utf-8` is `text/plain`); one the registry does not know is stored as `application/octet-stream`, which is then checked against `allowedTypes` like any type. The name is for display: control characters are removed, `/` and `\` become `_`, it is cut to 255 characters, and a name that is empty or only dots becomes `file`.
+
+### Blob first, row second, and the one orphan
+
+`attachFile` reads and checks first (nothing is written), puts the blob in the store, and then adds the row. No row lock is held across the store call. The put is idempotent (same bytes, same key), so an attach that failed after the put and is repeated finds the blob. If the row insert fails the blob stays: the port cannot list blobs, so a blob that never got a row is **the one orphan** nothing collects. It costs space only: nothing refers to it. The count check and the insert are not one atomic step, so two attaches racing at `maxPerSession - 1` may both pass.
+
+### The lifecycle of a blob and the collector
+
+A blob belongs to a tenant and is shared by every row of the tenant with the same bytes (same `sha256`). It goes when no **live** row references it (`countRefs` is 0):
+
+- **`deleteSessionFile`** marks the row; it stops counting at once. The blob stays.
+- **`collectFileBlobs(env, { limit })`** takes `unreferenced(limit)`, re-checks `countRefs`, deletes each blob from the store, then removes the rows of the blobs that are gone (`purgeByBlob(tenant, storeKey)`). It returns `{ examined, released, kept, rowsPurged, failed }`. Reads come first, then the store calls, then the writes, so no write is open across a store call. Running it twice, or from two processes, is harmless: the second finds nothing, or deletes a blob that is not there (not an error). A store failure leaves the blob and its rows for the next run, is logged and listed in `failed`; the pass goes on.
+- **`releaseFileBlobs(env, handles)`** takes the `fileBlobs` that `deleteSession` returns. The commit belongs to the caller, so the caller calls it after the commit (`host.deleteSession` does); each blob is deleted only if no live row references it. With no store, both do nothing.
+
+A race the design accepts: an attach of the same bytes that lands between the collector's re-check and its delete finds the blob (`existed`) and then loses it. Its row then reads as `file_not_found` (and is logged) until the file is attached again.
+
+## Through the host
+
+`host.attach`, `host.listFiles`, `host.readFile` (`{ caller, fileId, range? }`, returns `{ file, stream }`) and `host.deleteFile` are the services in a unit of their own, committed; `host.deleteSession` deletes the session and then releases its blobs (the trace prefixes it returns are still the caller's to remove); `host.collectFiles(limit?)` is one collection now. `host.start()` runs the collector (`loops.files`, default every 600 s, 100 blobs a tick) when a store is mounted. `host.doctor()` shows the store, its limits and the collector's interval, and warns when a store is mounted and the loop is off. See docs/HOST.md.
+
+# A file in a message
+
+## The reference
+
+An attachment is in a message as a `file` part whose source is `{ kind: "stored_file", fileId, sha256 }` (`AiStoredFileSchema`, `core/src/Messages.ts`): the id of its `session_files` row and the hash of its bytes. It is the only kind a session stores for an attachment. `fileRefOf(sessionFile)` (`sessions/services`) makes the part: the media type, a name, the source. A text or document file is named as such files must be (letters, digits, single spaces, hyphens, brackets: `my notes.v2.txt` is `my notes v2`); the row keeps the display name. A file stored as `application/octet-stream` has no reference (`file_unsupported`): no model takes it. The registry knows `application/json` and `application/yaml` as text, besides `text/*`.
+
+```ts
+const file = await host.attach({ caller, sessionId, name: "plan.png", mediaType: "image/png", data });
+await host.generate({ caller, sessionId, message: AiMessageSchema.parse({ role: "user", content: [{ kind: "text", text: "what is this?" }, fileRefOf(file)] }) });
+```
+
+No binding takes this kind: a binding, and the client in front of them, that gets one refuses the call (`unsupported_source`), so a reference that was not resolved never reaches a provider.
+
+## The resolver
+
+Just before a model call, `AiFileResolvingGenerator` (`core/src/FileResolver.ts`) wraps the generator the loop calls and replaces each `stored_file` part of a sent message by what `IAiFileResolver.resolve(ref, capabilities)` returns: inline bytes, or a text part, or an error that ends the call. It is never stored: the stored context, the turn's messages and the `model.requested` event keep the reference (the call's `started` notice names the reference again), so replay is byte-stable and the bytes exist only in the outgoing request. The engine and the bindings know nothing of the store. A turn installs it on its agent (`agent.resolveFilesWith`, `TurnExecute.ts`) when the environment has a file store; `sessionFileResolver(env, session)` (`services/SessionFileResolver.ts`) is the implementation:
+
+| Check | Result |
+|---|---|
+| The row is live, of this session and tenant, and its hash is the reference's | otherwise `file_not_found` (the same answer for another session, another tenant, a deleted row, a wrong hash, a missing blob: nothing leaks) |
+| The gate (below), from the row's type and size, before any fetch | otherwise `file_unsupported`, naming the file and the reason |
+| The blob is read through the store under the row's tenant, outside any write | bytes, or the text part |
+
+A resolved file is fetched at each model call of the turn (a tool loop fetches it again); there is no cache.
+
+## The gate and the text fallback
+
+`aiFileDelivery(capabilities, { mediaType, bytes })` decides from the row alone:
+
+| The file | Goes as |
+|---|---|
+| Text-like (`text/*`, markdown, csv, json, xml, html, yaml; the registry's text rows) | a text part, whatever the model takes: `<file name="notes.txt" media_type="text/plain">\n...\n</file>`, decoded as UTF-8 (not UTF-8 is `file_unsupported`), cut at 100,000 characters or the model's text limit with the shared marker (`…[N more characters not shown]`), and unable to close its own block |
+| Another medium the model takes, within its limits (`mediaLimitViolation`: formats, bytes) | inline bytes |
+| Anything else (an image to a text model, a PDF to a model with no documents, a file over a limit) | the call ends `file_unsupported`: the call fails like any call failure (`model.failed`, the turn ends `failed`) |
+
+**The extractors' text.** A document the model cannot take is `refused` by the gate. The resolver (`unsupportedFile` in `SessionFileResolver.ts`) then offers the text of its units instead when it has any (see "A model that cannot take a document" below); only a file with no units to offer ends the call `file_unsupported`.
+
+## The tools
+
+`file_list` and `file_read` (plugin `tools-files`, `packages/plugin-tools/src/Files.ts`, a plugins row `file-tools`; the runtimes are `fileTools` in `sessions/src/FileTools.ts`) are built like the search tools and registered once for every harness. They are about the session the call runs in: the loop gives the call its conversation id (a session's id without dashes; `AiToolInvocation.conversationId`), and both go through `listSessionFiles`, `getSessionFile` and `readSessionFile`, so visibility and tenant rules are those of the host methods. A file of another session is `file_not_found`; a call that runs in no session is `no_session`.
+
+| Tool | Arguments | Gives |
+|---|---|---|
+| `file_list` | none | `{ files: [{ id, name, media_type, bytes, ingest_state, unit_count? }] }`, oldest first; `unit_count` once the file is `ready` |
+| `file_read` | `file_id`, optional `from` and `to` (character offsets), `unit` and `to_unit` (unit indexes from 0, inclusive), `max_chars` (200 to 40,000; 20,000 by default) | for a text-like file: `{ file, readable: true, total_chars, from, text }`; `text` is cut with the shared marker over the cap and `cut_at` is the offset to read on from. For an extracted document (Word, PowerPoint, Excel, PDF), the same shape over its units joined, each under `[label]` (`source: "units"`). With `unit`/`to_unit`: `{ file, readable: true, unit_count, units: [{ unit, kind, label, text, truncated? }], next_unit? }`, up to the cap. A file with no units says why: `{ file, readable: false, ingest_error?, message }` (waiting, failed with its code, unsupported, skipped; not an error) |
+
+A result is data: a lead says so, and a tag of ours in a file's text is defused (`&lt;`).
+
+## Branching
+
+`branchFromMessage` gives each file its copied messages reference a row of its own in the new session (`SessionFileBranch.ts`): a new id, the same blob, hash, name and type, and rewrites the references in the copied messages and in the copied turns' stored requests. The source is unchanged. The resolver's same-session rule holds in the branch, and `countRefs` counts both rows, so the collector keeps the blob while either session has it; deleting the original session leaves the branch able to read the file. A reference to a file that was already deleted is left as it was and resolves to `file_not_found`. Regenerate and edit-and-regenerate stay in one session and copy nothing.
+
+## Transcripts and embedding
+
+- The transcript that summaries, facts and the other operations read (`transcript()`, `core/src/operations/Inputs.ts`) has a line for an attachment, `(attached the file <name>, <media type>)`, never its bytes; the name is neutralised like any text said.
+- An edge whose message holds a stored image is embedded when the model takes images: the embedder reads the row while it plans (no store call yet), ends its unit, and only then fetches the blob under the row's tenant, so no lock is held across a store call. A blob that is gone, or a model that cannot take the medium, skips that part with a recorded reason (`no_bytes`, `unsupported_media`) and the rest of the edge is embedded; a store that fails (not "missing") leaves the input for the next pass and costs no attempt. A stored text file is not embedded by the edge: it is skipped (`no_bytes`).
+
+# Ingestion
+
+A document attached to a session is read into **text units** (a page, a slide, a sheet, a section) by the extractors of docs/EXTRACTION.md, and the units are searched and read like the rest of the session's history. Plan: docs/specs/FILES_AND_INGESTION_PLAN.md (Part B).
+
+## The state on the file
+
+`session_files` carries the ingestion state (docs/STORAGE.md): `ingest_state`, `ingest_attempts`, `ingest_error`, `ingested_at`, `extractor` and `extractor_version`, `unit_count`, and the job's lease (`ingest_claimed_by`, `ingest_claimed_until`). Columns on the file were chosen over a table of jobs because the state is one-to-one with the file, `host.attach`, `listFiles` and the tools show it with no join, the queue is the file's own index (`ix_session_files_ingest (ingest_state, created_at)`), and the claim lease needs no table of its own. It is the embedder's pattern, on the row.
+
+| `ingest_state` | Means |
+|---|---|
+| `pending` | An extractor takes its type and `files.ingest` is on: waiting for the job |
+| `extracting` | The job holds it (a lease; a dead worker lets go by the clock, and that costs one attempt) |
+| `ready` | Its units are stored (`unit_count`; a file with no text, a scanned PDF, is `ready` with 0) |
+| `failed` | The extractor could not read it; `ingest_error` is a stable code: `corrupt`, `too_large`, `limit_exceeded`, `timeout` (the extractor's `FileExtractionCode`), or `screen_failed`, `blob_missing`, `given_up` (`FileIngestError`) |
+| `unsupported` | The extractor refuses the type by design (an old `.doc`: `ingest_error` `unsupported`) |
+| `skipped` | Not ingested: no extractor took the type at attach (an image), no extractors were mounted, or `files.ingest` was off |
+
+At attach (`attachFile`) a file is `pending` when `env.extractors` takes its type and the session type's `files.ingest` is on, else `skipped`. A type the media registry does not know but an extractor takes (a presentation: no provider takes it) is stored under its own media type instead of `application/octet-stream`, so it can be ingested; it cannot be put in a message (`fileRefOf` says `file_unsupported`), but it is searched and read through the tools. A branch copy of a file (`branchFromMessage`) starts `pending` again when the source was waiting or extracted (its units belong to the source's session) and keeps `failed`, `unsupported` or `skipped`.
+
+`files.ingest` (boolean, default true) is a session setting on the ladder like the other `files.*` keys, and narrow-only: a type or a call can turn it off, never on (`host.explain("files.ingest")`).
+
+## The job
+
+`ingestPending(env)` and `drainIngestion(env)` (`services/SessionFileIngest.ts`; public from `sessions/services`), and `host.drain()`, which runs extraction first and then the embedder, and returns the embedder's outcome with `extraction` (null with no extractors). The loop `embedding` runs it, so a host with extractors and no embedding still extracts. One pass takes at most 5 files, oldest first:
+
+1. **Claim**, in a short unit: the waiting files are selected (`FOR UPDATE SKIP LOCKED` on PostgreSQL), set `extracting` with a lease (`CLAIM_LEASE_MS`, 10 minutes) and the unit ends.
+2. **Extract**, with no unit open and no lock held: the blob is read from the store, `FileExtractors` runs the extractor under its limits and timeout (a Worker it can terminate), and the text and label of each unit go through the host's screen when one is mounted.
+3. **Write**, in one short unit: the sessions' keys (`FOR KEY SHARE SKIP LOCKED`), then the files' rows (`FOR UPDATE SKIP LOCKED`); only a file still live and still claimed by this pass is written, so a file deleted meanwhile, or its session, gets nothing. The units replace the old ones (with their vectors and jobs), each is queued for embedding when the host has an embedding, and the file is `ready`. Lock order as everywhere (docs/REVIEW_GUIDE.md): sessions, then rows.
+
+A `FileExtractionError` is never thrown out of the drain. `unsupported` ends `unsupported`; `corrupt`, `too_large` and `limit_exceeded` end `failed` at once with their code (a second try would say the same); a `timeout` is one attempt, and after `min(embedding.maxAttempts, 5)` (the embedder's limit) the file is `failed`. A file store that fails (not "missing") costs no attempt: the file waits for the next pass.
+
+**The screen.** Unit text is the file's own content, which the file store keeps unscreened and the user attached on purpose; it is not a model's free text. So with no screen mounted it is stored as it is (a cause's detail, by contrast, is dropped without a screen), and this is the one exception to that default. With a screen mounted, text and label go through it, and a screen that throws makes the file `failed` (`screen_failed`).
+
+## Units, vectors and search
+
+`session_file_units` (docs/STORAGE.md; port `ISessionFileUnits`): `id`, `tenant`, `session_id`, `file_id`, `unit_index`, `kind`, `label`, `text`, `chars`, `extractor`, `extractor_version`, `created_at`. Units go with their file (`deleteSessionFile`, the blob collector's purge), with their session (`deleteSession`) and when the file is extracted again.
+
+Each unit is a vector owner of kind `file_unit` (owner id: the unit's id; docs/MEMORY.md): the embedder's drain chunks its label and text with the existing chunker for the model's limits and embeds it with the claim lease, the per-chunk retry and the attempt accounting of the other kinds, and a model change requeues it. With `embedding: none` the units are still stored and found by keyword, grep and glob. `session_search` returns them as a result kind (`file_unit`) next to turn edges and summaries; `session_read` has the scope `file_units`; `file_read` reads them (the tools table above, and docs/MEMORY.md).
+
+## A model that cannot take a document
+
+When the gate refuses a document (the model takes no files, or the file is over its limits) and the file has units, the resolver sends their text as one labelled text part, each unit under a heading that names the file and the unit ("## report.docx, section Risks"), capped by the shared helper at the model's text limit. When the units are not ready (`pending`, `extracting`, `skipped`) and an extractor is mounted, the resolver extracts the file now, bounded by the extractor's limits and timeout with no unit open, stores the units in a short unit of its own (unless `files.ingest` is off for the session, then they are used for the call only) and sends them. A file with no units to offer (an image, a failed extraction, no extractors) ends the call `file_unsupported` as before.

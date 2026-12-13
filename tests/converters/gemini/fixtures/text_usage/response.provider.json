@@ -1,0 +1,6 @@
+{
+  "candidates": [{ "content": { "role": "model", "parts": [{ "text": "Red, green, blue." }] }, "finishReason": "STOP", "index": 0 }],
+  "usageMetadata": { "promptTokenCount": 100, "cachedContentTokenCount": 60, "candidatesTokenCount": 9, "thoughtsTokenCount": 30, "totalTokenCount": 139 },
+  "modelVersion": "gemini-2.5-flash",
+  "responseId": "r1"
+}

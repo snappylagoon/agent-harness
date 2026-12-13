@@ -1,0 +1,49 @@
+# Experimental
+
+Some areas are kept and tested but are not part of what the project stands behind. They are marked **experimental**: no one asked for
+them to stay active (docs/specs/investigations/03-scope-and-consumer.md, section 5, "freeze"), nothing exercises them against a real vendor
+in offline CI, and they are about 4,000 lines.
+
+## What "experimental" promises
+
+- **No stability.** Names, options, wire shapes and behaviour may change in any commit, and the area may be removed. A change to it is
+  not listed under "Changed (public API)" in `CHANGELOG.md` (an "Experimental" entry says what moved, when someone remembered).
+- **Not in the default set.** `config/plugins.yaml` and `config/plugins.consumer.yaml` do not mount an experimental plugin.
+- **Loud.** `host.doctor()` (and `bun run doctor`) prints a warning line for every experimental plugin that is loaded.
+- **Still tested.** Its scenarios keep running with `bun test`; a failing one is fixed or the area is removed, not skipped.
+- **No new work** unless a consumer needs it, at which point the area is either promoted (this page loses its row) or removed.
+
+## What is experimental
+
+| Area | Where | Why |
+|---|---|---|
+| The `pi` CLI harness | `harnesses/bindings/Pi.ts`, `plugin-harnesses/Pi` (harness id `pi`) | Stub-tested only: no real Pi run in offline CI |
+| The `codex` CLI harness | `harnesses/bindings/Codex.ts`, `plugin-harnesses/Codex` (harness id `codex`) | The real binary is run only against a scripted model; it always needs the gateway |
+| The model gateway and its three codecs (`anthropic`, `openai-chat`, `openai-responses`) | `harnesses/model-gateway/` | The only path to Claude Code or Codex on a model that is not the vendor's; some error and chat-streaming shapes were never run against a real client, and Bedrock and Ollama were never called behind it (docs/MODEL_GATEWAY.md, "Not verified") |
+
+Not experimental, although they appear in the same investigation: the own loop (`agent-harness`) and the Claude Code binding
+(`claude_code`, a plugin row in the default file; it uses the gateway only when the agent's model is not Anthropic's), feedback,
+approvals, jobs, sub-agent sessions and stale-turn recovery (kept by the consolidation cut, docs/specs/CONSOLIDATION_PLAN.md, "Kept although"), and branching and regenerate (services, nothing to opt out of; not marked).
+
+## How to opt in
+
+1. Add the rows of `config/plugins.experimental.yaml` to your plugins file, beside `own` and `router`:
+
+   ```yaml
+   - id: pi
+     module: "@agent-harness/plugin-harnesses/Pi"
+   - id: codex
+     module: "@agent-harness/plugin-harnesses/Codex"
+   ```
+
+2. The CLI must be installed and its version recorded (docs/HARNESSES.md). A row is `allowAmbientLogin: false` unless you set it: the
+   agent names the model the CLI runs on.
+3. `host.doctor()` now warns `plugin pi is experimental ...`. That is expected.
+
+`tests/host/Experimental.test.ts` keeps this honest: the default files mount none of them, and the opt-in file boots beside the consumer
+set. The list of experimental plugins is `EXPERIMENTAL_PLUGINS` (`packages/host/src/Doctor.ts`).
+
+## Promoting or removing
+
+Promote: delete its row here, add the plugin to the default file, drop the entry from `EXPERIMENTAL_PLUGINS`. Remove: delete the
+code, its tests, steps and fixtures (never skip them), and list it under "Removed" in `CHANGELOG.md`.

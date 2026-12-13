@@ -1,0 +1,512 @@
+import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from "react";
+
+import { ProblemAlert } from "@/components/ProblemAlert";
+import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle } from "@/components/ui/attachment";
+import { useSidebar } from "@/components/ui/sidebar";
+import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from "@/components/ui/input-group";
+import { useClient } from "../../client/ClientProvider";
+import { messageOf } from "../../lib/Errors";
+import { formatBytes } from "../../lib/Format";
+import { native } from "../../native/Native";
+import { notifyError, notifyInfo } from "../../lib/Toast";
+import { APP_VERSION } from "../../lib/Version";
+import { navigate } from "../../router/Router";
+import { splitPicked } from "../files/Uploads";
+import { Tip } from "../sidebar/Tip";
+import { useTheme } from "../theme/ThemeProvider";
+import { performClientAction } from "./ClientActions";
+import type { ActionEnv, PlusSub } from "./ClientActions";
+import { ComposerContextMenu } from "./ComposerContextMenu";
+import type { AskAnswer } from "./ComposerContextMenu";
+import type { OpenAsk } from "./ComposerContextMenuAsk";
+import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
+import { ComposerMenu } from "./ComposerMenu";
+import { EditEventType, EditKind, EnterAction, NO_EDIT, PendingEventType, controlsOf, enterActionOf, phaseOf, reduceEdit, reducePending, textAfterEnd } from "./ComposerState";
+import type { ComposerEdit } from "./ComposerState";
+import { usePane } from "../layout/PaneContext";
+import { ContextMeter } from "./ContextMeter";
+import { FoldersChip } from "./FoldersChip";
+import { PermissionSelector } from "./PermissionSelector";
+import { ComposerModal, ComposerModalKind } from "./ComposerModals";
+import { ModelSelector } from "./ModelSelector";
+import type { DraftModel } from "../models/Offerings";
+import { RowKind } from "./PickerEntries";
+import type { PickerRow } from "./PickerEntries";
+import { boxKey, readBox, useBox, writeBox } from "../../modules/ComposerApi";
+import { PickerKey, choiceOf, ChoiceKind, commandInDraft, insertToken, PickerTrigger } from "./PickerState";
+import { BannerEventType, NO_BANNER, reduceBanner, visibleAlert } from "./ComposerBanner";
+import { NO_POPUP, PopupEventType, PopupKind, plusOf, reducePopup } from "./ComposerPopup";
+import type { Popup } from "./ComposerPopup";
+import { PlusEventType } from "./PlusMenuState";
+import type { PlusEvent } from "./PlusMenuState";
+import { leaseLost } from "./QueueMachines";
+import { QueueMenu } from "./QueueMenu";
+import { SubAgentChip, openSubAgentMenu } from "../subagents";
+import { LineKind, decideLine } from "./RunCommand";
+import type { Started } from "./RunCommand";
+import { ConfirmKind, FeedbackKind, RunEnd, useRunCommand } from "./useRunCommand";
+import { registerDelegatesMenu } from "./ClientActions";
+import { ComposerStop } from "./StopButton";
+import { usePicker } from "./usePicker";
+import { queueTiming, useQueue } from "./useQueue";
+
+// The Prompt Input pattern (Input Group): the message, attachment chips, the "+" menu (the file picker `native.pickFiles`, skills, commands) and drag and drop, the
+// Model Selector, and Send, Queue and Stop (ComposerState says which show). Enter sends, or queues while a turn runs. The files go to the session when the message is sent (`onSend`); a failed send gives the text and chips back.
+
+// The dialogs a command can raise load when one does.
+const RunConfirm = lazy(() => import("./RunDialogs").then((module) => ({ default: module.RunConfirm })));
+const HelpDialog = lazy(() => import("./RunDialogs").then((module) => ({ default: module.HelpDialog })));
+
+type Chip = { readonly id: number; readonly file: File };
+
+/** What the box held before a queued message was loaded into it: given back when the edit ends. */
+type Stash = { readonly text: string; readonly chips: readonly Chip[] };
+
+export type ComposerProps = {
+  /** Null on the new-session landing: the session does not exist yet, the model is `draftModel`'s. */
+  readonly sessionId: string | null;
+  /** The branch the chat shows (the meter measures it); null for the session's active one. */
+  readonly timelineId?: string | null;
+  /** The model's context window in tokens, or null when it does not say. */
+  readonly contextWindow?: number | null;
+  readonly labels: Readonly<Record<string, string>> | undefined;
+  /** The agent is working: Stop shows, and a message is queued behind the turn instead of starting one. */
+  readonly running: boolean;
+  /** Send the message and upload the files (the server starts a turn or queues it); rejects when it failed (the call has already reported why). */
+  readonly onSend: (text: string, files: readonly File[]) => Promise<void>;
+  /** Cancel the running turn. Without it (the landing) there is no Stop. */
+  readonly onStop?: () => void;
+  /** Open the chat header's attachments dialog (the "+" menu's View attachments). */
+  readonly onViewAttachments?: () => void;
+  /** A prompt command (`/review`) started a turn, or queued behind the running one: follow it as a send is followed. */
+  readonly onStarted?: (started: Started) => void;
+  /** Open the session settings dialog (`/settings`). */
+  readonly onOpenSettings?: () => void;
+  /** The last turn of the shown branch (`/trace`), and the edit of the last message (`/edit`). */
+  readonly lastTurnId?: string | null;
+  readonly onEditLast?: () => void;
+  readonly draftModel?: DraftModel;
+  /** Likewise the agent chosen on the new-session landing (null: no agent). */
+  /** Put the cursor in the message box when it appears. */
+  readonly autoFocus?: boolean;
+  /** The approval or question the turn waits on, or null. The context menu shows it above the box. */
+  readonly ask?: OpenAsk | null;
+  /** Send the person's answer to the ask. A rejection is shown in the ask and what was picked stays. */
+  readonly onAnswer?: (ask: OpenAsk, answer: AskAnswer) => Promise<void>;
+  /** The session's type, for what a plugin's entry in the context menu may read. */
+  readonly sessionType?: string | null;
+};
+
+/** The note of a composer that cannot send because another pane has the same session. */
+export const READ_ONLY_NOTE = "Read-only: this session is focused in another pane";
+
+export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onEditLast, draftModel, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
+  // The draft is the host's (modules/ComposerApi), per session: a replacement composer shares it, so it is still here when the plugin goes away.
+  const boxId = boxKey(sessionId ?? undefined);
+  const draft = useBox(boxId).draft;
+  const setDraft = useCallback((text: string): void => writeBox(boxId, { draft: text, files: readBox(boxId).files }), [boxId]);
+  const [chips, setChips] = useState<readonly Chip[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [pending, dispatch] = useReducer(reducePending, null);
+  const [edit, dispatchEdit] = useReducer(reduceEdit<Stash>, NO_EDIT as ComposerEdit<Stash>);
+  const [banner, sendBanner] = useReducer(reduceBanner, NO_BANNER);
+  const counter = useRef(0);
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const chipsRef = useRef(chips);
+  chipsRef.current = chips;
+  const client = useClient();
+  const theme = useTheme();
+  const sidebar = useSidebar();
+  // One popup at a time: the "+" menu (its own machine, wrapped), the queue menu, the context meter or the help dialog.
+  const [popup, sendPopup] = useReducer(reducePopup, NO_POPUP);
+  const plus = plusOf(popup);
+  const dispatchPlus = (event: PlusEvent): void => sendPopup({ type: PopupEventType.Plus, event });
+  const openPopup = (next: Exclude<Popup, { readonly kind: typeof PopupKind.None }>): void => sendPopup({ type: PopupEventType.Open, popup: next });
+  const popupOpen = (kind: PopupKind) => (open: boolean): void => (open ? openPopup(kind === PopupKind.Queue ? { kind: PopupKind.Queue } : { kind: PopupKind.Meter }) : sendPopup({ type: PopupEventType.Close, kind }));
+  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const queue = useQueue(sessionId, { editing: edit.kind === EditKind.Editing ? { requestId: edit.requestId, leaseId: edit.leaseId } : null });
+  const phase = phaseOf(running, draft.trim() !== "", pending, edit);
+  const controls = controlsOf(phase, running);
+  const editing = edit.kind === EditKind.Editing ? edit : null;
+
+  /** The edit is over: the box gets back what it held (or, when the lease was lost, keeps the edited text with the old draft after it). */
+  const endEdit = (end: Exclude<EditEventType, typeof EditEventType.Begin | typeof EditEventType.Request | typeof EditEventType.Refused>): void => {
+    if (editing === null) {
+      return;
+    }
+    sendBanner({ type: BannerEventType.Cleared }); // a notice belongs to the edit it was raised in
+    setDraft(textAfterEnd(end, draftRef.current, editing.stash.text));
+    setChips(editing.stash.chips);
+    dispatchEdit({ type: end });
+  };
+
+  const startEdit = async (requestId: string): Promise<void> => {
+    if (edit.kind !== EditKind.None || pending !== null) {
+      return;
+    }
+    dispatchEdit({ type: EditEventType.Request, requestId });
+    const started = await queue.beginEdit(requestId);
+    if (started === null) {
+      dispatchEdit({ type: EditEventType.Refused });
+      return;
+    }
+    // what the box holds now, when the lease is granted, is what the edit gives back (the person may have typed while it was asked for)
+    dispatchEdit({ type: EditEventType.Begin, requestId, leaseId: started.leaseId, stash: { text: draftRef.current, chips: chipsRef.current } });
+    setDraft(started.text);
+    setChips([]);
+    sendBanner({ type: BannerEventType.Cleared });
+    box.current?.focus();
+  };
+
+  const save = async (): Promise<void> => {
+    if (editing === null) {
+      return;
+    }
+    dispatch({ type: PendingEventType.BeginSave });
+    try {
+      await queue.commit(editing.requestId, editing.leaseId, draft.trim());
+      endEdit(EditEventType.Saved);
+      dispatch({ type: PendingEventType.Answered });
+    } catch (error) {
+      dispatch({ type: PendingEventType.Failed });
+      if (leaseLost(error)) {
+        endEdit(EditEventType.Lost);
+        sendBanner({ type: BannerEventType.Lost });
+      } else {
+        notifyError(error);
+      }
+    }
+  };
+
+  const cancelEdit = async (): Promise<void> => {
+    if (editing === null) {
+      return;
+    }
+    try {
+      await queue.cancel(editing.requestId, editing.leaseId);
+    } catch {
+      // the lease is gone already: the queue is free either way
+    }
+    endEdit(EditEventType.Cancelled);
+  };
+
+  // While a queued message is edited the lease is renewed; if the server says it is gone, the text stays in the box and an alert says so.
+  const leaseKey = editing === null ? null : `${editing.requestId}/${editing.leaseId}`;
+  // the /delegates command (client action open_delegates) opens the sub-agent menu of the chat on screen
+  useEffect(() => registerDelegatesMenu(openSubAgentMenu), []);
+
+  useEffect(() => {
+    if (editing === null) {
+      return undefined;
+    }
+    // renewals can overlap when the app is slow: the loss of one lease ends the edit once, or the old draft would be put back twice
+    let lostHandled = false;
+    const timer = setInterval(() => {
+      queue.renew(editing.requestId, editing.leaseId).then(() => sendBanner({ type: BannerEventType.Renewed }), (error: unknown) => {
+        if (leaseLost(error)) {
+          if (lostHandled) {
+            return;
+          }
+          lostHandled = true;
+          endEdit(EditEventType.Lost);
+          sendBanner({ type: BannerEventType.Lost });
+        } else {
+          sendBanner({ type: BannerEventType.RenewFailed, message: messageOf(error) });
+        }
+      });
+    }, queueTiming.renewMs);
+    return () => clearInterval(timer);
+    // The lease is what the timer is for; the closures it calls read the latest box through `draftRef`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leaseKey]);
+
+  // In a dock, a pane whose session another pane has precedence on shows it but cannot send.
+  const readOnly = usePane().readOnly;
+
+  const openModal = (modal: ComposerModalKind, adding = false): void => openPopup({ kind: PopupKind.Modal, modal, ...(adding ? { adding } : {}) });
+
+  /** What a client command may do from here: each is one existing function of the app. */
+  const env: ActionEnv = {
+    sessionId,
+    lastTurnId,
+    go: navigate,
+    focusComposer: () => box.current?.focus(),
+    ...(sessionId === null ? {} : { openQueue: () => (queue.depth > 0 ? openPopup({ kind: PopupKind.Queue }) : notifyInfo("Nothing is waiting in the queue.")), openContext: () => openPopup({ kind: PopupKind.Meter }) }),
+    ...(onOpenSettings === undefined ? {} : { openSettings: onOpenSettings }),
+    ...(onViewAttachments === undefined ? {} : { openAttachments: onViewAttachments }),
+    ...(onEditLast === undefined ? {} : { editLastMessage: onEditLast }),
+    attachFiles: () => void native.pickFiles().then(add),
+    openPlus: (sub: PlusSub) => dispatchPlus({ type: PlusEventType.Opened, sub }),
+    openModal,
+    showHelp: (search: string) => openPopup({ kind: PopupKind.Help, search }),
+    setTheme: theme.setChoice,
+    nextTheme: () => theme.setChoice(theme.resolved === "dark" ? "light" : "dark"),
+    toggleSidebar: sidebar.toggleSidebar,
+    version: APP_VERSION,
+    workspace: async () => (sessionId === null ? null : (await client.sessions.workspace.get({ sessionId })).path),
+    showFolder: (path) => native.openPath(path),
+    copy: (text) => void navigator.clipboard?.writeText(text).catch(() => undefined),
+  };
+  const envRef = useRef(env);
+  envRef.current = env;
+  const perform = useCallback((action: string, args: Readonly<Record<string, unknown>>) => performClientAction(action, args, envRef.current), []);
+  const runner = useRunCommand({ sessionId: sessionId ?? "", onStarted: (started) => onStarted?.(started), perform });
+  // One alert above the box: the lost edit, else a command problem, else a failed renew.
+  const alert = visibleAlert(banner, runner.feedback.kind === FeedbackKind.Problem ? { title: runner.feedback.title, message: runner.feedback.message } : null);
+
+  const add = (picked: readonly (File | string)[]): void => {
+    const { files, unreadable } = splitPicked(picked);
+    if (unreadable.length > 0) {
+      notifyInfo(`This build cannot read a file from its path (${unreadable.join(", ")}). Drop the file on the message box instead.`);
+    }
+    setChips((current) => [...current, ...files.map((file) => ({ id: (counter.current += 1), file }))]);
+  };
+
+  /** Enter and Send, and a command chosen in a picker (`override`: its line). A command line runs as a send in flight; anything else is sent. */
+  const submit = async (override?: string): Promise<void> => {
+    if (readOnly) {
+      return;
+    }
+    const text = (override ?? draft).trim();
+    const action = enterActionOf(override === undefined ? phase : phaseOf(running, true, pending, edit));
+    if (action === EnterAction.None) {
+      return;
+    }
+    if (action === EnterAction.Save) {
+      await save();
+      return;
+    }
+    picker.close();
+    const decision = decideLine(text, { hasSession: sessionId !== null, hasFiles: chips.length > 0 });
+    if (decision.kind === LineKind.Run) {
+      const before = draftRef.current;
+      dispatch({ type: PendingEventType.BeginCommand });
+      let end: RunEnd = RunEnd.CommandFailed;
+      try {
+        end = await runner.run(decision.line);
+      } finally {
+        // the pending state always ends, whatever the run did
+        dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
+      }
+      if (end === RunEnd.Done) {
+        if (draftRef.current === before) {
+          setDraft("");
+        }
+        return;
+      }
+      if (end === RunEnd.Keep || end === RunEnd.CommandFailed) {
+        return;
+      }
+      // SendAsTyped: it was not a command after all; the message goes on as typed.
+    }
+    const sent = chips;
+    dispatch({ type: PendingEventType.Begin, running });
+    setDraft("");
+    setChips([]);
+    try {
+      await onSend(text, sent.map((chip) => chip.file));
+      dispatch({ type: PendingEventType.Answered });
+    } catch {
+      setDraft(text);
+      setChips(sent);
+      dispatch({ type: PendingEventType.Failed });
+    }
+  };
+
+  const picker = usePicker({ sessionId, box, anchor, draft, setDraft, ...(sessionId === null ? {} : { run: (line: string) => void submit(line) }) });
+
+  // The context menu above the box holds one thing at a time: a waiting ask, or the picker opened over it (ComposerContextMenuState).
+  const [menu, sendMenu] = useReducer(reduceMenu, MENU_IDLE);
+  const askKey = ask === null ? null : ask.askId;
+  useEffect(() => {
+    if (ask === null) {
+      sendMenu({ type: MenuEventType.AskResolved });
+    } else {
+      sendMenu({ type: MenuEventType.AskRaised, ask });
+    }
+    // The ask is its id: a new object for the same ask changes nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [askKey]);
+  useEffect(() => {
+    sendMenu({ type: picker.open ? MenuEventType.PickerOpened : MenuEventType.PickerClosed });
+  }, [picker.open]);
+
+  /** A row chosen in the "+" menu: a skill goes into the message at the caret; a command becomes its first word, or runs when it needs nothing. */
+  const chooseFromMenu = (row: PickerRow): void => {
+    dispatchPlus({ type: PlusEventType.Closed });
+    if (row.kind === RowKind.Skill) {
+      const caret = box.current?.selectionStart ?? draft.length;
+      const next = insertToken(draft, caret, caret, `$${row.name} `);
+      setDraft(next.text);
+      box.current?.focus();
+      return;
+    }
+    const choice = choiceOf(PickerTrigger.Commands, row, row.confirm ? PickerKey.Insert : PickerKey.Choose, sessionId !== null);
+    if (choice.kind === ChoiceKind.Run) {
+      void submit(choice.text);
+    } else {
+      setDraft(commandInDraft(draft, row.name).text);
+      box.current?.focus();
+    }
+  };
+
+  return (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        void submit();
+      }}
+    >
+      {sessionId === null || onAnswer === undefined ? null : (
+        <ComposerContextMenu menu={menu} ask={ask} onAnswer={onAnswer} picker={picker.popover} ctx={{ sessionId, sessionType, route: "chat" }} />
+      )}
+      {readOnly ? (
+        <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">
+          {READ_ONLY_NOTE}
+        </p>
+      ) : null}
+      {alert === null ? null : (
+        <div className="mb-2">
+          <ProblemAlert message={alert.message} title={alert.title} />
+        </div>
+      )}
+      {editing === null && queue.depth === 0 ? null : (
+        <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
+          <span role="status" data-slot="editing-banner" className="text-xs text-muted-foreground">
+            {editing === null ? "" : "Editing a queued message"}
+          </span>
+          <QueueMenu queue={queue} running={running} open={popup.kind === PopupKind.Queue} onOpenChange={popupOpen(PopupKind.Queue)} onEdit={(requestId) => void startEdit(requestId)} />
+        </div>
+      )}
+      <InputGroup
+        ref={setAnchor}
+        data-dragging={dragging || undefined}
+        className="h-auto data-[dragging]:ring-3 data-[dragging]:ring-ring/50"
+        onDragOver={(event) => {
+          event.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={(event) => {
+          event.preventDefault();
+          setDragging(false);
+          add(Array.from(event.dataTransfer.files));
+        }}
+      >
+        {chips.length === 0 ? null : (
+          <InputGroupAddon align="block-start">
+            <AttachmentGroup aria-label="Files to attach">
+              {chips.map((chip) => (
+                <Attachment key={chip.id} size="sm" data-file={chip.file.name}>
+                  <AttachmentMedia>
+                    <FileIcon />
+                  </AttachmentMedia>
+                  <AttachmentContent>
+                    <AttachmentTitle>{chip.file.name}</AttachmentTitle>
+                    <AttachmentDescription>{formatBytes(chip.file.size)}</AttachmentDescription>
+                  </AttachmentContent>
+                  <AttachmentActions>
+                    <AttachmentAction aria-label={`Remove ${chip.file.name}`} onClick={() => setChips((current) => current.filter((other) => other.id !== chip.id))}>
+                      <XIcon />
+                    </AttachmentAction>
+                  </AttachmentActions>
+                </Attachment>
+              ))}
+            </AttachmentGroup>
+          </InputGroupAddon>
+        )}
+        <InputGroupTextarea
+          aria-label="Message"
+          ref={box}
+          {...(readOnly ? { "aria-disabled": true, readOnly: true } : {})}
+          placeholder={readOnly ? READ_ONLY_NOTE : editing !== null ? "Editing a queued message. Enter to save, Esc to cancel" : running ? "Enter to queue behind the running turn" : "Message the model. Enter to send, Shift+Enter for a new line"}
+          value={draft}
+          rows={2}
+          autoFocus={autoFocus}
+          {...picker.boxProps}
+          onChange={(event) => {
+            runner.clearFeedback();
+            picker.onChange(event);
+          }}
+          onBlur={picker.onBlur}
+          onKeyDown={(event) => {
+            if (picker.onKeyDown(event)) {
+              return;
+            }
+            if (event.key === "Escape" && editing !== null) {
+              event.preventDefault();
+              void cancelEdit();
+              return;
+            }
+            // Enter sends (or queues); Shift+Enter is a new line; Ctrl or Cmd+Enter is an alias. Never while an IME is composing (keyCode 229 is Safari's).
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              event.preventDefault();
+              void submit();
+            }
+          }}
+        />
+        <InputGroupAddon align="block-end" className="flex-wrap gap-y-1">
+          <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void native.pickFiles().then(add)} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
+          <PermissionSelector sessionId={sessionId} />
+          <FoldersChip onOpen={() => openModal(ComposerModalKind.Folders)} />
+          {sessionId === null ? null : <SubAgentChip sessionId={sessionId} />}
+          <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+            {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
+            <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} />
+            {controls.cancelEdit === "hidden" ? null : (
+              <Tip label="Cancel edit (Esc)">
+                <InputGroupButton type="button" variant="secondary" size="icon-sm" aria-label="Cancel edit" className="rounded-full" disabled={controls.cancelEdit === "disabled"} onClick={() => void cancelEdit()}>
+                  <XIcon />
+                </InputGroupButton>
+              </Tip>
+            )}
+            {controls.save === "hidden" ? null : (
+              <Tip label="Save edit (Enter)">
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Save edit" className="rounded-full" disabled={controls.save === "disabled"}>
+                  <ArrowUpIcon />
+                </InputGroupButton>
+              </Tip>
+            )}
+            {controls.queue === "hidden" ? null : (
+              <Tip label="Queue (Enter)">
+                <InputGroupButton type="submit" variant="secondary" size="icon-sm" aria-label="Queue message" className="rounded-full" disabled={controls.queue === "disabled"}>
+                  <ArrowUpRightIcon />
+                </InputGroupButton>
+              </Tip>
+            )}
+            {controls.stop && onStop !== undefined ? <ComposerStop onStop={onStop} /> : null}
+            {controls.send === "hidden" ? null : (
+              <Tip label="Send (Enter)">
+                <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Send" className="rounded-full" disabled={controls.send === "disabled"}>
+                  <ArrowUpIcon />
+                </InputGroupButton>
+              </Tip>
+            )}
+          </div>
+        </InputGroupAddon>
+      </InputGroup>
+      {runner.feedback.kind === FeedbackKind.Usage ? (
+        <p role="status" data-slot="command-usage" className="mt-1.5 px-1 text-xs text-muted-foreground">
+          {runner.feedback.text}
+        </p>
+      ) : null}
+      {sessionId === null || onAnswer === undefined ? picker.popover : null}
+      {runner.confirm.kind === ConfirmKind.Asking ? (
+        <Suspense fallback={null}>
+          <RunConfirm sessionId={sessionId} line={runner.confirm.line} onAnswer={runner.confirm.answer} />
+        </Suspense>
+      ) : null}
+      {popup.kind !== PopupKind.Modal ? null : (
+        <ComposerModal kind={popup.modal} {...(popup.adding === undefined ? {} : { adding: popup.adding })} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Modal })} />
+      )}
+      {popup.kind !== PopupKind.Help ? null : (
+        <Suspense fallback={null}>
+          <HelpDialog sessionId={sessionId} search={popup.search} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Help })} />
+        </Suspense>
+      )}
+    </form>
+  );
+}

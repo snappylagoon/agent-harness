@@ -1,0 +1,33 @@
+{
+  "name": "@agent-harness/plugin-commands",
+  "version": "0.1.0",
+  "description": "Commands: the directory plugin, the built-in domain plugins and the pure resolver of /name",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Directory": "./src/Directory.ts",
+    "./Examples": "./src/Examples.ts",
+    "./Sessions": "./src/Sessions.ts",
+    "./Turns": "./src/Turns.ts",
+    "./Memory": "./src/Memory.ts",
+    "./Files": "./src/Files.ts",
+    "./Models": "./src/Models.ts",
+    "./Debug": "./src/Debug.ts",
+    "./Client": "./src/Client.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

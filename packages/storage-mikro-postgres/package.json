@@ -1,0 +1,26 @@
+{
+  "name": "storage-mikro-postgres",
+  "version": "0.1.0",
+  "description": "Storage adapter: MikroORM over PostgreSQL (pg through @mikro-orm/postgresql). The repositories are storage's (packages/storage/src/orm/mikro).",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/storage": "workspace:*",
+    "@mikro-orm/postgresql": "^7.2.13",
+    "@mikro-orm/sql": "7.2.13"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "embedded-postgres": "17.12.0-beta.19",
+    "typescript": "^7.0.2"
+  }
+}

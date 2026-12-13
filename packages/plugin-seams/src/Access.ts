@@ -1,0 +1,50 @@
+import { Service, definePlugin } from "@agent-harness/kernel";
+import type { Context, IAccessService } from "@agent-harness/kernel";
+
+import { OwnerOnly, canConfigureTypes, projectAllowed } from "@agent-harness/sessions/Access";
+import type { IAccessPolicy } from "@agent-harness/sessions/Access";
+import { DEFAULT_TENANT, liveTenant } from "./Tenant";
+
+export type AccessOptions = {
+  /** Who may view, run and administer a session. A function-valued object: given from code, never from a file. */
+  readonly policy: IAccessPolicy;
+};
+
+/** The `access` seam. */
+export class AccessService extends Service implements IAccessService {
+  constructor(
+    ctx: Context,
+    readonly policy: IAccessPolicy,
+  ) {
+    super(ctx, "access");
+  }
+}
+
+/**
+ * The access policy as it is at each call. A lost `access` seam falls back to owner-only, bound to the deployment's tenant when it names one, the narrowest, never to open.
+ */
+export function liveAccess(ctx: Context): IAccessPolicy {
+  const tenant = liveTenant(ctx);
+  // A deployment that names a tenant is bound to it; one that names none (`default`) may hold sessions of any tenant its calls name.
+  const fallback = new OwnerOnly(() => (tenant() === DEFAULT_TENANT ? null : tenant()));
+  const current = (): IAccessPolicy => (ctx.get("access") as AccessService | undefined)?.policy ?? fallback;
+  return {
+    canView: (caller, session) => current().canView(caller, session),
+    canRun: (caller, session) => current().canRun(caller, session),
+    canAdmin: (caller, session) => current().canAdmin(caller, session),
+    canSearchMemory: (caller) => current().canSearchMemory(caller),
+    canSearchHistory: (caller) => current().canSearchHistory(caller),
+    canReadFull: (caller) => current().canReadFull(caller),
+    canProject: (caller, project, action) => projectAllowed(current(), caller, project, action),
+    canConfigureTypes: (caller) => canConfigureTypes(current(), caller),
+    visibility: (caller) => current().visibility(caller),
+  };
+}
+
+/** Plugin `access`: provides the `access` seam from the policy in its options (a host mounts it from code). */
+export default definePlugin<AccessOptions>({
+  name: "access",
+  apply(ctx, options) {
+    new AccessService(ctx, options.policy);
+  },
+});

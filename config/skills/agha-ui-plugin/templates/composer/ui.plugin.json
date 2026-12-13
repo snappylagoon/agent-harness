@@ -1,0 +1,24 @@
+{
+  "id": "hello",
+  "name": "Hello composer",
+  "version": "0.1.0",
+  "contract": 6,
+  "manifestVersion": 1,
+  "source": "workspace",
+  "entries": [
+    {
+      "id": "hello.panel",
+      "slot": "chat.composer",
+      "order": 1,
+      "priority": -10,
+      "replaces": "app/composer",
+      "kind": "module",
+      "title": "Hello composer",
+      "entry": "module.js",
+      "requires": {
+        "contract": 6,
+        "scope": []
+      }
+    }
+  ]
+}

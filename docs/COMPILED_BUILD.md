@@ -1,0 +1,68 @@
+# Compiled build: the host in one executable
+
+`bun build --compile` can ship the host, the libSQL store and the extractors as one file (the desktop sidecar and the CLI). The measurements and the Tauri notes are in [specs/COMPILE_SPIKE.md](specs/COMPILE_SPIKE.md). This page is how to do it.
+
+## What a bundle cannot do, and the options that replace it
+
+A bundler follows `import` statements it can read. The harness imports some things by name or location at run time, so a program that is bundled hands them over as values.
+
+| Run-time import | Option that replaces it |
+|---|---|
+| A plugins row's `module` (`loader.import(row.module)`) | `modules` on `createHost` and `bootHarness`: specifier to module namespace. A row whose module is in the map mounts that module and is never resolved or imported (rows not in the map load as before) |
+| The storage driver (`import("storage-mikro-libsql")`) | The same `modules` map, keyed by the driver's package name (`PACKAGES` in `packages/storage/src/Storage.ts`); the `storage` plugin reads it, `openStorage(url, { modules })` takes it directly |
+| The extractor Worker's file (`new URL("./ExtractWorker.ts", import.meta.url)`) | `workerUrl` on `FileExtractors` (and `workerUrl` in the `extractors` row's options): where the worker entry is |
+| The extractor module a job names (`import(spec.module)`; inside one executable every file's `import.meta.url` is the executable) | The worker entry `@agent-harness/plugin-extractors/Worker` lists the shipped extractors (`registerWorkerExtractors(defaultExtractors())`), and the worker finds them by name. An extractor that is not shipped still loads from its `module` |
+
+Nothing changes when the options are absent. A worker entry has no top-level `await`: a job posted before `onmessage` is set is lost.
+
+## The program
+
+`tests/host/compiled/Hello.ts` is the smallest complete one. The shape:
+
+```ts
+import * as storage from "@agent-harness/plugin-storage/Storage";
+import * as libsql from "storage-mikro-libsql";
+// ...one import per module a row names
+
+const extractors = new FileExtractors({ workerUrl: new URL("./Worker.ts", import.meta.url) }).register(docxExtractor);
+const host = await createHost({
+  plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: "libsql:./data/app.db" } } /* ... */],
+  modules: { "@agent-harness/plugin-storage/Storage": storage, "storage-mikro-libsql": libsql /* ... */ },
+  extractors,
+});
+```
+
+## The shipped entries
+
+Two programs of this checkout are built this way, and both hand the host the same module map (`BUNDLED_MODULES` in `apps/agent-harness-api/src/Modules.ts`, public as `@agent-harness/api/Modules`): every module the shipped plugins files name (clock, storage, models, providers, harnesses, seams, tools, trace, auth, secrets, skills, prompts, commands) and the libSQL driver. A row naming a module that is not in the map still loads by name, so the map is an addition and not a restriction. `bundledOptions()` returns the map, and inside a compiled executable also `extractors: { defaults: true, workerUrl }` (the worker beside the executable); from the sources it returns the map only.
+
+| Program | Entry | What it is |
+|---|---|---|
+| The sidecar and the standalone `agent-harness-api` | `apps/agent-harness-api/src/Sidecar.ts` | The API server ([API_SERVER.md](API_SERVER.md)): token from `AGENT_HARNESS_LAUNCH_TOKEN`, data folder from `--data` or `AGENT_HARNESS_DATA_DIR` (default `./data`), the base of the sessions' working folders from `--workspaces` or `AGENT_HARNESS_WORKSPACES_DIR` (the desktop app sets it to `Documents/Agent Harness`; the module map is unchanged), the user's command files from `--commands` or `AGENT_HARNESS_COMMANDS_DIR` (the desktop app sets it to `<app data>/commands`; the `commands-examples` module embeds the five example commands as text, so no folder is shipped), stops when standard input closes (on by default here), on `POST /api/v1/harness/shutdown` and on a signal. With no plugins file it runs the consumer set (`apps/agent-harness-api/src/ConsumerPlugins.ts`, the rows of `config/plugins.consumer.yaml` with the database and the file store in the data folder, and the model `fake:scripted`); `--plugins` or `AGENT_HARNESS_PLUGINS` names another file |
+| `agha` | `apps/agent-harness-cli/src/bin.ts` | The command line ([CLI.md](CLI.md)): `serve` and `--local` pass the same map |
+
+`bun run --cwd apps/agent-harness-api build` and `bun run --cwd apps/agent-harness-cli build` build them into `dist/`; `bun run app:sidecar` builds the first as the Tauri sidecar file (`apps/agent-harness-app/scripts/PrepareSidecar.ts`: the entry above, `--minify`, the worker as a second entry, `binaries/agent-harness-api-<target triple>[.exe]`). Both are about 124 MB on Windows x64.
+
+A plugin module added to a shipped plugins file must be added to `BUNDLED_MODULES` too; `tests/api/Modules.test.ts` fails for one of `config/plugins.consumer.yaml` that is missing.
+
+The host's `extractors` option takes `true`, a `FileExtractors`, or the options of the `extractors` row (`{ defaults, workerUrl, limits }`). Use the row form with `workerUrl` in a compiled program: a `FileExtractors` instance does not survive the kernel's options (the seam failed to mount and attachments were skipped, with no error).
+
+## Building
+
+```
+bun scripts/BuildSidecar.ts <entry.ts> <out> --minify --worker packages/plugin-extractors/src/Worker.ts
+```
+
+Flags: `--minify` (3 MB smaller, starts a little faster), `--sourcemap` (inline, +5 MB), `--worker <file>` (an extra entry, repeatable; leave it out when the program extracts nothing), `--target bun-<os>-<arch>` (default: this machine). The script is a script and not the bare CLI because libSQL needs a build plugin: the `libsql` package loads its native addon with a computed `require`, so the plugin rewrites that one line to a literal path and the bundler embeds the `.node` file. The script also names every entry flat, so the worker lands beside the main entry and `new URL("./Worker.ts", import.meta.url)` finds it (the file name is the worker's own).
+
+The first run of a new executable can take several seconds to half a minute (antivirus scans it); later runs start in under a second. A compiled binary reads `.env` and `bunfig.toml` from its working directory; build with the CLI flags `--no-compile-autoload-dotenv` and `--no-compile-autoload-bunfig` through your own script if it holds credentials. Leave `reload` off: the reloader bundles at run time and is not tested in a compiled binary.
+
+Only Windows x64 was run. The addon is chosen per target from `node_modules/.bun` or `node_modules`; another platform's package is installed only on that platform, so a cross build needs it installed.
+
+## Check
+
+`COMPILED_BUILD=1 bun test tests/host/CompiledBuild.test.ts` builds `tests/host/compiled/Hello.ts` and runs it (a turn that ends `final_answer`, and a docx extracted in the compiled worker). It is skipped without the flag: it writes a 120 MB file and takes 10 to 60 s.
+
+`COMPILED_BUILD=1 bun test tests/host/SidecarBuild.test.ts` builds the sidecar and the CLI, starts the sidecar on a free port as the app does (token in the environment, standard input open), calls `/healthz`, creates a session and runs a scripted turn to `final_answer` through the SDK, attaches a docx and reads its text units (extracted in the compiled worker), stops it by closing its standard input, and runs the compiled `agha --local config`. Each step has a limit and prints `STALE: <step>` when it passes it. It took about 7 s on Windows x64 once the executables had been scanned (the first start of a new executable can take 10 to 15 s). `tests/api/Modules.test.ts` is the part that needs no compiling. `tests/host/CompiledOptions.test.ts` proves the options without compiling.
+
+UI plugin code modules (contract 5, [UI_PLUGINS.md](UI_PLUGINS.md)) are prebuilt `.js` and `.css` files built in the plugin workspace and installed as files: the sidecar compiles nothing for them, so `Bun.build` inside the compiled binary is not needed for them (decided, not tested).

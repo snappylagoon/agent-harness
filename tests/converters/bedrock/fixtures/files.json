@@ -1,0 +1,47 @@
+{
+  "modelId": "eu.anthropic.claude-sonnet-4-6",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "look"
+        },
+        {
+          "image": {
+            "format": "png",
+            "source": {
+              "bytes": {
+                "$bytes": "iVBORw0KGgo="
+              }
+            }
+          }
+        },
+        {
+          "document": {
+            "format": "pdf",
+            "name": "report",
+            "source": {
+              "bytes": {
+                "$bytes": "JVBERi0xLjQ="
+              }
+            }
+          }
+        },
+        {
+          "video": {
+            "format": "mp4",
+            "source": {
+              "s3Location": {
+                "uri": "s3://bucket/clip.mp4"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "inferenceConfig": {
+    "maxTokens": 4096
+  }
+}

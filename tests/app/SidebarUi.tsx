@@ -1,0 +1,303 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { App } from "@agent-harness/app/App";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { routes } from "@agent-harness/app/routes";
+
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+
+// The sidebar: the search box and new-session button, the session list, the icon bar, and the skeleton's gutters. One DOM per
+// process: registered by Ui.test.tsx, which owns that file. The logic (groups, filter, short time) is in SidebarLogic.test.ts.
+
+const demoConnection = (): Connection => {
+  const demo = createDemoBackend({ validate: true });
+  return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
+};
+
+const open = (hash: string, connection = demoConnection()) => {
+  window.location.hash = hash;
+  return { view: render(<App connection={connection} />), connection };
+};
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Sessions `Alpha`, `Beta` and `Waiting one`, the last with a pending approval. */
+async function seed(): Promise<{ connection: Connection; ids: Record<string, string> }> {
+  const connection = demoConnection();
+  const ids: Record<string, string> = {};
+  for (const [title, labels] of [["Alpha", { model: "demo:fast" }], ["Beta", {}], ["Waiting one", {}]] as const) {
+    ids[title] = (await connection.client.sessions.create({ title, labels })).session.id;
+    await pause(5);
+  }
+  await connection.client.turns.start({ sessionId: ids["Waiting one"]!, message: "approve it" });
+  await waitFor(async () => expect((await connection.client.approvals.waiting({})).items).toHaveLength(1));
+  return { connection, ids };
+}
+
+const sidebar = (): HTMLElement => document.querySelector<HTMLElement>("[data-slot=sidebar]")!;
+const titles = (list: HTMLElement): string[] => within(list).getAllByRole("link").map((link) => link.querySelector(".truncate.text-sm")!.textContent ?? "");
+
+export function sidebarTests(): void {
+  beforeEach(() => {
+    window.location.hash = "";
+  });
+  afterEach(() => cleanup());
+
+  describe("sidebar", () => {
+    test("the list is one flat list with the session needing approval first, and no Settled group", async () => {
+      const { connection } = await seed();
+      open("#/models", connection);
+      const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
+      expect(titles(list)).toEqual(["Waiting one", "Beta", "Alpha"]);
+      expect(within(list).getAllByText("Needs approval")).toHaveLength(1);
+      expect(within(sidebar()).getByText("demo:fast")).toBeTruthy(); // the model label of Alpha
+      expect(within(sidebar()).queryByText("Settled")).toBeNull();
+    });
+
+    test("with the dock on a waiting ask shows a dot on its row and the Needs you list, and the title counts it", async () => {
+      setFlag("dockEnabled", true);
+      try {
+        const { connection } = await seed();
+        open("#/models", connection);
+        const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
+        await waitFor(() => expect(list.querySelectorAll("[data-attention-dot=needs_you]")).toHaveLength(1));
+        const needsYou = within(sidebar()).getByRole("region", { name: "Needs you" });
+        expect(needsYou.querySelectorAll("[data-needs-you-session]")).toHaveLength(1);
+        await waitFor(() => expect(document.title.startsWith("(1) ")).toBe(true));
+      } finally {
+        resetFlags();
+      }
+    });
+
+    test("typing in Search filters the list", async () => {
+      const { connection } = await seed();
+      open("#/models", connection);
+      await waitFor(() => within(sidebar()).getByText("Beta"));
+      fireEvent.change(within(sidebar()).getByLabelText("Search session list"), { target: { value: "demo:fast" } });
+      await waitUntilGone(() => within(sidebar()).queryByText("Beta"));
+      expect(within(sidebar()).getByText("Alpha")).toBeTruthy();
+      fireEvent.change(within(sidebar()).getByLabelText("Search session list"), { target: { value: "zzz" } });
+      await waitFor(() => within(sidebar()).getByText("No session matches."));
+    });
+
+    test("a session opens its chat and is marked as the current one", async () => {
+      const { connection, ids } = await seed();
+      open("#/models", connection);
+      const link = await waitFor(() => within(sidebar()).getByText("Beta").closest("a")!);
+      expect(link.getAttribute("href")).toBe(`#/sessions/${ids["Beta"]}`);
+      fireEvent.click(link);
+      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${ids["Beta"]}`));
+      await waitFor(() => expect(within(sidebar()).getByText("Beta").closest("a")!.getAttribute("aria-current")).toBe("page"));
+    });
+
+    test("the New chat button opens the landing with its composer", async () => {
+      const ui = open("#/models");
+      fireEvent.click(await within(sidebar()).findByLabelText("New chat"));
+      await waitFor(() => ui.view.getByLabelText("Message"));
+      await waitFor(() => expect(window.location.hash).toBe("#/sessions"));
+    });
+
+    test("with no session the list says so", async () => {
+      open("#/models");
+      await waitFor(() => within(sidebar()).getByText("No sessions yet."));
+    });
+
+    test("under 768 px the menu button opens the sidebar as a sheet that stays open, and choosing a place closes it", async () => {
+      const width = window.innerWidth;
+      window.innerWidth = 600;
+      try {
+        const ui = open("#/models");
+        fireEvent.click(await ui.view.findByLabelText("Open the menu"));
+        const sheet = await waitFor(() => within(document.body).getByRole("dialog"));
+        await new Promise((resolve) => setTimeout(resolve, 100)); // a moment later it must still be there
+        expect(within(sheet).getByLabelText("Search session list")).toBeTruthy();
+        fireEvent.click(within(sheet).getByLabelText("Settings"));
+        await waitUntilGone(() => document.body.querySelector("[role=dialog]"));
+      } finally {
+        window.innerWidth = width;
+      }
+    });
+
+    test.each(["New chat", "Settings", "Options", "Models and usage", "Theme"])("the %s button has its tooltip", async (label) => {
+      open("#/models");
+      const button = await within(sidebar()).findByLabelText(label);
+      fireEvent.focus(button);
+      fireEvent.mouseEnter(button);
+      fireEvent.pointerEnter(button);
+      await waitFor(() => expect(within(document.body).getAllByText(label, { selector: "[data-slot=tooltip-content]" })).toHaveLength(1));
+    });
+  });
+
+  describe("sidebar bar", () => {
+    const hover = (element: Element): void => {
+      fireEvent.pointerEnter(element, { pointerType: "mouse" });
+      fireEvent.mouseEnter(element);
+      fireEvent.pointerMove(element, { pointerType: "mouse" });
+      fireEvent.mouseMove(element);
+    };
+    const tooltips = (): string[] => [...document.body.querySelectorAll("[data-slot=tooltip-content]")].map((node) => node.textContent ?? "");
+
+    test("one row: Settings and Options at the start, Usage and Theme at the end; there is no status button", async () => {
+      open("#/models");
+      const nav = await within(document.body).findByRole("navigation", { name: "Main" });
+      const order = ["Settings", "Options", "Models and usage", "Theme"].map((label) => within(nav as HTMLElement).getByLabelText(label));
+      order.slice(1).forEach((node, index) => expect(order[index]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+      expect(nav.firstElementChild!.getAttribute("aria-label")).toBe("Settings");
+      expect(nav.lastElementChild!.getAttribute("aria-label")).toBe("Theme");
+      expect(within(nav).queryByLabelText("Approvals")).toBeNull();
+      expect(within(sidebar()).queryByLabelText("Demo data (in memory)")).toBeNull();
+    });
+
+    test("the Options menu exposes Search, Attachments and Memory, each going to its screen", async () => {
+      open("#/models");
+      fireEvent.click(await within(sidebar()).findByRole("button", { name: "Options" }));
+      const items = await waitFor(() => within(document.body).getAllByRole("menuitem"));
+      expect(items.map((item) => item.textContent)).toEqual(["Attachments", "Search", "Memory"]);
+      fireEvent.click(items[2]!);
+      await waitFor(() => expect(window.location.hash).toBe("#/memory"));
+    });
+
+    test.each(["demo", "browser"] as const)("in %s mode the sidebar shows no connection or demo text", async (mode) => {
+      open("#/models", { ...demoConnection(), mode });
+      await within(sidebar()).findByLabelText("Settings");
+      expect(within(sidebar()).queryAllByText("Demo data")).toHaveLength(0);
+    });
+
+    test("a tooltip showing, a neighbour's opens at once (no open delay)", async () => {
+      open("#/models");
+      const first = await within(sidebar()).findByLabelText("Settings");
+      hover(first);
+      await waitFor(() => expect(tooltips()).toEqual(["Settings"])); // after the normal delay
+      fireEvent.pointerLeave(first, { pointerType: "mouse" });
+      fireEvent.mouseLeave(first);
+      hover(within(sidebar()).getByLabelText("Options"));
+      await waitFor(() => expect(tooltips()).toContain("Options"), { timeout: 150 });
+    });
+  });
+
+  describe("sidebar resize", () => {
+    const rail = (): HTMLElement => document.querySelector<HTMLElement>("[data-slot=sidebar-rail]")!;
+    const wrapperWidth = (): string => document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-width");
+    beforeEach(() => window.localStorage.clear());
+
+    test("the handle is a focusable vertical separator with the width and its bounds", async () => {
+      open("#/models");
+      await waitFor(() => rail());
+      expect(rail().getAttribute("role")).toBe("separator");
+      expect(rail().getAttribute("aria-orientation")).toBe("vertical");
+      expect(rail().tabIndex).toBe(0);
+      expect([rail().getAttribute("aria-valuenow"), rail().getAttribute("aria-valuemin"), rail().getAttribute("aria-valuemax")]).toEqual(["256", "232", "480"]);
+    });
+
+    test("dragging changes the width within the bounds and keeps it", async () => {
+      open("#/models");
+      await waitFor(() => rail());
+      fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(rail(), { clientX: 320, pointerId: 1 });
+      expect(wrapperWidth()).toBe("320px");
+      fireEvent.pointerMove(rail(), { clientX: 2000, pointerId: 1 });
+      expect(wrapperWidth()).toBe("480px");
+      fireEvent.pointerMove(rail(), { clientX: 330, pointerId: 1 });
+      fireEvent.pointerUp(rail(), { clientX: 330, pointerId: 1 });
+      await waitFor(() => expect(rail().getAttribute("aria-valuenow")).toBe("330"));
+      expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("330");
+      expect(document.querySelector("[data-resizing]")).toBeNull();
+    });
+
+    test("a stored width is the width at start, and a double click restores the default", async () => {
+      window.localStorage.setItem("agent-harness-sidebar-width", "300");
+      open("#/models");
+      await waitFor(() => expect(wrapperWidth()).toBe("300px"));
+      fireEvent.doubleClick(rail());
+      await waitFor(() => expect(wrapperWidth()).toBe("256px"));
+      expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull();
+    });
+
+    test.each([
+      ["ArrowRight", "272"],
+      ["ArrowLeft", "240"],
+      ["Home", "232"],
+      ["End", "480"],
+    ] as const)("%s sets the width to %s", async (key, width) => {
+      open("#/models");
+      await waitFor(() => rail());
+      fireEvent.keyDown(rail(), { key });
+      await waitFor(() => expect(rail().getAttribute("aria-valuenow")).toBe(width));
+      expect(wrapperWidth()).toBe(`${width}px`);
+    });
+
+    test("under 768 px the sheet has no handle", async () => {
+      const width = window.innerWidth;
+      window.innerWidth = 600;
+      try {
+        const ui = open("#/models");
+        fireEvent.click(await ui.view.findByLabelText("Open the menu"));
+        await waitFor(() => within(document.body).getByRole("dialog"));
+        expect(rail()).toBeNull();
+      } finally {
+        window.innerWidth = width;
+      }
+    });
+  });
+
+  describe("screen skeleton", () => {
+    const Never = (): never => {
+      throw new Promise(() => undefined);
+    };
+    const suspended = routes.map((route) => ({ ...route, element: () => <Never /> }));
+    const paths = (path: string): string => path.replace(/:\w+/g, "x");
+
+    test.each(routes.filter((route) => route.id !== "sessions-all").map((route) => [route.id, route.fullBleed === true, route.path] as const))("the %s route (full bleed: %p) has the page gutters around its skeleton, once", async (_id, _fullBleed, path) => {
+      window.location.hash = paths(path).replace(/^/, "#");
+      const view = render(<App connection={demoConnection()} table={suspended} />);
+      const skeleton = await view.findByRole("status", { name: "Loading" });
+      const padded: Element[] = [];
+      for (let node: Element | null = skeleton; node !== null && node !== view.container; node = node.parentElement) {
+        if (/(^| )px-4( |$)/.test(node.className) && /sm:px-6/.test(node.className) && /lg:px-8/.test(node.className)) {
+          padded.push(node);
+        }
+      }
+      expect(padded).toHaveLength(1);
+    });
+  });
+
+  describe("nested sub-agents", () => {
+    test("the open chat shows its sub-agent under its row with its state, no other chat does, and a click opens it as a pane of the chat's group and marks it current", async () => {
+      const { connection } = await seed();
+      const { client } = connection;
+      const lead = (await client.sessions.create({ title: "Lead" })).session.id;
+      await client.turns.start({ sessionId: lead, message: "delegate it" });
+      const child = await waitFor(async () => (await client.sessions.delegates({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
+      open(`#/sessions/${lead}`, connection);
+      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
+      expect(within(sidebar()).getAllByRole("list", { name: "Sub-agents" })).toHaveLength(1);
+      expect(nested.closest("li")!.textContent).toContain("Lead");
+      const row = nested.querySelector<HTMLElement>("[data-slot=nested-agent]")!;
+      expect(row.getAttribute("data-session")).toBe(child);
+      expect(within(row).getByText("researcher")).toBeTruthy();
+      expect(within(row).getByText(/Done|Idle|Working/)).toBeTruthy();
+      fireEvent.click(within(row).getByRole("button"));
+      await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Sub-agents" }).querySelector("[aria-current=page]")).not.toBeNull());
+      expect(window.location.hash).toBe(`#/sessions/${child}`); // on the dock the address follows the focused pane, the agent's
+    });
+
+    test("with the sub-agent's tab shown, the chat's own row is selectable again: a click shows its Chat tab and marks it, not the sub-agent", async () => {
+      const { connection } = await seed();
+      const { client } = connection;
+      const lead = (await client.sessions.create({ title: "Lead" })).session.id;
+      await client.turns.start({ sessionId: lead, message: "delegate it" });
+      await waitFor(async () => expect((await client.sessions.delegates({ sessionId: lead })).items.length).toBe(1), { timeout: 3000 });
+      open(`#/sessions/${lead}`, connection);
+      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
+      const rootRow = nested.closest("li")!.querySelector("a")!;
+      expect(rootRow.getAttribute("aria-current")).toBe("page");
+      fireEvent.click(within(nested).getByRole("button"));
+      await waitFor(() => expect(rootRow.hasAttribute("aria-current")).toBe(false));
+      fireEvent.click(rootRow);
+      await waitFor(() => expect(rootRow.getAttribute("aria-current")).toBe("page"));
+      expect(nested.querySelector("[aria-current=page]")).toBeNull();
+    });
+  });
+}

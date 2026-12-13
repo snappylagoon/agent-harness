@@ -1,0 +1,37 @@
+{
+  "name": "@agent-harness/plugin-tools",
+  "version": "0.1.0",
+  "description": "Tool plugins (builtin, local, memory, delegates)",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Builtin": "./src/Builtin.ts",
+    "./Delegates": "./src/Delegates.ts",
+    "./Files": "./src/Files.ts",
+    "./Issues": "./src/Issues.ts",
+    "./DelegateTalk": "./src/DelegateTalk.ts",
+    "./Local": "./src/Local.ts",
+    "./Memory": "./src/Memory.ts",
+    "./Runtime": "./src/Runtime.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-providers": "workspace:*",
+    "@agent-harness/plugin-seams": "workspace:*",
+    "@agent-harness/plugin-secrets": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

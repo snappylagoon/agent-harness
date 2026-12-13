@@ -1,0 +1,14 @@
+{
+  "status": 401,
+  "body": {
+    "error": {
+      "code": 401,
+      "message": "Incorrect API key",
+      "metadata": {
+        "error_type": "authentication",
+        "provider_code": "invalid_api_key"
+      }
+    }
+  },
+  "retryable": false
+}

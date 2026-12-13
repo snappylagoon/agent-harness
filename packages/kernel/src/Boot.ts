@@ -1,0 +1,789 @@
+import { Context } from "@deepseek-ai/cordis";
+import type { Fiber } from "@deepseek-ai/cordis";
+import Loader from "@deepseek-ai/cordis-plugin-loader";
+import type { Entry } from "@deepseek-ai/cordis-plugin-loader";
+import { existsSync, readdirSync, rmSync, statSync, watch } from "node:fs";
+import type { FSWatcher } from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+import { assertNever } from "@agent-harness/protocol/Never";
+
+import { loadPluginsConfig, parsePluginsConfig } from "./Config";
+import type { IPluginRow, IPluginRowInput } from "./Config";
+import {
+  KernelDisposedError,
+  KernelEventKind,
+  KernelPhase,
+  KeyedQueue,
+  PluginEventKind,
+  PluginPhase,
+  PluginStatus,
+  PluginVia,
+  WatchEventKind,
+  WatchPhase,
+  fiberStatus,
+  kernelStep,
+  pluginFailedAtStart,
+  pluginStart,
+  pluginStatus,
+  pluginStep,
+  watchStep,
+} from "./Phases";
+import type { PluginEvent, PluginRecord } from "./Phases";
+import { ProvenanceService } from "./Provenance";
+import { Reloader, SwapEventKind } from "./reload/Reloader";
+import type { PluginHandle, ReloadResult, SwapEvent } from "./reload/Reloader";
+import type { SweepReport } from "./reload/Sweep";
+import { REGISTRY_KEYS, REGISTRY_SERVICES } from "./Services";
+import type { RegistryKey } from "./Services";
+import { setWatching } from "./Watch";
+
+/** A plugin row names a path its package does not export: the package and the export, so the fix is one line in its package.json. */
+export class MissingExportError extends Error {
+  constructor(
+    readonly pkg: string,
+    readonly exportName: string,
+    specifier: string,
+  ) {
+    super(
+      `module "${specifier}": package "${pkg}" does not export "${exportName}"; add it to the "exports" of ${pkg}/package.json, or name a public entry of the package`,
+    );
+    this.name = "MissingExportError";
+  }
+}
+
+/** The package a bare specifier names, when it is installed (a package.json in a node_modules above `baseDir`) and the path inside it. */
+function missingExport(specifier: string, baseDir: string): { pkg: string; exportName: string } | undefined {
+  const match = /^(@[^/]+\/[^/]+|[^@./][^/]*)(?:\/(.+))?$/.exec(specifier);
+  if (match === null) {
+    return undefined;
+  }
+  const pkg = match[1]!;
+  for (let dir = resolve(baseDir); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, "node_modules", pkg, "package.json"))) {
+      return { pkg, exportName: match[2] === undefined ? "." : `./${match[2]}` };
+    }
+    if (dirname(dir) === dir) {
+      return undefined;
+    }
+  }
+}
+
+/** How file-path rows are reloaded (the bundle swap, `docs/RELOAD.md`). Every field is optional. */
+export interface IReloadConfig {
+  /** Where bundles are written. Default: a folder of its own under the system temp folder, removed on dispose. */
+  readonly cacheDir?: string;
+  /** Packages kept out of the bundles (shared instances), besides Cordis and the kernel. */
+  readonly external?: readonly string[];
+  /**
+   * Folders of host code that plugins share rather than bundle (their imports stay `require`s of the host's own modules, so
+   * classes and state have one identity). Default: `src` under the base URL's folder. `[]` bundles everything.
+   */
+  readonly shared?: readonly string[];
+  /** Quiet time after the last file event before a rebuild. Default 50 ms. */
+  readonly debounceMs?: number;
+  /** Sweep (delete stale bundles, collect garbage) after this many swaps since the last sweep. Default 25; 0 turns it off. */
+  readonly sweepEvery?: number;
+  /** Advise a recycle after this many swaps. Default 500. */
+  readonly maxSwapsBeforeRecycle?: number;
+  /** Advise a recycle when RSS after a sweep is this far over the start. Default: no bound. */
+  readonly maxRssGrowthMb?: number;
+  /** Told of every reload result (applied, unchanged, rolled-back, failed). */
+  readonly onResult?: (result: ReloadResult) => void;
+  readonly onRecycle?: (reason: string) => void;
+}
+
+export interface IBootConfig {
+  /** The rows to mount, in order. Order does not matter for correctness: `inject` makes a plugin wait for its services. */
+  readonly plugins: readonly IPluginRowInput[];
+  /** Base URL for relative module specifiers. Default: the working directory. */
+  readonly baseUrl?: string;
+  /**
+   * In-memory plugins, addressed as `cordis:<name>` in a row's `module`. For tests and embedding; a deployment names
+   * real modules.
+   */
+  readonly builtins?: Readonly<Record<string, unknown>>;
+  /**
+   * Modules the program already holds, by the specifier a row's `module` (or a storage driver package) names. A row whose module is
+   * here mounts this module and is never resolved or imported: for a bundled program (`bun build --compile`), where an import by
+   * name cannot be found at run time (docs/COMPILED_BUILD.md). Rows not named here load as usual.
+   */
+  readonly modules?: Readonly<Record<string, object>>;
+  readonly reload?: IReloadConfig;
+}
+
+export interface IWatchOptions {
+  /** A plugins file to follow: when it changes it is read and `sync`ed. A file that is invalid is reported (`configError`), not applied. */
+  readonly config?: string;
+  readonly debounceMs?: number;
+  /** Told after each sync of the watched file: `error` is set when it could not be read or applied. */
+  readonly onConfigSync?: (outcome: { readonly error?: string }) => void;
+}
+
+export { PluginStatus } from "./Phases";
+
+export interface IPluginSnapshot {
+  readonly id: string;
+  readonly module: string;
+  readonly enabled: boolean;
+  /** `pending` means waiting for a service it injects. */
+  readonly status: PluginStatus;
+  readonly error?: string;
+  /** Service keys this plugin provides. */
+  readonly provides: readonly string[];
+  /** `reloader` for a row mounted from a file (bundle swap, source edits take effect); `loader` for `cordis:<name>` and package rows. */
+  readonly via: PluginVia;
+  /** Successful swaps of this plugin's code since it was mounted (reloader rows). */
+  readonly swaps?: number;
+  /** Hash of the bundle it runs from (reloader rows): changes with every source change. */
+  readonly bundle?: string;
+  /** The last reload: `rolled-back` means a bad edit was refused and the previous version still serves. */
+  readonly lastReload?: { readonly status: ReloadResult["status"]; readonly error?: string; readonly stage?: ReloadResult["stage"] };
+}
+
+export interface IReloadSnapshot {
+  /** Successful swaps across all plugins. */
+  readonly swaps: number;
+  readonly sweeps: number;
+  /** Bundle files in the cache folder now (after a sweep: one per reloader row). */
+  readonly bundles: number;
+  readonly needsRecycle: boolean;
+  /** Why a recycle (a new process) is advised. */
+  readonly recycleAdvice?: string;
+  readonly watching: boolean;
+  readonly lastSweep?: SweepReport;
+}
+
+export interface IKernelSnapshot {
+  readonly plugins: readonly IPluginSnapshot[];
+  /** Service key to who provides it: a plugin id, or `kernel` for the registries. */
+  readonly services: Readonly<Record<string, string>>;
+  readonly registries: Readonly<Record<RegistryKey, readonly { readonly id: string; readonly owner?: string }[]>>;
+  readonly reload: IReloadSnapshot;
+  /** The last problem reading or applying the watched plugins file; cleared by the next good sync. */
+  readonly configError?: string;
+}
+
+export interface IKernel {
+  /** The root Cordis context: `root.tools`, `root.on("registry/changed", ...)`. */
+  readonly root: Context;
+  /** Add a row and mount it (unless `enabled: false`). A row that fails to load is recorded as failed; others are unaffected. */
+  mount(row: IPluginRowInput): Promise<void>;
+  /** Dispose the plugin and drop its row. Everything it registered is removed. */
+  unmount(id: string): Promise<void>;
+  /** Re-import and remount a row, optionally with a patch (another module, other options). Dependents re-apply. */
+  replace(id: string, patch?: Partial<Omit<IPluginRowInput, "id">>): Promise<void>;
+  /** Make the mounted set equal to `rows`: create the new ones, remove the missing ones, update the changed ones. */
+  sync(rows: readonly IPluginRowInput[]): Promise<void>;
+  /**
+   * Rebuild a plugin from its source and swap it in now. A row mounted from a file is bundled again (a bad edit is rolled
+   * back and reported); another row is remounted (`replace`).
+   */
+  reload(id: string): Promise<ReloadResult>;
+  /** Start following source files of mounted file rows (and, with `config`, the plugins file), and data the plugins watch. */
+  watch(options?: IWatchOptions): void;
+  unwatch(): void;
+  /** Delete stale bundles and collect garbage; also done automatically every `sweepEvery` swaps. */
+  sweep(): Promise<SweepReport>;
+  snapshot(): IKernelSnapshot;
+  /** The plugin rows as given, options included (the snapshot leaves them out). For a reader that must not print them: `doctor` lists the secret references in them. */
+  pluginRows(): readonly IPluginRow[];
+  /** Dispose every plugin and the registries. */
+  dispose(): Promise<void>;
+}
+
+/** The lane of a whole-set operation (`sync`): it takes the per-id lanes one at a time inside it. */
+const SYNC_LANE = "\0sync";
+
+function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+/** Mark the config row a bundled plugin belongs to, so registries can name the owner of what it registers. */
+function ownedBy(id: string, handle: PluginHandle): PluginHandle {
+  if (typeof handle !== "object" || handle === null) {
+    return handle;
+  }
+  const apply = (ctx: Context, config: unknown): unknown => {
+    Object.defineProperty(ctx.fiber, "entry", { value: { id }, configurable: true, writable: true });
+    return (handle.apply as (ctx: Context, config: unknown) => unknown)(ctx, config);
+  };
+  return Object.create(handle, { apply: { value: apply, enumerable: true } }) as PluginHandle;
+}
+
+class Kernel implements IKernel {
+  /** One record per plugin row: its row, how it is mounted and its phase. The only store of a plugin's state. */
+  private readonly records = new Map<string, PluginRecord>();
+
+  private readonly lastReload = new Map<string, ReloadResult>();
+
+  /** One operation at a time per plugin id (mount, unmount, replace, sync's steps, reload, watched swaps). */
+  private readonly lanes = new KeyedQueue();
+
+  private phase: KernelPhase = KernelPhase.Running;
+
+  private disposal: Promise<void> | undefined;
+
+  private readonly reloader: Reloader;
+
+  private readonly baseDir: string;
+
+  private readonly ownCache: string | undefined;
+
+  private sweepCount = 0;
+
+  private sweptAt = 0;
+
+  private lastSweep: SweepReport | undefined;
+
+  /** Sweeps started by a reload result, so dispose waits for them instead of removing the cache under them. */
+  private readonly sweeping = new Set<Promise<unknown>>();
+
+  /** Following files: one phase for the kernel; the config file's watcher and timer belong to it. */
+  private watchPhase: WatchPhase = WatchPhase.Idle;
+
+  private configError: string | undefined;
+
+  private configWatcher: FSWatcher | undefined;
+
+  private configTimer: ReturnType<typeof setTimeout> | undefined;
+
+  private configQueue: Promise<unknown> = Promise.resolve();
+
+  private readonly kernelFibers: Fiber[] = [];
+
+  constructor(
+    readonly root: Context,
+    private readonly loader: Loader,
+    baseUrl: string,
+    private readonly reloadConfig: IReloadConfig,
+    private readonly modules: Readonly<Record<string, object>> = {},
+  ) {
+    this.baseDir = fileURLToPath(baseUrl);
+    this.ownCache =
+      reloadConfig.cacheDir === undefined ? join(tmpdir(), `plugin-bundles-${process.pid}-${Math.random().toString(36).slice(2, 8)}`) : undefined;
+    this.reloader = new Reloader(root, {
+      cacheDir: reloadConfig.cacheDir ?? this.ownCache!,
+      ...(reloadConfig.external === undefined ? {} : { external: reloadConfig.external }),
+      shared: reloadConfig.shared ?? [join(this.baseDir, "src")],
+      ...(reloadConfig.debounceMs === undefined ? {} : { debounceMs: reloadConfig.debounceMs }),
+      ...(reloadConfig.maxSwapsBeforeRecycle === undefined ? {} : { maxSwapsBeforeRecycle: reloadConfig.maxSwapsBeforeRecycle }),
+      ...(reloadConfig.maxRssGrowthMb === undefined ? {} : { maxRssGrowthMb: reloadConfig.maxRssGrowthMb }),
+      ...(reloadConfig.onRecycle === undefined ? {} : { onRecycle: reloadConfig.onRecycle }),
+      decorate: ownedBy,
+      onResult: (result) => this.reloaded(result),
+      onSwap: (id, swap) => this.swapped(id, swap),
+      lane: (id, work) => this.lanes.run(id, work),
+    });
+  }
+
+  /**
+   * The source file of a row whose module is a path or a workspace package specifier (not `cordis:<name>`), when it exists.
+   * A package specifier (`@agent-harness/plugin-tools/Builtin`) is resolved by Bun from the base directory; when it lands on a
+   * TypeScript file outside `node_modules` (a workspace package, whose `exports` point at source) the row is a file row:
+   * bundled and hot reloaded. An installed package (JavaScript, or under `node_modules`) stays a loader import.
+   */
+  private fileOf(module: string): string | undefined {
+    if (this.modules[module] !== undefined) {
+      return undefined;
+    }
+    let path: string;
+    if (module.startsWith("file:")) {
+      path = fileURLToPath(module);
+    } else if (isAbsolute(module) || module.startsWith("./") || module.startsWith("../")) {
+      path = resolve(this.baseDir, module);
+    } else if (!module.startsWith("cordis:")) {
+      return this.packageSource(module);
+    } else {
+      return undefined;
+    }
+    for (const candidate of [path, `${path}.ts`, join(path, "index.ts")]) {
+      if (existsSync(candidate) && statSync(candidate).isFile()) {
+        return candidate;
+      }
+    }
+    return undefined;
+  }
+
+  private isFileRow(module: string): boolean {
+    try {
+      return this.fileOf(module) !== undefined;
+    } catch {
+      return false;
+    }
+  }
+
+  private packageSource(specifier: string): string | undefined {
+    let resolved: string;
+    try {
+      resolved = Bun.resolveSync(specifier, this.baseDir);
+    } catch {
+      // An installed package that does not export this path must not fall through to the loader, which would import it without
+      // the reloader (no hot reload, and not the entry the package meant to give): the row fails, naming the package and the export.
+      const missing = missingExport(specifier, this.baseDir);
+      if (missing !== undefined) {
+        throw new MissingExportError(missing.pkg, missing.exportName, specifier);
+      }
+      return undefined;
+    }
+    const inModules = resolved.split(/[\/]/).includes("node_modules");
+    return !inModules && /.[cm]?tsx?$/.test(resolved) && existsSync(resolved) ? resolved : undefined;
+  }
+
+  private assertRunning(what: string): void {
+    if (this.phase !== KernelPhase.Running) {
+      throw new KernelDisposedError(what);
+    }
+  }
+
+  /** Move a plugin's record by one event. A plugin no longer in the kernel (unmounted meanwhile) has nothing to move. */
+  private advance(id: string, event: PluginEvent): void {
+    const record = this.records.get(id);
+    if (record !== undefined) {
+      this.records.set(id, pluginStep(record, event));
+    }
+  }
+
+  private swapped(id: string, swap: SwapEvent): void {
+    switch (swap.kind) {
+      case SwapEventKind.Started:
+        this.advance(id, { kind: PluginEventKind.SwapStarted });
+        return;
+      case SwapEventKind.Settled:
+        this.advance(id, { kind: PluginEventKind.SwapSettled });
+        return;
+      case SwapEventKind.Lost:
+        this.advance(id, { kind: PluginEventKind.SwapLost, error: swap.error });
+        return;
+      default:
+        assertNever(swap, "swap event");
+    }
+  }
+
+  private reloaded(result: ReloadResult): void {
+    if (this.records.has(result.id)) {
+      this.lastReload.set(result.id, result);
+    }
+    this.reloadConfig.onResult?.(result);
+    const every = this.reloadConfig.sweepEvery ?? 25;
+    if (every > 0 && result.status === "applied" && result.swaps - this.sweptAt >= every && this.phase === KernelPhase.Running) {
+      this.sweptAt = result.swaps;
+      const sweep = this.sweep().catch(() => undefined);
+      this.sweeping.add(sweep);
+      void sweep.then(() => this.sweeping.delete(sweep));
+    }
+  }
+
+  async reload(id: string): Promise<ReloadResult> {
+    this.assertRunning(`reload of "${id}"`);
+    return this.lanes.run(id, async () => {
+      this.assertRunning(`reload of "${id}"`);
+      const record = this.records.get(id);
+      if (record === undefined) {
+        throw new Error(`plugin "${id}" is not mounted`);
+      }
+      if (record.via === PluginVia.Reloader && this.reloader.has(id)) {
+        return this.reloader.reload(id);
+      }
+      const started = performance.now();
+      await this.replaceNow(id);
+      const after = this.records.get(id);
+      const failure = after?.phase === PluginPhase.Failed || after?.phase === PluginPhase.Lost ? after.error : this.fiberError(this.entryOf(id)?.fiber);
+      return {
+        id,
+        status: failure === undefined ? "applied" : "failed",
+        ...(failure === undefined ? {} : { error: failure }),
+        ms: Math.round(performance.now() - started),
+        swaps: this.reloader.swaps,
+      };
+    });
+  }
+
+  async sweep(): Promise<SweepReport> {
+    const report = await this.reloader.sweep();
+    this.sweepCount += 1;
+    this.sweptAt = this.reloader.swaps;
+    this.lastSweep = report;
+    return report;
+  }
+
+  watch(options: IWatchOptions = {}): void {
+    this.assertRunning("watch");
+    this.watchPhase = watchStep(this.watchPhase, WatchEventKind.Watch);
+    this.reloader.watch();
+    setWatching(this.root, true);
+    if (options.config !== undefined && this.configWatcher === undefined) {
+      const file = resolve(options.config);
+      const debounce = options.debounceMs ?? 80;
+      this.configWatcher = watch(dirname(file), (_event, name) => {
+        if (name === null || String(name) === basename(file)) {
+          clearTimeout(this.configTimer);
+          this.configTimer = setTimeout(() => {
+            this.configQueue = this.configQueue.then(() => this.syncFile(file, options)).catch(() => undefined);
+          }, debounce);
+        }
+      });
+    }
+  }
+
+  private async syncFile(file: string, options: IWatchOptions): Promise<void> {
+    if (this.phase !== KernelPhase.Running) {
+      return;
+    }
+    try {
+      await this.sync(loadPluginsConfig(file).plugins);
+      this.configError = undefined;
+      options.onConfigSync?.({});
+    } catch (error) {
+      if (this.phase !== KernelPhase.Running) {
+        return;
+      }
+      this.configError = message(error);
+      options.onConfigSync?.({ error: this.configError });
+    }
+  }
+
+  unwatch(): void {
+    this.stopWatching(WatchEventKind.Unwatch);
+  }
+
+  private stopWatching(event: typeof WatchEventKind.Unwatch | typeof WatchEventKind.Stop): void {
+    this.watchPhase = watchStep(this.watchPhase, event);
+    this.reloader.unwatch();
+    setWatching(this.root, false);
+    clearTimeout(this.configTimer);
+    this.configWatcher?.close();
+    this.configWatcher = undefined;
+  }
+
+  /** Mount the registry services as plugins of the root context. */
+  async mountRegistries(): Promise<void> {
+    for (const key of REGISTRY_KEYS) {
+      const fiber = this.root.plugin(REGISTRY_SERVICES[key]);
+      await fiber;
+      this.kernelFibers.push(fiber);
+    }
+    const provenance = this.root.plugin({
+      name: "provenance",
+      apply: (ctx: Context): void => {
+        new ProvenanceService(ctx, (row) => {
+          const record = this.records.get(row);
+          const info = record?.via === PluginVia.Reloader ? this.reloader.infoOf(row) : undefined;
+          const module = record?.row.module;
+          return { ...(module === undefined ? {} : { module }), ...(info === undefined ? {} : { bundle: info.hash, swaps: info.swaps }) };
+        });
+      },
+    });
+    await provenance;
+    this.kernelFibers.push(provenance);
+  }
+
+  async mount(input: IPluginRowInput): Promise<void> {
+    this.assertRunning("mount");
+    const [row] = parsePluginsConfig({ plugins: [input] }).plugins;
+    if (row === undefined) {
+      return Promise.resolve();
+    }
+    return this.lanes.run(row.id, async () => {
+      this.assertRunning(`mount of "${row.id}"`);
+      if (this.records.has(row.id)) {
+        throw new Error(`plugin "${row.id}" is already mounted; use replace("${row.id}") or unmount it first`);
+      }
+      await this.start(row);
+    });
+  }
+
+  async unmount(id: string): Promise<void> {
+    this.assertRunning("unmount");
+    return this.lanes.run(id, () => {
+      this.assertRunning(`unmount of "${id}"`);
+      return this.unmountNow(id);
+    });
+  }
+
+  private async unmountNow(id: string): Promise<void> {
+    if (!this.records.has(id)) {
+      throw new Error(`plugin "${id}" is not mounted`);
+    }
+    await this.stop(id);
+    this.records.delete(id);
+  }
+
+  async replace(id: string, patch: Partial<Omit<IPluginRowInput, "id">> = {}): Promise<void> {
+    this.assertRunning("replace");
+    return this.lanes.run(id, () => {
+      this.assertRunning(`replace of "${id}"`);
+      return this.replaceNow(id, patch);
+    });
+  }
+
+  private async replaceNow(id: string, patch: Partial<Omit<IPluginRowInput, "id">> = {}): Promise<void> {
+    const current = this.records.get(id)?.row;
+    if (current === undefined) {
+      throw new Error(`plugin "${id}" is not mounted`);
+    }
+    const [next] = parsePluginsConfig({ plugins: [{ ...current, ...patch, id }] }).plugins;
+    await this.stop(id);
+    await this.start(next!);
+  }
+
+  async sync(input: readonly IPluginRowInput[]): Promise<void> {
+    this.assertRunning("sync");
+    const wanted = parsePluginsConfig({ plugins: input }).plugins;
+    const ids = new Set(wanted.map((row) => row.id));
+    return this.lanes.run(SYNC_LANE, async () => {
+      for (const id of [...this.records.keys()]) {
+        if (!ids.has(id)) {
+          await this.lanes.run(id, async () => {
+            this.assertRunning(`unmount of "${id}"`);
+            if (this.records.has(id)) {
+              await this.unmountNow(id);
+            }
+          });
+        }
+      }
+      for (const row of wanted) {
+        await this.lanes.run(row.id, () => {
+          this.assertRunning(`sync of "${row.id}"`);
+          return this.syncRow(row);
+        });
+      }
+    });
+  }
+
+  private async syncRow(row: IPluginRow): Promise<void> {
+    const record = this.records.get(row.id);
+    if (record === undefined) {
+      await this.start(row);
+    } else if (record.row.module !== row.module || record.phase === PluginPhase.Failed || record.phase === PluginPhase.Lost) {
+      await this.replaceNow(row.id, row);
+    } else if (!sameJson(record.row.options, row.options) || record.row.enabled !== row.enabled) {
+      if (record.via === PluginVia.Reloader || this.isFileRow(row.module)) {
+        await this.replaceNow(row.id, row);
+        return;
+      }
+      await this.loader.update(row.id, { config: row.options, disabled: !row.enabled });
+      await this.settle(row.id);
+      this.advance(row.id, { kind: PluginEventKind.Updated, row });
+    }
+  }
+
+  pluginRows(): readonly IPluginRow[] {
+    return [...this.records.values()].map((record) => record.row);
+  }
+
+  snapshot(): IKernelSnapshot {
+    const services: Record<string, string> = {};
+    for (const key of [...REGISTRY_KEYS]) {
+      services[key] = "kernel";
+    }
+    services["provenance"] = "kernel";
+    const plugins: IPluginSnapshot[] = [...this.records.values()].map((record) => {
+      const { row } = record;
+      const bundled = record.via === PluginVia.Reloader;
+      const fiber = bundled ? this.reloader.fiberOf(row.id) : this.entryOf(row.id)?.fiber;
+      const info = bundled ? this.reloader.infoOf(row.id) : undefined;
+      const last = this.lastReload.get(row.id);
+      const provides = fiber === undefined ? [] : [...fiber.provisions].map((impl) => impl.name);
+      for (const key of provides) {
+        services[key] = row.id;
+      }
+      const fiberFailure = this.fiberError(fiber);
+      const status = pluginStatus(record, fiber?.state, fiberFailure !== undefined);
+      const failure = record.phase === PluginPhase.Failed || record.phase === PluginPhase.Lost ? record.error : record.phase === PluginPhase.Mounted ? fiberFailure : undefined;
+      return {
+        id: row.id,
+        module: row.module,
+        enabled: row.enabled,
+        status,
+        ...(failure === undefined ? {} : { error: failure }),
+        provides,
+        via: record.via,
+        ...(info === undefined ? {} : { swaps: info.swaps, bundle: info.hash }),
+        ...(last === undefined || !bundled
+          ? {}
+          : { lastReload: { status: last.status, ...(last.error === undefined ? {} : { error: last.error }), ...(last.stage === undefined ? {} : { stage: last.stage }) } }),
+      };
+    });
+    const registries = Object.fromEntries(
+      REGISTRY_KEYS.map((key) => [
+        key,
+        (this.root.get(key)?.list() ?? []).map((row) => ({ id: row.id, ...(row.owner === undefined ? {} : { owner: row.owner }) })),
+      ]),
+    ) as unknown as IKernelSnapshot["registries"];
+    return {
+      plugins,
+      services,
+      registries,
+      reload: {
+        swaps: this.reloader.swaps,
+        sweeps: this.sweepCount,
+        bundles: this.bundleCount(),
+        needsRecycle: this.reloader.needsRecycle,
+        ...(this.reloader.recycleAdvice === undefined ? {} : { recycleAdvice: this.reloader.recycleAdvice }),
+        watching: this.watchPhase === WatchPhase.Watching,
+        ...(this.lastSweep === undefined ? {} : { lastSweep: this.lastSweep }),
+      },
+      ...(this.configError === undefined ? {} : { configError: this.configError }),
+    };
+  }
+
+  private bundleCount(): number {
+    try {
+      return readdirSync(this.reloadConfig.cacheDir ?? this.ownCache!).filter((name) => name.endsWith(".cjs")).length;
+    } catch {
+      return 0;
+    }
+  }
+
+  /**
+   * Refuse new operations, let the ones in flight end (the ones queued behind them refuse), then dispose every plugin and the
+   * registries. Calling it again returns the same disposal.
+   */
+  dispose(): Promise<void> {
+    this.disposal ??= this.disposeNow();
+    return this.disposal;
+  }
+
+  private async disposeNow(): Promise<void> {
+    this.phase = kernelStep(this.phase, KernelEventKind.Dispose);
+    this.stopWatching(WatchEventKind.Stop);
+    await this.lanes.idle();
+    await this.configQueue.catch(() => undefined);
+    await Promise.all([...this.sweeping]);
+    await this.reloader.dispose();
+    await this.root.fiber.dispose();
+    this.records.clear();
+    if (this.ownCache !== undefined) {
+      rmSync(this.ownCache, { recursive: true, force: true });
+    }
+    this.phase = kernelStep(this.phase, KernelEventKind.Disposed);
+  }
+
+  /** Import first (so a bad module is a recorded failure, not a silent log line), then create the loader entry. Runs in the row's lane. */
+  private async start(row: IPluginRow): Promise<void> {
+    this.lastReload.delete(row.id);
+    let file: string | undefined;
+    try {
+      file = row.enabled ? this.fileOf(row.module) : undefined;
+    } catch (error) {
+      this.records.set(row.id, pluginFailedAtStart(row, PluginVia.Loader, message(error)));
+      return;
+    }
+    this.records.set(row.id, pluginStart(row, file === undefined ? PluginVia.Loader : PluginVia.Reloader));
+    if (file !== undefined) {
+      const added = await this.reloader.add({ id: row.id, entry: file, config: row.options });
+      this.advance(row.id, added.status === "applied" ? { kind: PluginEventKind.Mounted } : { kind: PluginEventKind.MountFailed, error: added.error ?? "the plugin failed to mount" });
+      return;
+    }
+    if (row.enabled) {
+      try {
+        const module: unknown = await this.loader.import(this.loaderName(row.module));
+        if (module === undefined) {
+          throw new Error(`no module "${row.module}"`);
+        }
+      } catch (error) {
+        this.advance(row.id, { kind: PluginEventKind.MountFailed, error: message(error) });
+        return;
+      }
+    }
+    // the loader takes the id from the options object (its type omits it)
+    const options = { id: row.id, name: this.loaderName(row.module), config: row.options, disabled: !row.enabled };
+    try {
+      await this.loader.create(options);
+      await this.settle(row.id);
+    } catch (error) {
+      this.advance(row.id, { kind: PluginEventKind.MountFailed, error: message(error) });
+      throw error;
+    }
+    if (row.enabled) {
+      this.advance(row.id, { kind: PluginEventKind.Mounted });
+    }
+  }
+
+  /** The name the loader imports a row's module by: a module the program gave is a builtin (`cordis:`), anything else is the specifier. */
+  private loaderName(module: string): string {
+    const given = this.modules[module];
+    if (given === undefined) {
+      return module;
+    }
+    this.loader.builtins[module] = given;
+    return `cordis:${module}`;
+  }
+
+  private async stop(id: string): Promise<void> {
+    const record = this.records.get(id);
+    if (record === undefined) {
+      return;
+    }
+    this.advance(id, { kind: PluginEventKind.Unmount });
+    if (record.via === PluginVia.Reloader) {
+      await this.reloader.remove(id);
+      return;
+    }
+    const entry = this.entryOf(id);
+    if (entry === undefined) {
+      return;
+    }
+    const fiber = entry.fiber;
+    this.loader.remove(id);
+    await fiber?.dispose();
+  }
+
+  /** Wait while a plugin is applying. A plugin waiting for a service (`pending`) does not block: it applies when one appears. */
+  private async settle(id: string): Promise<void> {
+    const fiber = this.entryOf(id)?.fiber;
+    if (fiber !== undefined && fiberStatus(fiber.state) === PluginStatus.Loading) {
+      await fiber.await().catch(() => undefined);
+    }
+  }
+
+  private entryOf(id: string): Entry | undefined {
+    try {
+      return this.loader.resolve(id);
+    } catch {
+      return undefined;
+    }
+  }
+
+  private fiberError(fiber: Fiber | undefined): string | undefined {
+    const error = (fiber as unknown as { _error?: unknown } | undefined)?._error;
+    return error === undefined ? undefined : message(error);
+  }
+}
+
+/**
+ * Build the root context, mount the registry services, then mount the plugins the config names. A plugin that fails to
+ * import or apply is reported in the snapshot as `failed`; it does not stop the others.
+ */
+const rootModules = new WeakMap<Context, Readonly<Record<string, object>>>();
+
+/** The `modules` the harness was booted with (empty when none): a plugin that imports by name asks here first (the `storage` plugin does). */
+export function modulesOf(ctx: Context): Readonly<Record<string, object>> {
+  return rootModules.get(ctx.root) ?? {};
+}
+
+export async function bootHarness(config: IBootConfig): Promise<IKernel> {
+  const root = new Context();
+  const baseUrl = config.baseUrl ?? pathToFileURL(`${process.cwd()}/`).href;
+  await root.plugin(Loader, { baseUrl });
+  const loader = root.loader;
+  for (const [name, plugin] of Object.entries(config.builtins ?? {})) {
+    loader.builtins[name] = plugin;
+  }
+  const kernel = new Kernel(root, loader, baseUrl, config.reload ?? {}, config.modules);
+  rootModules.set(root, config.modules ?? {});
+  await kernel.mountRegistries();
+  const rows = parsePluginsConfig({ plugins: config.plugins }).plugins;
+  for (const row of rows) {
+    await kernel.mount(row);
+  }
+  return kernel;
+}
+

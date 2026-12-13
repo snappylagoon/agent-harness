@@ -1,0 +1,526 @@
+import type { CommandHolds } from "@agent-harness/host";
+import { SessionFeedbackTrust } from "@agent-harness/sessions";
+import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
+
+import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
+import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
+import { projectView } from "./Projects";
+import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
+import { scopeAllows } from "./Auth";
+import { Download, Lines } from "./Context";
+import type { ByteRange, CallContext } from "./Context";
+import { ApiError } from "./Errors";
+import { subscribeEvents } from "./EventsStream";
+import { hostEvents } from "./Streams";
+import type { StreamItem } from "./Streams";
+import { attachTerminal, shellView, watchTerminals } from "./Terminals";
+import { watchApprovals, watchJobs, watchMemory, watchSessions, watchUi } from "./Watches";
+
+// The one table that says which host call answers which protocol method: every method of the catalogue has a row (a test fails for one
+// that has none, so a method never answers `not_implemented` by accident). To bind a new one, add a row:
+// `"sessions.get": (c, p) => c.host.getSession(...)`.
+//
+// A row receives the call context and the params in the SDK's spelling (camelCase, the schema's defaults filled in, a path parameter
+// among them), and returns what the host returned. The dispatcher spells the keys back in snake_case, turns dates into ISO strings and
+// checks the result against the method's schema, so a row only maps names and shapes the host and the wire do not share
+// (`Adapters.ts`). The caller comes from the token (`c.caller`), never from the params. The tenant is the host's: a host serves one
+// tenant (docs/API_SERVER.md, "Tenants"); `sessions.create` is the one call that takes the token's tenant.
+
+/** Params of a method: the shape of its zod schema, which the dispatcher has already checked. */
+export type Params = Record<string, any>;
+
+export type Binding = (c: CallContext, p: Params) => unknown;
+
+/** A subscription: its notifications in order, until the generator ends or the reader stops pulling. */
+export type StreamBinding = (c: CallContext, p: Params) => AsyncGenerator<StreamItem, void, undefined>;
+
+const who = (c: CallContext) => c.caller.caller;
+
+/** The scope a token needs for what a command asks of the session: the command's own requirement, held by the token as well as by the caller. */
+const REQUIRES_SCOPE: Readonly<Record<Parameters<CommandHolds>[0], string>> = { view: Scope.SessionsRead, run: Scope.TurnsRun, admin: Scope.SessionsWrite };
+const tokenHolds = (c: CallContext) => (requires: Parameters<CommandHolds>[0]): boolean => scopeAllows(c.caller.scopes, REQUIRES_SCOPE[requires]);
+
+/** Both ends inclusive, as HTTP states a range; null when no byte of the file is in it. */
+function resolveRange(range: ByteRange, size: number): { readonly start: number; readonly end: number } | null {
+  const start = range.suffix === undefined ? (range.start ?? 0) : Math.max(0, size - range.suffix);
+  const end = range.suffix === undefined ? Math.min(range.end ?? size - 1, size - 1) : size - 1;
+  return (range.suffix ?? 1) === 0 || start >= size || end < start ? null : { start, end };
+}
+
+async function readFileBytes(c: CallContext, p: Params): Promise<Download> {
+  const asked = { caller: who(c), fileId: p.fileId as string };
+  const whole = await c.host.readFile(asked);
+  const { file } = whole;
+  if (c.range === undefined) {
+    return new Download(whole.stream, file.mediaType, file.name, file.bytes, null);
+  }
+  const range = resolveRange(c.range, file.bytes);
+  if (range === null) {
+    await whole.stream.cancel().catch(() => undefined);
+    throw new ApiError(WireErrorCode.RangeNotSatisfiable, `the file has ${file.bytes} bytes`, { size: file.bytes });
+  }
+  if (range.start === 0 && range.end === file.bytes - 1) {
+    return new Download(whole.stream, file.mediaType, file.name, file.bytes, range);
+  }
+  await whole.stream.cancel().catch(() => undefined);
+  const part = await c.host.readFile({ ...asked, range: { start: range.start, end: range.end + 1 } });
+  return new Download(part.stream, file.mediaType, file.name, file.bytes, range);
+}
+
+/** `after` of a turn feed: the last `seq` the client has. */
+function afterSeqOf(after: unknown): number {
+  const seq = Number(after);
+  if (!Number.isSafeInteger(seq) || seq < 0) {
+    throw new ApiError(WireErrorCode.InvalidParams, "`after` is the last seq the client has: a whole number from 0", { after });
+  }
+  return seq;
+}
+
+/** `sessions.transcript`'s cursor is the depth the page starts after (the service pages by `afterDepth`). */
+function afterDepthOf(cursor: unknown): number | undefined {
+  if (cursor === undefined) {
+    return undefined;
+  }
+  const depth = Number(cursor);
+  if (!Number.isSafeInteger(depth) || depth < 0) {
+    throw new ApiError(WireErrorCode.InvalidCursor, "the cursor is one a page of this list gave", { cursor });
+  }
+  return depth;
+}
+
+/** `sessions.operations.list`'s cursor is the instant the next page starts before (the start of the last run shown). */
+function beforeOf(cursor: unknown): Date | undefined {
+  if (cursor === undefined) {
+    return undefined;
+  }
+  const at = new Date(String(cursor));
+  if (Number.isNaN(at.getTime())) {
+    throw new ApiError(WireErrorCode.InvalidCursor, "the cursor is one a page of this list gave", { cursor });
+  }
+  return at;
+}
+
+/** The target of a feedback call, and the surface the client says it is (the trust is the server's: the caller is the token's). */
+const feedbackOf = (c: CallContext, p: Params) => ({
+  caller: who(c),
+  sessionId: p.sessionId as string,
+  turnId: p.turnId as string,
+  messageId: p.messageId as string | undefined,
+  attribution: { surface: p.surface as string },
+});
+
+/** The first line is read before the answer starts, so a refusal (no such turn, no trace store) is an error and not a broken stream. */
+async function primedLines(source: AsyncGenerator<unknown, void, undefined>): Promise<Lines> {
+  const first = await source.next();
+  return new Lines(
+    (async function* lines() {
+      try {
+        if (first.done !== true) {
+          yield first.value;
+          yield* source;
+        }
+      } finally {
+        await source.return(undefined).catch(() => undefined);
+      }
+    })(),
+  );
+}
+
+/**
+ * A turn's feed from after `after`, summary detail (the prompt, the settings and the context bodies are left out). The wait for the next
+ * line is raced against `signal`, so an unsubscribe is answered at once instead of at the next event (the host's own follow ends when the
+ * turn does or the host is disposed).
+ */
+function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void, undefined> {
+  const after = afterSeqOf(p.after);
+  const input = { caller: who(c), sessionId: p.sessionId as string, turnId: p.turnId as string, afterSeq: after, includeDeltas: p.includeDeltas as boolean, detail: "summary" as const };
+  return (async function* feed() {
+    const lines = c.host.followTurn(input)[Symbol.asyncIterator]();
+    let aborted: (() => void) | null = null;
+    const stop = new Promise<"stop">((resolve) => {
+      aborted = () => resolve("stop");
+      c.signal?.addEventListener("abort", aborted, { once: true });
+    });
+    let cursor = String(after);
+    try {
+      for (;;) {
+        const next = await Promise.race([lines.next(), stop]);
+        if (next === "stop" || next.done === true) {
+          return;
+        }
+        const seq = next.value.e["seq"];
+        cursor = typeof seq === "number" ? String(seq) : cursor;
+        yield { cursor, event: next.value, end: next.value.e["kind"] === "feed.end" };
+      }
+    } finally {
+      if (aborted !== null) {
+        c.signal?.removeEventListener("abort", aborted);
+      }
+      void lines.return?.(undefined)?.catch(() => undefined);
+    }
+  })();
+}
+
+export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
+  // meta: the server's own state
+  "meta.health": (c) => {
+    if (c.server.closing()) {
+      throw new ApiError(WireErrorCode.ShuttingDown, "the server is stopping");
+    }
+    return { status: "ok", version: c.server.version, buildId: c.server.buildId };
+  },
+  "meta.whoami": (c) => ({ caller: who(c), tenant: c.caller.tenant }),
+  "meta.info": async (c) => {
+    const [report, env] = await Promise.all([c.host.doctor(), c.host.env()]);
+    const description = c.host.describe();
+    return {
+      protocol: protocolRange,
+      serverVersion: c.server.version,
+      buildId: c.server.buildId,
+      features: {
+        embedding: description.embedding,
+        files: description.files,
+        extractors: description.extractors,
+        searchModes: SearchMode.options,
+        trace: env.trace !== null,
+        feed: env.feed !== null,
+        terminals: description.terminals,
+      },
+      describe: descriptionView(description, scopeAllows(c.caller.scopes, Scope.ConfigAdmin)),
+      doctor: { warnings: report.warnings, missing: report.missing },
+    };
+  },
+
+  // sessions
+  "sessions.create": async (c, p) => {
+    const made = await c.host.createSession({ ...p, caller: who(c), tenant: c.caller.tenant });
+    c.status = made.created ? 201 : 200;
+    return made;
+  },
+  "sessions.get": (c, p) => c.host.getSession({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.list": (c, p) => c.host.listSessions({ ...p, caller: who(c), createdFrom: dateOf(p.createdFrom), createdTo: dateOf(p.createdTo) } as never),
+  "sessions.update": (c, p) => c.host.updateSession({ ...p, caller: who(c) } as never),
+  "sessions.settings.get": async (c, p) => ({ settings: await c.host.getSessionSettings({ caller: who(c), sessionId: p.sessionId, version: p.version }) }),
+  "sessions.settings.versions": (c, p) => c.host.listSessionSettingsVersions({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.settings.restore": (c, p) => c.host.restoreSessionSettings({ caller: who(c), sessionId: p.sessionId, version: p.version, expectedVersion: p.expectedVersion }),
+  "sessions.settings.diff": (c, p) => c.host.diffSessionSettings({ caller: who(c), sessionId: p.sessionId, from: p.from, to: p.to }),
+  "sessions.settings.update": (c, p) => c.host.updateSessionSettings({ ...p, caller: who(c) } as never),
+  "sessions.agent.get": (c, p) => c.host.getSessionAgent({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.agent.bind": (c, p) => c.host.bindSessionAgent({ caller: who(c), sessionId: p.sessionId, agentId: p.agent }),
+  "sessions.agent.unbind": (c, p) => c.host.unbindSessionAgent({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.agent.history": (c, p) => c.host.listSessionAgentHistory({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.delete": (c, p) => c.host.deleteSession({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.branch_from_message": (c, p) => c.host.branchFromMessage({ ...p, caller: who(c) } as never),
+  "sessions.regenerate": (c, p) => c.host.startRegenerate({ ...p, caller: who(c) } as never),
+  "sessions.edit_and_regenerate": (c, p) => c.host.startEdit({ ...p, caller: who(c), message: messageOf(p.message) } as never),
+  "sessions.delegates": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
+  "sessions.mark_seen": async (c, p) => {
+    const seen = await c.host.markSessionSeen({ caller: who(c), sessionId: p.sessionId });
+    return { sessionId: seen.sessionId, viewedAt: seen.viewedAt };
+  },
+  "sessions.children": async (c, p) => pageOf(await c.host.listSubAgentSessions({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
+  "sessions.timelines": (c, p) => c.host.listTimelines({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.transcript": async (c, p) => {
+    const out = await c.host.getTranscript({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, afterDepth: afterDepthOf(p.cursor), limit: p.limit });
+    return { timeline: out.timeline, items: out.items.map(transcriptTurnView), nextCursor: out.nextAfterDepth === null ? null : String(out.nextAfterDepth) };
+  },
+  "sessions.summaries.list": (c, p) => c.host.listSummaries({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId }),
+  "sessions.workspace.get": (c, p) => c.host.sessionWorkspace({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.project.get": (c, p) => c.host.getSessionProject({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.operations.list": async (c, p) => {
+    const out = await c.host.listOperationRuns({ caller: who(c), sessionId: p.sessionId, aspect: p.aspect, operation: p.operation, status: p.status, turnId: p.turnId, limit: p.limit, before: beforeOf(p.cursor) });
+    return { items: out.items, nextCursor: out.nextBefore === null ? null : out.nextBefore.toISOString() };
+  },
+  "sessions.operations.get": (c, p) => c.host.getOperationRun({ caller: who(c), sessionId: p.sessionId, runId: p.runId }),
+  "sessions.operations.run": (c, p) => c.host.runSessionOperation({ caller: who(c), sessionId: p.sessionId, operation: p.operation, timelineId: p.timelineId, input: p.input }),
+  "sessions.export": (c, p) => c.host.exportSession({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId, format: p.format, name: p.name }),
+  "sessions.context.measure": async (c, p) => contextView(await c.host.measureContext({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })),
+  "sessions.usage": (c, p) => c.host.sessionUsage({ caller: who(c), sessionId: p.sessionId }),
+
+  // the operations table
+  "operations.catalogue": (c) => c.host.operationCatalogue(),
+
+  // the model catalogue (the user layer of the models)
+  "model_catalogue.read": (c, p) => c.host.modelCatalogueRead({ kind: p.kind, id: p.id }),
+  "model_catalogue.apply": (c, p) => c.host.modelCatalogueApply({ ops: p.ops }),
+  "model_catalogue.test": (c, p) => c.host.modelCatalogueTest({ provider: p.provider, link: p.link }),
+
+  // turns
+  "turns.start": (c, p) => c.host.startTurn({ ...p, caller: who(c), message: messageOf(p.message) } as never),
+  "turns.steer": (c, p) => c.host.steer({ ...p, caller: who(c), message: messageOf(p.message) } as never),
+  "turns.queue.list": async (c, p) => {
+    const out = await c.host.listQueue({ caller: who(c), sessionId: p.sessionId, all: p.all, limit: p.limit });
+    return { items: out.items.map((request) => queueItemView(request, out.lease, who(c).id)), nextCursor: null, depth: out.depth };
+  },
+  "turns.queue.withdraw": async (c, p) => {
+    const out = await c.host.withdrawRequest({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId });
+    return { request: queueItemView(out.request, null, who(c).id), withdrawn: out.withdrawn };
+  },
+  "turns.queue.promote": async (c, p) => {
+    const out = await c.host.promoteRequest({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId });
+    return { request: queueItemView(out.request, null, who(c).id) };
+  },
+  "turns.queue.edit.begin": async (c, p) => {
+    const out = await c.host.beginQueueEdit({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId, leaseId: p.leaseId });
+    const lease = { requestId: out.request.id, holder: who(c).id, expiresAt: out.expiresAt };
+    return { leaseId: out.leaseId, expiresAt: out.expiresAt, request: queueItemView(out.request, lease, who(c).id) };
+  },
+  "turns.queue.edit.commit": async (c, p) => {
+    const out = await c.host.commitQueueEdit({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId, leaseId: p.leaseId, message: p.message });
+    return { request: queueItemView(out.request, null, who(c).id), turn: out.turn };
+  },
+  "turns.queue.edit.cancel": (c, p) => c.host.cancelQueueEdit({ caller: who(c), sessionId: p.sessionId, requestId: p.requestId, leaseId: p.leaseId }),
+  "commands.list": async (c, p) => pageOf((await c.host.listCommands({ caller: who(c), sessionId: p.sessionId, holds: tokenHolds(c) })).items),
+  "commands.get": async (c, p) => ({ command: await c.host.getCommand({ caller: who(c), holds: tokenHolds(c), commandId: p.commandId }) }),
+  "commands.save": async (c, p) => ({ command: await c.host.saveCommand({ caller: who(c), holds: tokenHolds(c), text: p.text, ...(p.commandId === undefined ? {} : { commandId: p.commandId }) }) }),
+  "commands.delete": (c, p) => c.host.deleteCommand(p.commandId),
+  "commands.import": (c, p) => c.host.importCommand({ caller: who(c), holds: tokenHolds(c), text: p.text, save: p.save }),
+  "commands.export": (c, p) => c.host.exportCommand(p.commandId),
+  "commands.run": async (c, p) => commandRunView(await c.host.runCommand({ caller: who(c), sessionId: p.sessionId, command: p.command, arguments: p.arguments, confirmed: p.confirmed, holds: tokenHolds(c) })),
+  "skills.list": (c) => pageOf(c.host.listSkills().items),
+  "skills.get": (c, p) => ({ skill: c.host.getSkill(p.name) }),
+  "skills.export": (c, p) => c.host.exportSkill(p.name, p.format),
+  "skills.put": (c, p) => c.host.putSkill({ name: p.name, skillMd: p.skillMd, files: p.files, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
+  "versions.keys": (c, p) => c.host.versionKeys({ kind: p.kind, ...(p.prefix === undefined ? {} : { prefix: p.prefix }), ...(p.cursor === undefined ? {} : { cursor: p.cursor }), ...(p.limit === undefined ? {} : { limit: p.limit }) }),
+  "versions.list": (c, p) => c.host.listVersions({ kind: p.kind, key: p.key, ...(p.cursor === undefined ? {} : { cursor: p.cursor }), ...(p.limit === undefined ? {} : { limit: p.limit }) }),
+  "versions.get": (c, p) => c.host.getVersion({ kind: p.kind, key: p.key, version: p.version }),
+  "versions.diff": (c, p) => c.host.diffVersions({ kind: p.kind, key: p.key, ...(p.from === undefined ? {} : { from: p.from }), ...(p.to === undefined ? {} : { to: p.to }) }),
+  "versions.restore": (c, p) => c.host.restoreVersion({ kind: p.kind, key: p.key, version: p.version, ...(p.expectedVersion === undefined ? {} : { expectedVersion: p.expectedVersion }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
+  "versions.purge": (c, p) => c.host.purgeVersion({ kind: p.kind, key: p.key, version: p.version }),
+  "tools.get": (c, p) => ({ tool: c.host.getTool(p.name) }),
+  "agents.list": (c) => pageOf(c.host.listAgents().items),
+  "agents.get": (c, p) => ({ agent: c.host.getAgent(p.agentId) }),
+  "agents.save": (c, p) => c.host.saveAgent({ ...(p.yaml === undefined ? {} : { yaml: p.yaml }), ...(p.definition === undefined ? {} : { definition: p.definition }), ...(p.agentId === undefined ? {} : { agentId: p.agentId }), scope: p.scope, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
+  "agents.delete": (c, p) => c.host.deleteAgent(p.agentId),
+  "agents.import": (c, p) => c.host.importAgent({ ...(p.yaml === undefined ? {} : { yaml: p.yaml }), ...(p.definition === undefined ? {} : { definition: p.definition }), save: p.save, scope: p.scope }),
+  "agents.export": (c, p) => c.host.exportAgent(p.agentId, p.includeSkills),
+  "tools.list": async (c, p) => pageOf((await c.host.listTools({ caller: who(c), sessionId: p.sessionId })).items),
+  "plugins.list": (c) => pageOf(c.host.listPlugins().items),
+  "ui.contributions.list": (c, p) => c.host.listUi((scope) => scopeAllows(c.caller.scopes, scope), { ...(p["includePreview"] === undefined ? {} : { includePreview: p["includePreview"] }), ...(p["safe"] === undefined ? {} : { safe: p["safe"] }) }),
+  "ui.plugins.list": (c) => c.host.listUiPlugins(),
+  "ui.plugins.validate": (c, p) => c.host.validateUiPlugin(p["path"] === undefined ? { files: p["files"] } : { path: p["path"] }),
+  "ui.plugins.install": (c, p) => c.host.installUiPlugin({ ...(p["path"] === undefined ? { files: p["files"] } : { path: p["path"] }), status: p["status"], acceptRisk: p["acceptRisk"] }, { id: who(c).id, source: "api" }),
+  "ui.plugins.set_status": (c, p) => c.host.setUiPluginStatus({ id: p["id"], status: p["status"] }, { id: who(c).id, source: "api" }),
+  "plugins.set_enabled": (c, p) => c.host.setPluginEnabled({ id: p["id"], enabled: p["enabled"] }),
+  "plugins.reset": (c, p) => c.host.resetPlugin({ id: p["id"] }),
+  "ui.plugins.remove": (c, p) => c.host.removeUiPlugin({ id: p["id"] }, { id: who(c).id, source: "api" }),
+  "ui.plugins.restore": (c, p) => c.host.restoreUiPlugin({ id: p["id"], version: p["version"] }, { id: who(c).id, source: "api" }),
+  "ui.slots.list": (c) => c.host.listUiSlots(),
+  "files.tree": (c, p) => c.host.filesTree({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, path: p.path }),
+  "sessions.turn_changes.list": (c, p) => c.host.turnChangesList({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.turn_changes.diff": (c, p) => c.host.turnChangesDiff({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, path: p.path }),
+  "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),
+  "mcp.servers.list": (c) => pageOf(c.host.listMcpServers().items.map(mcpServerWire)),
+  "mcp.servers.connect": (c, p) => c.host.connectMcpServer({ serverId: p.serverId, ...(p.url === undefined ? {} : { url: p.url }), ...(p.headers === undefined ? {} : { headers: p.headers }), trustAnnotations: p.trustAnnotations }).then(mcpServerWire),
+  "mcp.servers.disconnect": (c, p) => c.host.disconnectMcpServer(p.serverId).then(mcpServerWire),
+  "mcp.servers.set_loading": (c, p) => c.host.setMcpServerLoading(p.serverId, p.loading).then(mcpServerWire),
+  "mcp.servers.remove": (c, p) => c.host.removeMcpServer(p.serverId),
+  "workspace.folders.list": async (c) => pageOf((await c.host.listWorkspaceFoldersWithProjects({ caller: who(c) })).items),
+  "workspace.folders.add": (c, p) => c.host.addWorkspaceFolder({ caller: who(c), path: p.path, access: p.access }),
+  "workspace.folders.remove": (c, p) => c.host.removeWorkspaceFolder({ caller: who(c), path: p.path }),
+  "prompts.list": (c) => pageOf(c.host.listPrompts().items),
+  "prompts.get": (c, p) => c.host.getPrompt(p.id),
+  "prompts.set": (c, p) => c.host.setPrompt({ id: p.id, text: p.text, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
+  "prompts.reset": (c, p) => c.host.resetPrompt(p.id, who(c)),
+  "marketplace.list": (c) => c.host.marketplaceList(),
+  "marketplace.inspect": (c, p) => c.host.marketplaceInspect({ kind: p.kind, ref: p.ref }),
+  "marketplace.add": (c, p) => c.host.marketplaceAdd({ kind: p.kind, ref: p.ref, scope: p.scope, trusted: p.trusted }),
+  "marketplace.update": (c, p) => c.host.marketplaceUpdate({ kind: p.kind, ref: p.ref, scope: p.scope, trusted: p.trusted }),
+  "marketplace.remove": (c, p) => c.host.marketplaceRemove({ kind: p.kind, ref: p.ref, scope: p.scope }),
+  // the body is the zip, as a stream or as bytes: the engine reads it whole (a zip is capped at ZIP_LIMITS.zipBytes when it is kept)
+  "marketplace.upload": async (c, p) => c.host.marketplaceUpload({ name: p.name, data: await bodyBytes(c.body, ZIP_LIMITS.zipBytes) }),
+  "marketplace.set_enabled": (c, p) => c.host.marketplaceSetEnabled({ ref: p.ref, enabled: p.enabled, scope: p.scope }),
+  "turns.get": async (c, p) => transcriptTurnView(await c.host.getTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
+  "turns.calls": async (c, p) => turnCallsView(await c.host.turnCalls({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
+  "turns.list": async (c, p) => ({ ...(await c.host.listTurns({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId })), nextCursor: null }),
+  "turns.cancel": (c, p) => c.host.cancelTurn({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, reason: p.reason, clearQueue: p.clearQueue }),
+  "turns.answer": (c, p) => c.host.answerTurn({ ...p, caller: who(c) } as never),
+  "turns.feedback.get": (c, p) => c.host.getFeedback({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, messageId: p.messageId }),
+  "turns.feedback.rate": (c, p) => c.host.rateFeedback({ ...feedbackOf(c, p), rating: p.rating, comment: p.comment }, SessionFeedbackTrust.Verified),
+  "turns.feedback.edit": (c, p) => c.host.editFeedback({ ...feedbackOf(c, p), rating: p.rating, comment: p.comment }, SessionFeedbackTrust.Verified),
+  "turns.feedback.remove": (c, p) => c.host.removeFeedback(feedbackOf(c, p), SessionFeedbackTrust.Verified),
+
+  // approvals
+  "approvals.list": async (c, p) => pageOf(await c.host.listPendingApprovals({ caller: who(c), sessionId: p.sessionId })),
+  "approvals.answer": (c, p) => c.host.answerApproval({ ...p, caller: who(c) } as never),
+  "approvals.waiting": (c, p) => c.host.listWaiting({ caller: who(c), cursor: p.cursor, limit: p.limit }),
+
+  // files
+  "files.attach": (c, p) =>
+    c.host.attach({ caller: who(c), sessionId: p.sessionId, name: p.name, mediaType: c.contentType ?? "application/octet-stream", data: c.body ?? new Uint8Array() }),
+  "files.list": async (c, p) => pageOf(await c.host.listFiles({ caller: who(c), sessionId: p.sessionId })),
+  "files.get": (c, p) => c.host.getFile({ caller: who(c), fileId: p.fileId }),
+  "files.read": readFileBytes,
+  "files.delete": async (c, p) => {
+    await c.host.deleteFile({ caller: who(c), fileId: p.fileId });
+    return { deleted: true };
+  },
+  "files.units.read": async (c, p) => {
+    // the host reads units by session: the file names its own, and a caller who cannot see the file is told it does not exist
+    const file = await c.host.getFile({ caller: who(c), fileId: p.fileId });
+    const units = p.from === undefined && p.to === undefined ? undefined : { from: p.from, to: p.to };
+    return fileUnitsView(
+      await c.host.readHistory({ caller: who(c), sessionId: file.sessionId, scopes: ["file_units"], fileId: p.fileId, units, limit: p.limit, maxChars: p.maxChars, cursor: p.cursor }),
+    );
+  },
+
+  // search and memory
+  "history.search": async (c, p) => ({
+    ...(await c.host.searchHistory({ ...p, caller: who(c), since: dateOf(p.since), until: dateOf(p.until) } as never)),
+    nextCursor: null,
+  }),
+  "history.read": (c, p) => c.host.readHistory({ ...p, caller: who(c) } as never),
+  "memory.search": async (c, p) => memoryHitsView(await c.host.searchMemory({ ...p, caller: who(c), since: dateOf(p.since) } as never)),
+  "memory.facts.add": (c, p) => c.host.addMemory({ caller: who(c), sessionId: p.sessionId, kind: p.kind, statement: p.statement, timelineId: p.timelineId }),
+  "memory.facts.list": async (c, p) => pageOf((await c.host.listMemory({ ...p, caller: who(c) } as never)).items),
+  "memory.facts.get": (c, p) => c.host.getMemory({ caller: who(c), memoryId: p.memoryId }),
+  "memory.facts.edit": (c, p) => c.host.editMemory({ ...p, caller: who(c) } as never),
+  "memory.facts.remove": (c, p) => c.host.removeMemory({ ...p, caller: who(c) } as never),
+  "memory.facts.history": async (c, p) => clusterView(await c.host.readMemory({ caller: who(c), memoryId: p.memoryId })),
+  "memory.facts.members": (c, p) => c.host.memoryMembers({ caller: who(c), memoryId: p.memoryId }),
+  "memory.facts.import": async (c, p) =>
+    importedView(await c.host.importMemories({ ...p, caller: who(c), items: (p.items as Params[]).map((entry) => ({ ...entry, createdAt: dateOf(entry.createdAt) })) } as never)),
+  "memory.admin.tombstones.list": (c, p) => c.host.listTombstones({ ...p, caller: who(c) } as never),
+  "memory.admin.tombstones.lift": (c, p) => c.host.liftTombstone({ caller: who(c), tombstoneId: p.tombstoneId }),
+  "memory.admin.embeddings.status": (c, p) => c.host.memoryEmbeddingStatus({ caller: who(c), maxAttempts: p.maxAttempts }),
+  "memory.admin.export": (c, p) => c.host.exportMemories({ ...p, caller: who(c) } as never),
+  "memory.admin.tag": (c, p) => c.host.tagMemories({ caller: who(c), tags: p.tags }),
+  "memory.labels.list": (c) => c.host.listMemoryLabels({ caller: who(c) }),
+  "memory.labels.create": (c, p) => c.host.createMemoryLabel({ ...p, caller: who(c) } as never),
+  "memory.labels.update": (c, p) => c.host.updateMemoryLabel({ ...p, caller: who(c) } as never),
+  "memory.labels.delete": (c, p) => c.host.deleteMemoryLabel({ ...p, caller: who(c) } as never),
+
+  // models and usage
+  "models.list": async (c, p) => pageOf(await c.host.models({ providerId: p.providerId })),
+  "models.get": (c, p) => c.host.model({ address: p.address }),
+  "usage.report": (c, p) => c.host.usageReport({ ...p, caller: who(c), startedFrom: dateOf(p.startedFrom), startedTo: dateOf(p.startedTo) } as never),
+  "usage.active": async (c, p) => activeView(await c.host.countActiveTurns({ ...p, caller: who(c), startedFrom: dateOf(p.startedFrom), startedTo: dateOf(p.startedTo) } as never)),
+
+  // configuration
+  "config.describe": (c) => descriptionView(c.host.describe(), scopeAllows(c.caller.scopes, Scope.ConfigAdmin)),
+  "config.explain": (c, p) => c.host.explain(p.key, { sessionType: p.sessionType, call: p.call, ...(p.sessionId === undefined ? {} : { sessionId: p.sessionId, caller: who(c) }) }),
+  "config.doctor": async (c) => doctorView(await c.host.doctor()),
+  "config.keys": (c) => c.host.settingKeys(),
+  "session_types.list": (c, p) => c.host.listSessionTypes({ caller: who(c), activeOnly: p.activeOnly }),
+  "session_types.get": (c, p) => c.host.getSessionType({ caller: who(c), code: p.code }),
+  "session_types.settings.get": (c, p) => c.host.getSessionTypeSettings({ caller: who(c), code: p.code, version: p.version }),
+  "session_types.settings.versions": (c, p) => c.host.listSessionTypeSettingsVersions({ caller: who(c), code: p.code }),
+  "session_types.settings.update": (c, p) => c.host.updateSessionTypeSettings({ ...p, caller: who(c) } as never),
+  "session_types.settings.restore": (c, p) => c.host.restoreSessionTypeSettings({ caller: who(c), code: p.code, version: p.version, expectedVersion: p.expectedVersion }),
+  "session_types.settings.diff": (c, p) => c.host.diffSessionTypeSettings({ caller: who(c), code: p.code, from: p.from, to: p.to }),
+
+  // traces
+  "traces.turn.get": async (c, p) => traceSpansView(await c.host.getTurnTrace({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId })),
+  "traces.turn.read": async (c, p) =>
+    await primedLines(c.host.streamTurnTrace({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, attempt: p.attempt, includeDeltas: p.includeDeltas, detail: "summary" })),
+  "traces.session.build": async (c, p) => sessionTraceView(await c.host.buildSessionTrace({ caller: who(c), sessionId: p.sessionId })),
+
+  // issues (the host returns an issue and its labels apart; the wire view has the labels inside)
+  "issues.create": async (c, p) =>
+    issueView(
+      await c.host.createIssue({ caller: who(c), title: p.title, body: p.body, projectId: p.projectId, sessionId: p.sessionId, parentId: p.parentId, assignee: p.assignee, labels: p.labels, position: p.position, externalRef: p.externalRef }),
+    ),
+  "issues.get": async (c, p) => issueView(await c.host.getIssue({ caller: who(c), issueId: p.issueId })),
+  "issues.list": async (c, p) => {
+    const offset = offsetOf(p.cursor);
+    const rows = await c.host.listIssues({ caller: who(c), projectId: p.projectId, sessionId: p.sessionId, state: p.state, assignee: assigneeFilterOf(p.assignee), label: p.label, limit: p.limit, offset });
+    return issuePage(rows.map(issueView), p.limit, offset);
+  },
+  "issues.update": async (c, p) =>
+    issueView(
+      await c.host.updateIssue({ caller: who(c), issueId: p.issueId, state: p.state, closeReason: p.closeReason, assignee: p.assignee, labels: p.labels, title: p.title, body: p.body, position: p.position, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) }),
+    ),
+  "issues.comment": (c, p) => c.host.commentIssue({ caller: who(c), issueId: p.issueId, text: p.text }),
+  "issues.events": async (c, p) => pageOf(await c.host.listIssueEvents({ caller: who(c), issueId: p.issueId })),
+
+  // projects (the host returns a project and its repos apart; the wire view has the repos inside)
+  "projects.create": async (c, p) => projectView(await c.host.createProject({ caller: who(c), name: p.name, repos: p.repos })),
+  "projects.add": async (c, p) => projectView(await c.host.addProject({ caller: who(c), path: p.path })),
+  "projects.get": async (c, p) => projectView(await c.host.getProject({ caller: who(c), projectId: p.projectId })),
+  "projects.list": async (c) => pageOf(await c.host.listProjects({ caller: who(c) })),
+  "projects.update": async (c, p) =>
+    projectView(await c.host.updateProject({ caller: who(c), projectId: p.projectId, name: p.name, kind: p.kind, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) })),
+  "projects.remove": (c, p) => c.host.removeProject({ caller: who(c), projectId: p.projectId }),
+  "projects.repos.list": async (c, p) => pageOf(await c.host.listProjectRepos({ caller: who(c), projectId: p.projectId })),
+  "projects.repos.add": (c, p) => c.host.addProjectRepo({ caller: who(c), projectId: p.projectId, path: p.path, url: p.url, name: p.name }),
+  "projects.repos.remove": (c, p) => c.host.removeProjectRepo({ caller: who(c), projectId: p.projectId, repoId: p.repoId, force: p.force }),
+  "projects.repos.redetect": (c, p) => c.host.redetectProjectRepo({ caller: who(c), projectId: p.projectId, repoId: p.repoId }),
+  "projects.people.list": async (c, p) => pageOf(await c.host.listProjectPeople({ caller: who(c), projectId: p.projectId })),
+  "projects.people.add": (c, p) => c.host.addProjectPerson({ caller: who(c), projectId: p.projectId, person: p.person, role: p.role }),
+  "projects.people.remove": (c, p) => c.host.removeProjectPerson({ caller: who(c), projectId: p.projectId, person: p.person }),
+  "projects.workspaces.create": (c, p) =>
+    c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, setup: p.setup }),
+  "projects.workspaces.list": async (c, p) => pageOf(await c.host.listProjectWorkspaces({ caller: who(c), projectId: p.projectId })),
+  "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
+  // jobs
+  "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),
+  "jobs.get": (c, p) => c.host.getJob({ caller: who(c), jobId: p.jobId }),
+  "jobs.cancel": (c, p) => c.host.cancelJob({ caller: who(c), jobId: p.jobId }),
+
+  // events
+  "events.read": (c, p) => c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head })),
+
+  // notifications and presence
+  "notifications.list": (c, p) => c.host.listNotifications({ caller: who(c), includeSeen: p.includeSeen, limit: p.limit }),
+  "notifications.mark_seen": async (c, p) => {
+    if ((p.ids === undefined) === (p.all !== true)) {
+      throw new ApiError(WireErrorCode.InvalidParams, "name the ids to mark, or all: true (not both, not neither)");
+    }
+    return { marked: await c.host.markNotificationsSeen({ caller: who(c), ids: p.all === true ? null : p.ids }) };
+  },
+  "notifications.dismiss": async (c, p) => ({ dismissed: await c.host.dismissNotifications({ caller: who(c), ids: p.ids }) }),
+  "notifications.answer_self_edit": async (c, p) => {
+    await c.host.answerSelfEditApproval({ approvalId: p.approvalId, decision: p.decision });
+    return { ok: true };
+  },
+  "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings() }),
+  "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(p.preferences) }),
+  "presence.set": async (c, p) => {
+    c.host.setPresence({ clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null });
+    return { ok: true };
+  },
+  // webhooks (scopes webhooks:read and webhooks:write are checked by the dispatcher from the method table)
+  "webhooks.create": (c, p) => c.host.createWebhook({ url: p.url, eventTypes: p.eventTypes, enabled: p.enabled }),
+  "webhooks.list": (c) => c.host.listWebhooks(),
+  "webhooks.update": (c, p) => c.host.updateWebhook({ id: p.id, url: p.url, eventTypes: p.eventTypes, enabled: p.enabled }),
+  "webhooks.delete": (c, p) => c.host.deleteWebhook({ id: p.id }),
+  "webhooks.test": (c, p) => c.host.testWebhook({ id: p.id }),
+  "webhooks.inbound_create": (c, p) => c.host.createInboundHook({ name: p.name, enabled: p.enabled }),
+  "webhooks.inbound_list": (c) => c.host.listInboundHooks(),
+  "webhooks.inbound_delete": (c, p) => c.host.deleteInboundHook({ name: p.name }),
+  "webhooks.deliveries": (c, p) => c.host.webhookDeliveries({ id: p.id, after: p.after, limit: p.limit }),
+
+  // operations
+  "admin.files.collect": async (c, p) => {
+    const report = await c.host.adminCollectFiles({ caller: who(c), limit: p.limit });
+    return { ...report, failed: report.failed.length };
+  },
+  "admin.drain": (c) => c.host.adminDrain({ caller: who(c) }),
+  // terminals (a shell on a pty: the host gates them, `terminals.enabled`, and refuses a caller that is not an operator)
+  "terminals.create": (c, p) => c.host.createTerminal({ caller: who(c), cwd: p.cwd, sessionId: p.sessionId, projectId: p.projectId, shell: p.shell, cols: p.cols, rows: p.rows, title: p.title, idempotencyKey: p.idempotencyKey }),
+  "terminals.list": (c, p) => ({ items: c.host.listTerminals({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, status: p.status }) }),
+  "terminals.get": (c, p) => c.host.getTerminal({ caller: who(c), id: p.id }),
+  "terminals.update": (c, p) => c.host.updateTerminal({ caller: who(c), id: p.id, shared: p.shared, title: p.title }),
+  "terminals.close": (c, p) => c.host.closeTerminal({ caller: who(c), id: p.id }),
+  "terminals.resize": (c, p) => c.host.resizeTerminal({ caller: who(c), id: p.id, cols: p.cols, rows: p.rows, intent: p.intent }),
+  "terminals.input": (c, p) => c.host.terminalInput({ caller: who(c), id: p.id, dataB64: p.dataB64 }),
+  "terminals.ack": (c, p) => c.host.ackTerminal({ caller: who(c), id: p.id, chars: p.chars }),
+  "terminals.shells": (c) => ({ items: c.host.terminalShells({ caller: who(c) }).map(shellView) }),
+  "host.drain": (c, p) => c.host.hostDrain({ caller: who(c), timeoutSeconds: p.timeoutSeconds, cancelAfterTimeout: p.cancelAfterTimeout, restart: p.restart, pendingSwap: p.pendingSwap }),
+};
+
+export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
+  "turns.follow": followFeed,
+  "sessions.watch": watchSessions,
+  "approvals.watch": watchApprovals,
+  "jobs.watch": watchJobs,
+  "ui.watch": watchUi,
+  "memory.watch": watchMemory,
+  "events.subscribe": subscribeEvents,
+  "host.events": (c) => hostEvents(c.host, c.signal),
+  "terminals.attach": attachTerminal,
+  "terminals.watch": watchTerminals,
+};
+
+/** The streams of the event log: with no `after` they start live from the bus head, and the subscribe result carries that head as its cursor. */
+export const HEAD_STREAMS: ReadonlySet<string> = new Set(["events.subscribe"]);

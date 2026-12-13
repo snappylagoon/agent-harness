@@ -1,0 +1,31 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "17*3?"
+    },
+    {
+      "role": "assistant",
+      "content": "51",
+      "reasoning_details": [
+        {
+          "type": "reasoning.text",
+          "text": "17*3 = 51",
+          "index": 0,
+          "format": "ollama"
+        },
+        {
+          "type": "reasoning.text",
+          "text": "signed elsewhere",
+          "index": 1,
+          "format": "anthropic-claude-v1",
+          "signature": "sig"
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": "again"
+    }
+  ]
+}

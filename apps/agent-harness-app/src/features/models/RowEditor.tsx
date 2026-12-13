@@ -1,0 +1,279 @@
+import { useState } from "react";
+
+import { ProblemAlert } from "@/components/ProblemAlert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { NativeSelect } from "@/components/ui/native-select";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+
+import { messageOf } from "../../lib/Errors";
+import { notifySuccess } from "../../lib/Toast";
+import { SettingsCategory, SettingsGroup } from "../settings/Group";
+import { KIND, fieldsOf, labOf, nameOf, providerOfLink } from "./Catalogue";
+import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
+import { FieldKind, LINK_OWN_FIELDS, MODEL_FIELDS, PROVIDER_FIELDS, buildPatch, getAt, initialDraft, isLocked, splitNulls } from "./Fields";
+import type { Dict, FieldSpec } from "./Fields";
+import { useApplyOps } from "./Hooks";
+import type { CatalogueOp } from "./Hooks";
+import { LAYER_NAME, LINK_FIELDS, inheritedView } from "./Inherit";
+import { toYaml } from "./Yaml";
+
+// The form of one row: a card (model), a provider or a provider model (link). It edits the user layer through `model_catalogue.apply`: only what changed is sent,
+// a shipped row is patched, not copied. Save stays off while the local check fails; the host's refusal (`model_invalid`) shows under the form.
+
+export type Editing = { readonly kind: "model" | "provider" | "link"; readonly id: string | null; readonly preset?: Dict };
+
+const ID_SHAPE: Readonly<Record<"model" | "provider", { readonly pattern: RegExp; readonly say: string }>> = {
+  model: { pattern: /^[a-z0-9][a-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.:-]*$/, say: "The id is the lab and the model, such as acme/model-1." },
+  provider: { pattern: /^[a-z0-9][a-z0-9_-]*$/, say: "The id is lowercase letters, digits, - and _." },
+};
+
+const fieldsOfKind = (kind: Editing["kind"]): readonly FieldSpec[] => (kind === KIND.Model ? MODEL_FIELDS : kind === KIND.Provider ? PROVIDER_FIELDS : [...LINK_OWN_FIELDS, ...LINK_FIELDS]);
+const rowsOfKind = (catalogue: ModelCatalogue, kind: Editing["kind"]): readonly CatalogueRow[] => (kind === KIND.Model ? catalogue.models : kind === KIND.Provider ? catalogue.providers : catalogue.links);
+
+/** What a new row cannot do without, from the patch it would write. */
+function missing(kind: Editing["kind"], patch: Dict): string[] {
+  if (kind === KIND.Model) {
+    return [
+      ...(getAt(patch, ["name"]) === undefined ? ["A model needs a name."] : []),
+      ...(getAt(patch, ["architecture", "input_modalities"]) === undefined || getAt(patch, ["architecture", "output_modalities"]) === undefined ? ["A model needs its input and output modalities."] : []),
+    ];
+  }
+  if (kind === KIND.Provider) {
+    return getAt(patch, ["protocol"]) === undefined ? ["A provider needs a protocol."] : [];
+  }
+  return getAt(patch, ["model"]) === undefined && getAt(patch, ["context_length"]) === undefined ? ["A provider model needs a model, or its own window when it stands alone."] : [];
+}
+
+/** The ops of a patch: what is set, then what is cleared. */
+export function opsOf(kind: RowKind, id: string, patch: Dict): CatalogueOp[] {
+  const { set, unset } = splitNulls(patch);
+  return [
+    ...(Object.keys(set).length > 0 ? [{ kind, op: "upsert" as const, id, patch: set }] : []),
+    ...(Object.keys(unset).length > 0 ? [{ kind, op: "unset" as const, id, patch: unset }] : []),
+  ];
+}
+
+function FieldInput({ field, id, value, onChange, locked, invalid }: { field: FieldSpec; id: string; value: string; onChange: (next: string) => void; locked: boolean; invalid: boolean }) {
+  if (field.kind === FieldKind.Bool) {
+    return (
+      <NativeSelect id={id} aria-label={field.label} aria-invalid={invalid} value={value} onChange={(event) => onChange(event.target.value)}>
+        <option value="">Default</option>
+        <option value="true">On</option>
+        <option value="false">Off</option>
+      </NativeSelect>
+    );
+  }
+  return (
+    <Input
+      id={id}
+      aria-label={field.label}
+      aria-invalid={invalid}
+      value={value}
+      disabled={locked}
+      placeholder={locked ? "Typed modalities: use the YAML view" : undefined}
+      autoComplete="off"
+      onChange={(event) => onChange(event.target.value)}
+    />
+  );
+}
+
+export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCatalogue; editing: Editing; onClose: () => void }) {
+  const { kind } = editing;
+  const row = editing.id === null ? null : (rowsOfKind(catalogue, kind).find((one) => one.id === editing.id) ?? null);
+  const isNew = row === null;
+  const current: Dict | undefined = row === null ? undefined : fieldsOf(row);
+  const specs = fieldsOfKind(kind);
+  const [draft, setDraft] = useState<Record<string, string>>(() => ({ ...initialDraft(specs, current), ...Object.fromEntries(Object.entries(editing.preset ?? {}).map(([key, value]) => [key, String(value)])) }));
+  const [idText, setIdText] = useState("");
+  const [providerId, setProviderId] = useState(String(editing.preset?.["provider"] ?? catalogue.providers[0]?.id ?? ""));
+  const [patchText, setPatchText] = useState("");
+  const [patchError, setPatchError] = useState<string | null>(null);
+  const apply = useApplyOps();
+
+  const { patch, errors } = buildPatch(specs, current, draft);
+  const address = kind === KIND.Link ? `${providerId}:${idText.trim()}` : idText.trim();
+  const id = isNew ? address : (row?.id ?? "");
+  const shape = kind === KIND.Link ? null : ID_SHAPE[kind];
+  const problems = [
+    ...Object.values(errors),
+    ...(isNew && kind === KIND.Link && (providerId === "" || idText.trim() === "") ? ["Pick the provider and give the id the provider knows the model by."] : []),
+    ...(isNew && shape !== null && !shape.pattern.test(id) ? [shape.say] : []),
+    ...(isNew && kind !== KIND.Link && rowsOfKind(catalogue, kind).some((one) => one.id === id) ? [`${id} is already in the catalogue.`] : []),
+    ...(isNew && kind === KIND.Link && rowsOfKind(catalogue, kind).some((one) => one.id === id) ? [`${id} is already in the catalogue.`] : []),
+    ...(isNew ? missing(kind, patch) : []),
+  ];
+  const changed = Object.keys(patch).length > 0;
+  const canSave = problems.length === 0 && changed && !apply.isPending;
+
+  const save = (): void => {
+    const full: Dict = isNew && kind === KIND.Link ? { ...patch, provider: providerId } : patch;
+    const lab = labOf(id);
+    const ops: CatalogueOp[] = [
+      ...(isNew && kind === KIND.Model && !catalogue.labs.some((one) => one.id === lab) ? [{ kind: KIND.Lab, op: "upsert" as const, id: lab, patch: { name: lab } }] : []),
+      ...opsOf(kind, id, full),
+    ];
+    apply.mutate(ops, {
+      onSuccess: () => {
+        notifySuccess(`${isNew ? "Added" : "Saved"} ${id}`);
+        onClose();
+      },
+    });
+  };
+
+  const applyPatch = (): void => {
+    try {
+      const parsed: unknown = JSON.parse(patchText);
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        throw new Error("a map");
+      }
+      setPatchError(null);
+      apply.mutate(opsOf(kind, id, parsed as Dict), { onSuccess: () => { notifySuccess(`Saved ${id}`); onClose(); } });
+    } catch {
+      setPatchError("The patch must be a JSON object, such as {\"overrides\": {\"input\": {\"modalities\": [\"text\"]}}}.");
+    }
+  };
+
+  const set = (field: FieldSpec, next: string): void => setDraft({ ...draft, [field.id]: next });
+  const box = (field: FieldSpec, extraId = "") => (
+    <FieldInput field={field} id={`${kind}-${field.id}${extraId}`} value={draft[field.id] ?? ""} locked={isLocked(field, getAt(current, field.path))} invalid={errors[field.id] !== undefined} onChange={(next) => set(field, next)} />
+  );
+
+  const title = isNew ? `Add ${kind === KIND.Link ? "provider model" : kind}` : `Edit ${row === null ? "" : nameOf(row)}`;
+  const modelRow = catalogue.models.find((one) => one.id === draft["model"]);
+  const providerRow = catalogue.providers.find((one) => one.id === (isNew ? providerId : providerOfLink(id)));
+  const views = kind === KIND.Link ? inheritedView(current, modelRow === undefined ? undefined : fieldsOf(modelRow), providerRow === undefined ? undefined : fieldsOf(providerRow), row?.inherited as Dict | undefined) : [];
+
+  return (
+    <form
+      aria-label={title}
+      className="flex flex-col gap-4"
+      data-slot="row-editor"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (canSave) {
+          save();
+        }
+      }}
+    >
+      <SettingsCategory title={title} description={row?.origin === "patched" ? "A shipped row: only what you change is written to your file." : undefined}>
+        <SettingsGroup>
+          {isNew ? (
+            <div className="flex flex-wrap items-end gap-3 p-3">
+              {kind === KIND.Link ? (
+                <label className="flex flex-col gap-1 text-sm">
+                  Provider
+                  <NativeSelect value={providerId} onChange={(event) => setProviderId(event.target.value)}>
+                    {catalogue.providers.map((one) => (
+                      <option key={one.id} value={one.id}>{one.id}</option>
+                    ))}
+                  </NativeSelect>
+                </label>
+              ) : null}
+              <label className="flex flex-1 flex-col gap-1 text-sm">
+                {kind === KIND.Link ? "Id the provider knows it by" : "Id"}
+                <Input value={idText} autoComplete="off" onChange={(event) => setIdText(event.target.value)} placeholder={kind === KIND.Model ? "acme/model-1" : kind === KIND.Provider ? "my-provider" : "model-id-at-the-provider"} />
+              </label>
+            </div>
+          ) : null}
+          {kind === KIND.Link ? (
+            <div className="grid gap-3 p-3 sm:grid-cols-3">
+              <label className="flex flex-col gap-1 text-sm">
+                Model
+                <NativeSelect id="link-model" value={draft["model"] ?? ""} onChange={(event) => setDraft({ ...draft, model: event.target.value })}>
+                  <option value="">None (complete on its own)</option>
+                  {catalogue.models.map((one) => (
+                    <option key={one.id} value={one.id}>{nameOf(one)}</option>
+                  ))}
+                </NativeSelect>
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Key
+                {box(LINK_OWN_FIELDS[1]!)}
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Enabled
+                {box(LINK_OWN_FIELDS[2]!)}
+              </label>
+            </div>
+          ) : (
+            <div className="grid gap-3 p-3 sm:grid-cols-2">
+              {specs.map((field) => (
+                <label key={field.id} className="flex flex-col gap-1 text-sm">
+                  {field.label}
+                  {box(field)}
+                  {field.help === undefined ? null : <span className="text-xs text-muted-foreground">{field.help}</span>}
+                </label>
+              ))}
+            </div>
+          )}
+        </SettingsGroup>
+      </SettingsCategory>
+
+      {kind === KIND.Link ? (
+        <SettingsCategory title="What it serves" description="Left: what it inherits from the model and the provider. Right: what this provider model sets itself; leave it empty to inherit.">
+          <SettingsGroup>
+            <div className="hidden grid-cols-[1fr_1fr_1fr] gap-3 px-3 pt-3 text-xs font-medium text-muted-foreground sm:grid">
+              <span>Field</span>
+              <span>Inherited</span>
+              <span>Own override</span>
+            </div>
+            {views.map((view) => (
+              <div key={view.field.id} className="grid gap-2 p-3 sm:grid-cols-[1fr_1fr_1fr]" data-field={view.field.id} data-overridden={(draft[view.field.id] ?? "") !== ""}>
+                <span className="text-sm">{view.field.label}</span>
+                <span className="text-sm text-muted-foreground" data-slot="inherited">
+                  {view.inherited === "" ? "Nothing" : view.inherited}
+                  {view.inherited !== "" && view.source !== null ? <span className="block text-xs">from {LAYER_NAME[view.source] ?? view.source}</span> : null}
+                </span>
+                <span className="flex flex-col gap-1">
+                  {box(view.field)}
+                  {errors[view.field.id] === undefined ? null : <span className="text-xs text-destructive">{errors[view.field.id]}</span>}
+                  {(draft[view.field.id] ?? "") === "" ? null : (
+                    <Button type="button" size="sm" variant="ghost" className="self-start" aria-label={`Reset ${view.field.label} to inherited`} onClick={() => set(view.field, "")}>
+                      Reset to inherited
+                    </Button>
+                  )}
+                </span>
+              </div>
+            ))}
+          </SettingsGroup>
+        </SettingsCategory>
+      ) : null}
+
+      {problems.length > 0 ? (
+        <ul className="flex flex-col gap-1 text-sm text-destructive" aria-label="Problems with the form">
+          {problems.map((problem) => (
+            <li key={problem}>{problem}</li>
+          ))}
+        </ul>
+      ) : null}
+      {apply.isError ? <ProblemAlert message={messageOf(apply.error)} /> : null}
+
+      <div className="flex gap-2">
+        <Button type="submit" disabled={!canSave}>
+          {apply.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+          Save
+        </Button>
+        <Button type="button" variant="outline" onClick={onClose}>
+          Cancel
+        </Button>
+      </div>
+
+      {row === null ? null : (
+        <details className="rounded-xl border p-3" data-slot="yaml-view">
+          <summary className="cursor-pointer text-sm font-medium">YAML of this row</summary>
+          <pre className="mt-2 max-h-72 overflow-auto text-xs" aria-label="YAML of the row">{toYaml(fieldsOf(row))}</pre>
+          <label className="mt-3 flex flex-col gap-1 text-sm">
+            Patch (JSON; a field set to null is cleared)
+            <Textarea value={patchText} rows={4} placeholder={'{"overrides": {"input": {"modalities": ["text"]}}}'} onChange={(event) => setPatchText(event.target.value)} />
+          </label>
+          {patchError === null ? null : <p className="mt-1 text-sm text-destructive">{patchError}</p>}
+          <Button type="button" size="sm" variant="outline" className="mt-2" disabled={patchText.trim() === "" || apply.isPending} onClick={applyPatch}>
+            Apply patch
+          </Button>
+        </details>
+      )}
+    </form>
+  );
+}

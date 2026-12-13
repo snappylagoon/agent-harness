@@ -1,0 +1,286 @@
+import { TURN_TRIGGERS, parseDelegateResults } from "@agent-harness/client-sdk";
+import type { MethodResult } from "@agent-harness/client-sdk";
+
+import { asArray, asDict, asString, pick } from "../lib/Json";
+import type { Dict } from "../lib/Json";
+import { FeedKind } from "./Kinds";
+import { TurnStage, stageOf } from "./TurnStage";
+
+// The live view of one turn, folded from its feed. `reduceFeed` is pure: the same lines in the same order always give the same state,
+// a line at or below `lastSeq` is dropped (a resume may replay one), and a kind it does not know changes nothing.
+
+/** One line of the feed as `turns.follow` delivers it: `{ v, c, e }`, `e` keeping the event's own camelCase fields. */
+export type FeedLine = { readonly v?: number; readonly c?: string; readonly e: Dict };
+
+export type ToolStatus = "pending" | "awaiting_approval" | "running" | "succeeded" | "failed" | "denied";
+
+export type ToolView = {
+  readonly callId: string;
+  readonly toolUseId: string;
+  readonly name: string;
+  readonly input: Dict;
+  readonly status: ToolStatus;
+  readonly output: string | null;
+  readonly isError: boolean;
+  /** What an answer names; set once the loop asks. */
+  readonly askId: string | null;
+  readonly access: string | null;
+  readonly decidedBy: string | null;
+  readonly reason: string | null;
+};
+
+/** What a turn shows, in order: the model's text and its tool calls. */
+export type Part = { readonly kind: "text"; readonly text: string } | { readonly kind: "tool"; readonly callId: string };
+
+/** What changed since the timeline's previous turn (model, reasoning, a day gap, a branch): the engine's, as the transcript stores it. */
+export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number];
+
+export type Usage = { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number; readonly costUsd: string | null };
+
+/** One delegate's result as read from a `<delegate_result>` block of a user message (`parseDelegateResults`). */
+export type DelegateResult = ReturnType<typeof parseDelegateResults>["results"][number];
+
+/** The `trigger` of a turn that a delegate's result started. */
+export const JOB_RESULT_TRIGGER = TURN_TRIGGERS[0];
+
+export type LiveTurn = {
+  readonly turnId: string | null;
+  /** The first user message without its result blocks: what the person said ("" for a turn a result started). */
+  readonly userText: string;
+  /** The first user message has come (its blocks may have left `userText` empty). */
+  readonly userSeen: boolean;
+  /** What started the turn when it was not a person (`job_result`), and the job of its first result. */
+  readonly trigger: string | null;
+  readonly jobId: string | null;
+  /** Every result of every user message of the turn, in order: a batch, and one steered into the running turn. */
+  readonly delegateResults: readonly DelegateResult[];
+  readonly parts: readonly Part[];
+  readonly tools: Readonly<Record<string, ToolView>>;
+  /** Text of the model call in flight, before its message is stored. */
+  readonly streaming: string;
+  readonly reasoning: string;
+  readonly state: TurnStage | null;
+  readonly ended: boolean;
+  readonly error: string | null;
+  /** Set while the loop retries a model call. */
+  readonly retrying: string | null;
+  readonly usage: Usage | null;
+  /** The `<provider>:<model>` address that answered, from `model.requested` / `model.generated`; null until a call is made. */
+  readonly model: string | null;
+  /** A `feed.gap` came: the live view has a hole, reload the transcript. */
+  readonly gap: boolean;
+  /** The dividers above the turn, from `turn.separator` lines. */
+  readonly separators: readonly TurnSeparator[];
+  readonly lastSeq: number;
+};
+
+export const emptyLiveTurn = (userText = "", turnId: string | null = null): LiveTurn => ({
+  turnId,
+  userText,
+  userSeen: userText !== "",
+  trigger: null,
+  jobId: null,
+  delegateResults: [],
+  parts: [],
+  tools: {},
+  streaming: "",
+  reasoning: "",
+  state: null,
+  ended: false,
+  error: null,
+  retrying: null,
+  usage: null,
+  model: null,
+  gap: false,
+  separators: [],
+  lastSeq: 0,
+});
+
+const TOOL_STATUS: Readonly<Record<string, ToolStatus>> = {
+  pending: "pending",
+  awaiting_reply: "awaiting_approval",
+  replied: "running",
+  running: "running",
+  succeeded: "succeeded",
+  failed: "failed",
+  denied: "denied",
+  canceled: "failed",
+};
+
+export const toolStatusOf = (state: unknown, fallback: ToolStatus = "pending"): ToolStatus => TOOL_STATUS[asString(state)] ?? fallback;
+
+/** A tool result's text and error flag from a call's `result` (an open map) or a message part. */
+export function readResult(result: unknown): { output: string; isError: boolean } | null {
+  const dict = asDict(result);
+  if (!("output" in dict)) {
+    return null;
+  }
+  const output = dict["output"];
+  return { output: typeof output === "string" ? output : JSON.stringify(output), isError: pick(dict, "isError", "is_error") === true };
+}
+
+const toolFromCall = (call: Dict, previous: ToolView | undefined, fallback: ToolStatus): ToolView => {
+  const result = readResult(call["result"]);
+  const error = asDict(call["error"]);
+  const status = "state" in call ? toolStatusOf(call["state"], previous?.status ?? fallback) : (previous?.status ?? fallback);
+  return {
+    callId: asString(call["callId"], previous?.callId ?? ""),
+    toolUseId: asString(call["toolUseId"], previous?.toolUseId ?? ""),
+    name: asString(call["name"], previous?.name ?? "tool"),
+    input: "input" in call ? asDict(call["input"]) : (previous?.input ?? {}),
+    status,
+    output: result?.output ?? (Object.keys(error).length > 0 ? asString(error["message"], JSON.stringify(error)) : (previous?.output ?? null)),
+    isError: result?.isError ?? (status === "failed" || status === "denied" ? true : (previous?.isError ?? false)),
+    askId: previous?.askId ?? null,
+    access: previous?.access ?? null,
+    decidedBy: asString(call["decidedBy"], previous?.decidedBy ?? "") || null,
+    reason: previous?.reason ?? null,
+  };
+};
+
+const withTool = (state: LiveTurn, call: Dict, fallback: ToolStatus, extra: Partial<ToolView> = {}): LiveTurn => {
+  const callId = asString(call["callId"]);
+  if (callId === "") {
+    return state;
+  }
+  const merged = { ...toolFromCall(call, state.tools[callId], fallback), ...extra };
+  const known = callId in state.tools;
+  return { ...state, tools: { ...state.tools, [callId]: merged }, parts: known ? state.parts : [...state.parts, { kind: "tool", callId }] };
+};
+
+/**
+ * The text parts of a stored message, joined, without its turn notes: every leading `<note name="...">...</note>` text part of a user
+ * message (the run ends at the first part that is not one, and the last part is never a note) is a fact told to the model, not something the person wrote
+ * (`aiIsNotePart` in core; the app reads plain data, so the rule is repeated here).
+ */
+export const textOf = (message: Dict): string =>
+  asArray(message["content"])
+    .map(asDict)
+    .filter((part, index, parts) => {
+      const note =
+        message["role"] === "user" &&
+        index < parts.length - 1 &&
+        parts.slice(0, index + 1).every((lead) => {
+          const text = asString(lead["text"]);
+          return lead["kind"] === "text" && text.startsWith('<note name="') && text.endsWith("</note>");
+        });
+      return part["kind"] === "text" && !note;
+    })
+    .map((part) => asString(part["text"]))
+    .join("");
+
+const errorText = (error: unknown): string => asString(asDict(error)["message"], typeof error === "string" ? error : "");
+
+/** Fold one feed line into the turn. */
+export function reduceFeed(state: LiveTurn, line: FeedLine): LiveTurn {
+  const event = asDict(line.e);
+  const seq = typeof event["seq"] === "number" ? event["seq"] : null;
+  if (seq !== null && seq <= state.lastSeq) {
+    return state;
+  }
+  const next = reduceKind(state, asString(event["kind"]), event);
+  return seq === null ? next : { ...next, lastSeq: seq };
+}
+
+function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
+  const turnId = typeof event["turnId"] === "string" ? event["turnId"] : state.turnId;
+  switch (kind) {
+    case FeedKind.turnStarted:
+      return { ...state, turnId, state: TurnStage.Running, retrying: null };
+    case FeedKind.turnResumed:
+      return { ...state, turnId, state: TurnStage.Running };
+    case FeedKind.turnSuspended: {
+      const asks = Object.values(state.tools).some((tool) => tool.status === "awaiting_approval");
+      return { ...state, state: asks ? TurnStage.AwaitingApproval : TurnStage.AwaitingInput };
+    }
+    case FeedKind.messageAppended: {
+      const message = asDict(event["message"]);
+      const text = textOf(message);
+      if (message["role"] === "user") {
+        const { results, rest } = parseDelegateResults(text);
+        const first = !state.userSeen;
+        const started = first && results.length > 0 && rest === "";
+        return {
+          ...state,
+          turnId,
+          userSeen: true,
+          userText: first ? rest : state.userText,
+          trigger: started ? JOB_RESULT_TRIGGER : state.trigger,
+          jobId: started ? (results[0]?.job_id ?? null) : state.jobId,
+          delegateResults: results.length === 0 ? state.delegateResults : [...state.delegateResults, ...results],
+        };
+      }
+      if (message["role"] === "assistant") {
+        return { ...state, turnId, streaming: "", reasoning: "", parts: text === "" ? state.parts : [...state.parts, { kind: "text", text }] };
+      }
+      return state;
+    }
+    case FeedKind.modelRequested:
+    case FeedKind.modelGenerated:
+      return typeof event["address"] === "string" && event["address"] !== "" ? { ...state, model: event["address"] } : state;
+    case FeedKind.modelDelta: {
+      const delta = asDict(event["delta"]);
+      if (delta["kind"] === "text") {
+        return { ...state, streaming: state.streaming + asString(delta["text"]), retrying: null };
+      }
+      return delta["kind"] === "reasoning" ? { ...state, reasoning: state.reasoning + asString(delta["text"]) } : state;
+    }
+    case FeedKind.modelRetrying:
+      return { ...state, streaming: "", retrying: asString(event["reason"], "retrying the model call") };
+    case FeedKind.modelFailed:
+      return { ...state, error: errorText(event["error"]) || state.error };
+    case FeedKind.toolCallsRequested:
+      return asArray(event["calls"]).reduce<LiveTurn>((acc, call) => withTool(acc, asDict(call), "pending"), state);
+    case FeedKind.toolApprovalRequested:
+      return withTool({ ...state, state: TurnStage.AwaitingApproval }, asDict(event["call"]), "awaiting_approval", {
+        status: "awaiting_approval",
+        askId: typeof event["askId"] === "string" ? event["askId"] : null,
+        access: typeof event["access"] === "string" ? event["access"] : null,
+      });
+    // The model's questions (ours or a CLI's `ask_user_question`): the call waits for a person, and the ask names the answer's target.
+    case FeedKind.askRequested:
+      return withTool({ ...state, state: TurnStage.AwaitingInput }, asDict(event["call"]), "awaiting_approval", {
+        status: "awaiting_approval",
+        askId: asString(asDict(event["ask"])["id"]) || null,
+      });
+    case FeedKind.askAnswered:
+      return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "running", { status: "running" });
+    case FeedKind.askDeclined:
+    case FeedKind.askExpired:
+      return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "failed", { status: "failed" });
+    case FeedKind.toolApprovalAccepted:
+      return withTool({ ...state, state: TurnStage.Running }, asDict(event["call"]), "running", { status: "running" });
+    case FeedKind.toolApprovalDenied:
+      return withTool(state, asDict(event["call"]), "denied", { status: "denied", reason: asString(event["reason"]) || null });
+    case FeedKind.toolStarted:
+      return withTool(state, asDict(event["call"]), "running", { status: "running" });
+    case FeedKind.toolResult:
+      return withTool(state, asDict(event["call"]), "succeeded");
+    case FeedKind.turnSeparator: {
+      const separator = asDict(event["separator"]);
+      return ["settings_changed", "day_gap", "branched"].includes(asString(separator["kind"])) ? { ...state, separators: [...state.separators, separator as unknown as TurnSeparator] } : state;
+    }
+    case FeedKind.turnPersisted:
+      return {
+        ...state,
+        usage: {
+          inputTokens: Number(event["inputTokens"] ?? 0),
+          outputTokens: Number(event["outputTokens"] ?? 0),
+          cacheReadTokens: Number(event["cacheReadTokens"] ?? 0),
+          cacheWriteTokens: Number(event["cacheWriteTokens"] ?? 0),
+          costUsd: event["costUsd"] === null || event["costUsd"] === undefined ? null : String(event["costUsd"]),
+        },
+      };
+    case FeedKind.turnEnded: {
+      const error = errorText(event["error"]);
+      return { ...state, turnId, state: stageOf(asString(event["state"], state.state ?? TurnStage.FinalAnswer)), ended: true, streaming: "", retrying: null, error: error === "" ? state.error : error };
+    }
+    case FeedKind.feedEnd:
+      return { ...state, state: stageOf(asString(event["state"], state.state ?? TurnStage.FinalAnswer)), ended: true, streaming: "", retrying: null };
+    case FeedKind.feedGap:
+      return { ...state, gap: true };
+    default:
+      // `kind` is an open wire string: one this reader does not know (a newer engine sends it) changes nothing
+      return state;
+  }
+}

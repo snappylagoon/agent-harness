@@ -1,0 +1,155 @@
+import { useQueryClient } from "@tanstack/react-query";
+import type { QueryKey } from "@tanstack/react-query";
+import { useEffect } from "react";
+
+import type { AgentClient } from "@agent-harness/client-sdk";
+import { EventType } from "@agent-harness/event-bus";
+
+import { useConnection } from "../../client/ClientProvider";
+import type { SwapChannel } from "../../connection/Swap";
+import { keys } from "../../client/Query";
+
+// The ONE place where the host's event bus (`events.subscribe`) refreshes what the app shows. An event type maps to the query keys it makes stale
+// (`INVALIDATES`); the keys of a burst are joined and invalidated ONCE after a short quiet time, so no screen polls and no screen invalidates
+// by itself on an event. Nothing is lost between the first read and going live (the head is read, the subscribe resumes `after` it, and one
+// look at everything follows), nothing after a drop (the subscribe resumes after the last seq; the SDK's `reconnected` and a `gap` item look at
+// everything again). A host that has no `events.subscribe` is no error: the stream is tried again with a growing pause. A `host.restarting` event
+// marks the swap pending (docs/SELF_EDIT.md, "Client rebinding"): when the stream then ends, the loop waits for the new endpoint instead of the growing
+// pause, and resumes after the last seq it saw.
+
+/** The wait that joins a burst of events into one invalidation, and the pause before a stream is opened again. Tests shorten them. */
+export const busTiming = { debounceMs: 200, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
+
+const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all];
+const SESSION = [keys.sessions.all, keys.tree.all];
+const TURN_ENDED = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all];
+const DELEGATE = [keys.sessions.all, keys.tree.all, keys.agents.all];
+
+/** What each event type makes stale. The queue and the transcript are under `sessions`; a turn may start delegates, so the agents follow it. */
+export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
+  [EventType.SessionCreated]: SESSION,
+  [EventType.SessionUpdated]: SESSION,
+  [EventType.SessionDeleted]: [...SESSION, keys.agents.all],
+  [EventType.TurnStarted]: DELEGATE,
+  [EventType.TurnEnded]: TURN_ENDED,
+  [EventType.TurnFailed]: TURN_ENDED,
+  [EventType.TurnCancelled]: TURN_ENDED,
+  [EventType.TurnWaiting]: [keys.sessions.all, keys.approvals.all],
+  [EventType.JobStarted]: DELEGATE,
+  [EventType.JobFinished]: DELEGATE,
+  [EventType.JobFailed]: DELEGATE,
+  [EventType.DelegateStarted]: DELEGATE,
+  [EventType.DelegateFinished]: DELEGATE,
+  [EventType.ApprovalAsked]: [keys.approvals.all, keys.sessions.all],
+  [EventType.ApprovalSettled]: [keys.approvals.all, keys.sessions.all],
+  [EventType.MemoryChanged]: [keys.memory.all],
+};
+
+// the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
+const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting];
+
+const keyId = (key: QueryKey): string => JSON.stringify(key);
+
+type Item = { readonly kind?: unknown; readonly type?: unknown };
+
+/**
+ * Subscribe and call `invalidate` with the union of the keys of what happened, once per burst. Returns the function that stops it (aborts the
+ * stream, drops what is pending). `invalidate` gets every key at once on the first look, on a `gap` and on a reconnect.
+ */
+export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel } = {}): () => void {
+  const { swap } = options;
+  const abort = new AbortController();
+  const pending = new Map<string, QueryKey>();
+  let flushTimer: ReturnType<typeof setTimeout> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let last = 0;
+  let attempt = 0;
+  let first = true;
+
+  const flush = (): void => {
+    flushTimer = undefined;
+    const list = [...pending.values()];
+    pending.clear();
+    if (list.length > 0 && !abort.signal.aborted) {
+      invalidate(list);
+    }
+  };
+  const mark = (list: readonly QueryKey[]): void => {
+    for (const key of list) {
+      pending.set(keyId(key), key);
+    }
+    flushTimer ??= setTimeout(flush, busTiming.debounceMs);
+  };
+
+  const open = async (): Promise<void> => {
+    let stream: ReturnType<AgentClient["events"]["subscribe"]> | undefined;
+    try {
+      if (first) {
+        // the head first, then resume after it: an event committed between this read and going live is replayed, not lost
+        last = (await client.events.read({ types: TYPES, limit: 1 })).head;
+      }
+      stream = client.events.subscribe({ types: TYPES, after: String(last) }, { signal: abort.signal, onReconnected: () => mark(EVERYTHING) });
+      if (first) {
+        first = false;
+        mark(EVERYTHING); // what was fetched before the head was read
+      }
+      for await (const item of stream) {
+        attempt = 0;
+        const one = item as Item;
+        if (one.kind === "gap") {
+          mark(EVERYTHING);
+        } else if (one.type === EventType.HostRestarting) {
+          swap?.markPending(); // the stream is expected to drop next
+        } else {
+          mark(INVALIDATES[String(one.type)] ?? []);
+        }
+      }
+    } catch {
+      // a dropped connection, or a host with no such stream: opened again below
+    }
+    const seen = Number(stream?.cursor ?? 0);
+    if (Number.isSafeInteger(seen) && seen > last) {
+      last = seen;
+    }
+    if (!abort.signal.aborted && swap?.pending() === true) {
+      try {
+        await swap.waitForEndpoint(busTiming.swapWaitMs);
+        attempt = 0;
+        mark(EVERYTHING); // what happened while the old engine was going away and the new one starting
+        if (!abort.signal.aborted) {
+          void open(); // at once, after the last seq seen
+        }
+        return;
+      } catch {
+        // no endpoint in time: the usual pause below
+      }
+    }
+    if (!abort.signal.aborted) {
+      attempt += 1;
+      retryTimer = setTimeout(() => void open(), Math.min(busTiming.longestPauseMs, busTiming.firstPauseMs * 2 ** Math.min(attempt - 1, 5)));
+    }
+  };
+  void open();
+
+  return () => {
+    abort.abort();
+    clearTimeout(flushTimer);
+    clearTimeout(retryTimer);
+    pending.clear();
+  };
+}
+
+/** Mount once, above the sidebar, the chat and the approvals badge. */
+export function useBusInvalidation(): void {
+  const { client, swap } = useConnection();
+  const queries = useQueryClient();
+  useEffect(
+    () =>
+      startBusInvalidation(client, (list) => {
+        for (const queryKey of list) {
+          void queries.invalidateQueries({ queryKey });
+        }
+      }, { swap }),
+    [client, swap, queries],
+  );
+}

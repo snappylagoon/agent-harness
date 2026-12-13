@@ -1,0 +1,304 @@
+/**
+ * Task folders of a project (docs/PROJECTS.md, "Task folders and worktrees"): `<project>/workspaces/<name>/` holds one git
+ * worktree per git repo (`<name>/<repo-name>/`) and a link to each folder repo. Nothing is stored: the folders on disk and
+ * `git worktree list` are the state, and `session_projects.workspace` names the folder a session works in.
+ *
+ * `create` is idempotent and makes only what is missing; `remove` refuses a dirty folder, an unmerged branch and a folder a live
+ * session works in (`force` overrides the first two, never the third). Git is run through the injected runner. A setup hook runs
+ * only through the injected `IWorktreeHookRunner` (which approves and sandboxes it): with no runner it is refused.
+ */
+
+import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
+import { isAbsolute, join, relative, resolve } from "node:path";
+
+import type { HookDispatcher } from "@agent-harness/agent";
+import { AiErrorCode, ProjectRepoKind, systemClock } from "@agent-harness/core";
+import type { AiCaller, Clock } from "@agent-harness/core";
+import {
+  addWorktree,
+  linkFolder,
+  listWorktrees,
+  removeWorktree,
+  runGit,
+  sanitizeBranchName,
+  unlinkFolder,
+  worktreeStatus,
+  worktreesByBranch,
+} from "@agent-harness/plugin-projects";
+import type { GitRunner } from "@agent-harness/plugin-projects";
+
+import { ProjectAction } from "../Access";
+import type { IAccessPolicy } from "../Access";
+import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
+import { emitWorktreeChange } from "../Hooks";
+import type { Project, ProjectRepo } from "../records";
+import { SessionState } from "../records/Session";
+import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import type { ProjectService } from "./Projects";
+
+/** Runs a setup command in a new worktree: it asks for approval and runs in the sandbox, then answers `ran` or `refused`. */
+export interface IWorktreeHookRunner {
+  run(input: { readonly projectId: string; readonly repo: string; readonly cwd: string; readonly command: string }): Promise<"ran" | "refused">;
+}
+
+export type ProjectWorkspaceServiceOptions = {
+  readonly uow: ISessionUnitOfWork;
+  readonly access: IAccessPolicy;
+  readonly tenant: string;
+  /** The service that loads a project and checks access (the same one the project methods use). */
+  readonly projects: Pick<ProjectService, "load">;
+  readonly clock?: Clock;
+  readonly runGit?: GitRunner;
+  /** The hook dispatcher for `worktree_create` and `worktree_remove`; none: no event. */
+  readonly hooks?: HookDispatcher | null;
+  readonly hookRunner?: IWorktreeHookRunner | null;
+};
+
+export type CreateWorkspaceInput = {
+  readonly name: string;
+  /** Repo names or ids; default all. */
+  readonly repos?: readonly string[];
+  /** The branch of every worktree; default the name, sanitised. */
+  readonly branch?: string;
+  /** What a new branch starts from; default the head of the repo. */
+  readonly base?: string;
+  /** Link the folder repos too (default true). */
+  readonly includeFolders?: boolean;
+  /** A setup command per repo name, run once in a worktree this call created. */
+  readonly hooks?: Readonly<Record<string, string>>;
+  /** One setup command for every git repo (a per-repo entry of `hooks` wins). */
+  readonly setup?: string;
+};
+
+export type WorkspaceRepoMode = "worktree" | "linked" | "marker" | "skipped";
+export type WorkspaceRepoResult = {
+  readonly name: string;
+  readonly kind: ProjectRepoKind;
+  readonly path: string;
+  readonly branch: string | null;
+  readonly mode: WorkspaceRepoMode;
+  readonly created: boolean;
+  readonly hook: "none" | "ran" | "refused";
+};
+export type WorkspaceCreated = { readonly name: string; readonly path: string; readonly repos: readonly WorkspaceRepoResult[] };
+
+export type WorkspaceRepoState = {
+  readonly name: string;
+  readonly kind: ProjectRepoKind;
+  readonly path: string;
+  readonly present: boolean;
+  readonly branch: string | null;
+  /** Branch to worktree path, from `git worktree list` of the repo. */
+  readonly worktrees: Readonly<Record<string, string>>;
+  readonly dirty: boolean;
+  readonly unmerged: boolean;
+};
+export type WorkspaceState = {
+  readonly name: string;
+  readonly path: string;
+  readonly repos: readonly WorkspaceRepoState[];
+  readonly dirty: boolean;
+  readonly unmerged: boolean;
+  /** The ids of the sessions bound to this folder that are not closed. */
+  readonly sessions: readonly string[];
+};
+
+const NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/;
+
+/** A task folder name checked: not empty, no separator, no `..`, not a dot name. */
+export function workspaceFolderName(name: string): string {
+  const trimmed = name.trim();
+  if (trimmed === "" || NAME_FORBIDDEN.test(trimmed) || trimmed.includes("..") || trimmed.startsWith(".") || trimmed.endsWith(".")) {
+    throw new SessionRefused(AiErrorCode.WorkspaceNameInvalid, `'${name}' is not a usable task folder name (no path separators or '..')`);
+  }
+  return trimmed;
+}
+
+export class ProjectWorkspaceService {
+  private readonly clock: Clock;
+  private readonly git: GitRunner;
+
+  constructor(private readonly options: ProjectWorkspaceServiceOptions) {
+    this.clock = options.clock ?? systemClock;
+    this.git = options.runGit ?? runGit;
+  }
+
+  async create(caller: AiCaller, projectId: string, input: CreateWorkspaceInput): Promise<WorkspaceCreated> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
+    const name = workspaceFolderName(input.name);
+    const all = await this.options.uow.projects.listRepos(project.id);
+    const chosen = this.pick(project, all, input.repos);
+    const branch = sanitizeBranchName(input.branch ?? name);
+    const root = this.folderOf(project, name);
+    mkdirSync(root, { recursive: true });
+    const results: WorkspaceRepoResult[] = [];
+    for (const repo of chosen) {
+      const dest = join(root, repo.name);
+      if (repo.kind === ProjectRepoKind.Git) {
+        results.push(await this.createWorktree(project, repo, dest, branch, input));
+      } else if (input.includeFolders ?? true) {
+        results.push(this.createLink(repo, dest));
+      } else {
+        results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
+      }
+    }
+    return { name, path: root, repos: results };
+  }
+
+  async list(caller: AiCaller, projectId: string): Promise<readonly WorkspaceState[]> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.View);
+    const base = join(project.rootPath, "workspaces");
+    if (!existsSync(base)) {
+      return [];
+    }
+    const repos = await this.options.uow.projects.listRepos(project.id);
+    const bound = await this.liveSessions(project);
+    const states: WorkspaceState[] = [];
+    for (const entry of readdirSync(base, { withFileTypes: true }).filter((one) => one.isDirectory())) {
+      states.push(this.stateOf(join(base, entry.name), entry.name, repos, bound));
+    }
+    return states.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async remove(caller: AiCaller, projectId: string, name: string, options: { readonly force?: boolean } = {}): Promise<void> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
+    const folder = workspaceFolderName(name);
+    const root = this.folderOf(project, folder);
+    if (!existsSync(root)) {
+      throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
+    }
+    const repos = await this.options.uow.projects.listRepos(project.id);
+    const state = this.stateOf(root, folder, repos, await this.liveSessions(project));
+    if (state.sessions.length > 0) {
+      throw new SessionConflict(AiErrorCode.WorktreeInUse, `a session works in task folder '${folder}': close it first`);
+    }
+    if (options.force !== true) {
+      if (state.dirty) {
+        throw new SessionConflict(AiErrorCode.WorktreeDirty, `task folder '${folder}' has uncommitted files`);
+      }
+      if (state.unmerged) {
+        throw new SessionConflict(AiErrorCode.WorktreeUnmerged, `task folder '${folder}' has commits that are not merged or pushed`);
+      }
+    }
+    for (const repo of repos) {
+      const dest = join(root, repo.name);
+      if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
+        const branch = state.repos.find((one) => one.name === repo.name)?.branch ?? null;
+        removeWorktree(this.gitRoot(repo), dest, true, this.git);
+        this.emit("remove", project, repo, branch, dest);
+      } else {
+        unlinkFolder(dest);
+      }
+    }
+    // only an empty folder is deleted, and only inside the project folder: anything else a person put there stays
+    if (readdirSync(root).length === 0 && this.inside(project, root)) {
+      rmdirSync(root);
+    }
+  }
+
+  // ---- internals ----
+
+  private folderOf(project: Project, name: string): string {
+    const root = resolve(join(project.rootPath, "workspaces", name));
+    if (!this.inside(project, root)) {
+      throw new SessionRefused(AiErrorCode.WorkspaceNameInvalid, `'${name}' leaves the project folder`);
+    }
+    return root;
+  }
+
+  private inside(project: Project, path: string): boolean {
+    const rel = relative(resolve(project.rootPath, "workspaces"), resolve(path));
+    return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
+  }
+
+  private gitRoot(repo: ProjectRepo): string {
+    return repo.detected?.gitRoot ?? repo.path;
+  }
+
+  private pick(project: Project, all: readonly ProjectRepo[], wanted: readonly string[] | undefined): readonly ProjectRepo[] {
+    if (wanted === undefined || wanted.length === 0) {
+      return all;
+    }
+    return wanted.map((ref) => {
+      const found = all.find((repo) => repo.name === ref || repo.id === ref);
+      if (found === undefined) {
+        throw new SessionNotFound(AiErrorCode.ProjectRepoNotFound, `no repo '${ref}' in project '${project.slug}'`);
+      }
+      return found;
+    });
+  }
+
+  private async createWorktree(project: Project, repo: ProjectRepo, dest: string, branch: string, input: CreateWorkspaceInput): Promise<WorkspaceRepoResult> {
+    const added = addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git);
+    if (added.created) {
+      this.emit("create", project, repo, branch, dest);
+    }
+    const command = input.hooks?.[repo.name] ?? input.setup;
+    let hook: WorkspaceRepoResult["hook"] = "none";
+    if (command !== undefined && added.created) {
+      const runner = this.options.hookRunner ?? null;
+      hook = runner === null ? "refused" : await runner.run({ projectId: project.id, repo: repo.name, cwd: dest, command });
+    }
+    return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, hook };
+  }
+
+  private createLink(repo: ProjectRepo, dest: string): WorkspaceRepoResult {
+    const present = existsSync(dest) || existsSync(`${dest}.link.json`) || isLink(dest);
+    const mode: WorkspaceRepoMode = present ? (existsSync(`${dest}.link.json`) ? "marker" : "linked") : linkFolder(repo.path, dest);
+    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, hook: "none" };
+  }
+
+  private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>): WorkspaceState {
+    const states: WorkspaceRepoState[] = repos.map((repo) => {
+      const dest = join(root, repo.name);
+      const present = existsSync(dest) || existsSync(`${dest}.link.json`);
+      const isWorktree = repo.kind === ProjectRepoKind.Git && existsSync(dest) && !isLink(dest);
+      if (!isWorktree) {
+        return { name: repo.name, kind: repo.kind, path: dest, present, branch: null, worktrees: {}, dirty: false, unmerged: false };
+      }
+      const status = worktreeStatus(dest, repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
+      const worktrees = worktreesByBranch(listWorktrees(this.gitRoot(repo), this.git));
+      return { name: repo.name, kind: repo.kind, path: dest, present, branch: status.branch, worktrees, dirty: status.dirty, unmerged: status.unmerged };
+    });
+    return {
+      name,
+      path: root,
+      repos: states.filter((one) => one.present),
+      dirty: states.some((one) => one.dirty),
+      unmerged: states.some((one) => one.unmerged),
+      sessions: bound.get(name) ?? [],
+    };
+  }
+
+  /** The not-closed sessions of the project by the task folder they work in. */
+  private async liveSessions(project: Project): Promise<ReadonlyMap<string, readonly string[]>> {
+    const byName = new Map<string, string[]>();
+    for (const binding of await this.options.uow.sessionProjects.listByProject(project.id)) {
+      if (binding.workspace === null) {
+        continue;
+      }
+      const session = await this.options.uow.sessions.get(binding.sessionId);
+      if (session === null || session.state === SessionState.Closed) {
+        continue;
+      }
+      byName.set(binding.workspace, [...(byName.get(binding.workspace) ?? []), binding.sessionId]);
+    }
+    return byName;
+  }
+
+  private emit(kind: "create" | "remove", project: Project, repo: ProjectRepo, branch: string | null, path: string): void {
+    emitWorktreeChange(
+      { dispatcher: this.options.hooks ?? null, tenant: this.options.tenant, now: () => this.clock.now() },
+      kind,
+      { projectId: project.id, repo: repo.name, branch, path },
+    );
+  }
+}
+
+function isLink(path: string): boolean {
+  try {
+    return lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}

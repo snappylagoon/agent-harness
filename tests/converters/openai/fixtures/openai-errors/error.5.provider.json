@@ -1,0 +1,10 @@
+{
+  "status": 503,
+  "body": {
+    "error": {
+      "message": "The server is overloaded",
+      "type": "server_error",
+      "code": "server_is_overloaded"
+    }
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "hi"
+    }
+  ],
+  "top_a": 0.3,
+  "logit_bias": {
+    "12": 5
+  },
+  "service_tier": "flex",
+  "user": "u1",
+  "parallel_tool_calls": false
+}

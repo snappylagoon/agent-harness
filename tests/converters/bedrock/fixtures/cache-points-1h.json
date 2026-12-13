@@ -1,0 +1,59 @@
+{
+  "modelId": "eu.anthropic.claude-sonnet-4-6",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "hi"
+        },
+        {
+          "cachePoint": {
+            "type": "default",
+            "ttl": "1h"
+          }
+        }
+      ]
+    }
+  ],
+  "system": [
+    {
+      "text": "be brief"
+    },
+    {
+      "cachePoint": {
+        "type": "default",
+        "ttl": "1h"
+      }
+    }
+  ],
+  "inferenceConfig": {
+    "maxTokens": 4096
+  },
+  "toolConfig": {
+    "tools": [
+      {
+        "toolSpec": {
+          "name": "weather",
+          "description": "weather in a city",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "cachePoint": {
+          "type": "default",
+          "ttl": "1h"
+        }
+      }
+    ]
+  }
+}

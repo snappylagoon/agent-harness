@@ -1,0 +1,33 @@
+{
+  "name": "@agent-harness/plugin-providers",
+  "version": "0.1.0",
+  "description": "Model providers (Bedrock, Ollama, OpenAI-compatible, OpenRouter, Anthropic, Google, Fake) and model resolution",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Anthropic": "./src/Anthropic.ts",
+    "./Bedrock": "./src/Bedrock.ts",
+    "./Fake": "./src/Fake.ts",
+    "./Google": "./src/Google.ts",
+    "./Ollama": "./src/Ollama.ts",
+    "./Openai": "./src/Openai.ts",
+    "./Openrouter": "./src/Openrouter.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-models": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

@@ -1,0 +1,41 @@
+# The plugins of a consumer outside this checkout: every module is a package specifier (`@agent-harness/<package>/<entry>`), not a
+# `./packages/...` path, so the file works from any project that depends on these packages (docs/HOST.md, examples/consumer-sessions.ts).
+# This set runs offline: a scripted provider (`fake:scripted`, and `fake:embed` for embeddings), a libSQL file, our own loop and the
+# builtin tools. The embedding, the tenant, the access policy and the screen are the host's options (createHost), not rows here.
+plugins:
+  - id: clock
+    module: "@agent-harness/plugin-clock/System"
+  - id: storage
+    module: "@agent-harness/plugin-storage/Storage"
+    options: { url: "libsql:./data/consumer.db" }
+  - id: models
+    module: "@agent-harness/plugin-models/Inline"
+  - id: fake
+    module: "@agent-harness/plugin-providers/Fake"
+    options:
+      embedModel: embed
+      cycle: false
+      replies:
+        - { tools: [{ name: current_time, input: {} }] }
+        - "The time was read."
+        - "Second turn answer about pelicans."
+  - id: own
+    module: "@agent-harness/plugin-harnesses/AgentHarness"
+  - id: router
+    module: "@agent-harness/plugin-harnesses/Router"
+  - id: projects
+    module: "@agent-harness/plugin-projects/Detect"
+  - id: builtin
+    module: "@agent-harness/plugin-tools/Builtin"
+    options: { root: ., tools: [current_time, bash, list_files, read_file, write_file, edit_file] }
+  # the four issue tools the shipped builder, reviewer and orchestrator use (docs/ISSUES.md)
+  - id: issues
+    module: "@agent-harness/plugin-tools/Issues"
+
+  # the three delegate talk tools (send_message, delegate_output, ask_parent) a lead and its delegates talk with
+  - id: delegate-talk
+    module: "@agent-harness/plugin-tools/DelegateTalk"
+  # the agents catalogue (docs/AGENTS.md): the shipped examples, and the files of AGENT_HARNESS_AGENTS_DIR when it is set
+  - id: agents-directory
+    module: "@agent-harness/plugin-agents/Directory"
+    options: { shipped: true }

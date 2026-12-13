@@ -1,0 +1,14 @@
+{
+  "status": 429,
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Rate limit reached",
+      "metadata": {
+        "error_type": "rate_limit_exceeded",
+        "provider_code": "rate_limit_exceeded"
+      }
+    }
+  },
+  "retryable": true
+}

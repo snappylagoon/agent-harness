@@ -1,0 +1,18 @@
+{
+  "dropped": [
+    {
+      "field": "temperature",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "top_p",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "frequency_penalty",
+      "reason": "unsupported by this model"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

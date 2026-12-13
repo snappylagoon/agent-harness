@@ -1,0 +1,14 @@
+{
+  "status": 500,
+  "body": {
+    "error": {
+      "code": 500,
+      "message": "llama runner process has terminated",
+      "metadata": {
+        "error_type": "server",
+        "provider_code": "http_500"
+      }
+    }
+  },
+  "retryable": true
+}

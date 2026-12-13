@@ -1,0 +1,109 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { HARNESS_PREFIX } from "@agent-harness/protocol";
+import { runGit } from "@agent-harness/plugin-projects";
+
+import { call, cleanup, startServer } from "./Support";
+import type { Running } from "./Support";
+
+// The projects routes over a real server, a temporary projects base and temporary git repositories: the wire shapes, the status of each
+// refusal and the scopes. The rules themselves are tested in tests/sessions/Projects.test.ts.
+
+const P = `${HARNESS_PREFIX}/projects`;
+const temp = mkdtempSync(join(tmpdir(), "api-prj-"));
+let running: Running;
+
+function gitRepo(name: string): string {
+  const path = join(temp, name);
+  mkdirSync(path, { recursive: true });
+  runGit(["init", "-q", "-b", "main"], path);
+  runGit(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], path);
+  return path;
+}
+
+beforeAll(async () => {
+  running = await startServer({ projects: join(temp, "projects") });
+});
+afterAll(async () => {
+  await cleanup();
+  rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+});
+
+describe("a project over REST", () => {
+  test("create with a repo, get, list, add a repo, update, remove", async () => {
+    const created = await call(running, "POST", P, { body: { name: "Shop", repos: [gitRepo("shop-web")] } });
+    expect(created.status).toBe(200);
+    const project = created.json.data;
+    expect(project).toMatchObject({ slug: "shop", kind: "coding", owner_id: "ann", root_path: join(temp, "projects", "shop") });
+    expect(project.repos[0]).toMatchObject({ name: "shop-web", source: "linked", kind: "git", position: 0, detected: { branch: "main", remotes: [] } });
+
+    expect((await call(running, "GET", `${P}/${project.id}`)).json.data.repos).toHaveLength(1);
+    expect((await call(running, "GET", P)).json.data).toMatchObject({ items: [{ id: project.id }], next_cursor: null });
+
+    const added = await call(running, "POST", `${P}/${project.id}/repos`, { body: { path: gitRepo("shop-api"), name: "api" } });
+    expect(added.json.data).toMatchObject({ name: "api", project_id: project.id });
+    expect((await call(running, "GET", `${P}/shop/repos`)).json.data.items.map((repo: { name: string }) => repo.name)).toEqual(["shop-web", "api"]);
+    expect((await call(running, "POST", `${P}/${project.id}/repos/api/redetect`)).json.data.kind).toBe("git");
+    expect((await call(running, "DELETE", `${P}/${project.id}/repos/api`)).json).toEqual({ ok: true, data: {} });
+
+    const renamed = await call(running, "PATCH", `${P}/${project.id}`, { body: { name: "Shop 2" } });
+    expect(renamed.json.data).toMatchObject({ name: "Shop 2", slug: "shop" });
+
+    expect((await call(running, "DELETE", `${P}/${project.id}`)).json).toEqual({ ok: true, data: {} });
+    expect(existsSync(project.root_path)).toBe(false);
+    expect((await call(running, "GET", P)).json.data.items).toEqual([]);
+  });
+
+  test("an update over a stale expected_updated_at is 409 project_conflict", async () => {
+    const { json } = await call(running, "POST", P, { body: { name: "Stale" } });
+    const id = json.data.id;
+    await call(running, "PATCH", `${P}/${id}`, { body: { name: "Fresh" } });
+    const stale = await call(running, "PATCH", `${P}/${id}`, { body: { name: "Lost", expected_updated_at: json.data.updated_at } });
+    expect({ status: stale.status, code: stale.json.error.code }).toEqual({ status: 409, code: "project_conflict" });
+  });
+
+  const refusals: readonly (readonly [label: string, verb: string, path: string, body: unknown, token: string, status: number, code: string])[] = [
+    ["a project that is not there", "GET", `${P}/nope`, undefined, "agha_ann_secret", 404, "project_not_found"],
+    ["a path that is not absolute", "POST", `${P}/add`, { path: "relative/folder" }, "agha_ann_secret", 422, "project_path_invalid"],
+    ["a token without projects:read", "GET", P, undefined, "agha_reader_secret", 403, "forbidden_scope"],
+    ["a token without projects:write", "POST", P, { name: "x" }, "agha_reader_secret", 403, "forbidden_scope"],
+  ];
+  test.each(refusals)("%s", async (_label, verb, path, body, token, status, code) => {
+    const { json, status: got } = await call(running, verb, path, { token, ...(body === undefined ? {} : { body }) });
+    expect({ status: got, code: json.error.code }).toEqual({ status, code });
+  });
+
+  test("another person does not see the project", async () => {
+    const { json } = await call(running, "POST", P, { body: { name: "Private" } });
+    const seen = await call(running, "GET", `${P}/${json.data.id}`, { token: "agha_bob_secret" });
+    expect({ status: seen.status, code: seen.json.error.code }).toEqual({ status: 404, code: "project_not_found" });
+    expect((await call(running, "GET", P, { token: "agha_bob_secret" })).json.data.items).toEqual([]);
+  });
+});
+
+describe("task folders over REST", () => {
+  test("create, list, a dirty remove is 409 worktree_dirty, a forced remove goes", async () => {
+    const project = (await call(running, "POST", P, { body: { name: "Tasks", repos: [gitRepo("tasks-api")] } })).json.data;
+    const W = `${P}/${project.id}/workspaces`;
+    const made = await call(running, "POST", W, { body: { name: "fix-login", branch: "fix-login" } });
+    expect(made.status).toBe(200);
+    expect(made.json.data).toMatchObject({ name: "fix-login", repos: [{ name: "tasks-api", kind: "git", mode: "worktree", branch: "fix-login", created: true, hook: "none" }] });
+
+    writeFileSync(join(made.json.data.repos[0].path, "scratch.txt"), "x");
+    const listed = await call(running, "GET", W);
+    expect(listed.json.data).toMatchObject({ items: [{ name: "fix-login", dirty: true, sessions: [], repos: [{ name: "tasks-api", dirty: true }] }], next_cursor: null });
+
+    const refused = await call(running, "DELETE", `${W}/fix-login`);
+    expect({ status: refused.status, code: refused.json.error.code }).toEqual({ status: 409, code: "worktree_dirty" });
+    expect((await call(running, "DELETE", `${W}/fix-login?force=true`)).json).toEqual({ ok: true, data: {} });
+    expect((await call(running, "GET", W)).json.data.items).toEqual([]);
+  });
+
+  test("a token without projects:write cannot make one", async () => {
+    const { status, json } = await call(running, "POST", `${P}/nope/workspaces`, { token: "agha_reader_secret", body: { name: "x" } });
+    expect({ status, code: json.error.code }).toEqual({ status: 403, code: "forbidden_scope" });
+  });
+});

@@ -1,0 +1,136 @@
+// The modules a compiled program hands the host (docs/COMPILED_BUILD.md): a bundle cannot import a plugins row's module by name, so
+// every module the shipped plugins files name is imported here, as a value, and passed as `modules` to `createHost`. Used by the
+// sidecar (`Sidecar.ts`) and by the CLI's `serve` and `--local`. A row naming a module that is not here still loads by name.
+import * as auth from "@agent-harness/plugin-auth/Auth";
+import * as clock from "@agent-harness/plugin-clock/System";
+import * as clockManual from "@agent-harness/plugin-clock/Manual";
+import * as commandsClient from "@agent-harness/plugin-commands/Client";
+import * as commandsDebug from "@agent-harness/plugin-commands/Debug";
+import * as commandsDirectory from "@agent-harness/plugin-commands/Directory";
+import * as commandsExamples from "@agent-harness/plugin-commands/Examples";
+import * as commandsFiles from "@agent-harness/plugin-commands/Files";
+import * as commandsMemory from "@agent-harness/plugin-commands/Memory";
+import * as commandsModels from "@agent-harness/plugin-commands/Models";
+import * as commandsSessions from "@agent-harness/plugin-commands/Sessions";
+import * as commandsTurns from "@agent-harness/plugin-commands/Turns";
+import * as harnessOwn from "@agent-harness/plugin-harnesses/AgentHarness";
+import * as harnessRouter from "@agent-harness/plugin-harnesses/Router";
+import * as modelsCatalogue from "@agent-harness/plugin-models/Catalogue";
+import * as modelsInline from "@agent-harness/plugin-models/Inline";
+import * as modelsTools from "@agent-harness/plugin-models/Tools";
+import * as projectsDetect from "@agent-harness/plugin-projects/Detect";
+import * as providersAnthropic from "@agent-harness/plugin-providers/Anthropic";
+import * as providersBedrock from "@agent-harness/plugin-providers/Bedrock";
+import * as providersFake from "@agent-harness/plugin-providers/Fake";
+import * as providersGoogle from "@agent-harness/plugin-providers/Google";
+import * as providersOllama from "@agent-harness/plugin-providers/Ollama";
+import * as providersOpenai from "@agent-harness/plugin-providers/Openai";
+import * as providersOpenrouter from "@agent-harness/plugin-providers/Openrouter";
+import * as promptsDirectory from "@agent-harness/plugin-prompts/Directory";
+import * as promptsTools from "@agent-harness/plugin-prompts/Tools";
+import * as secretsDb from "@agent-harness/plugin-secrets/Db";
+import * as seamAccess from "@agent-harness/plugin-seams/Access";
+import * as seamEmbedding from "@agent-harness/plugin-seams/Embedding";
+import * as seamExtractors from "@agent-harness/plugin-seams/Extractors";
+import * as seamFiles from "@agent-harness/plugin-seams/Files";
+import * as seamScreen from "@agent-harness/plugin-seams/Screen";
+import * as seamTenant from "@agent-harness/plugin-seams/Tenant";
+import * as seamTraceStore from "@agent-harness/plugin-seams/TraceStore";
+import * as marketplaceBundles from "@agent-harness/plugin-marketplace/Bundles";
+import * as marketplaceService from "@agent-harness/plugin-marketplace/Marketplace";
+import * as mcpServers from "@agent-harness/plugin-mcp/Servers";
+import * as skillsDirectory from "@agent-harness/plugin-skills/Directory";
+import * as skillsAuthored from "@agent-harness/plugin-skills/Authored";
+import * as skillsInternal from "@agent-harness/plugin-skills/Internal";
+import * as storage from "@agent-harness/plugin-storage/Storage";
+import * as toolsBuiltin from "@agent-harness/plugin-tools/Builtin";
+import * as toolsIssues from "@agent-harness/plugin-tools/Issues";
+import * as toolsDelegateTalk from "@agent-harness/plugin-tools/DelegateTalk";
+import * as toolsDelegates from "@agent-harness/plugin-tools/Delegates";
+import * as toolsFiles from "@agent-harness/plugin-tools/Files";
+import * as agentsDirectory from "@agent-harness/plugin-agents/Directory";
+import * as uiDirectory from "@agent-harness/plugin-ui/Directory";
+import * as uiPlugins from "@agent-harness/plugin-ui/Plugins";
+import * as uiTools from "@agent-harness/plugin-ui/Tools";
+import * as toolsLocal from "@agent-harness/plugin-tools/Local";
+import * as toolsMemory from "@agent-harness/plugin-tools/Memory";
+import * as toolsRuntime from "@agent-harness/plugin-tools/Runtime";
+import * as traceArchive from "@agent-harness/plugin-trace/Archive";
+import type { HostExtractorsRow } from "@agent-harness/host";
+import * as libsql from "storage-mikro-libsql";
+
+/** Module specifier (as a plugins row writes it, or a storage driver's package name) to its namespace. */
+export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
+  "@agent-harness/plugin-auth/Auth": auth,
+  "@agent-harness/plugin-clock/System": clock,
+  "@agent-harness/plugin-clock/Manual": clockManual,
+  "@agent-harness/plugin-commands/Client": commandsClient,
+  "@agent-harness/plugin-commands/Debug": commandsDebug,
+  "@agent-harness/plugin-commands/Directory": commandsDirectory,
+  "@agent-harness/plugin-commands/Examples": commandsExamples,
+  "@agent-harness/plugin-commands/Files": commandsFiles,
+  "@agent-harness/plugin-commands/Memory": commandsMemory,
+  "@agent-harness/plugin-commands/Models": commandsModels,
+  "@agent-harness/plugin-commands/Sessions": commandsSessions,
+  "@agent-harness/plugin-commands/Turns": commandsTurns,
+  "@agent-harness/plugin-harnesses/AgentHarness": harnessOwn,
+  "@agent-harness/plugin-harnesses/Router": harnessRouter,
+  "@agent-harness/plugin-models/Catalogue": modelsCatalogue,
+  "@agent-harness/plugin-models/Inline": modelsInline,
+  "@agent-harness/plugin-models/Tools": modelsTools,
+  "@agent-harness/plugin-projects/Detect": projectsDetect,
+  "@agent-harness/plugin-providers/Anthropic": providersAnthropic,
+  "@agent-harness/plugin-providers/Bedrock": providersBedrock,
+  "@agent-harness/plugin-providers/Fake": providersFake,
+  "@agent-harness/plugin-providers/Google": providersGoogle,
+  "@agent-harness/plugin-providers/Ollama": providersOllama,
+  "@agent-harness/plugin-providers/Openai": providersOpenai,
+  "@agent-harness/plugin-providers/Openrouter": providersOpenrouter,
+  "@agent-harness/plugin-prompts/Directory": promptsDirectory,
+  "@agent-harness/plugin-prompts/Tools": promptsTools,
+  "@agent-harness/plugin-secrets/Db": secretsDb,
+  "@agent-harness/plugin-seams/Access": seamAccess,
+  "@agent-harness/plugin-seams/Embedding": seamEmbedding,
+  "@agent-harness/plugin-seams/Extractors": seamExtractors,
+  "@agent-harness/plugin-seams/Files": seamFiles,
+  "@agent-harness/plugin-seams/Screen": seamScreen,
+  "@agent-harness/plugin-seams/Tenant": seamTenant,
+  "@agent-harness/plugin-seams/TraceStore": seamTraceStore,
+  "@agent-harness/plugin-marketplace/Bundles": marketplaceBundles,
+  "@agent-harness/plugin-marketplace/Marketplace": marketplaceService,
+  "@agent-harness/plugin-mcp/Servers": mcpServers,
+  "@agent-harness/plugin-skills/Directory": skillsDirectory,
+  "@agent-harness/plugin-skills/Authored": skillsAuthored,
+  "@agent-harness/plugin-skills/Internal": skillsInternal,
+  "@agent-harness/plugin-storage/Storage": storage,
+  "@agent-harness/plugin-tools/Builtin": toolsBuiltin,
+  "@agent-harness/plugin-tools/Issues": toolsIssues,
+  "@agent-harness/plugin-tools/DelegateTalk": toolsDelegateTalk,
+  "@agent-harness/plugin-tools/Delegates": toolsDelegates,
+  "@agent-harness/plugin-tools/Files": toolsFiles,
+  "@agent-harness/plugin-agents/Directory": agentsDirectory,
+  "@agent-harness/plugin-ui/Directory": uiDirectory,
+  "@agent-harness/plugin-ui/Plugins": uiPlugins,
+  "@agent-harness/plugin-ui/Tools": uiTools,
+  "@agent-harness/plugin-tools/Local": toolsLocal,
+  "@agent-harness/plugin-tools/Memory": toolsMemory,
+  "@agent-harness/plugin-tools/Runtime": toolsRuntime,
+  "@agent-harness/plugin-trace/Archive": traceArchive,
+  "storage-mikro-libsql": libsql,
+};
+
+/** True inside a `bun build --compile` executable, where every file's `import.meta.url` is the executable's. */
+export function isCompiled(url: string = import.meta.url): boolean {
+  return /[$]bunfs|~BUN|%7EBUN/i.test(url);
+}
+
+/**
+ * What a program gives `createHost` so a bundle works: the module map, and (compiled only) the shipped extractors run in the worker
+ * that was built as the second entry, beside the executable. From the sources the host's own defaults apply.
+ */
+export function bundledOptions(): { readonly modules: Readonly<Record<string, object>>; readonly extractors?: HostExtractorsRow } {
+  if (!isCompiled()) {
+    return { modules: BUNDLED_MODULES };
+  }
+  return { modules: BUNDLED_MODULES, extractors: { defaults: true, workerUrl: new URL("./Worker.ts", import.meta.url).href } };
+}

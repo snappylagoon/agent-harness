@@ -1,0 +1,39 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
+import { ROOT } from "../guards/SourceScan";
+
+// The CLI is a consumer of the SDK: it reaches the server code (host, API) only in the two places that need it, and nowhere else.
+
+const FOLDER = join(ROOT, "apps", `${HARNESS_NAME}-cli`, "src");
+const sources = [...new Bun.Glob("**/*.ts").scanSync({ cwd: FOLDER })].map((file) => file.replaceAll("\\", "/")).sort();
+const imports = (file: string): string[] =>
+  [...readFileSync(join(FOLDER, file), "utf8").matchAll(/(?:\bimport|\bexport)\b[^;'"`]*?\bfrom\s*["']([^"']+)["']|\bimport\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1] ?? m[2]!);
+
+const scoped = (names: string, tail = ""): RegExp => new RegExp(`^@${HARNESS_NAME}/(${names})${tail}`);
+const SERVER_SIDE = scoped("api|host|core");
+const PUBLIC = scoped("client-sdk|protocol", "$");
+
+describe("what the CLI imports", () => {
+  test("only the SDK, the protocol, node and its own files, apart from the server-side entry points", () => {
+    const offenders = sources.flatMap((file) => imports(file).filter((s) => !/^(\.|node:)/.test(s) && !PUBLIC.test(s) && !SERVER_SIDE.test(s)).map((s) => `${file}: ${s}`));
+    expect(offenders).toEqual([]);
+  });
+
+  test("the host and the API app are imported by `serve` and `--local` only", () => {
+    const hostOrApi = scoped("api|host");
+    expect(sources.filter((file) => imports(file).some((s) => hostOrApi.test(s)))).toEqual(["Connect.ts", "commands/Serve.ts"]);
+  });
+
+  test("the core is imported by the `--local` caller only (the issue and project commands take their enums from the protocol)", () => {
+    const core = scoped("core");
+    expect(sources.filter((file) => imports(file).some((s) => core.test(s)))).toEqual(["Connect.ts"]);
+  });
+
+  test("the SDK's testing entry is for tests: no production file imports it", () => {
+    expect(sources.filter((file) => imports(file).some((s) => s.endsWith("/testing")))).toEqual([]);
+  });
+});

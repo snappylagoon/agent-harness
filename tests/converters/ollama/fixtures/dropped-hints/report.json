@@ -1,0 +1,26 @@
+{
+  "dropped": [
+    {
+      "field": "top_a",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "logit_bias",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "parallel_tool_calls",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "service_tier",
+      "reason": "Ollama has no equivalent"
+    },
+    {
+      "field": "user",
+      "reason": "Ollama has no equivalent"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

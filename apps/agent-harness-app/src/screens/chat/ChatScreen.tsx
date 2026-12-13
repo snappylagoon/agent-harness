@@ -21,6 +21,8 @@ import { ThreadNotice } from "./ThreadNotice";
 import { useAnswer } from "../../features/approvals/Approvals";
 import { contextWindowOf } from "../../features/chat/Adapter";
 import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
+import { boxKey, boxSendStore } from "../../modules/ComposerApi";
+import { runSend } from "../../features/chat/SendSteps";
 import type { AskAnswer } from "../../features/chat/ComposerContextMenu";
 import { AskKind, openAskOf } from "../../features/chat/ComposerContextMenuAsk";
 import type { OpenAsk } from "../../features/chat/ComposerContextMenuAsk";
@@ -143,16 +145,20 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
 
   const send = useMutation({
     mutationFn: async ({ text, files }: Outgoing) => {
-      for (const file of files) {
-        await client.files.attach({ sessionId, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type });
-      }
-      if (files.length > 0) {
-        await queries.invalidateQueries({ queryKey: keys.files.all });
-      }
-      return client.turns.start({ sessionId, message: text, expandCommands: true, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }), ...(settings === undefined ? {} : { settings }) });
+      const result: { value: Awaited<ReturnType<typeof client.turns.start>> | null } = { value: null };
+      await runSend(boxSendStore(boxKey(sessionId)), {
+        create: async () => sessionId,
+        attach: (id, file, signal) => client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal }),
+        start: async (id, message, idempotencyKey, signal) => {
+          result.value = await client.turns.start({ sessionId: id, message, expandCommands: true, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }), ...(settings === undefined ? {} : { settings }) }, { idempotencyKey, signal });
+        },
+      }, files, text);
+      if (result.value === null) throw new Error("This session already has a send in flight.");
+      return result.value;
     },
     onSuccess: (started, { text }) => settle(started, text),
     onError: notifyError,
+    onSettled: (_result, _error, { files }) => files.length === 0 ? undefined : queries.invalidateQueries({ queryKey: keys.files.all }),
   });
 
   const regenerate = useMutation({

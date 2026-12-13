@@ -22,8 +22,8 @@ import type { AskAnswer } from "./ComposerContextMenu";
 import type { OpenAsk } from "./ComposerContextMenuAsk";
 import { MENU_IDLE, MenuEventType, reduceMenu } from "./ComposerContextMenuState";
 import { ComposerMenu } from "./ComposerMenu";
-import { EditEventType, EditKind, EnterAction, NO_EDIT, PendingEventType, controlsOf, enterActionOf, phaseOf, reduceEdit, reducePending, textAfterEnd } from "./ComposerState";
-import type { ComposerEdit } from "./ComposerState";
+import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
+import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
 import { ContextMeter } from "./ContextMeter";
 import { FoldersChip } from "./FoldersChip";
@@ -33,7 +33,14 @@ import { ModelSelector } from "./ModelSelector";
 import type { DraftModel } from "../models/Offerings";
 import { RowKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
-import { boxKey, readBox, useBox, writeBox } from "../../modules/ComposerApi";
+import { boxKey, boxLifetime, boxSendStore, readBox, readBoxEdit, sameBox, sendBox, updateBoxEdit, useBox, useBoxEdit, useBoxSend, writeBox } from "../../modules/ComposerApi";
+import type { ComposerStash } from "../../modules/ComposerApi";
+import { classifyPaste, fileBlockReason, PasteDecisionKind, pastedTextOf, snapshotPaste, stageFile } from "./ComposerPaste";
+import { fileKey, SendKind, SendStep } from "./SendSteps";
+import { PastedTextPreview, PreviewKind } from "./PastedTextPreview";
+import type { Preview } from "./PastedTextPreview";
+import { useOfferings } from "../models/Offerings";
+import { choiceOf as modelChoiceOf } from "./Settings";
 import { PickerKey, choiceOf, ChoiceKind, commandInDraft, insertToken, PickerTrigger } from "./PickerState";
 import { BannerEventType, NO_BANNER, reduceBanner, visibleAlert } from "./ComposerBanner";
 import { NO_POPUP, PopupEventType, PopupKind, plusOf, reducePopup } from "./ComposerPopup";
@@ -58,10 +65,8 @@ import { queueTiming, useQueue } from "./useQueue";
 const RunConfirm = lazy(() => import("./RunDialogs").then((module) => ({ default: module.RunConfirm })));
 const HelpDialog = lazy(() => import("./RunDialogs").then((module) => ({ default: module.HelpDialog })));
 
-type Chip = { readonly id: number; readonly file: File };
+type Chip = { readonly id: string; readonly file: File };
 
-/** What the box held before a queued message was loaded into it: given back when the edit ends. */
-type Stash = { readonly text: string; readonly chips: readonly Chip[] };
 
 export type ComposerProps = {
   /** Null on the new-session landing: the session does not exist yet, the model is `draftModel`'s. */
@@ -104,19 +109,35 @@ export const READ_ONLY_NOTE = "Read-only: this session is focused in another pan
 export function Composer({ sessionId, timelineId = null, contextWindow = null, labels, running, onSend, onStop, onViewAttachments, onStarted, onOpenSettings, lastTurnId = null, onEditLast, draftModel, autoFocus, ask = null, onAnswer, sessionType = null }: ComposerProps) {
   // The draft is the host's (modules/ComposerApi), per session: a replacement composer shares it, so it is still here when the plugin goes away.
   const boxId = boxKey(sessionId ?? undefined);
-  const draft = useBox(boxId).draft;
+  const hostBox = useBox(boxId);
+  const draft = hostBox.draft;
   const setDraft = useCallback((text: string): void => writeBox(boxId, { draft: text, files: readBox(boxId).files }), [boxId]);
-  const [chips, setChips] = useState<readonly Chip[]>([]);
+  const chips = hostBox.files.map((file) => ({ id: fileKey(file), file }));
+  const setChips = (next: readonly Chip[] | ((current: readonly Chip[]) => readonly Chip[])): void => {
+    const current = readBox(boxId);
+    const files = (typeof next === "function" ? next(current.files.map((file) => ({ id: fileKey(file), file }))) : next).map((chip) => chip.file);
+    writeBox(boxId, { ...current, files });
+  };
+  const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  const [previewState, setPreview] = useState<Preview>({ kind: PreviewKind.Closed });
+  const preview = previewState.kind === PreviewKind.Text ? previewState.file : null;
+  const composing = useRef(false);
+  const offerings = useOfferings();
+  const model = draftModel?.value.model ?? modelChoiceOf(labels).model;
+  const capabilities = offerings.data?.find((one) => one.address === model)?.capabilities;
+  const blocked = hostBox.files.map((file) => fileBlockReason(file, capabilities, hostBox.files)).find((reason) => reason !== null);
+  useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); composing.current = false; }, [boxId]);
   const [dragging, setDragging] = useState(false);
-  const [pending, dispatch] = useReducer(reducePending, null);
-  const [edit, dispatchEdit] = useReducer(reduceEdit<Stash>, NO_EDIT as ComposerEdit<Stash>);
+  const [localPending, dispatch] = useReducer(reducePending, null);
+  const sending = useBoxSend(boxId);
+  const pending = sending.kind === SendKind.Creating || sending.kind === SendKind.Attaching || sending.kind === SendKind.Starting ? running ? PendingKind.Queue : PendingKind.Send : localPending;
+  const edit = useBoxEdit(boxId);
+  const dispatchEdit = useCallback((event: EditEvent<ComposerStash>) => updateBoxEdit(boxId, event), [boxId]);
   const [banner, sendBanner] = useReducer(reduceBanner, NO_BANNER);
-  const counter = useRef(0);
   const box = useRef<HTMLTextAreaElement | null>(null);
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const chipsRef = useRef(chips);
-  chipsRef.current = chips;
+  const activeBox = useRef(boxId);
+  activeBox.current = boxId;
+  useEffect(() => { dispatch({ type: PendingEventType.Failed }); }, [boxId]);
   const client = useClient();
   const theme = useTheme();
   const sidebar = useSidebar();
@@ -128,7 +149,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const popupOpen = (kind: PopupKind) => (open: boolean): void => (open ? openPopup(kind === PopupKind.Queue ? { kind: PopupKind.Queue } : { kind: PopupKind.Meter }) : sendPopup({ type: PopupEventType.Close, kind }));
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const queue = useQueue(sessionId, { editing: edit.kind === EditKind.Editing ? { requestId: edit.requestId, leaseId: edit.leaseId } : null });
-  const phase = phaseOf(running, draft.trim() !== "", pending, edit);
+  const phase = phaseOf(running, (edit.kind === EditKind.Editing || blocked === undefined) && draft.trim() !== "", pending, edit, blocked === undefined && chips.length > 0);
   const controls = controlsOf(phase, running);
   const editing = edit.kind === EditKind.Editing ? edit : null;
 
@@ -137,9 +158,11 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     if (editing === null) {
       return;
     }
-    sendBanner({ type: BannerEventType.Cleared }); // a notice belongs to the edit it was raised in
-    setDraft(textAfterEnd(end, draftRef.current, editing.stash.text));
-    setChips(editing.stash.chips);
+    const currentEdit = readBoxEdit(boxId);
+    if (currentEdit.kind !== EditKind.Editing || currentEdit.leaseId !== editing.leaseId) return;
+    if (activeBox.current === boxId) sendBanner({ type: BannerEventType.Cleared }); // a notice belongs to its origin
+    const current = readBox(boxId);
+    writeBox(boxId, { draft: textAfterEnd(end, current.draft, editing.stash.text), files: [...editing.stash.files, ...current.files] });
     dispatchEdit({ type: end });
   };
 
@@ -148,17 +171,25 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       return;
     }
     dispatchEdit({ type: EditEventType.Request, requestId });
+    const lifetime = boxLifetime(boxId);
     const started = await queue.beginEdit(requestId);
     if (started === null) {
-      dispatchEdit({ type: EditEventType.Refused });
+      const current = readBoxEdit(boxId);
+      if (sameBox(boxId, lifetime) && current.kind === EditKind.Beginning && current.requestId === requestId) dispatchEdit({ type: EditEventType.Refused });
+      return;
+    }
+    const waiting = readBoxEdit(boxId);
+    if (!sameBox(boxId, lifetime) || waiting.kind !== EditKind.Beginning || waiting.requestId !== requestId) {
+      await queue.cancel(requestId, started.leaseId).catch(() => undefined);
       return;
     }
     // what the box holds now, when the lease is granted, is what the edit gives back (the person may have typed while it was asked for)
-    dispatchEdit({ type: EditEventType.Begin, requestId, leaseId: started.leaseId, stash: { text: draftRef.current, chips: chipsRef.current } });
+    const current = readBox(boxId);
+    dispatchEdit({ type: EditEventType.Begin, requestId, leaseId: started.leaseId, stash: { text: current.draft, files: current.files } });
     setDraft(started.text);
     setChips([]);
     sendBanner({ type: BannerEventType.Cleared });
-    box.current?.focus();
+    if (activeBox.current === boxId) box.current?.focus();
   };
 
   const save = async (): Promise<void> => {
@@ -169,9 +200,9 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     try {
       await queue.commit(editing.requestId, editing.leaseId, draft.trim());
       endEdit(EditEventType.Saved);
-      dispatch({ type: PendingEventType.Answered });
+      if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch (error) {
-      dispatch({ type: PendingEventType.Failed });
+      if (activeBox.current === boxId) dispatch({ type: PendingEventType.Failed });
       if (leaseLost(error)) {
         endEdit(EditEventType.Lost);
         sendBanner({ type: BannerEventType.Lost });
@@ -219,7 +250,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       });
     }, queueTiming.renewMs);
     return () => clearInterval(timer);
-    // The lease is what the timer is for; the closures it calls read the latest box through `draftRef`.
+    // The lease is what the timer is for; completions read the origin box and check its current lease.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [leaseKey]);
 
@@ -238,7 +269,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     ...(onOpenSettings === undefined ? {} : { openSettings: onOpenSettings }),
     ...(onViewAttachments === undefined ? {} : { openAttachments: onViewAttachments }),
     ...(onEditLast === undefined ? {} : { editLastMessage: onEditLast }),
-    attachFiles: () => void native.pickFiles().then(add),
+    attachFiles: () => void pick(),
     openPlus: (sub: PlusSub) => dispatchPlus({ type: PlusEventType.Opened, sub }),
     openModal,
     showHelp: (search: string) => openPopup({ kind: PopupKind.Help, search }),
@@ -258,16 +289,26 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const alert = visibleAlert(banner, runner.feedback.kind === FeedbackKind.Problem ? { title: runner.feedback.title, message: runner.feedback.message } : null);
 
   const add = (picked: readonly (File | string)[]): void => {
+    if (readOnly) return;
     const { files, unreadable } = splitPicked(picked);
     if (unreadable.length > 0) {
       notifyInfo(`This build cannot read a file from its path (${unreadable.join(", ")}). Drop the file on the message box instead.`);
     }
-    setChips((current) => [...current, ...files.map((file) => ({ id: (counter.current += 1), file }))]);
+    const staged = files.map(stageFile);
+    setChips((current) => [...current, ...staged.map((file) => ({ id: fileKey(file), file }))]);
+    if (editing !== null && files.length > 0) setPasteNotice("Files are kept with your normal draft when this queued-message edit ends; Save changes only its text.");
+  };
+
+  const pick = async (): Promise<void> => {
+    if (readOnly) return;
+    const lifetime = boxLifetime(boxId);
+    const picked = await native.pickFiles();
+    if (sameBox(boxId, lifetime)) add(picked);
   };
 
   /** Enter and Send, and a command chosen in a picker (`override`: its line). A command line runs as a send in flight; anything else is sent. */
   const submit = async (override?: string): Promise<void> => {
-    if (readOnly) {
+    if (readOnly || (editing === null && blocked !== undefined)) {
       return;
     }
     const text = (override ?? draft).trim();
@@ -282,17 +323,17 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     picker.close();
     const decision = decideLine(text, { hasSession: sessionId !== null, hasFiles: chips.length > 0 });
     if (decision.kind === LineKind.Run) {
-      const before = draftRef.current;
+      const before = readBox(boxId).draft;
       dispatch({ type: PendingEventType.BeginCommand });
       let end: RunEnd = RunEnd.CommandFailed;
       try {
         end = await runner.run(decision.line);
       } finally {
         // the pending state always ends, whatever the run did
-        dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
+        if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
       }
       if (end === RunEnd.Done) {
-        if (draftRef.current === before) {
+        if (readBox(boxId).draft === before) {
           setDraft("");
         }
         return;
@@ -302,17 +343,22 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       }
       // SendAsTyped: it was not a command after all; the message goes on as typed.
     }
-    const sent = chips;
     dispatch({ type: PendingEventType.Begin, running });
-    setDraft("");
-    setChips([]);
     try {
-      await onSend(text, sent.map((chip) => chip.file));
-      dispatch({ type: PendingEventType.Answered });
+      await sendBox(boxId, text, chips.map((chip) => chip.file), onSend);
+      if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch {
-      setDraft(text);
-      setChips(sent);
-      dispatch({ type: PendingEventType.Failed });
+      const failed = boxSendStore(boxId).current;
+      if (failed.kind === SendKind.Failed && failed.step === SendStep.Attach) {
+        const current = readBox(boxId);
+        const file = current.files.find((one) => fileKey(one) === failed.fileKey);
+        const text = file === undefined ? undefined : pastedTextOf(file);
+        if (text !== undefined) {
+          writeBox(boxId, { draft: current.draft === "" ? text : `${current.draft}\n\n${text}`, files: current.files.filter((one) => one !== file) });
+          if (activeBox.current === boxId) setPasteNotice("The pasted text could not be attached and has been kept in the message instead.");
+        }
+      }
+      if (activeBox.current === boxId) dispatch({ type: PendingEventType.Failed });
     }
   };
 
@@ -373,6 +419,8 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           <ProblemAlert message={alert.message} title={alert.title} />
         </div>
       )}
+      {pasteNotice === null ? null : <p role="status" className="mb-2 text-xs text-muted-foreground">{pasteNotice}</p>}
+      {blocked === undefined ? null : <ProblemAlert message={`${blocked} Remove it or change the model before sending. Other session limits are validated on Send.`} />}
       {editing === null && queue.depth === 0 ? null : (
         <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
           <span role="status" data-slot="editing-banner" className="text-xs text-muted-foreground">
@@ -406,9 +454,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
                   </AttachmentMedia>
                   <AttachmentContent>
                     <AttachmentTitle>{chip.file.name}</AttachmentTitle>
-                    <AttachmentDescription>{formatBytes(chip.file.size)}</AttachmentDescription>
+                    <AttachmentDescription>{pastedTextOf(chip.file) === undefined ? "" : "Pasted text · "}{formatBytes(chip.file.size)}</AttachmentDescription>
                   </AttachmentContent>
                   <AttachmentActions>
+                    {pastedTextOf(chip.file) === undefined ? null : <AttachmentAction aria-label={`Inspect ${chip.file.name}`} onClick={() => setPreview({ kind: PreviewKind.Text, file: chip.file })}><FileIcon /></AttachmentAction>}
                     <AttachmentAction aria-label={`Remove ${chip.file.name}`} onClick={() => setChips((current) => current.filter((other) => other.id !== chip.id))}>
                       <XIcon />
                     </AttachmentAction>
@@ -432,6 +481,15 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             picker.onChange(event);
           }}
           onBlur={picker.onBlur}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
+          onPaste={(event) => {
+            if (readOnly || !event.clipboardData) return;
+            const decision = classifyPaste(snapshotPaste(event.clipboardData), readBox(boxId).files.map((file) => file.name), composing.current || editing !== null);
+            if (decision.kind === PasteDecisionKind.Attachments) event.preventDefault();
+            if (decision.files.length > 0) add(decision.files);
+            if (decision.notice !== null) setPasteNotice(decision.notice);
+          }}
           onKeyDown={(event) => {
             if (picker.onKeyDown(event)) {
               return;
@@ -449,7 +507,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           }}
         />
         <InputGroupAddon align="block-end" className="flex-wrap gap-y-1">
-          <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void native.pickFiles().then(add)} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
+          <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
           <PermissionSelector sessionId={sessionId} />
           <FoldersChip onOpen={() => openModal(ComposerModalKind.Folders)} />
           {sessionId === null ? null : <SubAgentChip sessionId={sessionId} />}
@@ -478,6 +536,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
               </Tip>
             )}
             {controls.stop && onStop !== undefined ? <ComposerStop onStop={onStop} /> : null}
+            {pending !== PendingKind.Send && pending !== PendingKind.Queue ? null : <InputGroupButton type="button" aria-label="Cancel send" onClick={() => boxSendStore(boxId).abort?.abort()}>Cancel send</InputGroupButton>}
             {controls.send === "hidden" ? null : (
               <Tip label="Send (Enter)">
                 <InputGroupButton type="submit" variant="default" size="icon-sm" aria-label="Send" className="rounded-full" disabled={controls.send === "disabled"}>
@@ -507,6 +566,18 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           <HelpDialog sessionId={sessionId} search={popup.search} onClose={() => sendPopup({ type: PopupEventType.Close, kind: PopupKind.Help })} />
         </Suspense>
       )}
+      {preview === null || !hostBox.files.includes(preview) ? null : <PastedTextPreview name={preview.name} text={pastedTextOf(preview) ?? ""} onClose={() => setPreview({ kind: PreviewKind.Closed })} onMove={() => {
+        const target = box.current;
+        const text = pastedTextOf(preview);
+        if (target === null || text === undefined || readOnly) return;
+        const current = readBox(boxId);
+        if (!current.files.includes(preview)) return;
+        const start = target.selectionStart;
+        const end = target.selectionEnd;
+        writeBox(boxId, { draft: current.draft.slice(0, start) + text + current.draft.slice(end), files: current.files.filter((file) => file !== preview) });
+        setPreview({ kind: PreviewKind.Closed });
+        requestAnimationFrame(() => { target.focus(); target.setSelectionRange(start + text.length, start + text.length); });
+      }} />}
     </form>
   );
 }

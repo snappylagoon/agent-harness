@@ -19,6 +19,12 @@ import { deleteSession } from "@agent-harness/sessions/services/Sessions";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { fresh, seedSession } from "../db/support";
+import { createLocalClient } from "@agent-harness/client-sdk";
+import { METHODS, fromWire, toWire } from "@agent-harness/protocol";
+import { runSend, IDLE_SEND } from "@agent-harness/app/features/chat/SendSteps";
+import { sendMessage } from "@agent-harness/sessions/services/SessionQueue";
+import { requestCancel } from "@agent-harness/sessions/services/SessionCancel";
+import { executeTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { sourceOf } from "./ServicesCSupport";
 
 // An attachment from the store to the model: the reference a message holds, what the model is sent in its place (and what it is not),
@@ -28,7 +34,7 @@ const ann = AiCallerSchema.parse({ id: "ann" });
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text);
 const PNG = new Uint8Array([137, 80, 78, 71, 1, 2, 3]);
 /** What a chat request holds for the PNG: an image part with the bytes as a data URI. */
-const PNG_PART = { type: "image_url", image_url: { url: `data:image/png;base64,${Buffer.from(PNG).toString("base64")}` } };
+const PNG_PART = { type: "image_url" as const, image_url: { url: `data:image/png;base64,${Buffer.from(PNG).toString("base64")}` } };
 
 const TEXT_ONLY = textInTextOut({ contextTokens: 100_000, outputTokens: 4000 });
 const IMAGES = multimodalInTextOut({ contextTokens: 100_000, outputTokens: 4000, modalities: [AiFileMedium.Image] });
@@ -85,6 +91,42 @@ const sentFile = (model: Model, call = 0): Record<string, unknown> | undefined =
 };
 
 describe("what the model is sent for an attachment", () => {
+  test.each(["existing", "new", "queued"])("composer SDK batch reaches the actual resolver (%s)", async (mode) => {
+    const w = await world(IMAGES);
+    let sessionId = w.session.id;
+    const busy = mode === "queued" ? await sendMessage(w.env, { caller: ann, sessionId, message: "busy" }) : null;
+    let pending: string | null = null;
+    const sdk = createLocalClient(async ({ method, params, body, contentType }) => {
+      if (method === "files.attach") {
+        const file = await w.attach(String(params.name), contentType!, new Uint8Array(await (body as Blob).arrayBuffer()), String(params.session_id));
+        return toWire(METHODS["files.attach"].result, file);
+      }
+      if (method === "turns.start") {
+        const input = fromWire(METHODS["turns.start"].params, params) as { sessionId: string; message: unknown; idempotencyKey: string };
+        const out = await sendMessage(w.env, { caller: ann, sessionId: input.sessionId, message: AiMessageSchema.parse(input.message), idempotencyKey: input.idempotencyKey });
+        expect(out.queued).toBe(mode === "queued");
+        pending = out.turn?.id ?? null;
+        return toWire(METHODS["turns.start"].result, out);
+      }
+      throw new Error(`unexpected ${method}`);
+    });
+    const files = [new File([PNG], "image.png", { type: "image/png" }), new File(["pasted fixture 😀"], "pasted-text.txt", { type: "text/plain;charset=utf-8" })];
+    await runSend({ current: IDLE_SEND }, {
+      create: async () => { if (mode === "new") sessionId = (await seedSession(w.uow, { ownerId: ann.id, tenant: "acme" })).session.id; return sessionId; },
+      attach: (id, file) => sdk.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type }),
+      start: async (id, message, idempotencyKey) => { await sdk.turns.start({ sessionId: id, message }, { idempotencyKey }); },
+    }, files);
+    if (busy !== null) {
+      await requestCancel(w.env, { caller: ann, sessionId, turnId: busy.turn!.id });
+      pending = (await w.uow.turns.current(sessionId))?.id ?? null;
+    }
+    expect(pending).not.toBeNull();
+    await executeTurn(w.env, { turnId: pending! });
+    const content = w.model.requests[0]!.messages.find((message) => message.role === "user")!.content;
+    expect(content).toContainEqual(PNG_PART);
+    expect(content).toContainEqual({ type: "text", text: '<file name="pasted-text.txt" media_type="text/plain">\npasted fixture 😀\n</file>' });
+  });
+
   test("an image arrives as bytes when the model takes images", async () => {
     const w = await world(IMAGES);
     const out = await w.send(fileRefOf(await w.attach("cat.png", "image/png", PNG)));

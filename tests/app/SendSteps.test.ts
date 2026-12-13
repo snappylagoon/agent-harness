@@ -2,6 +2,8 @@ import { describe, expect, test } from "bun:test";
 
 import { IDLE_SEND, SendEventType, SendKind, SendStep, reduceSend, runSend } from "@agent-harness/app/screens/sessions/SendSteps";
 import type { SendCalls, SendEvent, SendState } from "@agent-harness/app/screens/sessions/SendSteps";
+import { AgentError, CLIENT_ERROR_CODES } from "@agent-harness/client-sdk";
+import { fileKey } from "@agent-harness/app/features/chat/SendSteps";
 
 // The three calls of a first message (create, attach, start): the machine, and a retry that resumes at the failed step.
 
@@ -29,6 +31,7 @@ function fake(failures: readonly ("create" | "attach:a.txt" | "attach:b.txt" | "
     attach: async (sessionId, file) => {
       log.push(`attach ${sessionId} ${file.name}`);
       maybeFail(`attach:${file.name}` as "attach:a.txt");
+      return { id: file.name, name: file.name, mediaType: "text/plain", sha256: "a".repeat(64) };
     },
     start: async (sessionId) => {
       log.push(`start ${sessionId}`);
@@ -39,6 +42,55 @@ function fake(failures: readonly ("create" | "attach:a.txt" | "attach:b.txt" | "
 }
 
 describe("runSend", () => {
+  test("cancelling an active upload retains an uncertain outcome and cleans its controller", async () => {
+    const file = new File(["x"], "cancelled.txt");
+    const store: import("@agent-harness/app/features/chat/SendSteps").SendStore = { current: IDLE_SEND };
+    let started!: () => void;
+    const ready = new Promise<void>((done) => { started = done; });
+    const sending = runSend(store, { create: async () => "s", attach: async (_id, _file, signal) => new Promise((_done, reject) => { signal.addEventListener("abort", () => reject(new AgentError({ code: CLIENT_ERROR_CODES.aborted, message: "aborted" }))); started(); }), start: async () => { throw new Error("must not start"); } }, [file]);
+    await ready;
+    store.abort!.abort();
+    await expect(sending).rejects.toThrow("unknown outcome");
+    expect(store.current.kind).toBe(SendKind.Uncertain);
+    expect(store.abort).toBeUndefined();
+  });
+  test("retains distinct same-metadata File receipts across a rejected start", async () => {
+    const files = [new File(["one"], "same.txt", { lastModified: 1 }), new File(["two"], "same.txt", { lastModified: 1 })];
+    const store = { current: IDLE_SEND as SendState };
+    const messages: unknown[] = [];
+    let uploads = 0;
+    const calls: SendCalls<File> = {
+      create: async () => "existing",
+      attach: async () => ({ id: `f${++uploads}`, sha256: "a".repeat(64), mediaType: "text/plain", name: "same.txt" }),
+      start: async (_id, message) => { messages.push(message); if (messages.length === 1) throw new Error("rejected"); },
+    };
+    await expect(runSend(store, calls, files, "caption")).rejects.toThrow();
+    await runSend(store, calls, files, "caption");
+    expect(uploads).toBe(2);
+    expect(messages[1]).toEqual({ role: "user", content: [{ kind: "text", text: "caption" }, ...[1, 2].map((number) => ({ kind: "file", mediaType: "text/plain", name: "same", source: { kind: "stored_file", fileId: `f${number}`, sha256: "a".repeat(64) } }))] });
+  });
+
+  test("an uncertain upload is retained and cannot be replayed automatically", async () => {
+    const file = new File(["data"], "uncertain.txt");
+    const store = { current: IDLE_SEND as SendState };
+    let uploads = 0;
+    const calls: SendCalls<File> = { create: async () => "s", attach: async () => { uploads++; throw new AgentError({ code: CLIENT_ERROR_CODES.network, message: "lost acknowledgement" }); }, start: async () => {} };
+    await expect(runSend(store, calls, [file], "caption")).rejects.toThrow();
+    expect(store.current).toMatchObject({ kind: SendKind.Uncertain, fileKey: fileKey(file) });
+    await expect(runSend(store, calls, [file], "caption")).rejects.toThrow("unknown outcome");
+    expect(uploads).toBe(1);
+    await runSend(store, calls, [], "caption");
+    expect(store.current.kind).toBe(SendKind.Idle);
+  });
+
+  test("lost start acknowledgement reuses its exact message and idempotency key", async () => {
+    const store = { current: IDLE_SEND as SendState };
+    const seen: { message: unknown; key: string }[] = [];
+    const calls: SendCalls<FakeFile> = { create: async () => "s", attach: async () => { throw new Error("no files expected"); }, start: async (_id, message, key) => { seen.push({ message, key }); if (seen.length === 1) throw new AgentError({ code: CLIENT_ERROR_CODES.network, message: "lost start" }); } };
+    await expect(runSend(store, calls, [], "original")).rejects.toThrow();
+    await runSend(store, calls, [], "different");
+    expect(seen).toEqual([{ message: "original", key: seen[0]!.key }, { message: "original", key: seen[0]!.key }]);
+  });
   test("a clean run creates, attaches each file in order, starts, and ends Idle", async () => {
     const { calls, log } = fake();
     const store = { current: IDLE_SEND };

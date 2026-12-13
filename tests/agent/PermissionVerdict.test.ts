@@ -7,12 +7,31 @@ import {
   AiPermissionSettingsSchema,
   aiPermissionSettingsEffectiveMode,
   aiPermissionSettingsNarrowed,
+  aiPermissionSettingsInherited,
   verdictFor,
 } from "@agent-harness/agent/tools/Permissions";
 
 const spec = (access: AiToolAccess, name = "note") =>
   AiToolSpecSchema.parse({ tool: { name, description: "d", inputSchema: { type: "object" } }, access });
 const person = AiCallerSchema.parse({ id: "ann" });
+
+describe("a child's effective permission grant", () => {
+  test.each([
+    [{ mode: "bypass_permissions" }, {}, "bypass_permissions"],
+    [{ mode: "bypass_permissions" }, { mode: "manual" }, "manual"],
+    [{ mode: "manual" }, { mode: "bypass_permissions" }, "manual"],
+    [{ mode: "auto" }, { autonomous: true }, "auto"],
+    [{ autonomous: true }, { mode: "manual" }, "manual"],
+  ] as const)("parent %j and child %j resolve to %s", (parent, child, mode) => {
+    expect(aiPermissionSettingsInherited(AiPermissionSettingsSchema.parse(parent), AiPermissionSettingsSchema.parse(child)).mode).toBe(mode);
+  });
+
+  test("a child cannot add an allow rule or drop parent restrictions", () => {
+    const parent = AiPermissionSettingsSchema.parse({ mode: "manual", allow: ["edit_file"], ask: ["bash"], deny: ["move_file"], denyCommands: ["git push*"], shellProfile: "read_only" });
+    const child = AiPermissionSettingsSchema.parse({ mode: "bypass_permissions", allow: ["edit_file", "write_file"], ask: [], deny: [], denyCommands: [], shellProfile: "default" });
+    expect(aiPermissionSettingsInherited(parent, child)).toEqual(parent);
+  });
+});
 
 // The one place that decides what a call may do before anyone is asked: pinned as a table over the settings that matter.
 describe("verdictFor: mode x rule x access x autoApprove", () => {

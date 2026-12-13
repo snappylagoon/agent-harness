@@ -1,4 +1,4 @@
-Status: Reviewed native Windows Browser integrated on the coordinator branch; final local activation receipt follows the build.
+Status: Reviewed native Windows Browser merged locally into main at 8472ced, actual native HTTPS navigation verified after attachment recovery at 9c7aefc.
 
 # Native Browser integration review
 
@@ -9,3 +9,5 @@ An independent read-only review found no concrete blocker in trusted native comm
 Coordinator review checked the runtime capability selection, no-token endpoint origin projection, native instance/sequence state, profile path encoding, shell command ownership, image-only blob CSP allowance and user-address draft handling. Source functionality remains identical to the reviewed worker head. BROWSER.md describes built usage and limits; APP/FILES/index text now matches native browsing and the retained preview/file-attachment boundaries.
 
 Packaged install/update/missing-runtime bootstrap, physical multi-monitor/tray testing, real-account/opener-preserving OAuth, advanced media/DRM, extensions, release devtools UI and cross-platform parity remain deferred or unverified. Earlier owned G2 fixture deadlines were corrected before final proofs; no final no-growth stale step was reported. No main user account or browser profile was used in worker proofs.
+
+Coordinator activation opened the Browser through the existing dock command owner in the actual desktop and loaded `https://example.com/`: phase live, title Example Domain, HTTPS address and no iframe. Frontend and backend health returned 200. Initial activation was blocked by incomplete, newer local attachment edits; those were recovered from their builder instructions and completed separately, as recorded in [the recovery report](2026-12-13-stopped-builder-recovery.md). A first quiet launch hit its owned startup watchdog and was stopped; corrected bounded readiness and final native checks passed. The final normal restart removes the temporary loopback debugging endpoint. Nothing was pushed.

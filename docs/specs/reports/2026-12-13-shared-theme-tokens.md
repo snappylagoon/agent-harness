@@ -35,7 +35,7 @@ Long commands ran in background command sessions; logs were read while active.
 | `bun run --cwd apps/agent-harness-app typecheck` | Pass; app, app scripts and app tests |
 | `bun run test:guards` | 43 pass, 0 fail, 579 filtered by the repository's guard runner |
 | `bun run docs:check` | Pass; 58 documentation files |
-| `git diff --check` | Pass |
+| `git diff --check d3c8a712a4420f2278eccec8458c5ab82d1d575d` | Pass; full implementation diff against the plan baseline after removing the extra blank line at the end of tokens.css |
 
 Bun 1.4.5 rejects `--reporter=verbose` (it supports `junit` and `dots`). The test
 runs used the default detailed reporter, which prints each test. React's existing

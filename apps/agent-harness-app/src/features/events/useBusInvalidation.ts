@@ -20,7 +20,7 @@ import { keys } from "../../client/Query";
 /** The wait that joins a burst of events into one invalidation, and the pause before a stream is opened again. Tests shorten them. */
 export const busTiming = { debounceMs: 200, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
 
-const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all];
+const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all];
 const SESSION = [keys.sessions.all, keys.tree.all];
 const PROJECT = [keys.projects.all, ...SESSION, keys.issues.all];
 const TURN_ENDED = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all];
@@ -28,13 +28,14 @@ const DELEGATE = [keys.sessions.all, keys.tree.all, keys.agents.all];
 
 /** What each event type makes stale. The queue and the transcript are under `sessions`; a turn may start delegates, so the agents follow it. */
 export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
+  [EventType.AutomationScriptChanged]: [keys.automation.all],
   [EventType.ProjectCreated]: [keys.projects.all],
   [EventType.ProjectUpdated]: [keys.projects.all, ...SESSION],
   [EventType.ProjectDeleted]: PROJECT,
   [EventType.SessionProjectChanged]: PROJECT,
   [EventType.SessionCreated]: SESSION,
   [EventType.SessionUpdated]: SESSION,
-  [EventType.SessionDeleted]: [...SESSION, keys.agents.all],
+  [EventType.SessionDeleted]: [...SESSION, keys.agents.all, keys.automation.all],
   [EventType.TurnStarted]: DELEGATE,
   [EventType.TurnEnded]: TURN_ENDED,
   [EventType.TurnFailed]: TURN_ENDED,

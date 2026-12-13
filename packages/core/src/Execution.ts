@@ -33,7 +33,8 @@ import type { AiCallError } from "./Errors";
 import { AiErrorCode } from "./ErrorCodes";
 import { aiCallError } from "./generation/Result";
 import type { AiTurn } from "./generation/Result";
-import { AI_REASONING_EFFORTS } from "./generation/Settings";
+import { AI_REASONING_EFFORTS, aiReasoningEffortToStandard } from "./generation/Settings";
+import { adaptReasoningEffort } from "./reasoning/Choices";
 import type {
   AiAudioGenerationSettings,
   AiImageGenerationSettings,
@@ -250,6 +251,13 @@ export function checkChat(
   const refused: string[] = [];
   const accepted = capabilities.input;
   const produced = capabilities.output;
+  const effort = chatReasoningEffort(request);
+  const adapted = effort === undefined ? undefined : adaptReasoningEffort(effort, accepted.reasoning);
+  // Adapt before the native capability/policy gates; providers never receive a local level they do not declare.
+  if (adapted !== undefined) {
+    const { reasoning_effort: _legacy, ...rest } = request;
+    request = { ...rest, reasoning: { ...request.reasoning, effort: aiReasoningEffortToStandard(adapted) } } as ChatRequest;
+  }
   if (!produces(capabilities, AiOutputModality.Text)) {
     refused.push("output:text");
   }
@@ -299,7 +307,7 @@ export function checkChat(
 
 /** The effort a request asks for, in the harness's words (`none` is `off`). */
 export function chatReasoningEffort(request: ChatRequest): AiReasoningEffort | undefined {
-  const asked = request.reasoning?.effort ?? undefined;
+  const asked = request.reasoning?.effort ?? request.reasoning_effort ?? undefined;
   if (typeof asked !== "string") {
     return undefined;
   }

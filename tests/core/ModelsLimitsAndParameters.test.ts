@@ -263,7 +263,7 @@ describe("the reasoning object", () => {
     expect(model.input.reasoning.supportsMaxTokens).toBe(true);
     expect(refusal(model, settings("off"))).toBeNull();
     expect(refusal(model, settings("minimal"))).toBeNull();
-    expect(refusal(model, settings("low"))).toContain("reasoning=low");
+    expect(refusal(model, settings("low"))).toBeNull();
   });
 
   test("a model that does not reason refuses an effort, but not off", () => {

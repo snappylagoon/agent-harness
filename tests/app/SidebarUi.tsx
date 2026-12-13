@@ -60,7 +60,7 @@ export function sidebarTests(): void {
       expect(within(navigation()).getByLabelText("Home").getAttribute("href")).toBe("#/sessions");
       expect(within(navigation()).getByLabelText("Settings").getAttribute("aria-current")).toBe("page");
       expect(navigation().style.width).toBe("40px");
-      expect([handle().getAttribute("role"), handle().getAttribute("aria-orientation"), handle().getAttribute("aria-valuemin"), handle().getAttribute("aria-valuemax"), handle().tabIndex]).toEqual(["separator", "vertical", "40", "200", 0]);
+      expect([handle().getAttribute("role"), handle().getAttribute("aria-orientation"), handle().getAttribute("aria-valuemin"), handle().getAttribute("aria-valuemax"), handle().tabIndex]).toEqual(["separator", "vertical", "40", "160", 0]);
     });
 
     test.each(["Chats", "Projects"])("%s leaves settings and selects the real sidebar segment", async (name) => {
@@ -89,36 +89,62 @@ export function sidebarTests(): void {
       expect(document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-width")).toBe("256px");
     });
 
-    test.each([
-      ["ArrowRight", "160"], ["ArrowLeft", "40"], ["Home", "40"], ["End", "200"],
-    ])("%s resizes the shell separator to %s", async (key, width) => {
+    test("double click restores compact labels and tooltips", async () => {
+      window.localStorage.setItem("agent-harness-shell-navigation-width", "160");
+      open("#/models");
+      await waitFor(() => handle());
+      fireEvent.doubleClick(handle());
+      expect(navigation().style.width).toBe("40px");
+      expect(navigation().querySelector("[data-slot=tooltip-trigger]")).toBeTruthy();
+      expect(within(navigation()).queryByText("Notifications")).toBeNull();
+      fireEvent.focus(within(navigation()).getByLabelText("Home"));
+      await waitFor(() => expect(document.body.querySelector("[data-slot=tooltip-content]")?.textContent).toBe("Home"));
+    });
+
+    test.each([40, 160].flatMap((start) => [
+      [start, "ArrowRight", "160"], [start, "ArrowLeft", "40"], [start, "Home", "40"], [start, "End", "160"],
+    ] as const))("from %s, %s selects %s", async (start, key, width) => {
+      window.localStorage.setItem("agent-harness-shell-navigation-width", String(start));
       open("#/models");
       await waitFor(() => handle());
       fireEvent.keyDown(handle(), { key });
       expect(handle().getAttribute("aria-valuenow")).toBe(width);
+      expect(handle().getAttribute("aria-valuetext")).toBe(width === "160" ? "Labels shown, 160 pixels" : "Icons only, 40 pixels");
     });
 
-    test("pointer resize snaps to readable labels, clamps bounds and cancels back to the starting width", async () => {
+    test.each([40, 160])("pointer candidates from %s snap at the threshold and saturate", async (start) => {
+      window.localStorage.setItem("agent-harness-shell-navigation-width", String(start));
+      window.localStorage.setItem("agent-harness-sidebar-width", "330");
       open("#/models");
       await waitFor(() => handle());
-      fireEvent.pointerDown(handle(), { clientX: 40, button: 0, pointerId: 1 });
-      for (const [clientX, width] of [[105, "160"], [999, "200"], [-100, "40"]] as const) {
+      fireEvent.pointerDown(handle(), { clientX: start, button: 0, pointerId: 1 });
+      for (const [clientX, width] of [[99, "40"], [100, "160"], [999, "160"], [-100, "40"]] as const) {
         fireEvent.pointerMove(handle(), { clientX, pointerId: 1 });
         expect(handle().getAttribute("aria-valuenow")).toBe(width);
       }
-      fireEvent.pointerMove(handle(), { clientX: 160, pointerId: 1 });
+      fireEvent.pointerUp(handle(), { pointerId: 1 });
+      expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("330");
+      expect(document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-width")).toBe("330px");
+    });
+
+    test.each([40, 160])("pointer cancellation restores the pre-drag state %s and its persistence", async (start) => {
+      window.localStorage.setItem("agent-harness-shell-navigation-width", String(start));
+      open("#/models");
+      await waitFor(() => handle());
+      fireEvent.pointerDown(handle(), { clientX: start, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(handle(), { clientX: start === 40 ? 160 : 40, pointerId: 1 });
       fireEvent.pointerCancel(handle(), { pointerId: 1 });
-      expect(handle().getAttribute("aria-valuenow")).toBe("40");
-      fireEvent.keyDown(handle(), { key: "End" });
+      expect(handle().getAttribute("aria-valuenow")).toBe(String(start));
       cleanup();
       open("#/models");
-      expect(handle().getAttribute("aria-valuenow")).toBe("200");
+      expect(handle().getAttribute("aria-valuenow")).toBe(String(start));
     });
 
     test("a mobile segment opens the sheet with one compact rail and same-route Home closes it", async () => {
       const previousWidth = window.innerWidth;
       window.innerWidth = 390;
       try {
+        window.localStorage.setItem("agent-harness-shell-navigation-width", "200");
         open("#/sessions");
         fireEvent.click(await within(document.body).findByRole("button", { name: "Projects" }));
         const sheet = await within(document.body).findByRole("dialog", { name: "Sidebar" });

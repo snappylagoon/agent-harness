@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { Sidebar, SidebarProvider, SidebarRail, useSidebar } from "@/components/ui/sidebar";
 import { useHashPath } from "../router/Router";
+import "./shell-surfaces.css";
 
 /**
  * The sheet (under 768 px) closes when the path changes, whichever sidebar is drawn (a route may bring its own). Not on mount (the sidebar mounts as the sheet
@@ -26,7 +27,7 @@ function CloseSheetOnNavigate() {
 /** The frame of the shell: the sidebar provider, the left sidebar slot, the main area, the right sidebar slot, and the overlays (children) after them. */
 export function ShellFrame({ before, navigation, navigationWidth = 0, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; navigationWidth?: number; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
   return (
-    <SidebarProvider className="h-svh min-h-0 overflow-hidden" style={{ "--shell-navigation-width": `${navigationWidth}px` } as CSSProperties}>
+    <SidebarProvider className="desktop-shell h-svh min-h-0 overflow-hidden" style={{ "--shell-navigation-width": `${navigationWidth}px` } as CSSProperties}>
       <ShellFrameContents before={before} navigation={navigation} left={left} main={main} right={right}>{children}</ShellFrameContents>
     </SidebarProvider>
   );

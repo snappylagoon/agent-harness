@@ -44,7 +44,7 @@ export function SettingsScreen() {
         <h2 className="max-w-full shrink-0 truncate text-sm font-semibold" id="settings-title" title={title}>{title}</h2>
         {known === undefined ? null : <p className="min-w-0 truncate text-sm text-muted-foreground" title={known.about}>{known.about}</p>}
       </header>
-      <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${shown}`} className={`min-h-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-6`}>
+      <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${shown}`} className={`main-surface headed-surface min-h-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-6`}>
         <div className="mx-auto w-full max-w-5xl">
           {!operator && !refused && doctor.isError ? <div className="mb-4"><Problem error={doctor.error} /></div> : null}
           {entry === undefined ? null : <SlotEntry entry={entry} ctx={ctx} position={{ index: 0, count: 1 }} />}

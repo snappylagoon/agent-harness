@@ -9,6 +9,7 @@ import type { Page } from "playwright-core";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { inspectChatChrome, type ChromeMeasurement } from "./support/Chrome";
+import { inspectShellSurfaces } from "./support/ShellSurfaces";
 
 import { connectClient } from "./Client";
 import { assert, goTo, launch, newRun, runSpec } from "./Steps";
@@ -78,7 +79,10 @@ async function fits(page: Page, count: number, label: string): Promise<void> {
   let last: string[] = [];
   console.log(`${label}: window ${await page.evaluate<string>("innerWidth + \"x\" + innerHeight")}, groups ${await page.evaluate<string>("[...document.querySelectorAll(\".dv-groupview\")].map((g) => { const r = g.getBoundingClientRect(); return Math.round(r.left) + \"..\" + Math.round(r.right); }).join(\" \")")}`);
   try {
-    await waitFor(async () => ((last = await misfits(page)).length === 0 ? true : null), 10_000, `the panes fit (${label})`);
+    await waitFor(async () => {
+      last = [...await misfits(page), ...await page.evaluate<string[]>(inspectShellSurfaces)];
+      return last.length === 0 ? true : null;
+    }, 10_000, `the panes fit (${label})`);
   } catch {
     assert.fail(`${label}: ${last.length} misfits, the first: ${last.slice(0, 6).join("; ")}`);
   }
@@ -130,5 +134,11 @@ await runSpec("dock-fit", async (checks) => {
     await palette(page, "Close pane");
     await fits(page, 2, "720 px, 2 panes");
   });
+  for (const width of [800, 1024, 1137, 1280]) {
+    await checks.check(`${width} px shell treatment boundary`, async () => {
+      await page.setViewportSize({ width, height: HEIGHT });
+      await fits(page, 2, `${width} px boundary`);
+    });
+  }
   await desktop.stop();
 });

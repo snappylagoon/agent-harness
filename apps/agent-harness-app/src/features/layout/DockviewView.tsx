@@ -8,6 +8,7 @@ import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
 import "./dock-theme.css";
 import type { LayoutDoc } from "./Layout";
+import { MainSurface } from "../../layout/MainSurface";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
 
@@ -87,7 +88,11 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
     };
   }, []);
   const components = useMemo(() => {
-    const Pane = (props: IDockviewPanelProps<PaneParams>) => <>{renderPane(props.params.paneId)}</>;
+    const Pane = (props: IDockviewPanelProps<PaneParams>) => (
+      <div className="dock-panel-frame flex h-full w-full min-h-0 min-w-0 flex-col">
+        <MainSurface>{renderPane(props.params.paneId)}</MainSurface>
+      </div>
+    );
     return Object.fromEntries(Object.values(PaneKind).map((kind) => [kind, Pane]));
   }, [renderPane]);
 

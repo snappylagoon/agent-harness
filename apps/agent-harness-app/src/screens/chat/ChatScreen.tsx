@@ -254,7 +254,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
           selector, then Attachments, Settings (branches, details, usage and the settings of the session are in that dialog) and New session. Its own
           layer (relative z-20) above the history: the session selector opens out of it, over the thread. It never wraps; titles truncate. */}
       {embedded ? (
-        <div className="flex h-(--chrome-height) shrink-0 items-center px-2 empty:hidden">
+        <div data-chat-embedded-header className="flex h-(--chrome-height) shrink-0 items-center px-2 empty:hidden">
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} {...(onShowChat === undefined ? {} : { onShowChat })} />
         </div>
       ) : (

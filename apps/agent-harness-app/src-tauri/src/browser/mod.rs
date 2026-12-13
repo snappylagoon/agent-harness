@@ -4,6 +4,8 @@ use tauri::{ipc::Channel, WebviewWindow};
 #[cfg(windows)]
 mod requests;
 #[cfg(windows)]
+mod region;
+#[cfg(windows)]
 pub(crate) mod windows;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,6 +17,16 @@ pub struct Geometry {
     pub scale: f64,
     pub revision: u64,
     pub visible: bool,
+    #[serde(default)]
+    pub clip: Option<Clip>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct Clip {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+    pub radii: [[f64; 2]; 4],
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]

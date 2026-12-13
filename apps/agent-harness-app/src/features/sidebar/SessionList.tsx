@@ -135,7 +135,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
         {item}
         {menu(row)}
       </div>
-      {row.id === rootId ? <NestedChildren rootId={row.id} currentId={currentId} /> : null}
+      {row.id === rootId ? <NestedChildren rootId={row.id} currentId={currentId} title={sessionTitle(row)} /> : null}
     </li>
   );
 

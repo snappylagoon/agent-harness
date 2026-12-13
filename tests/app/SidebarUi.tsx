@@ -264,16 +264,24 @@ export function sidebarTests(): void {
   });
 
   describe("nested sub-agents", () => {
-    test("the open chat shows its sub-agent under its row with its state, no other chat does, and a click opens it as a pane of the chat's group and marks it current", async () => {
+    test.each(["Chats", "Projects"])("in %s the disclosure leaves parent navigation intact and the expanded child opens its chat", async (segment) => {
       const { connection } = await seed();
       const { client } = connection;
-      const lead = (await client.sessions.create({ title: "Lead" })).session.id;
+      const project = segment === "Projects" ? await client.projects.create({ name: "Hierarchy" }) : null;
+      const lead = (await client.sessions.create({ title: "Lead", ...(project === null ? {} : { project: project.id }) })).session.id;
       await client.turns.start({ sessionId: lead, message: "delegate it" });
       const child = await waitFor(async () => (await client.sessions.delegates({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
       open(`#/sessions/${lead}`, connection);
       const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
       expect(within(sidebar()).getAllByRole("list", { name: "Sub-agents" })).toHaveLength(1);
       expect(nested.closest("li")!.textContent).toContain("Lead");
+      const parent = nested.closest("li")!.querySelector("a")!;
+      const disclosure = within(sidebar()).getByRole("button", { name: "Collapse 1 sub-agent of Lead" });
+      fireEvent.click(disclosure);
+      expect(window.location.hash).toBe(`#/sessions/${lead}`);
+      expect(parent.getAttribute("aria-current")).toBe("page");
+      expect(nested.querySelector("button")).toBeNull();
+      fireEvent.click(disclosure);
       const row = nested.querySelector<HTMLElement>("[data-slot=nested-agent]")!;
       expect(row.getAttribute("data-session")).toBe(child);
       expect(within(row).getByText("researcher")).toBeTruthy();

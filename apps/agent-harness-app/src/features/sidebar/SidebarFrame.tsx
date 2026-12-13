@@ -1,15 +1,12 @@
 import { SearchIcon, SquarePenIcon } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { SidebarFooter, SidebarHeader, useSidebar } from "@/components/ui/sidebar";
-import { SplitHandle } from "@/components/ui/split-handle";
-import { readSplitFraction, saveSplitFraction } from "@/components/ui/lib/split-size";
+import { SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
 import { Link, matchRoute, useHashPath } from "../../router/Router";
 import type { RouteDef } from "../../router/Router";
 import { NEW_SESSION_PATH } from "../../screens/sessions/paths";
 import { InboxButton } from "../notifications/Inbox";
-import { AgentsList } from "./AgentsList";
 import { SEGMENT_LABEL, SEGMENTS, SidebarSegment, markSegmentChosen, useCurrentProject, useSidebarSegment } from "./CurrentProject";
 import { NavBar } from "./NavBar";
 import { ProjectSelector } from "./ProjectSelector";
@@ -18,13 +15,7 @@ import { SessionList } from "./SessionList";
 import { Tip } from "./Tip";
 import { getFocusedPane } from "../layout/FocusedPane";
 
-// The sidebar's content, top to bottom: the Chats | Projects toggle, the search box with the New chat button, then, in Chats, the chats that belong to no project; in Projects, one column with two panes (the project's
-// chats on top, its Agents below, a splitter between them) and the project selector; last the bottom row: Settings and the Options menu at the start, Usage and the theme menu at the end (both from the route table). Each pane scrolls alone. The
-// top pane's share of the column is remembered; on the mobile sheet the panes stack with fixed shares and no splitter.
-
-/** The least height of each pane, in px: the splitter cannot go past it. */
-const MIN_CHATS_PX = 120;
-const MIN_AGENTS_PX = 96;
+// Chats and Projects share one scrolling session list; Projects adds its project selector.
 
 /** Focus the landing's composer once it is on the page (the landing also focuses it itself when it opens). */
 const COMPOSER = 'textarea[aria-label="Message"]';
@@ -44,9 +35,6 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   const projects = segment === SidebarSegment.Projects;
   const [selected] = useCurrentProject();
   const projectId = projects ? selected : null;
-  const { isMobile } = useSidebar();
-  const column = useRef<HTMLDivElement>(null);
-  const [fraction, setFraction] = useState(() => readSplitFraction());
   const match = matchRoute(routes, path);
   const currentId = match?.route.id === "chat" ? (match.params.id ?? null) : null;
   useScopeFollowsSession(currentId);
@@ -58,7 +46,6 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
     ) : (
       <SessionList query={query} currentId={currentId} projectId={projectId} />
     );
-  const agents = <AgentsList sessionId={currentId} projectId={projectId} />;
 
   return (
     <>
@@ -110,36 +97,9 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
           <InboxButton />
         </div>
       </SidebarHeader>
-      {!projects ? (
-        <div data-slot="sidebar-chats" className="min-h-0 flex-1 overflow-y-auto">
-          {chats}
-        </div>
-      ) : (
-      <div ref={column} data-slot="sidebar-panes" className="flex min-h-0 flex-1 flex-col">
-        {isMobile ? (
-          <>
-            <div className="min-h-0 flex-[3] overflow-y-auto">{chats}</div>
-            <div className="min-h-0 flex-[2] overflow-y-auto border-t">{agents}</div>
-          </>
-        ) : (
-          <>
-            <div className="min-h-0 overflow-y-auto" style={{ flex: `0 0 ${fraction * 100}%` }}>
-              {chats}
-            </div>
-            <SplitHandle
-              fraction={fraction}
-              onFractionChange={setFraction}
-              onCommit={saveSplitFraction}
-              containerRef={column}
-              minTop={MIN_CHATS_PX}
-              minBottom={MIN_AGENTS_PX}
-              label="Resize the Chats and Agents panes"
-            />
-            <div className="min-h-0 flex-1 overflow-y-auto">{agents}</div>
-          </>
-        )}
+      <div data-slot="sidebar-chats" className="min-h-0 flex-1 overflow-y-auto">
+        {chats}
       </div>
-      )}
       {projects ? (
         <div className="border-t p-2">
           <ProjectSelector />

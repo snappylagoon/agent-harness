@@ -31,7 +31,7 @@ export const keys = {
   modelCatalogue: { all: ["model_catalogue"] as const },
   /** The agents of the catalogue (`agents.list`): the composer's picker. */
   agentCatalogue: ["agents", "list"] as const,
-  /** The delegates of the sidebar's Agents pane (`sessions.delegates`): of one chat, or of a whole project. */
+  /** The delegates shared by the hierarchy, transcript and tab picker (`sessions.delegates`): of one chat, or of a whole project. */
   agents: {
     all: ["delegates"] as const,
     of: (scope: { readonly sessionId?: string | null; readonly projectId?: string | null }) => ["delegates", scope.sessionId ?? null, scope.projectId ?? null] as const,

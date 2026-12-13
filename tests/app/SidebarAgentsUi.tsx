@@ -82,20 +82,21 @@ export function sidebarAgentsTests(): void {
       expect(body().queryByRole("dialog", { name: "New project" })).toBeNull();
     });
 
-    test("the Project settings menu item is absent with no project selected", async () => {
+    test("Project settings is absent with no project selected", async () => {
       const { view } = mount(<ProjectSelector />);
       fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project: Select a project" })));
       await waitFor(() => body().getByRole("menuitem", { name: "Manage projects" }));
       expect(body().queryByRole("menuitem", { name: "Project settings" })).toBeNull();
+      expect(view.queryByRole("button", { name: "Project settings" })).toBeNull();
     });
 
-    test("Project settings opens the Projects tab for the selected project from the selector menu", async () => {
+    test("Project settings opens the selected project's settings independently of the selector menu", async () => {
       const demo = createDemoBackend({ validate: true });
       const project = await demo.client.projects.create({ name: "Shop", repos: [GIT] });
       window.location.hash = `#/projects/${project.id}`;
       const { view } = mount(<ProjectSelector />, demo);
-      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project: Shop" })));
-      fireEvent.click(await waitFor(() => body().getByRole("menuitem", { name: "Project settings" })));
+      const settings = await waitFor(() => view.getByRole("button", { name: "Project settings" }));
+      fireEvent.click(settings);
       await waitFor(() => expect(window.location.hash).toBe(`#/settings?tab=projects&project=${project.id}`));
       await waitFor(() => expect(body().queryByRole("menuitem", { name: "Manage projects" }) === null).toBe(true));
     });

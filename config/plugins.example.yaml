@@ -11,15 +11,11 @@ plugins:
     #   labs: config/model_labs.yaml
     #   providers: config/model_providers.yaml
 
-  # Bedrock: one `providers` entry per provider row of model_providers.yaml with protocol bedrock_converse; the region and the
-  # profile are the row's `connection`. A plugin row is just module and enabled.
-  - id: bedrock
-    module: ./packages/plugin-providers/src/Bedrock.ts
-
-  # Ollama: one `providers` entry per provider row with protocol ollama (its host is the row's connection, or OLLAMA_BASE_URL; its
-  # window OLLAMA_CONTEXT_LENGTH). Models are discovered from the server, so none are registered.
-  - id: ollama
-    module: ./packages/plugin-providers/src/Ollama.ts
+  # Match the shipped catalogue: DeepSeek direct and OpenRouter, with secret references in the provider rows.
+  - id: deepseek
+    module: ./packages/plugin-providers/src/Openai.ts
+  - id: openrouter
+    module: ./packages/plugin-providers/src/Openrouter.ts
 
   # For tests and demos only: a scripted provider and its model `fake:scripted`; no network.
   - id: fake
@@ -32,7 +28,7 @@ plugins:
   - id: embedding
     module: ./packages/plugin-seams/src/Embedding.ts
     options:
-      model: none                           # or "bedrock-eu:amazon.titan-embed-text-v2:0"; dimensions and batch go beside it
+      model: none                           # semantic search needs an explicitly configured embedding provider
   - id: tenant
     module: ./packages/plugin-seams/src/Tenant.ts
     options: { tenant: default }

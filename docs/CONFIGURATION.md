@@ -11,6 +11,10 @@ A value comes from one of five layers. A higher layer that sets it wins; a layer
 | 4 | **Session settings** | the database: the `SessionConfig` of the latest version of a session's own layer (`updateSessionSettings`, table `session_settings`), laid over its type's | whoever may change the session (`sessions.update`'s right); a key that makes it more permissive than its type needs an operator; every change is a new version | at each turn (the turn records its `sessionSettingsVersion`) |
 | 5 | **Per-call narrowing** | the `settings` of `generate` / `startTurn`, an `AiAgentConfig` | the caller of one turn | for that turn only |
 
+The shipped desktop model is `deepseek:deepseek-flash`; the other enabled choices are `deepseek:deepseek-v4-pro` and `openrouter:openai/gpt-6-luna`. The provider rows resolve `secret:env:DEEPSEEK_API_KEY` and `secret:env:OPENROUTER_API_KEY` through the secrets seam, or the sidecar process environment. On Windows, User environment changes do not update a process that is already running: restart the desktop from a refreshed environment after setting the keys. Do not copy Pi command resolvers or key values into YAML. See [models](MODELS.md) and [verification](specs/reports/DEEPSEEK_OPENROUTER_DEFAULTS.md).
+
+The existing operation chain inherits the selected chat model. Embedding defaults to `none`, so word search remains available while semantic/hybrid search requires an explicitly configured embedding provider. No default operation requires AWS credentials.
+
 Rules that cut across the layers:
 
 - **Where a layer can say something.** Layer 2 sets plugin options, prompts and models; it does not set session settings.

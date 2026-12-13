@@ -22,6 +22,7 @@ export function createOpenAiStream(ctx: ResponseContext, flavour: OpenAiFlavour)
   let phase: StreamPhase = StreamPhase.Open;
   let usage: ReturnType<typeof openAiUsage>;
   let head: { id: string; created: number; model: string } | undefined;
+  const finishedChoices = new Map<number, string>();
 
   const base = (event: OpenAiWire): { id: string; object: string; created: number; model: string } => {
     head ??= {
@@ -49,21 +50,28 @@ export function createOpenAiStream(ctx: ResponseContext, flavour: OpenAiFlavour)
         usage = kept;
       }
       const out: ChatStreamChunk[] = [];
-      const choices = (Array.isArray(event["choices"]) ? (event["choices"] as OpenAiWire[]) : []).map((choice, position) => {
+      const choices = (Array.isArray(event["choices"]) ? (event["choices"] as OpenAiWire[]) : []).flatMap((choice, position) => {
         const delta = openAiRecord(choice["delta"]);
         const reasoning = flavour === OpenAiFlavour.OpenAi ? openAiReasoningText(delta) : undefined;
         const { reasoning_content: _content, reasoning: _reasoning, ...rest } = delta;
         const mapped = flavour === OpenAiFlavour.OpenAi ? { ...rest, ...(reasoning === undefined ? {} : openAiReasoningFields(reasoning)) } : delta;
         const finish = choice["finish_reason"] === null || choice["finish_reason"] === undefined ? null : openAiFinishReason(choice["finish_reason"]);
+        const index = typeof choice["index"] === "number" ? choice["index"] : position;
+        // OpenRouter repeats the terminal choice on its trailing usage frame. It carries no new content.
+        if (event["usage"] !== undefined && finish !== null && finishedChoices.get(index) === finish &&
+            Object.entries(delta).every(([key, value]) => key === "role" || value === null || value === "")) {
+          return [];
+        }
+        if (finish !== null) finishedChoices.set(index, finish);
         if (finish !== null && phase === StreamPhase.Open) {
           phase = StreamPhase.Finished;
         }
-        return {
-          index: typeof choice["index"] === "number" ? choice["index"] : position,
+        return [{
+          index,
           delta: mapped,
           finish_reason: finish,
           ...(choice["logprobs"] === undefined || choice["logprobs"] === null ? {} : { logprobs: choice["logprobs"] }),
-        };
+        }];
       });
       if (choices.length > 0) {
         out.push({

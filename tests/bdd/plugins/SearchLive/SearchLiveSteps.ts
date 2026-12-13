@@ -43,7 +43,7 @@ const steps = searchLiveSteps;
 
 steps.step("the real providers are mounted", (world: SearchLiveWorld) => {
   world.extraRows.push(
-    { id: "models", module: `${REPO}/packages/plugin-models/src/Catalogue.ts`, options: { labs: `${REPO}/config/model_labs.yaml`, providers: `${REPO}/config/model_providers.yaml` } },
+    { id: "models", module: `${REPO}/packages/plugin-models/src/Catalogue.ts`, options: { labs: `${REPO}/tests/fixtures/model-catalogue/bedrock-model_labs.yaml`, providers: `${REPO}/tests/fixtures/model-catalogue/bedrock-model_providers.yaml` } },
     { id: "bedrock", module: `${REPO}/packages/plugin-providers/src/Bedrock.ts`, options: {} },
     { id: "ollama", module: `${REPO}/packages/plugin-providers/src/Ollama.ts`, options: {} },
   );

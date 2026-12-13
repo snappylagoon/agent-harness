@@ -1,110 +1,18 @@
-# Who serves the models, and how: providers and their offerings. `model_labs.yaml` says what each model is; an offering here names
-# a card (`lab_model: <lab>/<card id>`) and overrides what this provider serves differently, or is complete on its own. The shape
-# is OpenRouter's endpoint object (docs/specs/research/openrouter-model-card.md) in snake_case; docs/MODELS.md is the reference.
-#
-# A model is called as `<provider id>:<offering id>`, for example `bedrock-eu:global.xai.grok-4.7`.
-#
-# providers[]:
-#   id, protocol                 which binding serves it: bedrock_converse, ollama (fake is the test double's)
-#   connection                   what the binding needs: { region, profile } (Bedrock), { base_url, context_tokens } (Ollama)
-#   credential_ref               the NAME of a secret, never the secret (credentials stay the ambient AWS chain)
-#   model_source                 catalogued (default: the offerings below) or discovered (the provider lists its own models)
-#   model_defaults               what a discovered provider's API does not declare, applied beneath every model it serves:
-#                                { context_length, max_completion_tokens, supported_parameters, overrides }
-#   enabled                      false keeps the row and leaves the provider out (default true)
-#   models[]                     its offerings:
-#
-# an offering (models[]):
-#   id                           the wire id: what the provider is called with (with its inference-profile prefix, `eu.`, `global.`)
-#   lab_model                    `<lab>/<card id>`; leave it out and the row must be complete on its own
-#   key                          a short name for scripts and the live suite (`bun run gen:models-feature`): letters and digits
-#   enabled                      false keeps the row and leaves the model out (default true)
-#   context_length, max_completion_tokens, max_prompt_tokens     this provider's own limits
-#   supported_parameters         narrows the card's list (a provider cannot add one)
-#   pricing, discount            what this offering charges (docs/PRICING.md); its keys replace the card's list price key by key
-#   quantization, service_tier, supports_implicit_caching, provider_name, tag    informational
-#   overrides                    only where a field has no endpoint spelling: { input: { modalities, limits, reasoning, ... },
-#                                output: { modalities, max_tokens, dimensions ... }, defaults: { max_output_tokens, ... } }
-#                                (modalities, limits and efforts may only narrow the card's)
-#
-# Merge rule: the card, then the provider's model_defaults, then the offering. Modalities, formats, parameters and efforts may only
-# narrow; numbers, defaults and prices are replaced by the later layer.
-#
-# Prices (USD per token, decimal strings; docs/PRICING.md): written per offering, because Bedrock prices the wire id's profile: a
-# `global.` profile at the global rate, an `eu.`/`us.` (geo) profile or a single-region model at the regional rate (10% above global
-# for Claude). Source of every figure: the AWS Price List API (service AmazonBedrockFoundationModels for Claude and Cohere Embed,
-# AmazonBedrock for the other labs; region of the provider; Claude rows effective 2026-11-01, Cohere Embed 2026-07-01, the rest
-# 2026-12-01), read 2026-12-12; Claude also cross-checked against platform.claude.com/docs/en/about-claude/pricing (global rates,
-# "regional endpoints include a 10 percent premium"). A model with no `pricing` here has no verified price and stays unpriced
-# (cost null, never zero): GLM 5.3 (not in the price list), Titan Multimodal Embeddings G1 (text and image units not reconciled).
-#
-# A Bedrock Claude with no card here still resolves from its id (core/bindings/bedrock/Describe.ts, floor 200k context and 32k
-# output): an offering is for a model with more room than that, or one the binding does not know.
-
+# Only these three offerings are enabled. IDs verified against provider metadata on 2026-12-13.
+# Credentials name environment secrets; values stay outside the catalogue. No model discovery.
 providers:
-  - id: bedrock-eu
-    protocol: bedrock_converse
-    connection: { region: eu-west-1 }
-    # what a call asks for unless told otherwise
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
+  - id: deepseek
+    protocol: openai
+    connection: { base_url: "https://api.deepseek.com", dialect: deepseek, max_tokens_field: max_tokens, attempts: 1, read_timeout: 60 }
+    credential_ref: "secret:env:DEEPSEEK_API_KEY"
+    model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
-      # Claude: more room than the binding's floor
-      # eu. = geo profile = the regional rate (eu-west-1). Prompt, completion, cache read, 5-minute write, 1-hour write per token.
-      - id: eu.anthropic.claude-sonnet-5-5
-        lab_model: anthropic/claude-sonnet-5-5
-        key: sonnet55
-        pricing: { prompt: "0.0000022", completion: "0.000011", input_cache_read: "0.00000011", input_cache_write: "0.00000275", input_cache_write_1h: "0.0000044" }
-      # a request whose prompt is over 100,000 tokens (cache reads and writes included) pays the long-context rates (Anthropic pricing page)
-      - id: eu.anthropic.claude-haiku-5-5
-        lab_model: anthropic/claude-haiku-5-5
-        key: haiku55
-        pricing:
-          { prompt: "0.00000011", completion: "0.00000055", input_cache_read: "0.000000011", input_cache_write: "0.0000001375", input_cache_write_1h: "0.00000022",
-            overrides: [{ min_prompt_tokens: 100000, prompt: "0.00000055", completion: "0.00000275", input_cache_read: "0.000000055", input_cache_write: "0.0000006875", input_cache_write_1h: "0.0000011" }] }
-      - id: eu.anthropic.claude-opus-5-5
-        lab_model: anthropic/claude-opus-5-5
-        key: opus55
-        pricing: { prompt: "0.0000044", completion: "0.000022", input_cache_read: "0.00000022", input_cache_write: "0.0000055", input_cache_write_1h: "0.0000088" }
-      - id: eu.anthropic.claude-sonnet-4-6
-        lab_model: anthropic/claude-sonnet-4-6
-        key: sonnet46
-        pricing: { prompt: "0.0000033", completion: "0.0000165", input_cache_read: "0.00000033", input_cache_write: "0.000004125", input_cache_write_1h: "0.0000066" }
-      - id: "eu.anthropic.claude-haiku-4-5-20251001-v1:0"
-        lab_model: anthropic/claude-haiku-4-5
-        key: haiku45
-        pricing: { prompt: "0.0000011", completion: "0.0000055", input_cache_read: "0.00000011", input_cache_write: "0.000001375", input_cache_write_1h: "0.0000022" }
-      # other labs: global. = the global rate. (Kimi K3's cache write is a 30-minute one, recorded as the write price.)
-      - { id: global.xai.grok-4.7, lab_model: xai/grok-4.7, key: grok47, pricing: { prompt: "0.000002", completion: "0.000006", input_cache_read: "0.0000005" } }
-      - { id: global.zai.glm-5.3, lab_model: zai/glm-5.3, key: glm53 }
-      - { id: global.moonshotai.kimi-k3, lab_model: moonshotai/kimi-k3, key: kimik3, pricing: { prompt: "0.000003", completion: "0.000015", input_cache_read: "0.0000003", input_cache_write: "0.00000375" } }
-      # embeddings (input tokens only), eu-west-1
-      - { id: "amazon.titan-embed-text-v2:0", lab_model: amazon/titan-embed-text-v2, key: titan2, pricing: { prompt: "0.000000026004" } }
-      - { id: amazon.titan-embed-image-v1, lab_model: amazon/titan-embed-image-v1, key: titanmm }
-      - { id: cohere.embed-multilingual-v3, lab_model: cohere/embed-multilingual-v3, key: cohere3, pricing: { prompt: "0.0000001" } }
-      - { id: cohere.embed-english-v3, lab_model: cohere/embed-english-v3, key: cohere3en, pricing: { prompt: "0.0000001" } }
-      - { id: "eu.cohere.embed-v4:0", lab_model: cohere/embed-v4, key: cohere4, pricing: { prompt: "0.00000012" } }
-
-  - id: bedrock-us
-    protocol: bedrock_converse
-    connection: { region: us-east-1 }
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
+      - { id: deepseek-flash, lab_model: deepseek/deepseek-flash, key: deepseekFlash }
+      - { id: deepseek-v4-pro, lab_model: deepseek/deepseek-v4-pro, key: deepseekPro }
+  - id: openrouter
+    protocol: openrouter
+    connection: { base_url: "https://openrouter.ai/api/v1", attempts: 1, read_timeout: 60 }
+    credential_ref: "secret:env:OPENROUTER_API_KEY"
+    model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
-      # Qwen3 Coder Next is served in no EU region: it is called in us-east-1.
-      - { id: qwen.qwen3-coder-next, lab_model: qwen/qwen3-coder-next, key: qwen3coder, pricing: { prompt: "0.0000005", completion: "0.0000012" } }
-
-  - id: bedrock-eu-north
-    protocol: bedrock_converse
-    connection: { region: eu-north-1 }
-    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
-    models:
-      - { id: zai.glm-5, lab_model: zai/glm-5, key: glm5, pricing: { prompt: "0.0000012", completion: "0.00000384" } }
-      # its card's ceiling of 8,000 output tokens is below the provider's default of 8,192
-      - { id: deepseek.v3.2, lab_model: deepseek/deepseek-v3.2, key: deepseek32, pricing: { prompt: "0.00000074", completion: "0.00000222" }, overrides: { defaults: { max_output_tokens: 8000 } } }
-
-  # Ollama: its models are discovered from the server when asked, so none are listed. A local model thinks at length: off unless asked.
-  # OLLAMA_BASE_URL and OLLAMA_CONTEXT_LENGTH, when set, replace the connection below.
-  - id: ollama
-    protocol: ollama
-    connection: { base_url: "http://localhost:11434" }
-    model_source: discovered
-    model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
+      - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6 }

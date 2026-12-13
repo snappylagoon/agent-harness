@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { OpenAiDialect } from "@agent-harness/core";
 
 /**
  * The `connection` of an HTTP provider row, in the wire's snake_case. The key itself is never here: it is the row's `credential_ref`
@@ -14,7 +15,7 @@ const common = {
 };
 
 /** OpenAI and every server that copies its shape. `max_tokens_field` is what the server calls the output cap. */
-export const OpenAiConnectionSchema = z.strictObject({ ...common, max_tokens_field: z.enum(["max_tokens", "max_completion_tokens"]).optional() });
+export const OpenAiConnectionSchema = z.strictObject({ ...common, max_tokens_field: z.enum(["max_tokens", "max_completion_tokens"]).optional(), dialect: z.enum(OpenAiDialect).optional() });
 export type OpenAiConnection = z.infer<typeof OpenAiConnectionSchema>;
 
 /** OpenRouter; `referer` and `title` are its optional attribution headers. */

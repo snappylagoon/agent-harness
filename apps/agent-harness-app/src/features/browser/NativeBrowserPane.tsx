@@ -61,7 +61,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
   },[props.adapter,props.scopeKey,props.paneId,props.apiOrigin,generation]);
   const snapshot=state.phase==="live"?state.snapshot:null;
   const navigate=():void=>{try{command({kind:"navigate",url:webAddress(text)} as BrowserCommand);setField({kind:"page",text:webAddress(text)});setNotice(null);}catch(error){setNotice(String(error));}};
-  return <section data-native-browser-pane data-native-browser-visible={props.visible} className="flex h-full min-h-0 min-w-0 flex-col" onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="l"){event.preventDefault();address.current?.select();}if(event.key==="Escape")command({kind:"stop"});}}>
+  return <section aria-label="Browser" data-native-browser-pane data-native-browser-phase={state.phase} data-native-browser-title={snapshot?.title ?? ""} data-native-browser-visible={props.visible} className="flex h-full min-h-0 min-w-0 flex-col" onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="l"){event.preventDefault();address.current?.select();}if(event.key==="Escape")command({kind:"stop"});}}>
     <form className="flex h-(--chrome-height) shrink-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] border-b px-1 [&_button]:size-(--chrome-control-height) [&_button]:shrink-0" onSubmit={event=>{event.preventDefault();navigate();}}>
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Back" disabled={!snapshot?.canBack} onClick={()=>command({kind:"back"})}><ArrowLeftIcon/></Button>
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Forward" disabled={!snapshot?.canForward} onClick={()=>command({kind:"forward"})}><ArrowRightIcon/></Button>

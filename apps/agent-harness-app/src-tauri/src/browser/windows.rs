@@ -17,6 +17,52 @@ use windows::core::{Interface, HSTRING, PWSTR};
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
 thread_local! { static CLOSED: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) }; }
 thread_local! { static REGISTRY: RefCell<BTreeMap<String, Slot>> = const { RefCell::new(BTreeMap::new()) }; }
+enum AdapterSession {
+    Unbound,
+    Connected {
+        id: String,
+        channel: Channel<serde_json::Value>,
+    },
+}
+thread_local! { static ADAPTER:RefCell<AdapterSession>=const{RefCell::new(AdapterSession::Unbound)};static RETIRED_ADAPTERS:RefCell<BTreeSet<String>>=const{RefCell::new(BTreeSet::new())}; }
+pub(crate) fn connect(id: String, channel: Channel<serde_json::Value>) -> Result<(), String> {
+    if id.len() != 36 || RETIRED_ADAPTERS.with(|all| all.borrow().contains(&id)) {
+        return Err("Invalid or retired browser adapter session".into());
+    }
+    let old =
+        ADAPTER.with(|state| std::mem::replace(&mut *state.borrow_mut(), AdapterSession::Unbound));
+    if let AdapterSession::Connected { id: old_id, .. } = &old {
+        RETIRED_ADAPTERS.with(|all| {
+            all.borrow_mut().insert(old_id.clone());
+        });
+    }
+    close_all();
+    drop(old);
+    ADAPTER.with(|state| {
+        *state.borrow_mut() = AdapterSession::Connected { id, channel };
+    });
+    Ok(())
+}
+pub(crate) fn session_channel(id: &str) -> Result<Channel<serde_json::Value>, String> {
+    ADAPTER.with(|state| match &*state.borrow() {
+        AdapterSession::Connected {
+            id: active,
+            channel,
+        } if active == id => Ok(channel.clone()),
+        _ => Err("Stale browser adapter session".into()),
+    })
+}
+pub(crate) fn reset_renderer() {
+    let old =
+        ADAPTER.with(|state| std::mem::replace(&mut *state.borrow_mut(), AdapterSession::Unbound));
+    if let AdapterSession::Connected { id, .. } = &old {
+        RETIRED_ADAPTERS.with(|all| {
+            all.borrow_mut().insert(id.clone());
+        });
+    }
+    close_all();
+    drop(old);
+}
 enum Slot {
     Creating(Command),
     Live(Rc<Surface>),
@@ -613,6 +659,7 @@ pub(crate) fn frame_controls() -> (usize, usize, usize) {
 pub(crate) fn inspect(window: &tauri::Window) -> Result<serde_json::Value, String> {
     live_surfaces().iter().map(|s|unsafe{
   let controller=s.view.controller();let mut bounds=windows::Win32::Foundation::RECT::default();controller.Bounds(&mut bounds).map_err(|e|e.to_string())?;
+  let mut browser_process_id=0; s.view.webview().BrowserProcessId(&mut browser_process_id).map_err(|e|e.to_string())?;
   let mut parent=windows::Win32::Foundation::HWND::default();controller.ParentWindow(&mut parent).map_err(|e|e.to_string())?;
   let mut parent_rect=windows::Win32::Foundation::RECT::default();windows::Win32::UI::WindowsAndMessaging::GetWindowRect(parent,&mut parent_rect).map_err(|e|e.to_string())?;
   let mut origin=windows::Win32::Foundation::POINT{x:parent_rect.left,y:parent_rect.top};
@@ -620,7 +667,7 @@ pub(crate) fn inspect(window: &tauri::Window) -> Result<serde_json::Value, Strin
   if !windows::Win32::Graphics::Gdi::ScreenToClient(main,&mut origin).as_bool(){return Err("Native parent coordinate conversion failed".into());}
   bounds.left+=origin.x;bounds.right+=origin.x;bounds.top+=origin.y;bounds.bottom+=origin.y;
 let mut visible=Default::default();controller.IsVisible(&mut visible).map_err(|e|e.to_string())?;
-  Ok(serde_json::json!({"instanceId":s.command.instance_id,"paneId":s.command.pane_id,"scopeKey":s.command.scope_key,"bounds":{"x":bounds.left,"y":bounds.top,"width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},"visible":visible.as_bool(),"revision":s.revision.get(),"focused":s.facts.focused.get(),"windowScale":window.scale_factor().map_err(|e|e.to_string())?}))
+  Ok(serde_json::json!({"instanceId":s.command.instance_id,"paneId":s.command.pane_id,"scopeKey":s.command.scope_key,"bounds":{"x":bounds.left,"y":bounds.top,"width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},"visible":visible.as_bool(),"revision":s.revision.get(),"focused":s.facts.focused.get(),"browserProcessId":browser_process_id,"windowScale":window.scale_factor().map_err(|e|e.to_string())?}))
  }).collect::<Result<Vec<_>,String>>().map(serde_json::Value::from)
 }
 
@@ -634,4 +681,18 @@ pub(crate) fn parent_moved() {
                 .NotifyParentWindowPositionChanged();
         }
     }
+}
+
+/// Take ownership before releasing COM objects: controller destruction may pump messages too.
+pub(crate) fn close_all() {
+    let slots = REGISTRY.with(|all| std::mem::take(&mut *all.borrow_mut()));
+    for (id, slot) in &slots {
+        CLOSED.with(|closed| {
+            closed.borrow_mut().insert(id.clone());
+        });
+        if let Slot::Live(surface) = slot {
+            surface.facts.send(serde_json::json!({"kind":"closed"}));
+        }
+    }
+    drop(slots);
 }

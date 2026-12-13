@@ -45,13 +45,8 @@ pub enum Action {
     Focus,
     Close,
 }
-/// A channel belongs exclusively to this trusted shell invocation; no global renderer event broadcast.
-#[tauri::command]
-pub async fn browser_command(
-    window: WebviewWindow,
-    command: Command,
-    facts: Channel<serde_json::Value>,
-) -> Result<(), String> {
+/// The one session channel is bound once. Re-deserializing it for every command resets Tauri ordering counters.
+fn trusted(window: &WebviewWindow) -> Result<(), String> {
     let origin = window.url().map_err(|e| e.to_string())?;
     if window.label() != "main"
         || !matches!(
@@ -61,26 +56,60 @@ pub async fn browser_command(
     {
         return Err("Browser commands require the trusted main shell".into());
     }
+    Ok(())
+}
+async fn dispatch(
+    window: WebviewWindow,
+    operation: impl FnOnce(&tauri::Window) -> Result<(), String> + Send + 'static,
+) -> Result<(), String> {
+    trusted(&window)?;
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let app = window.app_handle().clone();
+    let native = window.as_ref().window();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(operation(&native));
+    })
+    .map_err(|e| e.to_string())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        rx.recv_timeout(std::time::Duration::from_secs(15))
+            .map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[tauri::command]
+pub async fn browser_connect(
+    window: WebviewWindow,
+    adapter_id: String,
+    facts: Channel<serde_json::Value>,
+) -> Result<(), String> {
     #[cfg(windows)]
     {
-        let (tx, rx) = std::sync::mpsc::sync_channel(1);
-        let app = window.app_handle().clone();
-        let native = window.as_ref().window();
-        app.run_on_main_thread(move || {
-            let result = windows::command(&native, command, facts);
-            let _ = tx.send(result);
-        })
-        .map_err(|e| e.to_string())?;
-        tauri::async_runtime::spawn_blocking(move || {
-            rx.recv_timeout(std::time::Duration::from_secs(15))
-                .map_err(|e| e.to_string())?
-        })
-        .await
-        .map_err(|e| e.to_string())?
+        dispatch(window, move |_| windows::connect(adapter_id, facts)).await
     }
     #[cfg(not(windows))]
     {
-        let _ = (command, facts);
+        let _ = (window, adapter_id, facts);
+        Err("Native browser is currently supported on Windows only".into())
+    }
+}
+#[tauri::command]
+pub async fn browser_command(
+    window: WebviewWindow,
+    adapter_id: String,
+    command: Command,
+) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        dispatch(window, move |native| {
+            let facts = windows::session_channel(&adapter_id)?;
+            windows::command(native, command, facts)
+        })
+        .await
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (window, adapter_id, command);
         Err("Native browser is currently supported on Windows only".into())
     }
 }

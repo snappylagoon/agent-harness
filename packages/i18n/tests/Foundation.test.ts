@@ -1,7 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { createLocalization, negotiateLocale, localeMetadata, createFormatters } from "../src";
+import { createLocalization, negotiateLocale, localeMetadata, createFormatters, transitionLocale, type LocaleEvent, type LocaleState } from "../src";
 import { compileMessageOrThrow } from "@lingui/message-utils/compileMessage";
 import { completeness, generatedFiles, pseudoText, validateDescriptors, validateTranslation } from "../scripts/Catalogs";
+import { realpathSync } from "node:fs";
+import { dirname } from "node:path";
 
 describe("locale policy", () => {
   test.each([
@@ -21,6 +23,16 @@ describe("locale policy", () => {
     expect(format.currency(12)).toBe("€12.00");
     expect(() => createFormatters({ regionLocale: "en" }).currency(1)).toThrow("Currency");
   });
+});
+
+test.each([
+  { type: "requested", locale: "en", requestId: 1 },
+  { type: "loaded", requestId: 1 },
+  { type: "cancelled", requestId: 1 },
+  { type: "failed", requestId: 1, error: "late" },
+] satisfies LocaleEvent[])("reducer ignores stale $type event", (event) => {
+  const state: LocaleState = { status: "loading", locale: "en", requestedLocale: "en-XA", requestId: 2 };
+  expect(transitionLocale(state, event)).toBe(state);
 });
 
 test("bundled offline English and ICU values work without loader", () => {
@@ -97,10 +109,33 @@ describe("catalog validation", () => {
 });
 
 test("browser core bundle excludes React, Node, compiler and tooling", async () => {
-  const result = await Bun.build({ entrypoints: [new URL("../src/index.ts", import.meta.url).pathname.replace(/^\/(\w:)/, "$1")], target: "browser", minify: true });
+  const result = await Bun.build({ entrypoints: [new URL("../src/index.ts", import.meta.url).pathname.replace(/^\/(\w:)/, "$1")], target: "browser", minify: true, sourcemap: "external",
+    define: { "process.env.NODE_ENV": JSON.stringify("production") },
+  });
   expect(result.success).toBe(true);
   for (const output of result.outputs) {
+    if (output.kind === "sourcemap") {
+      const map = JSON.parse(await output.text());
+      expect(map.sources.filter((path: string) => /[\\/]react[\\/]|message-utils|[\\/]cli[\\/]|Catalogs\.ts|node:/.test(path))).toEqual([]);
+      continue;
+    }
     const code = await output.text();
     expect(code).not.toMatch(/node:|react|compileMessageOrThrow|Catalogs\.ts/);
   }
+});
+
+test("platform port exceptions retain offline English", async () => {
+  const fail = () => { throw new Error("platform unavailable"); };
+  const engine = createLocalization({ ports: { readPreference: fail, detect: fail, writePreference: fail } });
+  expect(await engine.initialize()).toMatchObject({ status: "ready", locale: "en" });
+  expect(await engine.activate("en")).toMatchObject({ status: "ready", locale: "en" });
+  expect(engine.t("common.actions.cancel")).toBe("Cancel");
+});
+
+test("binding and Lingui resolve the app's single React installation", () => {
+  const react = realpathSync(Bun.resolveSync("react", import.meta.dir));
+  const linguiReact = dirname(Bun.resolveSync("@lingui/react", import.meta.dir));
+  const app = new URL("../../../apps/agent-harness-app", import.meta.url).pathname.replace(/^\/(\w:)/, "$1");
+  expect(realpathSync(Bun.resolveSync("react", linguiReact))).toBe(react);
+  expect(realpathSync(Bun.resolveSync("react", app))).toBe(react);
 });

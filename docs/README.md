@@ -18,6 +18,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 
 | Page | What it covers |
 |---|---|
+| [LOCALIZATION.md](LOCALIZATION.md) | Shared Lingui engine, typed ICU catalogs, language preferences, formatting and migration boundaries |
 | [AGENT_LOOP.md](AGENT_LOOP.md) | How one turn runs: graph, nodes, tools, approvals |
 | [COMPACTION.md](COMPACTION.md) | The summarize node: what is kept, what is summarised |
 | [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop, `claude_code`, and the experimental ones |

@@ -248,6 +248,15 @@
     "@types/bun": "^1.4.5",
     "typescript": "^7.0.2"
   },
+  "packages/i18n": {
+    "@lingui/cli": "6.13.0",
+    "@lingui/core": "6.13.0",
+    "@lingui/format-json": "6.13.0",
+    "@lingui/message-utils": "6.13.0",
+    "@lingui/react": "6.13.0",
+    "react": "^19.3.1",
+    "typescript": "^7.0.2"
+  },
   "packages/ui-sdk": {
     "@types/bun": "^1.4.5",
     "@types/react": "19.3.3",

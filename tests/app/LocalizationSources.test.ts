@@ -1,10 +1,11 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 // App-owned extraction inputs: keep feature boundaries explicit instead of excluding
 // the whole app from migration checks. ICU compilation/coverage belongs to i18n.
-const directory = join(import.meta.dir, "../../apps/agent-harness-app/src/locales");
+const directory = join(import.meta.dir, `../../apps/${HARNESS_NAME}-app/src/locales`);
 const namespaces = ["composer", "format", "notifications", "projects", "settings", "shell", "sidebar"];
 
 test("pilot extraction sources have one owner per ID and translator context", () => {

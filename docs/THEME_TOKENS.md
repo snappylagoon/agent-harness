@@ -47,12 +47,12 @@ tabs. Content headings, cards, transcript blocks, dialog bodies and the multilin
 composer are not fixed-height chrome. Existing behavioral state, navigation,
 focus, menus, resizing and scroll ownership remain with their current owners.
 
-At Tailwind `lg` (1024px), the shell uses `--sidebar` behind the rail, sidebars
+At every width, the shell uses `--sidebar` behind the rail, sidebars
 and central outer frame. Actual main body containers use a 1px `--border`
 outline, `--radius-xl` corners and `--background`. Dock bodies and bodies below
 existing route/tab headers have a 4px side and 8px bottom inset; headerless
-routed bodies have an 8px inset. Below 1024px these surface rules are absent;
-the chrome tokens continue to apply at their existing widths. See the desktop
+routed bodies have an 8px inset. Workspace headers retain their sidebar control
+at every width; below 768px it opens the existing sidebar sheet. See the shell
 surface composition in [APP.md](APP.md).
 
 ## Application extensions

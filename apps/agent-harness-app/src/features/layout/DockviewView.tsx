@@ -57,7 +57,7 @@ function MainHeaderSpace({ containerApi, api, group }: IDockviewHeaderActionsPro
     return () => subscription.dispose();
   }, [containerApi]);
   const responsible = useSyncExternalStore(subscribe, () => containerApi.hasMaximizedGroup() ? api.isMaximized() : group.id === (doc === null ? undefined : groupsOf(doc.dock)[0]?.id), () => false);
-  return responsible ? <div data-workspace-main-space aria-hidden="true" className="hidden h-(--chrome-height) w-(--chrome-height) shrink-0 lg:block" /> : null;
+  return responsible ? <div data-workspace-main-space aria-hidden="true" className="h-(--chrome-height) w-(--chrome-height) shrink-0" /> : null;
 }
 
 /**

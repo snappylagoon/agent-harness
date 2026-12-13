@@ -55,7 +55,7 @@ All states contain `locale` and `requestId`. Loading and failed contain `request
 
 ## React
 
-`LocalizationProvider({engine, children})` owns initialization and cancellation. `useLocalization()` returns `{engine, state, activate}`; call this `activate(preference?)` to update provider status. The provider guards old asynchronous callbacks across teardown and engine replacement. Create a stable engine outside rendering or with a stable initializer. One provider owns each engine; app identity changes should create a fresh instance. `I18nProvider`, `useLingui` and `Trans` are also reexported from the React entry. Lingui drives message rerenders; the provider owns loading/ready/failed status. Calling engine methods outside that owner does not provide a separate status subscription.
+`LocalizationProvider({engine, children})` owns initialization and cancellation. `useLocalization()` returns `{engine, state, activate}`; call this `activate(preference?)` to update provider status. Initialization and activation publish the engine's current snapshot when React applies the update; a settled promise's captured result cannot overwrite a newer request. The provider guards old asynchronous callbacks across teardown and engine replacement. Create a stable engine outside rendering or with a stable initializer. One provider owns each engine; app identity changes should create a fresh instance. `I18nProvider`, `useLingui` and `Trans` are also reexported from the React entry. Lingui drives message rerenders; the provider owns loading/ready/failed status. Calling engine methods outside that owner does not provide a separate status subscription.
 
 ## Formatting and direction
 

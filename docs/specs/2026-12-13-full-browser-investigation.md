@@ -1,6 +1,8 @@
-Status: Investigation complete; implementation and native feasibility probes not performed.
+Status: Investigation complete; subsequent native G0 demonstrated, strict G1 failed; product integration blocked (see follow-up report).
 
 # Full in-app Browser investigation — 2026-12-13
+
+Follow-up: [native G0/G1 execution report](reports/2026-12-13-full-browser-native-gates.md). The initial investigation below records what was known before execution; its unexecuted-probe entries are historical, not the current gate status. No product remote-browsing implementation followed the failed isolation gate.
 
 ## Decision
 

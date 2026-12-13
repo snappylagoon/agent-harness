@@ -1,0 +1,8 @@
+{
+  "productName": "Browser Native Gate",
+  "version": "0.1.0",
+  "identifier": "com.agentharness.browser-native-gate",
+  "build": { "frontendDist": "assets" },
+  "app": { "windows": [], "security": { "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'" } },
+  "bundle": { "active": false, "icon": ["../../../apps/agent-harness-app/src-tauri/icons/icon.ico"] }
+}

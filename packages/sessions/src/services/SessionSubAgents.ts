@@ -21,6 +21,7 @@ import type { AiDelegate, AiDelegateRun, IAiDelegateRunner } from "@agent-harnes
 import { aiAgentResponseOutputText } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
 import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
 import { SessionAction, visibilityNothing } from "../Access";
 import { AgentRole, AiRole, aiMessageText, delegateState } from "@agent-harness/core";
@@ -38,6 +39,7 @@ import { createSession } from "./Sessions";
 import type { executeTurn, startTurn } from "./SessionTurns";
 import { sessionConfigOf } from "./SessionSettings";
 import { sessionUsage } from "../repositories/Turns";
+import { withLayerPermissions } from "../Runtime";
 import { childLabels, delegateBrief, settleIssueFor, settleOf, startIssueFor } from "./DelegateIssues";
 import { IssueService } from "./Issues";
 import { type SessionEnv, loadSession, requireInput } from "./Support";
@@ -69,8 +71,8 @@ export async function ensureSubAgentSessionType(uow: ISessionUnitOfWork): Promis
  */
 class DelegateAgentSource extends StaticAgentSource {
   constructor(agent: AiAgent, approver: AiApprover | null) {
-    super((_session, _config, commit) => {
-      const own = agent.withCommit(commit);
+    super((_session, config, commit) => {
+      const own = agent.withCommit(commit).withPermissions(aiPermissionSettingsInherited(config.agent?.permissions ?? {}, agent.settings.permissions));
       if (approver !== null) {
         own.approveWith(approver);
       }
@@ -91,11 +93,13 @@ class CatalogDelegateSource implements IAgentSource {
 
   async agentFor(session: Session, config: SessionConfig, options: AgentForOptions): Promise<AiAgent | BuiltAgent> {
     const built = await this.inner.agentFor(session, config, options);
-    const agent = isBuiltAgent(built) ? built.agent : built;
+    const original = isBuiltAgent(built) ? built.agent : built;
+    const permissions = aiPermissionSettingsInherited(config.agent?.permissions ?? {}, withLayerPermissions(original.settings, config).permissions);
+    const agent = original.withPermissions(permissions);
     if (this.approver !== null) {
       agent.approveWith(this.approver);
     }
-    return built;
+    return isBuiltAgent(built) ? { ...built, agent } : agent;
   }
 }
 
@@ -114,6 +118,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
     private readonly parentTurnId: string,
     /** The lead turn's explicit approver: the one the host gave the run, not the session approver the turn runner installs. */
     private readonly explicit: AiApprover | null = null,
+    private readonly permissions: AiPermissionSettings = {},
   ) {}
 
   async run(input: Parameters<IAiDelegateRunner["run"]>[0]): Promise<AiDelegateRun> {
@@ -188,13 +193,18 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       if (inherited !== null) {
         await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: inherited.workspace }));
       }
-      // and reads the same reference folders: the child's own layer carries the lead's effective paths
+      // The child's layer carries the effective parent grant and reference paths, including turn-only restrictions.
       const references = referencePathsOf(await sessionConfigOf(this.env, parent));
-      if (references.length > 0) {
-        await unit.sessionSettings.add(
-          newSessionSettings({ sessionId: child.id, version: 1, config: { references: { paths: references } }, createdAt: this.env.clock.now(), createdBy: caller.id }),
-        );
-      }
+      await unit.sessionSettings.add(
+        newSessionSettings({
+          sessionId: child.id,
+          version: 1,
+          // A catalog delegate's agent is only a fallback placeholder; its real definition is bound by CatalogDelegateSource.
+          config: { agent: { permissions: aiPermissionSettingsInherited(this.permissions, catalogId === null ? input.delegate.agent.settings.permissions : undefined) }, references: { paths: references } },
+          createdAt: this.env.clock.now(),
+          createdBy: caller.id,
+        }),
+      );
       if (issues !== null && issue !== null) {
         try {
           await startIssueFor(issues, caller, { issue, delegate: input.delegate.name, childSessionId: child.id });

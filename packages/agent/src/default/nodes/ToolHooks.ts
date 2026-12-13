@@ -39,7 +39,7 @@ function reasonOf(verdict: { readonly reason: string | null; readonly blockedBy:
 
 /** The gates of `pre_tool_use` for one call. */
 async function preOne(step: AiGraphStep, call: AiToolCall, spec: AiToolSpec): Promise<PreToolUse | null> {
-  const verdict = await step.hooks.gate(HookEvent.PreToolUse, { ...toolCallFields(call), step: call.step, access: spec.access });
+  const verdict = await step.hooks.gate(HookEvent.PreToolUse, { ...toolCallFields(call), step: call.step, access: spec.access, permissions: step.permissions });
   if (verdict.ran === 0) {
     return null;
   }

@@ -68,6 +68,12 @@ A delegate run through a session host is a **child session**: a real session row
 lead's caller) with its own timeline, turns, messages, tool calls, events, usage and trace. It links back with
 `parentSessionId`, `parentTurnId` and `parentCallId`. Everything that reads a session reads it (history, feed, trace, usage).
 
+A child inherits the parent turn's effective permission grant, including restrictions on that turn, in its session settings.
+Explicit child restrictions can narrow that grant; a child cannot widen a manual parent to Full access or discard parent ask,
+deny, denied-command or read-only shell rules. A Full access child can create and edit files and run shell writes in its
+authorized workspace and project-linked folders without approval. File-root checks, main-checkout blocks, secret guards and
+plugin-install approval remain in force. Protected source paths use the effective Full access grant; other modes still ask.
+
 - The lead's tool result for a delegate ends with `(sub-agent session <id>)`, and the tool call's provenance carries
   `childSessionId`, so a person or a client can open it from the lead's transcript.
 - `listSubAgentSessions(parent)` lists a session's, or a turn's, children. Reading one needs the right to view the parent.

@@ -104,6 +104,22 @@ function union(a: readonly string[] | undefined, b: readonly string[] | undefine
   return [...new Set([...(a ?? []), ...(b ?? [])])];
 }
 
+/** A child inherits the effective grant, capped by any explicit restrictions of its own. */
+export function aiPermissionSettingsInherited(parent: AiPermissionSettings, child: AiPermissionSettings = {}): AiPermissionSettings {
+  const parentMode = aiPermissionSettingsEffectiveMode(parent);
+  const childMode = child.mode === undefined && child.autonomous !== true ? parentMode : aiPermissionSettingsEffectiveMode(child);
+  const mode = aiPermissionModeStrictness(childMode) > aiPermissionModeStrictness(parentMode) ? childMode : parentMode;
+  const parentAllowsAll = parentMode === AiPermissionMode.Bypass || parentMode === AiPermissionMode.Autonomous;
+  return AiPermissionSettingsSchema.parse({
+    mode,
+    allow: child.allow === undefined ? parent.allow : parentAllowsAll ? child.allow : child.allow.filter((rule) => (parent.allow ?? []).includes(rule)),
+    ask: union(parent.ask, child.ask),
+    deny: union(parent.deny, child.deny),
+    denyCommands: union(parent.denyCommands, child.denyCommands),
+    ...(parent.shellProfile === AiShellProfile.ReadOnly || child.shellProfile === AiShellProfile.ReadOnly ? { shellProfile: AiShellProfile.ReadOnly } : {}),
+  });
+}
+
 /**
  * These permissions as a request may narrow them, or why it may not (a string): it may pick a stricter mode and add
  * deny and ask rules; an allow rule it gives must be one of the agent's; it never makes a run autonomous.

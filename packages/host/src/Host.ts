@@ -62,6 +62,11 @@ import { secretsToolRedactor } from "./ToolScreen";
 import { NOTE_SOURCES, composeNotes } from "./Notes";
 import { ProjectBindings, loadBinding } from "./ProjectBinding";
 import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
+import { hostCreateSelfEditJob, hostGetSelfEditJob, hostCancelSelfEditJob, hostRetrySelfEditJob } from "./methods/SelfEdit";
+import type { SelfEditCallerInput } from "./methods/SelfEdit";
+import type { CreateSelfEditInput } from "@agent-harness/core";
+import type { SelfEditJob } from "@agent-harness/core";
+import type { SelfEditCommandInput } from "@agent-harness/sessions/services";
 import type { CallerInput as IssueCaller } from "./methods/Issues";
 import type { CreateIssueInput, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
 import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
@@ -815,6 +820,10 @@ export interface IHost {
   updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView>;
   /** Make an issue (the app's task) on a project's board, or on a chat's (the chat's project). Committed; `issue_invalid`, `project_not_found`, `project_forbidden`. */
   createIssue(input: IssueCaller & CreateIssueInput): Promise<IssueView>;
+  createSelfEditJob(input: SelfEditCallerInput & CreateSelfEditInput): Promise<SelfEditJob>;
+  getSelfEditJob(input: SelfEditCallerInput & { readonly jobId: string }): Promise<SelfEditJob>;
+  cancelSelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob>;
+  retrySelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob>;
   /** One issue with its labels; `issue_not_found` also for one in a project the caller may not view. */
   getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView>;
   /** A board: a project's issues, or a chat's (`sessionId`), by position then number; `limit` and `offset` page it. */
@@ -2275,6 +2284,11 @@ class Host implements IHost {
   createIssue(input: IssueCaller & CreateIssueInput): Promise<IssueView> {
     return hostCreateIssue(this, input);
   }
+
+  createSelfEditJob(input: SelfEditCallerInput & CreateSelfEditInput): Promise<SelfEditJob> { return hostCreateSelfEditJob(this, input); }
+  getSelfEditJob(input: SelfEditCallerInput & { readonly jobId: string }): Promise<SelfEditJob> { return hostGetSelfEditJob(this, input); }
+  cancelSelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob> { return hostCancelSelfEditJob(this, input); }
+  retrySelfEditJob(input: SelfEditCallerInput & SelfEditCommandInput): Promise<SelfEditJob> { return hostRetrySelfEditJob(this, input); }
 
   getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView> {
     return hostGetIssue(this, input);

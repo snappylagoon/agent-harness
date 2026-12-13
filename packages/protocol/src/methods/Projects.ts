@@ -23,7 +23,7 @@ export const projects = methodsOf([
     errors: ["project_not_found", "project_forbidden", "project_conflict", "agent_not_found", "agent_unresolved", "session_settings_forbidden", "session_being_made"],
     scope: Scope.SessionsWrite,
     host: "ensureProjectOrchestrator",
-    hostStatus: "NEW",
+    hostStatus: "EXISTS",
     idempotent: true,
   }),
   defineMethod({

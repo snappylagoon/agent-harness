@@ -36936,7 +36936,7 @@
         "x-transport": "rest",
         "x-scope": "sessions:write",
         "x-host": "ensureProjectOrchestrator",
-        "x-host-status": "NEW",
+        "x-host-status": "EXISTS",
         "x-idempotent": true,
         "parameters": [
           {

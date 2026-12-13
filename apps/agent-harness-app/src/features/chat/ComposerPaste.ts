@@ -8,7 +8,7 @@ export const PASTE_FILE_BYTES = 32 * 1024 * 1024;
 export type PasteSnapshot = { readonly text: string; readonly files: readonly File[]; readonly hasOtherContent: boolean };
 export type PasteDecision =
   | { readonly kind: typeof PasteDecisionKind.NativeInline; readonly files: readonly File[]; readonly notice: string | null }
-  | { readonly kind: typeof PasteDecisionKind.Attachments; readonly files: readonly File[]; readonly notice: string }
+  | { readonly kind: typeof PasteDecisionKind.Attachments; readonly files: readonly File[]; readonly notice: null }
   | { readonly kind: typeof PasteDecisionKind.Unsupported; readonly files: readonly File[]; readonly notice: string };
 
 const pastedTexts = new WeakMap<File, string>();
@@ -70,7 +70,7 @@ export function classifyPaste(snapshot: PasteSnapshot, names: readonly string[],
     while (names.includes(name)) name = `pasted-text-${number++}.txt`;
     const file = new File([text], name, { type: "text/plain;charset=utf-8" });
     pastedTexts.set(file, text);
-    return { kind: PasteDecisionKind.Attachments, files: [...snapshot.files, file], notice: "Pasted text attached; uploads when sent." };
+    return { kind: PasteDecisionKind.Attachments, files: [...snapshot.files, file], notice: null };
   }
   if (text === "" && snapshot.files.length === 0 && snapshot.hasOtherContent) {
     return { kind: PasteDecisionKind.Unsupported, files: [], notice: "This clipboard format has no plain text or readable file. Copy as plain text to paste it here." };

@@ -1,4 +1,6 @@
 import type { MethodDef } from "../Method";
+import { selfEdit } from "./SelfEdit";
+export { selfEdit, SelfEditCreate, SelfEditStatus } from "./SelfEdit";
 import { admin } from "./Admin";
 import { agents } from "./Agents";
 import { approvals } from "./Approvals";
@@ -33,10 +35,11 @@ export { admin, agents, approvals, commands, config, events, files, jobs, issues
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 
 /** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
-export const DOMAINS = { meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, traces, jobs, issues, terminals, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
+export const DOMAINS = { selfEdit, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, traces, jobs, issues, terminals, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
 
 /** Every method of the catalogue, by dotted name. */
 export const METHODS = {
+  ...selfEdit,
   ...meta,
   ...sessions,
   ...turns,

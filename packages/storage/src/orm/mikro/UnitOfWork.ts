@@ -46,6 +46,7 @@ import type { ISessionOperationRunRepository } from "@agent-harness/sessions/rep
 import type { ISessionUsageRepository } from "@agent-harness/sessions/repositories/Usage";
 import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIndex";
 import { MikroApiTokens } from "./repositories/ApiTokens";
+import { MikroSelfEditJobs } from "./repositories/SelfEditJobs";
 import { MikroSessionApprovalAskRepository } from "./repositories/ApprovalAsks";
 import { MikroEventLog } from "./repositories/EventLog";
 import { MikroNotificationRepository } from "./repositories/Notifications";
@@ -87,6 +88,7 @@ const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
 
 export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
+  readonly selfEditJobs: ISessionUnitOfWork["selfEditJobs"];
   readonly sessionTypes: ISessionTypeRepository;
   /** A session's own settings layer, over its type's. */
   readonly sessionSettings: ISessionSettingsRepository;
@@ -165,6 +167,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
   ) {
     this.sessionTypes = new MikroSessionTypeRepository(unit);
+    this.selfEditJobs = new MikroSelfEditJobs(unit);
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);

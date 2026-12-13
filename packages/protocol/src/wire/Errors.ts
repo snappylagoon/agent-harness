@@ -46,6 +46,7 @@ export const WireErrorCode = {
 export type WireErrorCode = (typeof WireErrorCode)[keyof typeof WireErrorCode];
 
 const NOT_FOUND = [
+  "self_edit_not_found",
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
   "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
@@ -58,6 +59,7 @@ const FORBIDDEN = [
 ] as const;
 
 const CONFLICT = [
+  "self_edit_conflict",
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
@@ -66,6 +68,7 @@ const CONFLICT = [
 ] as const;
 
 const REFUSED = [
+  "self_edit_invalid",
   "invalid_input", "invalid_cursor", "bad_cursor", "invalid_limit", "approval_needs_answer", "invalid_answer", "cancel_is_not_a_resolution",
   "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message",
   "not_running", "not_steerable", "nothing_to_steer", "not_editable", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
@@ -136,6 +139,7 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 
 /** `AiErrorCode` (core/src/ErrorCodes.ts), the values a turn's `error_code` carries. A test keeps this list equal to the core's. */
 export const AI_ERROR_CODES = [
+  "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
   "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "budget_spent", "canceled",
   "catalogue_unavailable", "cli_api_error", "cli_exit_code", "cli_no_result", "cli_route_unresolvable", "cli_route_unsupported", "closed",
   "content_filter", "context_overflow", "context_window_exceeded", "deferral_unavailable", "delegate_not_found", "delegate_not_yours", "delegate_stopped_by_person", "denied_by_rule", "embedding_count",

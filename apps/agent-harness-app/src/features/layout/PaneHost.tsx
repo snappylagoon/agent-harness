@@ -421,7 +421,7 @@ function FallbackWorkspace({ doc, renderPane, onFocusPane, onClosePane }: { doc:
   const tabs = groupsOf(doc.dock).flatMap((group) => group.tabs);
   return <section aria-label="Chat workspace" className="flex min-h-0 min-w-0 flex-1 flex-col">
     <div role="tablist" aria-label="Workspace tabs" className="flex h-(--chrome-height) shrink-0 items-center overflow-x-auto border-b">
-      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent"><span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}>Ã—</span>}</button>)}
+      {tabs.map((id) => <button key={id} role="tab" aria-selected={doc.active === id} onClick={() => onFocusPane(id)} onAuxClick={(event) => { if (event.button === 1) onClosePane(id); }} onKeyDown={(event) => { if (event.key === "Delete") onClosePane(id); }} className="flex h-(--chrome-control-height) shrink-0 items-center gap-2 rounded-md px-3 text-sm aria-selected:bg-accent"><span>{doc.panes[id]?.title ?? "Chat"}</span>{isProjectTasksPane(doc, id) ? null : <span aria-hidden="true" data-slot="tab-close" onClick={(event) => { event.stopPropagation(); onClosePane(id); }}>{"\u00D7"}</span>}</button>)}
     </div>
     {tabs.map((id) => <div key={id} hidden={doc.active !== id} className={doc.active === id ? "flex min-h-0 min-w-0 flex-1" : "hidden"}>{renderPane(id)}</div>)}
   </section>;

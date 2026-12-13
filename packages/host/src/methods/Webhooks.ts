@@ -51,6 +51,30 @@ export type WebhookDeliveriesOutput = { readonly deliveries: WebhookDeliveryWire
 
 const DEFAULT_PAGE = 50;
 
+/** Each webhook port call owns its host transaction, before a service starts a consumer or publishes an event. */
+export function hostWebhookStore(host: Pick<OpsHost, "withEnv">): IWebhookStore {
+  const run = <T>(work: (store: IWebhookStore) => Promise<T>): Promise<T> =>
+    host.withEnv(env => work((env.uow as unknown as { webhooks: IWebhookStore }).webhooks));
+  return {
+    createSubscription: record => run(store => store.createSubscription(record)),
+    getSubscription: id => run(store => store.getSubscription(id)),
+    listSubscriptions: tenant => run(store => store.listSubscriptions(tenant)),
+    updateSubscription: (id, patch) => run(store => store.updateSubscription(id, patch)),
+    deleteSubscription: id => run(store => store.deleteSubscription(id)),
+    addDelivery: record => run(store => store.addDelivery(record)),
+    updateDelivery: (id, patch) => run(store => store.updateDelivery(id, patch)),
+    listDeliveries: (id, page) => run(store => store.listDeliveries(id, page)),
+    trimDeliveries: (id, keep) => run(store => store.trimDeliveries(id, keep)),
+    createInboundHook: record => run(store => store.createInboundHook(record)),
+    getInboundHook: name => run(store => store.getInboundHook(name)),
+    listInboundHooks: () => run(store => store.listInboundHooks()),
+    updateInboundHook: (name, patch) => run(store => store.updateInboundHook(name, patch)),
+    deleteInboundHook: name => run(store => store.deleteInboundHook(name)),
+    markSeen: (hook, id, expiresAt, now) => run(store => store.markSeen(hook, id, expiresAt, now)),
+    purgeSeen: now => run(store => store.purgeSeen(now)),
+  };
+}
+
 export function subscriptionWire(record: WebhookSubscriptionRecord): WebhookSubscriptionWire {
   return {
     id: record.id,
@@ -91,11 +115,13 @@ export function webhookSecretPort(host: OpsHost, masterKey: MasterKeyFn): Secret
       return `secret:db:${name}`;
     },
     async get(ref) {
-      const store = (await host.env()).secrets;
-      if (store === undefined || store === null) {
-        throw new SessionRefused(AiErrorCode.SecretStoreUnavailable, "webhooks need the secrets seam (set the `secrets` option and a master key)");
-      }
-      return await store.tryResolve(ref, { tenant: host.tenant });
+      return await host.withEnv(async env => {
+        const store = env.secrets;
+        if (store === undefined || store === null) {
+          throw new SessionRefused(AiErrorCode.SecretStoreUnavailable, "webhooks need the secrets seam (set the `secrets` option and a master key)");
+        }
+        return await store.tryResolve(ref, { tenant: host.tenant });
+      });
     },
     async delete(ref) {
       const name = ref.replace(/^secret:db:/, "");

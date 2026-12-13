@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Browser corners and child permissions](reports/2026-12-13-browser-corners-and-child-permissions.md) | Reviewed: actual native rounded clipping and focus ownership, inherited full-access child writes; incremental integration evidence and limits |
 | [Playwright runner delivery](2026-12-13-playwright-runner-delivery.md) | Implementation started: runtime/isolation feasibility and immutable catalogue, then durable execution/artifacts/UI with explicit release gates |
 | [Self-edit delivery](2026-12-13-self-edit-delivery.md) | Implementation started: staged Codex ownership, contract integration and Windows proof gates for the reviewed lifecycle plan |
 | [Playwright runner investigation](2026-12-13-playwright-runner-investigation.md) | Research complete: reusable API/session/storage/event owners, local/server execution boundaries and isolation gaps |

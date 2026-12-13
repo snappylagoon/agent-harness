@@ -10,7 +10,7 @@ import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
 import { show } from "../../lib/Json";
 import { Markdown } from "../markdown/Markdown";
-import { bashTitle, bashView, reasoningLine, toolLine } from "./Adapter";
+import { bashTitle, bashView, reasoningLine, toolLine, toolPresentationOutcome } from "./Adapter";
 import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
@@ -21,6 +21,7 @@ import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
 import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
+import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
 
 // One `TurnView` through the shadcn chat patterns: the person's text in a Message and Bubble, the reasoning and each tool call as a
 // Trace line, the model's text through `Markdown` (the sanitising rule of docs/APP.md). Tool input and output stay plain text in a Code
@@ -41,7 +42,7 @@ function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed
         </CodeBlockContent>
       </CodeBlock>
       {view.output === "" && view.exit === null && !view.timedOut && !view.aborted ? null : (
-        <CodeBlock size="sm" variant={failed || (view.exit !== null && view.exit !== 0) || view.timedOut ? "destructive" : "default"}>
+        <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
           <CodeBlockHeader>
             <CodeBlockTitle>{`Output (${ending})`}</CodeBlockTitle>
           </CodeBlockHeader>
@@ -61,9 +62,14 @@ function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed
 
 export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolView; sessionId?: string; turnId?: string }) {
   const shell = bashView(tool);
-  const line = toolLine(tool);
+  const outcome = toolPresentationOutcome(tool, shell);
+  const failed = outcome.status === "failed" || outcome.status === "denied";
+  // An explicit choice survives streaming updates; otherwise a newly arrived error opens its output.
+  const [disclosure, setDisclosure] = useState<{ readonly callId: string; readonly open: boolean } | null>(null);
+  const open = disclosure?.callId === tool.callId ? disclosure.open : failed;
+  const line = toolLine(tool, outcome);
   // a shell call is titled by its command, as a terminal shows it
-  const title = shell === null || shell.command === "" ? line.title : `${line.title.replace(/ bash$/, "")} $ ${bashTitle(shell.command)}`;
+  const title = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
   // A plugin may show how this tool's result looks (the first entry by order). It replaces the Input and Output blocks only; the trace line stays.
   const context = { sessionId, turnId, toolName: tool.name, input: tool.input, output: tool.output, tool: tool.name };
   const renderers = useSlot(UiSlot.TurnPartTool, context, tool.name);
@@ -71,8 +77,8 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   const isQuestion = tool.name === QUESTION_TOOL;
   const opened = openedTerminal(tool.name, tool.output);
   return (
-    <Trace data-tool={tool.name} data-status={tool.status}>
-      <TraceCollapsible>
+    <Trace data-tool={tool.name} data-status={tool.status} data-outcome={outcome.status}>
+      <TraceCollapsible open={open} onOpenChange={(open) => setDisclosure({ callId: tool.callId, open })}>
         <TraceCollapsibleTrigger>
           <TraceLine status={line.status}>
             <TraceTitle>{title}</TraceTitle>
@@ -81,7 +87,7 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
         <TraceCollapsibleContent className="flex flex-col gap-2">
           {isQuestion ? <TurnPartToolQuestion tool={tool} /> : <TurnPartToolApproval tool={tool} />}
           {renderers[0] === undefined ? (
-            isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={tool.isError} /> : <>
+            isQuestion ? null : shell !== null ? <BashBlocks view={shell} failed={failed} /> : <>
           <CodeBlock size="sm">
             <CodeBlockHeader>
               <CodeBlockTitle>Input</CodeBlockTitle>
@@ -91,9 +97,9 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
             </CodeBlockContent>
           </CodeBlock>
           {tool.output === null ? null : (
-            <CodeBlock size="sm" variant={tool.isError ? "destructive" : "default"}>
+            <CodeBlock size="sm" variant={failed ? "destructive" : "default"}>
               <CodeBlockHeader>
-                <CodeBlockTitle>{tool.isError ? "Error" : "Output"}</CodeBlockTitle>
+                <CodeBlockTitle>{failed ? "Error" : "Output"}</CodeBlockTitle>
               </CodeBlockHeader>
               <CodeBlockContent wrap className="max-h-64">
                 {tool.output}
@@ -145,20 +151,23 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           </MessageContent>
         </Message>
       )}
-      {userContent === undefined && view.userText === "" ? null : (
-        <Message align="end">
+      {view.userMessages.map((message, index) => message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined) ? null : (
+        <Message align="end" key={message.messageId ?? index}>
           <MessageContent>
             <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
-            {userContent ?? (
+            {(index === 0 ? userContent : undefined) ?? (
               <Bubble align="end" variant="muted">
-                <BubbleContent className="whitespace-pre-wrap">{view.userText}</BubbleContent>
+                <BubbleContent className="flex min-w-0 flex-col gap-2 whitespace-pre-wrap">
+                  {message.text === "" ? null : <span>{message.text}</span>}
+                  {message.attachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} />)}
+                </BubbleContent>
               </Bubble>
             )}
             <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
-            {userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
+            {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
           </MessageContent>
         </Message>
-      )}
+      ))}
       <Message className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />

@@ -168,6 +168,30 @@ describe("a turn of a bound session", () => {
     expect((await host.getSessionAgent({ caller: ann, sessionId })).binding).toBeNull();
   });
 
+  test("a catalog instruction change reaches a bound session only after rebinding, from its next turn", async () => {
+    const host = await open();
+    const sessionId = await sessionOf(host);
+    const yaml = AGENTS.writer.replace("agent: writer", "agent: snapshot-writer");
+    const initial = parseAgentYaml(yaml);
+    const changed = parseAgentYaml(yaml.replace("WRITE RULES", "REVISED WRITE RULES"));
+    if (!initial.ok || !changed.ok) throw new Error("invalid test agent");
+    const root = host.kernel.root;
+    const entry = root.agents.require("writer");
+    const remove = root.agents.register("snapshot-writer", { ...entry, definition: initial.definition, revision: initial.revision, path: "snapshot-writer.agent.yaml" }, root);
+    const original = await host.bindSessionAgent({ caller: ann, sessionId, agentId: "snapshot-writer" });
+    remove();
+    root.agents.register("snapshot-writer", { ...entry, definition: changed.definition, revision: changed.revision, path: "snapshot-writer.agent.yaml" }, root);
+
+    const retained = await ask(host, sessionId);
+    expect(retained.sent.system).not.toContain("REVISED WRITE RULES");
+    expect(retained.revision).toBe(original.binding.agentRevision);
+
+    await host.bindSessionAgent({ caller: ann, sessionId, agentId: "snapshot-writer" });
+    const rebound = await ask(host, sessionId);
+    expect(rebound.sent.system).toContain("REVISED WRITE RULES");
+    expect(rebound.revision).toBe(changed.revision);
+  });
+
   test("the settings view says which values the agent decided", async () => {
     const host = await open();
     const sessionId = await sessionOf(host);

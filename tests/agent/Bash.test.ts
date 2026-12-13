@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { MAIN_CHECKOUT_IN_TASK, bashDescription, bashUnasked, clampSeconds } from "@agent-harness/agent/tools/Bash";
+import { MAIN_CHECKOUT_IN_TASK, bashDescription, bashUnasked } from "@agent-harness/agent/tools/Bash";
 import { BASH_INSIDE_FOLDER } from "@agent-harness/agent/tools/ShellWrites";
 import { builtinTools } from "@agent-harness/agent/tools/Builtin";
 import { AiToolAccess, AiToolInvocationSchema, aiToolListEverything, aiToolListOf } from "@agent-harness/agent/tools/Contract";
@@ -59,7 +59,7 @@ describe("the bash tool", () => {
     expect(textOf(out)).toContain("[exit 3 in ");
   });
 
-  test("a command over its time is killed and the result says so (the limit is capped at 3600)", async () => {
+  test("a command over its time is killed and the result says so", async () => {
     const slow = chooseShell().kind === "pwsh" || chooseShell().kind === "powershell" ? "Start-Sleep -Seconds 30" : "sleep 30";
     const timedOut = await bash({ command: slow, timeout_seconds: 1 });
     expect(timedOut.kind).toBe("completed");
@@ -67,16 +67,15 @@ describe("the bash tool", () => {
     expect(textOf(timedOut)).toContain("limit 1 s");
     expect(textOf(timedOut)).toContain("no exit code");
     expect(textOf(timedOut)).not.toContain("[exit ");
-    expect(textOf(await bash({ command: "exit 0", timeout_seconds: 99_999 }))).toContain("[exit 0");
   }, 30_000);
 
   test.each([
-    [3600, 3600],
-    [3601, 3600],
-    [99_999, 3600],
-    [120, 120],
-  ])("timeout_seconds %i runs with the limit %i", (requested, limit) => {
-    expect(clampSeconds(requested)).toBe(limit);
+    [undefined, true], [1, true], [120, true], [3600, true],
+    [0, false], [-1, false], [1.5, false], [3601, false], [120_000, false], [180_000, false],
+  ])("timeout_seconds %s is accepted: %s", async (requested, accepted) => {
+    const outcome = await bash({ command: "exit 0", ...(requested === undefined ? {} : { timeout_seconds: requested }) });
+    expect(outcome.kind).toBe(accepted ? "completed" : "failed");
+    if (!accepted && outcome.kind === "failed") expect(outcome.error.code).toBe("invalid_input");
   });
 
   test.each<[ShellKind, string, string]>([

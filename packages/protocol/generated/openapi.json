@@ -17,6 +17,9 @@
   ],
   "tags": [
     {
+      "name": "self_edit"
+    },
+    {
       "name": "meta"
     },
     {
@@ -123,6 +126,1056 @@
     }
   ],
   "paths": {
+    "/api/v1/harness/self-edit/jobs": {
+      "post": {
+        "operationId": "self_edit_create",
+        "summary": "Request scoped local self-edit work; the returned requested phase does not imply execution or verified capture",
+        "tags": [
+          "self_edit"
+        ],
+        "x-method": "self_edit.create",
+        "x-transport": "rest",
+        "x-scope": "admin:operator",
+        "x-host": "createSelfEditJob",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "request_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                  },
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                  },
+                  "issue_id": {
+                    "default": null,
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "target": {
+                    "type": "object",
+                    "properties": {
+                      "repo_identity": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                      },
+                      "base_checkout": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                      },
+                      "base_ref": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                      },
+                      "captured_base_sha": {
+                        "type": "string",
+                        "pattern": "^[a-f0-9]{40}(?:[a-f0-9]{24})?$"
+                      },
+                      "deployment_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                      },
+                      "deployed_build_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "pattern": "^[^\\x00-\\x1f\\x7f]+$"
+                      }
+                    },
+                    "required": [
+                      "repo_identity",
+                      "base_checkout",
+                      "base_ref",
+                      "captured_base_sha",
+                      "deployment_id",
+                      "deployed_build_id"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "authorization": {
+                    "type": "object",
+                    "properties": {
+                      "worktree": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "env_copy": {
+                        "type": "boolean"
+                      },
+                      "local_merge": {
+                        "type": "boolean"
+                      },
+                      "restart": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "worktree",
+                      "env_copy",
+                      "local_merge",
+                      "restart"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "deadline": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                },
+                "required": [
+                  "request_id",
+                  "session_id",
+                  "target",
+                  "authorization",
+                  "deadline"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "job_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "request_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "issue_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deadline": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "authorization": {
+                          "type": "object",
+                          "properties": {
+                            "worktree": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "env_copy": {
+                              "type": "boolean"
+                            },
+                            "local_merge": {
+                              "type": "boolean"
+                            },
+                            "restart": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "worktree",
+                            "env_copy",
+                            "local_merge",
+                            "restart"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "source_merged": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "job_id",
+                        "request_id",
+                        "session_id",
+                        "issue_id",
+                        "phase",
+                        "attempt",
+                        "revision",
+                        "deadline",
+                        "authorization",
+                        "source_merged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: self_edit_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: self_edit_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: self_edit_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/self-edit/jobs/{job_id}": {
+      "get": {
+        "operationId": "self_edit_status",
+        "summary": "Read the durable status of a self-edit job in a visible session",
+        "tags": [
+          "self_edit"
+        ],
+        "x-method": "self_edit.status",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "getSelfEditJob",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "job_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "request_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "issue_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deadline": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "authorization": {
+                          "type": "object",
+                          "properties": {
+                            "worktree": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "env_copy": {
+                              "type": "boolean"
+                            },
+                            "local_merge": {
+                              "type": "boolean"
+                            },
+                            "restart": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "worktree",
+                            "env_copy",
+                            "local_merge",
+                            "restart"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "source_merged": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "job_id",
+                        "request_id",
+                        "session_id",
+                        "issue_id",
+                        "phase",
+                        "attempt",
+                        "revision",
+                        "deadline",
+                        "authorization",
+                        "source_merged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: self_edit_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/self-edit/jobs/{job_id}/cancel": {
+      "post": {
+        "operationId": "self_edit_cancel",
+        "summary": "Request cancellation; completion waits for the effect owner to verify cleanup",
+        "tags": [
+          "self_edit"
+        ],
+        "x-method": "self_edit.cancel",
+        "x-transport": "rest",
+        "x-scope": "admin:operator",
+        "x-host": "cancelSelfEditJob",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "command_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "command_id",
+                  "expected_revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "job_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "request_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "issue_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deadline": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "authorization": {
+                          "type": "object",
+                          "properties": {
+                            "worktree": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "env_copy": {
+                              "type": "boolean"
+                            },
+                            "local_merge": {
+                              "type": "boolean"
+                            },
+                            "restart": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "worktree",
+                            "env_copy",
+                            "local_merge",
+                            "restart"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "source_merged": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "job_id",
+                        "request_id",
+                        "session_id",
+                        "issue_id",
+                        "phase",
+                        "attempt",
+                        "revision",
+                        "deadline",
+                        "authorization",
+                        "source_merged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: self_edit_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: self_edit_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: self_edit_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/self-edit/jobs/{job_id}/retry": {
+      "post": {
+        "operationId": "self_edit_retry",
+        "summary": "Retry an eligible blocked job with its original authorization and deadline",
+        "tags": [
+          "self_edit"
+        ],
+        "x-method": "self_edit.retry",
+        "x-transport": "rest",
+        "x-scope": "admin:operator",
+        "x-host": "retrySelfEditJob",
+        "x-host-status": "EXISTS",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "command_id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{1,128}$"
+                  },
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "command_id",
+                  "expected_revision"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "job_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "request_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "issue_id": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ]
+                        },
+                        "phase": {
+                          "type": "string"
+                        },
+                        "attempt": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "deadline": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "authorization": {
+                          "type": "object",
+                          "properties": {
+                            "worktree": {
+                              "type": "boolean",
+                              "const": true
+                            },
+                            "env_copy": {
+                              "type": "boolean"
+                            },
+                            "local_merge": {
+                              "type": "boolean"
+                            },
+                            "restart": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "worktree",
+                            "env_copy",
+                            "local_merge",
+                            "restart"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "source_merged": {
+                          "type": [
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "job_id",
+                        "request_id",
+                        "session_id",
+                        "issue_id",
+                        "phase",
+                        "attempt",
+                        "revision",
+                        "deadline",
+                        "authorization",
+                        "source_merged"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: self_edit_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: self_edit_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: self_edit_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "operationId": "meta_health",
@@ -43679,6 +44732,9 @@
           "request_timeout",
           "resolution_not_outstanding",
           "search_timeout",
+          "self_edit_conflict",
+          "self_edit_invalid",
+          "self_edit_not_found",
           "session_being_made",
           "session_busy",
           "session_forbidden",

@@ -60,3 +60,4 @@ export type { CommandExpansion, CommandExpansionNote, ICommandGate, SkillExpansi
 export { SessionEventKind } from "./Events";
 export { describeSeparator, type TurnSeparator } from "./Separators";
 
+export type { ISelfEditJobs } from "./repositories/SelfEditJobs";

@@ -65,6 +65,7 @@ public static class PlaywrightAppContainerProbe {
     [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr token, int kind, out int value, int size, out int returned);
 
     public static IntPtr Sid;
+    public static bool DisableCrashpadForTesting;
     public static string Create(string name) {
         int result = CreateAppContainerProfile(name, name, "Disposable Playwright S0 probe", IntPtr.Zero, 0, out Sid);
         if (result != 0) Marshal.ThrowExceptionForHR(result);
@@ -79,6 +80,8 @@ public static class PlaywrightAppContainerProbe {
         IntPtr size = IntPtr.Zero, list = IntPtr.Zero, caps = IntPtr.Zero, env = IntPtr.Zero, job = IntPtr.Zero, handles = IntPtr.Zero;
         IntPtr output = IntPtr.Zero, input = IntPtr.Zero;
         ProcessInfo process = new ProcessInfo();
+        PlaywrightProbeDiagnostics diagnostics = null;
+        var lifetime = System.Diagnostics.Stopwatch.StartNew();
         try {
             InitializeProcThreadAttributeList(IntPtr.Zero, 2, 0, ref size);
             list = Marshal.AllocHGlobal(size);
@@ -102,7 +105,10 @@ public static class PlaywrightAppContainerProbe {
             startup.Startup.StdError = output;
             startup.Startup.StdInput = input;
             // Avoid Node canonicalizing drive ancestors outside the explicitly granted bundle.
-            var command = new StringBuilder("\"" + node + "\" --preserve-symlinks --preserve-symlinks-main \"" + script + "\"");
+            var command = String.IsNullOrEmpty(script)
+                ? new StringBuilder("\"" + node + "\" --headless --no-first-run --no-default-browser-check --disable-background-networking --disable-component-update --enable-logging=stderr --v=1 " + (DisableCrashpadForTesting ? "--disable-crashpad-for-testing " : "") + "--user-data-dir=\"" + System.IO.Path.Combine(scratch, "native-browser-profile") + "\" --dump-dom \"data:text/html,<h1>Synthetic fixture</h1>\"")
+                : new StringBuilder("\"" + node + "\" --preserve-symlinks --preserve-symlinks-main \"" + script + "\"");
+            System.IO.File.WriteAllText(System.IO.Path.Combine(scratch, "launch-shape.log"), command.ToString());
             env = Marshal.StringToHGlobalUni("APPDATA=" + scratch + "\0DEBUG=pw:browser\0LOCALAPPDATA=" + scratch + "\0PLAYWRIGHT_BROWSERS_PATH=" + System.IO.Path.Combine(root, "browsers") + "\0SystemDrive=" + System.IO.Path.GetPathRoot(root).TrimEnd('\\') + "\0SystemRoot=" + Environment.GetEnvironmentVariable("SystemRoot") + "\0TEMP=" + scratch + "\0TMP=" + scratch + "\0USERPROFILE=" + scratch + "\0\0");
             job = CreateJobObject(IntPtr.Zero, name);
             if (job == IntPtr.Zero) throw new Win32Exception();
@@ -113,6 +119,7 @@ public static class PlaywrightAppContainerProbe {
             if (!SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(limits))) throw new Win32Exception();
             if (!CreateProcess(node, command, IntPtr.Zero, IntPtr.Zero, true, 0x08080404, env, root, ref startup, out process)) throw new Win32Exception(Marshal.GetLastWin32Error(), "CreateProcessW(AppContainer): " + Marshal.GetLastWin32Error());
             if (!AssignProcessToJobObject(job, process.Process)) throw new Win32Exception(Marshal.GetLastWin32Error(), "AssignProcessToJobObject");
+            diagnostics = new PlaywrightProbeDiagnostics(root, scratch);
             IntPtr token;
             if (!OpenProcessToken(process.Process, 8, out token)) throw new Win32Exception();
             try {
@@ -123,6 +130,7 @@ public static class PlaywrightAppContainerProbe {
             if (ResumeThread(process.Thread) == 0xffffffff) throw new Win32Exception();
             var elapsed = System.Diagnostics.Stopwatch.StartNew();
             while (WaitForSingleObject(process.Process, 50) != 0) {
+                diagnostics.Observe(job, elapsed.Elapsed.TotalSeconds, false);
                 if (cancelPath != null && System.IO.File.Exists(cancelPath)) throw new Exception("cancelled: owned AppContainer probe");
                 if (elapsed.ElapsedMilliseconds > deadlineMs) throw new Exception("STALE: AppContainer Node probe exceeded " + deadlineMs + "ms");
             }
@@ -140,6 +148,7 @@ public static class PlaywrightAppContainerProbe {
                     if (account.ActiveProcesses == 0) break;
                     System.Threading.Thread.Sleep(25);
                 } while (elapsed.ElapsedMilliseconds < 5000);
+                if (diagnostics != null) diagnostics.Observe(job, lifetime.Elapsed.TotalSeconds, true);
                 CloseHandle(job);
                 if (account.ActiveProcesses != 0) throw new Exception("cleanup_unconfirmed: job still has live processes");
                 System.IO.File.WriteAllText(System.IO.Path.Combine(scratch, "cleanup-proof.json"), "{\"active_processes\":0,\"total_processes\":" + account.TotalProcesses + "}");
@@ -157,6 +166,7 @@ public static class PlaywrightAppContainerProbe {
             if (handles != IntPtr.Zero) Marshal.FreeHGlobal(handles);
             if (output != IntPtr.Zero && output != new IntPtr(-1)) CloseHandle(output);
             if (input != IntPtr.Zero && input != new IntPtr(-1)) CloseHandle(input);
+            if (diagnostics != null) diagnostics.Dispose();
         }
     }
 }

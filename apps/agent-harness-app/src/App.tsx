@@ -7,6 +7,7 @@ import type { Connection } from "./connection/Connect";
 import { useAttentionTitle } from "./features/attention/useWindowTitle";
 import { WorkspaceNavigationProvider } from "./features/navigation/WorkspaceNavigation";
 import { ThemeProvider } from "./features/theme/ThemeProvider";
+import { AppLocalization } from "./features/localization/AppLocalization";
 import { Shell } from "./layout/Shell";
 import type { RouteDef } from "./router/Router";
 import { createRouteRegistry, useRouteList } from "./router/Routes";
@@ -16,7 +17,7 @@ import { SlotsProvider } from "./slots/Slot";
 import { createSlotRegistry } from "./slots/Slots";
 import { UiSync } from "./slots/Sync";
 
-// The providers, in the order every screen relies on: the theme, the client (who to talk to), the query cache, then the shell and the route table.
+// The providers, in the order every screen relies on: localization, theme, the client (who to talk to), the query cache, then the shell and route table.
 // `routes` and `home` are parameters so a test can mount a smaller table.
 
 export const DEMO_SUFFIX = " (demo)";
@@ -50,7 +51,7 @@ export function App({ connection, table = routes, home = HOME_PATH }: { connecti
     };
   }, [connection.mode]);
   return (
-    <ThemeProvider>
+    <AppLocalization><ThemeProvider>
       <ClientProvider value={value}>
         <QueryClientProvider client={queryClient}>
           <SlotsProvider registry={slots}>
@@ -60,6 +61,6 @@ export function App({ connection, table = routes, home = HOME_PATH }: { connecti
           </SlotsProvider>
         </QueryClientProvider>
       </ClientProvider>
-    </ThemeProvider>
+    </ThemeProvider></AppLocalization>
   );
 }

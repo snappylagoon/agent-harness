@@ -1,3 +1,4 @@
+import { useLocalization } from "@agent-harness/i18n/react";
 import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -14,6 +15,7 @@ import { SessionList } from "./SessionList";
 // Global navigation lives in ShellNavigation; the content footer keeps Options, Usage and Theme.
 
 export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
+  const { engine } = useLocalization();
   const path = useHashPath();
   const [query, setQuery] = useState("");
   const projectId = useSidebarProject();
@@ -24,7 +26,7 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   // In Projects only the selected project's chats are listed; with none selected the pane asks for one (the chats with no project are the Chats segment)
   const chats =
     projects && projectId === null ? (
-      <p className="px-4 py-3 text-sm text-muted-foreground">Select a project, or create one, to see its chats.</p>
+      <p className="px-4 py-3 text-sm text-muted-foreground">{engine.t("app.sidebar.selectProjectHint")}</p>
     ) : (
       <SessionList query={query} currentId={currentId} projectId={projectId} />
     );
@@ -39,8 +41,8 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search"
-              aria-label="Search session list"
+              placeholder={engine.t("app.sidebar.search")}
+              aria-label={engine.t("app.sidebar.searchSessions")}
               autoComplete="off"
               className="h-(--chrome-control-height) w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent"
             />

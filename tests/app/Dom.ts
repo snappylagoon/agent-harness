@@ -2,13 +2,22 @@ import "./DomRegister";
 
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { afterAll } from "bun:test";
+import { createElement, type ReactNode } from "react";
+import type { RenderOptions } from "@testing-library/react";
+import { AppLocalization } from "@agent-harness/app/features/localization/AppLocalization";
 
 // The testing library (and React DOM under it) read `document` when they load, so they are imported dynamically, after `DomRegister` has
 // installed happy-dom (a static `export * from` is evaluated before it).
 const rtl = await import("@testing-library/react");
 const { resetBoxes } = await import("@agent-harness/app/modules/ComposerApi");
 
-export const { fireEvent, render, waitFor, within } = rtl;
+export const { fireEvent, waitFor, within } = rtl;
+
+/** Feature fixtures get the same English localization boundary as the app. */
+export function render(ui: ReactNode, options?: RenderOptions) {
+  const Wrapper = options?.wrapper;
+  return rtl.render(ui, { ...options, wrapper: ({ children }) => createElement(AppLocalization, { development: false, children: Wrapper ? createElement(Wrapper, null, children) : children }) });
+}
 
 /** Unmount, and forget the host's composer drafts (they outlive a mount, so one test's typing would show in the next test's box). */
 export const cleanup = (): void => {

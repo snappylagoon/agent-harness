@@ -265,10 +265,9 @@ export function chatTests(): void {
       await waitFor(() => within(ui.view.getByLabelText("Files to attach")).getByText("dropped.md"));
     });
 
-    test("the header keeps the sidebar toggle, the title, Attachments, Settings and New session, and nothing else", async () => {
+    test("the header keeps the title, Attachments, Settings and New session, and nothing else", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
-      await connection.client.sessions.regenerate({ sessionId: session.id, turnId: (await connection.client.turns.start({ sessionId: session.id, message: "first" })).turn!.id });
       const ui = open(`#/sessions/${session.id}`, connection);
       const header = await waitFor(() => {
         const found = document.querySelector<HTMLElement>('section[aria-label="Chat panel"] > header');
@@ -279,7 +278,7 @@ export function chatTests(): void {
       });
       await waitFor(() => within(header).getByText("Lead"));
       const names = [...header.querySelectorAll("button, a[href]")].map((node) => node.getAttribute("aria-label") ?? node.textContent ?? "");
-      expect(names).toEqual(["Toggle sidebar", "Choose a session", "Attachments", "Session settings", "New session"]);
+      expect(names).toEqual(["Choose a session", "Attachments", "Session settings", "New session"]);
       expect(ui.view.queryByRole("complementary", { name: "Session details" })).toBeNull();
     });
 

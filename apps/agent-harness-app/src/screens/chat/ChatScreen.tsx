@@ -6,7 +6,6 @@ import { useEffect, useMemo, useReducer, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { SidebarTrigger } from "@/components/ui/sidebar";
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
@@ -42,7 +41,7 @@ import { useFlag } from "../../features/settings/Flags";
 import { messageOf } from "../../lib/Errors";
 import { notifyError } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
-import { Tip, TooltipGroup } from "../../features/sidebar/Tip";
+import { TooltipGroup } from "../../features/sidebar/Tip";
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import { SESSION_ROUTE } from "../sessions/paths";
@@ -53,7 +52,7 @@ import { TRACE_ROUTE } from "../traces/paths";
 
 type Outgoing = { readonly text: string; readonly files: readonly File[] };
 
-/** `embedded`: shown in a tab of another chat's workspace, so it has no header (the workspace has the title and the sidebar toggle stays on the chat tab). */
+/** `embedded`: shown in a tab of another chat's workspace, so the workspace owns its title band. */
 /** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
 export function ChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean }) {
   const client = useClient();
@@ -250,7 +249,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   const slotContext = { sessionId, sessionType: session.data?.session.sessionType ?? null, route: "chat" };
   return (
     <section aria-label="Chat panel" className={`${CHAT_CONTAINER} relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
-      {/* The header keeps only what a conversation needs at hand: the sidebar toggle (the menu bar above it has the mobile one), the session title and
+      {/* The header keeps only what a conversation needs at hand: the session title and
           selector, then Attachments, Settings (branches, details, usage and the settings of the session are in that dialog) and New session. Its own
           layer (relative z-20) above the history: the session selector opens out of it, over the thread. It never wraps; titles truncate. */}
       {embedded ? (
@@ -260,9 +259,6 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
       ) : (
       <header className={`chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto border-b ${CHAT_GUTTERS}`}>
         <TooltipGroup>
-          <Tip label="Toggle sidebar (Ctrl+B)" side="bottom">
-            <SidebarTrigger className="hidden md:inline-flex" aria-label="Toggle sidebar" />
-          </Tip>
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
           <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
           <div className="chat-header-actions ml-auto flex shrink-0 items-center gap-2">
@@ -297,7 +293,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
 
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
-        <div className="relative flex min-w-0 flex-1 flex-col">
+        <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
         <MessageScrollerProvider autoScroll defaultScrollPosition="end">
           <MessageScroller className="min-w-0 flex-1">
             <MessageScrollerViewport aria-live="polite" className={`pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>

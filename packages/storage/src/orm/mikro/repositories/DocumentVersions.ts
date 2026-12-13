@@ -1,6 +1,7 @@
 /** `MikroDocumentVersionRepository`: `IDocumentVersionRepository` over MikroORM. One row per (kind, key, version); no tenant. */
 
 import type { DocumentKind } from "@agent-harness/core";
+import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/protocol";
 import type {
   DocumentKeySummary,
   DocumentVersion,
@@ -146,6 +147,8 @@ export class MikroDocumentVersionRepository implements IDocumentVersionRepositor
         : (await select<{ kind: string; key: string }>(this.unit, `select distinct kind, "key" from document_versions`)).map((row) => ({ kind: row.kind as DocumentKind, key: row.key }));
     let versions = 0;
     for (const { kind, key } of scope) {
+      // Session source history is retained by its feature, including deleted scripts and future pinned runs.
+      if (kind === AUTOMATION_DOCUMENT_KIND) continue;
       const rows = await select<{ version: number | string; restored_from: number | string | null; created_at: number | string; tomb: unknown }>(
         this.unit,
         `select version, restored_from, created_at, (content is null) as tomb from document_versions where kind = ? and "key" = ? order by version desc`,

@@ -5,6 +5,7 @@
 
 // what a service outside this package (the encrypted secret store) checks and refuses with
 export { canAdminTenant } from "./Access";
+export { createAutomationScript, updateAutomationScript, getAutomationScript, listAutomationScripts, deleteAutomationScript, type CreateAutomationScriptInput, type UpdateAutomationScriptInput, type GetAutomationScriptInput, type ListAutomationScriptsInput, type DeleteAutomationScriptInput } from "./services/AutomationScripts";
 export { SessionForbidden, SessionNotFound, SessionRefused } from "./Errors";
 export { followTurn, type FollowTurnInput } from "./services/SessionFeed";
 export { createSession, getSession, listSessions, updateSession, deleteSession } from "./services/Sessions";

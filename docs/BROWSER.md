@@ -12,6 +12,8 @@ Back, Forward, Reload and Stop use the native page history and loading state, in
 
 Ctrl+L selects the address field. Ctrl+B and Ctrl+K reach the existing sidebar and palette owners when native content has focus; configured dock shortcuts retain their existing routing. Chrome uses the shared 40px row and 32px control tokens. App overlays hide intersecting native surfaces after acknowledgement and restore them when the overlay ends; the web page keeps running while hidden.
 
+Native content and its scrollbar are clipped to the owning main surface's inner border curve, including its rounded bottom corners. The measured border/radius tokens, resize and pixel ratio drive the Windows child-window region; CSS overflow alone cannot clip a native window. Pointer focus waits for the current visible allocation to be acknowledged and all covering overlays to release. Clicking an occluded placeholder therefore does not produce a hidden-browser focus error; genuine current focus failures remain visible.
+
 ## Storage, files and permissions
 
 Cookies, login state, local storage and IndexedDB persist in an app-owned profile for each workspace scope. Browser panes in one scope share that profile; other scopes and the main app remain separate. Profiles live under the app data directory in `browser-profiles/v1/`, with an encoded scope directory. Existing Brave or other browser profiles are not reused. Profile management and private mode are not built.

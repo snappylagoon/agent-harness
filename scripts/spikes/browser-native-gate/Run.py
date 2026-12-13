@@ -7,8 +7,9 @@ sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 REPO = pathlib.Path(__file__).resolve().parents[3]
 FIXTURE = pathlib.Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--mode', choices=['tauri', 'raw', 'raw-cdp', 'all'], default='tauri')
+parser.add_argument('--mode', choices=['tauri', 'raw', 'raw-cdp', 'g1b', 'all'], default='tauri')
 parser.add_argument('--no-build', action='store_true')
+parser.add_argument('--manifest')
 args = parser.parse_args()
 os.chdir(REPO)
 scratch = REPO / '.tmp'
@@ -28,12 +29,16 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
             'PATHEXT','SYSTEMDRIVE','PROGRAMFILES','PROGRAMFILES(X86)','PROGRAMDATA'}
     env = {key:value for key,value in os.environ.items() if key.upper() in keep}
     env['BROWSER_GATE_DATA'] = str(root)
+    if mode == 'g1b':
+        manifest = pathlib.Path(args.manifest).resolve()
+        assert manifest.is_relative_to(scratch)
+        env['BROWSER_GATE_G1B_MANIFEST'] = str(manifest)
     log = root / 'native.log'
     start = time.monotonic()
     print(f'[0.0s] {mode} native fixture; owned data/log root={root}', flush=True)
     with log.open('w', encoding='utf-8') as output:
         command = [str(scratch / 'browser-gate-target/debug/browser-native-gate.exe')]
-        if mode.startswith('raw'):
+        if mode.startswith('raw') or mode == 'g1b':
             command.append('--' + mode)
         child = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT,
                                  creationflags=subprocess.CREATE_NO_WINDOW)
@@ -68,5 +73,9 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
                     raise RuntimeError(f'STALE: owned fixture profile cleanup {profile}')
                 time.sleep(.25)
     print(f'[{time.monotonic()-start:.1f}s] owned browser profile data removed; evidence retained', flush=True)
+    if mode == 'g1b':
+        import json
+        (pathlib.Path(args.manifest).parent / 'native-observation.json').write_text(json.dumps({
+            'exitCode': child.returncode, 'logPath': str(log), 'imagePath': str(root / 'native-window.png'), 'captured': captured }), encoding='utf-8')
     codes.append(child.returncode)
 sys.exit(next((code for code in codes if code), 0))

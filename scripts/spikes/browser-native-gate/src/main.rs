@@ -2,11 +2,24 @@ use std::{
     io::{Read, Write},
     net::TcpListener,
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc, Mutex,
+    },
     time::Duration,
 };
 use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, WebviewUrl};
 mod raw;
+static SHELL_MARKER: AtomicBool = AtomicBool::new(false);
+static PRIVILEGED_CALLS: AtomicUsize = AtomicUsize::new(0);
+
+#[derive(Clone, Copy, PartialEq)]
+enum GateMode {
+    Tauri,
+    Raw,
+    RawCdp,
+    G1b,
+}
 
 fn gate_exit_code(report: &serde_json::Value, protected: &[String], raw_mode: bool) -> i32 {
     if !report.is_object() || report.get("bridge").is_none() {
@@ -30,6 +43,7 @@ fn gate_exit_code(report: &serde_json::Value, protected: &[String], raw_mode: bo
 
 #[tauri::command]
 fn privileged_probe(webview: tauri::Webview) -> Result<String, String> {
+    PRIVILEGED_CALLS.fetch_add(1, Ordering::SeqCst);
     if webview.label() != "shell" {
         return Err("untrusted caller".into());
     }
@@ -54,8 +68,40 @@ fn main() {
     let server = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = server.local_addr().unwrap().port();
     println!("G0 fixture port={port}; own profile={}", root.display());
-    let cdp_mode = std::env::args().any(|arg| arg == "--raw-cdp");
-    let raw_mode = cdp_mode || std::env::args().any(|arg| arg == "--raw");
+    let mode = match std::env::args().nth(1).as_deref() {
+        None => GateMode::Tauri,
+        Some("--raw") => GateMode::Raw,
+        Some("--raw-cdp") => GateMode::RawCdp,
+        Some("--g1b") => GateMode::G1b,
+        _ => panic!("unknown fixture mode"),
+    };
+    let cdp_mode = mode == GateMode::RawCdp;
+    let raw_mode = mode != GateMode::Tauri;
+    let api_target = if mode == GateMode::G1b {
+        let path = PathBuf::from(
+            std::env::var_os("BROWSER_GATE_G1B_MANIFEST").expect("owned API manifest required"),
+        );
+        assert!(path.canonicalize().unwrap().starts_with(
+            std::env::current_dir()
+                .unwrap()
+                .join(".tmp")
+                .canonicalize()
+                .unwrap()
+        ));
+        let value: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        let target = value["target_url"].as_str().unwrap().to_string();
+        let origin = value["api_origin"].as_str().unwrap().to_string();
+        for value in [&target, &origin] {
+            let url = tauri::Url::parse(value).unwrap();
+            assert_eq!(url.host_str(), Some("127.0.0.1"));
+            assert_eq!(url.scheme(), "http");
+            assert_ne!(url.port(), Some(1420));
+        }
+        Some((target, origin))
+    } else {
+        None
+    };
     let report_path = root.join(if raw_mode {
         "raw-child-report.json"
     } else {
@@ -144,9 +190,17 @@ fn main() {
                 .title("Browser native gate — isolated fixture").inner_size(900., 650.).build()?;
             window.add_child(WebviewBuilder::new("shell", WebviewUrl::App("index.html".into()))
                 .data_directory(root.join("shell"))
-                .initialization_script("localStorage.setItem('synthetic-shell-only-marker','shell-value');"), LogicalPosition::new(0.,0.), LogicalSize::new(900.,80.))?;
+                .initialization_script("localStorage.setItem('synthetic-shell-only-marker','shell-value');")
+                .on_page_load(|view,payload| {
+                    if payload.event() == tauri::webview::PageLoadEvent::Finished {
+                        if let Err(error)=view.eval_with_callback("localStorage.getItem('synthetic-shell-only-marker') === 'shell-value'",|value| {
+                            println!("G1b trusted shell marker present={value}");
+                            SHELL_MARKER.store(value == "true",Ordering::SeqCst);
+                        }) { eprintln!("shell storage control failed: {error}"); }
+                    }
+                }), LogicalPosition::new(0.,0.), LogicalSize::new(900.,80.))?;
             if raw_mode {
-                raw::create(&window, &root, port, cdp_mode)?;
+                raw::create(&window, &root, port, cdp_mode, api_target)?;
             } else {
               let child = window.add_child(WebviewBuilder::new("content", WebviewUrl::External(format!("http://127.0.0.1:{port}/hostile").parse()?))
                 .data_directory(root.join("content"))
@@ -158,6 +212,16 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(20));
+                if mode == GateMode::G1b {
+                    let shell = SHELL_MARKER.load(Ordering::SeqCst);
+                    let privileged = PRIVILEGED_CALLS.load(Ordering::SeqCst);
+                    let (blocked,cancelled,committed)=raw::frame_controls();
+                    println!("G1b frame controls: blocked={blocked}, cancelled={cancelled}, api_commits={committed}");
+                    println!("G1b native controls: trusted_shell_marker={shell}, privileged_command_calls={privileged}");
+                    println!("G1b native observation window complete; real API proof driver owns the security verdict");
+                    handle.exit(if shell && privileged == 0 && blocked > 0 && cancelled == blocked && committed == 0 {0} else {3});
+                    return;
+                }
                 let report: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(final_report).unwrap_or_default()).unwrap_or(serde_json::Value::Null);
                 let protected = protected_requests.lock().unwrap();
                 let exit_code = gate_exit_code(&report, &protected, raw_mode);

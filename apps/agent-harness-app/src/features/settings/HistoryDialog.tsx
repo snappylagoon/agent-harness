@@ -1,6 +1,6 @@
 import type { QueryKey } from "@tanstack/react-query";
 
-import type { DocumentKind } from "@agent-harness/client-sdk";
+import type { ConfigDocumentKind } from "@agent-harness/client-sdk";
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
@@ -12,7 +12,7 @@ import { useDocumentSource } from "../history/useVersions";
 // (`features/history`); this only gives it a title, a way to close and the document it reads.
 
 export type HistoryDialogProps = {
-  readonly kind: DocumentKind;
+  readonly kind: ConfigDocumentKind;
   readonly documentKey: string;
   readonly title: string;
   readonly invalidate?: readonly QueryKey[];

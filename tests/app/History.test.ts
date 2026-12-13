@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AgentError } from "@agent-harness/client-sdk";
+import { AgentError, isConfigDocumentKind } from "@agent-harness/client-sdk";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import { comparisonOf, documentSource, hunkLine, latestOf, refusalOf, restoreBlock, sessionSettingsSource, sideBySide, toggleSelection, typeSettingsSource, valueText } from "@agent-harness/app/features/history/History";
 import type { HistoryRow } from "@agent-harness/app/features/history/History";
@@ -9,6 +9,10 @@ import type { HistoryRow } from "@agent-harness/app/features/history/History";
 // adapters over a stub client (which wire call each one makes).
 
 const row = (version: number, extra: Partial<HistoryRow> = {}): HistoryRow => ({ version, source: "app", author: "me", createdAt: null, note: null, restoredFrom: null, redacted: false, purged: false, ...extra });
+
+test.each([["agent", true], ["automation_script", false], [undefined, false]] as const)("configuration history kind %s is admitted: %s", (kind, admitted) => {
+  expect(isConfigDocumentKind(kind)).toBe(admitted);
+});
 
 describe("toggleSelection: at most two", () => {
   test.each([

@@ -1,5 +1,5 @@
-import { DOCUMENT_KINDS, WireErrorCode, diffDocuments } from "@agent-harness/client-sdk";
-import type { DocumentKind, VersionSource } from "@agent-harness/client-sdk";
+import { isConfigDocumentKind, WireErrorCode, diffDocuments } from "@agent-harness/client-sdk";
+import type { ConfigDocumentKind as DocumentKind, VersionSource } from "@agent-harness/client-sdk";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
@@ -49,10 +49,10 @@ export function createVersions(context: DemoContext): DemoVersions {
     }
   };
   const kindOf = (value: unknown): DocumentKind => {
-    if (!(DOCUMENT_KINDS as readonly unknown[]).includes(value)) {
+    if (!isConfigDocumentKind(value)) {
       throw fail("version_kind_unsupported", `no history is kept for '${String(value)}'`);
     }
-    return value as DocumentKind;
+    return value;
   };
 
   const record = (kind: DocumentKind, key: string, content: Json | null, source: VersionSource = "app", note: string | null = null, restoredFrom: number | null = null): number => {

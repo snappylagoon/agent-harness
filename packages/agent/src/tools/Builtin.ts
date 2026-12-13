@@ -293,7 +293,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     name: BuiltinTool.WriteFile,
     description:
       "Write a UTF-8 text file in your working folder, creating its folders. Refuses to replace an existing file unless " +
-      "`overwrite` is true. A person approves every call.",
+      "`overwrite` is true. Active permissions, explicit rules and safety guards decide approval.",
     input: z.object({ path: z.string(), content: z.string(), overwrite: z.boolean().default(false) }),
     access: AiToolAccess.Delete,
     run: ({ path, content, overwrite }, context) => {

@@ -29,6 +29,7 @@ enum GateMode {
     G1b,
     ProductG1b,
     ProductDock,
+    ProductProfile,
 }
 
 fn gate_exit_code(report: &serde_json::Value, protected: &[String], raw_mode: bool) -> i32 {
@@ -96,7 +97,11 @@ fn fixture_resize(window: tauri::WebviewWindow, width: f64, height: f64) -> Resu
 fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> Result<(), String> {
     let root = PathBuf::from(std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"));
     std::fs::write(
-        root.join("g2-evidence.json"),
+        root.join(match evidence["profilePhase"].as_str() {
+            Some("write") => "g3-write-evidence.json",
+            Some("read") => "g3-read-evidence.json",
+            _ => "g2-evidence.json",
+        }),
         serde_json::to_string_pretty(&evidence).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())?;
@@ -108,6 +113,7 @@ fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> 
             "PASS"
         }
     );
+    product_browser::windows::close_all();
     let code = if evidence.get("error").is_some() {
         6
     } else {
@@ -146,6 +152,7 @@ fn main() {
         Some("--g1b") => GateMode::G1b,
         Some("--product-g1b") => GateMode::ProductG1b,
         Some("--product-dock") => GateMode::ProductDock,
+        Some("--product-profile") => GateMode::ProductProfile,
         _ => panic!("unknown fixture mode"),
     };
     let cdp_mode = mode == GateMode::RawCdp;
@@ -259,14 +266,23 @@ fn main() {
         std::process::exit(2);
     });
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log])
+        .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
-            if mode == GateMode::ProductDock {
+            if matches!(mode,GateMode::ProductDock|GateMode::ProductProfile) {
                 let config=serde_json::json!({"pageOrigin":format!("http://127.0.0.1:{port}"),"apiOrigin":"http://127.0.0.1:9"});
-                tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App("gen/G2.html".into()))
+                let config=if mode==GateMode::ProductProfile{
+                    let manifest=PathBuf::from(std::env::var_os("BROWSER_GATE_PROFILE_MANIFEST").expect("owned profile manifest"));
+                    assert!(manifest.canonicalize()?.starts_with(std::env::current_dir()?.join(".tmp").canonicalize()?));
+                    let value:serde_json::Value=serde_json::from_slice(&std::fs::read(manifest)?)?;
+                    let page=tauri::Url::parse(value["pageOrigin"].as_str().expect("site origin"))?;
+                    assert_eq!(page.host_str(),Some("127.0.0.1"));assert_eq!(page.scheme(),"http");assert_ne!(page.port(),Some(1420));value
+                }else{config};
+                let entry=if mode==GateMode::ProductProfile{"gen/G3.html"}else{"gen/G2.html"};
+                tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App(entry.into()))
                     .title("Browser native dock - owned fixture").inner_size(1100.,760.)
                     .data_directory(root.join("shell"))
-                    .initialization_script(format!("window.__BROWSER_FIXTURE__={config}; window.addEventListener('error',e=>window.__TAURI_INTERNALS__.invoke('fixture_log',{{message:String(e.message)}}));window.addEventListener('unhandledrejection',e=>window.__TAURI_INTERNALS__.invoke('fixture_log',{{message:String(e.reason)}}));"))
+                    .initialization_script(format!("localStorage.setItem('synthetic-shell-only-marker','shell-value');window.__BROWSER_FIXTURE__={config}; window.addEventListener('error',e=>window.__TAURI_INTERNALS__.invoke('fixture_log',{{message:String(e.message)}}));window.addEventListener('unhandledrejection',e=>window.__TAURI_INTERNALS__.invoke('fixture_log',{{message:String(e.reason)}}));"))
                     .build()?;
                 let deadline=app.handle().clone();
                 std::thread::spawn(move||{std::thread::sleep(Duration::from_secs(80));eprintln!("STALE: owned G2 fixture deadline");deadline.exit(5);});

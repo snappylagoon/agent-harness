@@ -155,6 +155,8 @@ fn parse_active_sidecar(text: &str) -> Option<String> {
 
 #[tauri::command]
 fn quit(app: AppHandle) {
+    #[cfg(windows)]
+    browser::windows::close_all();
     app.exit(0);
 }
 
@@ -267,7 +269,11 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![browser::browser_command, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+        .invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+        .on_page_load(|view,payload|{
+            #[cfg(windows)]
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}
+        })
         .setup(|app| {
             // The sidecar runs here; a relative libSQL path in its plugins file lands in this folder.
             std::fs::create_dir_all(data_dir(app.handle())?)?;

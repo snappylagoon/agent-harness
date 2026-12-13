@@ -1,6 +1,6 @@
 # Self-editing the core
 
-An agent can change the harness core in its own git worktree, start a second copy of the program (a candidate) from that worktree, look at it, read its log and stop it. This page says what is built (phase S1 of [SELF_EDIT_CORE_PLAN.md](specs/SELF_EDIT_CORE_PLAN.md)) and what is not.
+An agent can change the harness core in its own git worktree, start a second copy of the program (a candidate) from that worktree, look at it, read its log and stop it. The original candidate loop is built; the [complete lifecycle](specs/SELF_EDIT_LIFECYCLE_PLAN.md) is being implemented in separate verified milestones. A fully automatic edit-to-merge-to-restart flow is not enabled yet.
 
 ## What exists
 
@@ -209,7 +209,7 @@ Nothing below was run in the build of this feature (no live model, no real sidec
 - A swap on a real sidecar: the supervisor with the real exe, the client rebind, and a rollback.
 - T2: the remote IPC capability, a real page reload on Windows, and the vite `base`.
 - T4: the keys, the https manifest, a signed Windows build, an update from N to N+1, a bad signature refused, the antivirus scan.
-- The Rust parts (sidecar-restart emit, shell scope, updater commands): not compiled.
+- Original swap/updater activation and recovery gates remain unverified. Separate new supervisor primitives have compiled Windows fixture evidence, as described below; this does not prove a real app replacement.
 - S2.12, idempotent consumers: not built.
 - S3.10, the calibration itself: documented above, the runs are pending.
 
@@ -218,3 +218,9 @@ Nothing below was run in the build of this feature (no live model, no real sidec
 G64, `tests/golden/host/SelfEditCore.golden.test.ts`: an agent edits a trivial string in a worktree, starts a candidate, sees the change through `candidate_call` and reads its log. The offline run uses a fake candidate program; the live run on Haiku is a pending gate.
 
 Phase S1 has no screen of its own (the results are tool answers in the chat); the only image is the driver check above.
+
+## Lifecycle implementation milestones
+
+The new external supervisor has typed effect receipts, a flushed checksummed journal, durable owner fencing and private Windows IPC/launcher primitives. Disposable Windows tests proved ACL restrictions, detached lifetime, duplicate handoff, cancellation, process creation-identity checks and interrupted-owner refusal. Independent review found a mutable receipt-owner alias; constructor identity and returned receipts now have separate ownership and the regression passes. Supervisor source/launcher/journal files are included in the existing protected promotion-path registry.
+
+Managed supervisor activation is explicitly disabled. Installed trusted dispatch, hardened Swap/storage snapshot and rollback adapters, actual native engine ownership, endpoint acknowledgement and full application restart continuity remain later milestones. No session-owned process tool is presented as a surviving supervisor. The [delivery plan](specs/2026-12-13-self-edit-delivery.md) tracks the remaining integration.

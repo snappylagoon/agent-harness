@@ -33,23 +33,23 @@ const paramsOf =(method: string): string[] => {
 };
 
 describe("the methods", () => {
-  test("every method of the document is in the registry and the other way round: 230", () => {
+  test("every method of the document is in the registry and the other way round: 235", () => {
     expect([...documented.keys()].sort()).toEqual(METHOD_LIST.map((method) => method.method).sort());
-    expect(METHOD_LIST).toHaveLength(230);
-    expect(routing).toHaveLength(230);
-    expect(contract).toHaveLength(230);
+    expect(METHOD_LIST).toHaveLength(235);
+    expect(routing).toHaveLength(235);
+    expect(contract).toHaveLength(235);
   });
 
   test("a registry key is the method's own name, and every domain holds the methods of its file", () => {
     for (const [key, method] of Object.entries(METHODS)) {
       expect(method.method as string).toBe(key);
     }
-    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(230);
+    expect(Object.values(DOMAINS).reduce((sum, domain) => sum + Object.keys(domain).length, 0)).toBe(235);
   });
 
-  test("transports: 203 rest, 12 ws, 15 rest+ws, each as the document says", () => {
+  test("transports: 208 rest, 12 ws, 15 rest+ws, each as the document says", () => {
     const count = (transport: string): number => METHOD_LIST.filter((method) => method.transport === transport).length;
-    expect([count("rest"), count("ws"), count("rest+ws")]).toEqual([203, 12, 15]);
+    expect([count("rest"), count("ws"), count("rest+ws")]).toEqual([208, 12, 15]);
     for (const method of METHOD_LIST) {
       expect(documented.get(method.method)!.transport).toBe(method.transport);
     }

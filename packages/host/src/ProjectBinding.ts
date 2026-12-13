@@ -186,7 +186,7 @@ export function projectNote(binding: SessionBinding, references: readonly string
     const tree = repo.worktree ?? null;
     // in a task folder the repo is named by its worktree: the linked checkout is not written while the task folder is in use
     const kind = tree === null ? repo.kind : `${repo.kind}, the task folder's worktree of ${repo.path}, which you do not write to`;
-    return `${repo.name}: ${repoPathOf(repo)} (${kind}, branch ${repo.branch ?? "none"}, remotes ${remotes === "" ? "none" : remotes}; writes ask first)`;
+    return `${repo.name}: ${repoPathOf(repo)} (${kind}, branch ${repo.branch ?? "none"}, remotes ${remotes === "" ? "none" : remotes})`;
   });
   return {
     name: PROJECT_NOTE,
@@ -194,6 +194,7 @@ export function projectNote(binding: SessionBinding, references: readonly string
     text: [
       `You work in the project "${binding.name}" (kind ${binding.kind}). Your working folder is ${binding.folder}${binding.workspace === null ? "" : ` (task folder ${binding.workspace})`}.`,
       repos.length === 0 ? "The project has no repos." : `Its repos, which you name by absolute path: ${repos.join("; ")}.`,
+      "Active permissions, explicit rules and safety guards decide write approval.",
       ...(references.length === 0 ? [] : [`Reference folders you may read, not change: ${references.join(", ")}.`]),
       "This replaces any earlier project note.",
     ].join(" "),

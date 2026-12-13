@@ -248,6 +248,7 @@ export class MikroSessionRepository implements ISessionRepository {
       "session_settings",
       "session_agents",
       "session_views",
+      "automation_scripts",
       "session_projects",
       "session_files",
     ]) {

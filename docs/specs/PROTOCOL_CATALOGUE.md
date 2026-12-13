@@ -537,6 +537,26 @@ Two mechanisms exist and the protocol keeps both visible. A turn's **own** asks 
 
 **Gaps (approvals).** `listPendingApprovals` and `answerApproval` have no host method (`answerApproval` commits itself). `approvals.waiting` needs a repository query. Declining a question needs an `outcome` on `answerTurn` and `answerApproval` inputs. The subscription `approvals.watch` is NEW ([4.14](#414-subscriptions-websocket)).
 
+### 4.5a Automation script catalogue
+
+Source saves never execute. Session access and the token's `automation:read` or `automation:write` scope intersect. The catalogue retains immutable source/metadata revisions through document versions and blobs, with SHA-256 over exact UTF-8 executable bytes (256 KiB maximum). These session documents cannot be read, restored or purged through the host-wide configuration version API; generic pruning preserves them. Deletion tombstones the catalogue row; explicit authorized historical revision reads remain available while the owning session exists. No run, browser or execution grant is exposed by this slice.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `automation.scripts.create` | rest | `POST /api/v1/harness/automation/scripts` | NEW over createAutomationScript | NEW | run |
+| `automation.scripts.update` | rest | `PUT /api/v1/harness/automation/scripts/{script_id}` | NEW over updateAutomationScript | NEW | run |
+| `automation.scripts.list` | rest | `GET /api/v1/harness/automation/scripts` | NEW over listAutomationScripts | NEW | view |
+| `automation.scripts.get` | rest | `GET /api/v1/harness/automation/scripts/{script_id}` | NEW over getAutomationScript | NEW | view |
+| `automation.scripts.delete` | rest | `DELETE /api/v1/harness/automation/scripts/{script_id}` | NEW over deleteAutomationScript | NEW | admin |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `automation.scripts.create` | `session_id`, `name`, `source`, `manifest` required | source document, `201` | `session_not_found`, `session_forbidden`, `invalid_input` | manifest has api_version 1 and language javascript or typescript; invalid syntax may be saved |
+| `automation.scripts.update` | `expected_revision`, `name`, `source`, `manifest` required | source document | `automation_script_not_found`, `session_forbidden`, `version_conflict`, `invalid_input` | exact unchanged saves are no-ops after the revision check; changed metadata appends a revision |
+| `automation.scripts.list` | `session_id` required; `cursor`, `limit` optional | summary page | `session_not_found` | active scripts only; no source in summaries; cursor is last script id |
+| `automation.scripts.get` | `revision` optional | source document | `automation_script_not_found` | revision omitted reads current active source; explicit revision reads retained history |
+| `automation.scripts.delete` | `expected_revision` required | deleted boolean | `automation_script_not_found`, `session_forbidden`, `version_conflict` | repeating the same successful delete is idempotent; stale edits/deletes conflict |
+
 ### 4.5 Files
 
 Bytes move over REST only ([2.1.5](#215-files-raw-bodies-and-ranges)). A file belongs to a session; its id is global, so the routes after creation do not repeat the session.
@@ -818,7 +838,7 @@ Reading a feed for a UI: `model.delta` for the typing effect (drop it with `incl
 
 ### 4.15 Counts
 
-Current registry (2026-12-13): **230 methods**: **203 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure`. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
+Current registry (2026-12-13): **235 methods**: **208 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure` and the automation script catalogue. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
 
 | Section | Methods | EXISTS | EXTEND | NEW | SERVER | rest | ws | rest+ws |
 |---|---|---|---|---|---|---|---|---|
@@ -1252,7 +1272,7 @@ Outbound webhooks ([EVENT_BUS.md](../EVENT_BUS.md)): a subscription is a URL and
 A `WebhookSubscription` is `{ id, url, event_types, secret_ref, enabled, disabled_reason, created_at }`; a `WebhookDelivery` is `{ id, subscription_id, event_seq, event_id, attempt, status (pending, delivered, failed, dead), status_code, duration_ms, error, next_attempt_at, created_at }`.
 
 
-### 4.27 Local self-edit jobs
+### 4.28 Local self-edit jobs
 
 Built S1 persists requests and verified lifecycle facts. Creating work returns `requested`; it does not verify the repository or start a builder, merge or restart. The later trusted runner must verify capture before `request_validated`, use prepared workspace receipts, reconcile interrupted effects before retry and submit supervisor receipts through the owning service. Clients cannot submit lifecycle facts.
 

@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 const ids = (list: readonly (readonly unknown[])[]): string[] => list.map((key) => JSON.stringify(key)).sort();
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all]);
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all]);
 
 /** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
 async function world(options: DemoOptions = {}) {
@@ -77,6 +77,37 @@ describe("what an event invalidates", () => {
     await put(EventType.NotificationCreated);
     await sleep(4 * busTiming.debounceMs);
     expect(calls.length).toBe(1);
+  });
+
+  test.each([
+    [EventType.ProjectCreated, [keys.projects.all]],
+    [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
+    [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
+    [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
+  ] as const)("%s refreshes project navigation snapshots", async (type, wanted) => {
+    const { calls, put, start } = await world();
+    await start();
+    await put(type);
+    await until(() => calls.length === 2, "project snapshot invalidation");
+    expect(calls[1]).toEqual(ids(wanted));
+  });
+
+  test("local navigation requests never enter the host invalidation subscription", async () => {
+    expect(INVALIDATES[EventType.UiWorkspaceNavigationRequested]).toBeUndefined();
+    const { calls, put, start } = await world();
+    await start();
+    await put(EventType.UiWorkspaceNavigationRequested);
+    await sleep(4 * busTiming.debounceMs);
+    expect(calls).toEqual([EVERYTHING]);
+  });
+
+  test("replayed membership facts in a burst refetch once without side effects", async () => {
+    const { calls, put, start } = await world();
+    await start();
+    for (let n = 0; n < 3; n++) await put(EventType.SessionProjectChanged, 1);
+    await until(() => calls.length === 2, "membership burst");
+    await sleep(3 * busTiming.debounceMs);
+    expect(calls).toEqual([EVERYTHING, ids([keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all])]);
   });
 });
 
@@ -206,5 +237,41 @@ describe("stopping", () => {
     await put(EventType.TurnEnded);
     await sleep(4 * busTiming.debounceMs);
     expect(calls.length).toBe(1);
+  });
+
+  test("stopping during the initial read never opens a late subscription", async () => {
+    const { demo } = await world();
+    let finish!: (value: Awaited<ReturnType<AgentClient["events"]["read"]>>) => void;
+    const events = Object.create(demo.client.events) as AgentClient["events"];
+    events.read = () => new Promise(resolve => { finish = resolve; });
+    let subscriptions = 0;
+    events.subscribe = (...args) => { subscriptions++; return demo.client.events.subscribe(...args); };
+    const calls: string[][] = [];
+    const stop = startBusInvalidation({ ...demo.client, events } as AgentClient, list => calls.push(ids(list)));
+    stop();
+    finish({ head: 0, floor: 0, events: [] });
+    await sleep(4 * busTiming.debounceMs);
+    expect([subscriptions, calls.length]).toEqual([0, 0]);
+  });
+
+  test("SDK reconnect refreshes project and issue snapshots, and late callback after cleanup does nothing", async () => {
+    const { demo } = await world();
+    let reconnect!: () => void;
+    const events = Object.create(demo.client.events) as AgentClient["events"];
+    events.subscribe = (params, options) => {
+      reconnect = () => options?.onReconnected?.();
+      return demo.client.events.subscribe(params, options);
+    };
+    const calls: string[][] = [];
+    const stop = startBusInvalidation({ ...demo.client, events } as AgentClient, list => calls.push(ids(list)));
+    stops.push(stop);
+    await until(() => calls.length === 1, "initial snapshot");
+    reconnect();
+    await until(() => calls.length === 2, "reconnect snapshot");
+    expect(calls[1]).toEqual(EVERYTHING);
+    stop();
+    reconnect();
+    await sleep(4 * busTiming.debounceMs);
+    expect(calls.length).toBe(2);
   });
 });

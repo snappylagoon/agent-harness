@@ -9,6 +9,9 @@
  * `SessionRefused` (`sessions/Errors.ts`). `tests/core/RatchetGuards.test.ts` fails on a code literal outside these homes.
  */
 export const AiErrorCode = {
+  SelfEditInvalid: "self_edit_invalid",
+  SelfEditNotFound: "self_edit_not_found",
+  SelfEditConflict: "self_edit_conflict",
   /** An agent a session is bound to names a skill, server or tool this host does not have (docs/AGENTS.md). */
   AgentUnresolved: "agent_unresolved",
   ApprovalDenied: "approval_denied",

@@ -43,6 +43,7 @@ export const EventType = {
   /** The host drained and is about to be replaced: `data` is `{ reason, pending_swap? }` (ids and small state only). */
   HostRestarting: "host.restarting",
   SelfEditApprovalRequested: "self_edit.approval_requested",
+  SelfEditJobChanged: "self_edit.job_changed",
   SelfEditApprovalAnswered: "self_edit.approval_answered",
 } as const;
 

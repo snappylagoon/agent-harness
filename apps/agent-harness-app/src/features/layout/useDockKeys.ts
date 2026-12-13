@@ -14,6 +14,7 @@ import { closePane, focusDirection, focusPane, groupsOf, newBrowserPaneId, newCh
 import { isLayoutCommand, layoutResult } from "./LayoutCommands";
 import { getLayout, setLayout, updateLayout } from "./LayoutStore";
 import { applySavedLayout } from "./SavedLayoutsStore";
+import {nativeShellCommands,NativeShellCommandKind} from "../browser/ShellCommands";
 
 // The dock's commands and the one keyboard listener for them. `PaneHost` registers the dock it shows (`setDockController`); the keys and the command
 // palette both run a command through `runDockCommand`, which changes the focused doc with the pure actions of `Layout.ts` (maximise is the library's
@@ -167,6 +168,7 @@ const inTerminal = (): boolean => document.activeElement?.closest("[data-pane-ki
 
 /** The one window listener of the dock keys (mounted by `PaneHost` only): a chord of the keymap runs its command; Esc restores a maximised pane. */
 export function useDockKeys(): void {
+  useEffect(()=>nativeShellCommands.listen(NativeShellCommandKind.Dock,command=>{if(command)runDockCommand(command);}),[]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       const api = controller?.api() ?? null;

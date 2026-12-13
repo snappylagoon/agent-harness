@@ -20,3 +20,28 @@ test("failed native hide permits an overlay only after exact-instance close ackn
  const surface=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"failure",instanceId:"failure"},()=>{reported=true;});
  surface.measure({x:0,y:0,width:400,height:300,scale:1,visible:true});fail=true;const lease=occludeBrowsers();let ready=false;void lease.ready.then(()=>{ready=true;});await Promise.resolve();await Promise.resolve();expect(reported).toBe(true);expect(ready).toBe(false);close();await lease.ready;expect(ready).toBe(true);lease();surface.close();close();
 });
+test("fixed overlay rectangles hide only intersecting surfaces and cover later moves",async()=>{
+ const commands:BrowserCommand[]=[];const adapter:BrowserAdapter={subscribe:()=>()=>undefined,async command(command){commands.push(command);}};
+ const left=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"left",instanceId:"left"}),right=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"right",instanceId:"right"});
+ left.measure({x:0,y:40,width:400,height:300,scale:1,visible:true});right.measure({x:400,y:40,width:400,height:300,scale:1,visible:true});
+ const lease=occludeBrowsers({x:10,y:50,width:100,height:40});await lease.ready;
+ const shown=(id:string)=>commands.filter(command=>command.instanceId===id&&command.kind==="geometry").at(-1);
+ expect(shown("left")).toMatchObject({geometry:{visible:false}});expect(shown("right")).toMatchObject({geometry:{visible:true}});
+ await lease.update({x:450,y:50,width:100,height:40});expect(shown("left")).toMatchObject({geometry:{visible:true}});expect(shown("right")).toMatchObject({geometry:{visible:false}});
+ left.measure({x:450,y:40,width:300,height:300,scale:1,visible:true});expect(shown("left")).toMatchObject({geometry:{visible:false}});
+ lease();expect(shown("left")).toMatchObject({geometry:{visible:true}});left.close();right.close();
+});
+test("concurrent overlays share a failed surface close acknowledgement",async()=>{
+ let fail=false,closed=0,confirm:()=>void=()=>undefined;
+ const adapter:BrowserAdapter={subscribe:()=>()=>undefined,command(command){if(command.kind==="geometry"&&fail)return Promise.reject(Error("hide failed"));if(command.kind==="close"){closed++;return new Promise<void>(resolve=>{confirm=resolve;});}return Promise.resolve();}};
+ const surface=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"overlap-failure",instanceId:"overlap-failure"});surface.measure({x:0,y:0,width:400,height:300,scale:1,visible:true});fail=true;
+ const first=occludeBrowsers({x:0,y:0,width:50,height:50}),second=occludeBrowsers();let ready=0;void first.ready.then(()=>ready++);void second.ready.then(()=>ready++);
+ await Promise.resolve();await Promise.resolve();await Promise.resolve();const late=occludeBrowsers();void late.ready.then(()=>ready++);await Promise.resolve();
+ expect(ready).toBe(0);expect(closed).toBe(1);confirm();await Promise.all([first.ready,second.ready,late.ready]);expect(ready).toBe(3);first();second();late();surface.close();
+});
+test.each([false,true])("content focus waits for overlay release; chrome cancellation=%s",async cancelled=>{
+ const commands:BrowserCommand[]=[];const adapter:BrowserAdapter={subscribe:()=>()=>undefined,async command(command){commands.push(command);}};
+ const surface=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"focus",instanceId:"focus"});surface.measure({x:0,y:0,width:400,height:300,scale:1,visible:true});
+ const lease=occludeBrowsers();await lease.ready;surface.deferFocus();if(cancelled)surface.cancelFocus();
+ expect(commands.some(command=>command.kind==="focus")).toBe(false);lease();await new Promise(resolve=>setTimeout(resolve,0));expect(commands.filter(command=>command.kind==="focus").length).toBe(cancelled?0:1);surface.close();
+});

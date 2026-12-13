@@ -1,5 +1,10 @@
 /** Full desktop browser addresses; deliberately independent of protocol LocalUrl/candidate previews. */
-export const BROWSER_SEARCH_URL = "https://www.google.com/search";
+export const BrowserSearch = {Brave:"brave",Google:"google"} as const;
+export type BrowserSearch=typeof BrowserSearch[keyof typeof BrowserSearch];
+export const BROWSER_SEARCH = {brave:{label:"Brave Search",home:"https://search.brave.com/",search:"https://search.brave.com/search"},google:{label:"Google",home:"https://www.google.com/",search:"https://www.google.com/search"}} as const;
+export const BROWSER_SEARCH_URL = BROWSER_SEARCH.brave.search;
+export const BROWSER_HOME_URL = BROWSER_SEARCH.brave.home;
+export function browserTitle(url:string):string{try{return new URL(url).host||"Browser";}catch{return "Browser";}}
 export function webAddress(input: string, searchUrl: string = BROWSER_SEARCH_URL): string {
   const text = input.trim();
   if (!text) throw new Error("Enter an address or search");

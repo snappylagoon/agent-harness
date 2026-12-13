@@ -1,5 +1,7 @@
 import { Tooltip as TooltipPrimitive } from "@base-ui/react/tooltip"
 import { cn } from "cn"
+import * as React from "react"
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
 
 function TooltipProvider({
   delay = 0,
@@ -15,7 +17,9 @@ function TooltipProvider({
 }
 
 function Tooltip({ ...props }: TooltipPrimitive.Root.Props) {
-  return <TooltipPrimitive.Root data-slot="tooltip" {...props} />
+  const [localOpen,setLocalOpen]=React.useState(props.defaultOpen??false)
+  const allocation=useBrowserOcclusion(props.open??localOpen)
+  return <TooltipPrimitive.Root data-slot="tooltip" {...props} open={allocation.managed?allocation.open:props.open} onOpenChange={(open,details)=>{setLocalOpen(open);props.onOpenChange?.(open,details)}} onOpenChangeComplete={open=>{allocation.complete(open);props.onOpenChangeComplete?.(open)}} />
 }
 
 function TooltipTrigger({ ...props }: TooltipPrimitive.Trigger.Props) {

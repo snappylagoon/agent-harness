@@ -8,6 +8,7 @@ import { SlotEntry } from "../../slots/Slot";
 import { UiSlot, ownerOf } from "../../slots/Slots";
 import type { Contribution } from "../../slots/Slots";
 import { KEY_STEP, clampPoint, readPoint } from "./Geometry";
+import { useBrowserOverlayBox } from "../browser/useBrowserOverlayBox";
 import type { Point } from "./Geometry";
 
 // The floating layer (slot `app.floating`): mounted once in the shell, above every screen and across route changes, so a widget never remounts when
@@ -25,6 +26,7 @@ function Widget({ entry }: { entry: Contribution<typeof UiSlot.AppFloating> }) {
   const box = useRef<HTMLDivElement | null>(null);
   const [point, setPoint] = useState<Point>(() => readPoint(readPluginState(ownerKey(entry.id), stateKey(entry.id))) ?? entryDefaultPosition(entry) ?? FALLBACK_POSITION);
   const here = useRef(point);
+  const nativeOverlay=useBrowserOverlayBox(box,point);
   const stop = useRef<(() => void) | null>(null);
 
   const fit = (wanted: Point): Point => {
@@ -74,7 +76,7 @@ function Widget({ entry }: { entry: Contribution<typeof UiSlot.AppFloating> }) {
 
   const title = entry.label ?? entry.id;
   return (
-    <div ref={box} role="group" aria-label={title} data-surface="floating" data-entry={entry.id} style={{ left: point.x, top: point.y, width: entryWidth(entry) ?? FALLBACK_WIDTH }} className="pointer-events-auto absolute flex flex-col rounded-lg border bg-popover text-popover-foreground shadow-lg">
+    <div ref={box} role="group" aria-label={title} data-surface="floating" data-entry={entry.id} style={{ left: point.x, top: point.y, width: entryWidth(entry) ?? FALLBACK_WIDTH,...nativeOverlay }} className="pointer-events-auto absolute flex flex-col rounded-lg border bg-popover text-popover-foreground shadow-lg">
       <div data-slot="floating-header" className="flex h-(--chrome-height) shrink-0 items-center rounded-t-lg border-b px-1">
         <button type="button" aria-label={`Move ${title}`} onPointerDown={startDrag} onKeyDown={onKey} className="flex h-(--chrome-control-height) min-w-0 flex-1 cursor-grab touch-none items-center gap-1 rounded-md px-1 text-xs text-muted-foreground active:cursor-grabbing">
           <GripVerticalIcon className="size-3.5 shrink-0" aria-hidden />

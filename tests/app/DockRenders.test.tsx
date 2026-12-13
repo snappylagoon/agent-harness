@@ -7,6 +7,8 @@ import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { openSessionPane } from "@agent-harness/app/features/layout/Layout";
 import { resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
+import { sessionPath } from "@agent-harness/app/features/navigation/Routes";
 import { renderProbe } from "@agent-harness/app/lib/RenderProbe";
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
@@ -21,7 +23,7 @@ const pane = (container: HTMLElement, sessionId: string): HTMLElement => contain
 async function twoPanes() {
   const demo = createDemoBackend({ validate: true, delayMs: 20 });
   const [a, b] = [(await demo.client.sessions.create({ title: "Alpha" })).session.id, (await demo.client.sessions.create({ title: "Beta" })).session.id];
-  window.location.hash = `#/sessions/${a}`;
+  window.location.hash = `#${sessionPath(GLOBAL,a)}`;
   const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
   await view.findByRole("textbox", { name: "Message" }, { timeout: 15_000 });
   // the first boot of a run settles (lazy screens, the route's own layout write) before a second pane is added
@@ -35,7 +37,7 @@ async function twoPanes() {
 describe("what the dock redraws", () => {
   beforeEach(() => {
     window.location.hash = "";
-    window.localStorage.clear();
+    resetPluginState();
     resetLayouts();
     setFlag("dockEnabled", true);
     counts.clear();
@@ -45,7 +47,7 @@ describe("what the dock redraws", () => {
     renderProbe.on = null;
     cleanup();
     resetFlags();
-    window.localStorage.clear();
+    resetPluginState();
     resetLayouts();
     resetSessionFeeds();
   });
@@ -82,7 +84,7 @@ describe("what the dock redraws", () => {
     const { view, a } = await twoPanes();
     const before = new Map(counts);
     fireEvent.pointerDown(pane(view.container, a));
-    await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${a}`));
+    await waitFor(() => expect(window.location.hash).toBe(`#${sessionPath(GLOBAL,a)}`));
     expect([...counts].filter(([name, n]) => name.startsWith("pane:") && n > (before.get(name) ?? 0)).length).toBeGreaterThan(0);
   }, 30_000);
 });

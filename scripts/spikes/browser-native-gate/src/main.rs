@@ -20,6 +20,12 @@ fn data_dir(_: &tauri::AppHandle) -> tauri::Result<PathBuf> {
 
 static SHELL_MARKER: AtomicBool = AtomicBool::new(false);
 static PRIVILEGED_CALLS: AtomicUsize = AtomicUsize::new(0);
+#[derive(Clone, Copy, PartialEq)]
+enum OwnedActivation {
+    Idle,
+    Waiting,
+}
+thread_local! {static OWNED_ACTIVATION:std::cell::Cell<OwnedActivation>=const{std::cell::Cell::new(OwnedActivation::Idle)};}
 
 #[derive(Clone, Copy, PartialEq)]
 enum GateMode {
@@ -77,6 +83,148 @@ fn fixture_crash(instance_id: String) -> Result<(), String> {
     product_browser::windows::fixture_crash(&instance_id)
 }
 #[tauri::command]
+fn fixture_key(
+    window: tauri::WebviewWindow,
+    chord: String,
+    instance_id: Option<String>,
+) -> Result<(), String> {
+    if window.label() != "main"
+        || window.url().map_err(|error| error.to_string())?.host_str() != Some("tauri.localhost")
+    {
+        return Err("Owned fixture shell required for key probe".into());
+    }
+    use windows::Win32::UI::{Input::KeyboardAndMouse::*, WindowsAndMessaging::*};
+    let codes: Vec<u16> = match chord.as_str() {
+        "Escape" => vec![0x1b],
+        "Ctrl+K" => vec![0x11, 0x4b],
+        "Ctrl+B" => vec![0x11, 0x42],
+        "Ctrl+L" => vec![0x11, 0x4c],
+        "Ctrl+Shift+K" => vec![0x11, 0x10, 0x4b],
+        "Ctrl+Alt+N" => vec![0x11, 0x12, 0x4e],
+        "Ctrl+Alt+W" => vec![0x11, 0x12, 0x57],
+        _ => return Err("Unapproved owned key fixture chord".into()),
+    };
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?;
+    unsafe {
+        let _ = SetForegroundWindow(hwnd);
+        if [0x11, 0x12, 0x10]
+            .iter()
+            .any(|key| GetAsyncKeyState(*key) < 0)
+        {
+            return Err("Release modifiers before owned key fixture input".into());
+        }
+        if GetForegroundWindow() != hwnd {
+            if OWNED_ACTIVATION.with(|state| state.get() == OwnedActivation::Waiting) {
+                return Err("Owned key fixture does not yet own the foreground window".into());
+            }
+            OWNED_ACTIVATION.with(|state| state.set(OwnedActivation::Waiting));
+            // Activate only our visible caption by ordinary mouse input; never attach to another process's input queue or change foreground policy.
+            use windows::Win32::Foundation::{POINT, RECT};
+            SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+            .map_err(|error| error.to_string())?;
+            let activate = (|| -> Result<(), String> {
+                let mut rect = RECT::default();
+                GetWindowRect(hwnd, &mut rect).map_err(|error| error.to_string())?;
+                let mut client = POINT::default();
+                if !windows::Win32::Graphics::Gdi::ClientToScreen(hwnd, &mut client).as_bool()
+                    || client.y <= rect.top + 8
+                {
+                    return Err("Owned caption could not be identified".into());
+                }
+                let point = POINT {
+                    x: (rect.left + rect.right) / 2,
+                    y: (rect.top + client.y) / 2,
+                };
+                if GetAncestor(WindowFromPoint(point), GA_ROOT) != hwnd {
+                    return Err("Owned caption is covered; no input sent".into());
+                }
+                let width = GetSystemMetrics(SM_CXVIRTUALSCREEN);
+                let height = GetSystemMetrics(SM_CYVIRTUALSCREEN);
+                if width <= 1 || height <= 1 {
+                    return Err("Invalid owned input desktop geometry".into());
+                }
+                let dx = (point.x - GetSystemMetrics(SM_XVIRTUALSCREEN)) * 65535 / (width - 1);
+                let dy = (point.y - GetSystemMetrics(SM_YVIRTUALSCREEN)) * 65535 / (height - 1);
+                let mouse = |flags| INPUT {
+                    r#type: INPUT_MOUSE,
+                    Anonymous: INPUT_0 {
+                        mi: MOUSEINPUT {
+                            dx,
+                            dy,
+                            dwFlags: flags,
+                            ..Default::default()
+                        },
+                    },
+                };
+                let clicks = [
+                    mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK),
+                    mouse(MOUSEEVENTF_LEFTDOWN),
+                    mouse(MOUSEEVENTF_LEFTUP),
+                ];
+                if SendInput(&clicks, std::mem::size_of::<INPUT>() as i32) != 3 {
+                    let _ = SendInput(
+                        &[mouse(MOUSEEVENTF_LEFTUP)],
+                        std::mem::size_of::<INPUT>() as i32,
+                    );
+                    return Err("Owned caption input refused".into());
+                }
+                Ok(())
+            })();
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_NOTOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+            activate?;
+            // Input is queued: the next bounded probe may retry once our own window receives activation.
+        }
+        if GetForegroundWindow() != hwnd {
+            return Err("Owned key fixture does not yet own the foreground window".into());
+        }
+        OWNED_ACTIVATION.with(|state| state.set(OwnedActivation::Idle));
+        if let Some(instance) = instance_id {
+            product_browser::windows::fixture_focus(&instance)?;
+        }
+        let input = |key, up| INPUT {
+            r#type: INPUT_KEYBOARD,
+            Anonymous: INPUT_0 {
+                ki: KEYBDINPUT {
+                    wVk: VIRTUAL_KEY(key),
+                    dwFlags: if up {
+                        KEYEVENTF_KEYUP
+                    } else {
+                        KEYBD_EVENT_FLAGS(0)
+                    },
+                    ..Default::default()
+                },
+            },
+        };
+        let keys: Vec<INPUT> = codes
+            .iter()
+            .map(|key| input(*key, false))
+            .chain(codes.iter().rev().map(|key| input(*key, true)))
+            .collect();
+        if SendInput(&keys, std::mem::size_of::<INPUT>() as i32) != keys.len() as u32 {
+            let release: Vec<INPUT> = codes.iter().rev().map(|key| input(*key, true)).collect();
+            let _ = SendInput(&release, std::mem::size_of::<INPUT>() as i32);
+            return Err("Owned native key input was refused".into());
+        }
+    }
+    Ok(())
+}
+#[tauri::command]
 fn fixture_observe(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
     product_browser::windows::inspect(&window.as_ref().window())
 }
@@ -110,6 +258,7 @@ fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> 
             Some("read") => "g3-read-evidence.json",
             Some("behavior") => "g4-evidence.json",
             Some("security") => "g5-evidence.json",
+            Some("integrated") => "g6-evidence.json",
             _ => "g2-evidence.json",
         }),
         serde_json::to_string_pretty(&evidence).map_err(|e| e.to_string())?,
@@ -283,7 +432,7 @@ fn main() {
     });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log, fixture_click, fixture_crash])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
         .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
             if matches!(mode,GateMode::ProductDock|GateMode::ProductProfile) {
@@ -295,7 +444,7 @@ fn main() {
                     let page=tauri::Url::parse(value["pageOrigin"].as_str().expect("site origin"))?;
                     assert_eq!(page.host_str(),Some("127.0.0.1"));assert_eq!(page.scheme(),"http");assert_ne!(page.port(),Some(1420));value
                 }else{config};
-                let entry=if mode==GateMode::ProductProfile{if config["profilePhase"]=="behavior"{"gen/G4.html"}else if config["profilePhase"]=="security"{"gen/G5.html"}else{"gen/G3.html"}}else{"gen/G2.html"};
+                let entry=if mode==GateMode::ProductProfile{if config["profilePhase"]=="behavior"{"gen/G4.html"}else if config["profilePhase"]=="integrated"{"gen/G6.html"}else if config["profilePhase"]=="security"{"gen/G5.html"}else{"gen/G3.html"}}else{"gen/G2.html"};
                 tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App(entry.into()))
                     .title("Browser native dock - owned fixture").inner_size(1100.,760.)
                     .data_directory(root.join("shell"))

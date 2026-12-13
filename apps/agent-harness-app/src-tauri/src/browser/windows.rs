@@ -121,6 +121,7 @@ pub(super) struct Facts {
     pub(super) requests: super::requests::Requests,
     favicon: RefCell<Option<String>>,
     favicon_request: Cell<u64>,
+    shell_keys: RefCell<BTreeSet<String>>,
 }
 impl Facts {
     pub(super) fn navigation_id(&self) -> u64 {
@@ -322,6 +323,7 @@ fn create(
         ref url,
         ref api_origin,
         geometry: ref initial_geometry,
+        ref shell_keys,
     } = command.action
     else {
         unreachable!()
@@ -343,6 +345,14 @@ fn create(
         requests: Default::default(),
         favicon: RefCell::new(None),
         favicon_request: Cell::new(0),
+        shell_keys: RefCell::new(
+            shell_keys
+                .iter()
+                .filter(|key| key.len() < 64)
+                .take(128)
+                .cloned()
+                .collect(),
+        ),
     });
     let root = profile(window, &command.scope_key)?;
     let mut context = wry::WebContext::new(Some(root));
@@ -378,6 +388,7 @@ fn create(
             .add_LostFocus(
                 &FocusChangedEventHandler::create(Box::new(move |_, _| {
                     f.focused.set(false);
+                    f.send(serde_json::json!({"kind":"blurred"}));
                     Ok(())
                 })),
                 &mut focus_token,
@@ -393,21 +404,19 @@ fn create(
                         args.VirtualKey(&mut key)?;
                         let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
                         args.KeyEventKind(&mut kind)?;
-                        if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
-                            && windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x11) < 0
-                        {
-                            let action = match key {
-                                0x4c => Some("address"),
-                                0x57 => Some("close"),
-                                0x54 => Some("new_tab"),
-                                _ => None,
-                            };
-                            if let Some(action) = action {
+                        if kind==COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN||kind==COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN {
+                            use windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState;
+                            let ctrl=GetKeyState(0x11)<0;let alt=GetKeyState(0x12)<0;let shift=GetKeyState(0x10)<0;
+                            let named=match key {0x41..=0x5a|0x30..=0x39=>char::from_u32(key).map(|key|key.to_string()),0x25=>Some("ArrowLeft".into()),0x26=>Some("ArrowUp".into()),0x27=>Some("ArrowRight".into()),0x28=>Some("ArrowDown".into()),0x70..=0x7b=>Some(format!("F{}",key-0x70+1)),_=>None};
+                            let chord=named.as_ref().map(|name|format!("{}{}{}{}",if ctrl{"Ctrl+"}else{""},if alt{"Alt+"}else{""},if shift{"Shift+"}else{""},name));
+                            let configured=chord.as_ref().is_some_and(|chord|f.shell_keys.borrow().contains(chord));
+                            if configured {
                                 args.SetHandled(true)?;
-                                if let Some(shell) = shell_app.get_webview_window("main") {
-                                    let _ = shell.as_ref().set_focus();
-                                }
-                                f.send(serde_json::json!({"kind":"shortcut","action":action}));
+                                if chord.as_deref()!=Some("Ctrl+B") {if let Some(shell)=shell_app.get_webview_window("main"){let _=shell.as_ref().set_focus();}}
+                                f.send(serde_json::json!({"kind":"shell_key","key":named.unwrap(),"ctrlKey":ctrl,"altKey":alt,"shiftKey":shift,"metaKey":false}));
+                            } else if ctrl&&!alt&&!shift {
+                                let action=match key {0x4c=>Some("address"),0x54=>Some("new_tab"),0x4b=>Some("palette"),0x42=>Some("sidebar"),_=>None};
+                                if let Some(action)=action {args.SetHandled(true)?;if action!="sidebar" {if let Some(shell)=shell_app.get_webview_window("main"){let _=shell.as_ref().set_focus();}}f.send(serde_json::json!({"kind":"shortcut","action":action}));}
                             }
                         }
                     }
@@ -709,6 +718,21 @@ pub fn command(
     }
     let slot = slot.ok_or("Stale or creating browser instance")?;
     match command.action {
+        Action::FocusShell => window
+            .app_handle()
+            .get_webview_window("main")
+            .ok_or("Trusted shell unavailable")?
+            .as_ref()
+            .set_focus()
+            .map_err(|error| error.to_string()),
+        Action::Keys { shell_keys } => {
+            *slot.facts.shell_keys.borrow_mut() = shell_keys
+                .into_iter()
+                .filter(|key| key.len() < 64)
+                .take(128)
+                .collect();
+            Ok(())
+        }
         Action::ResolveDownload { request_id, path } => {
             slot.facts
                 .requests
@@ -847,6 +871,16 @@ pub(super) fn expire_request(instance: &str, request_id: &str) {
 }
 
 /// Debug-only owned fixture input, never registered by the product shell.
+#[cfg(debug_assertions)]
+pub(crate) fn fixture_focus(instance: &str) -> Result<(), String> {
+    let surface = REGISTRY
+        .with(|all| match all.borrow().get(instance) {
+            Some(Slot::Live(surface)) => Some(surface.clone()),
+            _ => None,
+        })
+        .ok_or("Missing owned surface")?;
+    surface.view.focus().map_err(|error| error.to_string())
+}
 #[cfg(debug_assertions)]
 pub(crate) fn fixture_click(instance: &str, x: f64, y: f64) -> Result<(), String> {
     if !x.is_finite()

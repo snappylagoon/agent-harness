@@ -24,6 +24,10 @@ function Fixture(){const[status,setStatus]=useState("Preparing owned behavior pr
   await until("native favicon rendered from bounded PNG bytes",()=>[...document.querySelectorAll<HTMLImageElement>("[data-native-browser-pane] img")].some(image=>image.complete&&image.naturalWidth>0&&image.src.startsWith("data:image/png;base64,")));
   await clickContent(20);await until("ordinary user link opens second scoped native tab",()=>identities.has("tab0")&&facts.some(fact=>fact.paneId==="tab0"&&fact.kind==="snapshot"&&fact.snapshot.title==="Owned child tab"));
   setTabs([]);await until("close popup tab destroys its native controller",()=>document.querySelectorAll("[data-native-browser-pane]").length===1);
+  await clickContent(270);await until("native pushState URL and dynamic title",()=>ready("/state#push")&&(latest() as any).snapshot.title==="Owned same document");
+  await clickContent(320);await until("native hash navigation updates committed address",()=>ready("/state#fragment"));
+  await send({kind:"back"});await until("native same-document back",()=>ready("/state#push"));
+  await send({kind:"back"});await until("native same-document history returns initial URL",()=>ready("/behavior"));
   await send({kind:"navigate",url:config.pageOrigin+"/next"});await until("actual native next/history",()=>ready("/next"));
   await send({kind:"back"});await until("actual native back",()=>ready("/behavior"));
   await until("native favicon survives same-icon history navigation",()=>document.querySelector<HTMLImageElement>("[data-native-browser-pane] img")?.naturalWidth!>0);

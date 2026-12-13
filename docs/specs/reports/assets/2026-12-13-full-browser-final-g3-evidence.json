@@ -1,0 +1,373 @@
+{
+  "observations": [
+    {
+      "phase": "write",
+      "cookieHeader": "site_login=owned_synthetic_a; site_public=owned_synthetic_a",
+      "tag": "write_a",
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null,
+      "local": "owned_synthetic_a",
+      "indexed": "owned_synthetic_a",
+      "cookies": "site_public=owned_synthetic_a",
+      "privateStatus": 200
+    },
+    {
+      "phase": "write",
+      "cookieHeader": "site_login=owned_synthetic_a; site_public=owned_synthetic_a",
+      "tag": "same_scope",
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null,
+      "local": "owned_synthetic_a",
+      "indexed": "owned_synthetic_a",
+      "cookies": "site_public=owned_synthetic_a",
+      "privateStatus": 200
+    },
+    {
+      "phase": "write",
+      "cookieHeader": null,
+      "tag": "other_scope",
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null,
+      "local": null,
+      "indexed": null,
+      "cookies": "",
+      "privateStatus": 401
+    },
+    {
+      "phase": "read",
+      "cookieHeader": "site_login=owned_synthetic_a; site_public=owned_synthetic_a",
+      "tag": "restart_a",
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null,
+      "local": "owned_synthetic_a",
+      "indexed": "owned_synthetic_a",
+      "cookies": "site_public=owned_synthetic_a",
+      "privateStatus": 200
+    },
+    {
+      "phase": "read",
+      "cookieHeader": null,
+      "tag": "restart_b",
+      "bridge": false,
+      "ipc": false,
+      "shellMarker": null,
+      "local": null,
+      "indexed": null,
+      "cookies": "",
+      "privateStatus": 401
+    }
+  ],
+  "write": {
+    "facts": [
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "",
+        "url": "about:blank"
+      },
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/write?tag=write_a"
+      },
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/write?tag=write_a"
+      },
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/write?tag=write_a"
+      },
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/write?tag=write_a"
+      },
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/write?tag=write_a"
+      },
+      {
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "kind": "snapshot",
+        "title": "g3_ready:write_a",
+        "url": "http://127.0.0.1:52167/write?tag=write_a"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "",
+        "url": "about:blank"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=same_scope"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=same_scope"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=same_scope"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=same_scope"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=same_scope"
+      },
+      {
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "kind": "snapshot",
+        "title": "g3_ready:same_scope",
+        "url": "http://127.0.0.1:52167/read?tag=same_scope"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "",
+        "url": "about:blank"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=other_scope"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=other_scope"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=other_scope"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=other_scope"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=other_scope"
+      },
+      {
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "kind": "snapshot",
+        "title": "g3_ready:other_scope",
+        "url": "http://127.0.0.1:52167/read?tag=other_scope"
+      }
+    ],
+    "profilePhase": "write",
+    "rows": [
+      {
+        "bounds": {
+          "height": 801,
+          "width": 459,
+          "x": 918,
+          "y": 150
+        },
+        "browserProcessId": 42532,
+        "focused": false,
+        "instanceId": "2f6d667b-0f02-4c5d-80d5-ef9076834f24",
+        "paneId": "other_scope",
+        "revision": 1,
+        "scopeKey": "profile_b",
+        "visible": true,
+        "windowScale": 1.25
+      },
+      {
+        "bounds": {
+          "height": 801,
+          "width": 459,
+          "x": 459,
+          "y": 150
+        },
+        "browserProcessId": 11504,
+        "focused": false,
+        "instanceId": "40ffda94-ea86-4ab1-8faf-2e292188f885",
+        "paneId": "same_scope",
+        "revision": 1,
+        "scopeKey": "profile_a",
+        "visible": true,
+        "windowScale": 1.25
+      },
+      {
+        "bounds": {
+          "height": 801,
+          "width": 459,
+          "x": 0,
+          "y": 150
+        },
+        "browserProcessId": 11504,
+        "focused": false,
+        "instanceId": "b01576d0-ce49-400f-9c6a-183a72574fef",
+        "paneId": "write_a",
+        "revision": 1,
+        "scopeKey": "profile_a",
+        "visible": true,
+        "windowScale": 1.25
+      }
+    ],
+    "shellMarker": "shell-value",
+    "nativeHostPid": 41432
+  },
+  "read": {
+    "facts": [
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "",
+        "url": "about:blank"
+      },
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=restart_a"
+      },
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=restart_a"
+      },
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=restart_a"
+      },
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=restart_a"
+      },
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=restart_a"
+      },
+      {
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "kind": "snapshot",
+        "title": "g3_ready:restart_a",
+        "url": "http://127.0.0.1:52167/read?tag=restart_a"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "",
+        "url": "about:blank"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=restart_b"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "",
+        "url": "http://127.0.0.1:52167/read?tag=restart_b"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=restart_b"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=restart_b"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "Owned profile page",
+        "url": "http://127.0.0.1:52167/read?tag=restart_b"
+      },
+      {
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "kind": "snapshot",
+        "title": "g3_ready:restart_b",
+        "url": "http://127.0.0.1:52167/read?tag=restart_b"
+      }
+    ],
+    "profilePhase": "read",
+    "rows": [
+      {
+        "bounds": {
+          "height": 801,
+          "width": 459,
+          "x": 0,
+          "y": 150
+        },
+        "browserProcessId": 27708,
+        "focused": false,
+        "instanceId": "686d2b59-045a-4f22-aaec-be7e0a81fd44",
+        "paneId": "restart_a",
+        "revision": 1,
+        "scopeKey": "profile_a",
+        "visible": true,
+        "windowScale": 1.25
+      },
+      {
+        "bounds": {
+          "height": 801,
+          "width": 459,
+          "x": 459,
+          "y": 150
+        },
+        "browserProcessId": 42248,
+        "focused": false,
+        "instanceId": "b2bb06f8-9c34-47f2-91a4-fcad61350921",
+        "paneId": "restart_b",
+        "revision": 1,
+        "scopeKey": "profile_b",
+        "visible": true,
+        "windowScale": 1.25
+      }
+    ],
+    "shellMarker": "shell-value",
+    "nativeHostPid": 35432
+  },
+  "conclusion": "Same-scope HTTP-only synthetic login/cookies/localStorage/IndexedDB persisted across owned native host and browser-process restart; another scope and shell storage isolated"
+}

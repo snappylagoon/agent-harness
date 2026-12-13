@@ -1,4 +1,4 @@
-Status: Implementation in progress; original G1 failed and accepted revised G1b remains explicit; product native construction and owned G2 composition proved, G3-G5 pending.
+Status: Windows bridge-free Wry/WebView2 Browser implementation and native proofs recorded; see implementation report for actual supported scope, original G1 failure, accepted G1b and remaining limits.
 
 # Full in-app Browser investigation — 2026-12-13
 

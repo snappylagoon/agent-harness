@@ -6,6 +6,8 @@
 export const EventType = {
   /** App-local command only; never publish on the durable host stream. */
   UiWorkspaceNavigationRequested: "ui.workspace_navigation_requested",
+  /** Trusted native controller requests an existing app-local action; never a durable host event. */
+  UiNativeShellCommandRequested: "ui.native_shell_command_requested",
   ProjectCreated: "project.created",
   ProjectUpdated: "project.updated",
   ProjectDeleted: "project.deleted",

@@ -1,5 +1,6 @@
 import { TriangleAlertIcon } from "lucide-react";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useReducer, useState } from "react";
+import { useBrowserOcclusion } from "./features/browser/useBrowserOcclusion";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,8 @@ export function Boot({ plan: given, onConnected, connector = connect }: { plan?:
     });
   }, [connection]);
   const restarting = boot.phase === BootPhase.Restarting;
+  const nativeOverlay=useBrowserOcclusion(restarting);
+  useLayoutEffect(()=>{if(!restarting)nativeOverlay.complete(false);},[restarting]);
   useEffect(() => {
     if (!restarting || swap === undefined) {
       return undefined;
@@ -112,8 +115,8 @@ export function Boot({ plan: given, onConnected, connector = connect }: { plan?:
     return (
       <>
         <App connection={boot.connection} />
-        {boot.phase === BootPhase.Restarting ? (
-          <div className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/90 text-center" role="status">
+        {restarting&&(!nativeOverlay.managed||nativeOverlay.open) ? (
+          <div data-native-restart-overlay className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 bg-background/90 text-center" role="status">
             <Spinner className="size-6" />
             <h1 className="text-lg font-semibold">Agent Harness</h1>
             <p className="text-sm text-muted-foreground">{boot.message}...</p>

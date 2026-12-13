@@ -1,3 +1,4 @@
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
 import * as React from "react"
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
@@ -6,7 +7,9 @@ import { Button } from "@/components/ui/button"
 import { XIcon } from "lucide-react"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />
+  const [localOpen, setLocalOpen] = React.useState(props.defaultOpen ?? false)
+  const nativeOverlay = useBrowserOcclusion(props.open ?? localOpen)
+  return <DialogPrimitive.Root data-slot="dialog" {...props} open={nativeOverlay.managed ? nativeOverlay.open : props.open} onOpenChangeComplete={(open) => { nativeOverlay.complete(open); props.onOpenChangeComplete?.(open) }} onOpenChange={(open, details) => { setLocalOpen(open); props.onOpenChange?.(open, details) }} />
 }
 
 function DialogTrigger({ ...props }: DialogPrimitive.Trigger.Props) {

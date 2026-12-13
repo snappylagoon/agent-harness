@@ -116,7 +116,7 @@ try {
   const bus = await fixture.running.host.bus();
   const headBefore = await bus.head();
   step("launching bridge-free native main/frame/opaque/dedicated/shared-worker proof against owned real API");
-  native = Bun.spawn(["python", join(import.meta.dir, "Run.py"), "--mode", "g1b", "--manifest", manifest, "--no-build"],
+  native = Bun.spawn(["python", join(import.meta.dir, "Run.py"), "--mode", process.env.BROWSER_GATE_PRODUCT === "1" ? "product-g1b" : "g1b", "--manifest", manifest, "--no-build"],
     { cwd: root, stdin: "ignore", stdout: "inherit", stderr: "inherit" });
   const code = await native.exited; assert.equal(code, 0, "native observation/cleanup process");
   const nativeObservation = JSON.parse(readFileSync(join(run,"native-observation.json"),"utf8"));

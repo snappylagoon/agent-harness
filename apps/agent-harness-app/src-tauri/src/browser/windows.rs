@@ -1,0 +1,637 @@
+use super::{Action, Command, Geometry};
+use std::{
+    cell::{Cell, RefCell},
+    collections::{BTreeMap, BTreeSet},
+    path::PathBuf,
+    rc::Rc,
+};
+use tauri::{ipc::Channel, Manager};
+use webview2_com::{
+    take_pwstr, AcceleratorKeyPressedEventHandler, DocumentTitleChangedEventHandler,
+    FocusChangedEventHandler, HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
+    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
+    WebResourceRequestedEventHandler,
+};
+use windows::core::{Interface, HSTRING, PWSTR};
+use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
+thread_local! { static CLOSED: RefCell<BTreeSet<String>> = const { RefCell::new(BTreeSet::new()) }; }
+thread_local! { static REGISTRY: RefCell<BTreeMap<String, Slot>> = const { RefCell::new(BTreeMap::new()) }; }
+enum Slot {
+    Creating(Command),
+    Live(Rc<Surface>),
+}
+impl Slot {
+    fn command(&self) -> &Command {
+        match self {
+            Self::Creating(command) => command,
+            Self::Live(surface) => &surface.command,
+        }
+    }
+}
+struct Surface {
+    view: wry::WebView,
+    command: Command,
+    revision: Cell<u64>,
+    facts: Rc<Facts>,
+}
+#[derive(Clone, Debug)]
+enum Navigation {
+    Loading { id: u64 },
+    Ready { id: u64 },
+    Failed { id: u64, error: String },
+}
+impl Navigation {
+    fn id(&self) -> u64 {
+        match self {
+            Self::Loading { id } | Self::Ready { id } | Self::Failed { id, .. } => *id,
+        }
+    }
+    fn phase(&self) -> &'static str {
+        match self {
+            Self::Loading { .. } => "loading",
+            Self::Ready { .. } => "ready",
+            Self::Failed { .. } => "error",
+        }
+    }
+    fn error(&self) -> Option<&str> {
+        match self {
+            Self::Failed { error, .. } => Some(error),
+            _ => None,
+        }
+    }
+}
+struct Facts {
+    command: Command,
+    channel: Channel<serde_json::Value>,
+    seq: Cell<u64>,
+    focused: Cell<bool>,
+    navigation: RefCell<Navigation>,
+    blocked: Cell<usize>,
+    cancelled: Cell<usize>,
+    committed: Cell<usize>,
+    frame_ids: RefCell<BTreeSet<u64>>,
+}
+impl Facts {
+    fn send(&self, mut body: serde_json::Value) {
+        self.seq.set(self.seq.get() + 1);
+        body["scopeKey"] = self.command.scope_key.clone().into();
+        body["paneId"] = self.command.pane_id.clone().into();
+        body["instanceId"] = self.command.instance_id.clone().into();
+        body["seq"] = self.seq.get().into();
+        let _ = self.channel.send(body);
+    }
+    unsafe fn snapshot(&self, core: &ICoreWebView2) -> windows::core::Result<()> {
+        let mut source = PWSTR::null();
+        core.Source(&mut source)?;
+        let url = take_pwstr(source);
+        let mut title = PWSTR::null();
+        core.DocumentTitle(&mut title)?;
+        let title = take_pwstr(title);
+        let mut back = Default::default();
+        let mut forward = Default::default();
+        core.CanGoBack(&mut back)?;
+        core.CanGoForward(&mut forward)?;
+        let navigation = self.navigation.borrow().clone();
+        self.send(serde_json::json!({"kind":"snapshot","snapshot":{"url":url,"title":title,"canBack":back.as_bool(),"canForward":forward.as_bool(),"phase":navigation.phase(),"navigationId":navigation.id(),"error":navigation.error()}}));
+        Ok(())
+    }
+}
+fn loopback(url: &tauri::Url) -> bool {
+    let host = url.host_str().unwrap_or("");
+    host=="localhost"||host.ends_with(".localhost")||host.trim_matches(['[',']']).parse::<std::net::IpAddr>().is_ok_and(|ip|ip.is_loopback()||matches!(ip,std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some_and(|v4|v4.is_loopback())))
+}
+fn api_endpoint(url: &tauri::Url, api: &tauri::Url) -> bool {
+    url.origin() == api.origin()
+        || (loopback(url)
+            && loopback(api)
+            && url.port_or_known_default() == api.port_or_known_default())
+}
+fn page_allowed(value: &str, api: &tauri::Url) -> bool {
+    let Ok(url) = tauri::Url::parse(value) else {
+        return false;
+    };
+    matches!(url.scheme(), "https" | "http")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && !matches!(
+            url.host_str(),
+            Some("tauri.localhost" | "agh-ui.localhost" | "ipc.localhost")
+        )
+        && !(loopback(&url) && url.port_or_known_default() == Some(1420))
+        && !api_endpoint(&url, api)
+}
+fn resource_allowed(
+    value: &str,
+    api: &tauri::Url,
+    context: COREWEBVIEW2_WEB_RESOURCE_CONTEXT,
+) -> bool {
+    let Ok(url) = tauri::Url::parse(value) else {
+        return false;
+    };
+    // In-memory page resources have no shell authority. Network traffic may remain uncredentialed; see revised G1b.
+    if matches!(url.scheme(), "data" | "blob") {
+        return true;
+    }
+    matches!(url.scheme(), "https" | "http" | "ws" | "wss")
+        && !matches!(
+            url.host_str(),
+            Some("tauri.localhost" | "agh-ui.localhost" | "ipc.localhost")
+        )
+        && !(loopback(&url) && url.port_or_known_default() == Some(1420))
+        && !(api_endpoint(&url, api)
+            && (context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT
+                || context == COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT))
+}
+fn profile(window: &tauri::Window, scope: &str) -> Result<PathBuf, String> {
+    if scope.is_empty() || scope.len() > 128 {
+        return Err("Invalid browser scope".into());
+    }
+    // Collision-free UTF-8 encoding, never an arbitrary path or user's browser profile.
+    let name = scope
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    let root = super::super::data_dir(window.app_handle())
+        .map_err(|e| e.to_string())?
+        .join("browser-profiles")
+        .join("v1")
+        .join(name);
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    Ok(root)
+}
+fn geometry(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
+    if ![g.x, g.y, g.width, g.height, g.scale]
+        .iter()
+        .all(|n| n.is_finite())
+        || g.width < 0.
+        || g.height < 0.
+        || g.scale <= 0.
+        || g.width > 32768.
+        || g.height > 32768.
+    {
+        return Err("Invalid browser geometry".into());
+    }
+    let desired = g.visible && g.width > 0. && g.height > 0.;
+    let mut before = Default::default();
+    unsafe {
+        view.controller()
+            .IsVisible(&mut before)
+            .map_err(|e| e.to_string())?;
+    }
+    if before.as_bool() && !desired {
+        view.set_visible(false).map_err(|e| e.to_string())?;
+    }
+    view.set_bounds(wry::Rect {
+        position: wry::dpi::PhysicalPosition::new(
+            (g.x * g.scale).round() as i32,
+            (g.y * g.scale).round() as i32,
+        )
+        .into(),
+        size: wry::dpi::PhysicalSize::new(
+            (g.width.max(1.) * g.scale).round() as u32,
+            (g.height.max(1.) * g.scale).round() as u32,
+        )
+        .into(),
+    })
+    .map_err(|e| e.to_string())?;
+    if !before.as_bool() && desired {
+        view.set_visible(true).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+fn create(
+    window: &tauri::Window,
+    command: Command,
+    channel: Channel<serde_json::Value>,
+) -> Result<Surface, String> {
+    let Action::Create {
+        ref url,
+        ref api_origin,
+        geometry: ref initial_geometry,
+    } = command.action
+    else {
+        unreachable!()
+    };
+    let api = tauri::Url::parse(api_origin).map_err(|e| e.to_string())?;
+    if !loopback(&api) || !matches!(api.scheme(), "http" | "https") || !page_allowed(url, &api) {
+        return Err("Protected or invalid browser address".into());
+    }
+    let facts = Rc::new(Facts {
+        command: command.clone(),
+        channel,
+        seq: Cell::new(0),
+        focused: Cell::new(false),
+        navigation: RefCell::new(Navigation::Loading { id: 0 }),
+        blocked: Cell::new(0),
+        cancelled: Cell::new(0),
+        committed: Cell::new(0),
+        frame_ids: RefCell::new(BTreeSet::new()),
+    });
+    let root = profile(window, &command.scope_key)?;
+    let mut context = wry::WebContext::new(Some(root));
+    let nav_api = api.clone();
+    let popup_api = api.clone();
+    let popup = facts.clone();
+    let view = WebViewBuilder::new_with_web_context(&mut context)
+        .with_additional_browser_args("")
+        .with_visible(false)
+        .with_focused(false)
+        .with_navigation_handler(move |url| page_allowed(&url, &nav_api))
+        .with_new_window_req_handler(move |url, _| {
+            if page_allowed(&url, &popup_api) {
+                popup.send(serde_json::json!({"kind":"new_tab","url":url}));
+            }
+            wry::NewWindowResponse::Deny
+        })
+        .build_as_child(window)
+        .map_err(|e| e.to_string())?;
+    unsafe {
+        let controller = view.controller();
+        let mut focus_token = 0;
+        let f = facts.clone();
+        controller
+            .add_GotFocus(
+                &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                    f.focused.set(true);
+                    f.send(serde_json::json!({"kind":"focused"}));
+                    Ok(())
+                })),
+                &mut focus_token,
+            )
+            .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        controller
+            .add_LostFocus(
+                &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                    f.focused.set(false);
+                    Ok(())
+                })),
+                &mut focus_token,
+            )
+            .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        let shell_app = window.app_handle().clone();
+        controller
+            .add_AcceleratorKeyPressed(
+                &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+                    if let Some(args) = args {
+                        let mut key = 0;
+                        args.VirtualKey(&mut key)?;
+                        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
+                        args.KeyEventKind(&mut kind)?;
+                        if kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN
+                            && windows::Win32::UI::Input::KeyboardAndMouse::GetKeyState(0x11) < 0
+                        {
+                            let action = match key {
+                                0x4c => Some("address"),
+                                0x57 => Some("close"),
+                                0x54 => Some("new_tab"),
+                                _ => None,
+                            };
+                            if let Some(action) = action {
+                                args.SetHandled(true)?;
+                                if let Some(shell) = shell_app.get_webview_window("main") {
+                                    let _ = shell.as_ref().set_focus();
+                                }
+                                f.send(serde_json::json!({"kind":"shortcut","action":action}));
+                            }
+                        }
+                    }
+                    Ok(())
+                })),
+                &mut focus_token,
+            )
+            .map_err(|e| e.to_string())?;
+        let core = view.webview();
+        let env = view.environment();
+        let mut token = 0;
+        let frame_api = api.clone();
+        let f = facts.clone();
+        core.add_FrameNavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |_, args| {
+                let args = args.ok_or_else(windows::core::Error::from_thread)?;
+                let mut uri = PWSTR::null();
+                args.Uri(&mut uri)?;
+                if !page_allowed(&take_pwstr(uri), &frame_api) {
+                    let mut id = 0;
+                    args.NavigationId(&mut id)?;
+                    if f.frame_ids.borrow_mut().insert(id) {
+                        f.blocked.set(f.blocked.get() + 1);
+                    }
+                    args.SetCancel(true)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_FrameNavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    let mut id = 0;
+                    args.NavigationId(&mut id)?;
+                    if f.frame_ids.borrow_mut().remove(&id) {
+                        let mut success = Default::default();
+                        args.IsSuccess(&mut success)?;
+                        if success.as_bool() {
+                            f.committed.set(f.committed.get() + 1);
+                        } else {
+                            f.cancelled.set(f.cancelled.get() + 1);
+                        }
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        core.cast::<ICoreWebView2_22>()
+            .map_err(|e| e.to_string())?
+            .AddWebResourceRequestedFilterWithRequestSourceKinds(
+                &HSTRING::from("*"),
+                COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL,
+                COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
+            )
+            .map_err(|e| e.to_string())?;
+        core.add_WebResourceRequested(
+            &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+                let args = args.ok_or_else(windows::core::Error::from_thread)?;
+                let req = args.Request()?;
+                let mut uri = PWSTR::null();
+                req.Uri(&mut uri)?;
+                let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
+                args.ResourceContext(&mut context)?;
+                if !resource_allowed(&take_pwstr(uri), &api, context) {
+                    args.SetResponse(&env.CreateWebResourceResponse(
+                        None,
+                        403,
+                        &HSTRING::from("Forbidden"),
+                        &HSTRING::from("Content-Length: 0\r\n"),
+                    )?)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_NavigationStarting(
+            &NavigationStartingEventHandler::create(Box::new(move |core, args| {
+                if let (Some(core), Some(args)) = (core, args) {
+                    let mut id = 0;
+                    args.NavigationId(&mut id)?;
+                    *f.navigation.borrow_mut() = Navigation::Loading { id };
+                    f.snapshot(&core)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |core, args| {
+                if let (Some(core), Some(args)) = (core, args) {
+                    let mut id = 0;
+                    args.NavigationId(&mut id)?;
+                    if id != f.navigation.borrow().id() {
+                        return Ok(());
+                    }
+                    let mut success = Default::default();
+                    args.IsSuccess(&mut success)?;
+                    *f.navigation.borrow_mut() = if success.as_bool() {
+                        Navigation::Ready { id }
+                    } else {
+                        let mut error = COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN;
+                        args.WebErrorStatus(&mut error)?;
+                        Navigation::Failed {
+                            id,
+                            error: format!("Navigation failed ({})", error.0),
+                        }
+                    };
+                    f.snapshot(&core)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_SourceChanged(
+            &SourceChangedEventHandler::create(Box::new(move |core, _| {
+                if let Some(core) = core {
+                    f.snapshot(&core)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_HistoryChanged(
+            &HistoryChangedEventHandler::create(Box::new(move |core, _| {
+                if let Some(core) = core {
+                    f.snapshot(&core)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_DocumentTitleChanged(
+            &DocumentTitleChangedEventHandler::create(Box::new(move |core, _| {
+                if let Some(core) = core {
+                    f.snapshot(&core)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        // Fail closed until a shell-owned origin-specific permission prompt is implemented and proved.
+        core.add_PermissionRequested(
+            &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
+                if let Some(args) = args {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                }
+                Ok(())
+            })),
+            &mut token,
+        )
+        .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move|_,_|{f.send(serde_json::json!({"kind":"failed","error":"Browser process stopped; reopen this pane to retry"}));Ok(())})),&mut token).map_err(|e|e.to_string())?;
+    }
+    geometry(&view, initial_geometry)?;
+    view.load_url(url).map_err(|e| e.to_string())?;
+    Ok(Surface {
+        view,
+        command: command.clone(),
+        revision: Cell::new(initial_geometry.revision),
+        facts,
+    })
+}
+/// Wry construction and COM calls pump the Windows message loop. Never hold a registry borrow across one.
+pub fn command(
+    window: &tauri::Window,
+    command: Command,
+    facts: Channel<serde_json::Value>,
+) -> Result<(), String> {
+    if matches!(command.action, Action::Create { .. }) {
+        REGISTRY.with(|all| {
+            let mut all = all.borrow_mut();
+            if CLOSED.with(|closed| closed.borrow().contains(&command.instance_id))
+                || all.contains_key(&command.instance_id)
+                || all.values().any(|slot| {
+                    slot.command().scope_key == command.scope_key
+                        && slot.command().pane_id == command.pane_id
+                })
+            {
+                return Err("Browser instance already exists or was disposed".to_string());
+            }
+            all.insert(command.instance_id.clone(), Slot::Creating(command.clone()));
+            Ok(())
+        })?;
+        let result = create(window, command.clone(), facts);
+        return REGISTRY.with(|all| {
+            let mut all = all.borrow_mut();
+            if !matches!(all.get(&command.instance_id), Some(Slot::Creating(_))) {
+                drop(all);
+                drop(result);
+                return Err("Browser creation cancelled".into());
+            }
+            match result {
+                Ok(surface) => {
+                    all.insert(command.instance_id, Slot::Live(Rc::new(surface)));
+                    Ok(())
+                }
+                Err(error) => {
+                    all.remove(&command.instance_id);
+                    Err(error)
+                }
+            }
+        });
+    }
+    let slot = REGISTRY.with(|all| {
+        let all = all.borrow();
+        let Some(slot) = all.get(&command.instance_id) else {
+            return Ok(None);
+        };
+        if slot.command().scope_key != command.scope_key
+            || slot.command().pane_id != command.pane_id
+        {
+            return Err("Browser identity mismatch".to_string());
+        }
+        Ok(match slot {
+            Slot::Live(surface) => Some(surface.clone()),
+            Slot::Creating(_) => None,
+        })
+    })?;
+    if matches!(command.action, Action::Close) {
+        CLOSED.with(|closed| {
+            closed.borrow_mut().insert(command.instance_id.clone());
+        });
+        let removed = REGISTRY.with(|all| all.borrow_mut().remove(&command.instance_id));
+        if let Some(slot) = &slot {
+            slot.facts.send(serde_json::json!({"kind":"closed"}));
+        }
+        drop(removed);
+        drop(slot);
+        return Ok(());
+    }
+    let slot = slot.ok_or("Stale or creating browser instance")?;
+    match command.action {
+        Action::Geometry { geometry: g } => {
+            if g.revision > slot.revision.get() {
+                geometry(&slot.view, &g)?;
+                slot.revision.set(g.revision);
+            }
+            Ok(())
+        }
+        Action::Navigate { url } => {
+            let Action::Create { api_origin, .. } = &slot.command.action else {
+                unreachable!()
+            };
+            if !page_allowed(
+                &url,
+                &tauri::Url::parse(api_origin).map_err(|e| e.to_string())?,
+            ) {
+                return Err("Protected or invalid browser address".into());
+            }
+            slot.view.load_url(&url).map_err(|e| e.to_string())
+        }
+        Action::Focus => unsafe {
+            let mut visible = Default::default();
+            slot.view
+                .controller()
+                .IsVisible(&mut visible)
+                .map_err(|e| e.to_string())?;
+            if !visible.as_bool() {
+                return Err("Hidden browser cannot take focus".into());
+            }
+            slot.view.focus().map_err(|e| e.to_string())
+        },
+        action => unsafe {
+            let core = slot.view.webview();
+            match action {
+                Action::Back => core.GoBack(),
+                Action::Forward => core.GoForward(),
+                Action::Reload => core.Reload(),
+                Action::Stop => core.Stop(),
+                _ => unreachable!(),
+            }
+            .map_err(|e| e.to_string())
+        },
+    }
+}
+fn live_surfaces() -> Vec<Rc<Surface>> {
+    REGISTRY.with(|all| {
+        all.borrow()
+            .values()
+            .filter_map(|slot| match slot {
+                Slot::Live(surface) => Some(surface.clone()),
+                Slot::Creating(_) => None,
+            })
+            .collect()
+    })
+}
+/// Native diagnostic facts for owned composition/security fixtures; never registered as an IPC command.
+pub(crate) fn frame_controls() -> (usize, usize, usize) {
+    live_surfaces().iter().fold((0, 0, 0), |a, s| {
+        (
+            a.0 + s.facts.blocked.get(),
+            a.1 + s.facts.cancelled.get(),
+            a.2 + s.facts.committed.get(),
+        )
+    })
+}
+/// Read-only native composition observation; only the owned fixture registers a caller.
+pub(crate) fn inspect(window: &tauri::Window) -> Result<serde_json::Value, String> {
+    live_surfaces().iter().map(|s|unsafe{
+  let controller=s.view.controller();let mut bounds=windows::Win32::Foundation::RECT::default();controller.Bounds(&mut bounds).map_err(|e|e.to_string())?;
+  let mut parent=windows::Win32::Foundation::HWND::default();controller.ParentWindow(&mut parent).map_err(|e|e.to_string())?;
+  let mut parent_rect=windows::Win32::Foundation::RECT::default();windows::Win32::UI::WindowsAndMessaging::GetWindowRect(parent,&mut parent_rect).map_err(|e|e.to_string())?;
+  let mut origin=windows::Win32::Foundation::POINT{x:parent_rect.left,y:parent_rect.top};
+  let main=window.hwnd().map_err(|e|e.to_string())?;
+  if !windows::Win32::Graphics::Gdi::ScreenToClient(main,&mut origin).as_bool(){return Err("Native parent coordinate conversion failed".into());}
+  bounds.left+=origin.x;bounds.right+=origin.x;bounds.top+=origin.y;bounds.bottom+=origin.y;
+let mut visible=Default::default();controller.IsVisible(&mut visible).map_err(|e|e.to_string())?;
+  Ok(serde_json::json!({"instanceId":s.command.instance_id,"paneId":s.command.pane_id,"scopeKey":s.command.scope_key,"bounds":{"x":bounds.left,"y":bounds.top,"width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},"visible":visible.as_bool(),"revision":s.revision.get(),"focused":s.facts.focused.get(),"windowScale":window.scale_factor().map_err(|e|e.to_string())?}))
+ }).collect::<Result<Vec<_>,String>>().map(serde_json::Value::from)
+}
+
+/// Root moves affect native menus/popups even when the child content rectangle stays unchanged.
+pub(crate) fn parent_moved() {
+    for surface in live_surfaces() {
+        unsafe {
+            let _ = surface
+                .view
+                .controller()
+                .NotifyParentWindowPositionChanged();
+        }
+    }
+}

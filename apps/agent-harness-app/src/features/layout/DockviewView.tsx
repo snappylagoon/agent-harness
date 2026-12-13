@@ -5,6 +5,7 @@ import { KanbanIcon } from "lucide-react";
 import type { FunctionComponent, ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { occludeBrowsers } from "../browser/Surface";
 import { MainSurface } from "../../layout/MainSurface";
 import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
@@ -41,6 +42,11 @@ type PaneParams = { paneId: string };
 /** What the close mark of a tab does: the host closes the pane through the layout (`closePane`, which also closes the Tasks tab of a chat); without a host the library closes the panel. */
 const CloseTab = createContext<((paneId: string) => void) | null>(null);
 const LayoutContext = createContext<LayoutDoc | null>(null);
+const NativeLayoutRevision = createContext(0);
+const PanelGeometry = createContext({ visible: true, revision: 0 });
+/** Native surfaces consume the dock library visibility fact; cached hidden DOM remains mounted. */
+export const useDockPanelGeometry = (): {visible:boolean;revision:number} => useContext(PanelGeometry);
+export const useDockPanelVisible = (): boolean => useDockPanelGeometry().visible;
 
 /** Reserve the one workspace control's existing tab-band space in the top-left
  * group (or the maximized group). The control itself lives outside every group. */
@@ -96,6 +102,17 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
 const carriesSession = (event: unknown): event is DragEvent => typeof DragEvent !== "undefined" && event instanceof DragEvent && event.dataTransfer?.types.includes(SESSION_DRAG_MIME) === true;
 
 export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, onClosePane }: DockviewViewProps) {
+  const dragOcclusion = useRef<(() => void) | null>(null);
+  const menuOcclusion = useRef<(() => void) | null>(null);
+  const beginDrag = (): void => { dragOcclusion.current ??= occludeBrowsers(); };
+  const beginMenu = (): void => { menuOcclusion.current ??= occludeBrowsers(); };
+  useEffect(() => {
+    const release = (): void => { dragOcclusion.current?.(); dragOcclusion.current=null; menuOcclusion.current?.(); menuOcclusion.current=null; };
+    const key = (event: KeyboardEvent): void => { if (["Escape","Enter"].includes(event.key)) release(); };
+    window.addEventListener("dragend",release,true);window.addEventListener("drop",release,true);window.addEventListener("pointercancel",release,true);window.addEventListener("pointerdown",release,true);window.addEventListener("blur",release);window.addEventListener("keydown",key,true);
+    return () => { release();window.removeEventListener("dragend",release,true);window.removeEventListener("drop",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("pointerdown",release,true);window.removeEventListener("blur",release);window.removeEventListener("keydown",key,true); };
+  }, []);
+  const [nativeLayoutRevision,setNativeLayoutRevision] = useState(0);
   const docRef = useRef(doc);
   docRef.current = doc;
   // The library fires layout changes while it is taken down (an empty grid): once this view is gone none may reach the host, or a dock that closes would save its panes as none.
@@ -107,17 +124,27 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
     };
   }, []);
   const components = useMemo(() => {
-    const Pane = (props: IDockviewPanelProps<PaneParams>) => (
-      <div className="dock-panel-frame flex h-full w-full min-h-0 min-w-0 flex-col">
-        <MainSurface>{renderPane(props.params.paneId)}</MainSurface>
-      </div>
-    );
+    const Pane = (props: IDockviewPanelProps<PaneParams>) => {
+      const subscribe = useCallback((listener: () => void) => {
+        const subscription = props.api.onDidVisibilityChange(listener);
+        return () => subscription.dispose();
+      }, [props.api]);
+      const visible = useSyncExternalStore(subscribe, () => props.api.isVisible, () => false);
+      const revision = useContext(NativeLayoutRevision);
+      const geometry = useMemo(() => ({ visible, revision }), [visible, revision]);
+      return <PanelGeometry.Provider value={geometry}>
+        <div className="dock-panel-frame flex h-full w-full min-h-0 min-w-0 flex-col">
+          <MainSurface>{renderPane(props.params.paneId)}</MainSurface>
+        </div>
+      </PanelGeometry.Provider>;
+    };
     return Object.fromEntries(Object.values(PaneKind).map((kind) => [kind, Pane]));
   }, [renderPane]);
 
   const onReady = (event: DockviewReadyEvent) => {
     event.api.fromJSON(toDockview(docRef.current) as never);
     event.api.onDidLayoutChange(() => {
+      if(live.current)setNativeLayoutRevision(value=>value+1);
       // A dock with no measured size (hidden, not laid out yet) serializes its grid as NaN: that is no layout to keep, and reading it as one would save the default over the person's panes.
       const json = event.api.toJSON();
       if (live.current && json.grid.width > 0 && json.grid.height > 0) {
@@ -151,10 +178,10 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   };
 
   return (
-    <div className="relative h-full w-full min-w-0 overflow-hidden">
-      <LayoutContext.Provider value={doc}><CloseTab.Provider value={onClosePane ?? null}>
+    <div data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
+      <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><CloseTab.Provider value={onClosePane ?? null}>
         <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
-      </CloseTab.Provider></LayoutContext.Provider>
+      </CloseTab.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
     </div>
   );
 }

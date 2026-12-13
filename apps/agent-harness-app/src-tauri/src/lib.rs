@@ -1,3 +1,4 @@
+mod browser;
 // The Rust shell is deliberately small. Everything about the engine (spawn the API sidecar, read its listening line, poll /healthz, give the
 // page the URL and the token, stop it) is TypeScript in `src/sidecar/` so it is tested; this file only does what the page cannot:
 //   - register the plugins the page calls (shell for the sidecar, dialog, notification, opener),
@@ -266,7 +267,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+        .invoke_handler(tauri::generate_handler![browser::browser_command, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
         .setup(|app| {
             // The sidecar runs here; a relative libSQL path in its plugins file lands in this folder.
             std::fs::create_dir_all(data_dir(app.handle())?)?;
@@ -307,6 +308,8 @@ pub fn run() {
         })
         // Closing the window hides it; the tray's Quit ends the app.
         .on_window_event(|window, event| {
+            #[cfg(windows)]
+            if matches!(event,WindowEvent::Moved(_)|WindowEvent::ScaleFactorChanged{..}){browser::windows::parent_moved();}
             if let WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
                 let _ = window.hide();

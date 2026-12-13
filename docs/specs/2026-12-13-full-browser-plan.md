@@ -1,4 +1,4 @@
-Status: Original G1 failed; explicitly revised G1b real-API/native authority proof awaits coordinator review; no product remote integration implemented.
+Status: Implementation in progress; original G1 failed and accepted revised G1b remains explicit; product native construction and owned G2 composition proved, G3-G5 pending.
 
 # Full in-app Browser implementation plan — 2026-12-13
 
@@ -14,7 +14,7 @@ Status: Original G1 failed; explicitly revised G1b real-API/native authority pro
 | Preserve | Route-owned project/global layouts, dock tabs, terminal/chat state, shared 40px chrome /32px controls, existing typed EventBus and transactional persisted-event path |
 | No shortcut | Do not widen shared `LocalUrl`, strip site protections, proxy remote pages, relax shell CSP globally, disable TLS/sandbox, copy Brave data or inject harness bridge into content |
 | Product defaults | One persistent app-owned browser profile per workspace scope; same-scope tabs share session; separate scopes isolate; search provider default recommended Brave Search with visible setting |
-| Questions | Coordinator review of explicit G1b authority boundary and native/real API proof required before product integration; original zero-request G1 remains failed |
+| Questions | Coordinator accepted G1b; unauthenticated reachability/resource residuals accepted explicitly; original zero-request G1 remains failed |
 | Later integration input | Combined UI/Projects/clipboard head `678bd41c7be6edd063f12a2b2d1e0e7596253137`, only after G1b approval; preserve route scope, Tasks/projectSetup policy and header/close styles; no composer/send overlap |
 
 ## 2. Current Flow Graph

@@ -7,13 +7,15 @@ sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 REPO = pathlib.Path(__file__).resolve().parents[3]
 FIXTURE = pathlib.Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--mode', choices=['tauri', 'raw', 'raw-cdp', 'g1b', 'all'], default='tauri')
+parser.add_argument('--mode', choices=['tauri', 'raw', 'raw-cdp', 'g1b', 'product-g1b', 'product-dock', 'all'], default='tauri')
 parser.add_argument('--no-build', action='store_true')
 parser.add_argument('--manifest')
 args = parser.parse_args()
 os.chdir(REPO)
 scratch = REPO / '.tmp'
 scratch.mkdir(exist_ok=True)
+if not args.no_build and args.mode == 'product-dock':
+    subprocess.run([sys.executable,str(FIXTURE / 'Bounded.py'),'browser-g2-ui-build','100',shutil.which('bun'),str(REPO / 'apps/agent-harness-app/node_modules/vite/bin/vite.js'),'build','--config',str(FIXTURE / 'G2.vite.ts')],check=True,timeout=115)
 if not args.no_build:
     build_env = dict(os.environ, CARGO_TARGET_DIR=str(scratch / 'browser-gate-target'))
     build = subprocess.run([sys.executable, str(FIXTURE / 'Bounded.py'), 'browser-gate-build', '600',
@@ -29,27 +31,41 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
             'PATHEXT','SYSTEMDRIVE','PROGRAMFILES','PROGRAMFILES(X86)','PROGRAMDATA'}
     env = {key:value for key,value in os.environ.items() if key.upper() in keep}
     env['BROWSER_GATE_DATA'] = str(root)
-    if mode == 'g1b':
+    if mode in ['g1b','product-g1b']:
         manifest = pathlib.Path(args.manifest).resolve()
         assert manifest.is_relative_to(scratch)
         env['BROWSER_GATE_G1B_MANIFEST'] = str(manifest)
     log = root / 'native.log'
     start = time.monotonic()
+    next_progress = start + 15
     print(f'[0.0s] {mode} native fixture; owned data/log root={root}', flush=True)
     with log.open('w', encoding='utf-8') as output:
         command = [str(scratch / 'browser-gate-target/debug/browser-native-gate.exe')]
-        if mode.startswith('raw') or mode == 'g1b':
+        if mode.startswith('raw') or mode in ['g1b','product-g1b','product-dock']:
             command.append('--' + mode)
         child = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT,
                                  creationflags=subprocess.CREATE_NO_WINDOW)
         captured = False
+        phase_captures = set()
         try:
             while child.poll() is None:
                 elapsed = time.monotonic() - start
-                if elapsed > 45:
+                if elapsed > (90 if mode == 'product-dock' else 45):
                     raise subprocess.TimeoutExpired(command, 45)
                 if elapsed > 8 and not captured:
                     captured = capture(child.pid, root / 'native-window.png')
+                if mode == 'product-dock':
+                    native_text = log.read_text(encoding='utf-8',errors='replace')
+                    progress_lines = [line for line in native_text.splitlines() if line.startswith('G2 shell:')]
+                    latest_phase = progress_lines[-1] if progress_lines else ''
+                    for marker,name in [('dock drag lease hides native composition','drag'),('real dialog hides native HWND surfaces','dialog'),('real menu hides native HWND surfaces','menu')]:
+                        if marker in latest_phase and name not in phase_captures:
+                            if capture(child.pid, root / ('native-' + name + '.png')):
+                                phase_captures.add(name)
+
+                if time.monotonic() >= next_progress:
+                    print(f'[{elapsed:.1f}s] {mode} native observation\n' + log.read_text(encoding='utf-8',errors='replace')[-1600:], flush=True)
+                    next_progress = time.monotonic() + 15
                 time.sleep(.25)
         except BaseException:
             subprocess.run(['taskkill', '/PID', str(child.pid), '/T', '/F'], capture_output=True, timeout=10)
@@ -58,7 +74,7 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
     print(log.read_text(encoding='utf-8', errors='replace'), flush=True)
     print(f'[{time.monotonic()-start:.1f}s] {mode} exit={child.returncode}; native capture={captured}', flush=True)
     # Keep the log, image and synthetic JSON report; remove only this run's browser data.
-    for folder in ['shell', 'content', 'raw-content', 'raw-https']:
+    for folder in ['shell', 'content', 'raw-content', 'raw-https', 'browser-profiles']:
         profile = root / folder
         assert profile.resolve().is_relative_to(root.resolve()) and root.parent == scratch
         cleanup_deadline = time.monotonic() + 8
@@ -73,7 +89,7 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
                     raise RuntimeError(f'STALE: owned fixture profile cleanup {profile}')
                 time.sleep(.25)
     print(f'[{time.monotonic()-start:.1f}s] owned browser profile data removed; evidence retained', flush=True)
-    if mode == 'g1b':
+    if mode in ['g1b','product-g1b']:
         import json
         (pathlib.Path(args.manifest).parent / 'native-observation.json').write_text(json.dumps({
             'exitCode': child.returncode, 'logPath': str(log), 'imagePath': str(root / 'native-window.png'), 'captured': captured }), encoding='utf-8')

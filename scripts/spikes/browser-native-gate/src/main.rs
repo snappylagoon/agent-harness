@@ -8,8 +8,16 @@ use std::{
     },
     time::Duration,
 };
-use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, WebviewUrl};
+use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, WebviewUrl};
+#[path = "../../../../apps/agent-harness-app/src-tauri/src/browser/mod.rs"]
+mod product_browser;
 mod raw;
+fn data_dir(_: &tauri::AppHandle) -> tauri::Result<PathBuf> {
+    Ok(PathBuf::from(
+        std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"),
+    ))
+}
+
 static SHELL_MARKER: AtomicBool = AtomicBool::new(false);
 static PRIVILEGED_CALLS: AtomicUsize = AtomicUsize::new(0);
 
@@ -19,6 +27,8 @@ enum GateMode {
     Raw,
     RawCdp,
     G1b,
+    ProductG1b,
+    ProductDock,
 }
 
 fn gate_exit_code(report: &serde_json::Value, protected: &[String], raw_mode: bool) -> i32 {
@@ -50,6 +60,67 @@ fn privileged_probe(webview: tauri::Webview) -> Result<String, String> {
     Ok("synthetic-shell-only-marker".into())
 }
 
+#[tauri::command]
+fn fixture_log(message: String) {
+    println!(
+        "G2 shell: {}",
+        message.chars().take(2000).collect::<String>()
+    );
+}
+#[tauri::command]
+fn fixture_observe(window: tauri::WebviewWindow) -> Result<serde_json::Value, String> {
+    product_browser::windows::inspect(&window.as_ref().window())
+}
+#[tauri::command]
+fn fixture_zoom(window: tauri::WebviewWindow, factor: f64) -> Result<(), String> {
+    if !(0.5..=2.).contains(&factor) {
+        return Err("Owned fixture zoom out of range".into());
+    }
+    window.set_zoom(factor).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn fixture_move(window: tauri::WebviewWindow, x: f64, y: f64) -> Result<(), String> {
+    window
+        .set_position(tauri::LogicalPosition::new(x, y))
+        .map_err(|e| e.to_string())?;
+    product_browser::windows::parent_moved();
+    Ok(())
+}
+#[tauri::command]
+fn fixture_resize(window: tauri::WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+    window
+        .set_size(tauri::LogicalSize::new(width, height))
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> Result<(), String> {
+    let root = PathBuf::from(std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"));
+    std::fs::write(
+        root.join("g2-evidence.json"),
+        serde_json::to_string_pretty(&evidence).map_err(|e| e.to_string())?,
+    )
+    .map_err(|e| e.to_string())?;
+    println!(
+        "G2 native dock result: {}",
+        if evidence.get("error").is_some() {
+            "FAIL"
+        } else {
+            "PASS"
+        }
+    );
+    let code = if evidence.get("error").is_some() {
+        6
+    } else {
+        0
+    };
+    let handle = window.app_handle().clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(2));
+        handle.exit(code);
+    });
+    Ok(())
+}
+
 fn main() {
     let root =
         PathBuf::from(std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root required"));
@@ -73,11 +144,13 @@ fn main() {
         Some("--raw") => GateMode::Raw,
         Some("--raw-cdp") => GateMode::RawCdp,
         Some("--g1b") => GateMode::G1b,
+        Some("--product-g1b") => GateMode::ProductG1b,
+        Some("--product-dock") => GateMode::ProductDock,
         _ => panic!("unknown fixture mode"),
     };
     let cdp_mode = mode == GateMode::RawCdp;
     let raw_mode = mode != GateMode::Tauri;
-    let api_target = if mode == GateMode::G1b {
+    let api_target = if matches!(mode, GateMode::G1b | GateMode::ProductG1b) {
         let path = PathBuf::from(
             std::env::var_os("BROWSER_GATE_G1B_MANIFEST").expect("owned API manifest required"),
         );
@@ -155,6 +228,8 @@ fn main() {
             let is_worker = path.starts_with("/worker.js");
             let body = if is_worker {
                 raw::worker_script(port)
+            } else if mode == GateMode::ProductDock {
+                "<!doctype html><title>Owned browser fixture</title><h1>Owned native browser</h1><a href='/simple/next'>Ordinary next page</a><input type='file'>".to_string()
             } else if raw_mode {
                 raw::hostile_page(port)
             } else {
@@ -184,8 +259,19 @@ fn main() {
         std::process::exit(2);
     });
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![privileged_probe])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_finish, fixture_log])
         .setup(move |app| {
+            if mode == GateMode::ProductDock {
+                let config=serde_json::json!({"pageOrigin":format!("http://127.0.0.1:{port}"),"apiOrigin":"http://127.0.0.1:9"});
+                tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App("gen/G2.html".into()))
+                    .title("Browser native dock - owned fixture").inner_size(1100.,760.)
+                    .data_directory(root.join("shell"))
+                    .initialization_script(format!("window.__BROWSER_FIXTURE__={config}; window.addEventListener('error',e=>window.__TAURI_INTERNALS__.invoke('fixture_log',{{message:String(e.message)}}));window.addEventListener('unhandledrejection',e=>window.__TAURI_INTERNALS__.invoke('fixture_log',{{message:String(e.reason)}}));"))
+                    .build()?;
+                let deadline=app.handle().clone();
+                std::thread::spawn(move||{std::thread::sleep(Duration::from_secs(80));eprintln!("STALE: owned G2 fixture deadline");deadline.exit(5);});
+                return Ok(());
+            }
             let window = tauri::window::WindowBuilder::new(app, "gate-window")
                 .title("Browser native gate — isolated fixture").inner_size(900., 650.).build()?;
             window.add_child(WebviewBuilder::new("shell", WebviewUrl::App("index.html".into()))
@@ -200,7 +286,12 @@ fn main() {
                     }
                 }), LogicalPosition::new(0.,0.), LogicalSize::new(900.,80.))?;
             if raw_mode {
-                raw::create(&window, &root, port, cdp_mode, api_target)?;
+                if mode == GateMode::ProductG1b {
+                  let (target,api)=api_target.clone().expect("API manifest");
+                  let command:product_browser::Command=serde_json::from_value(serde_json::json!({"kind":"create","scopeKey":"owned-g1b","paneId":"first","instanceId":"g1b-product","url":target,"apiOrigin":api,"geometry":{"x":0.,"y":80.,"width":900.,"height":570.,"scale":window.scale_factor()?,"revision":1,"visible":true}}))?;
+                  let channel=tauri::ipc::Channel::new(|_|Ok(()));
+                  product_browser::windows::command(&window,command,channel).map_err(std::io::Error::other)?;
+                } else { raw::create(&window, &root, port, cdp_mode, api_target)?; }
             } else {
               let child = window.add_child(WebviewBuilder::new("content", WebviewUrl::External(format!("http://127.0.0.1:{port}/hostile").parse()?))
                 .data_directory(root.join("content"))
@@ -212,10 +303,14 @@ fn main() {
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 std::thread::sleep(Duration::from_secs(20));
-                if mode == GateMode::G1b {
+                if matches!(mode, GateMode::G1b | GateMode::ProductG1b) {
                     let shell = SHELL_MARKER.load(Ordering::SeqCst);
                     let privileged = PRIVILEGED_CALLS.load(Ordering::SeqCst);
-                    let (blocked,cancelled,committed)=raw::frame_controls();
+                    let (blocked,cancelled,committed)=if mode==GateMode::ProductG1b {
+                        let (tx,rx)=std::sync::mpsc::sync_channel(1);
+                        handle.run_on_main_thread(move||{let _=tx.send(product_browser::windows::frame_controls());}).expect("native observation scheduled");
+                        rx.recv_timeout(Duration::from_secs(5)).expect("native observation deadline")
+                    } else {raw::frame_controls()};
                     println!("G1b frame controls: blocked={blocked}, cancelled={cancelled}, api_commits={committed}");
                     println!("G1b native controls: trusted_shell_marker={shell}, privileged_command_calls={privileged}");
                     println!("G1b native observation window complete; real API proof driver owns the security verdict");

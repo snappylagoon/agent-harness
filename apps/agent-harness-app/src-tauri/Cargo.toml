@@ -25,3 +25,8 @@ tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 # the updater plugin's config in tauri.conf.json makes `tauri::generate_context!` expand to code that names `serde_json`
 serde_json = "1"
+
+[target.'cfg(windows)'.dependencies]
+wry = "=0.58.2"
+webview2-com = "=0.39.1"
+windows = { version = "=0.62.2", features = ["Win32_System_Com"] }

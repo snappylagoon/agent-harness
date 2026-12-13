@@ -12,6 +12,7 @@ import { flushLayouts } from "../features/layout/LayoutStore";
 import { createSwapChannel } from "../connection/Swap";
 import { SidecarManager } from "../sidecar/Manager";
 import { TauriSpawner } from "../sidecar/TauriSpawner";
+import { nativeBrowser } from "./Browser";
 import { resolveAgentModel } from "./AgentModel";
 import { pickFilesWithInput, setNative } from "./Native";
 
@@ -116,6 +117,7 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
   await listen<SidecarRestartPayload>(SIDECAR_RESTART_EVENT, (event) => void restartSidecar(event.payload.program).catch(() => undefined));
 
   setNative({
+    browser: nativeBrowser(),
     async notify(title, body, onClick) {
       try {
         if (!(await isPermissionGranted()) && (await requestPermission()) !== "granted") {

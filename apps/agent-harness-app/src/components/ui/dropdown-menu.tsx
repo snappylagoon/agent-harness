@@ -1,12 +1,17 @@
 "use client"
 
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
+
+
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "cn"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const [localOpen, setLocalOpen] = React.useState(props.defaultOpen ?? false)
+  const nativeOverlay = useBrowserOcclusion(props.open ?? localOpen)
+  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} open={nativeOverlay.managed ? nativeOverlay.open : props.open} onOpenChangeComplete={(open) => { nativeOverlay.complete(open); props.onOpenChangeComplete?.(open) }} onOpenChange={(open, details) => { setLocalOpen(open); props.onOpenChange?.(open, details) }} />
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {

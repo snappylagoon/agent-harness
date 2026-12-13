@@ -1,5 +1,8 @@
 "use client"
 
+import { useBrowserOcclusion } from "../../features/browser/useBrowserOcclusion"
+
+
 import * as React from "react"
 import { AlertDialog as AlertDialogPrimitive } from "@base-ui/react/alert-dialog"
 import { cn } from "cn"
@@ -7,7 +10,9 @@ import { cn } from "cn"
 import { Button } from "@/components/ui/button"
 
 function AlertDialog({ ...props }: AlertDialogPrimitive.Root.Props) {
-  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} />
+  const [localOpen, setLocalOpen] = React.useState(props.defaultOpen ?? false)
+  const nativeOverlay = useBrowserOcclusion(props.open ?? localOpen)
+  return <AlertDialogPrimitive.Root data-slot="alert-dialog" {...props} open={nativeOverlay.managed ? nativeOverlay.open : props.open} onOpenChangeComplete={(open) => { nativeOverlay.complete(open); props.onOpenChangeComplete?.(open) }} onOpenChange={(open, details) => { setLocalOpen(open); props.onOpenChange?.(open, details) }} />
 }
 
 function AlertDialogTrigger({ ...props }: AlertDialogPrimitive.Trigger.Props) {

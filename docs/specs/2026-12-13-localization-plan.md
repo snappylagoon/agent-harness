@@ -1,4 +1,4 @@
-Status: In progress; foundation and app pilot owned separately.
+Status: Foundation built and verified; app runtime pilot integration remains with owner B. Runtime APIs and migration policy: [LOCALIZATION.md](../LOCALIZATION.md).
 
 ## 1. Problem Summary
 
@@ -38,9 +38,9 @@ Status: In progress; foundation and app pilot owned separately.
 
 ## 5. Implementation Steps
 
-- [ ] R3/R4 — dependency and public export milestone; Lingui official documentation and version check.
-- [ ] R1/R2/R5 — engine, reducer, locale negotiation and formatting; focused transition tables.
-- [ ] R3 — deterministic extraction/compilation/typing/pseudo; invalid-input tests.
-- [ ] R6 — React binding using Lingui provider; lifecycle tests.
-- [ ] Integration — guards, docs, package/root/app typechecks and app build as applicable.
-- [ ] Limitations — no real translated languages, global RTL layout, plugin SDK expansion or native Rust parity.
+- [x] R3/R4 — dependency and public export milestone; Lingui official documentation and version check.
+- [x] R1/R2/R5 — engine, reducer, locale negotiation and formatting; focused transition tables.
+- [x] R3 — deterministic extraction/compilation/typing/pseudo; invalid-input tests.
+- [x] R6 — React binding using Lingui provider; lifecycle tests.
+- [x] Integration — guards, docs, package/root/app typechecks, app build and Vite fixture importing the new package.
+- [x] Limitations — no real translated languages, global RTL layout, plugin SDK expansion or native Rust parity.

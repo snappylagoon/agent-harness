@@ -6,6 +6,10 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Full-access wording benchmark](reports/2026-12-13-full-access-wording-benchmark.md) | Benchmark-first correction: effective parent grants in graph/harness delegation and permission-aware project/folder/file/shell guidance; synthetic behavior and real tool evidence |
+| [Managed foundations integration](reports/2026-12-13-managed-foundations-integration.md) | Reviewed: immutable script catalogue, unavailable runtime boundary, gated supervisor primitives and corrected ownership/type boundaries; full execution and self-edit activation remain pending |
+| [Playwright runtime S0 candidate](2026-12-13-playwright-runtime-s0-candidate.md) | Gated groundwork only: exact distribution manifest, admission contracts and disposable platform probes |
+| [Playwright runtime S0 evidence](reports/2026-12-13-playwright-runtime-s0.md) | Negative release gate: partial Windows containment/termination proof; sandboxed Chromium launch and Linux isolation acceptance unavailable |
 | [Browser corners and child permissions](reports/2026-12-13-browser-corners-and-child-permissions.md) | Reviewed: actual native rounded clipping and focus ownership, inherited full-access child writes; incremental integration evidence and limits |
 | [Playwright runner delivery](2026-12-13-playwright-runner-delivery.md) | Implementation started: runtime/isolation feasibility and immutable catalogue, then durable execution/artifacts/UI with explicit release gates |
 | [Self-edit delivery](2026-12-13-self-edit-delivery.md) | Implementation started: staged Codex ownership, contract integration and Windows proof gates for the reviewed lifecycle plan |

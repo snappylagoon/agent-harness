@@ -1,4 +1,4 @@
-Status: Implementation started from main 940b0cc on 2026-12-13; no new lifecycle behavior built yet.
+Status: Implementation in progress on 2026-12-13; gated supervisor ownership/IPC/journal primitives verified; canonical jobs, preparation integration and actual managed activation remain pending.
 
 # Self-edit lifecycle delivery
 

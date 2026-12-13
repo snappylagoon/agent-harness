@@ -1,4 +1,4 @@
-Status: Proposed implementation plan on 2026-12-13; not implemented; isolation and packaging gates required.
+Status: Implementation in progress on 2026-12-13; session catalogue backend built, editor/tools pending; S0 platform acceptance failed, so managed execution remains unavailable; packaging and runtime gates required.
 
 # Shared managed Playwright runner
 

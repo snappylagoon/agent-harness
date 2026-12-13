@@ -338,6 +338,10 @@
         "typescript-legacy": "npm:typescript@5.9.3",
       },
     },
+    "packages/playwright-runner": {
+      "name": "@agent-harness/playwright-runner",
+      "version": "0.1.0",
+    },
     "packages/plugin-agent": {
       "name": "@agent-harness/plugin-agent",
       "version": "0.1.0",
@@ -751,6 +755,8 @@
     "@agent-harness/notifications": ["@agent-harness/notifications@workspace:packages/notifications"],
 
     "@agent-harness/openrouter": ["@agent-harness/openrouter@workspace:packages/openrouter"],
+
+    "@agent-harness/playwright-runner": ["@agent-harness/playwright-runner@workspace:packages/playwright-runner"],
 
     "@agent-harness/plugin-agent": ["@agent-harness/plugin-agent@workspace:packages/plugin-agent"],
 

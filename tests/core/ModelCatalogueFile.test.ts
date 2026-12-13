@@ -23,12 +23,12 @@ import type { ModelFiles } from "@agent-harness/core/models/File";
 import { priceUsage } from "@agent-harness/core/models/Pricing";
 
 const ROOT = join(import.meta.dir, "..", "..");
-const LABS = join(ROOT, "config", "model_labs.yaml");
-const PROVIDERS = join(ROOT, "config", "model_providers.yaml");
+const LABS = join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml");
+const PROVIDERS = join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml");
 const GOLDEN = join(import.meta.dir, "..", "fixtures", "model-catalogue", "golden-addresses.json");
 const SNAPSHOT = join(import.meta.dir, "..", "fixtures", "model-catalogue", "migration-snapshot.json");
 
-function shipped(): ModelFiles {
+function bedrockFixture(): ModelFiles {
   return parseModelFiles(
     { text: readFileSync(LABS, "utf8"), source: LABS },
     { text: readFileSync(PROVIDERS, "utf8"), source: PROVIDERS },
@@ -100,9 +100,9 @@ const EU = `  - id: bedrock-eu
     connection: { region: eu-west-1 }
 `;
 
-describe("the shipped files", () => {
+describe("the imported Bedrock catalogue fixture", () => {
   test("parse, with no warning, and list the seeded models by key", () => {
-    const files = shipped();
+    const files = bedrockFixture();
     expect(files.warnings).toEqual([]);
     expect(files.providers.map((provider) => provider.id)).toEqual(["bedrock-eu", "bedrock-us", "bedrock-eu-north", "ollama"]);
     expect(files.providerModels.flatMap((model) => (model.key === undefined ? [] : [model.key]))).toEqual([
@@ -115,7 +115,7 @@ describe("the shipped files", () => {
 
   test("the migration: every address of the old models.yaml resolves to the very capabilities it had on main", async () => {
     const snapshot = JSON.parse(readFileSync(SNAPSHOT, "utf8")) as Record<string, { key: string; capabilities: unknown; defaults: unknown }>;
-    const files = shipped();
+    const files = bedrockFixture();
     const catalogue = catalogueOf(files);
     expect(Object.keys(snapshot).length).toBe(10);
     for (const [address, before] of Object.entries(snapshot)) {
@@ -131,7 +131,7 @@ describe("the shipped files", () => {
 
   test("golden: every shipped address resolves to the capabilities and defaults it had before the user layer (prices: see the Bedrock price list)", async () => {
     const golden = JSON.parse(readFileSync(GOLDEN, "utf8")) as Record<string, { key: string; capabilities: unknown; defaults: unknown }>;
-    const files = shipped();
+    const files = bedrockFixture();
     const catalogue = catalogueOf(files);
     const addresses = files.providerModels.map((model) => providerModelAddress(model));
     expect(addresses.sort()).toEqual(Object.keys(golden).sort());
@@ -147,7 +147,7 @@ describe("the shipped files", () => {
   });
 
   test("only Anthropic Claude models turn the prefix cache points on by default", async () => {
-    const files = shipped();
+    const files = bedrockFixture();
     const provider = files.providers.find((candidate) => candidate.id === "bedrock-eu")!;
     // a model with no card is described from its Bedrock id (the provider does this at run time)
     const described = ["eu.anthropic.claude-opus-4-8", "eu.anthropic.claude-sonnet-4-5-20250929-v1:0"].map((id) => describeModel(provider, id)!);
@@ -168,14 +168,14 @@ describe("the shipped files", () => {
       expect(isResolvedModel(resolved) ? resolved.capabilities.input.cachePrefixPointsDefault : "unresolved").toBe(expected);
     }
     // every shipped offering: on only when it is a Claude one
-    for (const model of enabledProviderModels(shipped())) {
+    for (const model of enabledProviderModels(bedrockFixture())) {
       const resolved = await resolveAddress(catalogue, providerModelAddress(model));
       const on = isResolvedModel(resolved) && resolved.capabilities.input.cachePrefixPointsDefault === true;
       expect([model.id, on]).toEqual([model.id, /anthropic\.claude-/.test(model.id)]);
     }
   });
   test("the embedding rows say what the live check measured, and are the figures Bedrock describes from the id", async () => {
-    const catalogue = catalogueOf(shipped());
+    const catalogue = catalogueOf(bedrockFixture());
     const must = async (address: string): Promise<AiResolvedModel> => {
       const resolved = await resolveAddress(catalogue, address);
       if (!isResolvedModel(resolved)) {
@@ -243,7 +243,7 @@ describe("the shipped files", () => {
   };
 
   test.each(PRICE_LIST)("the Bedrock price list: %s is input %s, output %s, cache read %s, write %s, 1h write %s USD per 1M tokens", async (address, input, output, read, write, write1h) => {
-    const resolved = await resolveAddress(catalogueOf(shipped()), address);
+    const resolved = await resolveAddress(catalogueOf(bedrockFixture()), address);
     if (!isResolvedModel(resolved)) {
       throw new Error(`${address} does not resolve`);
     }
@@ -258,7 +258,7 @@ describe("the shipped files", () => {
   });
 
   test("an offering with no verified price is unpriced, not free: its cost is null", async () => {
-    const catalogue = catalogueOf(shipped());
+    const catalogue = catalogueOf(bedrockFixture());
     for (const address of UNPRICED) {
       const resolved = await resolveAddress(catalogue, address);
       if (!isResolvedModel(resolved)) {
@@ -268,14 +268,14 @@ describe("the shipped files", () => {
       expect([address, priced.unpriced, priced.usd]).toEqual([address, true, null]);
     }
     const shippedPriced = new Set(PRICE_LIST.map(([address]) => address));
-    for (const model of enabledProviderModels(shipped())) {
+    for (const model of enabledProviderModels(bedrockFixture())) {
       const address = providerModelAddress(model);
       expect([address, shippedPriced.has(address) || UNPRICED.includes(address) || model.pricing !== undefined]).toEqual([address, true]);
     }
   });
 
   test("Haiku 5.5 on bedrock-eu: a small known usage costs exact dollars, and a prompt over 100,000 tokens pays the long-context rates", async () => {
-    const resolved = await resolveAddress(catalogueOf(shipped()), "bedrock-eu:eu.anthropic.claude-haiku-5-5");
+    const resolved = await resolveAddress(catalogueOf(bedrockFixture()), "bedrock-eu:eu.anthropic.claude-haiku-5-5");
     if (!isResolvedModel(resolved)) {
       throw new Error("does not resolve");
     }
@@ -518,7 +518,7 @@ describe("one card, two providers", () => {
 
 describe("a discovered provider is supplied what its API does not declare", () => {
   test("model_defaults reach every model it serves", () => {
-    const files = shipped();
+    const files = bedrockFixture();
     const ollama = files.providers.find((provider) => provider.id === "ollama");
     expect(ollama?.modelSource).toBe("discovered");
     expect(ollama?.modelDefaults.output.maxTokens).toBe(8192);
@@ -603,6 +603,6 @@ describe("no model is baked into the code", () => {
   }, 60_000);
 
   test("providerModelAddress is what the registry and the live suite key a model by", () => {
-    expect(providerModelAddress(shipped().providerModels[0]!)).toBe("bedrock-eu:eu.anthropic.claude-sonnet-5-5");
+    expect(providerModelAddress(bedrockFixture().providerModels[0]!)).toBe("bedrock-eu:eu.anthropic.claude-sonnet-5-5");
   });
 });

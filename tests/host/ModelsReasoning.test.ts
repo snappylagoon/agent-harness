@@ -10,7 +10,7 @@ import { createHost } from "@agent-harness/host";
 import type { IHost, ModelOffering } from "@agent-harness/host";
 
 
-// The reasoning levels of the shipped catalogue (config/model_labs.yaml and config/model_providers.yaml), read by the same plugin the sidecar
+// The reasoning levels of the imported Bedrock catalogue fixture (config/model_labs.yaml and config/model_providers.yaml), read by the same plugin the sidecar
 // mounts: what `models.list` answers for each Claude, on the wire (sets as arrays), and that the Claude binding accepts every level offered.
 
 const ROOT = join(import.meta.dir, "..", "..");
@@ -26,7 +26,7 @@ beforeAll(async () => {
     plugins: [
       { id: "clock", module: "@agent-harness/plugin-clock/System" },
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/m.db` } },
-      { id: "models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: join(ROOT, "config", "model_labs.yaml"), providers: join(ROOT, "config", "model_providers.yaml") } },
+      { id: "models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml"), providers: join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml") } },
       { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock" },
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hi"] } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
@@ -48,7 +48,7 @@ afterAll(async () => {
 
 const wire = (offering: ModelOffering): { input: { reasoning: { mandatory: boolean; supportedEfforts: string[] } } } => JSON.parse(JSON.stringify(jsonable(offering.capabilities)));
 
-describe("the reasoning of the shipped Claude offerings, as models.list sends it", () => {
+describe("the reasoning of the imported Claude offerings, as models.list sends it", () => {
   test.each([
     ["claude-sonnet-5-5", true, ["max", "xhigh", "high", "medium", "low"]],
     ["claude-haiku-5-5", true, ["max", "xhigh", "high", "medium", "low"]],

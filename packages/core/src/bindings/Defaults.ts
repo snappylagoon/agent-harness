@@ -1,41 +1,20 @@
 /**
- * The providers every process knows, and a client over them: `defaultClient()`.
- *
- * ```ts
- * const client = defaultClient(); // ollama, bedrock-eu, bedrock-us
- * const gpu = AiProviderSchema.parse({ id: "gpu", protocol: OLLAMA, connection: { base_url: "http://gpu:11434" } });
- * const other = defaultClient(undefined, { providers: [gpu] });
- * ```
- *
- * Bedrock describes its own models from their ids (`bedrock/Describe.ts`) and Ollama lists its own, so no model needs to
- * be written by hand: `bedrock-eu:global.anthropic.claude-sonnet-5-5` and `ollama:qwen3.5:9b` resolve as they are.
- * Credentials are the ambient AWS chain (`AWS_PROFILE`, a task role); nothing here reads a secret. Nothing is built until
- * a call needs it, so creating a client touches neither the network nor the environment beyond reading the variables
- * below.
- *
- * | Variable | Used for |
- * |---|---|
- * | `OLLAMA_BASE_URL` | the Ollama provider's host (default: the file's connection, `http://localhost:11434`) |
- * | `OLLAMA_CONTEXT_LENGTH` | the window asked of Ollama on every call (its own default is 4096) |
- * | `AGENT_HARNESS_MODEL_LABS` | the labs file (default `config/model_labs.yaml`: `models/File.ts`) |
- * | `AGENT_HARNESS_MODEL_PROVIDERS` | the providers file (default `config/model_providers.yaml`) |
+ * A client over the deployment's model files. The shipped catalogue enables DeepSeek direct and OpenRouter only.
+ * An installation without model files has no implicit providers; callers may pass explicit providers and offerings.
+ * All provider bindings remain available to explicit configurations. Credentials resolve the configured secret references.
+ * AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS select the files; OLLAMA_* overrides still apply to an explicitly
+ * configured Ollama provider. Nothing is built until a call needs it.
  */
 
 import type { AiClient } from "../Client";
-import { AiReasoningEffort } from "../generation/Settings";
-import { AiModelSource, AiProviderSchema } from "../models/Catalogue";
+import { AiProviderSchema } from "../models/Catalogue";
 import type { AiProvider, AiProviderModel } from "../models/Catalogue";
-import { BEDROCK_CONVERSE, OLLAMA, buildClient } from "./index";
+import { OLLAMA, buildClient } from "./index";
 import { enabledProviderModels, loadModelFiles } from "../models/File";
 import type { ModelFiles } from "../models/File";
 
 /** What Ollama does not declare. */
 export const OLLAMA_OUTPUT_CEILING = 8192;
-const BEDROCK: Readonly<Record<string, string>> = {
-  "bedrock-eu": "eu-west-1",
-  "bedrock-us": "us-east-1",
-};
-
 /**
  * The OLLAMA_* variables over an Ollama provider called `ollama`: its host (`OLLAMA_BASE_URL`) and the window asked of it
  * (`OLLAMA_CONTEXT_LENGTH`). Set, they replace what `model_providers.yaml` says; unset, the file's connection stands.
@@ -62,38 +41,13 @@ export function withOllamaEnvironment(
   });
 }
 
-function builtInProviders(): AiProvider[] {
-  return [
-    AiProviderSchema.parse({
-      id: "ollama",
-      protocol: OLLAMA,
-      connection: { base_url: "http://localhost:11434" },
-      modelSource: AiModelSource.Discovered,
-      modelDefaults: {
-        output: { maxTokens: OLLAMA_OUTPUT_CEILING },
-        // A local model thinks at length: off unless asked.
-        defaults: { reasoning: AiReasoningEffort.Off },
-      },
-    }),
-    ...Object.entries(BEDROCK).map(([id, region]) =>
-      AiProviderSchema.parse({ id, protocol: BEDROCK_CONVERSE, connection: { region } }),
-    ),
-  ];
-}
-
-/**
- * The providers of this deployment: the ones in `model_providers.yaml`; a process with no such file has `ollama`,
- * `bedrock-eu` and `bedrock-us` built in. The OLLAMA_* variables apply to the Ollama provider. `files` is what
- * `loadModelFiles(environ)` found, when the caller already has it.
- */
+/** The providers of this deployment, with no implicit discovery or AWS fallback when its files are absent. */
 export function defaultProviders(
   environ?: Readonly<Record<string, string | undefined>>,
   files: Pick<ModelFiles, "providers" | "providersPath"> = loadModelFiles(environ ?? process.env),
 ): AiProvider[] {
   const given = environ ?? process.env;
-  // the file is the catalogue when there is one; the built-ins are for a process that has none
-  const providers = files.providersPath === null ? builtInProviders() : files.providers;
-  return providers.map((provider) => withOllamaEnvironment(provider, given));
+  return files.providers.map((provider) => withOllamaEnvironment(provider, given));
 }
 
 function build(

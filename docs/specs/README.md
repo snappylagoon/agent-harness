@@ -53,6 +53,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 ## Evidence
 
+- [DeepSeek and OpenRouter defaults](reports/DEEPSEEK_OPENROUTER_DEFAULTS.md): built and locally verified; three exact offerings, bounded live calls, credentials and desktop runtime evidence (2026-12-13).
+
 | Folder | What it holds |
 |---|---|
 | [investigations/](investigations/README.md) | The nine investigations behind the consolidation plan, dated |

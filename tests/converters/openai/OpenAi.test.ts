@@ -104,6 +104,13 @@ describe("what a model declares decides the parameters", () => {
 });
 
 describe("streaming asks for usage, and the usage is the last chunk", () => {
+  test("OpenRouter's trailing usage frame repeats its terminal choice without ending the message twice", () => {
+    const translator = router.fromProviderStream({ model: MODEL, id: "r", created: 1, ids: ids() });
+    const terminal = { index: 0, delta: { role: "assistant", content: "" }, finish_reason: "tool_calls" };
+    expect(translator.push({ choices: [terminal] })).toHaveLength(1);
+    expect(translator.push({ choices: [terminal], usage: { prompt_tokens: 1, completion_tokens: 2 } })).toEqual([]);
+    expect(translator.end()).toMatchObject([{ choices: [], usage: { prompt_tokens: 1, completion_tokens: 2 } }]);
+  });
   test.each([["openai"], ["openrouter"]] as const)("%s", (flavour) => {
     const converted = (flavour === "openai" ? openai : router).toProviderRequest(base({ stream: true }), requestContext(flavour));
     expect(converted.ok && converted.value.body).toMatchObject({ stream: true, stream_options: { include_usage: true } });

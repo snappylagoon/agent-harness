@@ -10,7 +10,7 @@ import type { ModelRef } from "./Converter";
 import { geminiConverter } from "./gemini";
 import { createOllamaConverter } from "./ollama";
 import { OLLAMA_CONVERTER_ID } from "./ollama/OllamaWire";
-import { createOpenAiConverter } from "./openai";
+import { createOpenAiConverter, openAiOptionsOf } from "./openai";
 import { OpenAiFlavour } from "./openai/OpenAiWire";
 
 /** The `protocol` values a provider names a converter by, spelled once. */
@@ -38,7 +38,7 @@ const FACTORIES: Readonly<Record<string, Factory>> = {
   [ConverterProtocol.Ollama]: (provider) => createOllamaConverter({ contextTokens: Number(provider.connection["context_tokens"] ?? 0) || undefined }),
   [ConverterProtocol.AnthropicMessages]: () => anthropicConverter,
   [ConverterProtocol.GeminiGenerateContent]: () => geminiConverter,
-  [ConverterProtocol.OpenAi]: () => createOpenAiConverter({ flavour: OpenAiFlavour.OpenAi }),
+  [ConverterProtocol.OpenAi]: (provider) => createOpenAiConverter({ flavour: OpenAiFlavour.OpenAi, ...openAiOptionsOf(provider.connection) }),
   [ConverterProtocol.OpenRouter]: () => createOpenAiConverter({ flavour: OpenAiFlavour.OpenRouter }),
 };
 

@@ -35,7 +35,7 @@ async function open(userText?: string, withModels = true): Promise<Opened> {
     plugins: [
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
       ...(withModels
-        ? [{ id: "models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: join(ROOT, "config", "model_labs.yaml"), providers: join(ROOT, "config", "model_providers.yaml"), user } }]
+        ? [{ id: "models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml"), providers: join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml"), user } }]
         : []),
       ...(withModels ? [{ id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock" }] : []),
     ] as never,

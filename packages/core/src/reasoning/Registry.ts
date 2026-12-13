@@ -13,6 +13,9 @@ import type { AiReasoningAdapter } from "./Adapter";
 import { anthropicAdapter } from "./Anthropic";
 import { flatEffortAdapter } from "./FlatEffort";
 import { plainAdapter } from "./Plain";
+import { OpenAiDialect, OpenAiFlavour } from "../converters/openai/OpenAiWire";
+
+const DEEPSEEK_DIRECT = plainAdapter("deepseek", { replay: ReasoningReplay.Own });
 
 export const ADAPTERS: readonly AiReasoningAdapter[] = [
   anthropicAdapter,
@@ -31,12 +34,14 @@ const UNKNOWN = plainAdapter("unknown");
 
 /** What names a model to the registry: its card's lab, its wire id, and the protocol that serves it. */
 export type AdapterKey = {
+  readonly dialect?: unknown;
   readonly labModelId?: string | undefined;
   readonly modelId: string;
   readonly protocol?: string | undefined;
 };
 
 export function adapterFor(key: AdapterKey): AiReasoningAdapter {
+  if (key.protocol === OpenAiFlavour.OpenAi && key.dialect === OpenAiDialect.DeepSeek) return DEEPSEEK_DIRECT;
   const lab = key.labModelId?.split("/", 1)[0];
   const byLab = lab === undefined ? undefined : ADAPTERS.find((adapter) => adapter.family === lab);
   return (

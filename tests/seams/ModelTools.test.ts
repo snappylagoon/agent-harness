@@ -31,7 +31,7 @@ async function boot(): Promise<{ kernel: IKernel; user: string; urls: string[] }
       {
         id: "models",
         module: "@agent-harness/plugin-models/Catalogue",
-        options: { labs: join(ROOT, "config", "model_labs.yaml"), providers: join(ROOT, "config", "model_providers.yaml"), user },
+        options: { labs: join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml"), providers: join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml"), user },
       },
       {
         id: "models-tools",

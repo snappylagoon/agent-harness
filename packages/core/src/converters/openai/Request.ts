@@ -10,7 +10,7 @@ import type { ChatRequest, ConversionRefusal, ConversionReport, RequestContext, 
 import { Param, applyPolicy } from "../Policy";
 import { OPENAI_SERVICE_TIERS, openAiCapabilities } from "./Capabilities";
 import type { OpenAiFactsOf } from "./Capabilities";
-import { OpenAiFlavour, openAiRecord } from "./OpenAiWire";
+import { OpenAiDialect, OpenAiFlavour, openAiRecord } from "./OpenAiWire";
 import type { OpenAiWire } from "./OpenAiWire";
 
 const FUNCTION_TOOL = "function";
@@ -44,6 +44,7 @@ const OPENAI_FIELDS: readonly string[] = [
 const OPENROUTER_ONLY: readonly string[] = ["models", "provider", "plugins", "route", "trace", "debug", "deferred_tools", "image_config", "cache_control", "top_k", "min_p", "top_a", "repetition_penalty"];
 
 export type OpenAiRequestOptions = {
+  readonly dialect?: OpenAiDialect;
   readonly flavour: OpenAiFlavour;
   readonly factsOf?: OpenAiFactsOf;
   /** The server takes `max_completion_tokens` (OpenAI) or still reads the older `max_tokens` (many compatible servers). */
@@ -74,11 +75,14 @@ function stripCacheControl(value: unknown): unknown {
   return value;
 }
 
-/** An assistant message for a server that is not OpenRouter: the reasoning fields have no place there. */
-function plainMessage(message: OpenAiWire, developerRole: boolean): OpenAiWire {
+/** Compatible servers use plain messages; DeepSeek also needs its own assistant reasoning field. */
+function plainMessage(message: OpenAiWire, developerRole: boolean, deepSeek: boolean): OpenAiWire {
   const { reasoning: _reasoning, reasoning_details: _details, ...rest } = message;
   const role = rest["role"] === ChatRole.Developer && !developerRole ? ChatRole.System : rest["role"];
-  return { ...rest, role };
+  const reasoning = typeof _reasoning === "string" ? _reasoning : Array.isArray(_details)
+    ? _details.flatMap((detail) => typeof openAiRecord(detail)["text"] === "string" ? [openAiRecord(detail)["text"]] : []).join("")
+    : undefined;
+  return { ...rest, role, ...(deepSeek && role === ChatRole.Assistant ? { reasoning_content: reasoning ?? "" } : {}) };
 }
 
 export function toOpenAiChatRequest(
@@ -133,7 +137,7 @@ export function toOpenAiChatRequest(
   const developerRole = options.factsOf?.(ctx.model.id)?.developerRole === true;
   const body: OpenAiWire = {
     model: ctx.model.id,
-    messages: stripCacheControl(req.messages.map((message) => plainMessage(message as unknown as OpenAiWire, developerRole))),
+    messages: stripCacheControl(req.messages.map((message) => plainMessage(message as unknown as OpenAiWire, developerRole, options.dialect === OpenAiDialect.DeepSeek))),
   };
   for (const field of OPENAI_FIELDS) {
     if (raw[field] !== undefined && raw[field] !== null && !unsupported.has(field)) {
@@ -155,7 +159,12 @@ export function toOpenAiChatRequest(
   }
   const effort = req.reasoning?.effort ?? req.reasoning_effort;
   if (effort !== undefined && effort !== null && !unsupported.has(Param.Reasoning)) {
-    body["reasoning_effort"] = effort;
+    if (options.dialect === OpenAiDialect.DeepSeek) {
+      body["thinking"] = { type: effort === "none" ? "disabled" : "enabled" };
+      if (effort !== "none") body["reasoning_effort"] = effort;
+    } else {
+      body["reasoning_effort"] = effort;
+    }
   }
   if (req.reasoning?.max_tokens !== undefined && req.reasoning.max_tokens !== null) {
     report.dropped.push({ field: "reasoning.max_tokens", reason: "Chat Completions has no thinking budget" });

@@ -1,4 +1,4 @@
-Status: UI and provider branches reviewed and verified together; native desktop activation pending.
+Status: UI and provider branches reviewed, verified, merged into main and activated in the native desktop on 2026-12-13.
 
 # Shared theme, shell rail and hierarchy integration
 
@@ -56,4 +56,15 @@ Existing React act and production bundle-size warnings remain.
 - Worker browser evidence covers exact rail dimensions, expansion, tooltip suppression, mobile sheet behavior and curved branches in light/dark; the coordinator's combined verification above is automated UI/build verification.
 - Worker reports identify unrelated baseline Settings/Webhooks expectations, header turn_in_flight fixture behavior and the broader Keymap storage guard; this integration does not claim a green full suite.
 - The rail worker restarted its isolated Vite fixture after its stale watchdog fired; final worker cleanup removed the fixture. The coordinator's checks had no stale step.
-- Native desktop restart remains pending final merge. Live provider verification passed; embeddings and semantic/hybrid search remain disabled until an embedding provider is explicitly configured.
+- Live provider verification passed; embeddings and semantic/hybrid search remain disabled until an embedding provider is explicitly configured.
+
+## Native activation
+
+Main fast-forwarded to integration commit `7068597`. The existing checkout's
+desktop processes were stopped, the compiled sidecar and bundled model resources
+were rebuilt, and Tauri relinked and opened a fresh Agent Harness window. Both
+provider credential names were present in the launch environment; no credential
+values were printed. The new native sidecar returned HTTP 200 from healthz and
+the frontend development server returned HTTP 200. Native startup had no stale
+step. The existing window badge permission warning and Vite file-watcher/config
+warnings remain; no full native interaction suite was run.

@@ -11,8 +11,8 @@ import type { ModelsFiles } from "@agent-harness/plugin-models/ModelsFiles";
 // a followed hand edit, a refused edit that leaves the last good set serving, and the provider plugins that follow the files.
 
 const ROOT = resolve(import.meta.dir, "..", "..");
-const LABS = join(ROOT, "config", "model_labs.yaml");
-const PROVIDERS = join(ROOT, "config", "model_providers.yaml");
+const LABS = join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml");
+const PROVIDERS = join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml");
 const CARD = "anthropic/claude-haiku-5-5";
 const LINK = "bedrock-eu:eu.anthropic.claude-haiku-5-5";
 

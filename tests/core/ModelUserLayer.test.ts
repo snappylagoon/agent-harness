@@ -17,8 +17,8 @@ import {
 import type { ModelFiles } from "@agent-harness/core/models/File";
 
 const ROOT = join(import.meta.dir, "..", "..");
-const LABS = { text: readFileSync(join(ROOT, "config", "model_labs.yaml"), "utf8"), source: "model_labs.yaml" };
-const PROVIDERS = { text: readFileSync(join(ROOT, "config", "model_providers.yaml"), "utf8"), source: "model_providers.yaml" };
+const LABS = { text: readFileSync(join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml"), "utf8"), source: "model_labs.yaml" };
+const PROVIDERS = { text: readFileSync(join(ROOT, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml"), "utf8"), source: "model_providers.yaml" };
 const USER = "models.user.yaml";
 
 const CARD = "anthropic/claude-haiku-5-5";

@@ -152,6 +152,7 @@ export type { FactLabels } from "./MemoryLabels";
 
 // The model API (`/api/v1`) vocabulary and the model-catalogue files, for the host, the API app and the models plugin.
 export { ChatErrorType, ChatFinishReason } from "./converters/Converter";
+export { OpenAiDialect } from "./converters/openai/OpenAiWire";
 export type { ChatRequest, ChatResult, ChatStreamChunk } from "./converters/Converter";
 export { usageToChat } from "./converters/Usage";
 export { API_PURPOSE, OperationAttemptStatus } from "./operations/Run";

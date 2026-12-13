@@ -12,12 +12,20 @@ import { AiMessageSchema, AiRole, aiMessageFromText, aiMessageWithOrigin } from 
 import { AiProviderModelSchema, AiProviderSchema, InMemoryCatalogue, modelSettingsOf } from "@agent-harness/core/models/Catalogue";
 import { textInTextOut } from "@agent-harness/core/models/Capabilities";
 import { adapterFor } from "@agent-harness/core/reasoning/Registry";
+import { ReasoningReplay } from "@agent-harness/core/reasoning/Adapter";
+import { OpenAiDialect, OpenAiFlavour } from "@agent-harness/core/converters/openai";
 import { WEATHER_TOOL, ollamaChatRequest, text, textContext, userMessage } from "./BindingsSupport";
 
 const HAIKU55 = "eu.anthropic.claude-haiku-5-5";
 const SONNET46 = "eu.anthropic.claude-sonnet-4-6";
 const GLM = "global.zai.glm-5.3";
 const KIMI = "global.moonshotai.kimi-k3";
+
+test("DeepSeek direct replays its own reasoning while the imported Bedrock dialect still drops it", () => {
+  const key = { labModelId: "deepseek/deepseek-flash", modelId: "deepseek-flash", protocol: OpenAiFlavour.OpenAi };
+  expect(adapterFor({ ...key, dialect: OpenAiDialect.DeepSeek }).replay).toBe(ReasoningReplay.Own);
+  expect(adapterFor(key).replay).toBe(ReasoningReplay.None);
+});
 
 type Part = Record<string, unknown>;
 

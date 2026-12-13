@@ -22,7 +22,7 @@ export function cosine(a: readonly number[], b: readonly number[]): number {
 /** The batch G09a and G09b both send: N texts, so a count of vectors is checked. */
 export const BATCH_TEXTS = ["The cat sat on the mat.", "Quarterly revenue grew by four percent.", "How do I reset my password?"] as const;
 
-/** The default vector size of the Titan v2 card (`defaults.dimensions` of `config/model_labs.yaml`): G09a checks it against the card, G09b against this. */
+/** The Titan v2 card's default in `tests/fixtures/model-catalogue/bedrock-model_labs.yaml`: G09a checks the card, G09b this value. */
 export const TITAN_V2_DEFAULT_DIMENSIONS = 1024;
 
 /** True when two vectors of one dimension differ by at most `tolerance` in every component. */

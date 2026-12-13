@@ -1,0 +1,219 @@
+# Labs and their model cards: what each model IS, whoever serves it. Provider-free; `model_providers.yaml` says who serves it,
+# where, and at what price. The shape is OpenRouter's model object (docs/specs/research/openrouter-model-card.md) in snake_case;
+# docs/MODELS.md is the reference. A card is addressed as `<lab id>/<card id>` (`lab_model: anthropic/claude-sonnet-5-5`).
+#
+# Edit freely: add a card, remove one, change a limit. Nothing in the code lists a model. A file that cannot be read, or has a
+# field this one does not know, is an error that names the file and the row, so a typo never silently drops a setting. A VALUE
+# the standard may extend (a modality, a parameter, an effort, a tokenizer) that this build does not know is kept out of the
+# capabilities and warned about, not fatal.
+#
+# labs[]:  id, name, models[]
+# a card (models[]):
+#   id, name, description
+#   context_length                the window, input and output together, in tokens
+#   architecture:
+#     input_modalities            text, image, file (a PDF or Office document), audio, video: a name, or a typed descriptor
+#                                 { type: image, supported_inputs: { formats, max_content_size_bytes, max_items } } (a limit that is
+#                                 set is checked before the call; unset is unchecked); the text descriptor's
+#                                 { max_context_length: { value, unit: token }, max_prompt_length: { value, unit: character } }
+#                                 gives the window and the characters one text may have
+#     output_modalities           text, image, audio, video, embeddings: a name, or { type: embeddings, supported_parameters:
+#                                 { dimensions: { type: enum, values: [...], default: n } } }
+#     tokenizer, instruct_type    informational (the standard's families)
+#   top_provider: { max_completion_tokens, is_moderated }   the most it writes in one call
+#   supported_parameters          the request parameters it takes: temperature, top_p, tools, tool_choice, max_tokens, stop,
+#                                 structured_outputs, response_format, reasoning ...
+#   default_parameters            { temperature, top_p }: what a call gets when it leaves them unset
+#   reasoning: { mandatory, default_enabled, supported_efforts, default_effort, supports_max_tokens }
+#                                 efforts: max, xhigh, high, medium, low, minimal, none (`none` = does not think; it is listed
+#                                 exactly when `mandatory` is false)
+#   expiration_date, knowledge_cutoff
+#   pricing                       the list price, USD per token as decimal strings (docs/PRICING.md); an offering's own replaces it
+#   extensions:                   what the standard is silent about
+#     caching:   { cache_points, cache_after_tool_results, cache_min_tokens, cache_points_max, cache_ttl_1h, cache_prefix_points_default, reasoning_replay }
+#                cache_min_tokens, cache_points_max, cache_ttl_1h: the provider's documented limits for explicit cache points; leave them out where not documented
+#                cache_prefix_points_default: the prefix cache points (after the tools and after the system block) are on for this model unless an agent says otherwise: set it on Anthropic Claude cards only
+#     embedding: { inputs_per_call, mixed_inputs, normalize, purposes }
+#
+# No card here carries a price: a Bedrock price depends on the profile (global or regional), so it sits on the offering
+# (config/model_providers.yaml, which cites the source of every figure; docs/MODELS.md, "Pricing").
+
+labs:
+  - id: anthropic
+    name: Anthropic
+    models:
+      - id: claude-sonnet-5-5
+        name: "Claude Sonnet 5.5"
+        context_length: 1000000
+        architecture: { input_modalities: [text, image, file], output_modalities: [text], tokenizer: Claude }
+        top_provider: { max_completion_tokens: 128000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, reasoning]
+        # always thinks: no `none`; adaptive thinking by effort only
+        reasoning: { mandatory: true, supported_efforts: [max, xhigh, high, medium, low] }
+        extensions: { caching: { cache_points: true, cache_min_tokens: 512, cache_points_max: 4, cache_ttl_1h: true, cache_prefix_points_default: true } }
+      # Opus 5.5 always thinks like Sonnet 5.5 (core/bindings/bedrock/Claude.ts). Window: 1M (Anthropic pricing page: Claude 4.6 and
+      # later, Haiku 5.5 aside, take the full window); output: the Bedrock floor of 32,768, the ceiling is not verified.
+      - id: claude-opus-5-5
+        name: "Claude Opus 5.5"
+        context_length: 1000000
+        architecture: { input_modalities: [text, image, file], output_modalities: [text], tokenizer: Claude }
+        top_provider: { max_completion_tokens: 32768 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, reasoning]
+        reasoning: { mandatory: true, supported_efforts: [max, xhigh, high, medium, low] }
+        extensions: { caching: { cache_points: true, cache_min_tokens: 512, cache_points_max: 4, cache_ttl_1h: true, cache_prefix_points_default: true } }
+      - id: claude-haiku-5-5
+        name: "Claude Haiku 5.5"
+        context_length: 1000000
+        architecture: { input_modalities: [text, image, file], output_modalities: [text], tokenizer: Claude }
+        top_provider: { max_completion_tokens: 128000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, reasoning]
+        reasoning: { mandatory: true, supported_efforts: [max, xhigh, high, medium, low] }
+        extensions: { caching: { cache_points: true, cache_min_tokens: 512, cache_points_max: 4, cache_ttl_1h: true, cache_prefix_points_default: true } }
+      - id: claude-sonnet-4-6
+        name: "Claude Sonnet 4.6"
+        context_length: 200000
+        architecture: { input_modalities: [text, image, file], output_modalities: [text], tokenizer: Claude }
+        top_provider: { max_completion_tokens: 64000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p, reasoning]
+        reasoning: { mandatory: false, supported_efforts: [max, high, medium, low, none], supports_max_tokens: true }
+        extensions: { caching: { cache_points: true, cache_min_tokens: 1024, cache_points_max: 4, cache_ttl_1h: true, cache_prefix_points_default: true } }
+      - id: claude-haiku-4-5
+        name: "Claude Haiku 4.5"
+        context_length: 200000
+        architecture: { input_modalities: [text, image, file], output_modalities: [text], tokenizer: Claude }
+        top_provider: { max_completion_tokens: 64000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p, reasoning]
+        reasoning: { mandatory: false, supported_efforts: [high, medium, low, none], supports_max_tokens: true }
+        extensions: { caching: { cache_points: true, cache_min_tokens: 4096, cache_points_max: 4, cache_ttl_1h: true, cache_prefix_points_default: true } }
+
+  - id: xai
+    name: xAI
+    models:
+      - id: grok-4.7
+        name: "Grok 4.7"
+        context_length: 500000
+        architecture: { input_modalities: [text, image], output_modalities: [text], tokenizer: Grok }
+        top_provider: { max_completion_tokens: 64000 }
+        # no sampling settings: it refuses temperature and top_p
+        supported_parameters: [max_tokens, stop, tools, tool_choice]
+
+  - id: zai
+    name: Z.ai
+    models:
+      - id: glm-5.3
+        name: "GLM 5.3"
+        context_length: 1000000
+        architecture: { input_modalities: [text], output_modalities: [text], tokenizer: Other }
+        top_provider: { max_completion_tokens: 128000 }
+        # always reasons, and takes a flat reasoning_effort (reasoning/FlatEffort.ts)
+        reasoning: { mandatory: true, supported_efforts: [max, xhigh, high, medium, low] }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p, reasoning]
+        # takes a cache point after text, but refuses one after a tool result
+        extensions: { caching: { cache_points: true, cache_after_tool_results: false } }
+      - id: glm-5
+        name: "GLM 5"
+        context_length: 200000
+        architecture: { input_modalities: [text], output_modalities: [text], tokenizer: Other }
+        top_provider: { max_completion_tokens: 128000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p]
+
+  - id: moonshotai
+    name: Moonshot AI
+    models:
+      - id: kimi-k3
+        name: "Kimi K3"
+        context_length: 1000000
+        architecture: { input_modalities: [text, image], output_modalities: [text], tokenizer: Other }
+        top_provider: { max_completion_tokens: 64000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, reasoning]
+        reasoning: { mandatory: false, supported_efforts: [max, xhigh, high, medium, low, none] }
+        # it fails when its own earlier reasoning is sent back: the client drops those blocks
+        extensions: { caching: { reasoning_replay: false } }
+
+  - id: deepseek
+    name: DeepSeek
+    models:
+      - id: deepseek-v3.2
+        name: "DeepSeek V3.2"
+        context_length: 164000
+        architecture: { input_modalities: [text], output_modalities: [text], tokenizer: DeepSeek }
+        top_provider: { max_completion_tokens: 8000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p]
+
+  - id: qwen
+    name: Qwen
+    models:
+      - id: qwen3-coder-next
+        name: "Qwen3 Coder Next"
+        context_length: 256000
+        architecture: { input_modalities: [text], output_modalities: [text], tokenizer: Qwen3 }
+        top_provider: { max_completion_tokens: 16000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p]
+
+  # ── embeddings: the figures are the measured ones of docs/specs/reports/LIVE_BEDROCK_CHECK.md, not the cards' ─────────────────────────
+  - id: amazon
+    name: Amazon
+    models:
+      - id: titan-embed-text-v2
+        name: "Titan Text Embeddings V2"
+        context_length: 8192
+        architecture:
+          # 8,192 tokens AND a second, independent limit of 50,000 characters per text (50,001 is refused)
+          input_modalities:
+            - { type: text, supported_inputs: { max_context_length: { value: 8192, unit: token }, max_prompt_length: { value: 50000, unit: character } } }
+          output_modalities:
+            - { type: embeddings, supported_parameters: { dimensions: { type: enum, values: [256, 512, 1024], default: 1024 } } }
+          tokenizer: Other
+        # one input per call on the wire: the client batches up to 64 and the binding sends them one by one
+        extensions: { embedding: { inputs_per_call: 64, normalize: true } }
+      - id: titan-embed-image-v1
+        name: "Titan Multimodal Embeddings G1"
+        context_length: 100
+        architecture:
+          # The card says 128 tokens of text. The service does not refuse a longer text, it cuts silently at about 100 (usage is
+          # capped at 100, and two texts equal in their first 90 words embed identically), so the empirical value is declared.
+          # Images worked at every size tried (up to 11.3 MB), so no image limit is declared.
+          input_modalities:
+            - { type: text, supported_inputs: { max_context_length: { value: 100, unit: token } } }
+            - image
+          output_modalities:
+            - { type: embeddings, supported_parameters: { dimensions: { type: enum, values: [256, 384, 1024], default: 1024 } } }
+          tokenizer: Other
+        extensions: { embedding: { inputs_per_call: 64 } }
+
+  - id: cohere
+    name: Cohere
+    models:
+      - id: embed-multilingual-v3
+        name: "Cohere Embed Multilingual v3"
+        context_length: 512
+        architecture:
+          # 512 tokens and 2,048 characters per text (a longer one is refused with 'Invalid parameter combination')
+          input_modalities:
+            - { type: text, supported_inputs: { max_context_length: { value: 512, unit: token }, max_prompt_length: { value: 2048, unit: character } } }
+          output_modalities:
+            - { type: embeddings, supported_parameters: { dimensions: { type: enum, values: [1024], default: 1024 } } }
+          tokenizer: Cohere
+        # 96 inputs per call (97 is refused); it takes a purpose (search_document, search_query ...)
+        extensions: { embedding: { inputs_per_call: 96, purposes: true } }
+      - id: embed-english-v3
+        name: "Cohere Embed English v3"
+        context_length: 512
+        architecture:
+          input_modalities:
+            - { type: text, supported_inputs: { max_context_length: { value: 512, unit: token }, max_prompt_length: { value: 2048, unit: character } } }
+          output_modalities:
+            - { type: embeddings, supported_parameters: { dimensions: { type: enum, values: [1024], default: 1024 } } }
+          tokenizer: Cohere
+        extensions: { embedding: { inputs_per_call: 96, purposes: true } }
+      - id: embed-v4
+        name: "Cohere Embed v4"
+        context_length: 128000
+        architecture:
+          # Cohere v4 takes images on the wire too, but our binding sends texts only (`texts`), so only text is declared: a
+          # modality claimed here would pass the gate and then not be sent. (The window of 128,000 is confirmed to 24,000.)
+          input_modalities: [text]
+          output_modalities:
+            - { type: embeddings, supported_parameters: { dimensions: { type: enum, values: [256, 512, 1024, 1536], default: 1536 } } }
+          tokenizer: Cohere
+        extensions: { embedding: { inputs_per_call: 96, purposes: true } }

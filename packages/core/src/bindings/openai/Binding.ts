@@ -20,7 +20,7 @@ import { isTranscribeUpload } from "../../MediaKinds";
 import type { MediaBytes, TranscribeRequest } from "../../MediaKinds";
 
 import { createSseDecoder, parseEventData } from "../../converters/Sse";
-import { createOpenAiConverter } from "../../converters/openai";
+import { createOpenAiConverter, openAiOptionsOf, type OpenAiDialect } from "../../converters/openai";
 import { OpenAiFlavour } from "../../converters/openai/OpenAiWire";
 import type { OpenAiWire } from "../../converters/openai/OpenAiWire";
 import type { IAiModelDiscovery, AiProvider, AiProviderModel } from "../../models/Catalogue";
@@ -82,10 +82,11 @@ export function openAiSpec(options: {
   readonly flavour: OpenAiFlavour;
   readonly keyRequired: boolean;
   readonly maxTokensField?: "max_tokens" | "max_completion_tokens";
+  readonly dialect?: OpenAiDialect;
 }): HttpProtocolSpec<unknown, OpenAiWire, OpenAiWire> {
   return {
     name: options.name,
-    converter: createOpenAiConverter({ flavour: options.flavour, ...(options.maxTokensField === undefined ? {} : { maxTokensField: options.maxTokensField }) }) as HttpProtocolSpec<unknown, OpenAiWire, OpenAiWire>["converter"],
+    converter: createOpenAiConverter(options) as HttpProtocolSpec<unknown, OpenAiWire, OpenAiWire>["converter"],
     keyRequired: options.keyRequired,
     url: (base) => `${base}/chat/completions`,
     authHeaders: (key) => ({ authorization: `Bearer ${key}` }),
@@ -94,15 +95,14 @@ export function openAiSpec(options: {
 }
 
 export class OpenAiBinding extends HttpChatBinding<unknown, OpenAiWire, OpenAiWire> implements IAiModelDiscovery {
-  constructor(options: HttpBindingOptions & { readonly maxTokensField?: "max_tokens" | "max_completion_tokens" }) {
-    super(openAiSpec({ name: "OpenAI", flavour: OpenAiFlavour.OpenAi, keyRequired: false, ...(options.maxTokensField === undefined ? {} : { maxTokensField: options.maxTokensField }) }), options);
+  constructor(options: HttpBindingOptions & { readonly maxTokensField?: "max_tokens" | "max_completion_tokens"; readonly dialect?: OpenAiDialect }) {
+    super(openAiSpec({ ...options, name: "OpenAI", flavour: OpenAiFlavour.OpenAi, keyRequired: false }), options);
   }
 
   static fromProvider(provider: AiProvider, deps: BindingDeps = {}): OpenAiBinding {
-    const field = provider.connection["max_tokens_field"];
     return new OpenAiBinding({
       ...httpOptionsOf(provider, OPENAI_BASE_URL, deps),
-      ...(field === "max_tokens" || field === "max_completion_tokens" ? { maxTokensField: field } : {}),
+      ...openAiOptionsOf(provider.connection),
     });
   }
 

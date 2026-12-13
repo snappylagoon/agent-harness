@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Switch } from "@/components/ui/switch";
+import { ChromeSwitch } from "@/components/ChromeSwitch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -207,7 +207,7 @@ export function BoardView({ scope, title, showTitle = false, readOnly = false, s
               ))}
             </NativeSelect>
             <label className="flex items-center gap-1.5 text-sm">
-              <Switch checked={showSetAside} onCheckedChange={setShowSetAside} aria-label="Show not planned" />
+              <ChromeSwitch checked={showSetAside} onCheckedChange={setShowSetAside} aria-label="Show not planned" />
               Show not planned
             </label>
           </>

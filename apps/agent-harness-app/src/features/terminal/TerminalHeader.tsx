@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { MethodResult } from "@agent-harness/client-sdk";
 
 import { Badge } from "@/components/ui/badge";
-import { Switch } from "@/components/ui/switch";
+import { ChromeSwitch } from "@/components/ChromeSwitch";
 import { useClient } from "../../client/ClientProvider";
 import { TerminalWords } from "./Constants";
 
@@ -33,13 +33,18 @@ export function TerminalHeader({ terminalId }: { readonly terminalId: string }) 
     client.terminals.update({ id: terminalId, shared }).then(setTerminal, () => setTerminal({ ...terminal, shared: !shared }));
   };
   return (
-    <div data-slot="terminal-header" className="flex items-center gap-2 border-b px-2 py-1 text-xs">
+    <div data-slot="terminal-header" className="flex h-(--chrome-height) shrink-0 items-center gap-2 border-b px-2 text-xs">
       <span className="min-w-0 flex-1 truncate text-muted-foreground">{terminal.title}</span>
       {terminal.opener === "agent" ? (
         <Badge variant="secondary">{TerminalWords.Agent}</Badge>
       ) : (
-        <div className="flex items-center gap-1.5">
-          <Switch size="sm" aria-label={TerminalWords.Share} checked={terminal.shared} onCheckedChange={share} />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <ChromeSwitch
+            size="sm"
+            aria-label={TerminalWords.Share}
+            checked={terminal.shared}
+            onCheckedChange={share}
+          />
           <span>{TerminalWords.Shared}</span>
         </div>
       )}

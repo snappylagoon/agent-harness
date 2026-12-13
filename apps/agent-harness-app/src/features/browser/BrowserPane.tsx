@@ -140,7 +140,7 @@ export function BrowserPane({ url, onNavigate, candidateUrl, extraHosts = [], bl
 
   return (
     <section data-browser-pane="true" aria-label="Browser" className="flex h-full min-h-0 min-w-0 flex-col">
-      <form onSubmit={submit} className="flex items-center gap-1 border-b p-1">
+      <form onSubmit={submit} className="flex h-(--chrome-height) shrink-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] border-b px-1 [&_button]:size-(--chrome-control-height) [&_button]:shrink-0">
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Back (this pane only)" title="Back (this pane only: limited to addresses typed or picked here)" disabled={!canBack(history)} onClick={() => show(goBack(history))}>
           <ArrowLeftIcon />
         </Button>
@@ -162,7 +162,7 @@ export function BrowserPane({ url, onNavigate, candidateUrl, extraHosts = [], bl
           }}
           placeholder="3000, localhost:5173 or http://127.0.0.1:8080"
           spellCheck={false}
-          className="h-7 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm"
+          className="h-(--chrome-control-height) min-w-24 flex-1 rounded-md border bg-background px-2 text-sm"
         />
         <Button type="button" variant="ghost" size="sm" aria-label="Open externally" title="Open in your own browser" disabled={current === null && text.trim() === ""} onClick={openTyped}>
           <ExternalLinkIcon />

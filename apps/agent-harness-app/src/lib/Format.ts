@@ -1,4 +1,8 @@
 // Display formatting shared by the screens. Money arrives as a decimal string and stays a string until it is shown.
+import { createFormatters, createLocalization } from "@agent-harness/i18n";
+import type { FormatPreferences, Translate } from "@agent-harness/i18n";
+
+export type DisplayPreferences = Partial<FormatPreferences> & { translate?: Translate };
 
 /** A token count as a person reads it: 842, 12.4k, 1.2M. */
 export function formatTokens(tokens: number): string {
@@ -9,14 +13,15 @@ export function formatTokens(tokens: number): string {
   return `${scaled[0] < 100 ? String(Number(scaled[0].toFixed(1))) : String(Math.round(scaled[0]))}${scaled[1]}`;
 }
 
-export function formatBytes(bytes: number): string {
+export function formatBytes(bytes: number, preferences: DisplayPreferences = {}): string {
+  const translate = preferences.translate ?? createLocalization().t;
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return translate("app.format.bytes", { size: String(bytes) });
   }
   if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
+    return translate("app.format.kilobytes", { size: (bytes / 1024).toFixed(1) });
   }
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+  return translate("app.format.megabytes", { size: (bytes / 1024 / 1024).toFixed(1) });
 }
 
 /** `0.0004` as `$0.0004`; null as a dash. */
@@ -44,7 +49,7 @@ export function perMillion(price: string | undefined | null): string | null {
   return Number.isFinite(value) ? `$${Number(value.toFixed(4))}` : null;
 }
 
-export const formatTime = (iso: string | null | undefined): string => (iso === null || iso === undefined ? "-" : new Date(iso).toLocaleString());
+export const formatTime = (iso: string | null | undefined, preferences: DisplayPreferences = {}): string => (iso === null || iso === undefined ? "-" : createFormatters({ regionLocale: preferences.regionLocale ?? Intl.DateTimeFormat().resolvedOptions().locale, ...(preferences.timeZone === undefined ? {} : { timeZone: preferences.timeZone }) }).date(new Date(iso), { year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" }));
 
 // Each unit and how many of it make the next one up.
 const RELATIVE_UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[] = [
@@ -57,30 +62,31 @@ const RELATIVE_UNITS: readonly (readonly [Intl.RelativeTimeFormatUnit, number])[
 ];
 
 /** The distance from `now` in one or two characters, for a narrow column: `now`, `5m`, `1h`, `19h`, `1d`, `3w`, `2mo`, `1y`. A date that is not valid reads as a dash. */
-export function formatShort(iso: string, now: number = Date.now()): string {
+export function formatShort(iso: string, now: number = Date.now(), preferences: DisplayPreferences = {}): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) {
     return "-";
   }
   const seconds = Math.max(0, Math.round((now - then) / 1000));
+  const translate = preferences.translate ?? createLocalization().t;
   const steps = [
-    ["y", 31_536_000],
-    ["mo", 2_592_000],
-    ["w", 604_800],
-    ["d", 86_400],
-    ["h", 3600],
-    ["m", 60],
+    ["app.format.years", 31_536_000],
+    ["app.format.months", 2_592_000],
+    ["app.format.weeks", 604_800],
+    ["app.format.days", 86_400],
+    ["app.format.hours", 3600],
+    ["app.format.minutes", 60],
   ] as const;
   for (const [unit, size] of steps) {
     if (seconds >= size) {
-      return `${Math.floor(seconds / size)}${unit}`;
+      return translate(unit, { count: Math.floor(seconds / size) });
     }
   }
-  return "now";
+  return translate("app.format.now");
 }
 
 /** `2 hours ago`, `yesterday`, `in 3 days`: the distance from `now` in its largest whole unit. A date that is not valid reads as a dash. */
-export function formatRelative(iso: string, now: number = Date.now()): string {
+export function formatRelative(iso: string, now: number = Date.now(), preferences: DisplayPreferences = {}): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) {
     return "-";
@@ -88,7 +94,7 @@ export function formatRelative(iso: string, now: number = Date.now()): string {
   let value = Math.round((then - now) / 1000);
   for (const [unit, upTo] of RELATIVE_UNITS) {
     if (Math.abs(value) < upTo) {
-      return new Intl.RelativeTimeFormat("en", { numeric: "auto" }).format(value, unit);
+      return createFormatters({ regionLocale: preferences.regionLocale ?? "en" }).relativeTime(value, unit, { numeric: "auto" });
     }
     value = Math.round(value / upTo);
   }

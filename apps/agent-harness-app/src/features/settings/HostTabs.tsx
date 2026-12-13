@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { LanguageSettings } from "../localization/LanguageSettings";
 
 import type { MethodResult } from "@agent-harness/client-sdk";
 
@@ -234,6 +235,7 @@ export function Experimental({ warnings }: { warnings: readonly string[] | null 
       )}
       <SettingsCategory title={warnings === null ? "Options of this app" : "Options"} description={warnings === null ? "These options belong to this app only." : "Plugins are chosen in the plugins file of the host. These options belong to this app only."}>
         <SettingsGroup>
+          <LanguageSettings />
           {FLAGS.map((flag) => (
             <FlagToggle key={flag.name} name={flag.name} label={flag.label} help={flag.help} disabled={flag.disabled} />
           ))}

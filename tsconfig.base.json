@@ -147,6 +147,9 @@
       ],
       "@agent-harness/cli/*": [
         "./apps/agent-harness-cli/src/*"
+      ],
+      "@agent-harness/i18n/*": [
+        "./packages/i18n/src/*"
       ]
     }
   }

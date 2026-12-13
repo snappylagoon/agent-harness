@@ -1,3 +1,4 @@
+import { useLocalization } from "@agent-harness/i18n/react";
 import { EllipsisIcon } from "lucide-react";
 import { Fragment } from "react";
 
@@ -28,14 +29,15 @@ function RouteButton({ route, active, index, count }: { route: RouteDef; active:
 
 /** The Options icon button and its menu: one item per route placed in "options", with the route's icon, label and path. */
 function OptionsMenu({ items, active, plugin }: { items: readonly RouteDef[]; active: string | null; plugin: readonly Contribution<typeof UiSlot.AppNavItem>[] }) {
+  const { engine } = useLocalization();
   if (items.length === 0 && plugin.length === 0) {
     return null;
   }
   return (
     <DropdownMenu>
-      <Tip label="Options" side="top" align="start">
+      <Tip label={engine.t("app.sidebar.options")} side="top" align="start">
         <DropdownMenuTrigger
-          aria-label="Options"
+          aria-label={engine.t("app.sidebar.options")}
           className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-sidebar-accent aria-expanded:text-foreground"
         >
           <EllipsisIcon className="size-4" aria-hidden="true" />
@@ -60,6 +62,7 @@ function OptionsMenu({ items, active, plugin }: { items: readonly RouteDef[]; ac
 }
 
 export function NavBar({ routes }: { routes: readonly RouteDef[] }) {
+  const { engine } = useLocalization();
   const path = useHashPath();
   const match = matchRoute(routes, path);
   const activeRoute = match?.route.parent ?? match?.route.id ?? null;
@@ -74,7 +77,7 @@ export function NavBar({ routes }: { routes: readonly RouteDef[] }) {
   const count = start.length + groups.start.length + 1 + groups.after.length + groups.end.length + end.length + 1;
   return (
     <TooltipGroup>
-      <nav aria-label="Main" className="flex min-w-max flex-1 items-center gap-1">
+      <nav aria-label={engine.t("app.sidebar.main")} className="flex min-w-max flex-1 items-center gap-1">
         {start.map((route, index) => (
           <RouteButton key={route.id} route={route} active={activeRoute === route.id} index={index} count={count} />
         ))}

@@ -1,3 +1,4 @@
+import { useLocalization } from "@agent-harness/i18n/react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon } from "lucide-react";
 
@@ -22,6 +23,7 @@ export function useIsOperator(): boolean {
 }
 
 export function SettingsSidebar() {
+  const { engine } = useLocalization();
   useHashPath();
   const operator = useIsOperator();
   const { builtins, plugged } = useSettingsTabs();
@@ -32,16 +34,16 @@ export function SettingsSidebar() {
       <SidebarHeader className="flex-row justify-start gap-2">
         <Link
           to={placeBeforeOwnSidebar() ?? BACK_PATH}
-          aria-label="Back to sessions"
+          aria-label={engine.t("app.settings.backSessions")}
           className="flex h-(--chrome-control-height) shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
         >
           <ArrowLeftIcon className="size-4" aria-hidden="true" />
-          Back
+          {engine.t("app.settings.back")}
         </Link>
-        <h2 className="min-w-0 truncate text-sm font-semibold">Settings</h2>
+        <h2 className="min-w-0 truncate text-sm font-semibold">{engine.t("app.settings.title")}</h2>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-2 pb-2">
-        <div role="tablist" aria-orientation="vertical" aria-label="Settings" className="app-tabs">
+        <div role="tablist" aria-orientation="vertical" aria-label={engine.t("app.settings.title")} className="app-tabs">
           {groups.map((group) => (
             <div key={group.title} role="presentation" className="flex flex-col gap-0.5">
               <p className="px-2.5 pb-1 text-xs font-medium text-muted-foreground" aria-hidden="true">{group.title}</p>

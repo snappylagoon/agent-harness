@@ -1,0 +1,7 @@
+[
+  { "id": "app.sidebar.search", "message": "Search", "comment": "Session search placeholder." },
+  { "id": "app.sidebar.searchSessions", "message": "Search session list", "comment": "Accessible name of session search." },
+  { "id": "app.sidebar.selectProjectHint", "message": "Select a project, or create one, to see its chats.", "comment": "Empty project chat list hint." },
+  { "id": "app.sidebar.options", "message": "Options", "comment": "Sidebar footer menu tooltip and accessible name." },
+  { "id": "app.sidebar.main", "message": "Main", "comment": "Accessible name of the sidebar footer navigation." }
+]

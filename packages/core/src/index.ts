@@ -179,3 +179,5 @@ export * from "./Issues";
 export * from "./Terminals";
 export * from "./Projects";
 export * from "./DelegateTalk";
+export * from "./selfedit/State";
+export * from "./selfedit/Request";

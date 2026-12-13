@@ -1,11 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { nextSelfEditState, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent } from "@agent-harness/core/selfedit/State";
+import { nextSelfEditState, selfEditSourceMerged, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent } from "@agent-harness/core/selfedit/State";
 export const initial = (): SelfEditJob => ({ jobId: "j", requestId: "r", tenant: "default", callerId: "ann", sessionId: "s", issueId: null,
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
   authorization: { worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z",
-  attempt: 1, revision: 0, leaseGeneration: 0, appliedEventIds: [], phase: P.Requested });
+  attempt: 1, revision: 0, leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [], phase: P.Requested });
 export function event(job: SelfEditJob, fact: SelfEditFact, eventId = `e${job.revision}`): SelfEditEvent {
-  return { ...fact, eventId, jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision, leaseGeneration: job.leaseGeneration };
+  return { ...fact, eventId, jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: "2026-12-13T23:00:00.000Z" };
 }
 const workspace = { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" };
 const path: SelfEditFact[] = [
@@ -13,7 +13,7 @@ const path: SelfEditFact[] = [
   { kind: E.CandidateCommitted, payload: { candidateSha: "b".repeat(40) } }, { kind: E.GatesPassed, payload: {} },
   { kind: E.ReviewAccepted, payload: {} }, { kind: E.IntegrationCommitted, payload: { integrationBaseSha: "a".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40) } },
   { kind: E.FinalProofAccepted, payload: { proofId: "proof", reviewId: "review", artifactDigest: "sha256:d", expiresAt: "2099-01-01T00:00:00.000Z" } },
-  { kind: E.PromotionAuthorized, payload: {} }, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId: "merged" } },
+  { kind: E.PromotionAuthorized, payload: { leaseGeneration: 1, leaseReceiptId: "lease" } }, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId: "merged" } },
   { kind: E.SupervisorAccepted, payload: { supervisorReceiptId: "supervised" } }, { kind: E.OldExitAndSnapshotVerified, payload: {} },
   { kind: E.NewEngineStarted, payload: {} }, { kind: E.HealthAndRebindAccepted, payload: { resultReceiptId: "healthy" } },
 ];
@@ -46,5 +46,45 @@ describe("self-edit transitions", () => {
     if (!r.accepted) throw Error();
     const retry = nextSelfEditState(r.job, event(r.job, { kind: E.RetryRequested, payload: {} }));
     expect(retry.accepted && retry.job).toMatchObject({ phase: P.Requested, attempt: 2, authorization: job.authorization });
+  });
+  test.each([
+    { payload: { reservationId: "" } }, { payload: { reservationId: "r", token: "canary" } },
+    { eventId: "\n" }, { occurredAt: "invalid" }, { attempt: -1 }, { jobId: "" },
+  ])("rejects malformed or secret-bearing fact %j", override => {
+    const job = initial(); expect(nextSelfEditState(job, { ...event(job, path[0]!), ...override } as never)).toEqual({ accepted: false, reason: "invalid_payload" });
+  });
+  test("expired proof refuses promotion", () => {
+    const job = advance(7); expect(nextSelfEditState(job, { ...event(job, path[7]!), occurredAt: "2099-01-01T00:00:00.000Z" })).toEqual({ accepted: false, reason: "expired" });
+  });
+  test("review changes discard candidate evidence", () => {
+    const job = advance(4); const r = nextSelfEditState(job, event(job, { kind: E.ChangesRequested, payload: {} }));
+    expect(r.accepted && r.job.phase).toBe(P.Editing); if (r.accepted) expect("candidate" in r.job).toBe(false);
+  });
+  test.each([E.OldHealthAndRebindAccepted, E.RollbackFailed] as const)("rollback accepts only its explicit %s receipt", kind => {
+    const job = advance(11); const failed = nextSelfEditState(job, event(job, { kind: E.StepFailed, payload: { failureCode: "health_failed" } }));
+    if (!failed.accepted) throw Error();
+    const result = nextSelfEditState(failed.job, event(failed.job, { kind, payload: { resultReceiptId: "result" } }));
+    expect(result.accepted && result.job).toMatchObject({ phase: kind === E.RollbackFailed ? P.RecoveryRequired : P.RolledBack, sourceMerged: true });
+  });
+  test("cancellation after source merge retains source outcome", () => {
+    const job = advance(9); const r = nextSelfEditState(job, event(job, { kind: E.CancelRequested, payload: {} }));
+    if (!r.accepted) throw Error(); const cancelled = nextSelfEditState(r.job, event(r.job, { kind: E.CancellationVerified, payload: { resultReceiptId: "cleanup", sourceMerged: true } }));
+    expect(cancelled.accepted && cancelled.job).toMatchObject({ phase: P.Cancelled, sourceMerged: true });
+  });
+  test("promotion persists a higher fencing generation and rejects its old owner's results", () => {
+    const promoted = advance(8);
+    expect(promoted).toMatchObject({ leaseGeneration: 1, leaseReceiptId: "lease" });
+    expect(nextSelfEditState(promoted, { ...event(promoted, path[8]!), leaseGeneration: 0 })).toEqual({ accepted: false, reason: "stale" });
+  });
+  test.each([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13])("checkpoint %i refuses a shortcut to completion", i => {
+    const job = advance(i); expect(nextSelfEditState(job, event(job, path[12]!)).accepted).toBe(false);
+  });
+  test.each([false, true])("cancellation reconciles uncertain promotion as sourceMerged %s", sourceMerged => {
+    const promoting = advance(8);
+    const cancelling = nextSelfEditState(promoting, event(promoting, { kind: E.CancelRequested, payload: {} }));
+    if (!cancelling.accepted) throw Error();
+    expect(selfEditSourceMerged(cancelling.job)).toBeNull();
+    const result = nextSelfEditState(cancelling.job, event(cancelling.job, { kind: E.CancellationVerified, payload: { resultReceiptId: "reconciled", sourceMerged } }));
+    expect(result.accepted && selfEditSourceMerged(result.job)).toBe(sourceMerged);
   });
 });

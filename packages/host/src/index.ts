@@ -75,3 +75,4 @@ export type { DetectedShell, ShellProbe } from "./terminals/Shells";
 export { resolveTerminalCwd } from "./terminals/Cwd";
 export type { CwdDeps, TerminalCwd } from "./terminals/Cwd";
 export type { PtyDriver, PtyHandle, PtySpawn } from "./terminals/PtyDriver";
+export { selfEditJobStatus } from "./methods/SelfEdit";

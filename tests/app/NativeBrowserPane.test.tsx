@@ -9,9 +9,26 @@ const {ClientProvider}=await import("@/client/ClientProvider");
 const {setNative}=await import("@/native/Native");
 const {createEndpointRef}=await import("@agent-harness/client-sdk");
 const {createSwapChannel}=await import("@/connection/Swap");
+const {occludeBrowsers}=await import("@/features/browser/Surface");
+const {browserClip}=await import("@/features/browser/Geometry");
 releaseDom();afterEach(cleanup);
 function fixture(){const commands:BrowserCommand[]=[],listeners=new Set<(fact:BrowserFact)=>void>();const adapter:BrowserAdapter={async command(command){commands.push(command);},subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};}};return{commands,adapter,emit(fact:BrowserFact){for(const listener of listeners)listener(fact);}};}
 const callbacks={onNavigate:(_url:string)=>undefined,onTitle:(_title:string)=>undefined,onNewTab:(_url:string)=>undefined,onFocus:()=>undefined,onClose:()=>undefined};
+test.each([{radius:"14px",expected:[13,13]},{radius:"50%",expected:[99,49]},{radius:"200px",expected:[49,49]}])("native clip uses the inner border curve for $radius",async({radius,expected})=>{
+ const view=render(<div className="main-surface" style={{border:"1px solid black",borderRadius:radius}}><div data-content/></div>);
+ const owner=view.container.firstElementChild as HTMLElement;owner.getBoundingClientRect=()=>({x:10,y:20,width:200,height:100} as DOMRect);
+ expect(browserClip(owner.firstElementChild as HTMLElement)).toEqual({x:11,y:21,width:198,height:98,radii:[expected,expected,expected,expected]});
+ await act(async()=>{await Promise.resolve();});
+});
+test("pointer on the hidden native placeholder cannot directly focus its hidden controller",async()=>{
+ const f=fixture(),lease=occludeBrowsers();
+ try{
+  const view=render(<NativeBrowserPane {...callbacks} adapter={f.adapter} scopeKey="owned" paneId="pointer" apiOrigin="http://127.0.0.1:10001" visible/>);
+  await waitFor(()=>expect(f.commands.some(command=>command.kind==="create")).toBe(true));
+  fireEvent.pointerDown(view.container.querySelector("[data-native-browser-content]")!);
+  await act(async()=>{await Promise.resolve();});expect(f.commands.filter(command=>command.kind==="focus")).toHaveLength(0);
+ }finally{lease();}
+});
 test("native URL facts do not echo navigation, while a changed trusted pane URL becomes one native intent",async()=>{
  const f=fixture(),props={...callbacks,adapter:f.adapter,scopeKey:"owned",paneId:"one",apiOrigin:"http://127.0.0.1:10001",visible:true};
  const view=render(<NativeBrowserPane {...props} url="https://example.com/"/>);

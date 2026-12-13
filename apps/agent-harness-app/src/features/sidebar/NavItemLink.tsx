@@ -9,7 +9,7 @@ import { Tip } from "./Tip";
 // when it goes to an app route, a button when it does something else (open an address outside the app). `aria-current="page"` marks the open screen.
 
 const LOOK =
-  "relative inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground";
+  "relative inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-foreground";
 
 export type NavItemLinkProps = {
   readonly label: string;

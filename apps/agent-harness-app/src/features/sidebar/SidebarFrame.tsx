@@ -34,8 +34,8 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
 
   return (
     <>
-      <SidebarHeader className="gap-2 p-2">
-        <div className="flex items-center gap-1">
+      <SidebarHeader>
+        <div className="flex w-full min-w-0 items-center gap-1">
           <label className="relative flex min-w-0 flex-1 items-center">
             <SearchIcon className="pointer-events-none absolute left-2 size-4 text-muted-foreground" aria-hidden="true" />
             <input
@@ -45,7 +45,7 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
               placeholder="Search"
               aria-label="Search session list"
               autoComplete="off"
-              className="h-8 w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent"
+              className="h-(--chrome-control-height) w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent"
             />
           </label>
         </div>
@@ -53,12 +53,8 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
       <div data-slot="sidebar-chats" className="min-h-0 flex-1 overflow-y-auto">
         {chats}
       </div>
-      {projects ? (
-        <div className="border-t p-2">
-          <ProjectSelector />
-        </div>
-      ) : null}
-      <SidebarFooter className="gap-2 border-t">
+      <SidebarFooter className="overflow-x-auto overflow-y-hidden border-t [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {projects ? <ProjectSelector /> : null}
         <NavBar routes={routes} />
       </SidebarFooter>
     </>

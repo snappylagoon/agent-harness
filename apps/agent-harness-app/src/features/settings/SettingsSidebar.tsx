@@ -29,16 +29,16 @@ export function SettingsSidebar() {
   const groups = offered(operator, builtins);
   return (
     <>
-      <SidebarHeader className="p-2">
+      <SidebarHeader className="flex-row justify-start gap-2">
         <Link
           to={placeBeforeOwnSidebar() ?? BACK_PATH}
           aria-label="Back to sessions"
-          className="flex h-8 w-full items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
+          className="flex h-(--chrome-control-height) shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
         >
           <ArrowLeftIcon className="size-4" aria-hidden="true" />
           Back
         </Link>
-        <h2 className="px-2 pt-2 pb-3 text-lg font-semibold">Settings</h2>
+        <h2 className="min-w-0 truncate text-sm font-semibold">Settings</h2>
       </SidebarHeader>
       <SidebarContent className="gap-0 px-2 pb-2">
         <div role="tablist" aria-orientation="vertical" aria-label="Settings" className="app-tabs">

@@ -19,6 +19,8 @@ export class GitError extends Error {
 export interface IGitOptions {
   /** Kill git after this long (default 120 s). */
   readonly timeoutMs?: number;
+  /** Replace the inherited environment for trusted isolated operations. */
+  readonly environment?: Readonly<Record<string, string>>;
 }
 
 /** Runs git with `args` in `cwd` and returns its trimmed output; throws `GitError` with git's own message. */
@@ -29,7 +31,7 @@ export const runGit: GitRunner = (args, cwd, options) => {
     ...(cwd === undefined ? {} : { cwd }),
     stdout: "pipe",
     stderr: "pipe",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+    env: { ...(options?.environment ?? process.env), GIT_TERMINAL_PROMPT: "0" },
     timeout: options?.timeoutMs ?? 120_000,
   });
   if (done.exitCode !== 0) {

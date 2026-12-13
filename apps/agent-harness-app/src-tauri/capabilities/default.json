@@ -11,6 +11,7 @@
     },
     "shell:allow-kill",
     "dialog:allow-open",
+    "dialog:allow-save",
     "notification:default",
     {
       "identifier": "opener:allow-open-path",

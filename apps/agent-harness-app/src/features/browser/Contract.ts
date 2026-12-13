@@ -2,14 +2,20 @@
 export const BrowserCommandKind = { Create: "create", Navigate: "navigate", Back: "back", Forward: "forward", Reload: "reload", Stop: "stop", Geometry: "geometry", Focus: "focus", Close: "close" } as const;
 export type BrowserIdentity = { scopeKey: string; paneId: string; instanceId: string };
 export type BrowserGeometry = { x: number; y: number; width: number; height: number; scale: number; revision: number; visible: boolean };
-export type BrowserCommand = BrowserIdentity & (
+export type BrowserAction =
   | { kind: "create"; url: string; apiOrigin: string; geometry: BrowserGeometry }
   | { kind: "navigate"; url: string }
   | { kind: "geometry"; geometry: BrowserGeometry }
+  | { kind: "resolve_download"; requestId: string; path: string | null }
+  | { kind: "resolve_permission"; requestId: string; allow: boolean }
+  | { kind: "cancel_request"; requestId: string }
+  | { kind: "cancel_download"; requestId: string }
   | { kind: "back" | "forward" | "reload" | "stop" | "focus" | "close" }
-);
-export const BrowserFactKind = { Snapshot: "snapshot", NewTab: "new_tab", Failed: "failed", Closed: "closed", Focused: "focused", Shortcut: "shortcut" } as const;
-export type BrowserSnapshot = { url: string; title: string; canBack: boolean; canForward: boolean; phase: "loading" | "ready" | "error"; navigationId: number; error: string | null };
+;
+export type BrowserCommand = BrowserIdentity & BrowserAction;
+export const BrowserFactKind = { Snapshot: "snapshot", NewTab: "new_tab", Failed: "failed", Closed: "closed", Focused: "focused", Shortcut: "shortcut", Prompt: "prompt", RequestClosed: "request_closed", Download: "download", Notice: "notice" } as const;
+export type BrowserPrompt = { requestId: string; url: string } & ({ kind: "download"; filename: string } | { kind: "permission"; permission: string });
+export type BrowserSnapshot = { url: string; title: string; favicon?: string | null; canBack: boolean; canForward: boolean; navigationId: number } & ({ phase: "loading" | "ready"; error: null } | { phase: "error"; error: string });
 export type BrowserFact = BrowserIdentity & { seq: number } & (
   | { kind: "snapshot"; snapshot: BrowserSnapshot }
   | { kind: "new_tab"; url: string }
@@ -17,8 +23,12 @@ export type BrowserFact = BrowserIdentity & { seq: number } & (
   | { kind: "closed" }
   | { kind: "focused" }
   | { kind: "shortcut"; action: "address" | "close" | "new_tab" }
+  | { kind: "prompt"; prompt: BrowserPrompt }
+  | { kind: "request_closed"; requestId: string }
+  | { kind: "download"; requestId: string; phase: "running" | "completed" | "interrupted" }
+  | { kind: "notice"; message: string }
 );
-export type BrowserAdapter = { command(command: BrowserCommand): Promise<void>; subscribe(listener: (fact: BrowserFact) => void): () => void };
+export type BrowserAdapter = { command(command: BrowserCommand): Promise<void>; subscribe(listener: (fact: BrowserFact) => void): () => void; saveDownload?(identity: BrowserIdentity, requestId: string, filename: string): Promise<void> };
 export type BrowserState = { instanceId: string; seq: number } & (
   | { phase: "creating" }
   | { phase: "live"; snapshot: BrowserSnapshot }
@@ -35,6 +45,10 @@ export function browserTransition(state: BrowserState, fact: BrowserFact): Brows
     case BrowserFactKind.Failed: return { ...base, phase: "failed", error: fact.error };
     case BrowserFactKind.Closed: return { ...base, phase: "closed" };
     case BrowserFactKind.Focused:
+    case BrowserFactKind.Prompt:
+    case BrowserFactKind.RequestClosed:
+    case BrowserFactKind.Download:
+    case BrowserFactKind.Notice:
     case BrowserFactKind.Shortcut:
     case BrowserFactKind.NewTab: return { ...state, seq: fact.seq };
   }

@@ -8,10 +8,11 @@ use std::{
 use tauri::{ipc::Channel, Manager};
 use webview2_com::{
     take_pwstr, AcceleratorKeyPressedEventHandler, DocumentTitleChangedEventHandler,
-    FocusChangedEventHandler, HistoryChangedEventHandler, Microsoft::Web::WebView2::Win32::*,
+    DownloadStartingEventHandler, FocusChangedEventHandler, HistoryChangedEventHandler,
+    LaunchingExternalUriSchemeEventHandler, Microsoft::Web::WebView2::Win32::*,
     NavigationCompletedEventHandler, NavigationStartingEventHandler,
-    PermissionRequestedEventHandler, ProcessFailedEventHandler, SourceChangedEventHandler,
-    WebResourceRequestedEventHandler,
+    NewWindowRequestedEventHandler, PermissionRequestedEventHandler, ProcessFailedEventHandler,
+    SourceChangedEventHandler, WebResourceRequestedEventHandler,
 };
 use windows::core::{Interface, HSTRING, PWSTR};
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
@@ -107,7 +108,7 @@ impl Navigation {
         }
     }
 }
-struct Facts {
+pub(super) struct Facts {
     command: Command,
     channel: Channel<serde_json::Value>,
     seq: Cell<u64>,
@@ -117,9 +118,18 @@ struct Facts {
     cancelled: Cell<usize>,
     committed: Cell<usize>,
     frame_ids: RefCell<BTreeSet<u64>>,
+    pub(super) requests: super::requests::Requests,
+    favicon: RefCell<Option<String>>,
+    favicon_request: Cell<u64>,
 }
 impl Facts {
-    fn send(&self, mut body: serde_json::Value) {
+    pub(super) fn navigation_id(&self) -> u64 {
+        self.navigation.borrow().id()
+    }
+    pub(super) fn instance_id(&self) -> &str {
+        &self.command.instance_id
+    }
+    pub(super) fn send(&self, mut body: serde_json::Value) {
         self.seq.set(self.seq.get() + 1);
         body["scopeKey"] = self.command.scope_key.clone().into();
         body["paneId"] = self.command.pane_id.clone().into();
@@ -139,8 +149,47 @@ impl Facts {
         core.CanGoBack(&mut back)?;
         core.CanGoForward(&mut forward)?;
         let navigation = self.navigation.borrow().clone();
-        self.send(serde_json::json!({"kind":"snapshot","snapshot":{"url":url,"title":title,"canBack":back.as_bool(),"canForward":forward.as_bool(),"phase":navigation.phase(),"navigationId":navigation.id(),"error":navigation.error()}}));
+        self.send(serde_json::json!({"kind":"snapshot","snapshot":{"url":url,"title":title,"favicon":*self.favicon.borrow(),"canBack":back.as_bool(),"canForward":forward.as_bool(),"phase":navigation.phase(),"navigationId":navigation.id(),"error":navigation.error()}}));
         Ok(())
+    }
+}
+fn request_favicon(f: &Rc<Facts>, core: &ICoreWebView2) -> windows::core::Result<()> {
+    let f = f.clone();
+    let id = f.navigation_id();
+    let callback_core = core.clone();
+    f.favicon_request.set(f.favicon_request.get() + 1);
+    let request = f.favicon_request.get();
+    unsafe {
+        core.cast::<ICoreWebView2_15>()?.GetFavicon(
+            COREWEBVIEW2_FAVICON_IMAGE_FORMAT_PNG,
+            &webview2_com::GetFaviconCompletedHandler::create(Box::new(move |result, stream| {
+                result?;
+                if f.navigation_id() != id || f.favicon_request.get() != request {
+                    return Ok(());
+                }
+                *f.favicon.borrow_mut() = None;
+                if let Some(stream) = stream {
+                    let mut bytes = vec![0u8; 65537];
+                    let mut read = 0;
+                    stream
+                        .Read(
+                            bytes.as_mut_ptr().cast(),
+                            bytes.len() as u32,
+                            Some(&mut read),
+                        )
+                        .ok()?;
+                    if read > 0 && read <= 65536 {
+                        use base64::Engine;
+                        *f.favicon.borrow_mut() = Some(format!(
+                            "data:image/png;base64,{}",
+                            base64::engine::general_purpose::STANDARD
+                                .encode(&bytes[..read as usize])
+                        ));
+                    }
+                }
+                f.snapshot(&callback_core)
+            })),
+        )
     }
 }
 fn loopback(url: &tauri::Url) -> bool {
@@ -274,23 +323,18 @@ fn create(
         cancelled: Cell::new(0),
         committed: Cell::new(0),
         frame_ids: RefCell::new(BTreeSet::new()),
+        requests: Default::default(),
+        favicon: RefCell::new(None),
+        favicon_request: Cell::new(0),
     });
     let root = profile(window, &command.scope_key)?;
     let mut context = wry::WebContext::new(Some(root));
     let nav_api = api.clone();
-    let popup_api = api.clone();
-    let popup = facts.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_additional_browser_args("")
         .with_visible(false)
         .with_focused(false)
         .with_navigation_handler(move |url| page_allowed(&url, &nav_api))
-        .with_new_window_req_handler(move |url, _| {
-            if page_allowed(&url, &popup_api) {
-                popup.send(serde_json::json!({"kind":"new_tab","url":url}));
-            }
-            wry::NewWindowResponse::Deny
-        })
         .build_as_child(window)
         .map_err(|e| e.to_string())?;
     unsafe {
@@ -353,6 +397,48 @@ fn create(
         let core = view.webview();
         let env = view.environment();
         let mut token = 0;
+        let f = facts.clone();
+        core.cast::<ICoreWebView2_15>()
+            .map_err(|error| error.to_string())?
+            .add_FaviconChanged(
+                &webview2_com::FaviconChangedEventHandler::create(Box::new(move |core, _| {
+                    if let Some(core) = core {
+                        request_favicon(&f, &core)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+            .map_err(|error| error.to_string())?;
+        let popup_api = api.clone();
+        let f = facts.clone();
+        core.add_NewWindowRequested(&NewWindowRequestedEventHandler::create(Box::new(move|_,args|{
+            if let Some(args)=args {
+                args.SetHandled(true)?;
+                let mut user=Default::default();args.IsUserInitiated(&mut user)?;
+                let mut uri=PWSTR::null();args.Uri(&mut uri)?;let url=take_pwstr(uri);
+                if user.as_bool()&&page_allowed(&url,&popup_api){f.send(serde_json::json!({"kind":"new_tab","url":url}));}
+                else{f.send(serde_json::json!({"kind":"notice","message":"A popup was blocked; scripted popup/OAuth windows are not supported yet"}));}
+            }Ok(())
+        })),&mut token).map_err(|e|e.to_string())?;
+        let f = facts.clone();
+        let app = window.app_handle().clone();
+        core.cast::<ICoreWebView2_4>()
+            .map_err(|e| e.to_string())?
+            .add_DownloadStarting(
+                &DownloadStartingEventHandler::create(Box::new(move |_, args| {
+                    if let Some(args) = args {
+                        f.requests.download(&f, &app, args)?;
+                    }
+                    Ok(())
+                })),
+                &mut token,
+            )
+            .map_err(|e| e.to_string())?;
+        let f = facts.clone();
+        core.cast::<ICoreWebView2_18>().map_err(|e|e.to_string())?.add_LaunchingExternalUriScheme(&LaunchingExternalUriSchemeEventHandler::create(Box::new(move|_,args|{
+            if let Some(args)=args{args.SetCancel(true)?;f.send(serde_json::json!({"kind":"notice","message":"External app links are blocked in this browser; use an external browser if needed"}));}Ok(())
+        })),&mut token).map_err(|e|e.to_string())?;
         let frame_api = api.clone();
         let f = facts.clone();
         core.add_FrameNavigationStarting(
@@ -360,6 +446,7 @@ fn create(
                 let args = args.ok_or_else(windows::core::Error::from_thread)?;
                 let mut uri = PWSTR::null();
                 args.Uri(&mut uri)?;
+                f.requests.cancel_pending(&f, None);
                 if !page_allowed(&take_pwstr(uri), &frame_api) {
                     let mut id = 0;
                     args.NavigationId(&mut id)?;
@@ -430,6 +517,8 @@ fn create(
                     let mut id = 0;
                     args.NavigationId(&mut id)?;
                     *f.navigation.borrow_mut() = Navigation::Loading { id };
+                    *f.favicon.borrow_mut() = None;
+                    f.requests.cancel_pending(&f, None);
                     f.snapshot(&core)?;
                 }
                 Ok(())
@@ -459,6 +548,7 @@ fn create(
                         }
                     };
                     f.snapshot(&core)?;
+                    request_favicon(&f, &core)?;
                 }
                 Ok(())
             })),
@@ -498,11 +588,12 @@ fn create(
             &mut token,
         )
         .map_err(|e| e.to_string())?;
-        // Fail closed until a shell-owned origin-specific permission prompt is implemented and proved.
+        let app = window.app_handle().clone();
+        let f = facts.clone();
         core.add_PermissionRequested(
             &PermissionRequestedEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {
-                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                    f.requests.permission(&f, &app, args)?;
                 }
                 Ok(())
             })),
@@ -510,7 +601,7 @@ fn create(
         )
         .map_err(|e| e.to_string())?;
         let f = facts.clone();
-        core.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move|_,_|{f.send(serde_json::json!({"kind":"failed","error":"Browser process stopped; reopen this pane to retry"}));Ok(())})),&mut token).map_err(|e|e.to_string())?;
+        core.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move|_,_|{f.requests.close(&f);f.send(serde_json::json!({"kind":"failed","error":"Browser process stopped; reopen this pane to retry"}));Ok(())})),&mut token).map_err(|e|e.to_string())?;
     }
     geometry(&view, initial_geometry)?;
     view.load_url(url).map_err(|e| e.to_string())?;
@@ -583,6 +674,7 @@ pub fn command(
         });
         let removed = REGISTRY.with(|all| all.borrow_mut().remove(&command.instance_id));
         if let Some(slot) = &slot {
+            slot.facts.requests.close(&slot.facts);
             slot.facts.send(serde_json::json!({"kind":"closed"}));
         }
         drop(removed);
@@ -591,6 +683,23 @@ pub fn command(
     }
     let slot = slot.ok_or("Stale or creating browser instance")?;
     match command.action {
+        Action::ResolveDownload { request_id, path } => {
+            slot.facts
+                .requests
+                .resolve(&slot.facts, &request_id, Some(path), None)
+        }
+        Action::ResolvePermission { request_id, allow } => {
+            slot.facts
+                .requests
+                .resolve(&slot.facts, &request_id, None, Some(allow))
+        }
+        Action::CancelRequest { request_id } => {
+            slot.facts
+                .requests
+                .cancel_pending(&slot.facts, Some(&request_id));
+            Ok(())
+        }
+        Action::CancelDownload { request_id } => slot.facts.requests.cancel_download(&request_id),
         Action::Geometry { geometry: g } => {
             if g.revision > slot.revision.get() {
                 geometry(&slot.view, &g)?;
@@ -691,8 +800,57 @@ pub(crate) fn close_all() {
             closed.borrow_mut().insert(id.clone());
         });
         if let Slot::Live(surface) = slot {
+            surface.facts.requests.close(&surface.facts);
             surface.facts.send(serde_json::json!({"kind":"closed"}));
         }
     }
     drop(slots);
+}
+
+pub(super) fn expire_request(instance: &str, request_id: &str) {
+    let surface = REGISTRY.with(|all| match all.borrow().get(instance) {
+        Some(Slot::Live(surface)) => Some(surface.clone()),
+        _ => None,
+    });
+    if let Some(surface) = surface {
+        surface
+            .facts
+            .requests
+            .cancel_pending(&surface.facts, Some(request_id));
+    }
+}
+
+/// Debug-only owned fixture input, never registered by the product shell.
+#[cfg(debug_assertions)]
+pub(crate) fn fixture_click(instance: &str, x: f64, y: f64) -> Result<(), String> {
+    if !x.is_finite()
+        || !y.is_finite()
+        || !(0.0..32768.0).contains(&x)
+        || !(0.0..32768.0).contains(&y)
+    {
+        return Err("Invalid owned input coordinates".into());
+    }
+    let surface = REGISTRY
+        .with(|all| match all.borrow().get(instance) {
+            Some(Slot::Live(surface)) => Some(surface.clone()),
+            _ => None,
+        })
+        .ok_or("Missing owned surface")?;
+    fixture_mouse_step(surface.view.webview(), x, y, 0).map_err(|error| error.to_string())
+}
+#[cfg(debug_assertions)]
+fn fixture_mouse_step(
+    core: ICoreWebView2,
+    x: f64,
+    y: f64,
+    index: usize,
+) -> windows::core::Result<()> {
+    let kind = ["mouseMoved", "mousePressed", "mouseReleased"][index];
+    let callback_core = core.clone();
+    unsafe {
+        core.CallDevToolsProtocolMethod(&HSTRING::from("Input.dispatchMouseEvent"),&HSTRING::from(serde_json::json!({"type":kind,"x":x,"y":y,"button":if index==0{"none"}else{"left"},"buttons":if index==1{1}else{0},"clickCount":if index==0{0}else{1}}).to_string()),&webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move|result,value|{
+        println!("Owned native input {kind}: {result:?} {value}");result?;
+        if index<2{fixture_mouse_step(callback_core,x,y,index+1)?;}Ok(())
+    })))
+    }
 }

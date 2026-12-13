@@ -31,6 +31,8 @@ program in another repository) imports entries only. Every other file is interna
 
 Browser code imports `@agent-harness/core/ModelSelection` through its exact public export, rather than the core root or internal source paths. Its runtime dependency closure contains only the pure selection modules and shared effort vocabulary. Generation settings preserve their existing effort exports from that same owner; the client SDK remains protocol-only.
 
+The session-owned automation catalogue adds `AutomationScript`, `AutomationManifest`, `AutomationScriptDocument`, `AutomationScriptSummary` and `IAutomationScriptRepository` to the sessions entry, and `createAutomationScript`, `updateAutomationScript`, `listAutomationScripts`, `getAutomationScript`, `deleteAutomationScript` with their input types to its existing `./services` entry. `IHost` exposes those five methods. Core re-exports `AUTOMATION_DOCUMENT_KIND`, `AUTOMATION_SOURCE_MAX_BYTES` and `AutomationScriptState` from the protocol's single definitions. The SDK derives `automation.scripts.*` and exports the document/summary types, `AUTOMATION_SOURCE_MAX_BYTES` and `CONFIG_DOCUMENT_KINDS`; see [PROTOCOL.md](PROTOCOL.md#automation-source-catalogue). No runtime executor is part of these browser-safe contracts.
+
 The exact list is the `exports` map of each `packages/<name>/package.json`; the names an entry exports are in its `src/index.ts` (or the
 file the path names). `config/plugins.consumer.yaml` shows a plugins file written with specifiers only.
 

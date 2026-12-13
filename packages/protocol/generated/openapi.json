@@ -17,6 +17,9 @@
   ],
   "tags": [
     {
+      "name": "automation"
+    },
+    {
       "name": "meta"
     },
     {
@@ -123,6 +126,1082 @@
     }
   ],
   "paths": {
+    "/api/v1/harness/automation/scripts": {
+      "post": {
+        "operationId": "automation_scripts_create",
+        "summary": "Save an immutable session-owned automation source revision; saving never executes",
+        "tags": [
+          "automation"
+        ],
+        "x-method": "automation.scripts.create",
+        "x-transport": "rest",
+        "x-scope": "automation:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "session_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 262144
+                  },
+                  "manifest": {
+                    "type": "object",
+                    "properties": {
+                      "api_version": {
+                        "type": "number",
+                        "const": 1
+                      },
+                      "language": {
+                        "type": "string",
+                        "enum": [
+                          "javascript",
+                          "typescript"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "api_version",
+                      "language"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "session_id",
+                  "name",
+                  "source",
+                  "manifest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "source_sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "manifest": {
+                          "type": "object",
+                          "properties": {
+                            "api_version": {
+                              "type": "number",
+                              "const": 1
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "javascript",
+                                "typescript"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "api_version",
+                            "language"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 262144
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "session_id",
+                        "name",
+                        "revision",
+                        "source_sha256",
+                        "manifest",
+                        "created_at",
+                        "updated_at",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "get": {
+        "operationId": "automation_scripts_list",
+        "summary": "List a session's active scripts without source",
+        "tags": [
+          "automation"
+        ],
+        "x-method": "automation.scripts.list",
+        "x-transport": "rest",
+        "x-scope": "automation:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Opaque cursor from a previous page",
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "name": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "revision": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "source_sha256": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              },
+                              "manifest": {
+                                "type": "object",
+                                "properties": {
+                                  "api_version": {
+                                    "type": "number",
+                                    "const": 1
+                                  },
+                                  "language": {
+                                    "type": "string",
+                                    "enum": [
+                                      "javascript",
+                                      "typescript"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "api_version",
+                                  "language"
+                                ],
+                                "additionalProperties": false
+                              },
+                              "created_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              },
+                              "updated_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "session_id",
+                              "name",
+                              "revision",
+                              "source_sha256",
+                              "manifest",
+                              "created_at",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/automation/scripts/{script_id}": {
+      "put": {
+        "operationId": "automation_scripts_update",
+        "summary": "Append a revision if the current revision matches",
+        "tags": [
+          "automation"
+        ],
+        "x-method": "automation.scripts.update",
+        "x-transport": "rest",
+        "x-scope": "automation:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "expected_revision": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "source": {
+                    "type": "string",
+                    "maxLength": 262144
+                  },
+                  "manifest": {
+                    "type": "object",
+                    "properties": {
+                      "api_version": {
+                        "type": "number",
+                        "const": 1
+                      },
+                      "language": {
+                        "type": "string",
+                        "enum": [
+                          "javascript",
+                          "typescript"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "api_version",
+                      "language"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "expected_revision",
+                  "name",
+                  "source",
+                  "manifest"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "source_sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "manifest": {
+                          "type": "object",
+                          "properties": {
+                            "api_version": {
+                              "type": "number",
+                              "const": 1
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "javascript",
+                                "typescript"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "api_version",
+                            "language"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 262144
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "session_id",
+                        "name",
+                        "revision",
+                        "source_sha256",
+                        "manifest",
+                        "created_at",
+                        "updated_at",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_script_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_script_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "version_conflict"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "get": {
+        "operationId": "automation_scripts_get",
+        "summary": "Read the current or a historical immutable source revision",
+        "tags": [
+          "automation"
+        ],
+        "x-method": "automation.scripts.get",
+        "x-transport": "rest",
+        "x-scope": "automation:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "name": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "revision": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "source_sha256": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        },
+                        "manifest": {
+                          "type": "object",
+                          "properties": {
+                            "api_version": {
+                              "type": "number",
+                              "const": 1
+                            },
+                            "language": {
+                              "type": "string",
+                              "enum": [
+                                "javascript",
+                                "typescript"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "api_version",
+                            "language"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "created_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        "source": {
+                          "type": "string",
+                          "maxLength": 262144
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "session_id",
+                        "name",
+                        "revision",
+                        "source_sha256",
+                        "manifest",
+                        "created_at",
+                        "updated_at",
+                        "source"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_script_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_script_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "automation_scripts_delete",
+        "summary": "Tombstone a script if its current revision matches; history remains stored",
+        "tags": [
+          "automation"
+        ],
+        "x-method": "automation.scripts.delete",
+        "x-transport": "rest",
+        "x-scope": "automation:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "script_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "expected_revision",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "deleted": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "deleted"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: automation_script_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "automation_script_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: version_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "version_conflict"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "operationId": "meta_health",
@@ -29784,8 +30863,7 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin"
-              ],
-              "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+              ]
             }
           },
           {
@@ -29969,8 +31047,7 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin"
-              ],
-              "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+              ]
             }
           },
           {
@@ -30155,8 +31232,7 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin"
-              ],
-              "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+              ]
             }
           },
           {
@@ -30324,8 +31400,7 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin"
-              ],
-              "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+              ]
             }
           },
           {
@@ -30505,8 +31580,7 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin"
-              ],
-              "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+              ]
             }
           },
           {
@@ -30686,8 +31760,7 @@
                 "skill",
                 "mcp_server",
                 "ui_plugin"
-              ],
-              "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+              ]
             }
           },
           {
@@ -43527,6 +44600,7 @@
           "attribution_rejected",
           "auth_invalid",
           "auth_required",
+          "automation_script_not_found",
           "bad_cursor",
           "bad_pattern",
           "cancel_is_not_a_resolution",
@@ -48983,9 +50057,10 @@
               "prompt",
               "skill",
               "mcp_server",
-              "ui_plugin"
+              "ui_plugin",
+              "automation_script"
             ],
-            "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+            "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"
           },
           "key": {
             "type": "string",
@@ -49091,9 +50166,10 @@
               "prompt",
               "skill",
               "mcp_server",
-              "ui_plugin"
+              "ui_plugin",
+              "automation_script"
             ],
-            "description": "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`"
+            "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"
           },
           "key": {
             "type": "string",

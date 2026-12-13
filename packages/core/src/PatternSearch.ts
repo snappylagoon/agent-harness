@@ -10,6 +10,8 @@
  * finds `a.cs` as well as `x/y/a.cs`), as a shell does.
  */
 
+import { AiErrorCode } from "./ErrorCodes";
+
 /** The longest glob a search takes. */
 export const GLOB_MAX = 200;
 /** The longest regular expression a search takes. */
@@ -17,7 +19,7 @@ export const GREP_MAX_PATTERN = 200;
 
 export class PatternError extends Error {
   constructor(
-    readonly code: "invalid_input" | "pattern_too_long" | "bad_pattern",
+    readonly code: typeof AiErrorCode.InvalidInput | "pattern_too_long" | "bad_pattern",
     message: string,
     readonly detail: Readonly<Record<string, unknown>> | null = null,
   ) {
@@ -31,7 +33,7 @@ const escapeChar = (char: string): string => char.replace(/[.+^$()|[\]\{}*?]/g, 
 /** The glob as a regular expression over a whole path. */
 export function globToRegExp(glob: string | null | undefined, options: { readonly globstar?: boolean } = {}): RegExp {
   if (glob === null || glob === undefined || glob === "") {
-    throw new PatternError("invalid_input", "glob needs a glob");
+    throw new PatternError(AiErrorCode.InvalidInput, "glob needs a glob");
   }
   if (glob.length > GLOB_MAX) {
     throw new PatternError("pattern_too_long", `the glob is ${glob.length} characters; at most ${GLOB_MAX}`, { max: GLOB_MAX });
@@ -75,7 +77,7 @@ export function globToRegExp(glob: string | null | undefined, options: { readonl
 /** The pattern as JavaScript compiles it, with `flags` (the history search is case-insensitive). */
 export function compileRegex(pattern: string | null | undefined, flags: string = "i"): RegExp {
   if (pattern === null || pattern === undefined || pattern === "") {
-    throw new PatternError("invalid_input", "grep needs a pattern");
+    throw new PatternError(AiErrorCode.InvalidInput, "grep needs a pattern");
   }
   if (pattern.length > GREP_MAX_PATTERN) {
     throw new PatternError("pattern_too_long", `the pattern is ${pattern.length} characters; at most ${GREP_MAX_PATTERN}`, {

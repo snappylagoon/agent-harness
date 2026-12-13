@@ -90,3 +90,4 @@ Plans, decision records, investigations and reports: what was decided, found or 
 ## Writing a spec
 
 A spec starts with a `Status:` line (proposed, decided, built, superseded) and the date or commit it was written against. When part of it is built, say which part and where the code departs from it, and move the how-it-works text into a page of `docs/`.
+| [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |

@@ -1,0 +1,14 @@
+{
+  "common.actions.cancel": {
+    "message": "Cancel",
+    "comment": "Cancel the current action."
+  },
+  "common.greeting.hello": {
+    "message": "Hello, {name}",
+    "comment": "Greeting; name is a display name, never translated."
+  },
+  "common.items.count": {
+    "message": "{count, plural, one {# item} other {# items}}",
+    "comment": "Item count; count is numeric."
+  }
+}

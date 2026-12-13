@@ -217,5 +217,5 @@ export async function* runClaimed(
 }
 
 /** What runs a turn's delegates: a child session of the turn, whose turns are started and executed by this module. */
-export const delegatesOf: DelegateRunnerFactory = (env, sessionId, turnId, explicit) =>
-  new SessionDelegateRunner(env, { startTurn, executeTurn }, sessionId, turnId, explicit);
+export const delegatesOf: DelegateRunnerFactory = (env, sessionId, turnId, explicit, permissions) =>
+  new SessionDelegateRunner(env, { startTurn, executeTurn }, sessionId, turnId, explicit, permissions);

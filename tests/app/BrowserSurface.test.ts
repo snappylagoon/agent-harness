@@ -45,3 +45,16 @@ test.each([false,true])("content focus waits for overlay release; chrome cancell
  const lease=occludeBrowsers();await lease.ready;surface.deferFocus();if(cancelled)surface.cancelFocus();
  expect(commands.some(command=>command.kind==="focus")).toBe(false);lease();await new Promise(resolve=>setTimeout(resolve,0));expect(commands.filter(command=>command.kind==="focus").length).toBe(cancelled?0:1);surface.close();
 });
+test("stale geometry acknowledgements cannot focus a newer allocation",async()=>{
+ const commands:BrowserCommand[]=[],acknowledgements:(()=>void)[]=[];
+ const adapter:BrowserAdapter={subscribe:()=>()=>undefined,command(command){commands.push(command);return command.kind==="geometry"?new Promise<void>(resolve=>acknowledgements.push(resolve)):Promise.resolve();}};
+ const surface=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"stale-focus",instanceId:"stale-focus"});
+ surface.measure({x:0,y:0,width:400,height:300,scale:1,visible:true});surface.focus();
+ acknowledgements[0]!();await new Promise(resolve=>setTimeout(resolve,0));expect(commands.some(command=>command.kind==="focus")).toBe(false);
+ acknowledgements[1]!();await new Promise(resolve=>setTimeout(resolve,0));expect(commands.filter(command=>command.kind==="focus")).toHaveLength(1);surface.close();
+});
+test("a real focus failure from the current visible allocation remains reportable",async()=>{
+ const errors:unknown[]=[];const adapter:BrowserAdapter={subscribe:()=>()=>undefined,async command(command){if(command.kind==="focus")throw Error("controller disconnected");}};
+ const surface=registerBrowserSurface(adapter,{scopeKey:"scope",paneId:"focus-error",instanceId:"focus-error"},()=>undefined,error=>errors.push(error));
+ surface.measure({x:0,y:0,width:400,height:300,scale:1,visible:true});surface.focus();await new Promise(resolve=>setTimeout(resolve,0));expect(String(errors[0])).toContain("controller disconnected");surface.close();
+});

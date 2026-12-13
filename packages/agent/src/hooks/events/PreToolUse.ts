@@ -5,6 +5,7 @@ import type { HookEventDescriptor } from "../Descriptor";
 import { HookEvent } from "../Names";
 import { hookPayload } from "../Payload";
 import { TOOL_CALL_SHAPE } from "../Projections";
+import { AiPermissionSettingsSchema } from "../../tools/Permissions";
 
 /**
  * Before a tool call runs, after the model requested it. The gate may block, modify the input, or ask.
@@ -18,6 +19,7 @@ export const PreToolUsePayloadSchema = hookPayload(HookEvent.PreToolUse, {
   ...TOOL_CALL_SHAPE,
   step: z.number().int(),
   access: z.string().nullable(),
+  permissions: AiPermissionSettingsSchema.nullable().optional(),
 });
 export type PreToolUsePayload = z.infer<typeof PreToolUsePayloadSchema>;
 

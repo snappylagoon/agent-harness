@@ -21,7 +21,8 @@ export class SelfEditJobsService {
       const { requestId, sessionId, issueId, target, authorization, deadline } = existing;
       if (requestId !== input.requestId || sessionId !== input.sessionId || issueId !== input.issueId || deadline !== input.deadline ||
         Object.keys(target).some(k => target[k as keyof typeof target] !== input.target[k as keyof typeof target]) ||
-        Object.keys(authorization).some(k => authorization[k as keyof typeof authorization] !== input.authorization[k as keyof typeof authorization])) {
+        Object.keys(authorization).some(k => k !== "commands" && authorization[k as keyof typeof authorization] !== input.authorization[k as keyof typeof authorization]) ||
+        JSON.stringify(authorization.commands) !== JSON.stringify(input.authorization.commands)) {
         throw new SessionConflict(AiErrorCode.SelfEditConflict, "request id already identifies different work");
       }
       return existing;

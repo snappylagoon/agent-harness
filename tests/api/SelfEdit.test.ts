@@ -10,7 +10,7 @@ let sessionId: string;
 const route = `${HARNESS_PREFIX}/self-edit/jobs`;
 const body = (requestId = "request") => ({ request_id: requestId, session_id: sessionId,
   target: { repo_identity: "repo", base_checkout: "/base", base_ref: "refs/heads/main", captured_base_sha: "a".repeat(40), deployment_id: "d", deployed_build_id: "old" },
-  authorization: { worktree: true, env_copy: false, local_merge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
+  authorization: { execution_mode: "trusted_same_user", commands: [{ argv: ["bun", "--no-env-file", "test"], timeout_ms: 60000 }], worktree: true, env_copy: false, local_merge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
 beforeAll(async () => { running = await startServer(); sessionId = (await running.host.createSession({ caller: ANN })).session.id; });
 afterAll(cleanup);
 describe("self-edit authorized REST vertical slice", () => {
@@ -20,6 +20,8 @@ describe("self-edit authorized REST vertical slice", () => {
     expect(first.json.data).toMatchObject({ phase: "requested", session_id: sessionId, attempt: 1, revision: 0, source_merged: false });
     expect((await call(running, "POST", route, { body: body() })).json.data).toEqual(first.json.data);
     expect(JSON.stringify(first.json.data)).not.toContain("base_checkout");
+    expect(first.json.data.authorization).toMatchObject({ execution_mode: "trusted_same_user" });
+    expect(first.json.data.authorization).not.toHaveProperty("commands");
   });
   test.each([
     ["agha_reader_secret", 403, WireErrorCode.ForbiddenScope], ["agha_bob_secret", 404, AiErrorCode.SelfEditNotFound],
@@ -42,7 +44,7 @@ describe("self-edit authorized REST vertical slice", () => {
     try {
       const made = await client.selfEdit.create({ requestId: "sdk", sessionId,
         target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
-        authorization: { worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
+        authorization: { executionMode: "trusted_same_user" as const, commands: [{ argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
       const cancelled = await client.selfEdit.cancel({ jobId: made.jobId, commandId: "stop", expectedRevision: made.revision });
       expect(cancelled).toMatchObject({ phase: "cancelled", sourceMerged: false, revision: 2 });
       expect(await client.selfEdit.status({ jobId: made.jobId })).toEqual(cancelled);
@@ -64,7 +66,7 @@ describe("self-edit authorized REST vertical slice", () => {
       const service = new SelfEditJobsService({ uow: env.uow, access: env.access, tenant: running.host.tenant });
       const job = await service.create(ANN, { requestId: "rollback", sessionId, target: {
         repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
-        authorization: { worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
+        authorization: { executionMode: "trusted_same_user" as const, commands: [{ argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
       jobId = job.jobId;
       throw new Error("fixture rollback");
     })).rejects.toThrow("fixture rollback");

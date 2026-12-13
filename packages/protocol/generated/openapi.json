@@ -240,13 +240,52 @@
                       },
                       "restart": {
                         "type": "boolean"
+                      },
+                      "execution_mode": {
+                        "type": "string",
+                        "enum": [
+                          "trusted_same_user",
+                          "enforced_loopback"
+                        ]
+                      },
+                      "commands": {
+                        "minItems": 1,
+                        "maxItems": 16,
+                        "type": "array",
+                        "items": {
+                          "type": "object",
+                          "properties": {
+                            "argv": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "string",
+                                "maxLength": 2048,
+                                "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+                              }
+                            },
+                            "timeout_ms": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 600000
+                            }
+                          },
+                          "required": [
+                            "argv",
+                            "timeout_ms"
+                          ],
+                          "additionalProperties": false
+                        }
                       }
                     },
                     "required": [
                       "worktree",
                       "env_copy",
                       "local_merge",
-                      "restart"
+                      "restart",
+                      "execution_mode",
+                      "commands"
                     ],
                     "additionalProperties": false
                   },
@@ -334,13 +373,21 @@
                             },
                             "restart": {
                               "type": "boolean"
+                            },
+                            "execution_mode": {
+                              "type": "string",
+                              "enum": [
+                                "trusted_same_user",
+                                "enforced_loopback"
+                              ]
                             }
                           },
                           "required": [
                             "worktree",
                             "env_copy",
                             "local_merge",
-                            "restart"
+                            "restart",
+                            "execution_mode"
                           ],
                           "additionalProperties": false
                         },
@@ -562,13 +609,21 @@
                             },
                             "restart": {
                               "type": "boolean"
+                            },
+                            "execution_mode": {
+                              "type": "string",
+                              "enum": [
+                                "trusted_same_user",
+                                "enforced_loopback"
+                              ]
                             }
                           },
                           "required": [
                             "worktree",
                             "env_copy",
                             "local_merge",
-                            "restart"
+                            "restart",
+                            "execution_mode"
                           ],
                           "additionalProperties": false
                         },
@@ -789,13 +844,21 @@
                             },
                             "restart": {
                               "type": "boolean"
+                            },
+                            "execution_mode": {
+                              "type": "string",
+                              "enum": [
+                                "trusted_same_user",
+                                "enforced_loopback"
+                              ]
                             }
                           },
                           "required": [
                             "worktree",
                             "env_copy",
                             "local_merge",
-                            "restart"
+                            "restart",
+                            "execution_mode"
                           ],
                           "additionalProperties": false
                         },
@@ -1042,13 +1105,21 @@
                             },
                             "restart": {
                               "type": "boolean"
+                            },
+                            "execution_mode": {
+                              "type": "string",
+                              "enum": [
+                                "trusted_same_user",
+                                "enforced_loopback"
+                              ]
                             }
                           },
                           "required": [
                             "worktree",
                             "env_copy",
                             "local_merge",
-                            "restart"
+                            "restart",
+                            "execution_mode"
                           ],
                           "additionalProperties": false
                         },

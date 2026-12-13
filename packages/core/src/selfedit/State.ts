@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { SelfEditExecutionMode } from "@agent-harness/protocol";
+export { SelfEditExecutionMode } from "@agent-harness/protocol";
 /** Durable lifecycle facts. Only a trusted effect owner calls the reducer; public commands cannot submit facts. */
 export const SelfEditPhase = {
   Requested: "requested", Preparing: "preparing", Editing: "editing", Verifying: "verifying",
@@ -22,7 +24,10 @@ export const SelfEditEventKind = {
 export type SelfEditEventKind = (typeof SelfEditEventKind)[keyof typeof SelfEditEventKind];
 export type SelfEditAuthorization = {
   readonly worktree: true; readonly envCopy: boolean; readonly localMerge: boolean; readonly restart: boolean;
+  readonly executionMode: SelfEditExecutionMode;
+  readonly commands: readonly SelfEditCommandScope[];
 };
+export type SelfEditCommandScope = { readonly argv: readonly string[]; readonly timeoutMs: number };
 export type SelfEditTarget = {
   readonly repoIdentity: string; readonly baseCheckout: string; readonly baseRef: string;
   readonly capturedBaseSha: string; readonly deploymentId: string; readonly deployedBuildId: string;

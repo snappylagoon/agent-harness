@@ -26,7 +26,8 @@ export function hostRetrySelfEditJob(host: SelfEditHost, input: SelfEditCallerIn
 export function selfEditJobStatus(job: SelfEditJob) {
   return { jobId: job.jobId, requestId: job.requestId, sessionId: job.sessionId, issueId: job.issueId,
     phase: job.phase, attempt: job.attempt, revision: job.revision, deadline: job.deadline,
-    authorization: job.authorization,
+    authorization: { worktree: job.authorization.worktree, envCopy: job.authorization.envCopy, localMerge: job.authorization.localMerge,
+      restart: job.authorization.restart, executionMode: job.authorization.executionMode },
     sourceMerged: selfEditSourceMerged(job),
   };
 }

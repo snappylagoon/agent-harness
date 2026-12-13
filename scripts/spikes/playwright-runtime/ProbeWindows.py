@@ -1,0 +1,77 @@
+"""Synthetic positive controls for the native AppContainer probe; no real endpoints."""
+import argparse
+import os
+import pathlib
+import socket
+import subprocess
+import threading
+import time
+
+parser = argparse.ArgumentParser()
+parser.add_argument('mode', choices=['node', 'browser', 'deadline', 'cancel'])
+args = parser.parse_args()
+root = pathlib.Path(__file__).resolve().parents[3]
+fixture = root / '.tmp/playwright-runtime-fixture'
+env = {key: os.environ[key] for key in ['SystemRoot', 'TEMP', 'TMP'] if key in os.environ}
+control = subprocess.Popen([str(fixture / 'node.exe'), '-e', 'setInterval(()=>{},1000)'], env=env, cwd=fixture, creationflags=subprocess.CREATE_NO_WINDOW)
+listener = socket.socket()
+listener.bind(('127.0.0.1', 0))
+listener.listen()
+listener.settimeout(.1)
+accepted = []
+stopping = threading.Event()
+
+
+def serve():
+    while not stopping.is_set():
+        try:
+            connection, _ = listener.accept()
+            accepted.append(True)
+            connection.close()
+        except socket.timeout:
+            continue
+
+
+server = threading.Thread(target=serve)
+server.start()
+port = listener.getsockname()[1]
+(fixture / 'network-port.txt').write_text(str(port))
+with socket.create_connection(('127.0.0.1', port), timeout=1):
+    pass
+start = time.monotonic()
+child = None
+try:
+    for path in [fixture / 'scratch/phase.log', fixture / 'scratch/cleanup-proof.json', fixture / 'cancel.request']:
+        path.unlink(missing_ok=True)
+    print('[0.0s] positive-control loopback listener and unrelated owned Node started', flush=True)
+    child = subprocess.Popen(['powershell', '-NoProfile', '-File', str(pathlib.Path(__file__).with_suffix('.ps1')), '-Mode', args.mode], cwd=root)
+    if args.mode == 'cancel':
+        phase = fixture / 'scratch/phase.log'
+        while child.poll() is None:
+            if phase.exists() and 'nested child spawned' in phase.read_text():
+                # The worker must be looping before the external cancellation signal.
+                time.sleep(.2)
+                (fixture / 'cancel.request').write_text('synthetic-supervisor-stop')
+                print(f'[{time.monotonic()-start:.1f}s] external supervisor cancellation sent', flush=True)
+                break
+            if time.monotonic()-start > 10:
+                raise TimeoutError('STALE: nested child did not reach cancellation fixture')
+            time.sleep(.05)
+    code = child.wait(timeout=30)
+    if control.poll() is not None:
+        raise AssertionError('Unrelated synthetic Node was stopped')
+    print(f'[{time.monotonic()-start:.1f}s] unrelated synthetic Node survived; loopback accepted={len(accepted)} (one positive control)', flush=True)
+    if args.mode == 'node' and len(accepted) != 1:
+        raise AssertionError('AppContainer reached the controlled loopback endpoint')
+    raise SystemExit(code)
+finally:
+    if child is not None and child.poll() is None:
+        subprocess.run(['taskkill', '/PID', str(child.pid), '/T', '/F'], timeout=10, capture_output=True)
+        child.wait(timeout=5)
+    control.terminate()
+    control.wait(timeout=5)
+    stopping.set()
+    server.join(timeout=2)
+    listener.close()
+    for path in [fixture / 'network-port.txt', fixture / 'cancel.request']:
+        path.unlink(missing_ok=True)

@@ -1,0 +1,12 @@
+[
+  { "id": "app.format.now", "message": "now", "comment": "Compact relative time for a timestamp less than a minute old." },
+  { "id": "app.format.minutes", "message": "{count}m", "comment": "Compact age in minutes, e.g. 5m." },
+  { "id": "app.format.hours", "message": "{count}h", "comment": "Compact age in hours, e.g. 1h." },
+  { "id": "app.format.days", "message": "{count}d", "comment": "Compact age in days, e.g. 2d." },
+  { "id": "app.format.weeks", "message": "{count}w", "comment": "Compact age in weeks, e.g. 3w." },
+  { "id": "app.format.months", "message": "{count}mo", "comment": "Compact age in months, e.g. 2mo." },
+  { "id": "app.format.years", "message": "{count}y", "comment": "Compact age in years, e.g. 1y." },
+  { "id": "app.format.bytes", "message": "{size} B", "comment": "Binary attachment byte size; size is already formatted." },
+  { "id": "app.format.kilobytes", "message": "{size} KB", "comment": "Binary attachment size using a 1024 divisor, preserves current label." },
+  { "id": "app.format.megabytes", "message": "{size} MB", "comment": "Binary attachment size using a 1024 squared divisor, preserves current label." }
+]

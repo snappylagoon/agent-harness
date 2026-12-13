@@ -6,6 +6,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Playwright runner investigation](2026-12-13-playwright-runner-investigation.md) | Research complete: reusable API/session/storage/event owners, local/server execution boundaries and isolation gaps |
+| [Playwright runner plan](2026-12-13-playwright-runner-plan.md) | Proposed: shared managed automation service, immutable script runs, cancellation, scoped artifacts and isolated desktop/server workers; platform feasibility gates pending |
 | [Modal viewport bounds](reports/2026-12-13-modal-viewport-bounds.md) | Built: shared viewport containment, scrollable pasted preview and producer-level success-notice removal; 64 real geometry cases and focused lifecycle evidence |
 | [SELF_EDIT_LIFECYCLE_PLAN.md](SELF_EDIT_LIFECYCLE_PLAN.md) | Proposed: isolated worktree and required environment provisioning, exact integration proof, local merge, surviving restart supervisor and crash recovery; implementation and native gates pending |
 | [Self-edit lifecycle investigation](investigations/2026-12-13-self-edit-lifecycle.md) | Research complete: reusable workspace/delegation/promotion owners and missing environment, snapshot, supervision and recovery boundaries |

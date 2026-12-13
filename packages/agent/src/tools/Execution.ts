@@ -14,6 +14,7 @@ import {
   type IAiToolRuntime,
 } from "./Contract";
 import type { IAiJobHost } from "./Jobs";
+import type { AiPermissionSettings } from "./Permissions";
 import { SEPARATOR } from "./Router";
 
 /**
@@ -146,7 +147,8 @@ export class AiToolBatch {
       delegates?: IAiDelegateRunner | null;
       /** The conversation the batch runs in. */
       conversationId?: string | null;
-
+      /** The run's effective grant, inherited by bare in-memory delegates. */
+      permissions?: AiPermissionSettings | null;
     },
   ) {
     this.bound = new Semaphore(options.limit);
@@ -246,6 +248,7 @@ export class AiToolBatch {
         ...(this.options.jobs ? { jobs: this.options.jobs } : {}),
         ...(this.options.delegates ? { delegates: this.options.delegates } : {}),
         ...(this.options.conversationId ? { conversationId: this.options.conversationId } : {}),
+        ...(this.options.permissions ? { permissions: this.options.permissions } : {}),
       });
       // the loop can wait for a deferred answer
       return await invokeSafely(this.runtime, invocation, { defer: true });

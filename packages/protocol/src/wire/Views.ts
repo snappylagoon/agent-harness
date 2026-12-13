@@ -1066,7 +1066,7 @@ export const ModelCatalogueTestResult = z.object({
 
 // ── version history (docs/specs/VERSION_HISTORY_AND_PICKERS_PLAN.md, section 2.3) ────────────────
 
-export const DocumentKindWire = z.enum(DOCUMENT_KINDS).meta({ description: "What is versioned: `agent`, `prompt`, `skill`, `mcp_server` or `ui_plugin`" });
+export const DocumentKindWire = z.enum(DOCUMENT_KINDS).meta({ description: "What is versioned: configuration documents or session-owned automation source (read through its catalogue)" });
 export const VersionSourceWire = z.enum(VERSION_SOURCES).meta({ description: "Where the version came from" });
 
 /** What the save of a file-backed document says about its history: `skipped_too_large` when the live save worked but the version was not recorded. */

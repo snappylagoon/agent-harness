@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { QueryKey } from "@tanstack/react-query";
 import { useMemo } from "react";
 
-import type { DocumentKind } from "@agent-harness/client-sdk";
+import type { ConfigDocumentKind } from "@agent-harness/client-sdk";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -13,7 +13,7 @@ import type { HistoryRestore, HistorySource, VersionRef } from "./History";
 // the compare of a document.
 
 /** The source of a file-backed document on the app's client. */
-export function useDocumentSource(kind: DocumentKind, key: string): HistorySource {
+export function useDocumentSource(kind: ConfigDocumentKind, key: string): HistorySource {
   const client = useClient();
   return useMemo(() => documentSource(client, kind, key), [client, kind, key]);
 }
@@ -34,7 +34,7 @@ export function useVersionDiff(source: HistorySource, from: VersionRef | null, t
 }
 
 /** The documents of a file-backed kind that have a history (`versions.keys`), deleted ones included. */
-export function useVersionKeys(kind: DocumentKind) {
+export function useVersionKeys(kind: ConfigDocumentKind) {
   const client = useClient();
   return useQuery({ queryKey: keys.versions.keys(kind), queryFn: async () => (await client.versions.keys({ kind, limit: 200 })).items, retry: false });
 }

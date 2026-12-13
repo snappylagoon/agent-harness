@@ -1,0 +1,17 @@
+# Automation scripts
+
+The session-owned catalogue saves JavaScript or TypeScript source without executing it. Desktop/local and REST clients use the same SDK methods under `client.automation.scripts`: `create`, `update`, `list`, `get` and `delete`.
+
+Create requires `sessionId`, `name`, `source` and `manifest: { apiVersion: 1, language: "typescript" }` (or `"javascript"`). The caller needs session Run access and the `automation:write` token scope. Each create makes a new script; it has no idempotency key. Source is limited to 262,144 UTF-8 bytes and preserved exactly, including whitespace. Saving does not validate syntax or execute code. Do not embed credentials in source; it is retained as source, not scrubbed or encrypted login state.
+
+An update names `scriptId`, `expectedRevision` and the complete next name/source/manifest. A concurrent change returns a revision conflict. An identical save is a no-op after checking the expected revision. `get({ scriptId, revision })` reads a historical revision. `list({ sessionId, limit, cursor })` returns active summaries without source, up to 200 per page. Reading requires View access and `automation:read`.
+
+Delete requires session Admin access, `automation:write` and the current expected revision. It tombstones the catalogue entry; historical source remains stored and authorized explicit historical reads remain available. Repeating the same successful delete is safe. Parent-session deletion removes catalogue access. Feature-specific retention/purge and total catalogue quotas are not implemented yet.
+
+Catalogue changes publish a committed session-scoped event containing only script identity, revision and state. Source and credentials are not event payloads. Generic configuration history APIs cannot read automation source; the catalogue remains its access owner.
+
+## Execution status
+
+Managed Playwright execution is unavailable. The server-only executor package validates requests and returns an isolation-unavailable refusal; installing a test bundle cannot enable it. It is not a browser automation tool or a working run engine. The [S0 evidence](specs/reports/2026-12-13-playwright-runtime-s0.md) records why Windows sandboxed Chromium startup and the available Linux containment prerequisites did not pass. The Windows startup probe hit its bounded deadline and its owned process tree was reaped.
+
+The immutable catalogue is implemented independently of that gate. Editor UI, agent catalogue tools, durable executions, run artifacts and reusable authentication state remain later slices. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution.

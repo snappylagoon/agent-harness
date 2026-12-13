@@ -1,4 +1,4 @@
-Status: Implementation started from main f62738f on 2026-12-13; runtime/isolation feasibility and durable catalogue are initial milestones.
+Status: Implementation in progress on 2026-12-13; catalogue backend and unavailable executor boundary verified; S0 platform acceptance failed and execution remains disabled.
 
 # Playwright runner delivery
 

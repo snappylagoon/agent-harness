@@ -1,17 +1,18 @@
 import { z } from "zod";
+import { CONFIG_DOCUMENT_KINDS } from "../Versions";
 
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { cursorParam, limitParam, page } from "../wire/Pagination";
-import { DocumentKindWire, VersionDiff, VersionDocument, VersionKeySummary, VersionSummary } from "../wire/Views";
+import { VersionDiff, VersionDocument, VersionKeySummary, VersionSummary } from "../wire/Views";
 
 // Version history of the file-backed documents (docs/specs/VERSION_HISTORY_AND_PICKERS_PLAN.md, 2.3). Every method is a
 // tenant admin's: the stored content carries instructions, skill bodies and MCP specs.
 
 const str = z.string();
 
-const kind = DocumentKindWire;
+const kind = z.enum(CONFIG_DOCUMENT_KINDS);
 const key = str.min(1).meta({ description: "The document's key, as `versions.keys` gives it" });
 const versionNumber = z.number().int().min(1);
 /** A version in a path: a number or `latest`. The host reads the text. */

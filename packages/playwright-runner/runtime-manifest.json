@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "node_version": "24.24.0",
+  "playwright_version": "1.66.0",
+  "chromium_revision": "1259",
+  "chromium_version": "160.0.8195.19",
+  "node_artifacts": {
+    "win32-x64": {
+      "url": "https://nodejs.org/dist/v24.24.0/win-x64/node.exe",
+      "sha256": "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e"
+    },
+    "linux-x64": {
+      "url": "https://nodejs.org/dist/v24.24.0/node-v24.24.0-linux-x64.tar.xz",
+      "sha256": "e18f625c59096773a08eabc889e41a9b44a265478ca3ad36441b66f8216dde17"
+    }
+  },
+  "packages": {
+    "@playwright/test": "sha512-P+EWb/ZNUIcVi5ohPAEZaNk1udV7Q+aW+AuQ4P2QKKOrU90AGjBL4TV0zZKNTON7KkEX6i7OQJisgwIqfozbAw==",
+    "playwright": "sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==",
+    "playwright-core": "sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA=="
+  }
+}

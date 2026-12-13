@@ -1,4 +1,4 @@
-Status: Proposed from main 074d04cbbdbbc07930cb19e4006827a6c39a7c3e on 2026-12-13; no feature implemented; Windows/runtime gates pending.
+Status: Implementation in progress from reviewed main 074d04c on 2026-12-13; gated supervisor primitives verified; complete job-to-worktree-to-merge-to-restart integration and actual activation gates remain pending.
 
 # Complete local self-edit implementation plan
 

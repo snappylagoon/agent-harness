@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added server-only `@agent-harness/playwright-runner` entry for immutable executor request/result/cancel contracts and hard-gated admission. Managed execution is unavailable pending S0 isolation proof; no production browser runtime dependency is installed.
+
 - **Added:** `@agent-harness/core/ModelSelection`, a browser-safe public entry for shared reasoning choices/adaptation, their types and serving-provider display names; no client or binding imports. Existing generation effort exports are preserved.
 
 - The `minimal` agent of the FreeHand adoption (F5) is removed at the owner's decision (docs/specs/FREEHAND_ADOPTION_PLAN.md): its agent file, prompt, WebView2 spec, evidence gate rows and the bench arms A2 and A3, and with them the agent file keys `system_prompt` and `settings` (nothing else used them). Kept: the host no longer lists `ask_user_question` as a missing tool of an agent (`missingOf`), and a file-based agent's `instructionsFile` text is snapshotted as its instructions at bind (`instructionsText`).

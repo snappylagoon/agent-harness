@@ -11,7 +11,7 @@ import { InboxButton } from "../features/notifications/Inbox";
 import { Link, matchRoute, navigate, placeBeforeOwnSidebar, useHashPath } from "../router/Router";
 import type { RouteDef } from "../router/Router";
 import { NEW_SESSION_PATH } from "../screens/sessions/paths";
-import { clampRailWidth, railWidthAfterKey, readRailWidth, saveRailWidth, RAIL_COLLAPSED_WIDTH, RAIL_EXPANDED_WIDTH, RAIL_MAX_WIDTH } from "@/components/ui/lib/shell-navigation-width";
+import { clampRailWidth, railWidthAfterKey, readRailWidth, saveRailWidth, RAIL_COLLAPSED_WIDTH, RAIL_EXPANDED_WIDTH } from "@/components/ui/lib/shell-navigation-width";
 
 const controlClass = "flex h-8 w-full shrink-0 items-center rounded-lg text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
 const iconClass = "flex size-8 shrink-0 items-center justify-center [&>svg]:size-4";
@@ -22,7 +22,8 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const [segment, setSegment] = useSidebarSegment();
   const path = useHashPath();
   const ownSidebar = matchRoute(routes, path)?.route.sidebar !== undefined;
-  const expanded = !isMobile && width >= RAIL_EXPANDED_WIDTH;
+  const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
+  const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
   const drag = useRef<{ x: number; width: number } | null>(null);
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;
   const label = (text: string) => expanded ? <span className="whitespace-nowrap pr-2">{text}</span> : null;
@@ -36,7 +37,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
 
   return (
     <TooltipGroup>
-      <nav aria-label="Shell" data-slot="shell-navigation" data-expanded={expanded} className="relative z-20 flex h-full shrink-0 flex-col gap-2 bg-sidebar p-1 text-sidebar-foreground" style={{ width: isMobile ? RAIL_COLLAPSED_WIDTH : width }}>
+      <nav aria-label="Shell" data-slot="shell-navigation" data-expanded={expanded} className="relative z-20 flex h-full shrink-0 flex-col gap-2 bg-sidebar p-1 text-sidebar-foreground" style={{ width: shownWidth }}>
         <header>
           {tip("Home", <Link to={home} aria-label="Home" onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label("Home")}</Link>)}
         </header>
@@ -56,14 +57,14 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
           <InboxButton expanded={expanded} />
           {settings === undefined ? null : tip("Settings", <Link to={settings.path} aria-label="Settings" aria-current={matchRoute(routes, path)?.route.id === settings.id ? "page" : undefined} onClick={() => setOpenMobile(false)} className={controlClass}><span className={iconClass}><SettingsIcon aria-hidden="true" /></span>{label("Settings")}</Link>)}
         </footer>
-        {isMobile ? null : <div role="separator" aria-label="Resize shell navigation" aria-orientation="vertical" aria-valuemin={RAIL_COLLAPSED_WIDTH} aria-valuemax={RAIL_MAX_WIDTH} aria-valuenow={width} aria-valuetext={expanded ? `Labels shown, ${width} pixels` : "Icons only, 40 pixels"} tabIndex={0} data-slot="shell-navigation-resize" className="absolute inset-y-0 -right-1 z-30 w-2 touch-none cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-sidebar-border hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring" onKeyDown={(event) => {
+        {isMobile ? null : <div role="separator" aria-label="Resize shell navigation" aria-orientation="vertical" aria-valuemin={RAIL_COLLAPSED_WIDTH} aria-valuemax={RAIL_EXPANDED_WIDTH} aria-valuenow={shownWidth} aria-valuetext={expanded ? `Labels shown, ${shownWidth} pixels` : "Icons only, 40 pixels"} tabIndex={0} data-slot="shell-navigation-resize" className="absolute inset-y-0 -right-1 z-30 w-2 touch-none cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-px after:bg-sidebar-border hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring" onKeyDown={(event) => {
           const next = railWidthAfterKey(width, event.key);
           if (next !== null) { event.preventDefault(); onWidthChange(next); }
         }} onDoubleClick={() => onWidthChange(RAIL_COLLAPSED_WIDTH)} onPointerDown={(event) => {
           if (event.button !== 0) return;
           event.preventDefault();
           event.currentTarget.focus();
-          drag.current = { x: event.clientX, width };
+          drag.current = { x: event.clientX, width: shownWidth };
           try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* test DOM */ }
         }} onPointerMove={(event) => {
           if (drag.current !== null) onWidthChange(clampRailWidth(drag.current.width + event.clientX - drag.current.x));

@@ -1,0 +1,9 @@
+{
+  "name": "@agent-harness/playwright-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Server-only managed browser executor admission; execution gated on S0 isolation proof",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": { "typecheck": "tsc --noEmit" }
+}

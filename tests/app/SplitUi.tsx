@@ -2,17 +2,15 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { resetChatTabs } from "@agent-harness/app/features/tabs/useChatTabs";
 import { READ_ONLY_NOTE } from "@agent-harness/app/features/chat/Composer";
 import { resetSessionFeeds, sessionFeedCount } from "@agent-harness/app/features/chat/SessionFeeds";
 import { Axis, LAYOUT_OWNER, LayoutPreset, LayoutScopeKind, PaneKind, layoutKey } from "@agent-harness/app/features/layout/Constants";
 import { clearPluginState } from "@agent-harness/app/lib/PluginState";
-import { ensureTasksPane, focusPane, groupsOf, openPane, openSessionPane, tasksPaneId } from "@agent-harness/app/features/layout/Layout";
+import { focusPane, groupsOf, openPane, openSessionPane } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree } from "@agent-harness/app/features/layout/Layout";
 import { applyPreset } from "@agent-harness/app/features/layout/Presets";
 import { getSavedLayouts, resetSavedLayouts } from "@agent-harness/app/features/layout/SavedLayoutsStore";
 import { flushLayouts, getLayout, resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
-import { rememberLastChat, startPath } from "@agent-harness/app/features/layout/LastPlace";
 import { setBrowserSettings } from "@agent-harness/app/features/browser/BrowserPane";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
 
@@ -88,7 +86,6 @@ export function splitTests(): void {
     resetFlags();
     window.localStorage.clear(); // a saved layout of a case must not seed the next one
     resetLayouts();
-    resetChatTabs();
     resetSessionFeeds();
   });
 
@@ -193,7 +190,7 @@ export function splitTests(): void {
 
     test("it offers a new chat, an agent session, a terminal, a browser and Tasks", async () => {
       const { view } = await openDock(["One"]);
-      expect(menuNames(await openMenu(view))).toEqual(["New chat", "Agent session", "Terminal", "Browser", "Tasks", "Layout"]);
+      expect(menuNames(await openMenu(view))).toEqual(["New chat", "Agent session", "Terminal", "Browser", "Changes", "Layout"]);
     });
 
     test("New chat adds a chat pane tab and focuses it", async () => {
@@ -207,16 +204,6 @@ export function splitTests(): void {
       const { view } = await openDock(["One"]);
       fireEvent.click(within(await openMenu(view)).getByRole("menuitem", { name: "Browser" }));
       await waitFor(() => expect(Object.values(getLayout(GLOBAL).panes).some((ref) => ref.kind === PaneKind.Browser)).toBe(true), { timeout: 3000 });
-    });
-
-    test("at 8 chat panes the chat rows are disabled and the menu says why", async () => {
-      const { view, sessions } = await openDock(["One"]);
-      for (let at = 0; at < 7; at += 1) {
-        updateLayout(GLOBAL, (doc) => openPane(doc, `chat:x${at}`, { kind: PaneKind.Chat, sessionId: sessions[0]!.id }));
-      }
-      const menu = await openMenu(view);
-      expect(within(menu).getByText(/At most 8 chat panes/)).toBeTruthy();
-      expect(within(menu).getByRole("menuitem", { name: "New chat" }).getAttribute("aria-disabled")).toBe("true");
     });
 
     test("the trigger is a button in the tab order that announces a menu; the agents are a sub-menu", async () => {
@@ -406,33 +393,6 @@ export function splitTests(): void {
 
   describe("a restart", () => {
     const connectionOf = (demo: ReturnType<typeof createDemoBackend>) => ({ mode: "demo" as const, client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() });
-
-    test.each([
-      ["a remembered chat: the app opens on it, with its panes", true],
-      ["nothing remembered: the app opens on a new chat", false],
-    ])("start with no address, %s", async (_name, remembered) => {
-      const demo = createDemoBackend({ validate: true });
-      const one = (await demo.client.sessions.create({ title: "Alpha" })).session;
-      if (remembered) {
-        rememberLastChat(`/sessions/${one.id}`);
-      }
-      const view = render(<App connection={connectionOf(demo)} />);
-      if (remembered) {
-        await waitFor(() => expect(panes(view.container)).toHaveLength(1), { timeout: 5000 });
-        expect(window.location.hash).toBe(`#/sessions/${one.id}`);
-      } else {
-        await waitFor(() => expect(window.location.hash).toBe("#/sessions"), { timeout: 3000 });
-        expect(panes(view.container)).toHaveLength(0);
-      }
-    });
-
-    test("closing the last pane forgets the remembered chat", async () => {
-      const { view, sessions } = await openDock(["Alpha"]);
-      await waitFor(() => expect(startPath("/sessions", true)).toBe(`/sessions/${sessions[0]!.id}`), { timeout: 3000 });
-      await palette(view, "Close pane");
-      await waitFor(() => expect(view.container.querySelector("[data-dock-empty]")).not.toBeNull(), { timeout: 3000 });
-      expect(startPath("/sessions", true)).toBe("/sessions");
-    });
 
     test("a project chat opens in its own project layout, not in the global one", async () => {
       clearPluginState(LAYOUT_OWNER, layoutKey(LayoutScopeKind.Global, "")); // the seam keeps a copy in memory that localStorage.clear() does not reach
@@ -640,13 +600,6 @@ export function splitTests(): void {
         open: async () => undefined,
         state: (sessionId: string) => ({ text: `session=${sessionId} `, terminal: "" }),
         builtin: (view: View) => view.queryByRole("textbox", { name: "Message" }) !== null,
-      },
-      tasks: {
-        open: async (world: { view: View; sessions: { id: string }[] }) => {
-          updateLayout(GLOBAL, (doc) => focusPane(ensureTasksPane(doc, world.sessions[0]!.id), tasksPaneId(world.sessions[0]!.id)));
-        },
-        state: (sessionId: string) => ({ text: `session=${sessionId} `, terminal: "" }),
-        builtin: (view: View) => view.queryByText("Tasks need a project") !== null,
       },
       terminal: {
         open: async (world: { view: View }) => {

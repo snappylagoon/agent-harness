@@ -1,14 +1,11 @@
 import { PanePlacement } from "@agent-harness/protocol/PanePlacement";
 
-import { Axis, MAX_CHAT_PANES, NEW_GROUP_AXIS, PaneKind } from "./Constants";
-import { activeGroup, focusPane, groupOfPane, groupsOf, mapGroup, nextGroupId, normalize, pluginPaneId, splitAt } from "./Layout";
+import { Axis, NEW_GROUP_AXIS, PaneKind } from "./Constants";
 import type { DockGroup, LayoutDoc, PaneId, PaneRef } from "./Layout";
+import { activeGroup, focusPane, groupOfPane, mapGroup, nextGroupId, normalize, pluginPaneId, splitAt } from "./Layout";
 
 // Placing a new pane (D13.5), pure: beside (right of), below, as a tab of, or in a new group, relative to the focused group or to the group of a given
-// pane. Same rules as the open functions: a pane that exists is only focused, the new pane is focused, the result goes through `normalize`, and a chat
-// pane past the cap of 8 is refused (the same doc comes back).
-
-const chatPaneCount = (doc: LayoutDoc): number => groupsOf(doc.dock).flatMap((group) => group.tabs).filter((id) => doc.panes[id]?.kind === PaneKind.Chat).length;
+// pane. Existing identities focus; new panes are normalized and focused. Rendering budgets do not discard identities.
 
 /** The group a placement is relative to: the group of `near` when that pane is in the doc, else the focused group. */
 const referenceGroup = (doc: LayoutDoc, near: PaneId | undefined): DockGroup => (near === undefined ? undefined : groupOfPane(doc, near)) ?? activeGroup(doc);
@@ -28,9 +25,6 @@ const axisOf = (placement: PanePlacement): Axis => {
 export function placePane(doc: LayoutDoc, id: PaneId, ref: PaneRef, placement: PanePlacement, near?: PaneId): LayoutDoc {
   if (doc.panes[id] !== undefined) {
     return focusPane(doc, id);
-  }
-  if (ref.kind === PaneKind.Chat && chatPaneCount(doc) >= MAX_CHAT_PANES) {
-    return doc;
   }
   const target = referenceGroup(doc, near);
   const panes = { ...doc.panes, [id]: ref };

@@ -1,14 +1,14 @@
 import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { useSidebarProject } from "../sidebar/CurrentProject";
 import { usePluginState } from "../../lib/PluginState";
 import { useHashPath } from "../../router/Router";
-import { sessionOfPath } from "../../slots/Manifest";
 import { useSidebarEntries } from "../../slots/Entries";
 import { SlotEntry } from "../../slots/Slot";
+import { useResolvedSession } from "../navigation/WorkspaceNavigation";
+import { useSidebarProject } from "../sidebar/CurrentProject";
 import { KEY_STEP, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 
 // The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
@@ -33,7 +33,7 @@ function normalize(raw: unknown): Saved {
 
 export function RightSidebar() {
   const path = useHashPath();
-  const sessionId = sessionOfPath(path.split("?")[0] ?? "");
+  const sessionId = useResolvedSession();
   const projectId = useSidebarProject();
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);

@@ -15,11 +15,11 @@ const doc = parseLayout(
       direction: "row",
       sizes: [0.5, 0.5],
       children: [
-        { type: "group", id: "g1", tabs: ["tasks:a", "chat:a"], active: "chat:a" },
+        { type: "group", id: "g1", tabs: ["browser", "chat:a"], active: "chat:a" },
         { type: "group", id: "g2", tabs: ["chat:b"], active: "chat:b" },
       ],
     },
-    panes: { "tasks:a": { kind: PaneKind.Tasks, sessionId: "a" }, "chat:a": { kind: PaneKind.Chat, sessionId: "a" }, "chat:b": { kind: PaneKind.Chat, sessionId: "b" } },
+    panes: { "browser": { kind: PaneKind.Browser }, "chat:a": { kind: PaneKind.Chat, sessionId: "a" }, "chat:b": { kind: PaneKind.Chat, sessionId: "b" } },
     active: "chat:a",
   },
   scope,
@@ -33,6 +33,7 @@ describe("syncDock", () => {
       panels: [],
       groups: [],
       activePanel: undefined,
+      hasMaximizedGroup: () => false,
       getPanel: (id: string) => panels.get(id),
       addPanel(options: { id: string }) {
         added.push(options);
@@ -42,6 +43,6 @@ describe("syncDock", () => {
       fromJSON: () => undefined,
     };
     syncDock(api as never, doc);
-    expect(Object.fromEntries(added.map((one) => [one["id"], one["inactive"] === true]))).toEqual({ "tasks:a": true, "chat:a": false, "chat:b": false });
+    expect(Object.fromEntries(added.map((one) => [one["id"], one["inactive"] === true]))).toEqual({ "browser": true, "chat:a": false, "chat:b": false });
   });
 });

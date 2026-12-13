@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { resetChatTabs } from "@agent-harness/app/features/tabs/useChatTabs";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
 import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { openSessionPane } from "@agent-harness/app/features/layout/Layout";
@@ -48,7 +47,6 @@ describe("what the dock redraws", () => {
     resetFlags();
     window.localStorage.clear();
     resetLayouts();
-    resetChatTabs();
     resetSessionFeeds();
   });
 

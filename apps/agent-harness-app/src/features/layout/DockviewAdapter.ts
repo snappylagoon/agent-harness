@@ -1,6 +1,7 @@
 import { Axis, PaneKind } from "./Constants";
-import { defaultLayout, dropOrphanTasks, normalize } from "./Layout";
 import type { DockGroup, DockTree, LayoutDoc } from "./Layout";
+import { defaultLayout, normalize } from "./Layout";
+import { reconcileProjectTasks } from "./ProjectTasks";
 
 // The neutral dock tree (`Layout.ts`) <-> the JSON of the dock library (dockview `SerializedDockview`). Pure: no React, no storage, and no value import
 // of the library, so loading this file is cheap. The library JSON carries panel ids, kinds and titles only: never a draft, a scroll position or session
@@ -105,19 +106,22 @@ function treeOf(node: unknown, axis: Axis, doc: LayoutDoc, depth: number): { tre
 export function fromDockview(json: unknown, doc: LayoutDoc): LayoutDoc {
   try {
     if (!isRecord(json) || !isRecord(json.grid) || !isRecord(json.panels)) {
-      return defaultLayout(doc.scope);
+      return doc;
     }
     const { grid, panels } = json;
     const axis = grid.orientation === DockOrientation.Horizontal ? Axis.Row : grid.orientation === DockOrientation.Vertical ? Axis.Column : fail();
+    const root = grid.root;
+    const emptyRoot = isRecord(root) && ((root.type === DockNode.Branch && Array.isArray(root.data) && root.data.length === 0) || (root.type === DockNode.Leaf && isRecord(root.data) && Array.isArray(root.data.views) && root.data.views.length === 0));
+    if (Object.keys(panels).length === 0 && emptyRoot) return reconcileProjectTasks(defaultLayout(doc.scope));
     if (!Object.entries(panels).every(([id, panel]) => isRecord(panel) && panel.id === id && doc.panes[id] !== undefined)) {
-      return defaultLayout(doc.scope);
+      return doc;
     }
     const dock = treeOf(grid.root, axis, doc, 0).tree;
     const group = typeof json.activeGroup === "string" ? findGroupById(dock, json.activeGroup) : undefined;
     // a chat tab closed in the library (it does not go through `closePane`) takes the Tasks tab of its chat with it
-    return dropOrphanTasks(normalize({ ...doc, dock, active: group?.active ?? doc.active }));
+    return reconcileProjectTasks(normalize({ ...doc, dock, active: group?.active ?? doc.active }));
   } catch {
-    return defaultLayout(doc.scope);
+    return doc;
   }
 }
 

@@ -1,0 +1,205 @@
+import { isAgentError } from "@agent-harness/client-sdk";
+import type { AgentClient } from "@agent-harness/client-sdk";
+import type { QueryClient } from "@tanstack/react-query";
+import { keys } from "../../client/Query";
+import { readPluginState, writePluginState } from "../../lib/PluginState";
+import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
+import { closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPane, splitActive } from "../layout/Layout";
+import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
+import type { LayoutDoc, LayoutScope } from "../layout/Layout";
+import { getLayout, observeLayouts, relocateSessionPanes, updateLayout } from "../layout/LayoutStore";
+import { rootOf, projectOfRoot } from "../sessions/RootSession";
+import { NavigationEventKind, NavigationPhase, navigationTransition } from "./State";
+import type { NavigationState } from "./State";
+import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH, SessionPlacement, WorkspaceRouteKind, newSessionPath, panePath, parseWorkspaceRoute, sessionPath, workspacePath } from "./Routes";
+import type { ParsedWorkspaceRoute, WorkspaceScope } from "./Routes";
+
+const RESUME_KEY = "navigation.last_route";
+export type HistoryMode = "push" | "replace" | "observed";
+export const selectionPath = (doc: LayoutDoc): string => {
+  const ref = doc.active === null ? undefined : doc.panes[doc.active];
+  return ref?.kind === PaneKind.Chat && ref.sessionId !== undefined ? sessionPath(doc.scope, ref.sessionId) : doc.active === null ? workspacePath(doc.scope) : panePath(doc.scope, doc.active);
+};
+export function resumePath(): string {
+  const saved = readPluginState<unknown>("app", RESUME_KEY) ?? readPluginState<unknown>("app", "dock.last");
+  if (typeof saved === "string" && saved.startsWith("/") && !saved.startsWith("//") && [WorkspaceRouteKind.Workspace, WorkspaceRouteKind.New, WorkspaceRouteKind.Projects, WorkspaceRouteKind.LegacySession].some((kind) => kind === parseWorkspaceRoute(saved).kind)) return saved;
+  try {
+    const project = localStorage.getItem("agent-harness-app.sidebar.project");
+    if (localStorage.getItem("agent-harness-app.sidebar.segment") === "projects") return project ? workspacePath({ kind: LayoutScopeKind.Project, id: project }) : PROJECTS_PATH;
+  } catch { /* blocked storage has a working default */ }
+  return CHATS_PATH;
+}
+
+/** Owns route resolution and every route -> layout / user layout -> route transition. */
+export function createWorkspaceNavigation(client: AgentClient, queries: QueryClient, commit: (path: string, replace: boolean) => void) {
+  let state: NavigationState = { phase: NavigationPhase.Resolving, requestId: 0, target: CHATS_PATH, previous: null };
+  const listeners = new Set<() => void>();
+  let serial = 0;
+  let applying = false;
+  let stopped = false;
+  let resolution: AbortController | null = null;
+  const activeResult = <T,>(work: Promise<T>, signal: AbortSignal): Promise<T> => new Promise((resolve, reject) => {
+    const aborted = (): void => reject(signal.reason ?? new Error("Navigation cancelled"));
+    if (signal.aborted) { aborted(); return; }
+    signal.addEventListener("abort", aborted, { once: true });
+    void work.then(resolve, reject).finally(() => signal.removeEventListener("abort", aborted));
+  });
+  const emit = (event: Parameters<typeof navigationTransition>[1]): void => {
+    const next = navigationTransition(state, event);
+    if (next !== state) { state = next; listeners.forEach((listener) => listener()); }
+  };
+  const resolveSession = async (sessionId: string, refresh: boolean, signal: AbortSignal) => {
+    const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
+    const root = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.root(sessionId), queryFn: async () => { const resolved = await rootOf(client, sessionId); return { rootId: resolved.rootId, projectId: await projectOfRoot(client, resolved.rootId) }; }, staleTime: refresh ? 0 : 5_000, retry: false }), signal);
+    const scope: WorkspaceScope = root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: root.projectId };
+    if (scope.kind === LayoutScopeKind.Project) await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(scope.id), queryFn: () => client.projects.get({ projectId: scope.id }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
+    return { sessionId, title: detail.session.title ?? "Untitled session", rootId: root.rootId, scope };
+  };
+  const accept = (requestId: number, target: string, route: ParsedWorkspaceRoute, rootId: string | null, mode: HistoryMode): void => {
+    if (stopped || state.requestId !== requestId) return;
+    commit(target, mode !== "push");
+    emit({ kind: NavigationEventKind.Resolved, requestId, target, route, rootId });
+    if (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New || route.kind === WorkspaceRouteKind.Projects) writePluginState("app", RESUME_KEY, target);
+  };
+  const request = async (target: string, mode: HistoryMode = "push", refresh = false): Promise<void> => {
+    const requestId = ++serial;
+    if (stopped) return;
+    const restoringBoot = target === "/";
+    resolution?.abort();
+    const requestResolution = new AbortController();
+    resolution = requestResolution;
+    const deadline = setTimeout(() => requestResolution.abort(new Error("Workspace lookup timed out; retry to continue.")), 15_000);
+    if (target === "/") { target = resumePath(); mode = "replace"; }
+    const previous = state;
+    emit({ kind: NavigationEventKind.Requested, requestId, target });
+    let route = parseWorkspaceRoute(target);
+    const requestParams = new URLSearchParams(target.split("?")[1] ?? "");
+    const placement = requestParams.get("placement");
+    const near = requestParams.get("near");
+    let rootId: string | null = null;
+    try {
+      if (route.kind === WorkspaceRouteKind.LegacyBoard) {
+        const projectId = new URLSearchParams(target.split("?")[1] ?? "").get("project") ?? (previous.phase === NavigationPhase.Ready && (previous.route.kind === "workspace" || previous.route.kind === "new") && previous.route.scope.kind === LayoutScopeKind.Project ? previous.route.scope.id : null);
+        target = projectId === null ? PROJECTS_PATH : panePath({ kind: LayoutScopeKind.Project, id: projectId }, projectTasksPaneId(projectId));
+        route = parseWorkspaceRoute(target); mode = "replace";
+      }
+      if (refresh && (route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New) && route.scope.kind === LayoutScopeKind.Project) {
+        const projectId = route.scope.id;
+        await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), staleTime: 0, retry: false }), requestResolution.signal);
+      }
+      const sessionId = route.kind === WorkspaceRouteKind.LegacySession ? route.sessionId : route.kind === WorkspaceRouteKind.Workspace && route.selection.kind === "session" ? route.selection.sessionId : null;
+      let sessionTitle: string | null = null;
+      if (sessionId !== null) {
+        const resolved = await resolveSession(sessionId, refresh, requestResolution.signal);
+        sessionTitle = resolved.title;
+        rootId = resolved.rootId;
+        const scope = resolved.scope;
+        const canonical = sessionPath(scope, sessionId);
+        if (target !== canonical && (mode !== "push" || route.kind !== WorkspaceRouteKind.LegacySession)) mode = "replace";
+        target = canonical;
+        route = { kind: WorkspaceRouteKind.Workspace, scope, selection: { kind: "session", sessionId } };
+      }
+      if ((route.kind === WorkspaceRouteKind.Workspace || route.kind === WorkspaceRouteKind.New) && route.scope.kind === LayoutScopeKind.Project) {
+        const projectId = route.scope.id;
+        await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), staleTime: refresh ? 0 : 5_000, retry: false }), requestResolution.signal);
+      }
+      const besideIds = requestParams.getAll("beside_session");
+      if (besideIds.length > 64 || besideIds.some((id) => id.trim() === "")) throw new Error("Invalid session placement request");
+      const beside = await Promise.all(besideIds.map((id) => resolveSession(id, refresh, requestResolution.signal)));
+      if (stopped || state.requestId !== requestId) return;
+      if (route.kind === WorkspaceRouteKind.New) {
+        target = newSessionPath(route.scope);
+      } else if (route.kind === WorkspaceRouteKind.Workspace) {
+        if (route.selection.kind !== "session") {
+          const doc = getLayout(route.scope);
+          const paneId = route.selection.kind === "pane" && doc.panes[route.selection.paneId] !== undefined ? route.selection.paneId : doc.active ?? groupsOf(doc.dock).find((group) => group.active !== null)?.active ?? null;
+          const restored = paneId === null ? undefined : doc.panes[paneId];
+          if (restored?.kind === PaneKind.Chat && restored.sessionId !== undefined) {
+            // A saved selection is a hint, so resolve its existence/membership like a direct session link.
+            await request(sessionPath(route.scope, restored.sessionId), "replace", refresh);
+            return;
+          }
+        }
+        if (route.selection.kind === "session") {
+          await relocateSessionPanes(route.selection.sessionId, route.scope, () => !stopped && state.requestId === requestId);
+          for (const extra of beside) await relocateSessionPanes(extra.sessionId, extra.scope, () => !stopped && state.requestId === requestId);
+          if (stopped || state.requestId !== requestId) return;
+        }
+        applying = true;
+        try {
+          const { scope, selection } = route;
+          if (selection.kind === "session") {
+            updateLayout(scope, (doc) => {
+              if (placement === null || !Object.values(SessionPlacement).some((value) => value === placement) || (requestParams.get("duplicate") !== "1" && Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === selection.sessionId))) return openSessionPane(doc, selection.sessionId, { mode: "open-or-activate", title: sessionTitle ?? "Untitled session" });
+              const targetDoc = near !== null && doc.panes[near] !== undefined ? focusPane(doc, near) : doc;
+              const id = newChatPaneId(targetDoc, selection.sessionId);
+              const ref = { kind: PaneKind.Chat, sessionId: selection.sessionId, title: sessionTitle ?? "Untitled session" };
+              return placement === SessionPlacement.Tab ? openPane(targetDoc, id, ref) : splitActive(targetDoc, placement === SessionPlacement.Left || placement === SessionPlacement.Right ? Axis.Row : Axis.Column, id, ref);
+            });
+            for (const extra of beside) updateLayout(extra.scope, (doc) => openSessionPane(doc, extra.sessionId, { mode: "beside", title: extra.title }));
+          } else {
+            updateLayout(scope, (doc) => {
+              const wanted = selection.kind === "pane" && doc.panes[selection.paneId] !== undefined ? selection.paneId : doc.active ?? groupsOf(doc.dock).find((group) => group.active !== null)?.active ?? null;
+              return wanted === null ? doc : focusPane(doc, wanted);
+            });
+          }
+          const selected = getLayout(scope);
+          const canonical = selectionPath(selected);
+          if (canonical !== target) mode = "replace";
+          target = canonical;
+          route = parseWorkspaceRoute(target);
+        } finally { applying = false; }
+      }
+      accept(requestId, target, route, rootId, mode);
+    } catch (error) {
+      if (stopped || state.requestId !== requestId) return;
+      const missing = isAgentError(error) && /_not_found$/.test(error.code);
+      if (missing && restoringBoot) { void request(target.startsWith(PROJECTS_PATH) ? PROJECTS_PATH : CHATS_PATH, "replace"); return; }
+      if (missing && refresh && previous.phase === NavigationPhase.Ready && (previous.route.kind === "workspace" || previous.route.kind === "new")) {
+        const old = previous.route;
+        if (old.scope.kind === LayoutScopeKind.Project) {
+          try { await client.projects.get({ projectId: old.scope.id }); }
+          catch (projectError) { if (isAgentError(projectError) && /_not_found$/.test(projectError.code)) { if (state.requestId === requestId) void request(PROJECTS_PATH, "replace"); return; } }
+        }
+        if (old.selection.kind === "session") {
+          applying = true;
+          try { const id = old.selection.sessionId; updateLayout(old.scope, (doc) => Object.entries(doc.panes).reduce((next, [paneId, ref]) => ref.kind === PaneKind.Chat && ref.sessionId === id ? closePane(next, paneId) : next, doc)); }
+          finally { applying = false; }
+          if (state.requestId === requestId) void request(workspacePath(old.scope), "replace");
+          return;
+        }
+      }
+      // Failed direct URLs remain addressable and retryable; never create a placeholder layout.
+      commit(target, mode !== "push");
+      emit(missing ? { kind: NavigationEventKind.Missing, requestId } : { kind: NavigationEventKind.Failed, requestId, error });
+    } finally {
+      clearTimeout(deadline);
+    }
+  };
+  const stopLayouts = observeLayouts(() => {
+    if (applying || state.phase !== NavigationPhase.Ready || state.route.kind !== WorkspaceRouteKind.Workspace) return;
+    const doc = getLayout(state.route.scope);
+    const target = selectionPath(doc);
+    if (target === state.target) return;
+    const previousSelection = state.route.selection;
+    const closed = previousSelection.kind === "session" ? !Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === previousSelection.sessionId) : previousSelection.kind === "pane" && doc.panes[previousSelection.paneId] === undefined;
+    // Same-owner synchronous focus/close; no bus round trip or async metadata lookup.
+    accept(state.requestId, target, parseWorkspaceRoute(target), state.rootId, closed ? "replace" : "push");
+  });
+  let invalidationPending = false;
+  const stopQueries = queries.getQueryCache().subscribe((event) => {
+    if (event.type !== "updated" || event.action.type !== "invalidate" || !["sessions", "projects"].includes(String(event.query.queryKey[0])) || invalidationPending) return;
+    invalidationPending = true;
+    queueMicrotask(() => {
+      invalidationPending = false;
+      if (!stopped && state.phase === NavigationPhase.Ready) void request(state.target, "replace", true);
+    });
+  });
+  return {
+    snapshot: (): NavigationState => state,
+    subscribe: (listener: () => void): (() => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    request,
+    retry: (): void => { void request(state.target, "replace", true); },
+    stop: (): void => { stopped = true; resolution?.abort(); stopLayouts(); stopQueries(); emit({ kind: NavigationEventKind.Stopped }); listeners.clear(); },
+  };
+}

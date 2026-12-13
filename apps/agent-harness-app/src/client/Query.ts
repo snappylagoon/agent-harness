@@ -40,6 +40,7 @@ export const keys = {
     all: ["sessions"] as const,
     list: (filter: { readonly search?: string; readonly project?: string } = {}) => ["sessions", "list", filter] as const,
     get: (sessionId: string) => ["sessions", "get", sessionId] as const,
+    root: (sessionId: string | null) => ["sessions", "root", sessionId] as const,
     /** A session's own settings layer and what it runs with (`sessions.settings.get`). */
     settings: (sessionId: string) => ["sessions", "settings", sessionId] as const,
     timelines: (sessionId: string) => ["sessions", "timelines", sessionId] as const,

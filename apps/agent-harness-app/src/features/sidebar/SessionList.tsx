@@ -1,9 +1,11 @@
 import { ArchiveIcon, ArrowLeftIcon, ShieldQuestionIcon } from "lucide-react";
-import { useMemo, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
+import { useMemo, useState } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
+import { assertNever } from "@agent-harness/client-sdk";
 import { cn } from "cn";
+import { LoadState, loadState } from "../../client/LoadState";
 import { formatShort } from "../../lib/Format";
 import { Link, navigate, pathFor } from "../../router/Router";
 import { SESSIONS_ROUTE, SESSION_ROUTE } from "../../screens/sessions/paths";
@@ -12,18 +14,13 @@ import { AttentionState } from "../attention/Attention";
 import { NeedsYou } from "../attention/NeedsYou";
 import { StateDot } from "../attention/StateDot";
 import { SESSION_DRAG_MIME } from "../layout/Constants";
-import { openSessionOnDock } from "../layout/useDockKeys";
-import { useFlag } from "../settings/Flags";
 import { isArchived } from "../sessions/Edit";
 import { useRootScope } from "../sessions/RootSession";
-import { assertNever } from "@agent-harness/client-sdk";
-import { LoadState, loadState } from "../../client/LoadState";
-import { useSessionMenu } from "../sessions/SessionMenu";
 import type { SessionMenuRow } from "../sessions/SessionMenu";
-import { agentInitials, groupSessions, modelOf, sessionTitle } from "./Grouping";
+import { useSessionMenu } from "../sessions/SessionMenu";
+import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
-import { CHAT_TAB_ID } from "../tabs/Tabs";
-import { showChatTab, useChatTabs } from "../tabs/useChatTabs";
+import { agentInitials, groupSessions, modelOf, sessionTitle } from "./Grouping";
 import { NestedChildren } from "./NestedChildren";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
@@ -49,12 +46,6 @@ function Time({ iso }: { iso: string }) {
   );
 }
 
-/** A click on a row: its chat tab shows, and with the dock on screen the session opens in the focused pane right away (the address follows the pane). */
-function openFromRow(sessionId: string): void {
-  showChatTab(sessionId);
-  openSessionOnDock(sessionId);
-}
-
 /** With the dock on a row can be dragged onto it (the drop opens the session in a pane there). */
 function useRowDrag(sessionId: string): { draggable?: true; onDragStart?: (event: DragEvent<HTMLElement>) => void } {
   const dock = useFlag("dockEnabled");
@@ -75,7 +66,7 @@ function AttentionItem({ row, current }: { row: SessionRow; current: boolean }) 
   const model = modelOf(row);
   return (
     <Tip label={sessionTitle(row)} side="right">
-      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} onClick={() => openFromRow(row.id)} className={cn(ROW, "flex flex-col gap-0.5")}>
+      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col gap-0.5")}>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
           <AgentBadge agentRef={row.agentRef} muted={false} />
           <span className="min-w-0 flex-1 truncate">{row.agentRef}</span>
@@ -101,7 +92,7 @@ export function PlainItem({ row, current, note = null }: { row: SessionRow; curr
   const model = modelOf(row);
   return (
     <Tip label={sessionTitle(row)} side="right">
-      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} onClick={() => openFromRow(row.id)} className={cn(ROW, "flex items-center gap-2 text-muted-foreground aria-[current=page]:text-foreground")}>
+      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex items-center gap-2 text-muted-foreground aria-[current=page]:text-foreground")}>
         <AgentBadge agentRef={row.agentRef} muted />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-sm">{sessionTitle(row)}</span>
@@ -126,9 +117,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const { menu, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent): one read, for that row only.
   const { rootId } = useRootScope(view === "live" ? currentId : null);
-  // The root row is the open one only while its own Chat tab is shown (with a sub-agent's tab shown, that nested row is); a click on it shows the Chat tab.
-  const rootTab = useChatTabs(rootId ?? "", "").active;
-  const isCurrent = (id: string): boolean => id === currentId && (id !== rootId || rootTab === CHAT_TAB_ID);
+  const isCurrent = (id: string): boolean => id === currentId;
   const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => (
     <li key={row.id}>
       <div className="group/row relative">

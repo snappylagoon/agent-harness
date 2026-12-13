@@ -1,13 +1,16 @@
-import { useEffect } from "react";
 import type { DockviewApi } from "dockview-react";
+import { useEffect } from "react";
 
-import { Axis, Direction, DockCommand, MAX_CHAT_PANES, PaneKind } from "./Constants";
-import type { LayoutCommand } from "./Constants";
+import { navigate, pathFor } from "../../router/Router";
+import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { sessionsBesidePath } from "../navigation/Routes";
 import { jumpToNextBlocked } from "../attention/useAttention";
+import type { LayoutCommand } from "./Constants";
+import { Axis, Direction, DockCommand, PaneKind } from "./Constants";
 import { KeyHandler, resolveKey } from "./KeyRouting";
 import { restoresOnEscape } from "./Keymap";
-import { closePane, focusDirection, focusPane, groupsOf, newBrowserPaneId, newChatPaneId, openChangesPane, openPluginPane, openSessionPane, sessionOfFocusedPane, splitActive } from "./Layout";
 import type { LayoutDoc, LayoutScope } from "./Layout";
+import { closePane, focusDirection, focusPane, groupsOf, newBrowserPaneId, newChatPaneId, openChangesPane, openPluginPane, sessionOfFocusedPane, splitActive } from "./Layout";
 import { isLayoutCommand, layoutResult } from "./LayoutCommands";
 import { getLayout, setLayout, updateLayout } from "./LayoutStore";
 import { applySavedLayout } from "./SavedLayoutsStore";
@@ -30,12 +33,10 @@ export const dockScope = (): LayoutScope | null => controller?.scope ?? null;
 /** A dock is on screen (the palette shows its commands then). */
 export const dockOnScreen = (): boolean => controller !== null;
 
-const chatCount = (doc: LayoutDoc): number => Object.values(doc.panes).filter((ref) => ref.kind === PaneKind.Chat).length;
-
-/** A second view of the focused chat's session next to it (`axis`); the cap of chat panes stops it. */
+/** An explicit second view of the focused chat; the renderer budgets live views separately. */
 function split(doc: LayoutDoc, axis: Axis): LayoutDoc {
   const ref = doc.active === null ? undefined : doc.panes[doc.active];
-  if (ref?.kind !== PaneKind.Chat || ref.sessionId === undefined || chatCount(doc) >= MAX_CHAT_PANES) {
+  if (ref?.kind !== PaneKind.Chat || ref.sessionId === undefined) {
     return doc;
   }
   return splitActive(doc, axis, newChatPaneId(doc, ref.sessionId), { kind: PaneKind.Chat, sessionId: ref.sessionId });
@@ -149,23 +150,16 @@ export function openPluginPaneOnDock(entryId: string, title: string): void {
   }
 }
 
-/** A click on a session of the sidebar: it opens in the focused pane of the dock on screen (or that pane of the dock that already shows it) at once, without waiting for the address to be read. */
+/** Compatibility entrypoint: the navigation owner resolves scope before activating a session. */
 export function openSessionOnDock(sessionId: string): void {
-  if (controller !== null) {
-    updateLayout(controller.scope, (doc) => (focusedSessionIs(doc, sessionId) ? doc : openSessionPane(doc, sessionId, { mode: "focus-or-replace" })));
-  }
+  navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
 }
 
 /** Open sessions each to the right of the focused pane (the "Open beside" buttons of a delegation). */
 export function openSessionsBeside(sessionIds: readonly string[]): void {
-  if (controller !== null) {
-    for (const sessionId of sessionIds) {
-      updateLayout(controller.scope, (doc) => openSessionPane(doc, sessionId, { mode: "beside" }));
-    }
-  }
+  const path = sessionsBesidePath(sessionIds);
+  if (path !== null) navigate(path);
 }
-
-const focusedSessionIs = (doc: LayoutDoc, sessionId: string): boolean => (doc.active === null ? false : doc.panes[doc.active]?.sessionId === sessionId);
 
 const isEditable = (element: Element | null): boolean => element instanceof HTMLElement && (element.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName));
 /** A terminal pane holds the focus (the terminal kind is not built here: nothing marks one yet, so this is false until it is). */

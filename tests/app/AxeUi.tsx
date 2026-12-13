@@ -2,10 +2,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 import axe from "axe-core";
 
 import { App } from "@agent-harness/app/App";
-import { SEGMENT_KEY, resetSidebarSegment } from "@agent-harness/app/features/sidebar/CurrentProject";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { resetCurrentProject } from "@agent-harness/app/features/sidebar/CurrentProject";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
 import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { openSessionPane } from "@agent-harness/app/features/layout/Layout";
@@ -37,8 +35,7 @@ export function axeTests(): void {
   describe("accessibility (axe-core)", () => {
     afterEach(() => {
       cleanup();
-      window.localStorage.removeItem(SEGMENT_KEY);
-      resetSidebarSegment();
+
     });
 
     test.each([
@@ -87,8 +84,7 @@ export function axeTests(): void {
       await world.connection.client.issues.create({ title: "Fix the cart", sessionId: session.id });
       window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
       window.localStorage.setItem("agent-harness-app.tasks.view", tasksView);
-      resetCurrentProject();
-      window.location.hash = inChat ? `#/sessions/${session.id}` : "#/board";
+      window.location.hash = inChat ? `#/projects/${project.id}/sessions/${session.id}` : `#/projects/${project.id}`;
       const view = render(<App connection={world.connection} />);
       if (inChat) {
         pressTab(await view.findByRole("tab", { name: /^Tasks/ }));
@@ -96,7 +92,6 @@ export function axeTests(): void {
       await waitFor(() => view.getAllByText("Fix the cart"), { timeout: 3000 });
       const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
       window.localStorage.clear();
-      resetCurrentProject();
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 

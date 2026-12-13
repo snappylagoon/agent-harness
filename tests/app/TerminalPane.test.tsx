@@ -5,7 +5,6 @@ import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { resetChatTabs } from "@agent-harness/app/features/tabs/useChatTabs";
 import { resetSessionFeeds } from "@agent-harness/app/features/chat/SessionFeeds";
 import { LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
 import { openPane } from "@agent-harness/app/features/layout/Layout";
@@ -99,7 +98,6 @@ afterEach(() => {
   resetFlags();
   window.localStorage.clear();
   resetLayouts();
-  resetChatTabs();
   resetSessionFeeds();
 });
 

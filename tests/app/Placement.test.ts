@@ -13,7 +13,7 @@ import { showTerminalInDoc } from "@agent-harness/app/features/terminal/OpenTerm
 
 // Placing a new pane (pure): beside, below, as a tab, in a new group; against the focused group or a given pane; the cap of 8 chat panes; focus.
 
-const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
+const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[]): DockTree => ({ type: "group", id, tabs, active: tabs[0] ?? null });
 const row = (...children: DockTree[]): DockTree => ({ type: "split", direction: Axis.Row, sizes: children.map(() => 1 / children.length), children });
 const col = (...children: DockTree[]): DockTree => ({ type: "split", direction: Axis.Column, sizes: children.map(() => 1 / children.length), children });
@@ -85,9 +85,9 @@ describe("the cap of chat panes", () => {
   const chats = (count: number): LayoutDoc => doc(row(...Array.from({ length: count }, (_, at) => group(`g${at + 1}`, [`c${at}`]))), "c0", PaneKind.Chat);
   const chat = { kind: PaneKind.Chat, sessionId: "new" } as const;
 
-  test.each(PANE_PLACEMENTS)("%s: a chat past the cap is refused (the same doc)", (placement) => {
+  test.each(PANE_PLACEMENTS)("%s: a chat identity is retained beyond the live render budget", (placement) => {
     const full = chats(MAX_CHAT_PANES);
-    expect(placePane(full, "n", chat, placement)).toBe(full);
+    expect(placePane(full, "n", chat, placement).panes["n"]).toEqual(chat);
   });
 
   test.each(PANE_PLACEMENTS)("%s: the last chat under the cap is placed", (placement) => {

@@ -1,26 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
+import { useResolvedSession } from "../features/navigation/WorkspaceNavigation";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CommandItem, CommandShortcut } from "@/components/ui/command";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { useClient } from "../client/ClientProvider";
 import type { AgentClient } from "@agent-harness/client-sdk";
+import { useClient } from "../client/ClientProvider";
 import { MessageAction } from "../features/chat/MessageActions";
 import { NavItemLink } from "../features/sidebar/NavItemLink";
 import { Tip } from "../features/sidebar/Tip";
 import { ModuleEntry as ModuleBody } from "../modules/ModuleEntry";
 import { native } from "../native/Native";
 import { Link, navigate, useHashPath } from "../router/Router";
-import type { PaletteSlotContext, SlotPosition } from "./Slots";
-import { PanelBody, BlockView } from "./Blocks";
-import { ScreenBody } from "./Screens";
 import { useManifestActions } from "./Actions";
+import { BlockView, PanelBody } from "./Blocks";
 import { iconFor } from "./Icons";
+import type { BadgeEntry, BadgeMethod, Bindings, BlockEntry, ButtonEntry, CommandEntry, Entry, LinkEntry, ModuleEntry, ModuleView, PanelEntry, ScreenEntry } from "./Narrow";
 import { UiKind, bind, httpsUrl, readEntry, readModuleView } from "./Narrow";
-import type { BadgeEntry, BadgeMethod, BlockEntry, ButtonEntry, Bindings, CommandEntry, Entry, LinkEntry, ModuleEntry, ModuleView, PanelEntry, ScreenEntry } from "./Narrow";
+import { ScreenBody } from "./Screens";
+import type { AnyContribution, Contribution, PaletteSlotContext, SlotContexts, SlotPosition } from "./Slots";
 import { UiSlot } from "./Slots";
-import type { AnyContribution, Contribution, SlotContexts } from "./Slots";
 
 // A served manifest entry as a contribution (docs/specs/UI_SLOTS.md). The entry is read defensively (`readEntry`), then one renderer per kind,
 // each on the app's own components. What a slot hands a contribution (`SlotContexts`) becomes the bindings its text may use.
@@ -44,7 +44,7 @@ const bindingsOf = (ctx: AnyContext): Bindings => ({
 /** The panel screen of a nav item or a tab: `/x/<owner>/<id>`. */
 export const panelPath = (id: string): string => `/x/${id}`;
 
-// ── renderers ───────────────────────────────────────────────────────────────────────────────────────────────────────
+// â”€â”€ renderers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 function ManifestButton({ entry, ctx, labeled = false }: { entry: ButtonEntry; ctx: AnyContext; labeled?: boolean }) {
   const given = bindingsOf(ctx);
@@ -146,12 +146,9 @@ function openOutside(url: string): void {
   }
 }
 
-// ── one contribution per slot ───────────────────────────────────────────────────────────────────────────────────────
+// â”€â”€ one contribution per slot â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 type NavKind = LinkEntry | PanelEntry | ScreenEntry | CommandEntry | ModuleEntry;
-
-/** The session the person has open, from the address: a command in the nav or the palette runs there (no session, no run). */
-export const sessionOfPath = (path: string): string | undefined => /^\/sessions\/([^/?#]+)/.exec(path)?.[1];
 
 const navLabel = (entry: NavKind): string => (entry.kind === UiKind.Link ? entry.label : entry.title);
 
@@ -160,7 +157,7 @@ const navTarget = (entry: NavKind, id: string): string | null => (entry.kind ===
 
 function NavEntry({ entry, id, position }: { entry: NavKind; id: string; position: SlotPosition }) {
   const path = useHashPath().split("?")[0];
-  const { run, confirm } = useManifestActions({ sessionId: sessionOfPath(path ?? "") });
+  const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
   const Icon = iconFor(entry.icon);
   const icon = <Icon className="size-4" />;
   const to = navTarget(entry, id);
@@ -176,7 +173,7 @@ function NavEntry({ entry, id, position }: { entry: NavKind; id: string; positio
 /** The same entry as an item of the Options menu (`place: "options"`). */
 function OptionsEntry({ entry, id }: { entry: NavKind; id: string }) {
   const path = useHashPath().split("?")[0];
-  const { run, confirm } = useManifestActions({ sessionId: sessionOfPath(path ?? "") });
+  const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
   const Icon = iconFor(entry.icon);
   const to = navTarget(entry, id);
   return (
@@ -224,7 +221,7 @@ const navItem = (entry: NavKind, id: string, module: ModuleView | null): Contrib
 
 /** A command in the palette: one row that runs its action in the session the person has open. */
 function PaletteCommand({ entry, ctx }: { entry: CommandEntry; ctx: PaletteSlotContext }) {
-  const { run, confirm } = useManifestActions({ sessionId: sessionOfPath(useHashPath()) });
+  const { run, confirm } = useManifestActions({ sessionId: useResolvedSession() });
   const Icon = iconFor(entry.icon);
   return (
     <>

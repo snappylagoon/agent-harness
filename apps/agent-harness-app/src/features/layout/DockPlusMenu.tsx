@@ -1,26 +1,26 @@
-import { FileDiffIcon, GlobeIcon, LayoutGridIcon, ListTodoIcon, MessageCirclePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
 import type { IDockviewHeaderActionsProps } from "dockview-react";
+import { FileDiffIcon, GlobeIcon, LayoutGridIcon, MessageCirclePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useClient } from "../../client/ClientProvider";
 import { notifyError } from "../../lib/Toast";
+import { navigate, pathFor } from "../../router/Router";
+import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { useCreateSession } from "../../screens/sessions/useCreateSession";
 import { usePaneEntries } from "../../slots/Entries";
 import { disabledReason } from "../chat/AgentPicker";
 import { useAgentList } from "../pickers/Hooks";
-import { openTerminal } from "../terminal/OpenTerminal";
 import { useTerminalsAvailable } from "../terminal/Available";
-import { DockCommand, LayoutCommand, MAX_CHAT_PANES } from "./Constants";
-import { chatPanesFull, openNewChatPane, openPluginPane, sessionOfFocusedPane, showTasksPane } from "./Layout";
+import { openTerminal } from "../terminal/OpenTerminal";
+import { DockCommand, LayoutCommand } from "./Constants";
 import type { LayoutScope } from "./Layout";
+import { openPluginPane } from "./Layout";
 import { layoutLabel, layoutUnavailable } from "./LayoutCommands";
 import { updateLayout, useLayout } from "./LayoutStore";
 import { runDockCommand } from "./useDockKeys";
 
-// The "+" of a dock group's header: opens a new chat, an agent's session, a terminal, a browser, the Tasks of the focused chat, or a plugin pane. It acts on the
-// group it is in (that group is focused first). A chat or an agent session is a chat pane, so at the cap (`MAX_CHAT_PANES`) those rows are disabled and the reason is
-// shown in the menu. It is a shadcn Dropdown Menu: the keyboard opens it (Enter or Space), arrows move, Right opens the agents, Esc closes.
+// The group menu creates chats through resolved navigation; layout commands remain local.
 
 export const PLUS_MENU_TEXT = {
   trigger: "Open a pane",
@@ -29,11 +29,8 @@ export const PLUS_MENU_TEXT = {
   terminal: "Terminal",
   browser: "Browser",
   changes: "Changes",
-  tasks: "Tasks",
   layout: "Layout",
   plugins: "Plugin panes",
-  full: `At most ${MAX_CHAT_PANES} chat panes are open: close one to open another`,
-  noChat: "Focus a chat to open its Tasks",
 } as const;
 
 /** The entries of the "Layout" submenu, in order: the five presets, equalise, rotate and flip. */
@@ -58,14 +55,12 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
   const terminals = useTerminalsAvailable();
   const agents = useAgentList();
   const plugins = usePaneEntries().filter((entry) => entry.replaces === undefined);
-  const full = chatPanesFull(doc);
-  const tasksOf = sessionOfFocusedPane(doc);
 
   const onGroup = (): void => group.activePanel?.api.setActive();
   const openChat = async (agent: string | null): Promise<void> => {
     try {
       const created = await create(agent === null ? {} : { catalogAgent: agent });
-      updateLayout(scope, (current) => openNewChatPane(current, created.session.id));
+      navigate(pathFor(SESSION_ROUTE, { id: created.session.id }));
     } catch (error) {
       notifyError(error);
     }
@@ -77,17 +72,12 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
         <PlusIcon aria-hidden="true" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
-        {full ? (
-          <DropdownMenuGroup>
-            <DropdownMenuLabel className="whitespace-normal font-normal">{PLUS_MENU_TEXT.full}</DropdownMenuLabel>
-          </DropdownMenuGroup>
-        ) : null}
-        <DropdownMenuItem disabled={full} onClick={() => void openChat(null)}>
+        <DropdownMenuItem onClick={() => void openChat(null)}>
           <MessageCirclePlusIcon />
           {PLUS_MENU_TEXT.newChat}
         </DropdownMenuItem>
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={full}>
+          <DropdownMenuSubTrigger>
             <UsersIcon />
             {PLUS_MENU_TEXT.agent}
           </DropdownMenuSubTrigger>
@@ -121,10 +111,6 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
         <DropdownMenuItem onClick={() => runDockCommand(DockCommand.OpenChanges)}>
           <FileDiffIcon />
           {PLUS_MENU_TEXT.changes}
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={tasksOf === null} title={tasksOf === null ? PLUS_MENU_TEXT.noChat : undefined} onClick={() => (tasksOf === null ? undefined : updateLayout(scope, (current) => showTasksPane(current, tasksOf)))}>
-          <ListTodoIcon />
-          {PLUS_MENU_TEXT.tasks}
         </DropdownMenuItem>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>

@@ -1,14 +1,15 @@
-import { DockviewReact } from "dockview-react";
 import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IDockviewPanelProps } from "dockview-react";
+import { DockviewReact } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import type { FunctionComponent, ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 
-import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
-import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
-import "./dock-theme.css";
-import type { LayoutDoc } from "./Layout";
 import { MainSurface } from "../../layout/MainSurface";
+import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
+import "./dock-theme.css";
+import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
+import type { LayoutDoc } from "./Layout";
+import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
 
@@ -37,6 +38,7 @@ type PaneParams = { paneId: string };
 
 /** What the close mark of a tab does: the host closes the pane through the layout (`closePane`, which also closes the Tasks tab of a chat); without a host the library closes the panel. */
 const CloseTab = createContext<((paneId: string) => void) | null>(null);
+const LayoutContext = createContext<LayoutDoc | null>(null);
 
 /**
  * The tab of a pane. The library draws it inside an element with role "tab", so a button in it is an interactive control inside one (axe: nested-interactive).
@@ -44,6 +46,8 @@ const CloseTab = createContext<((paneId: string) => void) | null>(null);
  */
 function DockTab({ api }: IDockviewPanelHeaderProps) {
   const closeTab = useContext(CloseTab);
+  const doc = useContext(LayoutContext);
+  const pinned = doc !== null && isProjectTasksPane(doc, api.id);
   const [title, setTitle] = useState(api.title);
   useEffect(() => {
     setTitle(api.title);
@@ -53,7 +57,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
   return (
     <div className="dv-default-tab">
       <div className="dv-default-tab-content">{title}</div>
-      <div
+      {pinned ? null : <div
         className="dv-default-tab-action"
         aria-hidden="true"
         onPointerDown={(event) => event.preventDefault()}
@@ -69,7 +73,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
         <svg height="11" width="11" viewBox="0 0 28 28" focusable="false" className="dv-svg">
           <path d="M2.1 27.3L0 25.2L11.55 13.65L0 2.1L2.1 0L13.65 11.55L25.2 0L27.3 2.1L15.75 13.65L27.3 25.2L25.2 27.3L13.65 15.75L2.1 27.3Z" />
         </svg>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -133,9 +137,9 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
 
   return (
     <div className="relative h-full w-full min-w-0 overflow-hidden">
-      <CloseTab.Provider value={onClosePane ?? null}>
+      <LayoutContext.Provider value={doc}><CloseTab.Provider value={onClosePane ?? null}>
         <DockviewReact components={components} defaultTabComponent={DockTab} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
-      </CloseTab.Provider>
+      </CloseTab.Provider></LayoutContext.Provider>
     </div>
   );
 }

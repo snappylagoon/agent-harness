@@ -1,13 +1,10 @@
-import { lazy } from "react";
 import type { RouteDef } from "../../router/Router";
 import { BOARD_ROUTE } from "./paths";
 
-// Loaded when the route is first opened (the shell shows a skeleton meanwhile). No sidebar entry: the project selector's Tasks item opens it.
-const BoardScreen = lazy(() => import("./BoardScreen").then((module) => ({ default: module.BoardScreen })));
-
+// Compatibility alias; the navigation owner selects validated project Tasks or the project list.
 export const boardRoute: RouteDef = {
   id: "board",
   path: BOARD_ROUTE,
   title: "Tasks",
-  element: () => <BoardScreen />,
+  element: () => null,
 };

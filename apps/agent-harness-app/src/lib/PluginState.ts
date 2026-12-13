@@ -15,6 +15,8 @@ const PREFIX = "agh.plugin.";
 /** The durable copy of the saved values (`name` is the full storage name, the value its JSON). */
 export type DurableStore = {
   put(name: string, value: string): void;
+  /** Optional confirmed commit used when removing a recoverable migration source. */
+  putConfirmed?(name: string, value: string): Promise<void>;
   remove(name: string): void;
   clear(): void;
   all(): Promise<Readonly<Record<string, string>>>;
@@ -49,6 +51,16 @@ function indexedDbStore(): DurableStore | null {
   const quiet = (work: Promise<unknown>): void => void work.catch(() => undefined);
   return {
     put: (name, value) => quiet(run("readwrite", (store) => store.put(value, name))),
+    putConfirmed: async (name, value) => {
+      const db = await open();
+      await new Promise<void>((resolve, reject) => {
+        const transaction = db.transaction("kv", "readwrite");
+        transaction.objectStore("kv").put(value, name);
+        transaction.oncomplete = () => resolve();
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+    },
     remove: (name) => quiet(run("readwrite", (store) => store.delete(name))),
     clear: () => quiet(run("readwrite", (store) => store.clear())),
     all: async () => {
@@ -110,6 +122,25 @@ export function writePluginState(owner: string, key: string, value: unknown): vo
     // the memory copy stands
   }
   durable?.put(name, JSON.stringify(value));
+}
+
+/** A migration must retain its source unless the destination reached durable storage. */
+export async function writePluginStateConfirmed(owner: string, key: string, value: unknown): Promise<boolean> {
+  if (durable?.putConfirmed === undefined) return false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([durable.putConfirmed(nameOf(owner, key), JSON.stringify(value)), new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("State commit timed out")), 2_000); })]);
+    writePluginState(owner, key, value);
+    return true;
+  } catch { return false; } finally { clearTimeout(timer); }
+}
+
+/** Enumerate saved feature keys through the storage seam; blocked storage keeps memory keys. */
+export function pluginStateKeys(owner: string, prefix: string): string[] {
+  const namespace = nameOf(owner, "");
+  const names = new Set(memory.keys());
+  try { for (let at = 0; at < window.localStorage.length; at++) { const key = window.localStorage.key(at); if (key !== null) names.add(key); } } catch { /* memory remains usable */ }
+  return [...names].filter((name) => name.startsWith(namespace + prefix)).map((name) => name.slice(namespace.length));
 }
 
 /** Forget the value of `owner` and `key`. */

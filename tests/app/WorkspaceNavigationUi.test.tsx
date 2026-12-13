@@ -1,0 +1,89 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { cleanup, fireEvent, pressTab, render, waitFor } from "./Dom";
+import { act } from "react";
+import { App } from "@agent-harness/app/App";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
+import { resetLayouts, getLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
+import { LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
+import { openPane } from "@agent-harness/app/features/layout/Layout";
+import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { navigate } from "@agent-harness/app/router/Router";
+import { sessionPath, workspacePath, GLOBAL_WORKSPACE } from "@agent-harness/app/features/navigation/Routes";
+
+beforeEach(() => { window.history.replaceState(null, "", "#/chats"); resetPluginState(); resetLayouts(); });
+afterEach(() => { cleanup(); resetLayouts(); resetFlags(); });
+async function world(dock: boolean) {
+  setFlag("dockEnabled", dock);
+  const demo = createDemoBackend({ validate: true });
+  const p = await demo.client.projects.create({ name: "Project One" });
+  const q = await demo.client.projects.create({ name: "Project Two" });
+  const a = (await demo.client.sessions.create({ title: "First project session", project: p.id })).session;
+  const b = (await demo.client.sessions.create({ title: "Second project session", project: p.id })).session;
+  const loose = (await demo.client.sessions.create({ title: "Loose session" })).session;
+  const scope = { kind: LayoutScopeKind.Project, id: p.id };
+  window.history.replaceState(null, "", `#${sessionPath(scope, a.id)}`);
+  const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Isolated navigation fixture", dispose: () => demo.client.close() }} />);
+  await view.findByRole("textbox", { name: "Message" }, { timeout: 10_000 });
+  return { demo, view, p, q, a, b, loose, scope };
+}
+const focused = (root: HTMLElement, sessionId: string): boolean => root.querySelector(`[data-pane-session="${sessionId}"][data-focused="true"]`) !== null;
+async function clickSession(view: ReturnType<typeof render>, id: string) {
+  const link = await waitFor(() => { const found = view.container.querySelector<HTMLAnchorElement>(`[data-slot=sidebar-chats] a[href="#/sessions/${id}"]`); if (!found) throw new Error("Waiting for sidebar session"); return found; });
+  await act(async () => { fireEvent.click(link); await new Promise((resolve) => setTimeout(resolve, 0)); });
+}
+
+describe("real route-owned sidebar activation", () => {
+  test.each([[true, "tasks"], [false, "tasks"], [true, "changes"], [false, "changes"]] as const)("dock=%s: a row activates the actual chat from %s", async (dock, association) => {
+    const { view, scope, a } = await world(dock);
+    const tasks = await view.findByRole("tab", { name: /^Tasks/ });
+    await act(async () => {
+      if (association === "changes") updateLayout(scope, (doc) => openPane(doc, "changes", { kind: PaneKind.Changes, sessionId: a.id }));
+      else if (dock) pressTab(tasks); else fireEvent.click(tasks);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await clickSession(view, a.id);
+    await waitFor(() => expect(focused(view.container, a.id)).toBe(true));
+  });
+
+  test.each([true, false])("dock=%s: absent sessions append and existing sessions reactivate", async (dock) => {
+    const { view, scope, a, b } = await world(dock);
+    await clickSession(view, b.id); await waitFor(() => expect(focused(view.container, b.id)).toBe(true));
+    await clickSession(view, a.id); await waitFor(() => expect(focused(view.container, a.id)).toBe(true));
+    expect(Object.values(getLayout(scope).panes).filter((ref) => ref.kind === PaneKind.Chat)).toHaveLength(2);
+    expect(view.queryByRole("tab", { name: "Orchestrator" })).toBeNull();
+  });
+
+  test.each([true, false])("dock=%s: project Tasks has no close affordance", async (dock) => {
+    const { view } = await world(dock);
+    const pinned = view.getByRole("tab", { name: /^Tasks/ });
+    expect(pinned.querySelector(".dv-default-tab-action,[data-slot=tab-close]")).toBeNull();
+  });
+
+  test.each([true, false])("dock=%s: rail routes select independent scoped tab sets", async (dock) => {
+    const { view, scope, a, loose } = await world(dock);
+    fireEvent.click(view.getByRole("button", { name: "Projects" }));
+    await view.findByRole("region", { name: "Projects" });
+    expect(view.container.querySelector("[data-pane-id]")).toBeNull();
+    fireEvent.click(view.getByRole("button", { name: "Chats" }));
+    await waitFor(() => expect(window.location.hash).toBe("#/chats"));
+    await clickSession(view, loose.id); await waitFor(() => expect(focused(view.container, loose.id)).toBe(true));
+    expect(view.queryByRole("tab", { name: /^Tasks/ })).toBeNull();
+    await act(async () => { navigate(workspacePath(scope)); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    await waitFor(() => expect(focused(view.container, a.id)).toBe(true));
+    expect(window.location.hash).toBe(`#${sessionPath(scope, a.id)}`);
+    expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(1);
+  }, 20_000);
+
+  test("modified session anchors retain browser navigation and normal same-path click has no extra history", async () => {
+    const { view, a } = await world(false);
+    const length = window.history.length;
+    const anchor = view.container.querySelector<HTMLAnchorElement>(`[data-slot=sidebar-chats] a[href="#/sessions/${a.id}"]`)!;
+    await clickSession(view, a.id);
+    await waitFor(() => expect(focused(view.container, a.id)).toBe(true));
+    expect(window.history.length).toBe(length);
+    const modified = new MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
+    await act(async () => { anchor.dispatchEvent(modified); await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(modified.defaultPrevented).toBe(false);
+  });
+});

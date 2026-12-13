@@ -143,7 +143,7 @@ async function openRig(): Promise<Rig> {
     plugins: [
       { id: "clock", module: "@agent-harness/plugin-clock/System" },
       { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${slash(join(dir, "golden.db"))}` } },
-      { id: "models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: join(REPO, "config", "model_labs.yaml"), providers: join(REPO, "config", "model_providers.yaml") } },
+      { id: "models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: join(REPO, "tests", "fixtures", "model-catalogue", "bedrock-model_labs.yaml"), providers: join(REPO, "tests", "fixtures", "model-catalogue", "bedrock-model_providers.yaml") } },
       { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock" },
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { cycle: false, replies: SCRIPT } },
       { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },

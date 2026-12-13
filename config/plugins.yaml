@@ -46,18 +46,13 @@ plugins:
   - id: models
     module: ./packages/plugin-models/src/Catalogue.ts
 
-  # Bedrock: one provider per provider row of config/model_providers.yaml whose protocol is bedrock_converse (bedrock-eu, bedrock-us,
-  # bedrock-eu-north: the region is the row's `connection`). A plugin row is just module and enabled. Lazy: nothing is built, and no
-  # AWS credential is read, until a call needs the binding.
-  - id: bedrock
-    module: ./packages/plugin-providers/src/Bedrock.ts
+  # DeepSeek direct and OpenRouter, using only the catalogued offerings above.
+  - id: deepseek
+    module: ./packages/plugin-providers/src/Openai.ts
+  - id: openrouter
+    module: ./packages/plugin-providers/src/Openrouter.ts
 
-  # Ollama: the provider rows of protocol ollama. Their models are discovered from the server when asked, so none are registered
-  # here; what the server does not declare comes from the row's model_defaults. Lazy as well.
-  - id: ollama
-    module: ./packages/plugin-providers/src/Ollama.ts
-
-  # A scripted provider and its model `fake:scripted`, for demos and tests: no network. Turn it on by setting enabled: true.
+  # A scripted provider for explicit tests and demos; disabled in the default deployment.
   - id: fake
     module: ./packages/plugin-providers/src/Fake.ts
     enabled: false

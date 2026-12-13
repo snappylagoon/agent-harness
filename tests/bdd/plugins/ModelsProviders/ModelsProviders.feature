@@ -61,7 +61,7 @@ Feature: Models and providers as plugins
     Given a kernel with the plugin rows:
       | id        | module           | options                                                                        |
       | catalogue | models/Catalogue | {"labs": "config/model_labs.yaml", "providers": "config/model_providers.yaml"} |
-    Then the "models" registry contains "bedrock-eu:eu.anthropic.claude-sonnet-5-5"
+    Then the "models" registry lists "deepseek:deepseek-flash, deepseek:deepseek-v4-pro, openrouter:openai/gpt-6-luna"
     And the plugin "catalogue" is "active"
 
   Scenario: the registries resolve through the labs: a card's settings reach the address, narrowed by the offering

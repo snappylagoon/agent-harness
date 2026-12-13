@@ -27,7 +27,7 @@ function quoted(): Map<string, string[]> {
 }
 
 test("every Bedrock model address quoted in docs and examples is served", async () => {
-  const client = defaultClient();
+  const client = defaultClient({ AGENT_HARNESS_MODEL_LABS: join(ROOT, "tests/fixtures/model-catalogue/bedrock-model_labs.yaml"), AGENT_HARNESS_MODEL_PROVIDERS: join(ROOT, "tests/fixtures/model-catalogue/bedrock-model_providers.yaml") });
   const offenders: string[] = [];
   for (const [address, files] of quoted()) {
     const capabilities = await client.capabilities(address);

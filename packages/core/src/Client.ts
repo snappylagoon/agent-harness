@@ -799,7 +799,7 @@ function named(event: AiStreamEvent, messageId: string, caller: AiCaller | null,
 
 /** The reasoning adapter of an offering: by its card's lab, else its wire id, else its protocol. */
 function adapterOf(resolved: AiResolvedModel): AiReasoningAdapter {
-  return adapterFor({ labModelId: resolved.model.labModelId, modelId: wireId(resolved), protocol: resolved.provider.protocol });
+  return adapterFor({ labModelId: resolved.model.labModelId, modelId: wireId(resolved), protocol: resolved.provider.protocol, dialect: resolved.provider.connection["dialect"] });
 }
 
 /** The family that wrote what this offering answers: the origin of its reasoning blocks. */

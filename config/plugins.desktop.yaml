@@ -1,8 +1,7 @@
 # The plugins of the desktop app's engine (apps/agent-harness-app, bun run app:sidecar copies this file next to the sidecar): the consumer
-# set with the model catalogue and the providers (the scripted test model is the default). The catalogue is config/model_labs.yaml and config/model_providers.yaml (the app ships
-# both; AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS point at them), with the user layer `models.user.yaml` in the app data folder laid over them
-# (AGENT_HARNESS_MODELS_USER; the engine does not watch, so the models row follows the files itself: `watch: true`). Bedrock is listed but lazy:
-# no AWS credential is read until a call uses it, and no AWS profile is ever a default of the app (docs/APP.md, "Trying real models").
+# set with three real chat offerings (DeepSeek direct and OpenRouter). The app ships model_labs.yaml and model_providers.yaml;
+# AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS select them. A user models.user.yaml layer can override them.
+# Credentials resolve secret:env references in the sidecar process; restart the desktop after changing its inherited environment.
 # Every module is a package specifier the compiled sidecar has in its module map (apps/agent-harness-api/src/Modules.ts).
 plugins:
   - id: clock
@@ -20,14 +19,10 @@ plugins:
   # the agent's tools for the catalogue: model_catalogue (read), model_edit and model_test (each asks every call; model_test never calls a model)
   - id: models-tools
     module: "@agent-harness/plugin-models/Tools"
-  - id: bedrock
-    module: "@agent-harness/plugin-providers/Bedrock"
-  # the scripted test model `fake:scripted`: what a session runs on until a person picks a real model, with no network and no credentials
-  - id: fake
-    module: "@agent-harness/plugin-providers/Fake"
-    options: { replies: ["This is the scripted test model. Pick a real model for the session to get real answers."], cycle: true }
-  - id: ollama
-    module: "@agent-harness/plugin-providers/Ollama"
+  - id: deepseek
+    module: "@agent-harness/plugin-providers/Openai"
+  - id: openrouter
+    module: "@agent-harness/plugin-providers/Openrouter"
   - id: own
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router

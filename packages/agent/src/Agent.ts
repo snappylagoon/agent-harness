@@ -113,7 +113,7 @@ import type { AiAgentConfig } from "./records/AgentConfig";
 
 /** What a caller may give as settings: the config as it is written, before its defaults and groups are filled in. */
 export type AiAgentConfigInput = z.input<typeof AiAgentConfigSchema>;
-import { AiPermissionSettingsSchema } from "./tools/Permissions";
+import { AiPermissionSettingsSchema, type AiPermissionSettings } from "./tools/Permissions";
 import type { IPromptSource } from "./prompts/Source";
 import { OperationsSettingsSchema } from "./records/Settings";
 import {
@@ -617,6 +617,14 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
   withCommit(commit: AiEventSink | null): AiAgent {
     const copy = Object.create(this) as AiAgent;
     Object.defineProperty(copy, "commit", { value: commit, writable: false, enumerable: true });
+    return copy;
+  }
+
+  /** Bind an authorized permission grant to a copy, keeping the original agent reusable. */
+  withPermissions(permissions: AiPermissionSettings): AiAgent {
+    const copy = Object.create(this) as AiAgent;
+    Object.defineProperty(copy, "configured", { value: AiAgentConfigSchema.parse({ ...this.configured, permissions }) });
+    Object.defineProperty(copy, "agentDefaults", { value: AiAgentDefaultsSchema.parse({ ...this.agentDefaults, permissions }) });
     return copy;
   }
 

@@ -8,6 +8,8 @@ import type { Page } from "playwright-core";
 
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
+import { inspectChatChrome, type ChromeMeasurement } from "./support/Chrome";
+
 import { connectClient } from "./Client";
 import { assert, goTo, launch, newRun, runSpec } from "./Steps";
 import { dropRightOf, paneOf, palette, panes, waitFor } from "./support/Index";
@@ -23,7 +25,7 @@ const PROBE = `(() => {
   const bad = [];
   const W = innerWidth, H = innerHeight, T = 1.5;
   const name = (el) => el.tagName.toLowerCase() + (el.getAttribute("data-slot") ? "[" + el.getAttribute("data-slot") + "]" : "") + (el.getAttribute("aria-label") ? '"' + el.getAttribute("aria-label") + '"' : "") + " '" + (el.textContent || "").trim().slice(0, 24) + "'";
-  const own = (el, pane) => { for (let p = el.parentElement; p && p !== pane; p = p.parentElement) if (p.matches("pre, table, [role=tablist]")) return true; return false; };
+  const own = (el, pane) => { for (let p = el.parentElement; p && p !== pane; p = p.parentElement) if (p.matches("pre, table, [role=tablist], .chat-header")) return true; return false; };
   const groups = [...document.querySelectorAll(".dv-groupview")];
   const boxes = groups.map((g) => g.getBoundingClientRect());
   boxes.forEach((g, i) => {
@@ -70,6 +72,9 @@ async function misfits(page: Page): Promise<string[]> {
 /** Wait (the library measures on a frame) until the panes fit, or fail with every misfit. */
 async function fits(page: Page, count: number, label: string): Promise<void> {
   await waitFor(async () => (await panes(page).count()) === count, 30_000, `${count} panes (${label})`);
+  const chrome = await page.evaluate<ChromeMeasurement[]>(inspectChatChrome);
+  assert.ok(chrome.length > 0, "chat and dock chrome exists");
+  assert.deepEqual(chrome.flatMap((row) => row.problems), [], `chrome geometry (${label})`);
   let last: string[] = [];
   console.log(`${label}: window ${await page.evaluate<string>("innerWidth + \"x\" + innerHeight")}, groups ${await page.evaluate<string>("[...document.querySelectorAll(\".dv-groupview\")].map((g) => { const r = g.getBoundingClientRect(); return Math.round(r.left) + \"..\" + Math.round(r.right); }).join(\" \")")}`);
   try {

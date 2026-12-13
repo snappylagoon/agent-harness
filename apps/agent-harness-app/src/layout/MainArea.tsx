@@ -24,9 +24,9 @@ export function MainArea({ title, fullBleed, outlet }: { title: string; fullBlee
   return (
     <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
       {/* Under 768 px the sidebar is a sheet: this bar is the way to open it (the window is never narrower than 720 px). */}
-      <header className="flex items-center gap-2 border-b px-2 py-1.5 md:hidden">
-        <SidebarTrigger aria-label="Open the menu" />
-        <span className="text-sm font-semibold">{title}</span>
+      <header data-main-mobile-header className="flex h-(--chrome-height) shrink-0 items-center gap-2 border-b px-2 md:hidden">
+        <SidebarTrigger className="size-(--chrome-control-height)" aria-label="Open the menu" />
+        <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
       </header>
       <div className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
         <Suspense fallback={<ScreenSkeleton fullBleed={fullBleed} />}>{outlet}</Suspense>

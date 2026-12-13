@@ -1,3 +1,5 @@
+import "./chat-chrome.css";
+
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
 import { useEffect, useMemo, useReducer, useState } from "react";
@@ -252,18 +254,18 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
           selector, then Attachments, Settings (branches, details, usage and the settings of the session are in that dialog) and New session. Its own
           layer (relative z-20) above the history: the session selector opens out of it, over the thread. It never wraps; titles truncate. */}
       {embedded ? (
-        <div className="flex shrink-0 items-center px-2 empty:hidden">
+        <div className="flex h-(--chrome-height) shrink-0 items-center px-2 empty:hidden">
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} {...(onShowChat === undefined ? {} : { onShowChat })} />
         </div>
       ) : (
-      <header className={`relative z-20 flex h-14 shrink-0 items-center gap-2 border-b ${CHAT_GUTTERS}`}>
+      <header className={`chat-header relative z-20 flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto border-b ${CHAT_GUTTERS}`}>
         <TooltipGroup>
           <Tip label="Toggle sidebar (Ctrl+B)" side="bottom">
             <SidebarTrigger className="hidden md:inline-flex" aria-label="Toggle sidebar" />
           </Tip>
           <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
           <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
-          <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="chat-header-actions ml-auto flex shrink-0 items-center gap-2">
             <Slot
               slot={UiSlot.ChatHeaderActions}
               ctx={{

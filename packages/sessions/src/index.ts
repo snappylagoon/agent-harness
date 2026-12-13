@@ -45,6 +45,7 @@ export type { LookupUnit } from "./MemoryLookup";
 export { agentIsMissing } from "./AgentCatalog";
 export type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "./AgentCatalog";
 export type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
+export type { IAutomationScriptRepository } from "./repositories/AutomationScripts";
 export type { ISessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 export type { ISessionQueueLeaseRepository } from "./repositories/QueueLeases";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./repositories/DocumentVersions";

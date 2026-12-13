@@ -131,7 +131,7 @@ export function registerEditFile(runtime: LocalRuntime, workspaceOf: (context: A
     description:
       "Replace text in an existing UTF-8 file of your working folder. `old_text` must match exactly once (add surrounding " +
       "lines to make it unique) unless `replace_all` is true; `new_text` may be empty to delete. To create a file use " +
-      "write_file. A person approves every call.",
+      "write_file. Active permissions, explicit rules and safety guards decide approval.",
     input: z.object({
       path: z.string(),
       old_text: z.string(),

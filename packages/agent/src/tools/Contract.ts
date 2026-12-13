@@ -5,6 +5,7 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
 import type { IAiDelegateRunner } from "../Delegates";
 import type { IAiJobHost } from "./Jobs";
+import { AiPermissionSettingsSchema } from "./Permissions";
 
 /**
  * The tool port: what the loop holds, and what every runtime implements.
@@ -289,6 +290,8 @@ export const AiToolInvocationSchema = z
     conversationId: z.string().min(1).nullable().optional(),
     /** Runs a delegate in a child session (`agent/Delegates.ts`). Never data, like `jobs`. */
     delegates: z.custom<IAiDelegateRunner>((value) => typeof value === "object" && value !== null).optional(),
+    /** Effective run permissions supplied by the host, separate from the model's tool input. */
+    permissions: z.lazy(() => AiPermissionSettingsSchema).optional(),
   })
   .readonly();
 export type AiToolInvocation = z.infer<typeof AiToolInvocationSchema>;

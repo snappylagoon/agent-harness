@@ -10,6 +10,7 @@
  */
 
 import { createHash } from "node:crypto";
+import { AUTOMATION_DOCUMENT_KIND } from "@agent-harness/core";
 
 import { AiErrorCode, diffDocuments, scrubText, VERSION_LIMITS, VERSION_RETENTION } from "@agent-harness/core";
 import type { DocumentDiff, DocumentKind, VersionSource } from "@agent-harness/core";
@@ -190,6 +191,7 @@ function summaryOf(v: DocumentVersion): DocumentVersionSummary {
  * never fails the record.
  */
 export async function recordVersion(env: VersionsEnv, input: RecordVersionInput): Promise<RecordVersionOutput> {
+  requireConfigKind(input.kind);
   const repo = storeOf(env);
   const handlers = env.kinds?.get(input.kind);
   let content: Json | null = null;
@@ -248,6 +250,7 @@ export type VersionRef = number | "latest";
 export type ListVersionsInput = { readonly kind: DocumentKind; readonly key: string; readonly limit?: number; readonly cursor?: number };
 
 export async function listVersions(env: VersionsEnv, input: ListVersionsInput): Promise<readonly DocumentVersionSummary[]> {
+  requireConfigKind(input.kind);
   const limit = Math.min(Math.max(input.limit ?? 50, 1), 200);
   return storeOf(env).list(input.kind, input.key, { limit, ...(input.cursor === undefined ? {} : { cursor: input.cursor }) });
 }
@@ -265,6 +268,7 @@ async function rowOf(env: VersionsEnv, kind: DocumentKind, key: string, ref: Ver
 
 /** One version with its content, the blobs put back as text. */
 export async function getVersion(env: VersionsEnv, input: { readonly kind: DocumentKind; readonly key: string; readonly version: VersionRef }): Promise<VersionDocument> {
+  requireConfigKind(input.kind);
   const row = await rowOf(env, input.kind, input.key, input.version);
   return { ...summaryOf(row), content: await inflated(env, row.content) };
 }
@@ -281,6 +285,7 @@ export type DiffVersionsInput = {
 export type DiffVersionsOutput = DocumentDiff & { readonly from: number | "builtin"; readonly to: number | "builtin" };
 
 export async function diffVersions(env: VersionsEnv, input: DiffVersionsInput): Promise<DiffVersionsOutput> {
+  requireConfigKind(input.kind);
   const side = async (ref: VersionRef | "builtin"): Promise<{ label: number | "builtin"; content: Json | null }> => {
     if (ref === "builtin") {
       if (input.kind !== "prompt") {
@@ -321,6 +326,7 @@ export type RestoreVersionOutput = {
 };
 
 export async function restoreVersion(env: VersionsEnv, input: RestoreVersionInput): Promise<RestoreVersionOutput> {
+  requireConfigKind(input.kind);
   const repo = storeOf(env);
   const handlers = env.kinds?.get(input.kind);
   if (handlers === undefined) {
@@ -367,6 +373,7 @@ export async function restoreVersion(env: VersionsEnv, input: RestoreVersionInpu
 
 /** Hard-delete the content of one version (an accidental secret). The latest is refused. */
 export async function purgeVersion(env: VersionsEnv, input: { readonly kind: DocumentKind; readonly key: string; readonly version: number }): Promise<{ readonly purged: boolean }> {
+  requireConfigKind(input.kind);
   const repo = storeOf(env);
   const row = await rowOf(env, input.kind, input.key, input.version);
   const latest = await repo.latest(input.kind, input.key);
@@ -390,6 +397,7 @@ export async function pruneVersions(env: VersionsEnv, input: { readonly kind?: D
 export type VersionKeysInput = { readonly kind: DocumentKind; readonly prefix?: string; readonly limit?: number; readonly cursor?: string };
 
 export async function versionKeys(env: VersionsEnv, input: VersionKeysInput): Promise<readonly DocumentKeySummary[]> {
+  requireConfigKind(input.kind);
   return storeOf(env).keys(input.kind, {
     limit: Math.min(Math.max(input.limit ?? 50, 1), 200),
     ...(input.prefix === undefined ? {} : { prefix: input.prefix }),
@@ -399,3 +407,7 @@ export async function versionKeys(env: VersionsEnv, input: VersionKeysInput): Pr
 
 /** The hash `recordVersion` stores for `content` of a kind that has no scrub or hash of its own (a live document compared with the latest version). */
 export const scrubbedContentHash = (content: Readonly<Json> | null): string => defaultContentHash(content === null ? null : defaultScrub(content).content);
+
+function requireConfigKind(kind: DocumentKind): void {
+  if (kind === AUTOMATION_DOCUMENT_KIND) throw new SessionRefused(AiErrorCode.VersionKindUnsupported, "automation source requires session catalogue access");
+}

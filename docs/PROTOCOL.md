@@ -156,3 +156,11 @@ Both use zod's own converter (`z.toJSONSchema`), with no extra dependency. What 
 - **The app** uses the SDK; the OpenAPI document is for tools and for people reading the REST surface.
 
 Nothing here is a server: the routes, the host methods marked `NEW` and the SDK are separate tracks.
+
+## Automation source catalogue
+
+`client.automation.scripts.create({ sessionId, name, source, manifest: { apiVersion: 1, language: "typescript" } })` saves executable source without executing it. `update` names `scriptId` and `expectedRevision` along with the complete new name/source/manifest; stale saves return `version_conflict` (HTTP 409). Source is limited to 256 KiB of valid UTF-8. CRLF, Unicode and literal secret-like text are preserved exactly, and `sourceSha256` hashes the original bytes. Keep credentials outside source: the catalogue does not redact executable code.
+
+`list({ sessionId, limit?, cursor? })` pages active script summaries without source; `get({ scriptId, revision? })` returns source and metadata of a current or historical revision. `delete({ scriptId, expectedRevision })` tombstones the current script and can be repeated with that same revision. Historical reads remain available with an explicit revision while the session exists. Generic configuration version reads, restore, purge and pruning cannot bypass session source ownership. Source history is retained; no automation-specific retention collector is shipped yet.
+
+Reads need `automation:read` and session View; saves need `automation:write` and session Run; deletion additionally needs session Admin. Foreign or invisible sessions/scripts answer 404. Persisted catalogue changes publish `automation.script_changed` through the existing transactional bus, carrying only session/script ids, revision and state. The SDK surface derives from the protocol catalogue for both local and REST transports. This slice exposes no run methods, agent tools or editor UI; runtime isolation remains a separate release gate.

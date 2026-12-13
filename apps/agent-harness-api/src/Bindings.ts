@@ -167,6 +167,11 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "self_edit.status": async (c, p) => selfEditJobStatus(await c.host.getSelfEditJob({ caller: who(c), jobId: p.jobId })),
   "self_edit.cancel": async (c, p) => selfEditJobStatus(await c.host.cancelSelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),
   "self_edit.retry": async (c, p) => selfEditJobStatus(await c.host.retrySelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),
+  "automation.scripts.create": (c, p) => c.host.createAutomationScript({ caller: who(c), sessionId: p.sessionId, name: p.name, source: p.source, manifest: p.manifest }),
+  "automation.scripts.update": (c, p) => c.host.updateAutomationScript({ caller: who(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision, name: p.name, source: p.source, manifest: p.manifest }),
+  "automation.scripts.get": (c, p) => c.host.getAutomationScript({ caller: who(c), scriptId: p.scriptId, ...(p.revision === undefined ? {} : { revision: p.revision }) }),
+  "automation.scripts.list": (c, p) => c.host.listAutomationScripts({ caller: who(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }), ...(p.cursor === undefined ? {} : { cursor: p.cursor }) }),
+  "automation.scripts.delete": (c, p) => c.host.deleteAutomationScript({ caller: who(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision }),
   // meta: the server's own state
   "meta.health": (c) => {
     if (c.server.closing()) {

@@ -4,6 +4,8 @@
  */
 
 import type { EntitySchema } from "@mikro-orm/core";
+import { AUTOMATION_ENTITIES, AUTOMATION_ENTITY_OF_RECORD } from "./EntitiesAutomation";
+export * from "./EntitiesAutomation";
 
 import type { RecordEntity } from "./Columns";
 import { AGENTS_ENTITIES, AGENTS_ENTITY_OF_RECORD } from "./EntitiesAgents";
@@ -43,10 +45,11 @@ export * from "./EntitiesVersions";
 export * from "./EntitiesViews";
 
 /** Every entity, in the order `createSchema` may make them. */
-export const ENTITIES: readonly EntitySchema<any>[] = [...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES];
+export const ENTITIES: readonly EntitySchema<any>[] = [...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES];
 
 /** A record's fields, from its `newX` factory, with the entity that stores it: what the mapping check compares. */
 export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
+  ...AUTOMATION_ENTITY_OF_RECORD,
   ...CORE_ENTITY_OF_RECORD,
   ...RECORDS_ENTITY_OF_RECORD,
   ...MEMORY_ENTITY_OF_RECORD,

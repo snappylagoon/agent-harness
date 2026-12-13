@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
+import * as automationCatalogue from "@agent-harness/sessions/services";
+import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
@@ -573,6 +575,11 @@ export interface IHost {
   env(overrides?: Partial<SessionEnv>): Promise<SessionEnv>;
   /** Open a unit, run `work` on an env over it, commit when it returns, roll back when it throws, release the unit. */
   withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>): Promise<T>;
+  createAutomationScript(input: automationCatalogue.CreateAutomationScriptInput): Promise<AutomationScriptDocument>;
+  updateAutomationScript(input: automationCatalogue.UpdateAutomationScriptInput): Promise<AutomationScriptDocument>;
+  getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument>;
+  listAutomationScripts(input: automationCatalogue.ListAutomationScriptsInput): Promise<{ items: AutomationScriptSummary[]; nextCursor: string | null }>;
+  deleteAutomationScript(input: automationCatalogue.DeleteAutomationScriptInput): Promise<{ deleted: boolean }>;
   /** The agent ref a session of `sessionType` (default `chat`) gets when it is made with none (`sessionAgents`). */
   agentRefFor(sessionType?: string): string;
   /** `createSession` in its own unit, with `agentRef` taken from `sessionAgents` when the input names none. */
@@ -1580,6 +1587,12 @@ class Host implements IHost {
   async listFiles(input: ListSessionFilesInput): Promise<SessionFile[]> {
     return await this.withEnv((env) => listSessionFiles(env, input));
   }
+
+  async createAutomationScript(input: automationCatalogue.CreateAutomationScriptInput): Promise<AutomationScriptDocument> { return this.withEnv((env) => automationCatalogue.createAutomationScript(env, input)); }
+  async updateAutomationScript(input: automationCatalogue.UpdateAutomationScriptInput): Promise<AutomationScriptDocument> { return this.withEnv((env) => automationCatalogue.updateAutomationScript(env, input)); }
+  async getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument> { return this.withEnv((env) => automationCatalogue.getAutomationScript(env, input)); }
+  async listAutomationScripts(input: automationCatalogue.ListAutomationScriptsInput): Promise<{ items: AutomationScriptSummary[]; nextCursor: string | null }> { return this.withEnv((env) => automationCatalogue.listAutomationScripts(env, input)); }
+  async deleteAutomationScript(input: automationCatalogue.DeleteAutomationScriptInput): Promise<{ deleted: boolean }> { return this.withEnv((env) => automationCatalogue.deleteAutomationScript(env, input)); }
 
   async setSecret(input: HostSetSecretInput): Promise<SecretListing> {
     return await this.withEnv((env) => setSecret(env, this.secretDeps(), { ...input, tenant: input.tenant ?? this.tenant }));

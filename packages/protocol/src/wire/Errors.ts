@@ -49,7 +49,7 @@ const NOT_FOUND = [
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
   "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
-  "issue_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found",
+  "issue_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found",
 ] as const;
 
 const FORBIDDEN = [
@@ -136,6 +136,7 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 
 /** `AiErrorCode` (core/src/ErrorCodes.ts), the values a turn's `error_code` carries. A test keeps this list equal to the core's. */
 export const AI_ERROR_CODES = [
+  "automation_script_not_found", "invalid_input",
   "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "budget_spent", "canceled",
   "catalogue_unavailable", "cli_api_error", "cli_exit_code", "cli_no_result", "cli_route_unresolvable", "cli_route_unsupported", "closed",
   "content_filter", "context_overflow", "context_window_exceeded", "deferral_unavailable", "delegate_not_found", "delegate_not_yours", "delegate_stopped_by_person", "denied_by_rule", "embedding_count",

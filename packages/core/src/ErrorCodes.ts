@@ -9,6 +9,8 @@
  * `SessionRefused` (`sessions/Errors.ts`). `tests/core/RatchetGuards.test.ts` fails on a code literal outside these homes.
  */
 export const AiErrorCode = {
+  AutomationScriptNotFound: "automation_script_not_found",
+  InvalidInput: "invalid_input",
   /** An agent a session is bound to names a skill, server or tool this host does not have (docs/AGENTS.md). */
   AgentUnresolved: "agent_unresolved",
   ApprovalDenied: "approval_denied",

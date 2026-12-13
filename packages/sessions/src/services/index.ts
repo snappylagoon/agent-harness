@@ -93,3 +93,4 @@ export type { CommandSettings } from "../Commands";
 // the operation runs of a session and exporting it on demand; `Operations.ts` exports the same names
 export * from "./SessionExport";
 export * from "./SessionOperationRuns";
+export * from "./AutomationScripts";

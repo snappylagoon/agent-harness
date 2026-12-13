@@ -49,11 +49,6 @@ export type BashOptions = {
   readonly spillDir?: string;
 };
 
-/** The limit of a call: what was asked, at most `MAX_SECONDS`. */
-export function clampSeconds(requested: number): number {
-  return Math.min(requested, MAX_SECONDS);
-}
-
 /** The folder name of a session's spill files: the id reduced to letters and digits (a session id with or without dashes is the same folder), `none` without a session. */
 export function spillFolderOf(conversationId: string | null): string {
   const name = (conversationId ?? "").toLowerCase().replaceAll(/[^a-z0-9]/g, "");
@@ -143,12 +138,11 @@ export function registerBash(runtime: LocalRuntime, workspaceOf: (context: AiToo
   runtime.tool({
     name,
     description: bashDescription(options.shell, options.spillDir !== undefined),
-    input: z.object({ command: z.string().min(1), workdir: z.string().optional(), timeout_seconds: z.number().int().min(1).default(DEFAULT_SECONDS) }),
+    input: z.object({ command: z.string().min(1), workdir: z.string().optional(), timeout_seconds: z.number().int().min(1).max(MAX_SECONDS).default(DEFAULT_SECONDS) }),
     // it can change anything: a person approves each call, except what `bashUnasked` lets through
     access: AiToolAccess.Delete,
     timeoutSeconds: MAX_SECONDS + 15,
-    run: async ({ command, workdir, timeout_seconds: requested }, context) => {
-      const limit = clampSeconds(requested);
+    run: async ({ command, workdir, timeout_seconds: limit }, context) => {
       const cwd = workdirOf(workspaceOf(context), workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
       const spill = options.spillDir === undefined ? undefined : { path: join(options.spillDir, spillFolderOf(context.conversationId), `bash-${Date.now()}-${newShortId(8)}.txt`) };
       try {

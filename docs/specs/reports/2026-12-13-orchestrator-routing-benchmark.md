@@ -1,10 +1,22 @@
-Status: Benchmark completed before changing the shipped orchestrator prompt; correction ready for focused verification.
+Status: Built and verified; benchmark evidence committed before the shipped orchestrator prompt correction.
 
 # Orchestrator delegation prompt correction
 
 The source incident was a session bound to orchestrator with builder, explorer and reviewer tools available. It loaded agha-edit-ui, made 51 shell calls, attempted identical CSS replacements, delegated zero times and closed the issue without a substantive edit or visual proof. This evidence supports correcting role instructions; it does not support expanding delegation availability.
 
 Scope: only `config/agents/orchestrator.agent.yaml` changes among prompts. Keep the existing tools, access and three-agent allowlist. No runtime enforcement, framework, real issue changes, user binding changes, restarts or merges are part of this experiment.
+
+Prompt contract (existing lifecycle; no runtime state was added):
+
+| Trigger | Legal action / invariant |
+|---|---|
+| Reproducible goal and available delegate slot | Create issue first in projects, then dispatch a bounded self-contained brief; no-project exception remains. |
+| Four jobs already running | Queue; do not start a fifth. |
+| Dispatched work | Report started/pending work and end turn; results arrive asynchronously. |
+| Result with evidence | Route review to reviewer; close only after verified change or demonstrated existing fix, with visual proof for UI changes. |
+| Missing evidence | Keep work open; obtain verification or report blocked/unverified. |
+| Failed/budget or stopped result | Retry smaller or report failure; stopped means cancelled. |
+| Question or follow-up | Message the existing job/session rather than duplicate its brief in a new job. |
 
 ## Method
 
@@ -64,4 +76,13 @@ Suggested shared docs note: the orchestrator coordinates only, gives implementat
 
 Frozen install: `bun install --frozen-lockfile` passed (36.21s), lock unchanged. Focused fake-host test demonstrates retaining the old snapshot on the next turn and consuming the new revision after rebind; this verifies the activation seam without touching real sessions. The experiment oracle has table-driven positive/negative checks; these and prompt word-count checks are structural regression checks, not behavioral proof.
 
-Final checks and staleness will be recorded after the comparison.
+Final verification (Bun 1.4.5, default reporter; no full suite):
+
+- `bun test tests/agents/OrchestratorRouting.test.ts tests/host/SessionAgents.test.ts --timeout 30000`: 32 pass before the final oracle follow-up case; that final 16-case oracle subsequently passed on its own and again in the prompt checks below. The host suite includes the catalog-edit/rebind activation test.
+- `bun test tests/agents/ShippedAgents.test.ts tests/agents/OrchestratorRouting.test.ts tests/guards/EvidenceGate.test.ts --timeout 30000`: 69 pass, 0 fail.
+- `bun run test:guards`: 45 pass, 582 filtered out, 0 fail (41.89s). Existing evidence rows and ratchet exceptions remain unchanged; one new producer/row was appended and MIN_ROWS increased from 8 to 9.
+- `bun x tsc --noEmit`: passed for the root scripts/tests TypeScript project.
+- `bun run docs:check`: 59 files, no problem. Shared documentation/index edits remain with the coordinator as requested.
+- `git diff --check`: passed.
+
+No step went stale. Requests and long checks had bounded timeouts and logs; no benchmark process remains running. An initial benchmark launch before frozen installation completed failed to load a dependency; it was rerun after the install succeeded. No real files/issues/user data were exposed to the model, and the fake tools executed no real changes. The only repository changes are the requested prompt, focused experiment/tests, its report and narrow evidence-gate support.

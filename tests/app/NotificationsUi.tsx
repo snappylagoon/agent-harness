@@ -25,9 +25,9 @@ export function notificationsTests(): void {
   const clicks: (() => void)[] = [];
   let windowFocus = true;
 
-  const open = () => {
+  const open = (hash = "#/models") => {
     const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
-    window.location.hash = "#/models";
+    window.location.hash = hash;
     return render(<App connection={connection} />);
   };
 
@@ -46,8 +46,8 @@ export function notificationsTests(): void {
   });
 
   describe("inbox and badge", () => {
-    test("the badge shows the unseen count and clears on a notification.seen of another client", async () => {
-      open();
+    test.each(["#/models", "#/settings"])("at %s the badge shows the unseen count and clears on a notification.seen of another client", async (hash) => {
+      open(hash);
       await body().findByRole("button", { name: "Notifications" });
       demo.notifications.raise("approval_needed", "s1");
       demo.notifications.raise("turn_failed", "s2");

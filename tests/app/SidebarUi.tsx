@@ -45,6 +45,92 @@ export function sidebarTests(): void {
   });
   afterEach(() => cleanup());
 
+  describe("shell navigation", () => {
+    const navigation = () => document.querySelector<HTMLElement>("[data-slot=shell-navigation]")!;
+    const handle = () => document.querySelector<HTMLElement>("[data-slot=shell-navigation-resize]")!;
+    beforeEach(() => window.localStorage.clear());
+
+    test("header, content and bottom footer keep the navigation order on settings", async () => {
+      open("#/settings");
+      await waitFor(() => navigation());
+      const names = (scope: Element) => [...scope.querySelectorAll("a,button")].map((node) => node.getAttribute("aria-label"));
+      expect(names(navigation().querySelector("header")!)).toEqual(["Home"]);
+      expect(names(navigation().children[1]!)).toEqual(["New session", "Chats", "Projects"]);
+      expect(names(navigation().querySelector("footer")!)).toEqual(["Notifications", "Settings"]);
+      expect(within(navigation()).getByLabelText("Home").getAttribute("href")).toBe("#/sessions");
+      expect(within(navigation()).getByLabelText("Settings").getAttribute("aria-current")).toBe("page");
+      expect(navigation().style.width).toBe("40px");
+      expect([handle().getAttribute("role"), handle().getAttribute("aria-orientation"), handle().getAttribute("aria-valuemin"), handle().getAttribute("aria-valuemax"), handle().tabIndex]).toEqual(["separator", "vertical", "40", "200", 0]);
+    });
+
+    test.each(["Chats", "Projects"])("%s leaves settings and selects the real sidebar segment", async (name) => {
+      open("#/settings");
+      fireEvent.click(await within(document.body).findByRole("button", { name }));
+      await waitFor(() => within(sidebar()).getByLabelText("Search session list"));
+      expect(within(navigation()).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
+      expect(window.localStorage.getItem("agent-harness-app.sidebar.segment")).toBe(name.toLowerCase());
+      expect(within(sidebar()).queryByRole("region", { name: "Agents" }) !== null).toBe(name === "Projects");
+    });
+
+    test("expansion removes tooltip triggers, including focus, and leaves content sidebar width alone", async () => {
+      open("#/models");
+      const home = await within(document.body).findByLabelText("Home");
+      fireEvent.focus(home);
+      await waitFor(() => expect(document.body.querySelectorAll("[data-slot=tooltip-content]").length).toBe(1));
+      fireEvent.keyDown(handle(), { key: "ArrowRight" });
+      expect(navigation().style.width).toBe("160px");
+      await waitUntilGone(() => document.body.querySelector("[data-slot=tooltip-content]"));
+      for (const control of navigation().querySelectorAll("a,button")) {
+        fireEvent.focus(control);
+        fireEvent.pointerEnter(control, { pointerType: "mouse" });
+      }
+      expect(navigation().querySelector("[data-slot=tooltip-trigger]")).toBeNull();
+      expect(within(navigation()).getByText("Notifications")).toBeTruthy();
+      expect(document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-width")).toBe("256px");
+    });
+
+    test.each([
+      ["ArrowRight", "160"], ["ArrowLeft", "40"], ["Home", "40"], ["End", "200"],
+    ])("%s resizes the shell separator to %s", async (key, width) => {
+      open("#/models");
+      await waitFor(() => handle());
+      fireEvent.keyDown(handle(), { key });
+      expect(handle().getAttribute("aria-valuenow")).toBe(width);
+    });
+
+    test("pointer resize snaps to readable labels, clamps bounds and cancels back to the starting width", async () => {
+      open("#/models");
+      await waitFor(() => handle());
+      fireEvent.pointerDown(handle(), { clientX: 40, button: 0, pointerId: 1 });
+      for (const [clientX, width] of [[105, "160"], [999, "200"], [-100, "40"]] as const) {
+        fireEvent.pointerMove(handle(), { clientX, pointerId: 1 });
+        expect(handle().getAttribute("aria-valuenow")).toBe(width);
+      }
+      fireEvent.pointerMove(handle(), { clientX: 160, pointerId: 1 });
+      fireEvent.pointerCancel(handle(), { pointerId: 1 });
+      expect(handle().getAttribute("aria-valuenow")).toBe("40");
+      fireEvent.keyDown(handle(), { key: "End" });
+      cleanup();
+      open("#/models");
+      expect(handle().getAttribute("aria-valuenow")).toBe("200");
+    });
+
+    test("a mobile segment opens the sheet with one compact rail and same-route Home closes it", async () => {
+      const previousWidth = window.innerWidth;
+      window.innerWidth = 390;
+      try {
+        open("#/sessions");
+        fireEvent.click(await within(document.body).findByRole("button", { name: "Projects" }));
+        const sheet = await within(document.body).findByRole("dialog", { name: "Sidebar" });
+        expect(document.querySelectorAll("[data-slot=shell-navigation]")).toHaveLength(1);
+        expect(within(sheet).getByRole("navigation", { name: "Shell" }).style.width).toBe("40px");
+        expect(document.querySelector("[data-slot=shell-navigation-resize]")).toBeNull();
+        fireEvent.click(within(sheet).getByLabelText("Home"));
+        await waitUntilGone(() => document.querySelector("[role=dialog]"));
+      } finally { window.innerWidth = previousWidth; }
+    });
+  });
+
   describe("sidebar", () => {
     test("the list is one flat list with the session needing approval first, and no Settled group", async () => {
       const { connection } = await seed();
@@ -94,7 +180,7 @@ export function sidebarTests(): void {
 
     test("the New chat button opens the landing with its composer", async () => {
       const ui = open("#/models");
-      fireEvent.click(await within(sidebar()).findByLabelText("New chat"));
+      fireEvent.click(await within(document.body).findByLabelText("New session"));
       await waitFor(() => ui.view.getByLabelText("Message"));
       await waitFor(() => expect(window.location.hash).toBe("#/sessions"));
     });
@@ -120,9 +206,9 @@ export function sidebarTests(): void {
       }
     });
 
-    test.each(["New chat", "Settings", "Options", "Models and usage", "Theme"])("the %s button has its tooltip", async (label) => {
+    test.each(["Home", "New session", "Chats", "Projects", "Notifications", "Settings", "Options", "Models and usage", "Theme"])("the %s button has its tooltip", async (label) => {
       open("#/models");
-      const button = await within(sidebar()).findByLabelText(label);
+      const button = await within(document.body).findByLabelText(label);
       fireEvent.focus(button);
       fireEvent.mouseEnter(button);
       fireEvent.pointerEnter(button);
@@ -139,12 +225,12 @@ export function sidebarTests(): void {
     };
     const tooltips = (): string[] => [...document.body.querySelectorAll("[data-slot=tooltip-content]")].map((node) => node.textContent ?? "");
 
-    test("one row: Settings and Options at the start, Usage and Theme at the end; there is no status button", async () => {
+    test("one row: Options at the start, Usage and Theme at the end; there is no status button", async () => {
       open("#/models");
       const nav = await within(document.body).findByRole("navigation", { name: "Main" });
-      const order = ["Settings", "Options", "Models and usage", "Theme"].map((label) => within(nav as HTMLElement).getByLabelText(label));
+      const order = ["Options", "Models and usage", "Theme"].map((label) => within(nav as HTMLElement).getByLabelText(label));
       order.slice(1).forEach((node, index) => expect(order[index]!.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
-      expect(nav.firstElementChild!.getAttribute("aria-label")).toBe("Settings");
+      expect(nav.firstElementChild!.getAttribute("aria-label")).toBe("Options");
       expect(nav.lastElementChild!.getAttribute("aria-label")).toBe("Theme");
       expect(within(nav).queryByLabelText("Approvals")).toBeNull();
       expect(within(sidebar()).queryByLabelText("Demo data (in memory)")).toBeNull();
@@ -161,19 +247,19 @@ export function sidebarTests(): void {
 
     test.each(["demo", "browser"] as const)("in %s mode the sidebar shows no connection or demo text", async (mode) => {
       open("#/models", { ...demoConnection(), mode });
-      await within(sidebar()).findByLabelText("Settings");
+      await within(document.body).findByLabelText("Settings");
       expect(within(sidebar()).queryAllByText("Demo data")).toHaveLength(0);
     });
 
     test("a tooltip showing, a neighbour's opens at once (no open delay)", async () => {
       open("#/models");
-      const first = await within(sidebar()).findByLabelText("Settings");
+      const first = await within(document.body).findByLabelText("Settings");
       hover(first);
       await waitFor(() => expect(tooltips()).toEqual(["Settings"])); // after the normal delay
       fireEvent.pointerLeave(first, { pointerType: "mouse" });
       fireEvent.mouseLeave(first);
-      hover(within(sidebar()).getByLabelText("Options"));
-      await waitFor(() => expect(tooltips()).toContain("Options"), { timeout: 150 });
+      hover(within(document.body).getByLabelText("Home"));
+      await waitFor(() => expect(tooltips()).toContain("Home"), { timeout: 150 });
     });
   });
 

@@ -68,7 +68,7 @@ export function sidebarPanesTests(): void {
       await waitFor(() => expect(within(list).getAllByRole("link").map((link) => link.querySelector(".truncate.text-sm")!.textContent)).toEqual(["Loose"]));
       expect(within(sidebar()).queryByRole("region", { name: "Agents" })).toBeNull();
       expect(within(sidebar()).queryByRole("button", { name: /^Project:/ })).toBeNull();
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Projects" }));
+      fireEvent.click(within(document.body).getByRole("button", { name: "Projects" }));
       await within(sidebar()).findByRole("region", { name: "Agents" });
       expect(within(sidebar()).getByRole("button", { name: /^Project:/ })).toBeTruthy();
     });
@@ -81,12 +81,12 @@ export function sidebarPanesTests(): void {
       const { session } = await connection.client.sessions.create({ title: "In shop", project: project.id });
       await connection.client.sessions.create({ title: "Loose" });
       open(connection);
-      await waitFor(() => within(sidebar()).getByRole("button", { name: "Chats" }));
+      await waitFor(() => within(document.body).getByRole("button", { name: "Chats" }));
       window.location.hash = `#/sessions/${session.id}`;
       await waitFor(() => within(sidebar()).getByRole("button", { name: `Project: Shop` }));
       await waitFor(() => within(sidebar()).getByRole("link", { name: /In shop/ }));
       // the person chooses Chats: opening the chat again does not switch back
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Chats" }));
+      fireEvent.click(within(document.body).getByRole("button", { name: "Chats" }));
       window.location.hash = "#/models";
       window.location.hash = `#/sessions/${session.id}`;
       await waitFor(() => within(sidebar()).getByRole("link", { name: /Loose/ }));
@@ -142,7 +142,7 @@ export function sidebarPanesTests(): void {
       inProjects();
       const ui = open(connection);
       await pick("Shop");
-      fireEvent.click(await within(sidebar()).findByLabelText("New chat"));
+      fireEvent.click(await within(document.body).findByLabelText("New session"));
       fireEvent.change(await ui.view.findByLabelText("Message"), { target: { value: "hello" } });
       fireEvent.click(ui.view.getByLabelText("Send"));
       await waitFor(async () => expect((await connection.client.sessions.list({ projectId: project.id })).items).toHaveLength(1));

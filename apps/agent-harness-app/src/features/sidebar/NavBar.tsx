@@ -11,7 +11,7 @@ import { ThemeToggle } from "../theme/ThemeToggle";
 import { NavItemLink } from "./NavItemLink";
 import { Tip, TooltipGroup } from "./Tip";
 
-// The sidebar's bottom row, one line: `Settings, Options` at the start, `Usage, Theme` at the end. What each is comes from the route table's
+// The sidebar's bottom row, one line: `Options` at the start, `Usage, Theme` at the end. What each is comes from the route table's
 // `nav` entries (`place`: "start" is the default, "end", or "options" for an item of the Options menu), in `nav.order`; no path is written here.
 // A plugin's `app.nav.item` entries (the manifest) follow the start group. The open screen's button has `aria-current="page"`.
 
@@ -68,7 +68,7 @@ export function NavBar({ routes }: { routes: readonly RouteDef[] }) {
   const replaced = useReplacedNavIds(ctx);
   const groups = useNavGroups(ctx);
   const shown = (place: NavPlace): RouteDef[] => entriesOf(routes, place).filter((route) => !replaced.has(`app/${route.id}`));
-  const start = shown("start");
+  const start = shown("start").filter((route) => route.id !== "settings");
   const end = shown("end");
   const options = shown("options");
   const count = start.length + groups.start.length + 1 + groups.after.length + groups.end.length + end.length + 1;

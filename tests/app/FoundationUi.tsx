@@ -46,9 +46,9 @@ export function foundationTests(): void {
       const ui = open("#/models");
       const nav = within(await ui.view.findByRole("navigation", { name: "Main" }));
       // the demo plugin's panel comes after the route entries, once the host's list has arrived
-      await waitFor(() => expect(nav.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual(["Settings", "Demo panel", "Models and usage"]));
+      await waitFor(() => expect(nav.getAllByRole("link").map((link) => link.getAttribute("aria-label"))).toEqual(["Demo panel", "Models and usage"]));
       expect(nav.getByLabelText("Models and usage").getAttribute("aria-current")).toBe("page");
-      expect(nav.getByLabelText("Settings").getAttribute("aria-current")).toBeNull();
+      expect(ui.view.getByLabelText("Settings").getAttribute("aria-current")).toBeNull();
     });
 
   });

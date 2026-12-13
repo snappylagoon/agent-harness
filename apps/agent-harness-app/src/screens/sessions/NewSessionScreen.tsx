@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { LoadNotice } from "@/components/LoadNotice";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
 import { loadState } from "../../client/LoadState";
 import { CHAT_CONTAINER, CHAT_GUTTERS, ComposerDock, dockPadding, useDock } from "../../features/chat/ComposerDock";
 import type { ModelChoice } from "../../features/chat/Settings";
@@ -31,6 +33,7 @@ type Recent = { readonly id: string; readonly title: string | null; readonly age
 
 export function NewSessionScreen() {
   const client = useClient();
+  const queries = useQueryClient();
   const createSession = useCreateSession();
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
   const dock = useDock();
@@ -72,6 +75,8 @@ export function NewSessionScreen() {
     } catch (error) {
       notifyError(error);
       throw error;
+    } finally {
+      if (files.length > 0) void queries.invalidateQueries({ queryKey: keys.files.all });
     }
   };
 

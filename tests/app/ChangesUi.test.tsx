@@ -159,6 +159,7 @@ describe("the chip on a TurnCard", () => {
     state: TurnStage.FinalAnswer,
     live: false,
     userText: "make files",
+    userMessages: [{ messageId: null, text: "make files", attachments: [] }],
     trigger: null,
     jobId: null,
     delegateResults: [],

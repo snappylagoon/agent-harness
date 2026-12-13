@@ -22,7 +22,8 @@ export function reconcileProjectTasks(doc: LayoutDoc): LayoutDoc {
     : groups.flatMap((group) => group.tabs).find((id) => taskIds.has(id));
   const panes = Object.fromEntries(Object.entries(doc.panes).filter(([id]) => !taskIds.has(id)));
   if (canonical !== null) {
-    panes[canonical] = TASKS_REF;
+    const ref = doc.panes[canonical];
+    panes[canonical] = ref?.kind === PaneKind.Tasks && ref.sessionId === undefined && /^Tasks(?: \(\d+\))?$/.test(ref.title ?? "") ? { ...TASKS_REF, title: ref.title } : TASKS_REF;
   }
   const mapTree = (tree: DockTree): DockTree => {
     if (tree.type === "split") {

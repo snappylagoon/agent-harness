@@ -25,8 +25,8 @@ export class MikroProjectRepository implements IProjectRepository {
     await emitEvent(this.unit, EventType.ProjectCreated, project.id, { project_id: project.id } satisfies ProjectFactData);
   }
 
-  async get(tenant: string, id: string): Promise<Project | null> {
-    return await this.unit.one<Project>(ProjectEntity, { tenant, id });
+  async get(tenant: string, id: string, options?: { readonly lock?: boolean }): Promise<Project | null> {
+    return await this.unit.one<Project>(ProjectEntity, { tenant, id }, options?.lock ? "update" : undefined);
   }
 
   async getBySlug(tenant: string, slug: string): Promise<Project | null> {
@@ -46,7 +46,7 @@ export class MikroProjectRepository implements IProjectRepository {
   }
 
   async remove(tenant: string, id: string): Promise<void> {
-    if ((await this.get(tenant, id)) === null) {
+    if ((await this.get(tenant, id, { lock: true })) === null) {
       return;
     }
     await this.unit.delete(ProjectRepoEntity, { projectId: id });

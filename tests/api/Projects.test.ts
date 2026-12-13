@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
+import { DEFAULT_PROJECT_AGENT, parseAgentYaml } from "@agent-harness/core";
 import { runGit } from "@agent-harness/plugin-projects";
 
 import { call, cleanup, startServer } from "./Support";
@@ -33,6 +34,21 @@ afterAll(async () => {
 });
 
 describe("a project over REST", () => {
+  test("Orchestrator ensure has a real, scoped, idempotent REST result", async () => {
+    const parsed = parseAgentYaml("version: 1\nagent: orchestrator\ndescription: Coordinates\ninstructions: Coordinate\n");
+    if (!parsed.ok) throw new Error(JSON.stringify(parsed.errors));
+    running.host.kernel.root.agents.register(DEFAULT_PROJECT_AGENT, { definition: parsed.definition, revision: parsed.revision, origin: "user", canEdit: true, path: "orchestrator.agent.yaml", requires: { skills: [], mcp: [], tools: [] } }, running.host.kernel.root);
+    const project = (await call(running, "POST", P, { body: { name: "Bootstrap" } })).json.data;
+    const path = `${P}/${project.id}/orchestrator`;
+    const first = await call(running, "POST", path, { body: {} });
+    expect(first.status).toBe(200);
+    expect(first.json.data).toMatchObject({ created: true, session: { title: "Orchestrator", state: "active" } });
+    const second = await call(running, "POST", path, { body: {} });
+    expect(second.json.data).toMatchObject({ created: false, session: { id: first.json.data.session.id } });
+    expect((await call(running, "GET", `${HARNESS_PREFIX}/sessions/${first.json.data.session.id}/project`)).json.data.project.id).toBe(project.id);
+    expect((await call(running, "POST", path, { token: "agha_reader_secret", body: {} })).status).toBe(403);
+    await call(running, "DELETE", `${P}/${project.id}`);
+  });
   test("create with a repo, get, list, add a repo, update, remove", async () => {
     const created = await call(running, "POST", P, { body: { name: "Shop", repos: [gitRepo("shop-web")] } });
     expect(created.status).toBe(200);

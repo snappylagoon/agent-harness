@@ -44,7 +44,8 @@ function save(scope: LayoutScope): void {
 /** Replace the layout of `scope` (saved after a short wait). */
 export function setLayout(scope: LayoutScope, doc: LayoutDoc): void {
   const key = keyOf(scope);
-  const next = reconcileProjectTasks(doc);
+  const setup = doc.projectSetup ?? docs.get(key)?.projectSetup;
+  const next = reconcileProjectTasks(setup !== undefined && scope.kind === LayoutScopeKind.Project && doc.projectSetup === undefined ? { ...doc, projectSetup: setup } : doc);
   if (docs.get(key) === next) return;
   docs.set(key, next);
   const pending = timers.get(key);

@@ -67,6 +67,75 @@ afterEach(async () => {
 
 const projectOf = async (host: IHost): Promise<string> => (await host.createProject({ caller: ann, name: "Shop" })).project.id;
 
+describe("project workspace Orchestrator initialization", () => {
+  test("concurrent requests commit one real project-bound session with no turns", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const results = await Promise.all(Array.from({ length: 8 }, () => host.ensureProjectOrchestrator({ caller: ann, projectId })));
+    expect(new Set(results.map((result) => result.session.id)).size).toBe(1);
+    expect(results.filter((result) => result.created)).toHaveLength(1);
+    const sessionId = results[0]!.session.id;
+    expect((await host.getSessionProject({ caller: ann, sessionId })).project?.id).toBe(projectId);
+    expect((await host.getSessionAgent({ caller: ann, sessionId })).binding?.agentId).toBe(DEFAULT_PROJECT_AGENT);
+    expect((await host.getSession({ caller: ann, sessionId })).turnCount).toBe(0);
+    expect((await host.listSessions({ caller: ann, projectId })).items).toHaveLength(1);
+  });
+  test("reuses an existing renamed Orchestrator and preserves its timeline", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const existing = await host.createSession({ caller: ann, project: projectId, title: "My coordination draft" });
+    const result = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    expect(result).toMatchObject({ created: false, session: { id: existing.session.id, title: "My coordination draft", activeTimelineId: existing.timeline.id } });
+  });
+  test.each(["missing agent", "missing project", "denied caller"])("%s leaves no session behind", async (reason) => {
+    const host = await open(reason === "missing agent" ? ["other"] : undefined);
+    const projectId = reason === "missing project" ? "absent" : await projectOf(host);
+    const caller = reason === "denied caller" ? AiCallerSchema.parse({ id: "someone-else" }) : ann;
+    await expect(host.ensureProjectOrchestrator({ caller, projectId })).rejects.toMatchObject({ code: reason === "missing agent" ? "agent_not_found" : "project_not_found" });
+    expect((await host.listSessions({ caller: ann })).items).toHaveLength(0);
+  });
+  test("ignores delegate and other-project sessions, and a deleted project cannot initialize", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const otherId = await projectOf(host);
+    await host.createSession({ caller: ann, project: projectId, agent: "other" });
+    const other = await host.ensureProjectOrchestrator({ caller: ann, projectId: otherId });
+    const own = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    expect(own.session.id).not.toBe(other.session.id);
+    await host.removeProject({ caller: ann, projectId });
+    await expect(host.ensureProjectOrchestrator({ caller: ann, projectId })).rejects.toMatchObject({ code: "project_not_found" });
+  });
+  test("a reconfigured keyed session is never rebound or duplicated", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const first = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    await host.bindSessionAgent({ caller: ann, sessionId: first.session.id, agentId: "other" });
+    await expect(host.ensureProjectOrchestrator({ caller: ann, projectId })).rejects.toMatchObject({ code: "project_conflict" });
+    expect((await host.listSessions({ caller: ann, projectId })).items).toHaveLength(1);
+    expect((await host.getSessionAgent({ caller: ann, sessionId: first.session.id })).binding?.agentId).toBe("other");
+  });
+  test("initialization and project deletion settle in order without an orphan binding", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const initial = host.ensureProjectOrchestrator({ caller: ann, projectId });
+    const deletion = host.removeProject({ caller: ann, projectId });
+    const made = await initial;
+    await deletion;
+    expect((await host.getSessionProject({ caller: ann, sessionId: made.session.id })).project).toBeNull();
+    await expect(host.ensureProjectOrchestrator({ caller: ann, projectId })).rejects.toMatchObject({ code: "project_not_found" });
+  });
+  test("a deleted default session can initialize again without reviving the deleted identity", async () => {
+    const host = await open();
+    const projectId = await projectOf(host);
+    const first = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    await host.deleteSession({ caller: ann, sessionId: first.session.id });
+    const next = await host.ensureProjectOrchestrator({ caller: ann, projectId });
+    expect(next.created).toBe(true);
+    expect(next.session.id).not.toBe(first.session.id);
+    expect((await host.listSessions({ caller: ann, projectId })).items).toHaveLength(1);
+  });
+});
+
 /** The tool names the model is sent on the first turn of a session. */
 async function offered(host: IHost, sessionId: string): Promise<string[]> {
   const binding = (host.kernel.root.providers.get("fake") as unknown as { factory(): { requests: { tools?: { function: { name: string } }[] }[] } }).factory();

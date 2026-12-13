@@ -2,6 +2,8 @@
 
 import { AUTOMATION_DOCUMENT_KIND } from "./Automation";
 export const CONFIG_DOCUMENT_KINDS = ["agent", "prompt", "skill", "mcp_server", "ui_plugin"] as const;
+export type ConfigDocumentKind = (typeof CONFIG_DOCUMENT_KINDS)[number];
+export const isConfigDocumentKind = (value: unknown): value is ConfigDocumentKind => typeof value === "string" && CONFIG_DOCUMENT_KINDS.some((kind) => kind === value);
 export const DOCUMENT_KINDS = [...CONFIG_DOCUMENT_KINDS, AUTOMATION_DOCUMENT_KIND] as const;
 export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 

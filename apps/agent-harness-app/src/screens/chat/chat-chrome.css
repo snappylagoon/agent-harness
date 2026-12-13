@@ -15,12 +15,12 @@
   overflow-y: hidden;
 }
 
-@media (min-width: 1024px) {
-  .chat-header,
-  [data-chat-embedded-header] {
-    padding-inline: calc((var(--chrome-height) - var(--chrome-control-height)) / 2);
-  }
+.chat-header,
+[data-chat-embedded-header] {
+  padding-inline: calc((var(--chrome-height) - var(--chrome-control-height)) / 2);
+}
 
+@media (min-width: 1024px) {
   /* The measured dock and transcript padding stay unchanged. Its decorative
      apron fades the history into the readable composer without taking input. */
   .chat-transcript-column > [data-slot="composer-dock"]::before {

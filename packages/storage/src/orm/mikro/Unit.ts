@@ -37,6 +37,8 @@ export type RowLock = "update" | "skip";
 /** What a read may be asked: its order, its limit and offset, and the lock it holds. */
 export type ReadOptions = { readonly orderBy?: object; readonly limit?: number; readonly offset?: number; readonly lock?: RowLock };
 
+type SettledEventLogStep<T> = { kind: "waiting"; settled: Promise<void> } | { kind: "complete"; value: T };
+
 export class MikroUnit {
   private active = false;
 
@@ -47,6 +49,7 @@ export class MikroUnit {
 
   /** Callbacks to run once after the next successful commit; a rollback (and so a dispose) drops them. */
   private afterCommitQueue: (() => void)[] = [];
+  private readonly settlementWaiters = new Set<() => void>();
 
   constructor(
     private manager: SqlEntityManager,
@@ -127,6 +130,8 @@ export class MikroUnit {
       }
     }
     this.manager.clear();
+    this.afterCommitQueue = [];
+    this.releaseSettlementWaiters();
   }
 
   /** Whether statements have run since the last commit or rollback. */
@@ -148,16 +153,59 @@ export class MikroUnit {
     this.afterCommitQueue.push(fn);
   }
 
+  /** One short event-log transaction, never joined to or interleaved with caller-owned work. */
+  async withSettledEventLog<T>(work: (unit: MikroUnit) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    while (true) {
+      const step = await this.exclusive(async (): Promise<SettledEventLogStep<T>> => {
+        signal?.throwIfAborted();
+        if (this.active) {
+          const settled = new Promise<void>((resolve, reject) => {
+            const cleanup = (): void => {
+              this.settlementWaiters.delete(done);
+              signal?.removeEventListener("abort", cancel);
+            };
+            const done = (): void => { cleanup(); resolve(); };
+            const cancel = (): void => { cleanup(); reject(signal?.reason); };
+            this.settlementWaiters.add(done);
+            signal?.addEventListener("abort", cancel, { once: true });
+          });
+          return { kind: "waiting", settled };
+        }
+        // The parent's queue stays held, but the operation's own statements use its own queue. No nested acquisition.
+        const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement);
+        try {
+          const value = await work(operation);
+          signal?.throwIfAborted();
+          await operation.commit();
+          return { kind: "complete", value };
+        } catch (error) {
+          await operation.rollback();
+          throw error;
+        } finally {
+          // A lost PostgreSQL connection may have replaced the operation's manager.
+          this.manager = operation.manager;
+        }
+      });
+      if (step.kind === "complete") return step.value;
+      await step.settled; // The writer's commit/rollback must be able to acquire the parent queue.
+    }
+  }
+
+  private releaseSettlementWaiters(): void {
+    for (const done of [...this.settlementWaiters]) done();
+  }
+
   async commit(): Promise<void> {
     let hooks: (() => void)[] = [];
     await this.exclusive(async () => {
       if (this.active) {
-        this.active = false;
         await this.manager.commit();
+        this.active = false;
       }
       this.manager.clear();
       hooks = this.afterCommitQueue;
       this.afterCommitQueue = [];
+      this.releaseSettlementWaiters();
     });
     for (const hook of hooks) {
       try {
@@ -171,7 +219,6 @@ export class MikroUnit {
   async rollback(): Promise<void> {
     await this.exclusive(async () => {
       if (this.active) {
-        this.active = false;
         try {
           await this.manager.rollback();
         } catch (error) {
@@ -182,10 +229,12 @@ export class MikroUnit {
           }
           this.manager = this.replacement();
         }
+        this.active = false;
       }
       this.afterCommitQueue = [];
       this.manager.clear();
       this.remembered.clear();
+      this.releaseSettlementWaiters();
     });
   }
 

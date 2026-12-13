@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [SHARED_THEME_TOKENS_PLAN.md](SHARED_THEME_TOKENS_PLAN.md) | Planned: shared base shadcn theme contract, compatible CSS tokens and authoring controls; no daisyUI dependency |
 | [CONSOLIDATION_PLAN.md](CONSOLIDATION_PLAN.md) | The plan behind the consolidation: defects, guards, host and configuration, structure, public surface, scale, prune. Executed (phases 0 to 6); the changelog lists what changed |
 | [FILES_AND_INGESTION_PLAN.md](FILES_AND_INGESTION_PLAN.md) | File attachments with an S3 compatible store, and document ingestion. Partly built: the file store, the table and the attach/list/read/delete service layer (F1); the message reference, resolver, gate, tools and branching copy (F2); the extractor port and extractors (F3, docs/EXTRACTION.md). Ingestion into search (F4, docs/FILES.md) is built; OCR and PDF pass-through (F5) are not |
 | [SDK_CLI_API_UI_PLAN.md](SDK_CLI_API_UI_PLAN.md) | The protocol (REST for request and response, WebSocket for subscriptions), an API server, an SDK, a CLI and a Tauri desktop app over the host. Built: the protocol, server, SDK, CLI, desktop app and the host methods behind them (see docs/PROTOCOL.md, API_SERVER.md, CLIENT_SDK.md, CLI.md, APP.md); the Rust shell is written but never compiled, and a host serves one tenant |

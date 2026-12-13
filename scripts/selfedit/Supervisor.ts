@@ -38,7 +38,10 @@ function terminal(receipt: SupervisorReceipt): boolean {
  */
 export class SelfEditSupervisor {
   private busy = false;
-  constructor(private readonly journal: SupervisorJournal, private readonly owner: SupervisorProcessIdentity, private readonly ports: SupervisorPorts) {}
+  private readonly owner: Readonly<SupervisorProcessIdentity>;
+  constructor(private readonly journal: SupervisorJournal, owner: SupervisorProcessIdentity, private readonly ports: SupervisorPorts) {
+    this.owner = Object.freeze({ ...owner });
+  }
 
   query(identity: SupervisorIdentity): SupervisorReceipt | null {
     return this.journal.history.findLast((receipt) => sameSupervisorIdentity(receipt.request, identity)) ?? null;
@@ -114,7 +117,7 @@ export class SelfEditSupervisor {
     this.ports.assertLease();
     const next = { ...receipt, owner: this.owner, revision: (this.journal.latest?.revision ?? 0) + 1 };
     this.journal.append(next);
-    return next;
+    return structuredClone(next);
   }
   private settle(pending: SupervisorReceipt, result: SupervisorEffectResult): SupervisorReceipt {
     if (pending.phase !== SupervisorPhase.Pending) throw new Error("supervisor_illegal_effect");

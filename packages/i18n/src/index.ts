@@ -3,3 +3,4 @@ export type { Localization, LocalizationOptions, LocalePorts, LocaleState, Local
 export { Locale, negotiateLocale, localeMetadata, createFormatters } from "./Locale";
 export type { FormatPreferences } from "./Locale";
 export type { MessageId, MessageValues } from "./generated/Types";
+export type { Messages } from "@lingui/core";

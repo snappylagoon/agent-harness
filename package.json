@@ -42,7 +42,7 @@
     "app:prepare": "bun scripts/EnsureWorkspace.ts && bun scripts/ClearViteCache.ts",
     "preapp:dev": "bun run app:prepare",
     "app:dev": "bun run --cwd apps/agent-harness-app dev",
-    "preapp:build": "bun scripts/EnsureWorkspace.ts",
+    "preapp:build": "bun scripts/EnsureWorkspace.ts && bun run i18n:compile",
     "app:build": "bun run --cwd apps/agent-harness-app build",
     "preapp:preview": "bun scripts/EnsureWorkspace.ts",
     "app:preview": "bun run --cwd apps/agent-harness-app preview",
@@ -58,9 +58,10 @@
     "app:test": "bun test tests/app --path-ignore-patterns tests/app/Ui.test.tsx && bun test tests/app/Ui.test.tsx",
     "clean:work": "bun tests/bdd/CleanWork.ts",
     "typecheck:core": "tsc --noEmit -p packages/core/tsconfig.json",
-    "i18n:extract": "bun packages/i18n/scripts/Catalogs.ts extract",
+    "i18n:extract": "bun packages/i18n/scripts/Catalogs.ts extract && bun packages/i18n/node_modules/@lingui/cli/dist/lingui.js extract --config packages/i18n/lingui.config.ts --workers 1",
     "i18n:compile": "bun packages/i18n/scripts/Catalogs.ts compile",
-    "i18n:check": "bun packages/i18n/scripts/Catalogs.ts check"
+    "i18n:check": "bun packages/i18n/scripts/Catalogs.ts check",
+    "i18n:test": "bun test ./packages/i18n/tests/Foundation.test.ts ./packages/i18n/tests/React.test.tsx"
   },
   "dependencies": {
     "@agent-harness/core": "workspace:*",

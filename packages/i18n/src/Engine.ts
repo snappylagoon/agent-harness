@@ -14,7 +14,7 @@ export type LocaleEvent =
   | { type: "cancelled"; requestId: number }
   | { type: "failed"; requestId: number; error: unknown };
 export function transitionLocale(state: LocaleState, event: LocaleEvent): LocaleState {
-  if (event.type === "requested") return { status: LocaleStatus.Loading, locale: state.locale, requestedLocale: event.locale, requestId: event.requestId };
+  if (event.type === "requested") return event.requestId <= state.requestId ? state : { status: LocaleStatus.Loading, locale: state.locale, requestedLocale: event.locale, requestId: event.requestId };
   if (state.status !== LocaleStatus.Loading || state.requestId !== event.requestId) return state;
   switch (event.type) {
     case "loaded": return { status: LocaleStatus.Ready, locale: state.requestedLocale, requestId: state.requestId };
@@ -39,6 +39,9 @@ export function createLocalization(options: LocalizationOptions = {}) {
   let state: LocaleState = { status: LocaleStatus.Ready, locale: Locale.English, requestId: 0 };
   let active: AbortController | undefined;
   let sequence = 0;
+  // Platform preferences are advisory; denied storage/platform access falls back offline.
+  const detect = () => { try { return options.ports?.detect?.() ?? []; } catch { return []; } };
+  const readPreference = () => { try { return options.ports?.readPreference?.(); } catch { return undefined; } };
   const dispatch = (event: LocaleEvent) => { state = transitionLocale(state, event); };
   const cancel = () => {
     active?.abort();
@@ -57,7 +60,7 @@ export function createLocalization(options: LocalizationOptions = {}) {
     async activate(preference?: string, signal?: AbortSignal): Promise<LocaleState> {
       cancel();
       const requestId = ++sequence;
-      const locale = negotiateLocale(preference ? [preference] : options.ports?.detect?.() ?? [], { development: options.development, explicit: preference !== undefined });
+      const locale = negotiateLocale(preference ? [preference] : detect(), { development: options.development, explicit: preference !== undefined });
       const controller = new AbortController();
       active = controller;
       dispatch({ type: "requested", locale, requestId });
@@ -84,7 +87,7 @@ export function createLocalization(options: LocalizationOptions = {}) {
       return state;
     },
     initialize(signal?: AbortSignal) {
-      return engine.activate(options.ports?.readPreference?.(), signal);
+      return engine.activate(readPreference(), signal);
     },
   };
   return engine;

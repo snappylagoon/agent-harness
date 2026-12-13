@@ -7,6 +7,7 @@ describe("adaptive paste classification", () => {
     const files = [new File(["one"], "one.png", { type: "image/png" }), new File(["two"], "two.png", { type: "image/png" })];
     const result = classifyPaste({ text: "x".repeat(2501), files, hasOtherContent: true }, []);
     expect(result.kind).toBe(PasteDecisionKind.Attachments);
+    expect(result.notice).toBeNull();
     expect(result.files.map((file) => file.name)).toEqual(["one.png", "two.png", "pasted-text.txt"]);
   });
   test.each([

@@ -109,6 +109,24 @@ scripts and the live suite.
 
 An address `<provider>:<model>` resolves through the catalogue to a provider and an offering (a link). `routeOf(resolved)` in `core/converters/Registry.ts` gives the converter of the provider's `protocol` and the `ModelRef` of the call: the provider's protocol and the wire id of the offering, which is what the converter (and its model table, for example the Claude generation read from a Bedrock id) is told. The Bedrock request map is the Bedrock converter's, so a request's bytes are the same as before ([CONVERTERS.md](CONVERTERS.md), Bedrock).
 
+## Composer reasoning adaptation
+
+The five local labels are Off, Low, Medium, High and xHigh. They express a portable user choice; `supportedEfforts` remains the model's native capability vocabulary. `core/reasoning/Choices.ts` is shared by the composer and core validation. It preserves supported native values, otherwise picks the next enabled effort at or above the requested rank, saturating at the highest supported level. This explicit monotonic rule supports future declared capabilities without inferring support from a model name. Off is available only when declared and non-mandatory; no enabled choices are advertised for empty, Off-only or unknown capabilities.
+
+Browser consumers import these helpers and `providerDisplayName` from the exact public entry `@agent-harness/core/ModelSelection`. It contains only pure selection logic and the shared effort vocabulary; it does not load generation schemas, clients, provider bindings or server I/O. Generation settings retain their existing effort exports through the same vocabulary owner. The client SDK remains protocol-only.
+
+| Offering | Off | Low | Medium | High | xHigh |
+|---|---|---|---|---|---|
+| `deepseek:deepseek-flash` | thinking disabled | low | high | high | max |
+| `deepseek:deepseek-v4-pro` | thinking disabled | low | high | high | max |
+| `openrouter:openai/gpt-6-luna` | `none` | low | medium | high | xhigh |
+
+Direct DeepSeek's native enabled levels are low/high/max. Requests use `thinking.type: enabled` plus `reasoning_effort`; Off uses `thinking.type: disabled`. The local top choice deliberately reaches native max. Luna accepts none/low/medium/high/xhigh/max through OpenRouter's `reasoning.effort`. No model-specific exception is needed for these capabilities. Both deployment providers default to Off, even though their upstream defaults enable thinking. Model cards retain creator/lab identity; the composer groups by serving provider instead.
+
+Resolved defaults and requests use the same adapter before unsupported-effort validation and protocol conversion. A model requiring reasoning still refuses Off, and a non-reasoning model refuses enabled requests. Legacy minimal/max configuration or stored session values remain accepted: a natively supported value is preserved, otherwise normalized by the same rank rule. The UI displays minimal/max as Low/xHigh and retains local choices on model switches. Direct DeepSeek replays its assistant reasoning as `reasoning_content`; OpenRouter's OpenAI adapter preserves its structured reasoning details across tool continuations. Other families keep their existing replay/signature policy and call cancellation remains owned by `AiCall`.
+
+Current metadata, authoritative sources, sanitized live calls and browser evidence are in [the verification report](specs/reports/2026-12-13-composer-provider-reasoning.md). Run `bun scripts/VerifyComposerReasoning.ts --live` only when bounded real provider calls are intended and the two environment credentials are available; it logs selected effort, emitted reasoning fields, timing and success without credentials or reasoning contents.
+
 ## Add, remove or override a model
 
 1. Add a card under its lab in `model_labs.yaml` (and the lab, when it is new), unless the model has none to share.

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- **Added:** `@agent-harness/core/ModelSelection`, a browser-safe public entry for shared reasoning choices/adaptation, their types and serving-provider display names; no client or binding imports. Existing generation effort exports are preserved.
+
 - The `minimal` agent of the FreeHand adoption (F5) is removed at the owner's decision (docs/specs/FREEHAND_ADOPTION_PLAN.md): its agent file, prompt, WebView2 spec, evidence gate rows and the bench arms A2 and A3, and with them the agent file keys `system_prompt` and `settings` (nothing else used them). Kept: the host no longer lists `ask_user_question` as a missing tool of an agent (`missingOf`), and a file-based agent's `instructionsFile` text is snapshotted as its instructions at bind (`instructionsText`).
 - Sub-agent rows in the app chat (docs/APP.md, "Sub-agent rows"): the "Started N subagents" folder is drawn only for two or more (`MIN_GROUP_SIZE`, `isFolder`); one sub-agent is its own row. No wire or table change.
 - Replaceable panes, gaps closed: `api.chat.items` is now the lines of the pane's own session (it was never filled before), `api.pane.setUrl` goes through the loopback address rule with the built-in's alert, and the crash fallback and each replaced kind are covered by `tests/app/SplitUi.tsx`.

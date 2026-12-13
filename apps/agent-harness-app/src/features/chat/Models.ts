@@ -1,16 +1,19 @@
 // The logic under the model selector, free of React: the offerings of `models.list` as entries (name, maker, supported reasoning
-// efforts), grouped by lab, filtered, with the favourites kept by the viewer, the Ctrl+n shortcuts and the carry-over of the reasoning level.
+// efforts), grouped by serving provider, filtered, with favourites, Ctrl+n shortcuts and reasoning carry-over.
+import { LOCAL_REASONING_CHOICES, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
+import type { ReasoningChoiceKind, ReasoningChoiceState } from "@agent-harness/core/ModelSelection";
+export { ReasoningChoiceKind } from "@agent-harness/core/ModelSelection";
 
-/** The efforts of the engine's `AiReasoningEffort`, in scale order (the wire values, the settings' own). */
-export const EFFORT_SCALE = ["off", "minimal", "low", "medium", "high", "xhigh", "max"] as const;
+/** Local composer choices in scale order; the engine retains its wider compatible vocabulary. */
+export const EFFORT_SCALE = LOCAL_REASONING_CHOICES;
 export type Effort = (typeof EFFORT_SCALE)[number];
 
-const EFFORT_LABEL: Readonly<Record<Effort, string>> = { off: "Off", minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
+const EFFORT_LABEL: Readonly<Record<Effort, string>> = { off: "Off", low: "Low", medium: "Medium", high: "High", xhigh: "xHigh" };
 
 const isEffort = (value: unknown): value is Effort => EFFORT_SCALE.some((effort) => effort === value);
 
 /** The words of a reasoning level; a level this app does not know is shown as it is. */
-export const effortLabel = (effort: string): string => (isEffort(effort) ? EFFORT_LABEL[effort] : effort);
+export const effortLabel = (effort: string): string => { const local = localReasoningChoice(effort); return isEffort(local) ? EFFORT_LABEL[local] : effort; };
 
 /** How many rows show before "Show more", and how many get a Ctrl+n shortcut. */
 export const SHORTCUT_COUNT = 4;
@@ -27,9 +30,10 @@ export type OfferingLike = {
 export type ModelEntry = {
   readonly address: string;
   readonly name: string;
-  /** The tab it is listed under: the lab (its maker) when known, else the provider that serves it. */
+  /** The tab it is listed under: the provider that serves it, independently of its creator. */
   readonly groupId: string;
   readonly groupName: string;
+  readonly creatorName?: string;
   /** The efforts it honours, in scale order; empty unless `reasoning` is "levels". */
   readonly efforts: readonly Effort[];
   readonly defaultEffort: Effort | null;
@@ -37,7 +41,7 @@ export type ModelEntry = {
   readonly reasoning: ReasoningKind;
 };
 
-export type ReasoningKind = "levels" | "none" | "unknown";
+export type ReasoningKind = ReasoningChoiceKind;
 
 const asRecord = (value: unknown): Record<string, unknown> => (typeof value === "object" && value !== null ? (value as Record<string, unknown>) : {});
 
@@ -45,23 +49,8 @@ const asRecord = (value: unknown): Record<string, unknown> => (typeof value === 
  * The reasoning of an offering: `capabilities.input.reasoning.supportedEfforts` (an array on the wire) and its default. An empty array says the
  * model does not reason; anything that is not a list of known efforts (a missing field, `{}` from an engine that did not encode sets) says nothing.
  */
-export function reasoningOf(capabilities: Readonly<Record<string, unknown>>): { readonly efforts: readonly Effort[]; readonly defaultEffort: Effort | null; readonly kind: ReasoningKind } {
-  const reasoning = asRecord(asRecord(capabilities["input"])["reasoning"]);
-  const listed = reasoning["supportedEfforts"];
-  // a model that cannot stop reasoning (`mandatory`) is never offered Off
-  const supported = new Set(Array.isArray(listed) ? listed.filter((effort) => isEffort(effort) && !(effort === "off" && reasoning["mandatory"] === true)) : []);
-  const efforts = EFFORT_SCALE.filter((effort) => supported.has(effort));
-  if (efforts.length === 0) {
-    return { efforts, defaultEffort: null, kind: Array.isArray(listed) && listed.length === 0 ? "none" : "unknown" };
-  }
-  const declared = reasoning["defaultEffort"];
-  if (isEffort(declared) && supported.has(declared)) {
-    return { efforts, defaultEffort: declared, kind: "levels" };
-  }
-  if (supported.has("off") && reasoning["defaultEnabled"] !== true) {
-    return { efforts, defaultEffort: "off", kind: "levels" };
-  }
-  return { efforts, defaultEffort: supported.has("medium") ? "medium" : (efforts.find((effort) => effort !== "off") ?? "off"), kind: "levels" };
+export function reasoningOf(capabilities: Readonly<Record<string, unknown>>): ReasoningChoiceState {
+  return reasoningChoices(asRecord(asRecord(capabilities["input"])["reasoning"]));
 }
 
 export function entryOf(offering: OfferingLike): ModelEntry {
@@ -70,8 +59,9 @@ export function entryOf(offering: OfferingLike): ModelEntry {
   return {
     address: offering.address,
     name: offering.name ?? offering.address,
-    groupId: lab === null ? `provider:${offering.providerId}` : `lab:${lab.id}`,
-    groupName: lab === null ? offering.providerId : lab.name,
+    groupId: `provider:${offering.providerId}`,
+    groupName: providerDisplayName(offering.providerId),
+    ...(lab === null ? {} : { creatorName: lab.name }),
     efforts,
     defaultEffort,
     reasoning: kind,
@@ -80,7 +70,7 @@ export function entryOf(offering: OfferingLike): ModelEntry {
 
 export type ModelGroup = { readonly id: string; readonly name: string; readonly entries: readonly ModelEntry[] };
 
-/** One group per lab (per provider for an offering with no lab), by name; the entries keep the order of the list. */
+/** One group per serving provider, by name; entries keep list order. */
 export function groupEntries(entries: readonly ModelEntry[]): ModelGroup[] {
   const groups = new Map<string, { id: string; name: string; entries: ModelEntry[] }>();
   for (const entry of entries) {
@@ -128,7 +118,7 @@ export function startChip(stored: string | null, groups: readonly ModelGroup[], 
 /** The entries whose name or address holds every word typed (case does not matter). */
 export function filterEntries(entries: readonly ModelEntry[], query: string): ModelEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
-  return entries.filter((entry) => words.every((word) => `${entry.name} ${entry.address}`.toLowerCase().includes(word)));
+  return entries.filter((entry) => words.every((word) => `${entry.name} ${entry.address} ${entry.groupName} ${entry.creatorName ?? ""}`.toLowerCase().includes(word)));
 }
 
 /** The favourites that are still offered, in the order they were added. */
@@ -149,7 +139,8 @@ export function carryEffort(entry: ModelEntry | undefined, current: string): str
   if (entry === undefined || entry.efforts.length === 0) {
     return "";
   }
-  return entry.efforts.some((effort) => effort === current) ? current : (entry.defaultEffort ?? "");
+  const local = localReasoningChoice(current);
+  return entry.efforts.some((effort) => effort === local) ? local : (entry.defaultEffort ?? "");
 }
 
 /** The short name of a model: the first word its group's models share ("Claude") is left out when three or more models start with it. */

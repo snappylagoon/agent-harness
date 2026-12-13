@@ -16,6 +16,8 @@ import { z } from "zod";
 
 import { dropNulls, repr } from "../Base";
 import { AiFileMedium, mediaTypeFor } from "../Media";
+import { AI_REASONING_EFFORTS, AiReasoningEffort } from "../reasoning/Effort";
+export { AI_REASONING_EFFORTS, AiReasoningEffort } from "../reasoning/Effort";
 
 // ── text ───────────────────────────────────────────────────────────────────────
 
@@ -24,20 +26,7 @@ import { AiFileMedium, mediaTypeFor } from "../Media";
  * in `AiInputCapabilities.reasoning.supportedEfforts`; the scale is the union of what the providers we bind accept,
  * `xhigh` included because Claude Sonnet 5.5 takes it, and `minimal` because the OpenRouter model card has it.
  */
-export const AiReasoningEffort = {
-  Off: "off",
-  Minimal: "minimal",
-  Low: "low",
-  Medium: "medium",
-  High: "high",
-  XHigh: "xhigh",
-  Max: "max",
-} as const;
-export type AiReasoningEffort = (typeof AiReasoningEffort)[keyof typeof AiReasoningEffort];
 export const AiReasoningEffortSchema = z.enum(AiReasoningEffort);
-
-/** Every effort in declaration order, the scale an error message lists. */
-export const AI_REASONING_EFFORTS: readonly AiReasoningEffort[] = Object.values(AiReasoningEffort);
 
 /**
  * The model-card standard spells "no reasoning" `none`; ours is `off`. The one place the two meet: a file parser maps

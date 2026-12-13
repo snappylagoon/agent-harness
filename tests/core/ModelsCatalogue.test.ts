@@ -229,11 +229,16 @@ describe("resolve", () => {
     expect(resolve(provider(), layered, lab).defaults).toEqual({ maxOutputTokens: 200, temperature: 0.5 });
   });
 
+  test.each([["minimal", "low"], ["medium", "high"], ["max", "high"]] as const)("default %s resolves to native %s", (choice, native) => {
+    const model = served("m", { labModelId: "lab-model", settings: { defaults: { reasoning: choice } } });
+    expect(resolve(provider(), model, lab).defaults.reasoning).toBe(native);
+  });
+
   test("a default the model cannot honour is refused once, at resolve", () => {
     const tooBig = served("m", { labModelId: "lab-model", settings: { defaults: { maxOutputTokens: 501 } } });
     expect(() => resolve(provider(), tooBig, lab)).toThrow(/default the model cannot honour: max_output_tokens=501 above its 500/);
-    const badEffort = served("m", { labModelId: "lab-model", settings: { defaults: { reasoning: "max" } } });
-    expect(() => resolve(provider(), badEffort, lab)).toThrow(/reasoning=max, not one of \[high, low\]/);
+    const badEffort = served("m", { labModelId: "lab-model", settings: { defaults: { reasoning: "off" } } });
+    expect(() => resolve(provider(), badEffort, lab)).toThrow(/reasoning=off, not one of \[high, low\]/);
     const noSampling = served("m", {
       settings: modelSettingsOf(textInTextOut({ contextTokens: 10, outputTokens: 10, sampling: false }), {
         defaults: AiModelDefaultsSchema.parse({ temperature: 0.1 }),

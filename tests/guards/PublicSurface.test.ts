@@ -2,7 +2,7 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 import { afterAll, describe, expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, relative } from "node:path";
 
 import { ratchetProblems } from "./Ratchet";
 import { appNames, isHistorical, isPublic, packageFolders, readPackageJson, publicEntries, scanTracked } from "./Imports";
@@ -103,7 +103,7 @@ describe("a consumer outside the repository (no repo condition)", () => {
     return Bun.spawnSync([process.execPath, ...flags, "probe.ts"], { cwd: project, stdout: "pipe", stderr: "pipe" });
   };
 
-  test.each(["core", "agent", "sessions/services", "plugin-clock/System"].map(scoped))(
+  test.each(["core", "core/ModelSelection", "agent", "sessions/services", "plugin-clock/System"].map(scoped))(
     "imports the public entry %s",
     (specifier) => {
       const done = run(specifier);
@@ -112,6 +112,23 @@ describe("a consumer outside the repository (no repo condition)", () => {
     },
     SPAWN_TIMEOUT_MS,
   );
+
+  test("the model-selection public entry bundles for browsers through only its pure dependency closure", async () => {
+    const probe = join(project, "model-selection.ts");
+    writeFileSync(probe, `import * as selection from "${scoped("core/ModelSelection")}"; console.log(selection);\n`);
+    const inputs = new Set<string>();
+    const bundle = await Bun.build({
+      entrypoints: [probe], target: "browser",
+      plugins: [{ name: "model-selection-boundary", setup(build) {
+        build.onLoad({ filter: /./ }, (args) => { inputs.add(args.path); return undefined; });
+      } }],
+    });
+    expect(bundle.success).toBe(true);
+    expect([...inputs].filter((path) => path !== probe).map((path) => relative(ROOT, path).replaceAll("\\", "/")).sort()).toEqual([
+      "packages/core/src/ModelSelection.ts", "packages/core/src/models/ProviderDisplay.ts",
+      "packages/core/src/reasoning/Choices.ts", "packages/core/src/reasoning/Effort.ts",
+    ]);
+  }, SPAWN_TIMEOUT_MS);
 
   test.each(["core/Ids", "agent/tools/Contract", "plugin-tools/Local2"].map(scoped))("cannot import the internal path %s", (specifier) => {
     const done = run(specifier);

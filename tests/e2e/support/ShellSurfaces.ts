@@ -16,10 +16,16 @@ export const inspectShellSurfaces = `(() => {
       if (frame.closest('[data-dock-host]') && (!content || Math.abs(content.width-f.width)>1 || Math.abs(content.height-f.height)>1)) problems.push('pane allocation differs from library content box');
       if (Math.abs(r.left-f.left-4)>1 || Math.abs(f.bottom-r.bottom-8)>1) problems.push('pane body gutter');
     }
-    for (const header of surface.querySelectorAll('.chat-header')) {
+    for (const header of [...surface.querySelectorAll('.chat-header, [data-chat-embedded-header]')].filter(visible)) {
       const h=header.getBoundingClientRect();
       if (h.top<r.top-1 || h.bottom>r.bottom+1) problems.push('toolbar outside body');
     }
+  }
+  // Dockview can render a chat in its overlay root, outside the body surface's DOM subtree.
+  for (const header of [...document.querySelectorAll('.chat-header, [data-chat-embedded-header]')].filter(visible)) {
+    const style=getComputedStyle(header);
+    const inset=(parseFloat(style.getPropertyValue('--chrome-height'))-parseFloat(style.getPropertyValue('--chrome-control-height')))/2;
+    if (Math.abs(parseFloat(style.paddingInlineStart)-inset)>0.1 || Math.abs(parseFloat(style.paddingInlineEnd)-inset)>0.1) problems.push('unequal chat header inset at ' + innerWidth);
   }
   {
     for (const footer of document.querySelectorAll('.desktop-shell [data-slot=sidebar-footer]')) {

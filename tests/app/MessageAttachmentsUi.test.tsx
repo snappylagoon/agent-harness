@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { cleanup, render, releaseDom, waitFor, fireEvent } from "./Dom";
+import { cleanup, render, releaseDom, waitFor, waitUntilGone, fireEvent } from "./Dom";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -11,6 +11,41 @@ import { MessageAttachmentCard } from "@agent-harness/app/features/attachments/M
 
 releaseDom();
 afterEach(cleanup);
+
+test.each([
+  ["application/octet-stream", false],
+  ["application/x-unfamiliar", false],
+  ["image/svg+xml", false],
+  ["image/avif", true],
+  ["image/bmp", true],
+  [" IMAGE/AVIF; fixture=true", true],
+] as const)("metadata %s renders independently of provider capabilities", async (mediaType, image) => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "MIME fixture" });
+  const file = await demo.client.files.attach({ sessionId: session.id, name: "metadata-fixture" }, "fixture", { contentType: "text/plain" });
+  let reads = 0;
+  const client = { ...demo.client, files: { ...demo.client.files,
+    get: async (...args: Parameters<typeof demo.client.files.get>) => ({ ...await demo.client.files.get(...args), mediaType }),
+    read: async (...args: Parameters<typeof demo.client.files.read>) => { reads++; return demo.client.files.read(...args); },
+  } };
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = () => "blob:mime-fixture";
+  URL.revokeObjectURL = () => {};
+  try {
+    const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><MessageAttachmentCard attachment={{ fileId: file.id, name: file.name, mediaType }} /></QueryClientProvider></ClientProvider>);
+    await waitFor(() => expect(ui.container.textContent).toContain(mediaType));
+    await waitUntilGone(() => ui.container.querySelector("[role=status]"));
+    expect(ui.getByRole("link", { name: "Open file" })).toBeTruthy();
+    expect(ui.container.querySelectorAll("img")).toHaveLength(image ? 1 : 0);
+    expect(reads).toBe(image ? 1 : 0);
+    ui.unmount();
+  } finally {
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    await demo.client.close();
+  }
+});
 
 test("attachment-only bubbles show raster previews, plain text cards and unavailable references, and release owned URLs", async () => {
   const demo = createDemoBackend();

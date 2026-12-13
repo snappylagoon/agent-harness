@@ -12,7 +12,7 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const owner = { pid: 123, createdAt: "123456789" };
 const request: SupervisorRequest = { deploymentId: "fixture", jobId: "job", attempt: 1, leaseGeneration: 1, requestId: "request", deadline: Date.now() + 60_000, artifactDigest: "a".repeat(64), credentialRef: "credential:fixture" };
-function fixture(execute: () => Promise<SupervisorEffectResult> = async () => ({ kind: SupervisorResultKind.Applied })) {
+function fixture(execute: () => Promise<SupervisorEffectResult> = async () => ({ kind: SupervisorResultKind.Applied }), suppliedOwner = owner) {
   const root = mkdtempSync(join(tmpdir(), "supervisor-unit-")); roots.push(root);
   const path = join(root, "journal");
   const journal = new SupervisorJournal(path, () => undefined);
@@ -21,7 +21,7 @@ function fixture(execute: () => Promise<SupervisorEffectResult> = async () => ({
     execute: async () => { executions++; return execute(); },
     reconcile: async (): Promise<SupervisorEffectResult> => { reconciliations++; return { kind: SupervisorResultKind.Unknown }; },
   };
-  const supervisor = new SelfEditSupervisor(journal, owner, ports);
+  const supervisor = new SelfEditSupervisor(journal, suppliedOwner, ports);
   return { path, journal, ports, supervisor, counts: () => ({ executions, reconciliations }) };
 }
 const drain = (): SupervisorEffect => ({ identity: { deploymentId: request.deploymentId, jobId: request.jobId, attempt: request.attempt, leaseGeneration: request.leaseGeneration }, effectId: "drain-1", kind: SupervisorEffectKind.Drain, deadline: Date.now() + 5_000 });
@@ -116,6 +116,29 @@ describe("external supervisor effect ownership", () => {
     const queried = f.supervisor.query(request)!;
     queried.request.artifactDigest = "tampered";
     expect(f.supervisor.query(request)?.request).toEqual(request);
+  });
+  test.each(["constructor", "accepted_receipt", "settled_receipt"])("%s owner mutations cannot change the next durable process identity", async (source) => {
+    const suppliedOwner = { ...owner };
+    const f = fixture(async () => ({ kind: SupervisorResultKind.Applied, process: { ...owner } }), suppliedOwner);
+    const accepted = f.supervisor.accept(request);
+    const receipt = source === "settled_receipt" ? await f.supervisor.run(drain()) : accepted;
+    const exposedOwner = source === "constructor" ? suppliedOwner : receipt.owner;
+    exposedOwner.pid = 456;
+    exposedOwner.createdAt = "987654321";
+    if (receipt.phase === SupervisorPhase.Settled) {
+      receipt.effect.identity.jobId = "tampered";
+      if (receipt.result.kind === SupervisorResultKind.Applied && receipt.result.process) {
+        receipt.result.process.pid = 789;
+        receipt.result.process.createdAt = "111111111";
+      }
+    }
+    f.supervisor.cancel(request, "cancel-after-mutation");
+    const persisted = new SupervisorJournal(f.path, () => undefined).latest!;
+    expect(persisted.owner).toEqual(owner);
+    if (persisted.phase === SupervisorPhase.Settled) {
+      expect(persisted.effect.identity.jobId).toBe(request.jobId);
+      if (persisted.result.kind === SupervisorResultKind.Applied) expect(persisted.result.process).toEqual(owner);
+    }
   });
   test("unknown result fields fence the effect without retaining their values", async () => {
     const f = fixture(async () => ({ kind: SupervisorResultKind.Applied, token: "synthetic-canary" } as SupervisorEffectResult));

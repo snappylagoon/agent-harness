@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Modal viewport bounds](reports/2026-12-13-modal-viewport-bounds.md) | Built: shared viewport containment, scrollable pasted preview and producer-level success-notice removal; 64 real geometry cases and focused lifecycle evidence |
 | [SELF_EDIT_LIFECYCLE_PLAN.md](SELF_EDIT_LIFECYCLE_PLAN.md) | Proposed: isolated worktree and required environment provisioning, exact integration proof, local merge, surviving restart supervisor and crash recovery; implementation and native gates pending |
 | [Self-edit lifecycle investigation](investigations/2026-12-13-self-edit-lifecycle.md) | Research complete: reusable workspace/delegation/promotion owners and missing environment, snapshot, supervision and recovery boundaries |
 | [2026-12-13-full-browser-integration.md](reports/2026-12-13-full-browser-integration.md) | Coordinator review: native Windows Browser and independent authority/lifecycle review accepted; documentation and final activation receipt |

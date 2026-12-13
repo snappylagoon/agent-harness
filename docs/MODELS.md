@@ -113,6 +113,8 @@ An address `<provider>:<model>` resolves through the catalogue to a provider and
 
 The five local labels are Off, Low, Medium, High and xHigh. They express a portable user choice; `supportedEfforts` remains the model's native capability vocabulary. `core/reasoning/Choices.ts` is shared by the composer and core validation. It preserves supported native values, otherwise picks the next enabled effort at or above the requested rank, saturating at the highest supported level. This explicit monotonic rule supports future declared capabilities without inferring support from a model name. Off is available only when declared and non-mandatory; no enabled choices are advertised for empty, Off-only or unknown capabilities.
 
+Browser consumers import these helpers and `providerDisplayName` from the exact public entry `@agent-harness/core/ModelSelection`. It contains only pure selection logic and the shared effort vocabulary; it does not load generation schemas, clients, provider bindings or server I/O. Generation settings retain their existing effort exports through the same vocabulary owner. The client SDK remains protocol-only.
+
 | Offering | Off | Low | Medium | High | xHigh |
 |---|---|---|---|---|---|
 | `deepseek:deepseek-flash` | thinking disabled | low | high | high | max |

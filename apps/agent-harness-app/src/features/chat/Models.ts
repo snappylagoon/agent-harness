@@ -1,9 +1,8 @@
 // The logic under the model selector, free of React: the offerings of `models.list` as entries (name, maker, supported reasoning
 // efforts), grouped by serving provider, filtered, with favourites, Ctrl+n shortcuts and reasoning carry-over.
-import { LOCAL_REASONING_CHOICES, localReasoningChoice, reasoningChoices } from "../../../../../packages/core/src/reasoning/Choices";
-import type { ReasoningChoiceKind, ReasoningChoiceState } from "../../../../../packages/core/src/reasoning/Choices";
-export { ReasoningChoiceKind } from "../../../../../packages/core/src/reasoning/Choices";
-import { providerDisplayName } from "../../../../../packages/core/src/models/ProviderDisplay";
+import { LOCAL_REASONING_CHOICES, localReasoningChoice, providerDisplayName, reasoningChoices } from "@agent-harness/core/ModelSelection";
+import type { ReasoningChoiceKind, ReasoningChoiceState } from "@agent-harness/core/ModelSelection";
+export { ReasoningChoiceKind } from "@agent-harness/core/ModelSelection";
 
 /** Local composer choices in scale order; the engine retains its wider compatible vocabulary. */
 export const EFFORT_SCALE = LOCAL_REASONING_CHOICES;

@@ -117,6 +117,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@agent-harness/client-sdk": "workspace:*",
+        "@agent-harness/core": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
         "@base-ui/react": "1.9.0",
         "@fontsource-variable/geist": "5.3.0",

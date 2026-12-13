@@ -6,6 +6,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Trusted preparation integration](reports/2026-12-13-self-edit-preparation-integration.md) | Reviewed: canonical worktree/opaque env adapter and fixed pre-binding Git callbacks; S1/S3 runner wiring remains separate |
+| [Playwright startup diagnostics](reports/2026-12-13-playwright-runtime-startup-diagnostics.md) | Negative gate diagnosed: LOCAL stdio correction reaches Chromium, whose AppContainer/Crashpad initialization still fails; execution stays unavailable |
 | [Full-access wording benchmark](reports/2026-12-13-full-access-wording-benchmark.md) | Benchmark-first correction: effective parent grants in graph/harness delegation and permission-aware project/folder/file/shell guidance; synthetic behavior and real tool evidence |
 | [Managed foundations integration](reports/2026-12-13-managed-foundations-integration.md) | Reviewed: immutable script catalogue, unavailable runtime boundary, gated supervisor primitives and corrected ownership/type boundaries; full execution and self-edit activation remain pending |
 | [Playwright runtime S0 candidate](2026-12-13-playwright-runtime-s0-candidate.md) | Gated groundwork only: exact distribution manifest, admission contracts and disposable platform probes |

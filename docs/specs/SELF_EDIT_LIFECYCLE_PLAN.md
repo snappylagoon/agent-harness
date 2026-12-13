@@ -7,6 +7,9 @@ Status: Proposed from main 074d04cbbdbbc07930cb19e4006827a6c39a7c3e on 2026-12-1
 - Scope: authorized local self-edit request → isolated workspace/env → builder commit → review/integration proof → local-base merge → surviving supervisor → restart continuity → verified health or safe rollback.
 - Evidence: [owner investigation](investigations/2026-12-13-self-edit-lifecycle.md); existing [partial design](SELF_EDIT_CORE_PLAN.md).
 - Decisions: one durable job reducer, one active deployment writer, captured local base, final-commit proof, supervisor-owned managed engine, separate source/runtime outcomes.
+- Standing authorization: capture the authorized worktree, required env copy, local merge and restart scope once; preserve it across retries and checkpoints, and reuse applicable existing permission/policy decisions.
+- Approval boundary: request human confirmation only when an actual existing policy requires it or the action expands beyond the authorized scope; review, evidence/currentness and supervisor gates run automatically within scope, without a new confirmation at every review, promotion or restart checkpoint.
+- Full-shell updater: preserve its existing separate approval policy; local engine restart authorization does not widen that policy.
 - Exclusions: remote creation/push; user database mutation during this research; automatic irreversible schema migration; arbitrary shell sandbox guarantees; prompt changes in initial slices.
 
 | Question / gate | Default / dependent slice |
@@ -64,7 +67,7 @@ stateDiagram-v2
 
 | ID | Rule | Observable acceptance proof |
 | --- | --- | --- |
-| R1 | Capture caller/session/issue, canonical common Git dir, base checkout/ref/SHA, deployed build/artifact, request ID and authorization scope | Repeated request returns same job; no remote required; detached/unknown target refused before effects |
+| R1 | Capture caller/session/issue, canonical common Git dir, base checkout/ref/SHA, deployed build/artifact, request ID and standing worktree/env/local merge/restart authorization scope once; reuse existing permission/policy decisions | Repeated request returns same job; in-scope review/promotion/restart needs no repeated human confirmation unless existing policy requires it; scope expansion requests approval; no remote required; detached/unknown target refused before effects |
 | R2 | Create job-owned worktree/branch at captured SHA; secure-copy explicitly required `.env` through trusted adapter | Main checkout unchanged; destination ignored/untracked; ACL/no-follow and failure-cleanup proofs; no values in transcript/log/report |
 | R3 | Execute bounded builder run in job workspace with narrowed tools and independent review | Child binding points to workspace before first tool; paths/permissions tested; stopped builder cannot promote |
 | R4 | Build/review/test clean candidate and final integration commit; evidence pins exact base/candidate/merge/tree/artifact/attempt | Dirty or changed artifact/SHA invalidates proof; failed, skipped, expired or stale gates cannot authorize promotion |
@@ -96,9 +99,9 @@ stateDiagram-v2
 | reviewing | changes_requested | Findings reference same attempt | editing / invalidate affected evidence |
 | integrating | integration_committed | Merge is descendant of captured/current integration base; conflict-free | proving / final merge gates, review, build and digest |
 | integrating | merge_conflicted | Trial merge only | blocked / keep conflict paths; base untouched |
-| proving | final_proof_accepted | All R4 evidence exact, current and complete | awaiting_promotion / reuse policy and approval card |
-| awaiting_promotion | base_advanced | Same target ref; new SHA recorded | integrating / increment attempt, invalidate proof/review/approval/artifact |
-| awaiting_promotion | promotion_authorized | Proof unexpired, authorization pinned; repo + deployment leases acquired | promoting / check clean base, FF tested merge |
+| proving | final_proof_accepted | All R4 evidence exact, current and complete | awaiting_promotion / automatically evaluate standing authorization and existing policy; approval card only when required |
+| awaiting_promotion | base_advanced | Same target ref; new SHA recorded | integrating / increment attempt, invalidate proof/review/artifact and any artifact-specific decision; retain standing scope authorization |
+| awaiting_promotion | promotion_authorized | Proof unexpired, standing scope covers action, applicable policy decisions current; repo + deployment leases acquired | promoting / automatically check clean base, FF tested merge; no extra confirmation absent policy requirement or scope expansion |
 | promoting | base_fast_forwarded | Observed ref/HEAD/index equals final merge; durable receipt | handoff / durable supervisor submission |
 | handoff | supervisor_accepted | Matching job/attempt/artifact/lease and survival receipt | draining / publish restart, stop accepting new work |
 | draining | old_exit_and_snapshot_verified | No old process/writers; final consistent snapshot/preflight | activating / atomic versioned activation intent |
@@ -126,11 +129,11 @@ stateDiagram-v2
 | Dirty base | Block initially and at promotion; never stash, clean, reset, auto-commit or discard user files; resume only after owner resolves dirt |
 | Concurrent jobs | Parallel editing allowed; canonical common-dir repository lease plus deployment-data lease serialize promotion through restart/rollback; absolute golden lock excludes golden run; fixed lock order prevents deadlock |
 | Lock safety | Owner identity includes job, process creation identity and generation; heartbeat timeout triggers stale status, not proof of death; release by matching owner; unknown liveness blocks takeover |
-| Base advance | Refresh integration snapshot without changing target branch; merge trial in detached worktree, then full final-commit proof/review/approval; repeat if base advances again; bounded retry budget |
+| Base advance | Refresh integration snapshot without changing target branch; merge trial in detached worktree, then fresh final-commit proof/review and automatic authorization/policy evaluation; preserve standing scope, refresh artifact-specific decisions only as existing policy requires; bounded retry budget |
 | Base FF | Recheck captured branch checkout/cleanliness and expected SHA under lease; normal `git merge --ff-only <testedMergeSha>` in base checkout; verify resulting index/tree/ref; do not `update-ref` checked-out branch behind index |
 | Uncooperative editor | Harness lease cannot stop arbitrary user/git writers; require checkout quiescence and detect changes; uncertain or partially applied Git result enters reconciliation, never retry/reset blindly |
 | Conflicts | Trial conflicts retained for builder/human resolution in integration workspace; no real-base merge conflict; resolved commit receives fresh proof and review |
-| Evidence | Proof includes gate command/exit/duration/toolchain, base/candidate/merge/tree SHA, artifact digest, candidate build ID, review findings, policy hash, expiry and attempt; edited gate manifest invalidates authorization |
+| Evidence | Proof includes gate command/exit/duration/toolchain, base/candidate/merge/tree SHA, artifact digest, candidate build ID, review findings, policy hash, expiry and attempt; edited gate manifest invalidates proof and affected artifact-specific decisions, not standing scope; reevaluate existing policy automatically and ask only when required |
 | Staleness | Per-command and total deadlines, elapsed progress every ≤60s; unchanged log for 120s → `STALE: step`, cancel owned process tree, retain failure; no wait on absent file without finite deadline |
 | Git history rollback | Runtime failure does not erase merged history; optional tested corrective revert atop current base, never force move/reset; report retained source SHA and failed deployment distinctly |
 | Storage rollback | Freeze all writers through final snapshot, preflight and probation; new engine remains in maintenance/admission-gated mode until accepted; restoring snapshot after new user writes is forbidden without explicit recovery/data-loss decision |
@@ -183,7 +186,7 @@ stateDiagram-v2
 | Slice / owner (new files marked proposed) | Rules / responsibility | Proof required |
 | --- | --- | --- |
 | S1: proposed `packages/core/src/selfedit/State.ts`; `packages/sessions/src/records/SelfEditJob.ts`, `repositories/SelfEditJobs.ts`; storage entity/repository in existing Mikro ORM owner | R1, R9, R11; pure union/reducer, idempotency, job persistence, transactional events; `event-bus/src/Types.ts` owns new event names | Table-driven transition tests; invalid/stale transitions no writes; transaction rollback publishes nothing; duplicate request returns job |
-| S1 entrypoint: proposed `packages/host/src/methods/SelfEdit.ts`; protocol `src/methods/SelfEdit.ts`, API Bindings and CLI command owners | R1, R11; authorized create/status/cancel/retry contract, snake_case wire; scope policy uses existing permission owner | Access matrix and wire conversion tests; explicit target/ref; no push capability; browser-safe contracts |
+| S1 entrypoint: proposed `packages/host/src/methods/SelfEdit.ts`; protocol `src/methods/SelfEdit.ts`, API Bindings and CLI command owners | R1, R11; authorized create/status/cancel/retry contract, snake_case wire; standing scope and existing decisions use existing permission owner | Access matrix and wire conversion tests; in-scope checkpoints/retry reuse authorization, actual policy requirement or scope expansion asks; explicit target/ref; no push capability; browser-safe contracts |
 | S2: `ProjectWorkspaces.ts`, `plugin-projects/Worktrees.ts`, proposed `scripts/selfedit/Prepare.ts` trusted adapter | R2; base capture, owned workspace + env receipts, dependencies and isolation manifest | Temp repo fixture including no remotes, path/reparse/ACL/dirty cases; synthetic `.env` only; no live values |
 | S3: `SessionSubAgents.ts`, host ProjectBinding/session permission owners, proposed `sessions/src/services/SelfEditRuns.ts` | R3; explicit workspace binding, builder issue/session ownership, cancellation and scoped reviewer | Existing `SubAgentProject`/`WorkspaceFolders` helpers; first tool uses job root; cancellation confirms child exit; narrowing and protected-path cases |
 | S4: proposed `scripts/selfedit/Integrate.ts`; existing Proof/Policy/Approval/LogReview and BuildSidecar | R4, R5; merge trial, final evidence, local FF, common-dir locks | Temp Git graph fixtures: clean/no-remote, dirty, base advance, conflict, concurrent requests, interrupted FF; artifact tamper, stale proof, review rejection |
@@ -202,8 +205,8 @@ stateDiagram-v2
 - [ ] S6 after S4/S5 — harden Swap/realPorts and storage snapshots, maintenance/admission gate and rollback; use disposable data/programs only until all failure windows pass.
 - [ ] S7 after S5/S6 — wire app endpoint/ACK and durable result projection; verify real native session continuity and event replay; remove competing managed spawn path.
 - [ ] S8 after S7 — validate separate deployment tiers; require explicit authorized environment for real app activation and signing secrets; document built behavior and update spec status.
-- [ ] Integration — run focused tests with verbose reporter, `bun run test:guards`, relevant typechecks and `bun run docs:check`; only one full `bun test` at a time when required by integration scope.
-- [ ] Verification execution — all long commands background to job-named logs; internal deadlines, elapsed step progress, 30–60s tails, 120s no-growth stale detection; clean only owned temporary processes/containers/workspaces.
+- [ ] Integration — run focused Bun tests with supported default per-test named output through a bounded progress/log runner, `bun run test:guards`, relevant typechecks and `bun run docs:check`; only one full `bun test` at a time when required by integration scope.
+- [ ] Verification execution — bounded runner preserves Bun's default per-test named output; all long commands background to job-named logs; internal deadlines, elapsed step progress, 30–60s tails, 120s no-growth stale detection; clean only owned temporary processes/containers/workspaces.
 - [ ] Guarded text — before any later prompt/tool-description/meter/fixed-note edit, add benchmark report in `docs/specs/reports/`, update evidence-gate row with report/hash, then run guards; this proposal requires no such edit.
 - [ ] Coordinator — index the two research specs; worker does not edit shared `docs/specs/README.md`.
 - [ ] Limitations — no implemented flow or native/runtime acceptance yet; unsupported providers and irreversible data migrations remain blocked; arbitrary same-user shell isolation requires separate OS work; no remote push authorization.

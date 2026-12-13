@@ -1,4 +1,4 @@
-Status: reviewed implementation checkpoint; native activation pending.
+Status: reviewed, merged into main and activated locally.
 
 # UI, Projects and clipboard checkpoint
 
@@ -26,4 +26,4 @@ No checkpoint implementation step hit its no-growth watchdog. Owned browser fixt
 
 ## Activation
 
-Pending local main fast-forward and desktop resource/sidecar rebuild. No push or worktree deletion.
+Main fast-forwarded to9a6992f; dependency synchronization and desktop resource/sidecar rebuild passed. Native compilation completed in57 seconds; Agent Harness window34776 opened. Backend health on port56657 and frontend1420 returned HTTP200. The startup watchdog was released, leaving the development service running. Existing Vite config/file-watcher and badge-count permission warnings remain. No coordinator command went stale. No push or worktree deletion.

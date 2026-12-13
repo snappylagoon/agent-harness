@@ -2,9 +2,20 @@
 
 A TypeScript library, on Bun, for running agents: a loop over a model and tools, sessions kept in a database, several
 harnesses behind one port, and a plugin system on [Cordis](https://github.com/cordiverse/cordis) that makes everything
-swappable and hot-reloadable. There is no app and no `main`: other repos import the packages and bring their own CLI or API.
+swappable and hot-reloadable. Other repos can import the packages and bring their own CLI or API; this repository also includes a desktop app.
 
 This page is the short version. Each section ends with a link to the full document.
+
+## Run the desktop app
+
+From the repository root:
+
+```powershell
+bun run app:desktop
+```
+
+This prepares the workspace, rebuilds the backend and launches the desktop app.
+See [the desktop guide](docs/APP.md) for prerequisites, provider credentials and troubleshooting.
 
 | I want to understand | Short version below | Full document |
 |---|---|---|

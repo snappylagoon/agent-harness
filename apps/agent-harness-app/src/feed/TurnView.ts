@@ -8,7 +8,7 @@ import { parseDelegateResults } from "@agent-harness/client-sdk";
 import type { DelegateResult, LiveTurn, Part, ToolView, TurnSeparator, Usage } from "./Reducer";
 import { TurnStage, isLive, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
-import type { UserMessageView } from "../features/attachments/MessageAttachments";
+import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
 // What the chat renders for one turn: the same shape whether it comes from the stored transcript or from the live feed, so a turn
 // looks the same while it runs and after it is stored.
@@ -20,6 +20,8 @@ export type TurnView = {
   /** What the person said: the first user message without its result blocks, "" for a turn a delegate's result started. */
   readonly userText: string;
   readonly userMessages: readonly UserMessageView[];
+  /** The files of the agent's own message(s) of the turn (the model's `file` parts), shown in the same row as a person's. */
+  readonly attachments: readonly MessageAttachment[];
   /** What started the turn when it was not a person's message (`job_result`); null for a person's. */
   readonly trigger: string | null;
   readonly jobId: string | null;
@@ -53,6 +55,7 @@ export function viewOfLive(live: LiveTurn, turnId: string): TurnView {
     live: isLive(live.state ?? TurnStage.Running, live.ended),
     userText: live.userText,
     userMessages: live.userMessages,
+    attachments: live.attachments,
     trigger: live.trigger,
     jobId: live.jobId,
     delegateResults: live.delegateResults,
@@ -101,6 +104,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
   const parts: Part[] = [];
   let userText = "";
   const userMessages: UserMessageView[] = [];
+  const attachments: MessageAttachment[] = [];
   let userSeen = false;
   const delegateResults: DelegateResult[] = [];
   let userMessageId: string | null = null;
@@ -119,6 +123,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
         userMessageId = stored.id;
       }
     } else if (role === "assistant") {
+      attachments.push(...attachmentsOf(message));
       const text = textOf(message);
       if (text !== "") {
         parts.push({ kind: "text", text });
@@ -167,6 +172,7 @@ export function viewOfTranscript(item: TranscriptTurn): TurnView {
     live: isLive(state),
     userText,
     userMessages,
+    attachments,
     trigger: item.turn.trigger ?? null,
     jobId: item.turn.jobId ?? null,
     delegateResults,

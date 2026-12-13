@@ -26,4 +26,15 @@ describe("message attachment ownership", () => {
   test("only stored file parts are references, preserving repeated occurrences", () => {
     expect(attachmentsOf({ content: [file("one"), { kind: "file", source: { kind: "url", url: "https://example.test/image" } }, file("one"), { kind: "file", source: { kind: "stored_file", fileId: "" } }] }).map((one) => one.fileId)).toEqual(["one", "one"]);
   });
+
+  test.each(['', 'assistant reply'])("assistant files survive live/history/replay with text %j", (text) => {
+    const message = { role: 'assistant', content: [{ kind: 'text', text }, file('first'), file('second')] };
+    const event = { e: { kind: FeedKind.messageAppended, seq: 1, message } };
+    const live = reduceFeed(emptyLiveTurn(), event);
+    const history = viewOfTranscript({ turn: { id: 'turn', state: 'final_answer' }, messages: [{ id: 'message', sequence: 0, message }], toolCalls: [], separators: [] } as unknown as TranscriptTurn);
+    expect(viewOfLive(live, 'turn').attachments).toEqual(history.attachments);
+    expect(history.attachments.map(one => one.fileId)).toEqual(['first', 'second']);
+    expect(reduceFeed(live, event)).toBe(live);
+    expect(viewOfLive(emptyLiveTurn(), 'turn').attachments).toEqual([]);
+  });
 });

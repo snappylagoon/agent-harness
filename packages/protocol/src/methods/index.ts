@@ -1,0 +1,82 @@
+import type { MethodDef } from "../Method";
+import { admin } from "./Admin";
+import { agents } from "./Agents";
+import { approvals } from "./Approvals";
+import { commands } from "./Commands";
+import { config } from "./Config";
+import { events } from "./Events";
+import { files } from "./Files";
+import { jobs } from "./Jobs";
+import { mcp } from "./Mcp";
+import { marketplace } from "./Marketplace";
+import { memory } from "./Memory";
+import { meta } from "./Meta";
+import { modelCatalogue } from "./ModelCatalogue";
+import { models } from "./Models";
+import { notifications } from "./Notifications";
+import { operations } from "./Operations";
+import { issues } from "./Issues";
+import { projects } from "./Projects";
+import { prompts } from "./Prompts";
+import { search } from "./Search";
+import { sessions } from "./Sessions";
+import { subscriptions } from "./Subscriptions";
+import { terminals } from "./Terminals";
+import { traces } from "./Traces";
+import { turnChanges } from "./TurnChanges";
+import { turns } from "./Turns";
+import { versions } from "./Versions";
+import { webhooks } from "./Webhooks";
+import { workspace } from "./Workspace";
+
+export { admin, agents, approvals, commands, config, events, files, jobs, issues, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, terminals, traces, turnChanges, turns, versions, webhooks, workspace };
+export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
+
+/** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
+export const DOMAINS = { meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, traces, jobs, issues, terminals, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
+
+/** Every method of the catalogue, by dotted name. */
+export const METHODS = {
+  ...meta,
+  ...sessions,
+  ...turns,
+  ...turnChanges,
+  ...approvals,
+  ...files,
+  ...search,
+  ...memory,
+  ...models,
+  ...modelCatalogue,
+  ...operations,
+  ...config,
+  ...prompts,
+  ...commands,
+  ...agents,
+  ...versions,
+  ...marketplace,
+  ...mcp,
+  ...traces,
+  ...jobs,
+  ...issues,
+  ...terminals,
+  ...projects,
+  ...admin,
+  ...subscriptions,
+  ...events,
+  ...notifications,
+  ...webhooks,
+  ...workspace,
+} as const;
+
+export type Methods = typeof METHODS;
+export type MethodName = keyof Methods;
+
+/** The methods as a list, in catalogue order. */
+export const METHOD_LIST: readonly MethodDef[] = Object.values(METHODS);
+
+export const methodNames = (): readonly string[] => Object.keys(METHODS);
+
+/** One method by its dotted name, or undefined. */
+export function methodOf(name: string): MethodDef | undefined {
+  return Object.hasOwn(METHODS, name) ? (METHODS as Record<string, MethodDef>)[name] : undefined;
+}

@@ -1,0 +1,6 @@
+{
+  "refused": {
+    "field": "response_format",
+    "message": "response_format grammar is not supported"
+  }
+}

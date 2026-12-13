@@ -1,0 +1,124 @@
+import { useEffect, useState } from "react";
+
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { TurnStage, badgeOf, isTerminal } from "../../feed/TurnStage";
+import type { TurnView } from "../../feed/TurnView";
+import { TooltipGroup } from "../sidebar/Tip";
+import { Slot } from "../../slots/Slot";
+import { UiSlot } from "../../slots/Slots";
+import type { Cycles } from "./Versions";
+import { TurnSeparators } from "./Separators";
+import { TurnMessages } from "./TurnMessages";
+import { TurnChip } from "../changes/TurnChip";
+
+// One exchange: the messages (TurnMessages; an ask is answered in the composer's context menu), the state as a Badge, usage as Context, and the actions that make sense for
+// the turn's state as message actions (Button + Tooltip).
+
+export type TurnActions = {
+  readonly onCancel: () => void;
+  readonly onRetry: () => void;
+  readonly onRegenerate: () => void;
+  readonly onEdit: (text: string) => void;
+  readonly onBranch: (messageId: string) => void;
+  /** Show the timeline that holds another version of this message. */
+  readonly onShowTimeline: (timelineId: string) => void;
+};
+
+export type TurnCardProps = {
+  readonly view: TurnView;
+  readonly sessionId: string;
+  /** The other versions of this turn's messages, when it has any. */
+  readonly cycles?: Cycles;
+  /** The last turn of the timeline: only it can be retried or canceled. */
+  readonly isLast: boolean;
+  /** Where the trace viewer for this turn is, or null to show no link. */
+  readonly traceTo?: string | null;
+  readonly busy: boolean;
+  /** The context window of the session's model in tokens, when known. */
+  readonly contextWindow?: number | null;
+  readonly actions: TurnActions;
+  /** The name of a model address for the dividers; the address itself when it is not known. */
+  readonly modelName?: (address: string) => string;
+  /** The session's type, for the hint of a turn that ran out of steps. */
+  readonly sessionType?: string | null;
+  /** A count that grows when `/edit` asks for this message to open for editing (the last turn only; 0 otherwise). */
+  readonly editAsked?: number;
+};
+
+export function TurnCard({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0 }: TurnCardProps) {
+  const [editing, setEditing] = useState<string | null>(null);
+  const terminal = isTerminal(view.state);
+  // A delegate's result is not something the person said: nothing to copy, edit or regenerate.
+  const fromPerson = view.trigger === null && view.delegateResults.length === 0 && view.userText !== "";
+  useEffect(() => {
+    if (editAsked > 0 && terminal && fromPerson && !busy) {
+      setEditing(view.userText);
+    }
+    // Only a new ask opens it: the message and the state are read as they are then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editAsked]);
+  const badge = badgeOf(view.state);
+  // What the person sees, as markdown source: the text parts of the answer in order.
+  const answerText = view.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n\n");
+
+  const editForm =
+    editing === null ? undefined : (
+      <form
+        className="flex w-full flex-col gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          actions.onEdit(editing);
+          setEditing(null);
+        }}
+      >
+        <Textarea aria-label="Edit message" value={editing} onChange={(event) => setEditing(event.target.value)} rows={3} />
+        <div className="flex gap-2">
+          <Button type="submit" size="sm" disabled={editing.trim() === "" || busy}>
+            Regenerate with this
+          </Button>
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(null)}>
+            Cancel edit
+          </Button>
+        </div>
+      </form>
+    );
+
+  // What a plugin's entry under a message may read (docs/specs/UI_SLOTS.md, "Context").
+  const turnContext = { sessionId, turnId: view.turnId, turnState: view.state, sessionType, route: "chat" };
+  const row = { view, cycles, isLast, terminal, busy, answerText, traceTo, contextWindow, actions, edit: setEditing };
+  const slotContext = { ...turnContext, row };
+
+  // The answer's row, from the left: the built-in actions (versions, copy, rating, regenerate, branch, options, retry, stop: features/chat/TurnActionEntries.tsx)
+  // and a plugin's after them, then what the turn is doing. The plain "answered" state says nothing the answer does not, so only the other states keep
+  // their Badge. Tokens, cost and the trace are in the options.
+  const footer = (
+    <TooltipGroup>
+      <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
+      {view.state === TurnStage.FinalAnswer ? null : (
+        <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>
+          {badge.label}
+        </Badge>
+      )}
+      <Slot slot={UiSlot.TurnStateBadge} ctx={turnContext} />
+      {terminal ? <TurnChip sessionId={sessionId} turnId={view.turnId} /> : null}
+    </TooltipGroup>
+  );
+
+  const userFooter =
+    editing !== null || view.userText === "" || view.trigger !== null || view.delegateResults.length > 0 ? undefined : (
+      <TooltipGroup>
+        <Slot slot={UiSlot.TurnUserActions} ctx={slotContext} />
+      </TooltipGroup>
+    );
+
+  return (
+    <article className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
+      <Slot slot={UiSlot.TurnBefore} ctx={turnContext} />
+      <TurnSeparators separators={view.separators} modelName={modelName} />
+      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} />
+      <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
+    </article>
+  );
+}

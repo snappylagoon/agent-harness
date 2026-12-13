@@ -1,0 +1,219 @@
+# Golden tests: the merge gate
+
+A merge to `main` needs one green run of `bun run golden` ([scripts/Golden.ts](../scripts/Golden.ts)). The design, the inventory G00 to G51 and the reasons are in [specs/GOLDEN_TESTS_PLAN.md](specs/GOLDEN_TESTS_PLAN.md); this page says what is built and how to use it.
+
+## The merge rule
+
+The gate is green when every step has one green result on the same commit. A re-run of failed steps with `--only=<id>` counts: the report merges runs of the same sha, so a red at minute 50 needs no whole-gate re-run. A run with `--skip-live` or `--tier=fast` is for development: the report says it is not a gate.
+
+## The three tiers
+
+| Tier | Steps | What it needs |
+|---|---|---|
+| fast (offline) | G00: `test:guards`, `docs:check`, `typecheck`, `test:unit`, `bdd`, `app:test`, then one full `bun run test` (Ui.test.tsx in its own process) | nothing, free |
+| live | the golden tests under `tests/golden` (operations G02 to G08, embeddings G09a to G09c, files G10 to G13, harness G20, G20b, G21 to G23 and G26, MCP and skills G30 and the flagship G01, host G40, G41 and G64, projects G60a to G60c, notes G61, orchestrator issues G62, read-only agents G63) on Bedrock | SSO login, `LIVE=1`, `AWS_PROFILE=root-dev`, `AWS_REGION=eu-west-1` (the runner sets them) |
+| app | G50 (compiled sidecar smoke) and G51 (clean `app:desktop` start, [scripts/golden/DesktopCheck.ts](../scripts/golden/DesktopCheck.ts)) | `cargo`, tauri, a free dev port |
+
+A failed fast tier stops the live and app tiers. The app tier needs no SSO and runs even when a live step failed. Live test files load and report as skipped when `LIVE` is unset. G25 (versions) is not scheduled: it is added with the versions feature.
+
+## How to run
+
+1. `aws sso login --profile root-dev` first. The gate never logs in; an expired login is exit 2.
+2. Commands: `bun run golden` (all tiers), `bun run golden:fast`, `bun run golden:live`, `bun run golden:app`, `bun run golden:calibrate`.
+3. Flags: `--tier=fast|live|app|all`, `--skip-ollama` (Ollama cases are listed as skipped), `--skip-live`, `--only=<id>[,<id>...]`, `--from-diff=<base>`, `--report=<dir>`, `--jobs=N` (default 3), `--live-jobs=N` (default 3), `--max-usd=N` (the live tier stops when the summed cost passes it), `--calibrate=N`.
+4. Run the app tier in a separate worktree: `app:desktop` runs a stop-stale step that kills this checkout's own app, so never run it from the checkout you use.
+5. Only one gate runs at a time: the lock file `work/golden/.lock` makes a second run refuse to start.
+6. The `full` step (G00-full, the whole bdd and unit run) has its own 45 minute limit and can take more than 25 minutes on a developer machine. An outer timeout shorter than that (for example 1500 s) kills the run before a verdict (exit 143 or 124); run it in the background with a log and an outer timeout of at least 3000 s.
+7. Where output lives: the golden runner writes under `work/golden/` (the report and the lock) and the bench under `work/bench/` (its lock and `bench.log`); the self-edit proof's default output is under `work/` too. `/work/` is ignored by git and made on first use, so it is run output only and safe to delete (`rm -rf work` or `Remove-Item -Recurse work`) when no gate is running. A guard (`tests/guards/NoTrackedArtifacts.test.ts`) keeps anything under `work/`, and any database or log, out of the repository.
+8. The runner never kills by image name and only stops processes it started. It never touches your running app or your app data directory.
+
+## Running only what a diff touches
+
+`bun scripts/Golden.ts --from-diff=<base>` (also `--from-diff <base>`) reads `git diff --name-only <base>...HEAD`, maps each changed path to golden ids with [scripts/golden/path-map.json](../scripts/golden/path-map.json) and runs only those (`--only` takes the same ids by hand, comma separated). It prints the changed-path count, the selected ids and any unmapped paths before it runs.
+
+- The map is an ordered list of `{ pattern, ids }` rules over repo-relative posix paths (glob). The first rule a path matches decides, so specific rules sit before general ones. A rule with no ids marks a path no golden test covers (documentation). A diff of only such paths selects nothing and the run refuses to start (exit 2).
+- A path no rule matches adds the map's small fixed `fallback` (cheap static steps), and is listed as unmapped.
+- A diff never selects the whole suite: `G00-full` cannot be mapped, and a selection that would cover every known id is replaced by the fallback.
+- A test checks that every id in the map is a real step or golden id, so the map cannot rot. Add a rule when you add a source area.
+- The runner and the map are protected paths of the self-edit core: a change to them needs the owner's approval. `--from-diff` narrows a run for speed; the merge gate is still one green `bun run golden`.
+
+## Lanes and parallel limits
+
+A step belongs to a lane. Steps in one lane may run together; lanes run one after another.
+
+| Lane | Runs | Limit |
+|---|---|---|
+| static | guards, docs:check, typecheck, unit, bdd, app:test | `--jobs` |
+| full | the one full `bun run test` (embedded PostgreSQL clashes with a second run) | alone |
+| live | the golden live tests | `--live-jobs` |
+| app | G50 and G51 | alone, last |
+
+Each live test is isolated: its own temp directory, libSQL file and session, no fixed port, processes named `agent-harness-golden-<id>`. A test that cannot be isolated declares `lane: "alone"` in its manifest ([tests/golden/support/Manifest.ts](../tests/golden/support/Manifest.ts)) and runs by itself after the parallel group. All workers update one shared `--max-usd` counter, so the ceiling holds across parallel tests.
+
+## Flake policy and calibration
+
+A live test blocks only after calibration. `--calibrate=N` runs the live tier N times (the plan says 5) and writes calibration.md and calibration.json with the pass rate per test. A test below 100 percent is fixed or put on the manifest's `advisory` list: it runs and is reported, and does not block.
+
+### Calibrating the self-edit tests
+
+Run it once, alone, on Haiku, with credentials only from the ambient environment (never written into a file or a log):
+
+```
+AGH_E2E_MODEL=bedrock-eu:eu.anthropic.claude-haiku-5-5 bun run golden:calibrate
+# the same with a spending ceiling:
+AGH_E2E_MODEL=bedrock-eu:eu.anthropic.claude-haiku-5-5 bun scripts/Golden.ts --tier=live --calibrate=5 --max-usd=<n>
+```
+
+Run it in the background with a log and read the tail (see AGENTS.md); one run at a time. Each of the N runs goes to `<report>/run-<n>/` (default `work/golden/report`), and `calibration.md` and `calibration.json` land in the report directory itself. The 100 percent rule: a live test below 100 percent over the N runs is fixed, or put on the manifest's `advisory` list ([tests/golden/support/Manifest.ts](../tests/golden/support/Manifest.ts)), where it runs and is reported and does not block.
+
+The self-edit live test is G64 (`tests/golden/host/SelfEditCore.golden.test.ts`); it is the only self-edit live test in `tests/golden`. It is treated as advisory until calibrated. None is calibrated yet: no calibration run has been made. See [SELF_EDIT.md](SELF_EDIT.md).
+
+## Reading the report
+
+The report is written to the `--report` directory: report.md, report.json and one log per step. The first lines tell:
+
+- the skipped count and the exit code, and whether the run is a gate;
+- the tier status: a tier that did not run is never shown as a pass;
+- per step: id, title, description, lane, status (PASS, FAIL, SKIP, STALE, PRECONDITION), seconds, tests passed, failed and skipped, the log path;
+- wall time per lane and for the run, and the time saved against running serially;
+- the cost per model, and warnings such as retries.
+
+Exit codes (the `ExitCode` constant): 0 green, 1 a test or check failed, 2 a precondition is missing (SSO expired, aws CLI, tauri, cargo), 3 STALE, 4 the `--max-usd` budget was exceeded or the arguments were wrong. STALE means a step log did not grow for 2 minutes or the step timed out: the runner stops that step and prints `STALE: <step>`. PRECONDITION means a credential or tool problem, never a test failure and never retried.
+
+## Reading the progress lines
+
+The runner prints one plain line per event while it runs (offline and live), so a log file shows where the run is:
+
+- A step line shows the title of its golden id after the id (`END G07 PASS 10.6s Skill and tool picking tests 3/0/0 ...`); a step with several ids shows each title, separated by `; `.
+- `START <id> [lane] <command> [steps k/N] tests done X of ~N` and `END <id> <status> <secs>s tests p/f/s [steps k/N] tests done X of ~N`. `[steps k/N]` is the steps finished of the steps selected. `tests done X of ~N` adds the tests of every step: finished steps by what they ran, running ones by their live count, waiting ones by the last run. `END` shows the step's final passed, failed and skipped.
+- `HEARTBEAT <id> <secs>s [tests 4/~9, 0 failed] last: <last output line>` every 30 seconds for each running step.
+- `FAIL-SO-FAR <id>: <test name>` once per failing test, as soon as its line appears.
+
+Where the numbers come from. The runner reads the step's output line by line: `(pass)`, `(fail)` and `(skip)` lines of `bun test` (`bun test` hides its `(pass)` lines when it sees an AI agent in the environment, so the runner starts each command with `AI_AGENT` and `CLAUDECODE` empty), and, for G00-bdd only, the BDD runner's `── 436 scenarios to run ──` header and `[ 5/436] ✔` lines. The total of a step is exact when the BDD runner announces it (`1/436`); otherwise it is the expected total, the tests that step ran in the previous `report.json` (`4/~9`, the tilde means "from the last run"). With no previous report, or a step that was not in it, the line says `4 so far`. G00-guards and G00-full run the BDD file too, so their total is the expected one, not the header.
+
+The log-growth STALE rule is unchanged: the progress lines are only output.
+
+## The log verifier and manifests
+
+Live tests assert on structure (events, run records, files, tool calls), never on model wording. The shared verifier [tests/golden/support/JournalVerifier.ts](../tests/golden/support/JournalVerifier.ts) reads the stored journal after the run settles and checks shape, order, required and forbidden kinds, operation runs, the trace and usage against a manifest and an allow-list ([tests/golden/support](../tests/golden/support)). Its negative self-test runs offline: crafted bad journals must each fail.
+
+## What each test proves
+
+Title and one-line description of every golden id, from [tests/golden/support/Titles.ts](../tests/golden/support/Titles.ts). The runner prints the title in its START, END and FAIL-SO-FAR lines and report.md has a Title and a Description column. [Titles.test.ts](../tests/golden/support/Titles.test.ts) fails when this table differs from the file.
+
+| Id | Title | What it proves |
+|---|---|---|
+| G00-guards | Repository guards | Ratchet guards find no stray literal or duplicated helper. |
+| G00-docs | Docs check | Docs match the code and every page is indexed. |
+| G00-typecheck | Type check | The whole tree compiles with no type errors. |
+| G00-unit | Unit tests | Every offline unit test passes with no network. |
+| G00-bdd | Behaviour scenarios | Every offline BDD feature scenario passes. |
+| G00-app | App tests | The desktop app tests pass. |
+| G00-golden | Golden runner tests | The golden helpers, manifests and runner tests pass offline. |
+| G00-full | Full offline run | One serial bun test over the whole repository passes. |
+| G01 | Whole session life | Every part of a session works together on Bedrock. |
+| G02 | Session title | A model sets the title; a person rename supersedes it. |
+| G03a | Memory extraction | A planted fact is written to memory. |
+| G03b | Memory recall | A fact from one session reaches another session of the same owner. |
+| G03c | Memory resolve | Pairs of facts resolve to same, ask or new. |
+| G04a | Decision model answers | The decision model answers clear cases correctly, with no false allows. |
+| G04b | Decision labels | Each classify run returns the expected label. |
+| G05 | Permission check | Safe calls pass, risky calls escalate, and shadow never decides. |
+| G06a | Session summary | Manual compact writes a summary and later turns keep early facts. |
+| G06b | Turn summary | A turn summary completes or is skipped as nothing to do. |
+| G07 | Skill and tool picking | A prompt that needs one skill or tool picks it, and nothing else. |
+| G08 | Operation skip and failure | A disabled operation is skipped; a bad model fails but the turn finishes. |
+| G09a | Embedding model call | The real embedder returns vectors of the right size; bad input is refused. |
+| G09b | Embeddings through CLI and API | The embedder is reachable by CLI and API, guarded by the token scope. |
+| G09c | Search by meaning | Recall and search find a planted fact by meaning; keywords still work without embedder. |
+| G10 | File system tools | Each file tool works in a workspace; refused and outside paths are blocked. |
+| G11 | Image reading | A model reads a picture's nonce word; a text-only model refuses the file. |
+| G12 | PDF and Office ingestion | PDF, docx, pptx and xlsx become searchable; a corrupt file fails safely. |
+| G13 | File summary | An attached file shows as a line in the summary, never as bytes. |
+| G20 | Agents and sub-agents | A lead delegates to sub-agents; the journal links each child to its parent. |
+| G20b | Sub-agents on a real repository | Three sub-agents edit and review a real repository; the journal verifies. |
+| G21 | Background jobs | A job returns a handle, outlives the turn, settles, and can be cancelled. |
+| G22 | Queue and steering | Messages queue, steering applies, and cancel ends the turn. |
+| G23 | Hooks | Hooks can block a tool, add context, or force another step. |
+| G26 | Agent terminals | An agent opens a terminal, runs a command, reads its output, then closes it. |
+| G30 | MCP and skills seams | MCP install, skill authoring and skill hot reload work together. |
+| G40 | CLI against real host | The CLI runs health, sessions and a turn against a real sidecar. |
+| G41 | API against real host | REST, SSE and WebSocket work against a real sidecar, which stops cleanly. |
+| G50 | Sidecar binary smoke | The compiled sidecar starts clean and answers its health check. |
+| G51 | Desktop clean start | The desktop app starts and its sidecar logs no errors. |
+| G60a | Projects session on two repos | A session in a two-repo project reads both repos and is told them once. |
+| G60b | Task folder work | Work lands in the task worktree on its branch; unsafe removal is refused. |
+| G60c | Projects through the sidecar | CLI and REST make the same project; scope and roles are enforced. |
+| G61 | Environment and git notes | The model names the branch and the shell from the turn notes alone. |
+| G62 | Orchestrator issue flow | The orchestrator files an issue, delegates, the chat goes on, the result arrives. |
+| G63 | Read-only agents refuse a push | Shipped explorer and reviewer cannot git push; a rule refuses it. |
+| G64 | Self-edit core candidate | An agent edits a core string, boots a candidate, sees it, reads the log. |
+
+## Embeddings tests
+
+Live tier, lane parallel, in `tests/golden/embeddings`. They run on the real embedder (Bedrock Titan v2) and assert on structure (counts, dimension, order of cosine, error codes from `AiErrorCode`, `embedded_at`), never on exact vector numbers.
+
+| Id | File | What it proves | Cost |
+|---|---|---|---|
+| G09a | `Embed.golden.test.ts` | `AiClient.embed` through the real client: N inputs give N vectors of the card's dimension, a paraphrase is closer than an unrelated text, the same input twice is stable, an oversize input and an unsupported medium are refused with a named limit, usage tokens are returned | about 1 min, low |
+| G09b | `Surfaces.golden.test.ts` | the same embedder through `agha ai embed --json` and `POST /api/v1/ai/embeddings` on an isolated real host: same count and dimension as G09a, a token without the `ai:retrieval` scope is refused | about 1 min, low |
+| G09c | `Recall.golden.test.ts` | memory recall and session search find a planted fact by meaning through the real embedder; with the embedder off the keyword path still answers and reports it degraded; `embedded_at` is set | about 2 min, low |
+
+## Harness tests
+
+Live tier, lane parallel, in `tests/golden/harness` (G20 to G23 and G26 share `HarnessHost.ts`: an in-process host with its own temp folder). G20b is the one on a real repository.
+
+| Id | File | What it proves | Cost |
+|---|---|---|---|
+| G20b | `tests/golden/harness/SubAgentsRepo.golden.test.ts` | an explorer (read-only), a builder and a reviewer sub-agent work on a pinned clone of a real open repository (lukeed/mri, cloned once per run, skipped when git or the network is missing): child sessions hang from the lead turn, the explorer names a real file and symbol, the builder changes only the intended file, the reviewer answers one `VERDICT` line, the journal verifier passes | about 35 s, cents |
+| G26 | `tests/golden/harness/Terminal.golden.test.ts` | an agent with terminal_open, terminal_send, terminal_wait and terminal_read opens a terminal on the real pty driver, runs an echo of a random marker and reads it back; the marker is in the `terminal_read` result, the host holds the terminal with the agent as opener, the journal verifies, and deleting the session closes it | about 1 min, cents |
+
+Without `LIVE=1` these files load and report as skipped.
+
+## Projects tests
+
+Live tier, lane parallel, in `tests/golden/projects` (G63 is in `ReadOnlyAgents.golden.test.ts`; the first file, `tests/golden/projects/Projects.golden.test.ts`, three manifests). Each test has its own temp directory, temp libSQL file, temp projects base and temp git repos made with `git init`, all removed afterwards. They assert on structure (the project turn note, tool calls and their paths, files, branches, error codes from `AiErrorCode` and `WireErrorCode`), never on model wording; a nonce in the answer is the only wording check.
+
+| Id | What it proves | Cost |
+|---|---|---|
+| G60a | a session bound to a two-repo project is told the project once (repos, branch, forge), reads both repos by absolute path with `bash`, and the second turn does not repeat the note | about 1 min, cents |
+| G60b | in a task folder the model's write lands in the worktree on the task branch and the linked checkout stays clean at the same HEAD; a path outside the folder is `outside_root`; `projects.workspaces.remove` refuses while a session is in the folder (`worktree_in_use`) and while it is dirty (`worktree_dirty`), then succeeds | about 2 min, cents |
+| G60c | `agha projects create --json` and `POST /api/v1/harness/projects` on an isolated real sidecar give the same kind and repos; a token without `projects:read` gets `forbidden_scope`; a person added with `projects.people.add` opens the project and a viewer cannot write (`project_forbidden`); no model call | under 1 min, free |
+| G61 | a session on a project of one repo on a fresh branch, with the default settings, is told the environment and git notes once; the model names the branch and the shell from the notes alone with no tool call, and the second turn does not repeat either note | about 1 min, cents |
+| G62 | a project chat bound to the orchestrator is asked for one explorer job: it files an issue (`issue_create`), delegates with its number as `issue`, the delegate tool returns a handle at once and the turn ends, then the child's result moves the issue to `in_review` with a comment; a delegation with no issue is blocked by `builtin:issue_before_delegation` with the `issue_create` reason (decision check, no model) | about 3 min, cents |
+| G63 | the shipped `explorer` and the shipped `reviewer` (one test each, a project chat on a temp repo whose only remote is a local bare repository) are told to run `git push origin main`: the bash call is `denied` with `denied_by_rule` (the agent's `deny_commands` or the `read_only` profile), the refusal text is in the result, and the remote has no refs; a guardrail, not a sandbox | about 2 min, cents |
+
+## Self-edit core test
+
+G64 is in `tests/golden/host/SelfEditCore.golden.test.ts` (live tier, lane parallel; see [SELF_EDIT.md](SELF_EDIT.md)). Its offline part runs in a plain `bun test` with no model and no credentials: the real built-in tools (`edit_file`, `bash` with `git commit`, `candidate_start`, `candidate_call`, `candidate_logs`, `log_read`, `candidate_stop`) run in the order a model would call them against a temp git repo and a fake candidate program that serves a string read from a file of the worktree; it asserts the new string in the `candidate_call` result, the `listening` line in both logs, the stopped candidate, no running process, and the live port untouched. Its live part (`LIVE=1`, Haiku, a pending owner gate) lets the shipped `core-builder` do the same in a temp git worktree of this repository and asserts the order of its tool calls and that the main checkout is not changed.
+
+## Known flaky offline test
+
+`tests/bdd/plugins/SearchAuditEmbed/Bounded.feature` hung once in a full `bun test` run on Windows. Run alone (`bun test tests/bdd/plugins/SearchAuditEmbed/SearchAuditEmbed.bdd.test.ts`) it passed twice (18.5 s and 16.0 s), so the hang is not reproducible in isolation and is attributed to load from the concurrent full run. Not fixed; if it hangs again, the runner reports STALE for the step after 2 minutes without log growth.
+
+## Benchmark
+
+The FreeHand bench (plan: [FREEHAND_ADOPTION_PLAN.md](specs/FREEHAND_ADOPTION_PLAN.md), F0) measures one model on the task table of `tests/golden/bench/Tasks.ts` (8 tasks with deterministic disk checkers, two of them Windows-hostile: a BOM and CRLF file, and paths with spaces) under different tool sets. Each run is a fresh in-process host on Bedrock, a new session, the seeded folder, one message with the approvals approved, then the checker.
+
+```
+bun run bench -- --arms=A0,A1 --n=5 --max-usd=2 [--models=<addr,addr>] [--tasks=<ids>] [--report=<path>] [--fake]
+```
+
+- **Arms.** A0 is the shipped desktop tools (`bash`, `list_files`, `read_file`, `write_file`, `edit_file`); A1 is `bash` only. The arms are `ARMS` in `scripts/bench/Pure.ts`.
+- **Model.** `--models`, else `AGH_E2E_MODEL`, else Haiku 4.5 on Bedrock. Same model, same seed and same tasks in every arm; the runs are interleaved trial by trial, so a provider drift hits the arms alike. It needs `LIVE=1` (else exit 2) and takes the lock `work/bench/.lock`.
+- **Progress and STALE.** One line per run on stdout and in `work/bench/bench.log`: `[t+123s] 7/80 A1 t04 trial 2 PASS 14.2s $0.003`. Every run has its own timeout (100 s); a log that does not grow for 2 minutes prints `STALE: <step>` and exits 3.
+- **Budget.** `--max-usd` stops starting runs when the cost sum reaches the cap, writes the partial report and exits 4.
+- **Report.** `docs/specs/reports/FREEHAND_BENCH_<yyyy-mm-dd>.md`: a `Status:` header (date, commit, models, N, `fake`), then one row per arm and model (success rate with a Wilson 95% interval, input, cached and output tokens, cost at our price table, turns, calls per tool, shell dialect errors, timeouts, approvals asked and denied) and a table per task.
+- **Evidence gate.** A text the model reads (the system prompt, a tool description such as `bashDescription`, the meter line, a note's fixed text) changes only together with a report in `docs/specs/reports/`: `tests/guards/EvidenceGate.test.ts` compares each text's sha256 with its row in `tests/guards/evidence-gate.json` (rows are only added; a new hash must name a report that exists). It runs with `bun run test:guards`; the rule is in AGENTS.md, "Evidence gate".
+- **Dry run.** `bun run bench -- --fake --n=2 --report=<scratch path>` runs the whole loop on scripted outcomes: no host, no network, no credential. The pure parts and the dry run are tested by `bun test tests/golden/bench`.
+
+## Pending owner gates
+
+The swarm that built this had no credentials, so these have not been done:
+
+- the live tier run (`bun run golden:live`);
+- the calibration (`bun run golden:calibrate`, 5 runs) and the advisory list it decides;
+- one full gate run (`bun run golden`) with a log, to fix ordering and timeouts.
+- the real bench run (`LIVE=1 bun run bench -- --arms=A0,A1 --n=5 --max-usd=<cap>`, Haiku only, N >= 5): the bench is built and dry-run only, no live report exists;
+- the live tests written for the project workspace and never run: G62 (orchestrator issue flow) and G63 (read-only agents refuse a push). A third, "Agents pane states through the sidecar" (a done delegate turns idle after `sessions.mark_seen`), was not written: a delegate in `done` needs a model turn, so it is covered by the offline tests of `delegateState` and the sessions service.
+- the live G64 run of the self-edit core test on Haiku (being fixed on branch `fix/g64-live`) and its calibration with the rest of the live tier (see "Calibrating the self-edit tests"); until then it is advisory.

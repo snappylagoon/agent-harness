@@ -1,0 +1,238 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+
+// Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
+import { cleanup, fireEvent, render, releaseDom, waitFor, waitUntilGone, within } from "./Dom";
+
+import { App } from "@agent-harness/app/App";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { resetPluginState } from "@agent-harness/app/lib/PluginState";
+import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
+
+import { agentTests } from "./AgentUi";
+import { agentsSettingsTests } from "./AgentsSettingsUi";
+import { attachmentsDialogTests } from "./AttachmentsDialogUi";
+import { axeTests } from "./AxeUi";
+import { boardTests } from "./BoardUi";
+import { busRestTests } from "./BusRestUi";
+import { chatTests } from "./ChatUi";
+import { composerTests } from "./ComposerUi";
+import { inspectTests } from "./InspectUi";
+import { notificationsTests } from "./NotificationsUi";
+import { operationsTests } from "./OperationsUi";
+import { permissionTests } from "./PermissionUi";
+import { promptsTests } from "./PromptsUi";
+import { promptLibraryTests } from "./PromptLibraryUi";
+import { crashTests } from "./CrashUi";
+import { dismissTests } from "./DismissUi";
+import { extensionsTests } from "./ExtensionsUi";
+import { foundationTests } from "./FoundationUi";
+import { landingTests } from "./LandingUi";
+import { labelsTests } from "./LabelsUi";
+import { liveUiTests } from "./LiveUi";
+import { manifestTests } from "./ManifestUi";
+import { mcpSettingsTests } from "./McpUi";
+import { messageActionsTests } from "./MessageActionsUi";
+import { modelsTests } from "./ModelsUi";
+import { modelSelectorTests } from "./ModelSelectorUi";
+import { pickerTests } from "./PickerUi";
+import { pickersTests } from "./PickersUi";
+import { queueTests } from "./QueueUi";
+import { screenTests } from "./ScreensUi";
+import { sessionMenuTests } from "./SessionMenuUi";
+import { separatorsTests } from "./SeparatorsUi";
+import { sessionsTests } from "./SessionsUi";
+import { webhooksTests } from "./WebhooksUi";
+import { sidebarTests } from "./SidebarUi";
+import { sidebarPanesTests } from "./SidebarPanesUi";
+import { chatTabsTests } from "./ChatTabsUi";
+import { sidebarAgentsTests } from "./SidebarAgentsUi";
+import { slotTests } from "./SlotsUi";
+import { splitTests } from "./SplitUi";
+import { composerApiTests } from "./ComposerApiUi";
+import { modulesTests } from "./ModulesUi";
+import { surfacesTests } from "./SurfacesUi";
+import { subAgentTests } from "./SubAgentUi";
+import { historyTests } from "./HistoryUi";
+import { historyHostsTests } from "./HistoryHostsUi";
+import { historySettingsTests } from "./HistorySettingsUi";
+import { typeSettingsTests } from "./TypeSettingsUi";
+import { uploadQueueTests } from "./UploadQueueUi";
+
+// The screens, in the browser's DOM (happy-dom), on the demo backend: what a person does, step by step. The logic underneath is proved in
+// Feed, Demo, Sidecar and Markdown; these prove the screens wire it together.
+
+releaseDom();
+
+const demoConnection = (): Connection => {
+  const demo = createDemoBackend({ validate: true });
+  return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
+};
+
+const open = (hash: string, connection = demoConnection()) => {
+  window.location.hash = hash;
+  const view = render(<App connection={connection} />);
+  return { fireEvent, waitFor, within, view, connection };
+};
+
+/** Create a session from the sessions screen the way a person does; resolves once its chat is open. */
+async function createSession(ui: ReturnType<typeof open>, model = "Demo Careful"): Promise<void> {
+  const { fireEvent, waitFor, view } = ui;
+  await waitFor(() => view.getByText("No sessions yet"));
+  fireEvent.click(view.getByText("New session"));
+  fireEvent.click(await view.findByLabelText("Choose a model"));
+  fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitemradio", { name: model })));
+  fireEvent.click(view.getByText("Create"));
+  await waitFor(() => view.getByLabelText("Message"));
+}
+
+async function say(ui: ReturnType<typeof open>, text: string): Promise<void> {
+  const { fireEvent, view } = ui;
+  fireEvent.change(view.getByLabelText("Message"), { target: { value: text } });
+  fireEvent.click(view.getByLabelText("Send"));
+}
+
+// The screens are lazy chunks (routes load them on first use); loading them once up front keeps the first test of each from paying the import.
+beforeAll(async () => {
+  await Promise.all([
+    ...["attachments/AttachmentsScreen", "attachments/FileScreen", "chat/ChatScreen", "memory/MemoryScreen", "models/ModelsScreen", "panels/PanelScreen", "search/SearchScreen", "sessions/NewSessionScreen", "sessions/SessionsScreen", "settings/SettingsScreen", "traces/TraceScreen"].map(
+      (screen) => import(`@agent-harness/app/screens/${screen}`),
+    ),
+    import("@agent-harness/app/features/palette/CommandPalette"),
+    import("@agent-harness/app/features/attachments/AttachmentsBody"),
+    import("@agent-harness/app/features/chat/QueuePanel"),
+    import("@agent-harness/app/features/subagents/SubAgentMenu"),
+    import("@agent-harness/app/features/chat/ComposerContextMenuPicker"),
+    import("@agent-harness/app/features/chat/PlusLists"),
+    import("@agent-harness/app/features/chat/RunDialogs"),
+    import("@agent-harness/app/features/layout/DockviewView"),
+  ]);
+}, 60_000); // a cold start transpiles every screen and the dock library: well over the 5 s a hook gets by default
+
+beforeEach(() => {
+  window.location.hash = "";
+  resetPluginState(); // the options and the saved dock layouts, in the storage and in memory
+  resetLayouts(); // and the dock layouts in memory: a pane one test opened must not be open in the next
+});
+afterEach(() => cleanup());
+
+describe("sessions", () => {
+  test("a new session is created with a model from the list, and its chat opens", async () => {
+    const ui = open("#/sessions/all");
+    await createSession(ui);
+    expect(window.location.hash).toMatch(/^#\/sessions\/session-\d+$/);
+    expect(within(document.querySelector("main")!).getAllByText("Untitled session")).toHaveLength(2); // the header and the dock tab
+    expect((await ui.connection.client.sessions.list({})).items[0]!.labels).toEqual({ model: "demo:careful" });
+  });
+
+  test("the list filters by what is typed, and the home path opens the new-session landing", async () => {
+    const connection = demoConnection();
+    await connection.client.sessions.create({ title: "Budget review", labels: { model: "demo:fast" } });
+    await connection.client.sessions.create({ title: "Travel plan" });
+    const home = open("#/", connection);
+    await home.waitFor(() => within(document.querySelector("main")!).getByText("Budget review"));
+    expect(window.location.hash).toBe("#/sessions");
+    cleanup();
+    const ui = open("#/sessions/all", connection);
+    await ui.waitFor(() => within(document.querySelector("main")!).getByText("Budget review"));
+    ui.fireEvent.change(ui.view.getByLabelText("Search sessions"), { target: { value: "demo:fast" } });
+    await waitUntilGone(() => within(document.querySelector("main")!).queryByText("Travel plan"));
+    expect(within(document.querySelector("main")!).getByText("Budget review")).toBeTruthy();
+    ui.fireEvent.change(ui.view.getByLabelText("Search sessions"), { target: { value: "zzz" } });
+    await ui.waitFor(() => ui.view.getByText("No session matches"));
+  });
+});
+
+describe("chat", () => {
+  test("a message streams to a final answer and the turn shows its state", async () => {
+    const ui = open("#/sessions/all");
+    await createSession(ui);
+    await say(ui, "hello there");
+    await ui.waitFor(() => ui.view.getByText("You said: hello there"), { timeout: 3000 });
+    await ui.waitFor(() => expect(ui.view.getAllByRole("button", { name: "Message options" })).toHaveLength(2));
+    expect(within(document.querySelector("main")!).getAllByText("hello there")).toHaveLength(3); // the session title (from the first message) in the header and in the dock tab, and the message
+  });
+
+  test("a tool call needs approval inline: collapsed with its input, approved, then done with its output", async () => {
+    const ui = open("#/sessions/all");
+    await createSession(ui);
+    await say(ui, "please approve this note");
+    const card = await ui.waitFor(() => ui.view.getByRole("region", { name: "Approval for write_note" }), { timeout: 3000 });
+    expect(ui.within(card).getByText(/please approve this note/)).toBeTruthy();
+
+    ui.fireEvent.click(ui.within(card).getByText("Approve"));
+    await ui.waitFor(() => ui.view.getByText("Done: the note is saved."), { timeout: 3000 });
+    const tool = ui.view.container.querySelector("[data-tool=write_note]")!;
+    expect(tool.getAttribute("data-status")).toBe("succeeded");
+    expect(ui.view.queryByText(/saved note 1/)).toBeNull(); // collapsed: the output is not in the page until the line is opened
+    ui.fireEvent.click(ui.within(tool as HTMLElement).getByText("Ran write_note"));
+    await ui.waitFor(() => ui.view.getByText(/saved note 1/));
+    expect(ui.view.queryByRole("region", { name: "Approval for write_note" })).toBeNull();
+  });
+
+  test("a denied approval ends with the agent's note and the call marked denied", async () => {
+    const ui = open("#/sessions/all");
+    await createSession(ui);
+    await say(ui, "approve this one");
+    const card = await ui.waitFor(() => ui.view.getByRole("region", { name: "Approval for write_note" }), { timeout: 3000 });
+    ui.fireEvent.click(ui.within(card).getByText("Deny"));
+    await ui.waitFor(() => ui.view.getByText("Understood, I did not save the note."), { timeout: 3000 });
+    expect(ui.view.container.querySelector("[data-tool=write_note][data-status=denied]")).not.toBeNull();
+  });
+
+  test("an unknown session shows the error", async () => {
+    const ui = open("#/sessions/nope");
+    const message = await ui.waitFor(() => ui.view.getByText(/No session nope/), { timeout: 3000 });
+    expect(message.closest("[role=alert]")).not.toBeNull(); // the dock also has its own, empty live region with this role
+  });
+});
+
+screenTests();
+sessionsTests();
+sessionMenuTests();
+foundationTests();
+landingTests();
+crashTests();
+dismissTests();
+chatTests();
+composerTests();
+permissionTests();
+inspectTests();
+queueTests();
+subAgentTests();
+busRestTests();
+agentTests();
+agentsSettingsTests();
+webhooksTests();
+promptsTests();
+promptLibraryTests();
+pickerTests();
+pickersTests();
+modelSelectorTests();
+messageActionsTests();
+separatorsTests();
+sidebarTests();
+sidebarPanesTests();
+sidebarAgentsTests();
+chatTabsTests();
+splitTests();
+slotTests();
+manifestTests();
+surfacesTests();
+modulesTests();
+composerApiTests();
+liveUiTests();
+extensionsTests();
+historyTests();
+historyHostsTests();
+historySettingsTests();
+typeSettingsTests();
+operationsTests();
+modelsTests();
+mcpSettingsTests();
+attachmentsDialogTests();
+uploadQueueTests();
+labelsTests();
+boardTests();
+notificationsTests();
+axeTests();

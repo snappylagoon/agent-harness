@@ -1,0 +1,150 @@
+import { describe, expect, test } from "bun:test";
+
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { parseRemote, probeDemoPath } from "@agent-harness/app/demo/Projects";
+import { branchLine, projectFolderName, remoteLine } from "@agent-harness/app/features/settings/Projects";
+
+const setup = () => createDemoBackend({ validate: true }).client;
+const GIT = String.raw`C:\Work\shop-git`;
+const PLAIN = String.raw`C:\Work\notes`;
+
+describe("demo probe", () => {
+  test.each<[string, "folder" | "git"]>([
+    [String.raw`C:\Work\notes`, "folder"],
+    [String.raw`C:\Work\shop-git`, "git"],
+    [String.raw`C:\Work\my-repo`, "git"],
+    [String.raw`C:\Demo\Projects\atlas`, "git"],
+  ])("%s is a %s", (path, kind) => {
+    const probe = probeDemoPath(path);
+    expect(probe.kind).toBe(kind);
+    expect(probe.detected === null).toBe(kind === "folder");
+  });
+
+  test.each([
+    ["https://github.com/o/r.git", { host: "github.com", owner: "o", repo: "r", forge: "github" }],
+    ["git@gitlab.com:o/r.git", { host: "gitlab.com", owner: "o", repo: "r", forge: "gitlab" }],
+    ["https://git.internal.example/o/r", { host: "git.internal.example", owner: "o", repo: "r", forge: null }],
+    ["not a url", { host: null, owner: null, repo: null, forge: null }],
+  ])("remote %s", (url, expected) => {
+    expect(parseRemote("origin", url)).toMatchObject(expected);
+  });
+
+  test("a git path has an origin on a forge and an upstream on none", () => {
+    const remotes = probeDemoPath(GIT).detected!.remotes;
+    expect(remotes.map((remote) => remote.forge)).toEqual(["github", null]);
+  });
+});
+
+describe("demo projects", () => {
+  test("kind follows the repos, and a pin wins until it is removed", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [PLAIN] });
+    expect(project.kind).toBe("folder");
+    const added = await client.projects.repos.add({ projectId: project.id, path: GIT });
+    expect((await client.projects.get({ projectId: project.id })).kind).toBe("coding");
+    expect((await client.projects.update({ projectId: project.id, kind: "folder" })).kind).toBe("folder");
+    expect((await client.projects.update({ projectId: project.id, kind: null })).kind).toBe("coding");
+    await client.projects.repos.remove({ projectId: project.id, repoId: added.id });
+    expect((await client.projects.get({ projectId: project.id })).kind).toBe("folder");
+  });
+
+  test("projects.add names the project for the folder; the slug is unique and kept on rename", async () => {
+    const client = setup();
+    const first = await client.projects.add({ path: GIT });
+    const second = await client.projects.create({ name: "shop git" });
+    expect([first.name, first.slug, first.kind, first.repos.length]).toEqual(["shop-git", "shop-git", "coding", 1]);
+    expect(second.slug).toBe("shop-git-2");
+    const renamed = await client.projects.update({ projectId: first.id, name: "Shop" });
+    expect(renamed.slug).toBe("shop-git");
+    expect((await client.projects.list({})).items.map((item) => item.name)).toEqual(["Shop", "shop git"]);
+  });
+
+  test("a repo name defaults to the folder name, a taken default gets a number, a taken given name is refused", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "P" });
+    const a = await client.projects.repos.add({ projectId: project.id, path: String.raw`C:\a\notes` });
+    const b = await client.projects.repos.add({ projectId: project.id, path: String.raw`C:\b\notes` });
+    expect([a.name, b.name]).toEqual(["notes", "notes-2"]);
+    await expect(client.projects.repos.add({ projectId: project.id, path: String.raw`C:\c\x`, name: "notes" })).rejects.toMatchObject({ code: "project_repo_duplicate" });
+  });
+
+  test("a url is cloned under repos/<name>; a bad url is refused", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "P" });
+    const repo = await client.projects.repos.add({ projectId: project.id, url: "https://github.com/acme/web.git" });
+    expect([repo.name, repo.source, repo.kind, repo.path.endsWith("repos\\web")]).toEqual(["web", "cloned", "git", true]);
+    await expect(client.projects.repos.add({ projectId: project.id, url: "not a url" })).rejects.toMatchObject({ code: "project_url_invalid" });
+  });
+
+  test("people: a role defaults to viewer, the owner cannot be removed", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "P" });
+    expect((await client.projects.people.add({ projectId: project.id, person: "ana" })).role).toBe("viewer");
+    await client.projects.people.add({ projectId: project.id, person: "ana", role: "editor" });
+    expect((await client.projects.people.list({ projectId: project.id })).items.map((one) => [one.person, one.role])).toEqual([["ana", "editor"]]);
+    await expect(client.projects.people.remove({ projectId: project.id, person: project.ownerId! })).rejects.toMatchObject({ code: "project_owner_required" });
+    await client.projects.people.remove({ projectId: project.id, person: "ana" });
+    expect((await client.projects.people.list({ projectId: project.id })).items).toEqual([]);
+  });
+
+  test("the same path twice is a duplicate", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "P", repos: [PLAIN] });
+    await expect(client.projects.repos.add({ projectId: project.id, path: `${PLAIN}\\` })).rejects.toMatchObject({ code: "project_repo_duplicate" });
+  });
+
+  test.each(["relative/dir", "C:\\", String.raw`C:\Users\me\.ssh`])("%s is an invalid path", async (path) => {
+    await expect(setup().projects.add({ path })).rejects.toMatchObject({ code: "project_path_invalid" });
+  });
+
+  test("a stale expectedUpdatedAt is a conflict, and unknown ids are not found", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "P" });
+    await client.projects.update({ projectId: project.id, name: "Q" });
+    await expect(client.projects.update({ projectId: project.id, name: "R", expectedUpdatedAt: "2000-01-01T00:00:00.000Z" })).rejects.toMatchObject({ code: "project_conflict" });
+    await expect(client.projects.get({ projectId: "nope" })).rejects.toMatchObject({ code: "project_not_found" });
+    await expect(client.projects.repos.remove({ projectId: project.id, repoId: "nope" })).rejects.toMatchObject({ code: "project_repo_not_found" });
+    await client.projects.remove({ projectId: project.id });
+    expect((await client.projects.list({})).items).toEqual([]);
+  });
+});
+
+describe("projects helpers", () => {
+  test("lines of a git repo and of a folder", async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "P", repos: [GIT, PLAIN] });
+    const [git, folder] = project.repos;
+    expect(branchLine(git!)).toBe("branch main");
+    expect(branchLine(folder!)).toBeNull();
+    expect(git!.detected!.remotes.map(remoteLine)).toEqual([
+      "origin  github.com/demo/shop-git  GitHub",
+      "upstream  git.internal.example/demo/shop-git",
+    ]);
+    expect(projectFolderName(project)).toBe("p");
+  });
+});
+
+describe("demo folders make projects", () => {
+  test.each([
+    [GIT, "coding"],
+    [PLAIN, "folder"],
+  ])("adding %s makes a %s project once, and the folders list says so", async (path, kind) => {
+    const client = setup();
+    const first = await client.workspace.folders.add({ path });
+    const again = await client.workspace.folders.add({ path });
+    expect(first.project).toMatchObject({ kind });
+    expect(again.project).toEqual(first.project);
+    expect((await client.projects.list({})).items).toHaveLength(1);
+    expect((await client.workspace.folders.list({})).items.find((folder) => folder.path === path)?.project).toEqual(first.project);
+  });
+});
+
+describe("a repo read from its .git files", () => {
+  test("the branch line says so, with the reason", async () => {
+    const client = setup();
+    const { repos } = await client.projects.add({ path: GIT });
+    const marked = { ...repos[0]!, detected: { ...repos[0]!.detected!, probe: "marker" as const, warning: "git could not be run: spawn git ENOENT" } };
+    expect(branchLine(marked)).toBe("branch main, read from the .git files (git could not be run: spawn git ENOENT)");
+    expect(branchLine({ ...marked, detected: { ...marked.detected, branch: null } })).toStartWith("detached, read from the .git files");
+  });
+});

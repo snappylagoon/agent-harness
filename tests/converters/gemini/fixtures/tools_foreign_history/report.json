@@ -1,0 +1,12 @@
+{
+  "dropped": [],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "messages[1].tool_calls",
+      "from": "no thought signature",
+      "to": "skip_thought_signature_validator",
+      "reason": "this Gemini generation requires the signature of a replayed function call; the history did not come from Gemini"
+    }
+  ]
+}

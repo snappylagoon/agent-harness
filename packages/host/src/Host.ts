@@ -1,0 +1,3007 @@
+import { existsSync, mkdirSync } from "node:fs";
+import { hostname } from "node:os";
+
+import { HookDispatcher } from "@agent-harness/agent";
+import type { HookInput } from "@agent-harness/agent";
+import { HookEvent, TurnHooks } from "@agent-harness/agent";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
+import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
+import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
+import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
+import { AuthError } from "@agent-harness/plugin-auth";
+import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harness/plugin-auth";
+import { registryClient } from "@agent-harness/plugin-providers";
+import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
+import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import type { IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
+import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
+import type { EmbeddingOptions } from "@agent-harness/plugin-seams/Embedding";
+import { liveExtractors } from "@agent-harness/plugin-seams/Extractors";
+import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
+import { liveFiles } from "@agent-harness/plugin-seams/Files";
+import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
+import { forwardRegistryChanges } from "./ConfigHooks";
+import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
+import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
+import { modelCatalogueApply, modelCatalogueRead, modelCatalogueTest } from "./methods/ModelCatalogue";
+import type { ModelCatalogueRowView, ModelCatalogueTestView, ModelCatalogueView } from "./methods/ModelCatalogue";
+import { agentsApplier, deleteAgent, exportAgentOf, exportSkillOf, getAgent, importAgent, listAgents, saveAgent } from "./methods/Agents";
+import type { AgentDetailed, AgentListed, ExportAgentOutput, ExportSkillOutput, ImportAgentInput, ImportAgentOutput, SaveAgentInput, SaveAgentOutput } from "./methods/Agents";
+import { HostVersions, diffVersionsOf, getVersionOf, listVersionsOf, purgeVersionOf, restoreVersionOf, versionKeysOf, versionsOf } from "./methods/Versions";
+import type { RestoreVersionHostInput, VersionKeysPage, VersionListPage } from "./methods/Versions";
+import { deleteCommand, exportCommand, getCommand, importCommand, saveCommand } from "./methods/CommandFiles";
+import type { CommandCallerInput, CommandDetailed, ImportCommandOutput, SaveCommandInput } from "./methods/CommandFiles";
+import { commandGate, getSkill, getTool, listCommands, listPlugins, listSkills, listTools, putSkill, runCommand, skillHashOf, skillsApplier } from "./methods/Commands";
+import type { SkillDetailed, ToolDetailed } from "./methods/Commands";
+import type { CommandListed, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
+import { exportSessionOf } from "./methods/Export";
+import { connectMcpServer, disconnectMcpServer, listMcpServers, mcpVersionRegistration, removeMcpServer, setMcpServerLoading } from "./methods/Mcp";
+import type { ConnectMcpInput, McpServerListed } from "./methods/Mcp";
+import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove, marketplaceSetEnabled, marketplaceUpdate, marketplaceUpload } from "./methods/Marketplace";
+import type { MarketplaceCall } from "./methods/Marketplace";
+import { listUi, listUiSlots } from "./methods/Ui";
+import { filesTree } from "./methods/FilesTree";
+import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
+import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
+import { createTurnSnapshots } from "./Snapshots";
+import type { TurnSnapshots } from "./Snapshots";
+import type { FilesTreeInput, FilesTreeOutput } from "./methods/FilesTree";
+import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPluginOverrides } from "./methods/PluginOverrides";
+import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
+import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiPluginStatus, uiPluginVersionRegistration, validateUiPlugin } from "./methods/UiPlugins";
+import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
+import type { HoldsScope, UiList, UiListOptions } from "./methods/Ui";
+import type { ExportSessionInput, ExportSessionOutput } from "./methods/Export";
+import { BUILTIN_HOOKS, issueBeforeDelegationHook } from "./BuiltinHooks";
+import { createGitReader } from "./GitReader";
+import { secretsToolRedactor } from "./ToolScreen";
+import { NOTE_SOURCES, composeNotes } from "./Notes";
+import { ProjectBindings, loadBinding } from "./ProjectBinding";
+import { hostCommentIssue, hostCreateIssue, hostGetIssue, hostListIssueEvents, hostListIssues, hostUpdateIssue } from "./methods/Issues";
+import type { CallerInput as IssueCaller } from "./methods/Issues";
+import type { CreateIssueInput, IssueView, ListIssuesInput, UpdateIssueInput } from "@agent-harness/sessions/services";
+import { removeSessionToolOutput, sweepToolOutput } from "./ToolOutput";
+import { rowsWithCommands, rowsWithFolders, rowsWithPrompts, rowsWithSessionHooks, rowsWithToolOutput, rowsWithWorkspaces, sessionFolders, sessionShell, sessionWorkspace, workspaceSkill } from "./Workspace";
+import {
+  hostAddProject,
+  hostAddProjectPerson,
+  hostAddProjectRepo,
+  hostCreateProject,
+  hostCreateProjectWorkspace,
+  hostGetProject,
+  hostGetSessionProject,
+  hostListProjectPeople,
+  hostListProjectRepos,
+  hostListProjectWorkspaces,
+  hostListProjects,
+  hostRedetectProjectRepo,
+  hostRemoveProject,
+  hostRemoveProjectPerson,
+  hostRemoveProjectRepo,
+  hostRemoveProjectWorkspace,
+  hostUpdateProject,
+  projectsBaseOf,
+} from "./methods/Projects";
+import type { CallerInput as ProjectCaller } from "./methods/Projects";
+import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceState } from "@agent-harness/sessions/services";
+import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
+import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
+import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
+import { envOnlyStore, liveAllowsPlaintext, liveRedactor, liveSecrets, scanRows, scrubPatterns } from "@agent-harness/plugin-secrets";
+import type { SecretsPluginOptions } from "@agent-harness/plugin-secrets";
+import type { IAiRedactor } from "@agent-harness/agent";
+import type { ISecretStore } from "@agent-harness/sessions/secrets/SecretStore";
+import type { TraceStoreOptions } from "@agent-harness/plugin-seams/TraceStore";
+import { storageOf } from "@agent-harness/plugin-storage/Storage";
+import type { StorageService } from "@agent-harness/plugin-storage/Storage";
+import { graphKind } from "@agent-harness/sessions/graphs/index";
+import {
+  builtAgent,
+  type IAgentSource,
+  type ISessionUnitOfWork,
+  agentLayerOf,
+  effectiveConfig,
+  narrowedAgentLayer,
+  type SessionAgent,
+  canAdminTenant,
+  withLayerPermissions,
+  withTypeLimits,
+  type ApiTokenInfo,
+  type Session,
+  type SessionFeedbackTrust,
+  type SessionFile,
+  type Project,
+  type IssueEvent,
+  type ProjectPerson,
+  type ProjectRepo,
+  type SessionJob,
+  type SessionType,
+  referencePathsOf,
+  setHostEnv,
+} from "@agent-harness/sessions";
+import { DEFAULT_PROJECT_AGENT, boundAgentOverlay, catalogDelegates, catalogLeadOf, missingOf, toolsOfOverlay } from "./BoundAgent";
+import type { AgentOverlayFor } from "./BoundAgent";
+import { MemoryTurnFeed, type ITurnFeed, type MemoryTurnFeedOptions } from "@agent-harness/sessions/Feed";
+import {
+  type MemoryEmbedding,
+  generate,
+  searchSessionHistory,
+  addSessionMemory,
+  getSessionSettings,
+  releaseExpiredLeases,
+  SessionRefused,
+  type AddSessionMemoryInput,
+  type AddSessionMemoryOutput,
+  attachFile,
+  collectFileBlobs,
+  drainBackground,
+  deleteSession,
+  deleteSessionFile,
+  listSessionFiles,
+  readSessionFile,
+  releaseFileBlobs,
+  type AttachFileInput,
+  type BackgroundDrain,
+  type FileBlobReport,
+  type ListSessionFilesInput,
+  type ReadSessionFileInput,
+  type ReadSessionFileOutput,
+  type SessionFileInput,
+  createSession,
+  type BranchFromMessageInput,
+  type BranchFromMessageOutput,
+  type GetSessionInput,
+  type GetSessionOutput,
+  type GetTranscriptInput,
+  type GetTranscriptOutput,
+  type ListAllSessionsInput,
+  type ListSessionSummariesInput,
+  type ListSessionSummariesOutput,
+  type ListSessionsOutput,
+  type ListSubAgentSessionsInput,
+  type SubAgentSession,
+  type DelegateSession,
+  type ListDelegatesInput,
+  type MarkSeenInput,
+  type MarkSeenOutput,
+  type ListTimelinesInput,
+  type GetOperationRunInput,
+  type ListOperationRunsInput,
+  type ListOperationRunsOutput,
+  type OperationRunView,
+  type RunSessionOperationInput,
+  type RunSessionOperationOutput,
+  type MeasureSessionContextInput,
+  type MeasureSessionContextOutput,
+  type ListTimelinesOutput,
+  type UpdateSessionInput,
+  type UpdateSessionOutput,
+  type CountActiveTurnsInput,
+  type CountActiveTurnsOutput,
+  type DiffSessionSettingsInput,
+  type DiffSessionSettingsOutput,
+  type DiffSessionTypeSettingsInput,
+  type DiffSessionTypeSettingsOutput,
+  type GetSessionTypeSettingsOutput,
+  type ListSessionSettingsVersionsOutput,
+  type RestoreSessionTypeSettingsInput,
+  type RestoreSessionTypeSettingsOutput,
+  type GetSessionUsageInput,
+  type ListTurnCallsInput,
+  type ListSessionTypeSettingsVersionsOutput,
+  type UpdateSessionSettingsInput,
+  type UpdateSessionTypeSettingsInput,
+  type UpdateSessionTypeSettingsOutput,
+  type UsageReportInput,
+  type UsageReportOutput,
+  type AnswerApprovalInput,
+  type AnswerApprovalOutput,
+  type AnswerTurnOutput,
+  type EditMessageFeedbackOutput,
+  type EditTurnFeedbackOutput,
+  type FeedLine,
+  type GetFeedbackInput,
+  type GetTurnInput,
+  type ListPendingApprovalsInput,
+  type ListQueueInput,
+  type ListQueueOutput,
+  type ListTurnsInput,
+  type ListTurnsOutput,
+  type ListWaitingInput,
+  type ListWaitingOutput,
+  type PendingApproval,
+  type RateMessageOutput,
+  type RateTurnOutput,
+  type RemoveMessageFeedbackOutput,
+  type RemoveTurnFeedbackOutput,
+  type RequestCancelOutput,
+  type SendMessageOutput,
+  type TranscriptTurn,
+  type BeginQueueEditInput,
+  type BeginQueueEditOutput,
+  type CancelQueueEditInput,
+  type CancelQueueEditOutput,
+  type CommitQueueEditInput,
+  type CommitQueueEditOutput,
+  type PromoteRequestInput,
+  type PromoteRequestOutput,
+  type WithdrawRequestInput,
+  type WithdrawRequestOutput,
+  seedMemoryLabels,
+  executeTurn,
+  type SessionEnv,
+  type EditSessionMemoryInput,
+  type EditSessionMemoryOutput,
+  type GetSessionMemoryInput,
+  type GetSessionMemoryOutput,
+  type ImportSessionMemoriesInput,
+  type ImportSessionMemoriesOutput,
+  type ListSessionMemoryInput,
+  type ListSessionMemoryOutput,
+  type RemoveSessionMemoryInput,
+  type RemoveSessionMemoryOutput,
+  type SessionMemoryMembersInput,
+  type SessionMemoryMembersOutput,
+  type ExportMemoriesOutput,
+  type LiftMemoryTombstoneOutput,
+  type ListMemoryLabelsOutput,
+  type ListMemoryTombstonesOutput,
+  type MemoryEmbeddingStatusOutput,
+  type MemoryLabelUsage,
+  type ReadSessionMemoryOutput,
+  type TagSessionMemoriesOutput,
+  type ProjectView,
+  type UpdateProjectInput,
+  type CancelJobInput,
+  type CancelJobOutput,
+  type GetJobInput,
+  type GetTurnTraceInput,
+  type GetTurnTraceOutput,
+  type ListJobsInput,
+  type StreamTurnTraceInput,
+  type TraceLine,
+} from "@agent-harness/sessions/services";
+import type { FileExtractors } from "@agent-harness/sessions/files/Extractor";
+import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
+import { agentBindingHistory, bindAgent, getAgentBinding, unbindAgent } from "./methods/SessionAgents";
+import type { BindSessionAgentInput, BindSessionAgentOutput, GetSessionAgentInput, GetSessionAgentOutput, UnbindSessionAgentOutput } from "./methods/SessionAgents";
+import type { GenerateInput, GenerateOutput } from "@agent-harness/sessions/services/SessionGeneration";
+import { readSessionHistory } from "@agent-harness/sessions/services/SessionHistoryRead";
+import type { ReadSessionHistoryInput, ReadSessionHistoryResult } from "@agent-harness/sessions/services/SessionHistoryRead";
+import type { SearchSessionHistoryInput, SessionHistoryResult } from "@agent-harness/sessions/services/SessionHistorySearch";
+import type { CreateSessionInput, CreateSessionOutput, DeleteSessionInput, DeleteSessionOutput } from "@agent-harness/sessions/services/Sessions";
+import type { IAuthCredential, IAuthRefusal, IAuthResult, ITokenLimits } from "@agent-harness/sessions/auth/Authenticator";
+import { seedSessionTypes } from "@agent-harness/sessions/services/SessionSeed";
+import { executeNextTurn } from "@agent-harness/sessions/services/SessionTurns";
+import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
+import { editMemory, getMemory, importMemories, listMemory, memoryMembers, readMemory, removeMemory, searchMemory } from "./methods/Memory";
+import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
+import { createLabel, deleteLabel, listLabels, updateLabel } from "./methods/MemoryLabels";
+import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelInput } from "./methods/MemoryLabels";
+import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
+import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
+import { lazyUnit } from "@agent-harness/storage/LazyUnit";
+import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
+import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
+
+import { buildReport } from "./Doctor";
+import type { MethodsContext } from "./methods/Context";
+import { editFeedbackOf, getFeedbackOf, rateFeedbackOf, removeFeedbackOf } from "./methods/Feedback";
+import type { HostEditFeedbackInput, HostFeedbackRemoved, HostFeedbackWritten, HostGetFeedbackInput, HostRateFeedbackInput, HostRemoveFeedbackInput, GetFeedbackOutput } from "./methods/Feedback";
+import { meterReaderOf } from "./methods/MeterReader";
+import type { MeterReading } from "./MeterNote";
+import { branchFromMessageOf, getSessionOf, getTranscriptOf, listDelegateSessionsOf, markSessionSeenOf, listSessionsOf, listSubAgentSessionsOf, listSummariesOf, listTimelinesOf, measureContextOf, startEditOf, startRegenerateOf, updateSessionOf } from "./methods/Sessions";
+import type { HostStartAnswerAgainOutput, HostStartEditInput, HostStartRegenerateInput } from "./methods/Sessions";
+import type { IDoctorInput, IDoctorSecrets, IHostReport } from "./Doctor";
+import { liveSessionEnv } from "./Env";
+import { diffSettings, getSettingsView, listSettingsVersions, restoreSettings, updateSettings } from "./methods/SessionSettings";
+import type { SessionSettingsView } from "./methods/SessionSettings";
+import { explainSetting } from "./Explain";
+import type { IExplainInput, IExplained, IExplainScope, SettingLayer } from "./Explain";
+import type { EnvFixed } from "./Env";
+import { diffTypeSettings, getType, getTypeSettings, isOperator, isTenantAdmin, listSettingKeys, listTypeSettingsVersions, listTypes, restoreTypeSettings, updateTypeSettings } from "./methods/Config";
+import type { SettingKeys } from "./methods/Config";
+import { getFile, readFileRanged } from "./methods/Files";
+import type { HostReadFileOutput } from "./methods/Files";
+import { whoami } from "./methods/Meta";
+import type { Whoami } from "./methods/Meta";
+import { getOperationRunOf, listOperationRunsOf, runSessionOperationOf } from "./methods/Operations";
+import { operationCatalogue } from "./OperationCatalogue";
+import type { OperationCatalogue } from "./OperationCatalogue";
+import { ModelApi } from "./ModelApi";
+import { getActiveTurns, getModel, getTurnCalls, getUsageOfSession, getUsageReport, listModels } from "./methods/Models";
+import type { ModelOffering } from "./methods/Models";
+import { Runner } from "./Runner";
+import { agentRefFor } from "./SessionAgents";
+import { readSystemPrompt } from "./SystemPrompt";
+import type { SystemPromptSource } from "./SystemPrompt";
+import type { SessionAgents } from "./SessionAgents";
+import type { HostEvent } from "./Runner";
+import type { ISessionTrace } from "@agent-harness/plugin-trace";
+import { hostAdminCollectFiles, hostAdminDrain } from "./methods/Admin";
+import { DrainGate, hostDrain, realTiming } from "./methods/HostDrain";
+import { TerminalsState, hostAckTerminal, hostAttachTerminal, hostCloseTerminal, hostAgentTerminals, hostCreateTerminal, hostGetTerminal, hostListTerminals, hostResizeTerminal, hostTerminalInput, hostTerminalShells, hostUpdateTerminal, hostWatchTerminals, workspacesBaseOf } from "./methods/Terminals";
+import type { CreateTerminalInput, TerminalsOptions } from "./methods/Terminals";
+import type { TerminalChangeItem, TerminalStreamItem, TerminalView } from "./terminals/Registry";
+import type { DetectedShell } from "./terminals/Shells";
+import type { DrainTiming, HostDrainInput, HostDrainOutput } from "./methods/HostDrain";
+import type { AdminCollectFilesInput, AdminDrainInput } from "./methods/Admin";
+import { HostDisposedError, hostAllows, hostStep } from "./HostPhase";
+import type { HostDoor, HostEvent as HostPhaseEvent, HostPhase } from "./HostPhase";
+import { changesView, publishHostEvent } from "./methods/Changes";
+import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
+import { eventsView, readEventsOf } from "./methods/Events";
+import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditOf, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService } from "./methods/Notifications";
+import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput } from "./methods/Notifications";
+import { Presence } from "@agent-harness/notifications";
+import type { NotificationPreferences, NotificationService, PreferencesStore } from "@agent-harness/notifications";
+import type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods/Events";
+import * as webhookMethods from "./methods/Webhooks";
+import type { CreateInboundHookInput, CreateInboundHookOutput, InboundHookWire, ReceiveWebhookInput, ReceiveWebhookOutput } from "./methods/Webhooks";
+import type { CreateWebhookInput, CreateWebhookOutput, UpdateWebhookInput, WebhookDeliveriesInput, WebhookDeliveriesOutput, WebhookSubscriptionWire, WebhookDeliveryWire } from "./methods/Webhooks";
+import { InboundWebhooks, WebhookService } from "@agent-harness/webhooks";
+import type { FetchLike, Resolver, WebhookServiceOptions } from "@agent-harness/webhooks";
+import type { IWebhookStore } from "@agent-harness/storage";
+import { EventType } from "@agent-harness/event-bus";
+import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
+import { createStoredBus } from "@agent-harness/storage";
+import type { StoredBus } from "@agent-harness/storage";
+import { hostCancelJob, hostGetJob, hostListJobs } from "./methods/Jobs";
+import { hostBuildSessionTrace, hostGetTurnTrace, hostStreamTurnTrace } from "./methods/Traces";
+import type { BuildSessionTraceInput } from "./methods/Traces";
+import * as approvals from "./methods/Approvals";
+import * as turns from "./methods/Turns";
+import type { TurnMethodsHost } from "./methods/Turns";
+import { readSystemInfo } from "./SystemInfo";
+
+const SEAMS = "@agent-harness/plugin-seams";
+const AUTH_PLUGINS = "@agent-harness/plugin-auth";
+
+/** How often the files loop collects, and how many blobs one tick takes. */
+const DEFAULT_FILES_SECONDS = 600;
+
+/** How often the change source reads on its own: only for a change another process made; this process's changes are pushed (`StoreChanges.ts`). */
+const DEFAULT_FILES_BATCH = 100;
+/** How long `dispose` waits for the turns running without a caller before it closes the store. */
+const DETACHED_GRACE_MS = 10_000;
+
+/** The agent every turn runs when the host is given no `agents` source: built from the registries, one definition. */
+export type HostAgent = Omit<IRegistryAgentSpec, "commit" | "name"> & { readonly name?: string };
+
+/** The git runner of the projects service. */
+type ProjectGitRunner = NonNullable<ProjectServiceOptions["runGit"]>;
+
+/** The loops `start()` runs. `false` leaves one out. */
+export type HostLoops = {
+  /** Extract attached documents and embed what the journal and the extractions queued (turn edges, summaries, facts, file units). Never started while the embedding is `none` and no extractors are mounted. Default: every 30 s, and after each `withEnv`. */
+  readonly embedding?: false | { readonly everySeconds?: number };
+  /** Close turns that went quiet, and mark the jobs of a worker that is gone lost and deliver them (`recoverStaleTurns`). Default: every 60 s, quiet for 300 s. */
+  readonly recovery?: false | { readonly everySeconds?: number; readonly idleSeconds?: number; readonly workerGone?: (workerId: string) => boolean | Promise<boolean> };
+  /** Delete the blobs no live file references (`collectFileBlobs`). Never started while no file store is mounted. Default: every 600 s, 100 blobs a tick. */
+  readonly files?: false | { readonly everySeconds?: number; readonly batch?: number };
+  /** Claim and run the pending turns (`executeNextTurn`) under the host's worker name. Default: off (a request runs its own turn). */
+  readonly turns?: false | { readonly everySeconds?: number; readonly perTick?: number };
+};
+
+export type HostOptions = {
+  /** An already booted kernel (the host leaves it running on `dispose`), or ... */
+  readonly kernel?: IKernel;
+  /** ... a plugins file path, or its rows, to boot one (the host disposes it). */
+  readonly plugins?: string | readonly IPluginRowInput[];
+  /** The file of the person's overrides of the shipped plugin rows (default `AGENT_HARNESS_PLUGIN_OVERRIDES`; none: no override is kept). */
+  readonly pluginOverrides?: string;
+  /** The file of the notification preferences (default `AGENT_HARNESS_NOTIFICATION_PREFERENCES`; none: kept in memory). */
+  readonly notificationPreferences?: string;
+  /** Base for relative modules of `plugins`; default the working directory. */
+  readonly baseUrl?: string;
+  /** Modules the program already holds, by the specifier a plugins row (or a storage driver package) names; see `IBootConfig.modules`. Only with `plugins` (the host boots the kernel). */
+  readonly modules?: Readonly<Record<string, object>>;
+  /** This process's name: `env.worker`, and the `claimedBy` of the turns its loop claims. Default `<host name>-<pid>`. */
+  readonly worker?: string;
+  /** The worker name of the process this one replaces (a handover, docs/SELF_EDIT.md): on start one sweep closes its turns and marks its jobs `lost` at once, and `loops.recovery.workerGone` is true for it. Default: none (nothing changes). */
+  readonly previousWorker?: string;
+  /** The time `drain` reads (now, sleep): tests give a fake one. */
+  readonly drainTiming?: DrainTiming;
+  /**
+   * Terminals (a shell on a pty, `terminals.*`, docs/HOST.md): off unless `enabled`. The desktop sidecar turns it on; a host others can reach must not.
+   * Operator-only even when on.
+   */
+  readonly terminals?: TerminalsOptions;
+  /** The tenant of the tools and calls that name none (default `default`); a session keeps its own. Mounts the `tenant` seam. */
+  readonly tenant?: string;
+  /** The embedding model (`"none"` or its setting); mounts the `embedding` seam. Default: the seam a plugins row provides, else none. */
+  readonly embedding?: "none" | EmbeddingOptions;
+  /** Where the bytes of attachments live: a store you built, or the options of a `files` row (`local`, `s3`, `memory`); mounts the `files` seam. Default: none (attachments are refused). */
+  readonly files?: FilesPluginOptions;
+  /** Who is calling: the authenticators that turn a bearer token into a caller (docs/AUTH.md): an `IAuth` you built, or the options of an `auth` row (`database`, `static`, `launch`, `pepperRef`); mounts the `auth` seam. Default: the seam a plugins row provides, else none (`host.authenticate` is refused `auth_not_configured`). */
+  readonly auth?: AuthPluginOptions;
+  /** The extractors that turn attached documents into text units: a `FileExtractors` you built, `true` for the shipped set (`defaultExtractors()`), or the options of the `extractors` row (`{ defaults, workerUrl, limits }`: a compiled program names where its worker landed, docs/COMPILED_BUILD.md); mounts the `extractors` seam. Default: the seam a plugins row provides, else none (attachments are not ingested). */
+  readonly extractors?: FileExtractors | true | HostExtractorsRow;
+  /** How secret references (`secret:env:NAME`) are resolved: a store you built, or the options of a `secrets` row (`providers`, `env`); mounts the `secrets` seam. Default: the seam a plugins row provides, else none (the `env` references of a plugin still resolve). */
+  readonly secrets?: SecretsPluginOptions;
+  /** Development only: a field that holds a secret may hold a plain value, not a `secret:` reference. Mounts the `secrets` seam (with the `secrets` option, or the `env` and `file` providers); `doctor` warns while it is on. Default false. */
+  readonly allowPlaintextSecrets?: boolean;
+  /** Who may do what; mounts the `access` seam. Default: owner-only. */
+  readonly access?: AccessOptions["policy"];
+  /** Hides free text before it is stored; mounts the `screen` seam. Default: none (free text is dropped). */
+  readonly screen?: (text: string) => string;
+  /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
+  readonly hooks?: HookDispatcher | readonly HookInput[];
+  /** A folder for the traces of turns; mounts the `traceStore` seam. Default: no trace. */
+  readonly trace?: TraceStoreOptions;
+  /**
+   * The base folder of the sessions' working folders (`<base>/<session id>`): the `workspaces` option of the built-in tools row, for a row
+   * that sets neither `workspaces` nor `root`. Only with `plugins` (the host boots the kernel). Default: the row's, else the environment
+   * variable `AGENT_HARNESS_WORKSPACES_DIR`, else `workspaces` in the working directory.
+   */
+  readonly workspaces?: string;
+  /**
+   * The file that keeps the folders a person gave the file tools besides each session's own (`{ folders: [{ path, access }] }`): the `foldersFile` option of the
+   * built-in tools row that sets neither `foldersFile` nor `root`, and what `workspace.folders.*` change. Default: none, and the methods answer `workspace_folders_not_configured`.
+   */
+  readonly workspaceFolders?: string;
+  /**
+   * The folder that keeps the whole output of a `bash` command whose output was cut (`<dir>/<session id>/bash-*.txt`; the `spillDir` option of the built-in tools row): outside every working folder.
+   * A session's folder goes with the session, files older than 7 days at `start()`. Default: none (a cut output is only cut).
+   */
+  readonly toolOutputDir?: string;
+  /**
+   * The folder of the per-turn snapshots of the sessions' working folders (`<dir>/<session id>.git`, hidden git repositories outside every working folder; docs/HOST.md, "Turn changes").
+   * Default: none, and `turnChangesList` and the others answer `{ off: "disabled" }`.
+   */
+  readonly snapshotsDir?: string;
+  /**
+   * The projects base: the folder each project's own folder (`<base>/<slug>`) is made in. Default: the environment variable `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory.
+   * Resolved to an absolute path when the host is made.
+   */
+  readonly projects?: string;
+  /** The git runner the projects methods use (default: the `git` executable). A test passes one that fails to prove the repo is then read from its `.git` files. */
+  readonly projectsGit?: ProjectGitRunner;
+  /**
+   * The agent's system prompt, as files read at the start of every turn (docs/SYSTEM_PROMPT.md): `file` is the prompt the program ships, `dir` the person's folder, whose
+   * `system_prompt.md` replaces it and whose `system_prompt.append.md` is added after. It goes before the agent's own `instructions`. Applies to the `agent` option's agent.
+   */
+  readonly systemPrompt?: SystemPromptSource;
+  /**
+   * The folder of the user's command files (`<app data>/commands`): the `directory` of every commands directory row that sets neither `directory` nor
+   * `directories`. Only with `plugins` (the host boots the kernel). Also what `commands.save`, `delete`, `import` and `get` (`can_edit`) write and read:
+   * without it they answer `commands_not_configured`. Default: the rows' own.
+   */
+  readonly commands?: string;
+  /**
+   * The folder of the operation prompt overrides, `<id>.md` each (`<app data>/prompts`): the `directory` of every prompts directory row that sets none, and what
+   * `prompts.*` read and write. Made when the host opens (recursively) so the plugin finds it. Default: none, and the methods answer `prompts_not_configured`.
+   */
+  readonly promptsDir?: string;
+  /** The one agent of every turn, from the registries; or ... */
+  readonly agent?: HostAgent;
+  /**
+   * Offer the agents of the catalog (docs/AGENTS.md) to the model as delegates, each a tool named `agent_<id>` whose description is the agent's own.
+   * A call runs a child session bound to the agent (role `delegate`). Default: off. Only with `agent`.
+   */
+  readonly catalogDelegates?: boolean;
+  /** ... your own source (default: none, and a turn refuses `no_agent_source`). */
+  readonly agents?: IAgentSource;
+  /** `false`: keep no version history of the agents, prompts, skills and MCP servers (a no-op recorder; `versions.*` answers `versions_not_configured`). Default: kept in the store. */
+  readonly versions?: false;
+  /** The agent ref of a session made through `host.createSession` with none: by session type, then `default`, then `agent`. */
+  readonly sessionAgents?: SessionAgents;
+  /** Seconds. Defaults: a cancel is looked for every 2 s, a running turn notes it is alive every 15 s (0: never). */
+  readonly polling?: { readonly cancelSeconds?: number; readonly heartbeatSeconds?: number };
+  readonly feed?: ITurnFeed | null;
+  /**
+   * What a server needs to follow turns (`followTurn`): an in-process feed (`MemoryTurnFeed`) when `feed` is not given, and the trace store
+   * a turn run by another process, or one the feed let go of, is read from (`trace`; none when left out: only turns run in this process can
+   * then be followed). `true` is the defaults. Off by default: `feed` stays null and no trace is kept unless the options above say so.
+   */
+  readonly following?: true | { readonly feed?: MemoryTurnFeedOptions; readonly trace?: TraceStoreOptions };
+  readonly wakeups?: TurnWakeups | null;
+  readonly onRequestExpired?: SessionEnv["onRequestExpired"];
+  /** Told of an edit lease taken or ended, and of a queued message promoted or edited (`request.edit_started`, `request.edit_ended`, `request.promoted`, `request.updated`). */
+  readonly onQueueEvent?: SessionEnv["onQueueEvent"];
+  /** How long one memory search may take, in seconds (the search default when left out). */
+  readonly searchTimeoutSeconds?: number;
+  /** Seed the default session types when the host opens (default true). */
+  readonly seedSessionTypes?: boolean;
+  readonly loops?: HostLoops;
+  /** The master key of the encrypted secret store (`secret:db:`): 32 bytes as bytes, hex or base64. Default: the environment variable `AGENT_HARNESS_MASTER_KEY`. Missing or malformed, the store refuses `secret_store_unavailable`. */
+  readonly secretMasterKey?: MasterKeyFn;
+  /**
+   * Outbound webhooks (docs/WEBHOOKS.md). `allowHttpLoopback` lets a subscription use `http://` to a loopback address (default false: https to public addresses only).
+   * `fetch`, `resolver`, `now`, `random` and `consumerOptions` are for tests. Signing secrets need the `secrets` option and a master key.
+   */
+  readonly webhooks?: {
+    readonly allowHttpLoopback?: boolean;
+    readonly fetch?: FetchLike;
+    readonly resolver?: Resolver;
+    readonly now?: () => number;
+    readonly random?: WebhookServiceOptions["random"];
+    readonly consumerOptions?: WebhookServiceOptions["consumerOptions"];
+  };
+  /** Told of every tick and every failure of a loop. */
+  readonly onEvent?: (event: HostEvent) => void;
+};
+
+/** The tenant is the host's when the call names none. */
+export type HostSetSecretInput = Omit<SetSecretInput, "tenant"> & { readonly tenant?: string };
+export type HostDeleteSecretInput = Omit<DeleteSecretInput, "tenant"> & { readonly tenant?: string };
+export type HostListSecretsInput = Omit<ListSecretsInput, "tenant"> & { readonly tenant?: string };
+/** Rotate the master key (re-wrap every data key), the tenant's data key (re-encrypt its secrets), or both (master first). */
+export type HostRotateSecretKeysInput = {
+  readonly actor: SetSecretInput["actor"];
+  readonly tenant?: string;
+  readonly masterKey?: Pick<RotateMasterKeyInput, "oldKey" | "newKey">;
+  readonly dataKey?: true;
+};
+export type HostRotateSecretKeysOutput = { readonly master?: RotateMasterKeyOutput; readonly data?: RotateDataKeyOutput };
+
+export interface IHostDescription {
+  readonly worker: string;
+  readonly storage: string;
+  readonly concurrentUnits: boolean;
+  /** The embedding model, or `none`. */
+  readonly embedding: string;
+  readonly tenant: string;
+  /** The kind of the file store (`local`, `s3`, `memory`, ...), or `none`. */
+  readonly files: string;
+  /** The kind of the extractors (`default`, `custom`, `empty`), or `none`. */
+  readonly extractors: string;
+  /** The authenticators in the order they are tried (`launch`, `static`, `database`), joined by commas, or `none`. */
+  readonly auth: string;
+  /** Each seam and who provides it (a plugin row id), or `default`. */
+  readonly seams: Readonly<Record<string, string>>;
+  readonly loops: readonly string[];
+  /** Whether the host runs terminals (`terminals.enabled`). */
+  readonly terminals: boolean;
+}
+
+export interface IHost {
+  readonly kernel: IKernel;
+  readonly worker: string;
+  /** The tenant of what names none, as it is now. */
+  readonly tenant: string;
+  /** The model client every env shares: it reads the registries at each call. */
+  readonly client: AiClient;
+  /** The model API seam: what the `/api/v1` routes call (docs/AUTH.md, "Model API seam"). */
+  readonly modelApi: ModelApi;
+  /**
+   * An env over the host's own unit of work, for a caller that keeps it (a test world). Members that come from the registries
+   * and seams are read live: do not spread it. `overrides` replace members as plain values. Commit through `env.uow`.
+   */
+  env(overrides?: Partial<SessionEnv>): Promise<SessionEnv>;
+  /** Open a unit, run `work` on an env over it, commit when it returns, roll back when it throws, release the unit. */
+  withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides?: Partial<SessionEnv>): Promise<T>;
+  /** The agent ref a session of `sessionType` (default `chat`) gets when it is made with none (`sessionAgents`). */
+  agentRefFor(sessionType?: string): string;
+  /** `createSession` in its own unit, with `agentRef` taken from `sessionAgents` when the input names none. */
+  createSession(input: Omit<CreateSessionInput, "agentRef"> & { readonly agentRef?: string }): Promise<CreateSessionOutput>;
+  /** One turn in its own unit: `generate`, committed when it returns. */
+  generate(input: GenerateInput): Promise<GenerateOutput>;
+  /** Store a file in a session (`attachFile`) in its own unit. Refused `files_not_configured` when no file store is mounted. */
+  attach(input: AttachFileInput): Promise<SessionFile>;
+  /** The live files of a session the caller may view, oldest first. */
+  listFiles(input: ListSessionFilesInput): Promise<SessionFile[]>;
+  /** A file and its bytes (or a range, `end` exclusive) as a stream, with the byte window and its length. Not found, or not the caller's to see: `file_not_found`; a range that cannot be served: `range_not_satisfiable`. */
+  readFile(input: ReadSessionFileInput): Promise<HostReadFileOutput>;
+  /** Remove a file from its session; its blob goes when no other file references it (the collector, or `deleteSession`). */
+  deleteFile(input: SessionFileInput): Promise<void>;
+  /** `deleteSession` in its own unit; once it has committed, the blobs no file references any more are deleted (the trace objects in `output.tracePrefixes` are the caller's to remove, as with `deleteSession`). */
+  deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput>;
+  /** Delete the blobs no live file references, once, now, and commit: what the files loop does at each tick. Null with no file store. */
+  collectFiles(limit?: number): Promise<FileBlobReport | null>;
+  /** Who a bearer token is: the chain of the `auth` seam (launch, static, database), with the host's unit for the database. A refusal is a value (`auth_invalid`, `token_expired`, `token_revoked`); no `auth` seam: `auth_not_configured`. */
+  authenticate(credential: IAuthCredential): Promise<IAuthResult | IAuthRefusal>;
+  /** Make an API token in the actor's tenant (the actor must administer it). The plaintext token is in the answer once and nowhere else. */
+  createApiToken(input: CreateApiTokenInput): Promise<CreatedApiToken>;
+  /** The actor's tenant's tokens as metadata (never a hash). The actor must administer the tenant. */
+  listApiTokens(input: { readonly actor: ApiTokenActor }): Promise<ApiTokenInfo[]>;
+  /** Revoke a token of the actor's tenant, at once (the next call with it is `token_revoked`). */
+  revokeApiToken(input: { readonly actor: ApiTokenActor; readonly tokenId: string }): Promise<void>;
+  /** Keep a fact by hand (`addSessionMemory`). */
+  addMemory(input: AddSessionMemoryInput): Promise<AddSessionMemoryOutput>;
+  /** Search the turns the caller may see; the host's tenant and embedding are filled in. */
+  searchHistory(input: Omit<SearchSessionHistoryInput, "tenant" | "embedding">): Promise<SessionHistoryResult>;
+  /** Search the facts the caller may see by words (or meaning, with an embedding); the host's tenant and embedding are filled in. */
+  searchMemory(input: HostMemorySearch): Promise<MemorySearched>;
+  /** Read turns of a session back (`readSessionHistory`); the host's tenant is filled in. */
+  readHistory(input: Omit<ReadSessionHistoryInput, "tenant">): Promise<ReadSessionHistoryResult>;
+  /** The embedding model as the seam has it now (what to pass a search's `embedding`), or null: none. */
+  embedding(): MemoryEmbedding | null;
+  /**
+   * Extract the attached documents waiting for it, then embed what the journal and the extractions queued, once, now, and commit: what the
+   * embedding loop does at each tick. The result is the embedder's outcome with the extraction's (`extraction`, null with no extractors).
+   * Null with neither an embedding nor extractors.
+   */
+  drain(): Promise<BackgroundDrain | null>;
+  /** Store a secret encrypted (`secret:db:`), in its own unit. Write-only: nothing returns a value. Refused `secret_store_unavailable` without a master key. */
+  setSecret(input: HostSetSecretInput): Promise<SecretListing>;
+  /** Remove a secret, in its own unit. */
+  deleteSecret(input: HostDeleteSecretInput): Promise<void>;
+  /** The names and metadata of the actor's own secrets, or (an administrator) the tenant's; never a value. */
+  listSecrets(input: HostListSecretsInput): Promise<SecretListing[]>;
+  /** Rotate the master key and/or the tenant's data key, in one unit. */
+  rotateSecretKeys(input: HostRotateSecretKeysInput): Promise<HostRotateSecretKeysOutput>;
+  /** Start the loops (idempotent). A tick that throws is reported to `onEvent`; the loop goes on. */
+  start(): Promise<void>;
+  /** Hear the report of every loop's tick (`ran`, `failed`); returns the unsubscribe. */
+  onEvent(listener: (event: HostEvent) => void): () => void;
+  describe(): IHostDescription;
+  /**
+   * Why a setting has the value it has: the effective value of `key` (a dotted path of a session's settings, such as
+   * `operations.memory.operations.recall.options.min_relevance`, or a host key: `embedding`, `tenant`, `storage`, `worker`), the layer that decided
+   * (`code`, `file`, `type`, `call`), and what every layer offered. An unknown key throws `UnknownSettingError` naming the close ones.
+   * `scope.sessionType` picks the type whose stored settings are read (default `chat`); `scope.call` is what one call asks for.
+   */
+  explain(key: string, scope?: IExplainScope): Promise<IExplained>;
+  /** `explain` for many keys over one read of the layers: the function answers a key at once (the settings view of a session uses it). */
+  explainer(scope?: IExplainScope): Promise<(key: string) => IExplained>;
+  /** What the host is made of and what is wrong with it (seams, embedding, storage, prices, prompt sources, warnings). A read: no network, no write. */
+  doctor(): Promise<IHostReport>;
+  /**
+   * Stop the loops and wait for the tick running, end the host's unit of work, and only then dispose the kernel (when the host
+   * booted it): a unit used after its store is closed fails. Idempotent.
+   */
+  dispose(): Promise<void>;
+
+  // --- memory
+  /** A session's facts the caller may view, oldest first. */
+  listMemory(input: ListSessionMemoryInput): Promise<ListSessionMemoryOutput>;
+  /** One fact; the fact's session decides visibility (`memory_not_found` otherwise). */
+  getMemory(input: GetSessionMemoryInput): Promise<GetSessionMemoryOutput>;
+  /** Edit a fact: a new fact takes its place and supersedes it. */
+  editMemory(input: EditSessionMemoryInput): Promise<EditSessionMemoryOutput>;
+  /** Remove a fact (optionally with its history, or everywhere in its sharing boundary). */
+  removeMemory(input: RemoveSessionMemoryInput): Promise<RemoveSessionMemoryOutput>;
+  /** A fact, its cluster and its line of versions, under the search's visibility; the host fills the tenant and the reader. */
+  readMemory(input: ReadMemoryInput): Promise<ReadSessionMemoryOutput>;
+  /** What removing a fact everywhere would take now. */
+  memoryMembers(input: SessionMemoryMembersInput): Promise<SessionMemoryMembersOutput>;
+  /** Bring facts into a session, idempotent on `externalKey`. */
+  importMemories(input: ImportSessionMemoriesInput): Promise<ImportSessionMemoriesOutput>;
+  /** The tenant's memory labels, the seeded system ones too, each with how many standing facts carry it. */
+  listMemoryLabels(input: ListLabelsInput): Promise<ListMemoryLabelsOutput>;
+  /** Add a label. Tenant administrators only (`memory_admin_forbidden`). */
+  createMemoryLabel(input: CreateLabelInput): Promise<{ readonly label: MemoryLabelUsage }>;
+  /** Rename, describe or re-purpose a label; a system label's description only. Tenant administrators only. */
+  updateMemoryLabel(input: UpdateLabelInput): Promise<{ readonly label: MemoryLabelUsage; readonly rewritten: number }>;
+  /** Remove a label (`reassignTo` or `strip` while facts carry it); never a system label. Tenant administrators only. */
+  deleteMemoryLabel(input: DeleteLabelInput): Promise<{ readonly removed: boolean; readonly rewritten: number }>;
+  /** The tenant's tombstones. The caller must administer the tenant (`memory_admin_forbidden`). */
+  listTombstones(input: ListTombstonesInput): Promise<ListMemoryTombstonesOutput>;
+  /** Lift a tombstone: who removed it, its boundary's owner, or a tenant administrator. */
+  liftTombstone(input: LiftTombstoneInput): Promise<LiftMemoryTombstoneOutput>;
+  /** The embedder's queue and what is embedded. Tenant administrators only. */
+  memoryEmbeddingStatus(input: MemoryEmbeddingStatusHostInput): Promise<MemoryEmbeddingStatusOutput>;
+  /** Every fact of the tenant, a page at a time. Tenant administrators only. */
+  exportMemories(input: ExportMemoriesHostInput): Promise<ExportMemoriesOutput>;
+  /** Add tags to the facts of the named sessions. Tenant administrators only. */
+  tagMemories(input: TagMemoriesInput): Promise<TagSessionMemoriesOutput>;
+  // --- models, usage, configuration, files, meta (h-config)
+  /** The enabled model offerings that resolve, with capabilities and prices (never a provider's connection); optionally one provider's. Any caller. */
+  models(input?: { readonly providerId?: string }): Promise<readonly ModelOffering[]>;
+  /** One offering by address (`<provider>:<model>`) or key; refused with the catalogue's code (`unknown_model`, `provider_disabled`, ...). */
+  model(input: { readonly address: string }): Promise<ModelOffering>;
+  /** Turns, tokens and cost over the sessions the caller may view. */
+  usageReport(input: UsageReportInput): Promise<UsageReportOutput>;
+  /** The turns not ended, by state, over the sessions the caller may view. */
+  countActiveTurns(input: CountActiveTurnsInput): Promise<CountActiveTurnsOutput>;
+  /** What one session has used (`session_not_found` when the caller may not view it). */
+  sessionUsage(input: GetSessionUsageInput): Promise<Awaited<ReturnType<typeof getUsageOfSession>>>;
+  /** The calls one turn made, each with its usage, cost and composition (`turn_not_found` when the turn is not the session's). */
+  turnCalls(input: ListTurnCallsInput): Promise<Awaited<ReturnType<typeof getTurnCalls>>>;
+  /** The dotted keys of a session's settings and the host's own keys. */
+  settingKeys(): SettingKeys;
+  listSessionTypes(input: { readonly caller: AiCaller; readonly activeOnly?: boolean }): Promise<{ readonly items: readonly SessionType[] }>;
+  getSessionType(input: { readonly caller: AiCaller; readonly code: string }): Promise<{ readonly sessionType: SessionType }>;
+  getSessionTypeSettings(input: { readonly caller: AiCaller; readonly code: string; readonly version?: number | null }): Promise<GetSessionTypeSettingsOutput>;
+  listSessionTypeSettingsVersions(input: { readonly caller: AiCaller; readonly code: string }): Promise<ListSessionTypeSettingsVersionsOutput>;
+  /** A session's own settings layer, what it runs with and the layer each setting comes from (`session_not_found` when the caller may not view it). */
+  getSessionSettings(input: { readonly caller: AiCaller; readonly sessionId: string; readonly version?: number | null }): Promise<SessionSettingsView>;
+  /** Every version of a session's own settings layer, newest first. */
+  listSessionSettingsVersions(input: { readonly caller: AiCaller; readonly sessionId: string }): Promise<ListSessionSettingsVersionsOutput>;
+  /** Put an old version of a session's own settings back as a new one, through the update path (the widening guard, the stale `expectedVersion`). Refused `settings_version_not_found`. */
+  restoreSessionSettings(input: { readonly caller: AiCaller; readonly sessionId: string; readonly version: number; readonly expectedVersion?: number | null }): Promise<{ readonly settings: SessionSettingsView; readonly changed: boolean }>;
+  /** What changed between two versions of a session's own settings, in the common diff shape. */
+  diffSessionSettings(input: DiffSessionSettingsInput): Promise<DiffSessionSettingsOutput>;
+  /** Put an old settings version of a type back as a new one, through the update path. Refused `type_settings_forbidden` unless `isOperator(caller)`. */
+  restoreSessionTypeSettings(input: RestoreSessionTypeSettingsInput): Promise<RestoreSessionTypeSettingsOutput>;
+  /** What changed between two versions of a type's settings, in the common diff shape. */
+  diffSessionTypeSettings(input: DiffSessionTypeSettingsInput): Promise<DiffSessionTypeSettingsOutput>;
+  /** The session's active primary binding to an agent of the catalog (null: it runs as the host's one agent), and its past rows (docs/AGENTS.md). */
+  getSessionAgent(input: GetSessionAgentInput): Promise<GetSessionAgentOutput>;
+  /** Bind the session to a catalog agent from its next turn, ending the active binding. Refused `turn_in_flight`, `agent_not_found`, `agent_unresolved`, `session_settings_forbidden` (an agent only narrows). */
+  bindSessionAgent(input: BindSessionAgentInput): Promise<BindSessionAgentOutput>;
+  /** End the active binding: the session runs as the host's one agent from its next turn. */
+  unbindSessionAgent(input: GetSessionAgentInput): Promise<UnbindSessionAgentOutput>;
+  listSessionAgentHistory(input: GetSessionAgentInput): Promise<{ readonly items: readonly SessionAgent[] }>;
+  /** Write a new version of a session's own settings (merged over its latest; `replace`, `unset`, `expectedVersion`). Refused `session_settings_forbidden` for a key more permissive than the type's unless `isOperator(caller)`. */
+  updateSessionSettings(input: UpdateSessionSettingsInput): Promise<{ readonly settings: SessionSettingsView; readonly changed: boolean }>;
+  /** Write a new settings version of a type. Refused `type_settings_forbidden` unless `isOperator(caller)`. */
+  updateSessionTypeSettings(input: UpdateSessionTypeSettingsInput): Promise<UpdateSessionTypeSettingsOutput>;
+  /** Whether the caller administers the tenant (default the host's): the access policy shows it every session of it. */
+  isTenantAdmin(caller: AiCaller, tenant?: string): boolean;
+  /** Whether the caller is an operator of the deployment (`canConfigureTypes`): may write the settings of a session type. */
+  isOperator(caller: AiCaller): boolean;
+  /** A file the caller may view, with its ingest state; `file_not_found` otherwise. */
+  getFile(input: SessionFileInput): Promise<SessionFile>;
+  /** The caller, the host's tenant and its features (`embedding`, `files`, `extractors`). */
+  whoami(caller: AiCaller): Whoami;
+  // --- sessions and feedback (h-sessions)
+  /** A session with its head turn and turn count; `session_not_found` when the caller may not view it. */
+  getSession(input: GetSessionInput): Promise<GetSessionOutput>;
+  /** The sessions the caller may view (the access policy's visibility), newest activity first, one page. */
+  listSessions(input: ListAllSessionsInput): Promise<ListSessionsOutput>;
+  updateSession(input: UpdateSessionInput): Promise<UpdateSessionOutput>;
+  /** A new session copied through an assistant's final answer. */
+  branchFromMessage(input: BranchFromMessageInput): Promise<BranchFromMessageOutput>;
+  listTimelines(input: ListTimelinesInput): Promise<ListTimelinesOutput>;
+  /** How much a timeline's context takes now, by kind (the last request's context from the trace, else the stored transcript); needs `view`. */
+  measureContext(input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput>;
+  /**
+   * The working folder of a session the caller may view: the absolute path its file tools work in (null when no file tool is mounted)
+   * and whether it exists yet (it is made when a tool first needs it). Refused as `getSession` refuses.
+   */
+  sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
+  /** The project the session works in and its task folder; `project` is null when it is bound to none. */
+  getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
+  /** The file that keeps the folders given to the file tools (`workspaceFolders`), or null when the host keeps none. */
+  readonly workspaceFoldersFile: string | null;
+  /** The absolute projects base (`projects` option, `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory). */
+  readonly projectsBase: string;
+  /** The `projectsGit` option, or undefined. */
+  readonly projectsGit: ProjectGitRunner | undefined;
+  /** The folder of the operation prompt overrides (`promptsDir`), or null when the host keeps none. */
+  readonly promptsDir: string | null;
+  /** The model catalogue's labs, models, providers and links with merged fields, origin, refusals and provenance, disabled and broken rows included (`models_not_configured`). */
+  modelCatalogueRead(input: { readonly kind?: "lab" | "model" | "provider" | "link" | undefined; readonly id?: string | undefined }): Promise<ModelCatalogueView>;
+  /** Edit the catalogue's user layer, all or none (`model_invalid` names the refused rows and writes nothing); the models show at once. */
+  modelCatalogueApply(input: {
+    readonly ops: readonly {
+      readonly kind: "lab" | "model" | "provider" | "link";
+      readonly op: "upsert" | "unset" | "hide" | "reset";
+      readonly id: string;
+      readonly patch?: Readonly<Record<string, unknown>> | undefined;
+    }[];
+  }): Promise<{ readonly rows: readonly ModelCatalogueRowView[] }>;
+  /** Test a provider's or a link's connection; no model is called, no tokens are spent. */
+  modelCatalogueTest(input: { readonly provider?: string | undefined; readonly link?: string | undefined }): Promise<ModelCatalogueTestView>;
+  /** Every operation prompt with whether a file overrides it and why that file is refused (`prompts_not_configured`). */
+  listPrompts(): { readonly items: readonly PromptListed[] };
+  /** One operation prompt: the built-in, what runs now, and the text of the override file (or of the built-in as a file); `prompt_not_found`. */
+  getPrompt(id: string): PromptDetailed;
+  /** Write the whole text of an override file after the plugin's own check: `prompt_invalid` (nothing written) when it is refused. Takes effect at once. */
+  setPrompt(input: { readonly id: string; readonly text: string; readonly expectedRevision?: string; readonly note?: string; readonly caller?: { readonly id: string } }): Promise<PromptWrittenView>;
+  /** Remove the override file (none is no error): the built-in runs again. */
+  resetPrompt(id: string, caller?: { readonly id: string }): Promise<PromptWrittenView>;
+  /** The folder of the user's command files (`commands`), or null when the host keeps none (`commands_not_configured`). */
+  readonly commandsDir: string | null;
+  /** One command as `listCommands` shows it, with its template and the text of its file; `command_not_found`. */
+  getCommand(input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed>;
+  /** Write a command file after the plugin's own check and the saved-file rules: `command_invalid` (nothing written), `command_exists`, `command_read_only`. Takes effect at once. */
+  saveCommand(input: SaveCommandInput): Promise<CommandDetailed>;
+  /** Remove the file of a command of the user's folder; `command_read_only` for any other. */
+  deleteCommand(commandId: string): Record<string, never>;
+  /** Check a command text and say what it is; it is written only with `save`. */
+  importCommand(input: CommandCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportCommandOutput>;
+  /** The text of a prompt command to share, and a file name for it. */
+  exportCommand(commandId: string): { readonly text: string; readonly fileName: string };
+  /** The folders given to the file tools besides each session's own, the same for every session; `workspace_folders_not_configured` with no list. */
+  listWorkspaceFolders(): { readonly items: readonly { readonly path: string; readonly access: "ask" | "full" }[] };
+  /** The same list, each folder with the project it is in (`project`, absent for a folder in none). */
+  listWorkspaceFoldersWithProjects(input: { readonly caller: AiCaller }): Promise<{ readonly items: readonly WorkspaceFolderWithProject[] }>;
+  /** Give the file tools a folder (or change its access) and make its project (`coding` with git, else `folder`; one it is already in is kept; a project failure never fails the add). `full` access (writes there run without asking) is an operator's: `workspace_folder_forbidden`; `workspace_folder_invalid` for a path that is not a folder to give. */
+  addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<WorkspaceFolderWithProject>;
+  /** Take a folder away; `workspace_folder_not_found` when it was not given. */
+  removeWorkspaceFolder(input: { readonly caller: AiCaller; readonly path: string }): Record<string, never>;
+  /** Make a project: its folder under the projects base and the existing folders given as its repos. Committed; the access policy decides. */
+  createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView>;
+  /** A project named for the folder, with that folder as its one repo. */
+  addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView>;
+  /** One project with its repos; `project_not_found` also for one the caller may not view. */
+  getProject(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectView>;
+  /** The projects the caller may view, oldest first. */
+  listProjects(input: ProjectCaller): Promise<Project[]>;
+  /** Rename or pin the kind; `expectedUpdatedAt` is the compare-and-set token (`project_conflict`). */
+  updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView>;
+  /** Make an issue (the app's task) on a project's board, or on a chat's (the chat's project). Committed; `issue_invalid`, `project_not_found`, `project_forbidden`. */
+  createIssue(input: IssueCaller & CreateIssueInput): Promise<IssueView>;
+  /** One issue with its labels; `issue_not_found` also for one in a project the caller may not view. */
+  getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView>;
+  /** A board: a project's issues, or a chat's (`sessionId`), by position then number; `limit` and `offset` page it. */
+  listIssues(input: IssueCaller & ListIssuesInput): Promise<IssueView[]>;
+  /** Change an issue; `expectedUpdatedAt` is the compare-and-set token (`issue_conflict`), a state change follows the transition table (`issue_transition_invalid`). */
+  updateIssue(input: IssueCaller & UpdateIssueInput & { readonly issueId: string }): Promise<IssueView>;
+  /** Add a comment to the log of an issue. */
+  commentIssue(input: IssueCaller & { readonly issueId: string; readonly text: string }): Promise<IssueEvent>;
+  /** The log of an issue, oldest first. */
+  listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]>;
+  /** Remove the project and the folder made for it; a linked repo stays. */
+  removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>>;
+  /** The repos of a project, in order. */
+  listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]>;
+  /** Link a folder into the project. */
+  addProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly path?: string; readonly url?: string; readonly name?: string }): Promise<ProjectRepo>;
+  /** Take a repo out of the project (by id or name); the folder is never touched. */
+  removeProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly repoId: string; readonly force?: boolean }): Promise<Record<string, never>>;
+  /** Probe a repo again and recompute the project's kind. */
+  redetectProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly repoId: string }): Promise<ProjectRepo>;
+  /** The people with a role on a project. */
+  listProjectPeople(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectPerson[]>;
+  /** Give a person a role (default viewer) or change it. */
+  addProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string; readonly role?: ProjectRole }): Promise<ProjectPerson>;
+  /** Take a person off a project; the owner cannot be removed. */
+  removeProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string }): Promise<Record<string, never>>;
+  /** Make a task folder of the project: a git worktree per git repo and a link to each folder repo; only what is missing. A `setup` command is refused (no way to approve it outside a turn). */
+  createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated>;
+  /** The task folders of the project, read from disk and git. */
+  listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]>;
+  /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
+  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
+  /** The six aspects and their operations (ids, prompt ids, endpoint kinds, default chain, option schemas, prompt parameters), from the operations table. */
+  operationCatalogue(): OperationCatalogue;
+  /** The session's operation runs, newest first, narrowed by aspect, operation, status and turn; needs `view`. */
+  listOperationRuns(input: ListOperationRunsInput): Promise<ListOperationRunsOutput>;
+  /** One run with its attempts; needs `view`; `operation_run_not_found`. */
+  getOperationRun(input: GetOperationRunInput): Promise<OperationRunView>;
+  /**
+   * Run an operation now as a person asked (trigger `manual`): the automatic title (`/rename` with no title; with `input.title` a person's own rename, a run decided by the person) or
+   * a summary of the history (`/compact`). `unknown_operation`, `operation_not_runnable`, `nothing_to_run`, `operation_failed`, `session_busy`.
+   */
+  runSessionOperation(input: RunSessionOperationInput): Promise<RunSessionOperationOutput>;
+  /** The transcript of a timeline written into the session's working folder (`/export`); needs `view`; `no_workspace` without a file tool. */
+  exportSession(input: ExportSessionInput): Promise<ExportSessionOutput>;
+  listSubAgentSessions(input: ListSubAgentSessionsInput): Promise<SubAgentSession[]>;
+  /** The delegates of one chat (`sessionId`) or of a project (`projectId`), oldest first, each with state, task and parent title; one of the two. */
+  listDelegateSessions(input: ListDelegatesInput): Promise<DelegateSession[]>;
+  /** The caller opened a session: stamps its `viewedAt` (the seen marker of `delegateState`); needs `view`. */
+  markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput>;
+  /** Newest revision first. */
+  listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput>;
+  getTranscript(input: GetTranscriptInput): Promise<GetTranscriptOutput>;
+  /** Answer a turn's user message again on a new branch: the new turn is written and committed, then run in the background (follow it). */
+  startRegenerate(input: HostStartRegenerateInput): Promise<HostStartAnswerAgainOutput>;
+  /** As `startRegenerate`, with the user message replaced. */
+  startEdit(input: HostStartEditInput): Promise<HostStartAnswerAgainOutput>;
+  getFeedback(input: HostGetFeedbackInput): Promise<GetFeedbackOutput>;
+  /** `trust` is the server's (`verified` only for a verified identity), never the caller's. */
+  rateFeedback(input: HostRateFeedbackInput, trust: SessionFeedbackTrust): Promise<HostFeedbackWritten>;
+  editFeedback(input: HostEditFeedbackInput, trust: SessionFeedbackTrust): Promise<HostFeedbackWritten>;
+  removeFeedback(input: HostRemoveFeedbackInput, trust: SessionFeedbackTrust): Promise<HostFeedbackRemoved>;
+  // --- ops: traces, jobs, admin, changes
+  /** A turn's trace spans (what there is, and whether each is complete). Needs `view`; `turn_not_found`, `trace_not_configured`. */
+  getTurnTrace(input: GetTurnTraceInput): Promise<GetTurnTraceOutput>;
+  /** The lines of a turn's trace in `seq` order (`detail: "summary"` leaves out the prompt, settings and context bodies). Needs `view`; a refusal comes from the first `next()`. */
+  streamTurnTrace(input: StreamTurnTraceInput): AsyncGenerator<TraceLine, void, undefined>;
+  /** The explanation of a session from stored data (turns, calls, approvals, sub-agents, plugins). Needs `view` (checked first); `session_not_found`, `trace_not_configured`. */
+  buildSessionTrace(input: BuildSessionTraceInput): Promise<ISessionTrace>;
+  /** A session's jobs, newest first. Needs `view`. */
+  listJobs(input: ListJobsInput): Promise<SessionJob[]>;
+  /** One job. Needs `view` of its session; `job_not_found` (also for a session the caller may not see). */
+  getJob(input: GetJobInput): Promise<SessionJob>;
+  /** Cancel a job, committed. Needs `run`; `canceled: false` when it had ended. */
+  cancelJob(input: CancelJobInput): Promise<CancelJobOutput>;
+  /** `collectFiles` for an operator (`session_forbidden` otherwise); `files_not_configured` with no file store. */
+  adminCollectFiles(input: AdminCollectFilesInput): Promise<FileBlobReport>;
+  /** `drain` for an operator (`session_forbidden` otherwise). Null with neither an embedding nor extractors. */
+  adminDrain(input: AdminDrainInput): Promise<BackgroundDrain | null>;
+  /** Get ready to stop (`host.drain`, operator): new turns are refused (`shutting_down`), running ones end or wait, the rest are cancelled after the timeout; idempotent. */
+  hostDrain(input: HostDrainInput): Promise<HostDrainOutput>;
+  /** Whether `hostDrain` was called: the host refuses new turns and is about to stop. */
+  readonly draining: boolean;
+  /** Whether `terminals.enabled` is on: the `terminals.*` methods answer `terminals_not_configured` otherwise. */
+  readonly terminalsEnabled: boolean;
+  /** Open a terminal (operator): a shell on a pty in a folder the host resolves (`resolveTerminalCwd`). */
+  createTerminal(input: CreateTerminalInput): Promise<TerminalView>;
+  /** Share a terminal of the user with the agent, or rename it (operator); sends an `updated` change. */
+  updateTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly shared?: boolean | undefined; readonly title?: string | undefined }): TerminalView;
+  /** The terminal tools' port for one chat (`AgentTerminalPort`): its own agent terminals and the shared ones of the user. Calls answer `terminals_not_configured` when the terminals are off. */
+  agentTerminals(input: { readonly caller: AiCaller; readonly sessionId: string }): AgentTerminalPort;
+  listTerminals(input: { readonly caller: AiCaller; readonly sessionId?: string; readonly projectId?: string; readonly status?: TerminalView["status"] }): TerminalView[];
+  getTerminal(input: { readonly caller: AiCaller; readonly id: string }): TerminalView;
+  /** Kill the shell's tree, close the pty, forget the terminal. */
+  closeTerminal(input: { readonly caller: AiCaller; readonly id: string }): Promise<{ readonly closed: boolean }>;
+  resizeTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly cols: number; readonly rows: number; readonly intent?: "claim" | "update" }): { readonly cols: number; readonly rows: number; readonly owner: boolean };
+  /** Type (bytes, base64). */
+  terminalInput(input: { readonly caller: AiCaller; readonly id: string; readonly dataB64: string }): { readonly bytes: number };
+  ackTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly chars: number }): Record<string, never>;
+  /** The output of a terminal as items (cursor = byte offset after the event); see `TerminalRegistry.attach`. */
+  attachTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly after?: number; readonly restore?: "tail" | "none"; readonly signal?: AbortSignal }): AsyncGenerator<TerminalStreamItem, void, undefined>;
+  watchTerminals(input: { readonly caller: AiCaller; readonly sessionId?: string; readonly after?: number; readonly signal?: AbortSignal }): AsyncGenerator<TerminalChangeItem, void, undefined>;
+  terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[];
+  /** Kill the tree of every terminal and close every pty, telling the attached clients first (host stop, `host.drain`). Returns how many were closed. */
+  closeAllTerminals(notice?: string): Promise<number>;
+  /** The host's event bus (docs/EVENT_BUS.md), over its storage: opened at first use, closed on dispose, reopened when the storage plugin is replaced. `host_disposed` once closed. */
+  bus(): Promise<Bus>;
+  /**
+   * The changes in the stores as a view over the bus (sessions, turns, approvals, jobs, memory, ui; see `methods/Changes.ts`): the events after
+   * `after` (a gap first when that is older than the bus keeps), then the live ones. Every change carries its event's `seq`. Ends on `signal`
+   * or when the host is disposed. Check `canView` per subscriber. `host_disposed` once closed.
+   */
+  changes(options?: ChangesOptions): AsyncIterable<DomainChange | ChangeGap>;
+  /** A page of the stored events whose type matches `types` (topic patterns), after a seq, that the caller may see (docs/EVENT_BUS.md, "Wire"). `host_disposed` once closed. */
+  readEvents(input: ReadEventsInput): Promise<ReadEventsOutput>;
+  /** The same events, then the live ones: a gap first when `after` is older than the bus keeps. Ends on `signal` or when the host is disposed. */
+  events(options: EventsOptions): AsyncIterable<BusEvent | BusGap>;
+  /** The caller inbox (the sessions it may view), newest first, with its unseen count (docs/EVENT_BUS.md, "Notifications"). */
+  listNotifications(input: ListNotificationsInput): Promise<ListNotificationsOutput>;
+  /** Marks the caller rows seen (`ids` null: all of them) and tells the bus (`notification.seen`); how many changed. */
+  markNotificationsSeen(input: MarkNotificationsSeenInput): Promise<number>;
+  /** Dismisses the caller rows; how many. */
+  dismissNotifications(input: DismissNotificationsInput): Promise<number>;
+  /** Publishes the answer of a self-edit approval card (`self_edit.approval_answered`) for the waiting promotion script. */
+  answerSelfEditApproval(input: AnswerSelfEditInput): Promise<void>;
+  /** The notification preferences, per kind and per channel. */
+  getNotificationSettings(): Promise<NotificationPreferences>;
+  /** Lays a partial change over the preferences; the whole set after it. */
+  setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
+  /** A client reports what it shows (in memory, forgotten after 45 s). */
+  setPresence(report: PresenceInput): void;
+  /** Forgets a client (its socket closed). */
+  removePresence(clientId: string): void;
+  // --- outbound webhooks (methods/Webhooks.ts; docs/WEBHOOKS.md): records in the wire's spelling; `webhook_not_found`, `webhook_url_invalid`
+  /** Subscribe a URL to the events whose type matches the patterns; the signing secret is in the answer once. */
+  createWebhook(input: CreateWebhookInput): Promise<CreateWebhookOutput>;
+  listWebhooks(): Promise<{ subscriptions: WebhookSubscriptionWire[] }>;
+  updateWebhook(input: UpdateWebhookInput): Promise<{ subscription: WebhookSubscriptionWire }>;
+  deleteWebhook(input: { readonly id: string }): Promise<Record<string, never>>;
+  /** One signed `webhook.test` ping, no retry; the attempt is logged. */
+  testWebhook(input: { readonly id: string }): Promise<{ delivery: WebhookDeliveryWire }>;
+  /** Inbound hooks (`POST /api/v1/hooks/<name>`): the secret is answered once; `inbound_hook_not_found`, `inbound_hook_exists`, `inbound_hook_invalid`. */
+  createInboundHook(input: CreateInboundHookInput): Promise<CreateInboundHookOutput>;
+  listInboundHooks(): Promise<{ hooks: InboundHookWire[] }>;
+  deleteInboundHook(input: { readonly name: string }): Promise<Record<string, never>>;
+  /** One delivery to an inbound hook (the API route calls this; the signature is the authentication). The answer carries the HTTP status. */
+  receiveWebhook(input: ReceiveWebhookInput): Promise<ReceiveWebhookOutput>;
+  /** The delivery attempts of a subscription, newest first. */
+  webhookDeliveries(input: WebhookDeliveriesInput): Promise<WebhookDeliveriesOutput>;
+  // --- turns and approvals (methods/Turns.ts, methods/Approvals.ts)
+  /** Say something to a session without waiting for the turn: stored, queued or made a turn, and a `pending` turn runs in the host. */
+  startTurn(input: turns.HostStartTurnInput): Promise<SendMessageOutput>;
+  /** Steer the turn in flight (`inject` or `redirect`); with none running it is the next message. */
+  steer(input: turns.HostSteerInput): Promise<SendMessageOutput>;
+  /** Cancel a turn (the session's open one when none is named), committed; idempotent. */
+  cancelTurn(input: turns.HostCancelInput): Promise<RequestCancelOutput>;
+  /** Answer an ask of a turn; a waiting turn it resumes runs in the host. `outcome: "declined"` turns the ask down. */
+  answerTurn(input: turns.HostAnswerTurnInput): Promise<AnswerTurnOutput>;
+  /** The lines of a turn once each and in order after `afterSeq`, ending with `feed.end`. Needs `following` (or `feed` and `trace`) for a turn still running. */
+  followTurn(input: turns.HostFollowTurnInput): AsyncIterable<FeedLine>;
+  listTurns(input: ListTurnsInput): Promise<ListTurnsOutput>;
+  getTurn(input: GetTurnInput): Promise<TranscriptTurn>;
+  listQueue(input: ListQueueInput): Promise<ListQueueOutput>;
+  withdrawRequest(input: WithdrawRequestInput): Promise<WithdrawRequestOutput>;
+  /** Make a queued message a steer of the turn in flight, in one step (`nothing_to_steer`, `not_steerable`, `queue_locked`, `request_not_queued`). */
+  promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput>;
+  /** Take, or renew (`leaseId`), the edit lease of a queued message: the queue is held while it lives. */
+  beginQueueEdit(input: BeginQueueEditInput): Promise<BeginQueueEditOutput>;
+  /** Replace the text of the queued message in place and release the lease; a queue it lets drain has its turn run. */
+  commitQueueEdit(input: CommitQueueEditInput): Promise<CommitQueueEditOutput>;
+  /** Release the edit lease (idempotent); a queue it lets drain has its turn run. */
+  cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput>;
+  /** The asks a sub-agent raised at the root, in the session or below it, oldest first. */
+  listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]>;
+  answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
+  /** Every turn of a session the caller may view that waits on a person, one item per ask, oldest first. */
+  listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
+  /** The commands a session (or none) offers, with what is on, off and allowed for the caller (docs/COMMANDS.md). */
+  listCommands(input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }>;
+  /** Resolve and run `/name arguments`: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back. */
+  runCommand(input: RunCommandInput): Promise<CommandRunOutput>;
+  /** The agents of the catalogue (docs/AGENTS.md) with what each requires and what is missing here. */
+  listAgents(): { readonly items: readonly AgentListed[] };
+  /** One agent in full; `agent_not_found` when the catalogue has none by that id. */
+  getAgent(id: string): AgentDetailed;
+  /** Write a user or project agent from YAML or an object (a new one, or an update with `agentId`): `agent_invalid`, `agent_exists`, `agent_read_only`, `agents_not_configured`. */
+  saveAgent(input: SaveAgentInput): Promise<SaveAgentOutput>;
+  /** Remove the file of a user or project agent (`agent_read_only` for the others), after the history recorded a tombstone (`version_record_failed` leaves the file). */
+  deleteAgent(id: string, caller?: { readonly id: string }): Promise<{ readonly version: number | null }>;
+  /** Check YAML text for an agent and say what it requires and what is missing here; writes only with `save`. Creates no MCP server. */
+  importAgent(input: ImportAgentInput): Promise<ImportAgentOutput>;
+  /** The documents of a kind that have a history, deleted ones included (`versions_not_configured` without a store). */
+  versionKeys(input: Parameters<typeof versionKeysOf>[1]): Promise<VersionKeysPage>;
+  /** The versions of one document, newest first, without content. */
+  listVersions(input: Parameters<typeof listVersionsOf>[1]): Promise<VersionListPage>;
+  /** One version with its content; `latest` allowed. `version_not_found`. */
+  getVersion(input: Parameters<typeof getVersionOf>[1]): ReturnType<typeof getVersionOf>;
+  /** What changed between two versions. */
+  diffVersions(input: Parameters<typeof diffVersionsOf>[1]): ReturnType<typeof diffVersionsOf>;
+  /** Write an old version back through the kind's own write path; a new version with `restoredFrom`. */
+  restoreVersion(input: RestoreVersionHostInput): ReturnType<typeof restoreVersionOf>;
+  /** Hard-delete the content of one version; the latest is refused. */
+  purgeVersion(input: Parameters<typeof purgeVersionOf>[1]): ReturnType<typeof purgeVersionOf>;
+  /** The YAML text of an agent; `includeSkills` inlines the skills it names by reference, within the caps. */
+  exportAgent(id: string, includeSkills: boolean): ExportAgentOutput;
+  /** `skills.export`: a skill of this host as a zip of its folder or in the inline form of an agent file. */
+  exportSkill(name: string, format: "zip" | "inline"): ExportSkillOutput;
+  /** The skills mounted. */
+  listSkills(): { readonly items: readonly SkillListed[] };
+  /** One skill in full: its instructions and how it is called; `skill_not_found` when none is mounted by that name. */
+  getSkill(name: string): SkillDetailed;
+  /** `skills.put`: write a user-owned skill (SKILL.md and its text files); recorded in the history. A skill of another origin is refused. */
+  putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill>;
+  /** One tool in full: the JSON Schemas of its input and, when it declares one, its result; `tool_not_found` when none is mounted by that name. */
+  getTool(name: string): ToolDetailed;
+  /** The tools mounted, and for a session which it has enabled. */
+  listTools(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }>;
+  /** The plugins rows: what they are, never their options. */
+  listPlugins(): { readonly items: readonly PluginListed[] };
+  /** What plugins and `config/ui/` put in the app's slots, for a caller that holds these scopes (default: all). Docs: specs/UI_SLOTS.md. */
+  listUi(holds?: HoldsScope, options?: UiListOptions): UiList;
+  /** The installed UI plugins (`ui.plugins.*`, docs/PLUGINS.md "UI plugins"). The folder is `AGENT_HARNESS_UI_PLUGINS_DIR`. */
+  /** The person's overrides of the shipped plugin rows (`plugins.set_enabled`, `plugins.reset`). */
+  readonly pluginOverrides: PluginOverrides;
+  setPluginEnabled(input: { readonly id: string; readonly enabled: boolean }): ReturnType<typeof setPluginEnabled>;
+  resetPlugin(input: { readonly id: string }): ReturnType<typeof resetPlugin>;
+  removeUiPlugin(input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]): ReturnType<typeof removeUiPlugin>;
+  listUiPlugins(): ReturnType<typeof listUiPlugins>;
+  /** Check a plugin folder or inline files; writes nothing. */
+  validateUiPlugin: typeof validateUiPlugin;
+  /** Install a plugin (refused before any write when incompatible) and record a `ui_plugin` version. */
+  installUiPlugin(input: Parameters<typeof installUiPlugin>[1], caller: Parameters<typeof installUiPlugin>[2]): ReturnType<typeof installUiPlugin>;
+  setUiPluginStatus(input: Parameters<typeof setUiPluginStatus>[1], caller: Parameters<typeof setUiPluginStatus>[2]): ReturnType<typeof setUiPluginStatus>;
+  /** Put an old `ui_plugin` version back as a new one. */
+  restoreUiPlugin(input: Parameters<typeof restoreUiPlugin>[1], caller: Parameters<typeof restoreUiPlugin>[2]): ReturnType<typeof restoreUiPlugin>;
+  /** The slot catalogue, built from the protocol tables (`ui.slots.list`). */
+  listUiSlots(): ReturnType<typeof listUiSlots>;
+  /** One level of the folders granted to a session or project (`files.tree`): read-only, never content, granted roots only. */
+  filesTree(input: FilesTreeInput): Promise<FilesTreeOutput>;
+  /** What each turn of the session changed in its working folder (`sessions.turn_changes.list`). Needs `view`; `{ off }` when there are no snapshots. */
+  turnChangesList(input: TurnChangesInput): Promise<TurnChangesListOutput>;
+  /** The unified diff of one turn, of one file or all (`sessions.turn_changes.diff`). Needs `view`; `turn_not_found`. */
+  turnChangesDiff(input: TurnChangesDiffInput): Promise<TurnChangesDiffOutput>;
+  /** Puts the files of a turn (or of it and every later one: `after`) back (`sessions.turn_changes.undo`). Needs the right to run the session; `turn_changes_conflict` writes nothing. */
+  turnChangesUndo(input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput>;
+  /** The MCP servers declared and their state (docs/MCP.md). Refused `mcp_not_configured` with no `mcp-servers` plugin. */
+  listMcpServers(): { readonly items: readonly McpServerListed[] };
+  /** Connect a declared server by its id, or a new http server by URL. A server that does not connect stays declared, `failed`, and the refusal says why. */
+  connectMcpServer(input: ConnectMcpInput): Promise<McpServerListed>;
+  disconnectMcpServer(serverId: string): Promise<McpServerListed>;
+  /** Change how a server's tools reach the model (`always` or `on_demand`); kept across restarts, in force from the next turn. */
+  setMcpServerLoading(serverId: string, loading: McpLoading): Promise<McpServerListed>;
+  /** Forget a server a person connected; a declared one is refused `mcp_server_refused`. */
+  removeMcpServer(serverId: string): Promise<{ readonly version: number | null }>;
+  /** The marketplaces, the plugins they list, what is installed and the skill repositories imported (docs/MARKETPLACE.md). Throws `marketplace_not_configured` when no `marketplace` row is mounted. */
+  marketplaceList(): IMarketplaceListed;
+  /** What a plugin or a skill repository would bring in, without bringing it in. */
+  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected;
+  /** Add a marketplace, install a plugin or import a skill repository (the last two need `trusted`). */
+  marketplaceAdd(input: MarketplaceCall): IMarketplaceDone;
+  /** Fetch again: a git marketplace, an installed plugin or an imported skill repository. */
+  marketplaceUpdate(input: MarketplaceCall): IMarketplaceDone;
+  /** Remove a marketplace, uninstall a plugin or delete an imported skill repository. */
+  marketplaceRemove(input: Omit<MarketplaceCall, "trusted">): IMarketplaceDone;
+  /** Turn an installed plugin on or off in a scope. */
+  marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone;
+  /** Keep an uploaded zip as a source for a skill import (a folder the page zipped is the same): the `ref` it returns goes to `marketplaceInspect` and `marketplaceAdd` with kind `skills`. */
+  marketplaceUpload(input: { readonly name: string; readonly data: Uint8Array }): IMarketplaceUploaded;
+}
+
+/** Who acts on tokens: a resolved caller and its tenant (an `IAuthResult` is one). */
+export type ApiTokenActor = { readonly caller: AiCaller; readonly tenant: string };
+
+export type CreateApiTokenInput = {
+  readonly actor: ApiTokenActor;
+  /** What the token is for. */
+  readonly name: string;
+  /** The caller the token resolves to. */
+  readonly callerId: string;
+  readonly callerKind?: AiCaller["kind"];
+  readonly callerName?: string;
+  readonly scopes: readonly string[];
+  readonly expiresAt?: Date;
+  /** Limits of the model API (docs/AUTH.md); left out: unlimited. */
+  readonly limits?: Partial<ITokenLimits>;
+};
+export type CreatedApiToken = {
+  /** The token itself: shown this once. */
+  readonly token: string;
+  readonly record: ApiTokenInfo;
+};
+
+
+/** Who the host acts as where an operation needs a caller (seeding the session types). */
+const HOST_CALLER = AiCallerSchema.parse({ id: "host", kind: AiCallerKind.Service });
+
+/**
+ * An agent source that builds `agent` from the registries for each turn. On our own loop it runs the session graph of the
+ * session type's runtime (`graphKind(runtime.graph).graphFor`, built from `config.graph`), so what the type's settings switch
+ * on (a title, the facts to keep, recall, the turn summary) happens; an agent that names its own `graph` or a harness keeps it.
+ */
+export function registryAgentSource(
+  root: IKernel["root"],
+  agent: HostAgent,
+  systemPrompt?: SystemPromptSource,
+  overlay?: AgentOverlayFor,
+  /** Offer the catalog's agents to the model as delegates, each by its `description` (a session that is itself a delegate is offered none). */
+  offerCatalog = false,
+  /** The project bindings of the sessions (ProjectBinding.ts): a bound session works in its project's folder and is told the project. */
+  bindings?: ProjectBindings,
+  /** Told when a turn note source fails or times out and is left out of the turn. */
+  onNoteSkipped?: (name: string, error: unknown) => void,
+  /** The meter note's reader of a session (methods/MeterReader.ts); absent: the meter tells nothing. */
+  meterOf?: (session: Session) => () => Promise<MeterReading | null>,
+): IAgentSource {
+  return {
+    agentFor: async (session, config, options) => {
+      // read the session's project binding now, before the file tools resolve its folder (they read the map, they cannot wait on the database)
+      const project = bindings === undefined ? null : await bindings.refresh(session);
+      bindings?.setReferences(session.id, referencePathsOf(config));
+      // a session bound to an agent of the catalog: its overlay (`BoundAgent.ts`: instructions, skill and server selection, revision); null runs as before
+      const bound = overlay === undefined ? null : await overlay(session, options);
+      const kind = options.runtime === null ? null : graphKind(options.runtime.graph);
+      const graph = agent.harness === undefined && agent.graph === undefined && kind !== null ? kind.graphFor?.(config) ?? null : null;
+      // the model is told its working folder when a file tool is enabled for the turn; the folders a person gave are a turn note, not system text (Workspace.ts)
+      // skills: the `paths` filter reads the live working folder, so a matching file that appears changes the list (a cold turn); a per-session frozen list would need a stored field, so it is not done
+      const enabled = (config.agent as { readonly tools?: { readonly enabled?: readonly string[] | null } } | undefined)?.tools?.enabled;
+      const folder = sessionWorkspace(root, session.id, agent.tools, enabled);
+      // when a shell is enabled the model is told its real shell and the OS, and the notes speak of commands, not of file tools
+      const shell = folder === null ? null : sessionShell(root, agent.tools, enabled);
+      // the system prompt files, read now (every turn builds the agent again), then whatever instructions the agent has of its own
+      const prompt = readSystemPrompt(systemPrompt);
+      const sessionText = bound === null ? null : config.instructions?.text;
+      const instructions = [prompt, agent.instructions, bound?.instructions, sessionText]
+        .filter((part): part is string => part !== null && part !== undefined && part !== "")
+        .join("\n\n");
+      const tools = bound === null ? agent.tools : toolsOfOverlay(root, bound, agent.tools);
+      let delegates = agent.delegates;
+      if ((offerCatalog || project !== null || catalogLeadOf(bound).delegates.length > 0) && session.parentSessionId === null && root.agents.list().length > 0) {
+        // a placeholder runs a catalog delegate only where no session host does; the child session runs it as the agent
+        const placeholder = await registryAgent(root, { ...agent, name: "agent", tools: [], delegates: [], commit: options.commit, provenance: false });
+        delegates = [...(agent.delegates ?? []), ...catalogDelegates(root, placeholder, new Set((agent.delegates ?? []).map((delegate) => delegate.name)), catalogLeadOf(bound), config.limits?.maxRunningDelegates, project !== null)];
+      }
+      // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
+      const notes = await composeNotes(
+        NOTE_SOURCES,
+        { session, settings: config, folders: folder === null ? null : sessionFolders(root, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
+        { onSkip: onNoteSkipped },
+      );
+      const made = await registryAgent(root, {
+        name: "agent",
+        redactToolResults: secretsToolRedactor(root),
+        ...agent,
+        ...(delegates === undefined ? {} : { delegates }),
+        ...(instructions === "" ? {} : { instructions }),
+        ...(tools === undefined ? {} : { tools }),
+        ...(bound === null ? {} : { skillNames: bound.skillNames, skills: [...(agent.skills ?? []), ...bound.inlineSkills] }),
+        ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
+        ...(notes.length === 0 ? {} : { note: notes }),
+        // the type's and the session's limits and permissions are laid over the agent's own: a person's choice (Full access) widens, a request still only narrows
+        settings: withLayerPermissions(withTypeLimits(agent.settings, config), config),
+        ...(graph === null ? {} : { graph }),
+        commit: options.commit,
+      });
+      return bound === null ? made : builtAgent(made, { revision: bound.revision, definition: bound.definition });
+    },
+  };
+}
+
+/** `registryAgentSource` with the host's overlay: a session bound to an agent of the catalog runs as it (`BoundAgent.ts`), any other as before. */
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf);
+}
+
+/** The one dispatcher of the host: the one given, or a new one holding the hooks given. It always holds the built-in guards (`BuiltinHooks.ts`), ahead of the others. */
+function dispatcherOf(hooks: HostOptions["hooks"], hostHooks: readonly HookInput[] = []): HookDispatcher {
+  const dispatcher = hooks instanceof HookDispatcher ? hooks : new HookDispatcher();
+  for (const hook of [...BUILTIN_HOOKS, ...hostHooks]) {
+    if (!dispatcher.hooks().some((one) => one.id === hook.id)) {
+      dispatcher.register(hook);
+    }
+  }
+  if (hooks !== undefined && !(hooks instanceof HookDispatcher)) {
+    for (const hook of hooks) {
+      dispatcher.register(hook);
+    }
+  }
+  return dispatcher;
+}
+
+/** The options of the `files` row for the host's option: a store instance is wrapped, since the kernel takes plain records only. */
+function filesRow(files: HostOptions["files"]): Record<string, unknown> {
+  if (files === undefined) {
+    return {};
+  }
+  return "put" in files && typeof files.put === "function" ? { store: files } : (files as Record<string, unknown>);
+}
+
+/** The options of the `auth` row for the host's option: an `IAuth` is wrapped (the kernel takes plain records only). */
+function authRow(auth: HostOptions["auth"]): Record<string, unknown> {
+  if (auth === undefined) {
+    return {};
+  }
+  return "authenticate" in auth && typeof auth.authenticate === "function" ? { auth } : (auth as Record<string, unknown>);
+}
+
+/** The options of an `extractors` row, as a program gives them to the host: plain values, so they reach the plugin as they are. */
+export type HostExtractorsRow = { readonly defaults?: boolean; readonly workerUrl?: string; readonly limits?: Readonly<Record<string, number>> };
+
+/** The options of the `extractors` row for the host's option: `true` is the shipped set, a registry is wrapped (the kernel takes plain records only). */
+function extractorsRow(extractors: HostOptions["extractors"]): Record<string, unknown> {
+  if (extractors === undefined) {
+    return {};
+  }
+  if (extractors === true) {
+    return { defaults: true };
+  }
+  return "register" in extractors ? { registry: extractors } : { ...extractors };
+}
+
+/** The options of the `secrets` row for the host's options: a store is wrapped, the development flag rides along (the kernel takes plain records only). */
+function secretsRow(secrets: HostOptions["secrets"], allowPlaintext: boolean): Record<string, unknown> {
+  const given = secrets as Partial<ISecretStore> | undefined;
+  const isStore = given !== undefined && typeof given.resolve === "function" && typeof given.schemes === "function";
+  if (isStore) {
+    return { store: secrets, ...(allowPlaintext ? { allowPlaintext } : {}) };
+  }
+  return { ...(secrets as Record<string, unknown> | undefined), ...(allowPlaintext ? { allowPlaintext } : {}) };
+}
+
+async function rowsOf(plugins: HostOptions["plugins"]): Promise<readonly IPluginRowInput[]> {
+  return typeof plugins === "string" ? loadPluginsConfig(plugins).plugins : (plugins ?? []);
+}
+
+/**
+ * Build a host: boot the kernel (or take one), mount the seams the options give, check the storage seam is there, seed the
+ * session types, and hand back the handle. Nothing runs in the background until `start()`.
+ */
+/** The plugin rows with the host options that fill their options (`workspaces`, `commands`). */
+function rowsOfOptions(rows: readonly IPluginRowInput[], options: HostOptions, bindings: ProjectBindings): readonly IPluginRowInput[] {
+  const withHooks = rowsWithSessionHooks(rows, bindings);
+  const withWorkspaces = options.workspaces === undefined ? withHooks : rowsWithWorkspaces(withHooks, options.workspaces);
+  const withFolders = options.workspaceFolders === undefined ? withWorkspaces : rowsWithFolders(withWorkspaces, options.workspaceFolders);
+  const withOutput = options.toolOutputDir === undefined ? withFolders : rowsWithToolOutput(withFolders, options.toolOutputDir);
+  const withCommands = options.commands === undefined ? withOutput : rowsWithCommands(withOutput, options.commands);
+  return options.promptsDir === undefined ? withCommands : rowsWithPrompts(withCommands, options.promptsDir);
+}
+
+export async function createHost(options: HostOptions = {}): Promise<IHost> {
+  if (options.kernel !== undefined && options.plugins !== undefined) {
+    throw new Error("createHost takes a kernel or the plugins to boot one, not both");
+  }
+  const owned = options.kernel === undefined;
+  const bindings = new ProjectBindings();
+  // the prompts plugin refuses to mount on a folder that is not there
+  if (options.promptsDir !== undefined) {
+    mkdirSync(options.promptsDir, { recursive: true });
+  }
+  const overridesPath = options.pluginOverrides ?? process.env[PLUGIN_OVERRIDES_ENV];
+  const shippedRows = options.kernel === undefined ? rowsOfOptions(await rowsOf(options.plugins), options, bindings) : [];
+  const pluginOverrides = new PluginOverrides(overridesPath, shippedRows);
+  const kernel =
+    options.kernel ??
+    (await bootHarness({ plugins: rowsWithPluginOverrides(shippedRows, readPluginOverrides(overridesPath)), ...(options.baseUrl === undefined ? {} : { baseUrl: options.baseUrl }), ...(options.modules === undefined ? {} : { modules: options.modules }) }));
+  const host = new Host(kernel, owned, options, bindings, pluginOverrides);
+  try {
+    await host.open();
+  } catch (error) {
+    await host.dispose();
+    throw error;
+  }
+  host.announce("created");
+  return host;
+}
+
+class Host implements IHost {
+  readonly worker: string;
+
+  readonly client: AiClient;
+  readonly modelApi: ModelApi;
+
+  private readonly mounted: string[] = [];
+
+  private readonly listeners = new Set<(event: HostEvent) => void>();
+
+  private readonly runner = new Runner((event) => this.report(event));
+
+  private kept: { readonly service: StorageService; readonly unit: ISessionUnitOfWork } | undefined;
+
+  /** The lifecycle (HostPhase.ts): every change goes through `advance`. */
+  private phase: HostPhase = "created";
+
+  /** The one disposal every `dispose()` caller shares. */
+  private disposal: Promise<void> | null = null;
+
+  private readonly running: HostLoop[] = [];
+
+  private readonly hooks: HookDispatcher | null;
+
+  private readonly stopConfigHooks: () => void;
+  private readonly stopUiWatch: () => void;
+
+  /** The feed turns publish to and `followTurn` reads: the option, or the in-process one `following` asks for. */
+  private readonly feed: ITurnFeed | null;
+
+  /** Flows (requests, detached turns) on the one unit a store without concurrent units shares: a failure rolls the unit back only when it is alone on it. */
+  private sharing = 0;
+
+  /** The turns running without a caller waiting on them (`runDetached`). */
+  private readonly detached = new Set<Promise<void>>();
+
+  /** Aborted by `dispose`: ends every follow. */
+  private readonly closing = new AbortController();
+
+  constructor(
+    readonly kernel: IKernel,
+    private readonly owned: boolean,
+    private readonly options: HostOptions,
+    private readonly bindings: ProjectBindings,
+    readonly pluginOverrides: PluginOverrides,
+  ) {
+    this.snapshots = options.snapshotsDir === undefined ? null : createTurnSnapshots({ snapshotsDir: options.snapshotsDir });
+    this.bindings.attachTerminals((who) => (this.terminalsEnabled ? this.agentTerminals(who) : null));
+    this.bindings.attach(async (session) => await this.withEnv(async (env) => await loadBinding(env.uow, session)));
+    this.worker = options.worker ?? `${hostname()}-${process.pid}`;
+    this.preferences = filePreferences(options.notificationPreferences ?? process.env[NOTIFICATION_PREFERENCES_ENV]);
+    // the talk tools (send_message, ask_parent) deliver in this host's environment: its agent source, and its way to run the turn a message makes
+    setHostEnv((uow) => liveSessionEnv(this.kernel.root, uow, this.fixed()));
+    this.client = registryClient(kernel.root);
+    this.modelApi = new ModelApi({ client: this.client, offerings: async () => await listModels(this) });
+    this.hooks = dispatcherOf(options.hooks, [
+      issueBeforeDelegationHook(async (sessionId, number) =>
+        await this.withEnv(async (env) => {
+          const bound = await env.uow.sessionProjects.get(sessionId);
+          if (bound === null) {
+            return { project: false, state: null };
+          }
+          const issue = number === 0 ? null : await env.uow.issues.getByNumber(this.tenant, bound.projectId, number);
+          return { project: true, state: issue === null ? null : issue.state };
+        }),
+      ),
+    ]);
+    const following = options.following === undefined || options.following === true ? {} : options.following;
+    this.feed = options.feed ?? (options.following === undefined ? null : new MemoryTurnFeed(following.feed));
+    this.stopConfigHooks = forwardRegistryChanges(kernel, this.hooks, { clock: liveClock(kernel.root), tenant: () => this.tenant });
+    this.stopUiWatch = this.forwardUiChanges();
+    if (options.onEvent !== undefined) {
+      this.listeners.add(options.onEvent);
+    }
+  }
+
+  get tenant(): string {
+    return liveTenant(this.kernel.root)();
+  }
+
+  private get storage(): StorageService {
+    if (this.kernel.root.get("storage") === undefined) {
+      throw new Error("the host reads the `storage` seam, and no storage plugin is mounted: add a `storage` row to the plugins");
+    }
+    return storageOf(this.kernel.root);
+  }
+
+  /** Mount the seams the options give (once, in one place), check the storage, seed the session types. */
+  async open(): Promise<void> {
+    const given = this.options;
+    const embedding = given.embedding === undefined ? {} : given.embedding === "none" ? { model: "none" } : given.embedding;
+    await this.seam("embedding", "Embedding", embedding, given.embedding !== undefined, true);
+    await this.seam("tenant", "Tenant", { tenant: given.tenant ?? "default" }, given.tenant !== undefined, true);
+    await this.seam("files", "Files", filesRow(given.files), given.files !== undefined, given.files !== undefined);
+    await this.seam("auth", "Auth", authRow(given.auth), given.auth !== undefined, given.auth !== undefined, AUTH_PLUGINS);
+    await this.seam("extractors", "Extractors", extractorsRow(given.extractors), given.extractors !== undefined, given.extractors !== undefined);
+    const plaintext = given.allowPlaintextSecrets === true;
+    await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
+    await this.seam("access", "Access", { policy: given.access }, given.access !== undefined, given.access !== undefined);
+    await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
+    const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
+    if (given.trace !== undefined && followingTrace !== undefined) {
+      throw new Error("the trace store is set by the `trace` option and by `following.trace`: set it in one place");
+    }
+    const traceOptions = given.trace ?? followingTrace;
+    await this.seam("traceStore", "TraceStore", { ...traceOptions }, traceOptions !== undefined, traceOptions !== undefined);
+    // the storage seam must be there before anything reads it
+    void this.storage;
+    // the encrypted `secret:db:` provider joins the store the seam holds, reading through the host's own unit
+    this.addDbSecrets();
+    // an auth seam without its pepper refuses to start, rather than refuse every call later
+    await this.authService()?.assertReady();
+    await this.openVersions();
+    if (given.seedSessionTypes !== false) {
+      await this.withEnv(async (env) => {
+        await seedSessionTypes(env, { caller: HOST_CALLER });
+        // the system labels, in the host's tenant (a tenant met later is seeded when its labels are first read)
+        await seedMemoryLabels(env.uow, this.tenant);
+      });
+    }
+  }
+
+  /**
+   * Provide the `versions` seam (the history of the file-backed documents) over this host's store, register the applier of the agents, and learn
+   * the version of each agent already recorded (so `agents.list` can say it without a query). Kinds other than the agents register their own.
+   */
+  private async openVersions(): Promise<void> {
+    const enabled = this.options.versions !== false;
+    const found = versionsOf(this);
+    const provider = found ?? new HostVersions(this.kernel.root, this, enabled);
+    if (found !== null) {
+      found.bind(this, enabled);
+    }
+    provider.register("agent", { applier: agentsApplier(this) });
+    if (this.kernel.root.get("mcp") !== undefined) {
+      provider.register("mcp_server", mcpVersionRegistration(this));
+    }
+    provider.register("prompt", { applier: promptsApplier(this) });
+    if ((process.env[UI_PLUGINS_DIR_ENV] ?? "") !== "") {
+      provider.register("ui_plugin", uiPluginVersionRegistration());
+    }
+    provider.register("skill", { applier: skillsApplier(this), hashOf: skillHashOf });
+    try {
+      await provider.prime("prompt");
+      await provider.prime("agent");
+      await provider.prime("skill");
+    } catch (error) {
+      console.warn(`the agents' version history could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Mount the seam `key` from the host's option; refused when a plugins row already provides it (one place). With `mount` false and no option, nothing. */
+  private async seam(key: string, module: string, options: Record<string, unknown>, given: boolean, mount: boolean, plugins: string = SEAMS): Promise<void> {
+    const provided = this.kernel.root.get(key as never) !== undefined;
+    if (provided && given) {
+      throw new Error(`the \`${key}\` seam is set by a plugins row and by the host options: set it in one place`);
+    }
+    if (provided || !mount) {
+      return;
+    }
+    const id = `host-${key}`;
+    await this.kernel.mount({ id, module: module.startsWith("@") ? module : `${plugins}/${module}`, options });
+    this.mounted.push(id);
+  }
+
+  private advance(event: HostPhaseEvent): void {
+    this.phase = hostStep(this.phase, event);
+  }
+
+  /** Refuse a door the phase has closed (`host_disposed`). */
+  private assertOpen(door: HostDoor): void {
+    if (!hostAllows(this.phase, door)) {
+      throw new HostDisposedError(door);
+    }
+  }
+
+  private async unit(): Promise<ISessionUnitOfWork> {
+    this.assertOpen("work");
+    const service = this.storage;
+    if (this.kept === undefined || this.kept.service !== service) {
+      // the storage plugin was replaced: a unit of the closed store is not used again
+      this.kept = { service, unit: await service.unitOfWork() };
+    }
+    return this.kept.unit;
+  }
+
+  private fixed(): EnvFixed {
+    const options = this.options;
+    const storage = (): StorageService => this.storage;
+    return {
+      worker: this.worker,
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session))),
+      cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
+      heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
+      feed: this.feed,
+      wakeups: options.wakeups ?? null,
+      onRequestExpired: options.onRequestExpired ?? null,
+      onQueueEvent: options.onQueueEvent ?? null,
+      onTurnPending: (turnId) => this.runDetached(turnId),
+      commands: commandGate(this),
+      hooks: this.hooks,
+      searchTimeoutSeconds: options.searchTimeoutSeconds ?? null,
+      client: this.client,
+      // a store that gives a unit a connection of its own gets jobs and sub-agents their own; one that shares a unit gets none
+      openUnitNow: () => (storage().capabilities.concurrentUnits ? () => lazyUnit(storage().unitOfWork()) : null),
+    };
+  }
+
+  async env(overrides: Partial<SessionEnv> = {}): Promise<SessionEnv> {
+    return liveSessionEnv(this.kernel.root, await this.unit(), this.fixed(), overrides);
+  }
+
+  async withEnv<T>(work: (env: SessionEnv) => PromiseLike<T>, overrides: Partial<SessionEnv> = {}): Promise<T> {
+    this.assertOpen("work");
+    const service = this.storage;
+    const unit = await service.unitOfWork();
+    const own = service.capabilities.concurrentUnits;
+    // a store without concurrent units has one unit for every flow: a turn running in it, and this request, share its transaction
+    if (!own) {
+      this.sharing += 1;
+    }
+    let result: T;
+    try {
+      result = await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides));
+      await unit.commit();
+    } catch (error) {
+      // a rollback of the shared unit would also drop what a turn running beside this request has written and not committed: it is
+      // done only by a flow that is alone on the unit (the services refuse before they write, so a failed request leaves little behind)
+      if (own || this.sharing === 1) {
+        await unit.rollback();
+      }
+      throw error;
+    } finally {
+      if (own) {
+        await unit[Symbol.asyncDispose]();
+      } else {
+        this.sharing -= 1;
+      }
+    }
+    // what the work wrote may have queued embeddings: the drain goes now rather than at its next interval
+    this.runner.nudge(HostLoop.Embedding);
+    return result;
+  }
+
+  private report(event: HostEvent): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(event);
+      } catch {
+        // a listener that throws must not stop a loop
+      }
+    }
+  }
+
+  onEvent(listener: (event: HostEvent) => void): () => void {
+    this.listeners.add(listener);
+    return () => void this.listeners.delete(listener);
+  }
+
+  agentRefFor(sessionType?: string): string {
+    return agentRefFor(this.options.sessionAgents, sessionType);
+  }
+
+  async createSession(input: Omit<CreateSessionInput, "agentRef"> & { readonly agentRef?: string }): Promise<CreateSessionOutput> {
+    const agentRef = input.agentRef ?? this.agentRefFor(input.sessionType);
+    // every chat, in a project or not, starts as the shipped orchestrator when the catalog has one this host can run and no agent was asked for
+    const lead = this.kernel.root.agents.get(DEFAULT_PROJECT_AGENT);
+    const lacking = lead === undefined ? null : missingOf(this.kernel.root, lead.definition as AgentDefinition);
+    const leadRuns = lacking !== null && lacking.skills.length + lacking.mcp.length + lacking.tools.length === 0;
+    const agent = input.agent ?? (leadRuns ? DEFAULT_PROJECT_AGENT : undefined);
+    const made = await this.withEnv((env) => createSession(env, { ...input, ...(agent === undefined ? {} : { agent }), agentRef, tenant: input.tenant ?? this.tenant }));
+    // a session made in a project: its folder is known to the file tools from the start
+    if (input.project !== undefined) {
+      await this.bindings.refresh(made.session);
+    }
+    return made;
+  }
+
+  async generate(input: GenerateInput): Promise<GenerateOutput> {
+    return await this.withEnv((env) => generate(env, input));
+  }
+
+  async attach(input: AttachFileInput): Promise<SessionFile> {
+    return await this.withEnv((env) => attachFile(env, input));
+  }
+
+  async listFiles(input: ListSessionFilesInput): Promise<SessionFile[]> {
+    return await this.withEnv((env) => listSessionFiles(env, input));
+  }
+
+  async setSecret(input: HostSetSecretInput): Promise<SecretListing> {
+    return await this.withEnv((env) => setSecret(env, this.secretDeps(), { ...input, tenant: input.tenant ?? this.tenant }));
+  }
+
+  async deleteSecret(input: HostDeleteSecretInput): Promise<void> {
+    await this.withEnv((env) => deleteSecret(env, { ...input, tenant: input.tenant ?? this.tenant }));
+  }
+
+  async listSecrets(input: HostListSecretsInput): Promise<SecretListing[]> {
+    return await this.withEnv((env) => listSecrets(env, { ...input, tenant: input.tenant ?? this.tenant }));
+  }
+
+  async rotateSecretKeys(input: HostRotateSecretKeysInput): Promise<HostRotateSecretKeysOutput> {
+    const tenant = input.tenant ?? this.tenant;
+    return await this.withEnv(async (env) => {
+      const master = input.masterKey === undefined ? undefined : await rotateMasterKey(env, this.secretDeps(), { actor: input.actor, tenant, ...input.masterKey });
+      const data = input.dataKey === undefined ? undefined : await rotateDataKey(env, this.secretDeps(), { actor: input.actor, tenant });
+      return { ...(master === undefined ? {} : { master }), ...(data === undefined ? {} : { data }) };
+    });
+  }
+
+  /**
+   * Add the encrypted `db` provider (`secret:db:name`) to the secret store the seam holds, when that store takes providers and has
+   * none for `db`. The provider opens a short unit of the host's own for each lookup; the master key is `secretMasterKey` or the
+   * `AGENT_HARNESS_MASTER_KEY` environment variable, and a missing one makes a `db` lookup throw `secret_store_unavailable`
+   * (never a plaintext fallback). With no `secrets` seam mounted there is no store and nothing is added.
+   */
+  private addDbSecrets(): void {
+    const store = liveSecrets(this.kernel.root);
+    if (store === null || store.schemes().includes("db") || !("addProvider" in store)) {
+      return;
+    }
+    const provider: ReturnType<typeof createDbSecretProvider> = createDbSecretProvider({
+      withUnit: async (work) => await this.withEnv(async (env) => await work(env.uow)),
+      masterKey: this.secretDeps().masterKey,
+      clock: liveClock(this.kernel.root),
+    });
+    (store as unknown as { addProvider(provider: ReturnType<typeof createDbSecretProvider>): unknown }).addProvider(provider);
+  }
+
+  private secretDeps(): { readonly masterKey: MasterKeyFn } {
+    return { masterKey: this.options.secretMasterKey ?? defaultMasterKey() };
+  }
+
+  async readFile(input: ReadSessionFileInput): Promise<HostReadFileOutput> {
+    return await readFileRanged(this, input);
+  }
+
+  async deleteFile(input: SessionFileInput): Promise<void> {
+    await this.withEnv((env) => deleteSessionFile(env, input));
+  }
+
+  async deleteSession(input: DeleteSessionInput): Promise<DeleteSessionOutput> {
+    await this.closeAgentTerminals(input.sessionId);
+    const output = await this.withEnv((env) => deleteSession(env, input));
+    if (this.options.toolOutputDir !== undefined) {
+      removeSessionToolOutput(this.options.toolOutputDir, input.sessionId);
+    }
+    await this.snapshots?.settled(input.sessionId);
+    await this.snapshots?.remove(input.sessionId);
+    // the commit is ours: what lives outside the database goes now, never before
+    await this.withEnv((env) => releaseFileBlobs(env, output.fileBlobs));
+    return output;
+  }
+
+  async collectFiles(limit: number = DEFAULT_FILES_BATCH): Promise<FileBlobReport | null> {
+    return liveFiles(this.kernel.root) === null ? null : await this.withEnv((env) => collectFileBlobs(env, { limit }));
+  }
+
+  /** The `auth` seam as it is now, given the host's short units and event stream (asked again at each use: a reloaded plugin is a new service). Null with none. */
+  private authService(): AuthService | null {
+    const service = this.kernel.root.get("auth") as Partial<AuthService> | undefined;
+    if (service === undefined || typeof service.connect !== "function") {
+      return null;
+    }
+    service.connect({
+      withUnit: async (work) => await this.withEnv(async (env) => await work(env.uow)),
+      emit: (event) => this.report({ kind: "audit", event }),
+    });
+    return service as AuthService;
+  }
+
+  async authenticate(credential: IAuthCredential): Promise<IAuthResult | IAuthRefusal> {
+    const auth = this.kernel.root.get("auth") as { readonly auth?: { authenticate(c: IAuthCredential): Promise<IAuthResult | IAuthRefusal> } } | undefined;
+    this.authService();
+    if (auth?.auth === undefined) {
+      throw new AuthError(AiErrorCode.AuthNotConfigured, "the host has no `auth` seam: add an `auth` row to the plugins or the `auth` option");
+    }
+    return await auth.auth.authenticate(credential);
+  }
+
+  /** The seam that makes tokens, after proof that the actor administers its tenant. */
+  private tokenAdmin(actor: ApiTokenActor): AuthService {
+    const service = this.authService();
+    if (service === null || !service.hasDatabase) {
+      throw new AuthError(AiErrorCode.AuthNotConfigured, "the host has no database authenticator: API tokens cannot be made");
+    }
+    if (!canAdminTenant(liveAccess(this.kernel.root), actor.caller, actor.tenant)) {
+      throw new AuthError(AiErrorCode.TokenAdminRequired, "only an administrator of the tenant may manage its API tokens");
+    }
+    return service;
+  }
+
+  async createApiToken(input: CreateApiTokenInput): Promise<CreatedApiToken> {
+    const service = this.tokenAdmin(input.actor);
+    const made = await this.withEnv(
+      async (env) =>
+        await service.issueToken(env.uow, {
+          tenant: input.actor.tenant,
+          callerId: input.callerId,
+          ...(input.callerKind === undefined ? {} : { callerKind: input.callerKind }),
+          ...(input.callerName === undefined ? {} : { callerName: input.callerName }),
+          name: input.name,
+          scopes: input.scopes,
+          createdBy: input.actor.caller.id,
+          ...(input.expiresAt === undefined ? {} : { expiresAt: input.expiresAt }),
+          ...(input.limits === undefined ? {} : { limits: input.limits }),
+        }),
+    );
+    service.audit(made.event);
+    return { token: made.token, record: made.record };
+  }
+
+  async listApiTokens(input: { readonly actor: ApiTokenActor }): Promise<ApiTokenInfo[]> {
+    this.tokenAdmin(input.actor);
+    return await this.withEnv(async (env) => await env.uow.apiTokens.list(input.actor.tenant));
+  }
+
+  async revokeApiToken(input: { readonly actor: ApiTokenActor; readonly tokenId: string }): Promise<void> {
+    const service = this.tokenAdmin(input.actor);
+    const event: AuthAuditEvent = await this.withEnv(
+      async (env) => await service.revokeToken(env.uow, { tenant: input.actor.tenant, tokenId: input.tokenId, revokedBy: input.actor.caller.id }),
+    );
+    service.audit(event);
+  }
+
+  async addMemory(input: AddSessionMemoryInput): Promise<AddSessionMemoryOutput> {
+    return await this.withEnv((env) => addSessionMemory(env, input));
+  }
+
+  async searchHistory(input: Omit<SearchSessionHistoryInput, "tenant" | "embedding">): Promise<SessionHistoryResult> {
+    return await this.withEnv((env) => searchSessionHistory(env, { ...input, tenant: this.tenant, embedding: this.embedding() }));
+  }
+
+  async searchMemory(input: HostMemorySearch): Promise<MemorySearched> {
+    return await searchMemory(this, input);
+  }
+
+  async readHistory(input: Omit<ReadSessionHistoryInput, "tenant">): Promise<ReadSessionHistoryResult> {
+    return await this.withEnv((env) => readSessionHistory(env, { ...input, tenant: this.tenant }));
+  }
+
+  embedding(): MemoryEmbedding | null {
+    return liveEmbedding(this.kernel.root)();
+  }
+
+  async drain(): Promise<BackgroundDrain | null> {
+    const model = this.embedding();
+    return model === null && liveExtractors(this.kernel.root) === null ? null : await this.withEnv((env) => drainBackground(env, model));
+  }
+
+  async start(): Promise<void> {
+    this.assertOpen("start");
+    if (this.phase !== "created") {
+      return;
+    }
+    if (this.options.toolOutputDir !== undefined) {
+      sweepToolOutput(this.options.toolOutputDir);
+    }
+    // the turn snapshots follow the bus: open it now so no turn starts before they listen
+    if (this.snapshots !== null) {
+      await this.bus().catch(() => undefined);
+    }
+    const loops = this.options.loops ?? {};
+    const heartbeat = this.options.polling?.heartbeatSeconds ?? 15;
+    const idle = loops.recovery === false ? 0 : (loops.recovery?.idleSeconds ?? 300);
+    if (loops.recovery !== false && (heartbeat <= 0 || heartbeat >= idle)) {
+      throw new Error(
+        `the recovery sweep closes turns quiet for ${idle} s, so a turn must note it is alive more often than that (heartbeat ${heartbeat} s): set polling.heartbeatSeconds below it, or loops.recovery to false`,
+      );
+    }
+    this.advance("start");
+    if (loops.embedding !== false && (this.embedding() !== null || liveExtractors(this.kernel.root) !== null)) {
+      this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
+      this.running.push(HostLoop.Embedding);
+    }
+    if (loops.files !== false && liveFiles(this.kernel.root) !== null) {
+      const batch = loops.files?.batch ?? DEFAULT_FILES_BATCH;
+      this.runner.start({ name: HostLoop.Files, everySeconds: loops.files?.everySeconds ?? DEFAULT_FILES_SECONDS, tick: () => this.collectFiles(batch) });
+      this.running.push(HostLoop.Files);
+    }
+    const previous = this.options.previousWorker;
+    if (previous !== undefined) {
+      // a handover: the process before this one drained and stopped, so whatever it still holds is gone now, not after the idle time
+      await this.withEnv((env) => recoverStaleTurns(env, { idleForSeconds: 0, workerGone: (workerId) => workerId === previous })).catch((error: unknown) =>
+        console.warn("the recovery sweep for the previous worker failed", error),
+      );
+    }
+    if (loops.recovery !== false) {
+      const given = loops.recovery?.workerGone ?? null;
+      const workerGone = previous === undefined ? given : async (workerId: string) => workerId === previous || (given !== null && (await given(workerId)));
+      this.runner.start({
+        name: HostLoop.Recovery,
+        everySeconds: loops.recovery?.everySeconds ?? 60,
+        // a queue held by an edit lease that ran out drains here too: the turn it starts is `pending`, and the turns loop (or a worker) takes it
+        tick: () =>
+          this.withEnv(async (env) => {
+            const recovered = await recoverStaleTurns(env, { idleForSeconds: idle, workerGone });
+            await releaseExpiredLeases(env);
+            return recovered;
+          }),
+      });
+      this.running.push(HostLoop.Recovery);
+    }
+    if (loops.turns !== undefined && loops.turns !== false) {
+      const perTick = loops.turns.perTick ?? 20;
+      this.runner.start({
+        name: HostLoop.Turns,
+        everySeconds: loops.turns.everySeconds ?? 1,
+        tick: () =>
+          this.withEnv(async (env) => {
+            let ran = 0;
+            while (ran < perTick && (await executeNextTurn(env, { worker: this.worker })) !== null) {
+              ran += 1;
+            }
+            return { ran };
+          }),
+      });
+      this.running.push(HostLoop.Turns);
+    }
+    // the subscriptions deliver while the host runs; a store without webhooks, or a failure here, never stops the host
+    await this.webhooks().catch((error: unknown) => console.warn("webhooks did not start", error));
+    this.advance("started");
+    this.announce("started");
+  }
+
+  /** Fire the `setup` hook event (observe; names only, never an option or a credential): `created` once at the end of `createHost`, `started` once at the first `start()`. */
+  announce(phase: "created" | "started"): void {
+    if (this.hooks === null) {
+      return;
+    }
+    try {
+      const services = this.kernel.snapshot().services;
+      const hooks = new TurnHooks({ dispatcher: this.hooks, context: { sessionId: null, tenant: this.tenant, turnId: null }, now: () => liveClock(this.kernel.root).now() });
+      hooks.emit(HookEvent.Setup, {
+        phase,
+        storage: this.storage.kind,
+        seams: SEAM_KEYS.filter((key) => services[key] !== undefined),
+        embedding: this.embedding() !== null,
+        loops: [...this.running],
+      });
+    } catch (error) {
+      console.warn("hook emit of setup failed", error);
+    }
+  }
+
+  describe(): IHostDescription {
+    const storage = this.storage;
+    const services = this.kernel.snapshot().services;
+    return {
+      worker: this.worker,
+      storage: storage.kind,
+      concurrentUnits: storage.capabilities.concurrentUnits,
+      embedding: liveEmbedding(this.kernel.root)()?.model ?? "none",
+      tenant: this.tenant,
+      files: liveFiles(this.kernel.root)?.kind ?? "none",
+      extractors: (this.kernel.root.get("extractors") as ExtractorsService | undefined)?.kind ?? "none",
+      auth: this.authenticatorNames(),
+      seams: Object.fromEntries(SEAM_KEYS.map((key) => [key, services[key] ?? "default"])),
+      loops: [...this.running],
+      terminals: this.terminalsEnabled,
+    };
+  }
+
+  /** The host's own keys, each with the layer that set it. */
+  private hostFacts(): IExplainInput["host"] {
+    const services = this.kernel.snapshot().services;
+    const layerOf = (seam: string): { layer: SettingLayer; origin: string } => {
+      const provider = services[seam];
+      if (provider === undefined) {
+        return { layer: "code", origin: "default in the source" };
+      }
+      return provider.startsWith("host-") ? { layer: "code", origin: "host option" } : { layer: "file", origin: `plugins row ${provider}` };
+    };
+    const storage = this.kernel.root.get("storage") === undefined ? null : this.storage;
+    return {
+      embedding: { value: liveEmbedding(this.kernel.root)()?.model ?? "none", ...layerOf("embedding") },
+      tenant: { value: this.tenant, ...layerOf("tenant") },
+      secrets: { value: liveSecrets(this.kernel.root)?.schemes().join(", ") ?? "none", ...layerOf("secrets") },
+      storage: { value: storage?.kind ?? null, ...layerOf("storage") },
+      auth: { value: this.authenticatorNames(), ...layerOf("auth") },
+      worker: { value: this.worker, layer: "code", origin: this.options.worker === undefined ? "default <host name>-<pid>" : "host option" },
+    };
+  }
+
+  private async typeLayers(): Promise<ReadonlyMap<string, { readonly version: number; readonly config: object }>> {
+    if (this.kernel.root.get("storage") === undefined) {
+      return new Map();
+    }
+    return await this.withEnv(async (env) => await env.uow.sessionTypes.latestSettingsOfAll());
+  }
+
+  async explain(key: string, scope: IExplainScope = {}): Promise<IExplained> {
+    return (await this.explainer(scope))(key);
+  }
+
+  async explainer(scope: IExplainScope = {}): Promise<(key: string) => IExplained> {
+    let code = scope.sessionType ?? "chat";
+    let session: IExplainInput["session"] = null;
+    let layer: { readonly version: number; readonly config: object } | undefined;
+    let agent: IExplainInput["agent"] = null;
+    if (scope.sessionId !== undefined) {
+      if (scope.caller === undefined) {
+        throw new SessionRefused("invalid_input", "a session's settings are explained for a caller: it must be one who may view the session");
+      }
+      const read = await this.withEnv((env) => getSessionSettings(env, { caller: scope.caller as AiCaller, sessionId: scope.sessionId as string }));
+      code = read.sessionType;
+      layer = read.typeSettings ?? undefined;
+      session = read.settings === null || scope.skipSession === true ? null : { id: read.sessionId, version: read.settings.version, config: read.settings.config };
+      const layerOfAgent = agentLayerOf(read.binding);
+      if (read.binding !== null && layerOfAgent !== null) {
+        // the agent's layer as a turn applies it: what it would widen of its type is left out
+        const config = narrowedAgentLayer(effectiveConfig(read.typeSettings), layerOfAgent);
+        agent = { id: read.binding.agentId, revision: read.binding.agentRevision, config };
+      }
+    } else {
+      layer = (await this.typeLayers()).get(code);
+    }
+    const prompts = this.kernel.snapshot().registries.prompts;
+    const input: IExplainInput = {
+      host: this.hostFacts(),
+      type: layer === undefined ? null : { code, version: layer.version, config: layer.config },
+      session,
+      agent,
+      prompts: registryPromptSource(this.kernel.root),
+      promptOwner: (id) => prompts.find((row) => row.id === id)?.owner,
+    };
+    return (key) => explainSetting(key, input, scope);
+  }
+
+  /** The file store now and the credential variables it names that are empty, for the doctor. */
+  private filesFact(): { readonly kind: string; readonly missingEnv: readonly string[] } | null {
+    const store = liveFiles(this.kernel.root);
+    const service = this.kernel.root.get("files") as FilesService | undefined;
+    return store === null ? null : { kind: store.kind, missingEnv: service?.missingEnv ?? [] };
+  }
+
+  /** The extractors now, and the tenant's files by ingestion state (null when the store cannot be read), for the doctor. */
+  private async ingestFact(present: boolean): Promise<{ readonly extractors: string; readonly counts: Awaited<ReturnType<ISessionUnitOfWork["sessionFiles"]["ingestCounts"]>> | null }> {
+    const extractors = (this.kernel.root.get("extractors") as ExtractorsService | undefined)?.kind ?? "none";
+    return { extractors, counts: present ? await this.withEnv(async (env) => await env.uow.sessionFiles.ingestCounts(this.tenant)) : null };
+  }
+
+  /** The secrets seam, every secret reference in the enabled plugin rows with whether it resolves, and the plain values in secret fields. Never a value. */
+  private async secretsFact(): Promise<IDoctorSecrets> {
+    const store = liveSecrets(this.kernel.root);
+    const rows = this.kernel.pluginRows().filter((row) => row.enabled).map((row) => ({ id: row.id, options: row.options }));
+    const found = scanRows(rows);
+    // a reference is checked the way a plugin resolves it: through the seam, else `secret:env:` alone
+    const checker = store ?? envOnlyStore();
+    const references = [];
+    for (const item of found.references) {
+      let resolves = false;
+      try {
+        resolves = (await checker.tryResolve(item.reference, { tenant: this.tenant, callerId: null })) !== null;
+      } catch {
+        resolves = false;
+      }
+      references.push({ ...item, resolves });
+    }
+    const provider = this.kernel.snapshot().services["secrets"];
+    return {
+      mounted: store !== null,
+      provider: provider === undefined ? "default" : provider.startsWith("host-") ? "host option" : provider,
+      schemes: store?.schemes() ?? [],
+      references,
+      plaintext: found.plaintext,
+      allowPlaintext: liveAllowsPlaintext(this.kernel.root),
+    };
+  }
+
+  /** The authenticators in order, joined, or `none`. */
+  private authenticatorNames(): string {
+    const service = this.kernel.root.get("auth") as { readonly authenticators?: readonly string[] } | undefined;
+    return service?.authenticators?.join(",") || "none";
+  }
+
+  /** The auth seam's facts and the tenant's tokens by status (null: no auth seam; tokens null: no store to count in), for the doctor. */
+  private async authFact(present: boolean): Promise<IDoctorInput["auth"]> {
+    const service = this.authService();
+    if (service === null) {
+      return null;
+    }
+    const facts = await service.facts();
+    if (!present || !facts.database) {
+      return { facts, tokens: null };
+    }
+    const now = liveClock(this.kernel.root).now().getTime();
+    const counts = { active: 0, expired: 0, revoked: 0 };
+    for (const token of await this.withEnv(async (env) => await env.uow.apiTokens.list(this.tenant))) {
+      counts[token.revokedAt !== null ? "revoked" : token.expiresAt !== null && token.expiresAt.getTime() <= now ? "expired" : "active"] += 1;
+    }
+    return { facts, tokens: { [this.tenant]: counts } };
+  }
+
+  async doctor(): Promise<IHostReport> {
+    const given = this.options;
+    const present = this.kernel.root.get("storage") !== undefined;
+    return buildReport({
+      kernel: this.kernel,
+      embedding: this.embedding(),
+      files: this.filesFact(),
+      ingest: await this.ingestFact(present),
+      secrets: await this.secretsFact(),
+      storage: present ? { kind: this.storage.kind, concurrentUnits: this.storage.capabilities.concurrentUnits } : null,
+      types: await this.typeLayers(),
+      agentModel: given.agent?.model ?? null,
+      hasAgentSource: given.agents !== undefined || given.agent !== undefined,
+      embeddingLoopOff: given.loops?.embedding === false,
+      auth: await this.authFact(present),
+      filesCollectorEverySeconds: given.loops?.files === false ? null : (given.loops?.files?.everySeconds ?? DEFAULT_FILES_SECONDS),
+    });
+  }
+
+  /** Idempotent: every caller, concurrent or later, gets the same promise and none returns before the disposal is done. */
+  dispose(): Promise<void> {
+    this.disposal ??= this.tearDown();
+    return this.disposal;
+  }
+
+  private async tearDown(): Promise<void> {
+    this.advance("dispose");
+    this.stopConfigHooks();
+    this.stopUiWatch();
+    // the shells first: a pty must never outlive the host that started it
+    await this.closeAllTerminals();
+    await this.runner.stop();
+    // the follows end, and the turns running without a caller are let finish (a unit used after its store is closed fails)
+    this.closing.abort();
+    // the notification consumer works through units: it stops before the store drains
+    await this.keptBus?.snapshots.then((stop) => stop()).catch(() => undefined);
+    await this.keptBus?.service.then((service) => service.stop()).catch(() => undefined);
+    await Promise.race([Promise.allSettled([...this.detached]), new Promise((resolve) => setTimeout(resolve, DETACHED_GRACE_MS).unref())]);
+    // drained: from here every door refuses, and the store closes
+    this.advance("drained");
+    // the webhook consumers read the bus: stop them before it closes
+    if (this.webhooksOpening !== undefined) {
+      const opened = this.webhooksOpening;
+      this.webhooksOpening = undefined;
+      await opened.then(({ service }) => service.stop()).catch(() => undefined);
+    }
+    // the unit first: it belongs to a store that the kernel's disposal closes
+    if (this.keptBus !== undefined) {
+      const kept = this.keptBus;
+      this.keptBus = undefined;
+      await this.closeBus(kept);
+    }
+    if (this.kept !== undefined) {
+      const { unit } = this.kept;
+      this.kept = undefined;
+      await unit.rollback().catch(() => undefined);
+    }
+    if (this.owned) {
+      await this.kernel.dispose();
+      return;
+    }
+    for (const id of this.mounted.reverse()) {
+      await this.kernel.unmount(id).catch(() => undefined);
+    }
+  }
+
+  // --- memory
+  async listMemory(input: ListSessionMemoryInput): Promise<ListSessionMemoryOutput> {
+    return await listMemory(this, input);
+  }
+
+  async getMemory(input: GetSessionMemoryInput): Promise<GetSessionMemoryOutput> {
+    return await getMemory(this, input);
+  }
+
+  async editMemory(input: EditSessionMemoryInput): Promise<EditSessionMemoryOutput> {
+    return await editMemory(this, input);
+  }
+
+  async removeMemory(input: RemoveSessionMemoryInput): Promise<RemoveSessionMemoryOutput> {
+    return await removeMemory(this, input);
+  }
+
+  async readMemory(input: ReadMemoryInput): Promise<ReadSessionMemoryOutput> {
+    return await readMemory(this, input);
+  }
+
+  async memoryMembers(input: SessionMemoryMembersInput): Promise<SessionMemoryMembersOutput> {
+    return await memoryMembers(this, input);
+  }
+
+  async importMemories(input: ImportSessionMemoriesInput): Promise<ImportSessionMemoriesOutput> {
+    return await importMemories(this, input);
+  }
+
+  async listTombstones(input: ListTombstonesInput): Promise<ListMemoryTombstonesOutput> {
+    return await listTombstones(this, input);
+  }
+
+  async liftTombstone(input: LiftTombstoneInput): Promise<LiftMemoryTombstoneOutput> {
+    return await liftTombstone(this, input);
+  }
+
+  async memoryEmbeddingStatus(input: MemoryEmbeddingStatusHostInput): Promise<MemoryEmbeddingStatusOutput> {
+    return await memoryEmbeddingStatusOf(this, input);
+  }
+
+  async exportMemories(input: ExportMemoriesHostInput): Promise<ExportMemoriesOutput> {
+    return await exportMemoriesOf(this, input);
+  }
+
+  async tagMemories(input: TagMemoriesInput): Promise<TagSessionMemoriesOutput> {
+    return await tagMemories(this, input);
+  }
+
+  async listMemoryLabels(input: ListLabelsInput): Promise<ListMemoryLabelsOutput> {
+    return await listLabels(this, input);
+  }
+
+  async createMemoryLabel(input: CreateLabelInput): Promise<{ readonly label: MemoryLabelUsage }> {
+    return await createLabel(this, input);
+  }
+
+  async updateMemoryLabel(input: UpdateLabelInput): Promise<{ readonly label: MemoryLabelUsage; readonly rewritten: number }> {
+    return await updateLabel(this, input);
+  }
+
+  async deleteMemoryLabel(input: DeleteLabelInput): Promise<{ readonly removed: boolean; readonly rewritten: number }> {
+    return await deleteLabel(this, input);
+  }
+  // --- models, usage, configuration, files, meta (h-config)
+  models = (input?: { readonly providerId?: string }) => listModels(this, input);
+  model = (input: { readonly address: string }) => getModel(this, input);
+  usageReport = (input: UsageReportInput) => getUsageReport(this, input);
+  countActiveTurns = (input: CountActiveTurnsInput) => getActiveTurns(this, input);
+  sessionUsage = (input: GetSessionUsageInput) => getUsageOfSession(this, input);
+  turnCalls = (input: ListTurnCallsInput) => getTurnCalls(this, input);
+  settingKeys = () => listSettingKeys();
+  listSessionTypes = (input: Parameters<IHost["listSessionTypes"]>[0]) => listTypes(this, input);
+  getSessionType = (input: Parameters<IHost["getSessionType"]>[0]) => getType(this, input);
+  getSessionTypeSettings = (input: Parameters<IHost["getSessionTypeSettings"]>[0]) => getTypeSettings(this, input);
+  listSessionTypeSettingsVersions = (input: Parameters<IHost["listSessionTypeSettingsVersions"]>[0]) => listTypeSettingsVersions(this, input);
+  updateSessionTypeSettings = (input: UpdateSessionTypeSettingsInput) => updateTypeSettings(this, input);
+  getSessionSettings = (input: Parameters<IHost["getSessionSettings"]>[0]) => getSettingsView(this, input);
+  updateSessionSettings = (input: UpdateSessionSettingsInput) => updateSettings(this, input);
+  listSessionSettingsVersions = (input: Parameters<IHost["listSessionSettingsVersions"]>[0]) => listSettingsVersions(this, input);
+  restoreSessionSettings = (input: Parameters<IHost["restoreSessionSettings"]>[0]) => restoreSettings(this, input);
+  diffSessionSettings = (input: DiffSessionSettingsInput) => diffSettings(this, input);
+  restoreSessionTypeSettings = (input: RestoreSessionTypeSettingsInput) => restoreTypeSettings(this, input);
+  diffSessionTypeSettings = (input: DiffSessionTypeSettingsInput) => diffTypeSettings(this, input);
+  getSessionAgent = (input: GetSessionAgentInput) => getAgentBinding(this, input);
+  bindSessionAgent = (input: BindSessionAgentInput) => bindAgent(this, input);
+  unbindSessionAgent = (input: GetSessionAgentInput) => unbindAgent(this, input);
+  listSessionAgentHistory = (input: GetSessionAgentInput) => agentBindingHistory(this, input);
+  isTenantAdmin = (caller: AiCaller, tenant?: string) => isTenantAdmin(this, caller, tenant);
+  isOperator = (caller: AiCaller) => isOperator(this, caller);
+  getFile = (input: SessionFileInput) => getFile(this, input);
+  whoami = (caller: AiCaller) => whoami(this, caller);
+  // --- sessions and feedback (h-sessions)
+
+  private methods(): MethodsContext {
+    return {
+      worker: this.worker,
+      withEnv: (work) => this.withEnv(work),
+      detach: (name, work) => {
+        this.assertOpen("detach");
+        const running: Promise<void> = work().then(
+          () => undefined,
+          (error: unknown) => this.report({ kind: "failed", loop: name, error }),
+        );
+        this.detached.add(running);
+        void running.finally(() => this.detached.delete(running));
+      },
+    };
+  }
+
+  getSession(input: GetSessionInput): Promise<GetSessionOutput> {
+    return getSessionOf(this.methods(), input);
+  }
+
+  listSessions(input: ListAllSessionsInput): Promise<ListSessionsOutput> {
+    return listSessionsOf(this.methods(), input);
+  }
+
+  updateSession(input: UpdateSessionInput): Promise<UpdateSessionOutput> {
+    return updateSessionOf(this.methods(), input);
+  }
+
+  branchFromMessage(input: BranchFromMessageInput): Promise<BranchFromMessageOutput> {
+    return branchFromMessageOf(this.methods(), input);
+  }
+
+  listTimelines(input: ListTimelinesInput): Promise<ListTimelinesOutput> {
+    return listTimelinesOf(this.methods(), input);
+  }
+
+  measureContext(input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput> {
+    return measureContextOf(this.methods(), input);
+  }
+
+  async sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }> {
+    const { session } = await this.getSession(input);
+    await this.bindings.refresh(session);
+    const path = sessionWorkspace(this.kernel.root, session.id);
+    return { path, exists: path !== null && existsSync(path) };
+  }
+
+  getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+    return hostGetSessionProject(this, input);
+  }
+
+  get promptsDir(): string | null {
+    return this.options.promptsDir ?? null;
+  }
+
+  listPrompts(): { readonly items: readonly PromptListed[] } {
+    return listPrompts(this);
+  }
+
+  modelCatalogueRead: IHost["modelCatalogueRead"] = (input) => modelCatalogueRead(this, input);
+
+  modelCatalogueApply: IHost["modelCatalogueApply"] = (input) => modelCatalogueApply(this, input);
+
+  modelCatalogueTest: IHost["modelCatalogueTest"] = (input) => modelCatalogueTest(this, input);
+
+  getPrompt(id: string): PromptDetailed {
+    return getPrompt(this, id);
+  }
+
+  setPrompt(input: { readonly id: string; readonly text: string; readonly expectedRevision?: string; readonly note?: string; readonly caller?: { readonly id: string } }): Promise<PromptWrittenView> {
+    return setPrompt(this, input);
+  }
+
+  resetPrompt(id: string, caller?: { readonly id: string }): Promise<PromptWrittenView> {
+    return resetPrompt(this, id, caller);
+  }
+
+  get commandsDir(): string | null {
+    return this.options.commands ?? null;
+  }
+
+  getCommand(input: CommandCallerInput & { readonly commandId: string }): Promise<CommandDetailed> {
+    return getCommand(this, input);
+  }
+
+  saveCommand(input: SaveCommandInput): Promise<CommandDetailed> {
+    return saveCommand(this, input);
+  }
+
+  deleteCommand(commandId: string): Record<string, never> {
+    return deleteCommand(this, commandId);
+  }
+
+  importCommand(input: CommandCallerInput & { readonly text: string; readonly save?: boolean }): Promise<ImportCommandOutput> {
+    return importCommand(this, input);
+  }
+
+  exportCommand(commandId: string): { readonly text: string; readonly fileName: string } {
+    return exportCommand(this, commandId);
+  }
+
+  get workspaceFoldersFile(): string | null {
+    return this.options.workspaceFolders ?? null;
+  }
+
+  get projectsGit(): ProjectGitRunner | undefined {
+    return this.options.projectsGit;
+  }
+
+  get projectsBase(): string {
+    return projectsBaseOf(this.options.projects);
+  }
+
+  createIssue(input: IssueCaller & CreateIssueInput): Promise<IssueView> {
+    return hostCreateIssue(this, input);
+  }
+
+  getIssue(input: IssueCaller & { readonly issueId: string }): Promise<IssueView> {
+    return hostGetIssue(this, input);
+  }
+
+  listIssues(input: IssueCaller & ListIssuesInput): Promise<IssueView[]> {
+    return hostListIssues(this, input);
+  }
+
+  updateIssue(input: IssueCaller & UpdateIssueInput & { readonly issueId: string }): Promise<IssueView> {
+    return hostUpdateIssue(this, input);
+  }
+
+  commentIssue(input: IssueCaller & { readonly issueId: string; readonly text: string }): Promise<IssueEvent> {
+    return hostCommentIssue(this, input);
+  }
+
+  listIssueEvents(input: IssueCaller & { readonly issueId: string }): Promise<IssueEvent[]> {
+    return hostListIssueEvents(this, input);
+  }
+
+  createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
+    return hostCreateProject(this, input);
+  }
+
+  addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView> {
+    return hostAddProject(this, input);
+  }
+
+  getProject(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectView> {
+    return hostGetProject(this, input);
+  }
+
+  listProjects(input: ProjectCaller): Promise<Project[]> {
+    return hostListProjects(this, input);
+  }
+
+  updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {
+    return hostUpdateProject(this, input);
+  }
+
+  removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>> {
+    return hostRemoveProject(this, input);
+  }
+
+  listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]> {
+    return hostListProjectRepos(this, input);
+  }
+
+  addProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly path?: string; readonly url?: string; readonly name?: string }): Promise<ProjectRepo> {
+    return hostAddProjectRepo(this, input);
+  }
+
+  removeProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly repoId: string; readonly force?: boolean }): Promise<Record<string, never>> {
+    return hostRemoveProjectRepo(this, input);
+  }
+
+  redetectProjectRepo(input: ProjectCaller & { readonly projectId: string; readonly repoId: string }): Promise<ProjectRepo> {
+    return hostRedetectProjectRepo(this, input);
+  }
+
+  listProjectPeople(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectPerson[]> {
+    return hostListProjectPeople(this, input);
+  }
+
+  addProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string; readonly role?: ProjectRole }): Promise<ProjectPerson> {
+    return hostAddProjectPerson(this, input);
+  }
+
+  removeProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string }): Promise<Record<string, never>> {
+    return hostRemoveProjectPerson(this, input);
+  }
+
+  createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
+    return hostCreateProjectWorkspace(this, input);
+  }
+
+  listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]> {
+    return hostListProjectWorkspaces(this, input);
+  }
+
+  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
+    return hostRemoveProjectWorkspace(this, input);
+  }
+
+  listWorkspaceFolders(): { readonly items: readonly { readonly path: string; readonly access: "ask" | "full" }[] } {
+    return listWorkspaceFolders(this);
+  }
+
+  addWorkspaceFolder(input: AddWorkspaceFolderInput): Promise<WorkspaceFolderWithProject> {
+    return addWorkspaceFolder(this, input);
+  }
+
+  listWorkspaceFoldersWithProjects(input: { readonly caller: AiCaller }): Promise<{ readonly items: readonly WorkspaceFolderWithProject[] }> {
+    return listWorkspaceFoldersWithProjects(this, input.caller);
+  }
+
+  removeWorkspaceFolder(input: { readonly caller: AiCaller; readonly path: string }): Record<string, never> {
+    return removeWorkspaceFolder(this, input);
+  }
+
+  operationCatalogue(): OperationCatalogue {
+    return operationCatalogue();
+  }
+
+  listOperationRuns(input: ListOperationRunsInput): Promise<ListOperationRunsOutput> {
+    return listOperationRunsOf(this.methods(), input);
+  }
+
+  getOperationRun(input: GetOperationRunInput): Promise<OperationRunView> {
+    return getOperationRunOf(this.methods(), input);
+  }
+
+  runSessionOperation(input: RunSessionOperationInput): Promise<RunSessionOperationOutput> {
+    return runSessionOperationOf(this.methods(), input);
+  }
+
+  exportSession(input: ExportSessionInput): Promise<ExportSessionOutput> {
+    return exportSessionOf(this, input);
+  }
+
+  listSubAgentSessions(input: ListSubAgentSessionsInput): Promise<SubAgentSession[]> {
+    return listSubAgentSessionsOf(this.methods(), input);
+  }
+
+  listDelegateSessions(input: ListDelegatesInput): Promise<DelegateSession[]> {
+    return listDelegateSessionsOf(this.methods(), input);
+  }
+
+  markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput> {
+    return markSessionSeenOf(this.methods(), input);
+  }
+
+  listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput> {
+    return listSummariesOf(this.methods(), input);
+  }
+
+  getTranscript(input: GetTranscriptInput): Promise<GetTranscriptOutput> {
+    return getTranscriptOf(this.methods(), input);
+  }
+
+  startRegenerate(input: HostStartRegenerateInput): Promise<HostStartAnswerAgainOutput> {
+    return startRegenerateOf(this.methods(), input);
+  }
+
+  startEdit(input: HostStartEditInput): Promise<HostStartAnswerAgainOutput> {
+    return startEditOf(this.methods(), input);
+  }
+
+  getFeedback(input: HostGetFeedbackInput): Promise<GetFeedbackOutput> {
+    return getFeedbackOf(this.methods(), input);
+  }
+
+  rateFeedback(input: HostRateFeedbackInput, trust: SessionFeedbackTrust): Promise<HostFeedbackWritten> {
+    return rateFeedbackOf(this.methods(), input, trust);
+  }
+
+  editFeedback(input: HostEditFeedbackInput, trust: SessionFeedbackTrust): Promise<HostFeedbackWritten> {
+    return editFeedbackOf(this.methods(), input, trust);
+  }
+
+  removeFeedback(input: HostRemoveFeedbackInput, trust: SessionFeedbackTrust): Promise<HostFeedbackRemoved> {
+    return removeFeedbackOf(this.methods(), input, trust);
+  }
+
+  // --- ops: traces, jobs, admin, changes (the bodies are in `methods/`)
+  private keptBus: { readonly storage: StorageService["storage"]; readonly bus: Promise<StoredBus>; readonly service: Promise<NotificationService>; readonly snapshots: Promise<() => Promise<void>> } | undefined;
+  private readonly presence = new Presence();
+  private readonly preferences: PreferencesStore;
+
+  async bus(): Promise<Bus> {
+    this.assertOpen("work");
+    const { storage } = this.storage;
+    if (this.keptBus === undefined || this.keptBus.storage !== storage) {
+      // the storage plugin was replaced: the bus of the closed store is not used again
+      const old = this.keptBus;
+      const opened = createStoredBus(storage);
+      this.keptBus = { storage, bus: opened, service: opened.then((bus) => startNotificationService(this, bus, this.presence, this.preferences)), snapshots: opened.then((bus) => startTurnSnapshots(this, bus)) };
+      this.keptBus.service.catch(() => undefined);
+      this.keptBus.snapshots.catch(() => undefined);
+      await this.closeBus(old);
+    }
+    await this.keptBus.service;
+    return await this.keptBus.bus;
+  }
+
+  /** The notification service first (its consumer reads the store), then the bus. */
+  private async closeBus(kept: Host["keptBus"]): Promise<void> {
+    await kept?.snapshots.then((stop) => stop()).catch(() => undefined);
+    await kept?.service.then((service) => service.stop()).catch(() => undefined);
+    await kept?.bus.then((bus) => bus.close()).catch(() => undefined);
+  }
+
+  private async notifications(): Promise<NotificationService> {
+    await this.bus();
+    return await this.keptBus!.service;
+  }
+
+  async listNotifications(input: ListNotificationsInput): Promise<ListNotificationsOutput> {
+    return await listNotificationsOf(this, await this.notifications(), input);
+  }
+
+  async markNotificationsSeen(input: MarkNotificationsSeenInput): Promise<number> {
+    return await markSeenOf(this, await this.notifications(), input);
+  }
+
+  async dismissNotifications(input: DismissNotificationsInput): Promise<number> {
+    return await dismissOf(this, await this.notifications(), input);
+  }
+
+  async answerSelfEditApproval(input: AnswerSelfEditInput): Promise<void> {
+    await answerSelfEditOf(await this.bus(), input);
+  }
+
+  async getNotificationSettings(): Promise<NotificationPreferences> {
+    return await (await this.notifications()).getPreferences();
+  }
+
+  async setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
+    const service = await this.notifications();
+    return await service.setPreferences(mergePreferences(await service.getPreferences(), change));
+  }
+
+  setPresence(report: PresenceInput): void {
+    this.presence.set(report);
+  }
+
+  removePresence(clientId: string): void {
+    this.presence.remove(clientId);
+  }
+
+  changes(options: ChangesOptions = {}): AsyncIterable<DomainChange | ChangeGap> {
+    this.assertOpen("subscribe");
+    const signal = AbortSignal.any([this.closing.signal, ...(options.signal === undefined ? [] : [options.signal])]);
+    const after = options.after;
+    return (async function* (host: Host) {
+      const bus = await host.bus();
+      yield* changesView(host, bus, () => listUi(host).revision, { ...(after === undefined ? {} : { after }), signal });
+    })(this);
+  }
+
+  private webhooksOpening: Promise<{ readonly store: IWebhookStore; readonly service: WebhookService; readonly inbound: InboundWebhooks }> | undefined;
+
+  /** The one `WebhookService` of this host: made at first use (or `start()`), its consumers running until `dispose`. */
+  private webhooks(): Promise<{ readonly store: IWebhookStore; readonly service: WebhookService; readonly inbound: InboundWebhooks }> {
+    this.assertOpen("work");
+    this.webhooksOpening ??= (async () => {
+      const bus = (await this.bus()) as StoredBus;
+      const open = this.storage.storage as unknown as { webhooks?: () => Promise<IWebhookStore> };
+      if (open.webhooks === undefined) {
+        throw new Error("the storage in use keeps no webhooks");
+      }
+      const store = await open.webhooks();
+      const given = this.options.webhooks ?? {};
+      const secrets = webhookMethods.webhookSecretPort(this, this.secretDeps().masterKey);
+      const inbound = new InboundWebhooks({ store, bus, secrets, ...(given.now === undefined ? {} : { now: given.now }) });
+      const service = new WebhookService({
+        store,
+        bus,
+        consumer: bus.consumer.bind(bus),
+        secrets,
+        ...(given.allowHttpLoopback === undefined ? {} : { allowHttpLoopback: given.allowHttpLoopback }),
+        ...(given.fetch === undefined ? {} : { fetch: given.fetch }),
+        ...(given.resolver === undefined ? {} : { resolver: given.resolver }),
+        ...(given.now === undefined ? {} : { now: given.now }),
+        ...(given.random === undefined ? {} : { random: given.random }),
+        ...(given.consumerOptions === undefined ? {} : { consumerOptions: given.consumerOptions }),
+      });
+      await service.start();
+      return { store, service, inbound };
+    })();
+    this.webhooksOpening.catch(() => {
+      this.webhooksOpening = undefined;
+    });
+    return this.webhooksOpening;
+  }
+
+  async createWebhook(input: CreateWebhookInput): Promise<CreateWebhookOutput> {
+    return await webhookMethods.createWebhookOf((await this.webhooks()).service, input);
+  }
+
+  async listWebhooks(): Promise<{ subscriptions: WebhookSubscriptionWire[] }> {
+    return await webhookMethods.listWebhooksOf((await this.webhooks()).service);
+  }
+
+  async updateWebhook(input: UpdateWebhookInput): Promise<{ subscription: WebhookSubscriptionWire }> {
+    return await webhookMethods.updateWebhookOf((await this.webhooks()).service, input);
+  }
+
+  async deleteWebhook(input: { readonly id: string }): Promise<Record<string, never>> {
+    return await webhookMethods.deleteWebhookOf((await this.webhooks()).service, input.id);
+  }
+
+  async testWebhook(input: { readonly id: string }): Promise<{ delivery: WebhookDeliveryWire }> {
+    return await webhookMethods.testWebhookOf((await this.webhooks()).service, input.id);
+  }
+
+  async createInboundHook(input: CreateInboundHookInput): Promise<CreateInboundHookOutput> {
+    return await webhookMethods.createInboundHookOf((await this.webhooks()).inbound, input);
+  }
+
+  async listInboundHooks(): Promise<{ hooks: InboundHookWire[] }> {
+    return await webhookMethods.listInboundHooksOf((await this.webhooks()).inbound);
+  }
+
+  async deleteInboundHook(input: { readonly name: string }): Promise<Record<string, never>> {
+    return await webhookMethods.deleteInboundHookOf((await this.webhooks()).inbound, input.name);
+  }
+
+  async receiveWebhook(input: ReceiveWebhookInput): Promise<ReceiveWebhookOutput> {
+    return await webhookMethods.receiveWebhookOf((await this.webhooks()).inbound, input);
+  }
+
+  async webhookDeliveries(input: WebhookDeliveriesInput): Promise<WebhookDeliveriesOutput> {
+    const { service, store } = await this.webhooks();
+    return await webhookMethods.webhookDeliveriesOf(service, store, input);
+  }
+
+  async readEvents(input: ReadEventsInput): Promise<ReadEventsOutput> {
+    return await readEventsOf(this, await this.bus(), input);
+  }
+
+  events(options: EventsOptions): AsyncIterable<BusEvent | BusGap> {
+    this.assertOpen("subscribe");
+    const signal = AbortSignal.any([this.closing.signal, ...(options.signal === undefined ? [] : [options.signal])]);
+    return (async function* (host: Host) {
+      yield* eventsView(host, await host.bus(), { ...options, signal });
+    })(this);
+  }
+
+  /** `registry/changed` of the `ui` registry becomes one `ui_plugin.changed` event per tick (a plugin reload changes many entries), for `ui.watch`. */
+  private forwardUiChanges(): () => void {
+    let queued = false;
+    return this.kernel.root.on("registry/changed", (change) => {
+      if (change.registry !== "ui" || queued) {
+        return;
+      }
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        // a watcher's notice never fails the host (and a closed host publishes nothing)
+        void publishHostEvent(this, EventType.UiPluginChanged, null, { revision: listUi(this).revision });
+      });
+    });
+  }
+
+  getTurnTrace(input: GetTurnTraceInput): Promise<GetTurnTraceOutput> {
+    return hostGetTurnTrace(this, input);
+  }
+
+  streamTurnTrace(input: StreamTurnTraceInput): AsyncGenerator<TraceLine, void, undefined> {
+    return hostStreamTurnTrace(this, input);
+  }
+
+  buildSessionTrace(input: BuildSessionTraceInput): Promise<ISessionTrace> {
+    return hostBuildSessionTrace(this, input);
+  }
+
+  listJobs(input: ListJobsInput): Promise<SessionJob[]> {
+    return hostListJobs(this, input);
+  }
+
+  getJob(input: GetJobInput): Promise<SessionJob> {
+    return hostGetJob(this, input);
+  }
+
+  cancelJob(input: CancelJobInput): Promise<CancelJobOutput> {
+    return hostCancelJob(this, input);
+  }
+
+  adminCollectFiles(input: AdminCollectFilesInput): Promise<FileBlobReport> {
+    return hostAdminCollectFiles(this, input);
+  }
+
+  adminDrain(input: AdminDrainInput): Promise<BackgroundDrain | null> {
+    return hostAdminDrain(this, input);
+  }
+
+  private readonly drainGate = new DrainGate();
+
+  private terminalsState: TerminalsState | null = null;
+
+  get terminalsEnabled(): boolean {
+    return this.options.terminals?.enabled === true;
+  }
+
+  /** The state of the terminals when they are on (made at first use), else null. */
+  private terminals(): TerminalsState | null {
+    if (!this.terminalsEnabled) {
+      return null;
+    }
+    this.terminalsState ??= new TerminalsState(this.options.terminals ?? {}, workspacesBaseOf(this.options.workspaces));
+    return this.terminalsState;
+  }
+
+  createTerminal(input: CreateTerminalInput): Promise<TerminalView> {
+    return hostCreateTerminal(this, this.terminals(), input);
+  }
+
+  updateTerminal(input: Parameters<IHost["updateTerminal"]>[0]): TerminalView {
+    return hostUpdateTerminal(this, this.terminals(), input);
+  }
+
+  agentTerminals(input: Parameters<IHost["agentTerminals"]>[0]): AgentTerminalPort {
+    return hostAgentTerminals(this, this.terminals(), input);
+  }
+
+  listTerminals(input: Parameters<IHost["listTerminals"]>[0]): TerminalView[] {
+    return hostListTerminals(this, this.terminals(), input);
+  }
+
+  getTerminal(input: { readonly caller: AiCaller; readonly id: string }): TerminalView {
+    return hostGetTerminal(this, this.terminals(), input);
+  }
+
+  closeTerminal(input: { readonly caller: AiCaller; readonly id: string }): Promise<{ readonly closed: boolean }> {
+    return hostCloseTerminal(this, this.terminals(), input);
+  }
+
+  resizeTerminal(input: Parameters<IHost["resizeTerminal"]>[0]): ReturnType<IHost["resizeTerminal"]> {
+    return hostResizeTerminal(this, this.terminals(), input);
+  }
+
+  terminalInput(input: { readonly caller: AiCaller; readonly id: string; readonly dataB64: string }): { readonly bytes: number } {
+    return hostTerminalInput(this, this.terminals(), input);
+  }
+
+  ackTerminal(input: { readonly caller: AiCaller; readonly id: string; readonly chars: number }): Record<string, never> {
+    return hostAckTerminal(this, this.terminals(), input);
+  }
+
+  attachTerminal(input: Parameters<IHost["attachTerminal"]>[0]): ReturnType<IHost["attachTerminal"]> {
+    return hostAttachTerminal(this, this.terminals(), input);
+  }
+
+  watchTerminals(input: Parameters<IHost["watchTerminals"]>[0]): ReturnType<IHost["watchTerminals"]> {
+    return hostWatchTerminals(this, this.terminals(), input);
+  }
+
+  terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[] {
+    return hostTerminalShells(this, this.terminals(), input);
+  }
+
+  /** A session ends: the terminals its agent opened are closed (the user's terminals stay). */
+  private async closeAgentTerminals(sessionId: string): Promise<void> {
+    const registry = this.terminalsState?.registry;
+    if (registry === undefined) {
+      return;
+    }
+    const mine = registry.list({ sessionId }).filter((view) => view.opener === TerminalOpener.Agent && view.ownerSessionId === sessionId);
+    await Promise.all(mine.map((view) => registry.close(view.id)));
+  }
+
+  async closeAllTerminals(notice?: string): Promise<number> {
+    const state = this.terminalsState;
+    if (state === null) {
+      return 0;
+    }
+    const open = state.registry.size;
+    await state.registry.disposeAll(notice);
+    return open;
+  }
+
+  get draining(): boolean {
+    return this.drainGate.draining;
+  }
+
+  hostDrain(input: HostDrainInput): Promise<HostDrainOutput> {
+    return hostDrain(this, this.drainGate, this.options.drainTiming ?? realTiming, input);
+  }
+
+  // --- turns and approvals
+
+  /** What the turn methods need of this host. */
+  private get turnHost(): TurnMethodsHost {
+    return {
+      withEnv: (work) => this.withEnv(work),
+      runDetached: (turnId) => this.runDetached(turnId),
+      streamEnv: () => this.streamEnv(),
+      closing: this.closing.signal,
+    };
+  }
+
+  /**
+   * Run the `pending` turn `turnId` in a unit of its own, and then the one its end made (the queue), until none: the caller is not waited on.
+   * A turn another worker claimed first is not an error. A failure is told to `onEvent` (`failed`, loop `turn`).
+   */
+  runDetached(turnId: string): void {
+    const run = (async () => {
+      for (let next: string | null = turnId; next !== null && hostAllows(this.phase, "detach"); ) {
+        const id: string = next;
+        try {
+          const output = await this.withEnv(async (env) => await executeTurn(env, { turnId: id, worker: this.worker }));
+          next = output.nextTurn?.state === "pending" ? output.nextTurn.id : null;
+        } catch (error) {
+          next = null;
+          if ((error as { code?: unknown }).code !== "turn_not_pending") {
+            this.report({ kind: "failed", loop: HostLoop.DetachedTurn, error });
+          }
+        }
+      }
+    })();
+    this.detached.add(run);
+    void run.finally(() => this.detached.delete(run));
+  }
+
+  /** An env for a stream: a unit of its own where the store has them, else the shared one; `release` ends it. */
+  private async streamEnv(): Promise<{ readonly env: SessionEnv; release(): Promise<void> }> {
+    const service = this.storage;
+    const unit = await service.unitOfWork();
+    const own = service.capabilities.concurrentUnits;
+    return {
+      env: liveSessionEnv(this.kernel.root, unit, this.fixed(), {}),
+      release: async () => {
+        await unit.commit();
+        if (own) {
+          await unit[Symbol.asyncDispose]();
+        }
+      },
+    };
+  }
+
+  async startTurn(input: turns.HostStartTurnInput): Promise<SendMessageOutput> {
+    this.drainGate.assertOpen("start a turn");
+    return await turns.startTurn(this.turnHost, input);
+  }
+
+  async steer(input: turns.HostSteerInput): Promise<SendMessageOutput> {
+    this.drainGate.assertOpen("steer a turn");
+    return await turns.steer(this.turnHost, input);
+  }
+
+  async cancelTurn(input: turns.HostCancelInput): Promise<RequestCancelOutput> {
+    return await turns.cancelTurn(this.turnHost, input);
+  }
+
+  async answerTurn(input: turns.HostAnswerTurnInput): Promise<AnswerTurnOutput> {
+    return await turns.answer(this.turnHost, input);
+  }
+
+  followTurn(input: turns.HostFollowTurnInput): AsyncIterable<FeedLine> {
+    return turns.follow(this.turnHost, input);
+  }
+
+  async listTurns(input: ListTurnsInput): Promise<ListTurnsOutput> {
+    return await turns.turns(this.turnHost, input);
+  }
+
+  async getTurn(input: GetTurnInput): Promise<TranscriptTurn> {
+    return await turns.turn(this.turnHost, input);
+  }
+
+  async listQueue(input: ListQueueInput): Promise<ListQueueOutput> {
+    return await turns.queue(this.turnHost, input);
+  }
+
+  async withdrawRequest(input: WithdrawRequestInput): Promise<WithdrawRequestOutput> {
+    return await turns.withdraw(this.turnHost, input);
+  }
+
+  async promoteRequest(input: PromoteRequestInput): Promise<PromoteRequestOutput> {
+    return await turns.promote(this.turnHost, input);
+  }
+
+  async beginQueueEdit(input: BeginQueueEditInput): Promise<BeginQueueEditOutput> {
+    return await turns.beginEdit(this.turnHost, input);
+  }
+
+  async commitQueueEdit(input: CommitQueueEditInput): Promise<CommitQueueEditOutput> {
+    return await turns.commitEdit(this.turnHost, input);
+  }
+
+  async cancelQueueEdit(input: CancelQueueEditInput): Promise<CancelQueueEditOutput> {
+    return await turns.cancelEdit(this.turnHost, input);
+  }
+
+  async listPendingApprovals(input: ListPendingApprovalsInput): Promise<readonly PendingApproval[]> {
+    return await approvals.pending(this.turnHost, input);
+  }
+
+  async answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput> {
+    return await approvals.answerAsk(this.turnHost, input);
+  }
+
+  async listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput> {
+    return await approvals.waiting(this.turnHost, input);
+  }
+
+  listCommands(input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }> {
+    return listCommands(this, input);
+  }
+
+  runCommand(input: RunCommandInput): Promise<CommandRunOutput> {
+    return runCommand(this, input);
+  }
+
+  listAgents(): { readonly items: readonly AgentListed[] } {
+    return listAgents(this);
+  }
+
+  getAgent(id: string): AgentDetailed {
+    return getAgent(this, id);
+  }
+
+  async saveAgent(input: SaveAgentInput): Promise<SaveAgentOutput> {
+    return await saveAgent(this, input);
+  }
+
+  async deleteAgent(id: string, caller?: { readonly id: string }): Promise<{ readonly version: number | null }> {
+    return await deleteAgent(this, id, caller);
+  }
+
+  async importAgent(input: ImportAgentInput): Promise<ImportAgentOutput> {
+    return await importAgent(this, input);
+  }
+
+  versionKeys = (input: Parameters<typeof versionKeysOf>[1]) => versionKeysOf(this, input);
+  listVersions = (input: Parameters<typeof listVersionsOf>[1]) => listVersionsOf(this, input);
+  getVersion = (input: Parameters<typeof getVersionOf>[1]) => getVersionOf(this, input);
+  diffVersions = (input: Parameters<typeof diffVersionsOf>[1]) => diffVersionsOf(this, input);
+  restoreVersion = (input: RestoreVersionHostInput) => restoreVersionOf(this, input);
+  purgeVersion = (input: Parameters<typeof purgeVersionOf>[1]) => purgeVersionOf(this, input);
+
+  exportAgent(id: string, includeSkills: boolean): ExportAgentOutput {
+    return exportAgentOf(this, id, includeSkills);
+  }
+
+  exportSkill(name: string, format: "zip" | "inline"): ExportSkillOutput {
+    return exportSkillOf(this, name, format);
+  }
+
+  listSkills(): { readonly items: readonly SkillListed[] } {
+    return listSkills(this);
+  }
+
+  getSkill(name: string): SkillDetailed {
+    return getSkill(this, name);
+  }
+
+  putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill> {
+    return putSkill(this, input);
+  }
+
+  getTool(name: string): ToolDetailed {
+    return getTool(this, name);
+  }
+
+  listTools(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
+    return listTools(this, input);
+  }
+
+  listPlugins(): { readonly items: readonly PluginListed[] } {
+    return listPlugins(this);
+  }
+
+  listUi(holds?: HoldsScope, options?: UiListOptions): UiList {
+    return listUi(this, holds, options);
+  }
+
+  setPluginEnabled = (input: { readonly id: string; readonly enabled: boolean }) => setPluginEnabled(this, input);
+  resetPlugin = (input: { readonly id: string }) => resetPlugin(this, input);
+  removeUiPlugin = (input: Parameters<typeof removeUiPlugin>[1], caller: Parameters<typeof removeUiPlugin>[2]) => removeUiPlugin(this, input, caller);
+  listUiPlugins = () => listUiPlugins();
+  validateUiPlugin = validateUiPlugin;
+  installUiPlugin = (input: Parameters<typeof installUiPlugin>[1], caller: Parameters<typeof installUiPlugin>[2]) => installUiPlugin(this, input, caller);
+  setUiPluginStatus = (input: Parameters<typeof setUiPluginStatus>[1], caller: Parameters<typeof setUiPluginStatus>[2]) => setUiPluginStatus(this, input, caller);
+  restoreUiPlugin = (input: Parameters<typeof restoreUiPlugin>[1], caller: Parameters<typeof restoreUiPlugin>[2]) => restoreUiPlugin(this, input, caller);
+  filesTree(input: FilesTreeInput): Promise<FilesTreeOutput> {
+    return filesTree(this, input);
+  }
+
+  turnChangesList(input: TurnChangesInput): Promise<TurnChangesListOutput> {
+    return turnChangesList(this, input);
+  }
+
+  turnChangesDiff(input: TurnChangesDiffInput): Promise<TurnChangesDiffOutput> {
+    return turnChangesDiff(this, input);
+  }
+
+  turnChangesUndo(input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput> {
+    return turnChangesUndo(this, input);
+  }
+
+  /** The per-turn snapshots (null without the `snapshotsDir` option). */
+  readonly snapshots: TurnSnapshots | null;
+
+  /** The folder a session's turns work in: its project's folder, else the file tools' working folder (made, so the first snapshot has a base); null when it has none. */
+  async snapshotFolder(sessionId: string): Promise<string | null> {
+    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
+    if (session === null) {
+      return null;
+    }
+    const bound = await this.bindings.refresh(session);
+    if (bound !== null) {
+      return bound.folder;
+    }
+    const folder = sessionWorkspace(this.kernel.root, session.id);
+    if (folder !== null) {
+      mkdirSync(folder, { recursive: true });
+    }
+    return folder;
+  }
+  listUiSlots(): ReturnType<typeof listUiSlots> {
+    return listUiSlots();
+  }
+
+  listMcpServers(): { readonly items: readonly McpServerListed[] } {
+    return listMcpServers(this);
+  }
+
+  connectMcpServer(input: ConnectMcpInput): Promise<McpServerListed> {
+    return connectMcpServer(this, input);
+  }
+
+  disconnectMcpServer(serverId: string): Promise<McpServerListed> {
+    return disconnectMcpServer(this, serverId);
+  }
+
+  setMcpServerLoading(serverId: string, loading: McpLoading): Promise<McpServerListed> {
+    return setMcpServerLoading(this, serverId, loading);
+  }
+
+  removeMcpServer(serverId: string): Promise<{ readonly version: number | null }> {
+    return removeMcpServer(this, serverId);
+  }
+
+  marketplaceList(): IMarketplaceListed {
+    return marketplaceList(this);
+  }
+
+  marketplaceInspect(input: { readonly kind: MarketplaceKind; readonly ref: string }): IMarketplaceInspected {
+    return marketplaceInspect(this, input);
+  }
+
+  marketplaceAdd(input: MarketplaceCall): IMarketplaceDone {
+    return marketplaceAdd(this, input);
+  }
+
+  marketplaceUpdate(input: MarketplaceCall): IMarketplaceDone {
+    return marketplaceUpdate(this, input);
+  }
+
+  marketplaceRemove(input: Omit<MarketplaceCall, "trusted">): IMarketplaceDone {
+    return marketplaceRemove(this, input);
+  }
+
+  marketplaceSetEnabled(input: { readonly ref: string; readonly enabled: boolean; readonly scope?: Scope }): IMarketplaceDone {
+    return marketplaceSetEnabled(this, input);
+  }
+
+  marketplaceUpload(input: { readonly name: string; readonly data: Uint8Array }): IMarketplaceUploaded {
+    return marketplaceUpload(this, input);
+  }
+}

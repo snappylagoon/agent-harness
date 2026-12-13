@@ -1,0 +1,14 @@
+{
+  "status": 400,
+  "body": {
+    "error": {
+      "code": 400,
+      "message": "invalid options",
+      "metadata": {
+        "error_type": "invalid_request",
+        "provider_code": "http_400"
+      }
+    }
+  },
+  "retryable": false
+}

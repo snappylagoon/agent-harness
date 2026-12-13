@@ -1,0 +1,43 @@
+import "./DomRegister";
+
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { afterAll } from "bun:test";
+
+// The testing library (and React DOM under it) read `document` when they load, so they are imported dynamically, after `DomRegister` has
+// installed happy-dom (a static `export * from` is evaluated before it).
+const rtl = await import("@testing-library/react");
+const { resetBoxes } = await import("@agent-harness/app/modules/ComposerApi");
+
+export const { fireEvent, render, waitFor, within } = rtl;
+
+/** Unmount, and forget the host's composer drafts (they outlive a mount, so one test's typing would show in the next test's box). */
+export const cleanup = (): void => {
+  rtl.cleanup();
+  resetBoxes();
+};
+
+/** Press a tab of the dock the way a pointer does: the library switches tabs on the press, so a bare `click` does nothing. */
+export const pressTab = (tab: HTMLElement): void => {
+  for (const type of ["pointerDown", "mouseDown", "pointerUp", "mouseUp", "click"] as const) {
+    rtl.fireEvent[type](tab);
+  }
+};
+
+/** Wait until `find` returns null. Never `waitFor(() => expect(element).toBeNull())`: while the element is still there, the failed assertion prints the whole happy-dom node (about nine seconds each time). */
+export const waitUntilGone = (find: () => unknown, options?: Parameters<typeof rtl.waitFor>[1]): Promise<void> =>
+  rtl.waitFor(() => {
+    if (find() !== null) {
+      throw new Error("still on the page");
+    }
+  }, options);
+
+// A DOM for the component tests, only while a file that imports this one runs: happy-dom replaces `fetch`, `WebSocket` and the timers
+// with its own, which the other test files must not see (one `bun test` process runs them all; `bun run test` still runs Ui.test.tsx in its own process, after the rest, because it failed 303 tests when it ran late in a shared process). `releaseDom()` goes in the file's top level.
+export function releaseDom(): void {
+  afterAll(async () => {
+    // React and Base UI schedule work (animations, focus, toasts) that must run before the window goes away.
+    rtl.cleanup();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await GlobalRegistrator.unregister();
+  });
+}

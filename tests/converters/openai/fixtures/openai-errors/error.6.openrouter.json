@@ -1,0 +1,13 @@
+{
+  "status": 500,
+  "body": {
+    "error": {
+      "code": 500,
+      "message": "The server had an error",
+      "metadata": {
+        "error_type": "server"
+      }
+    }
+  },
+  "retryable": true
+}

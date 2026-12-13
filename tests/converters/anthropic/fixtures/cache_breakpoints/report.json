@@ -1,0 +1,10 @@
+{
+  "dropped": [
+    {
+      "field": "cache_control",
+      "reason": "Claude takes 4 cache breakpoints; the earliest were not sent"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

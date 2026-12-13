@@ -1,0 +1,86 @@
+import {
+  BellIcon,
+  BookOpenIcon,
+  BookmarkIcon,
+  BugIcon,
+  ChartBarIcon,
+  CircleHelpIcon,
+  ClockIcon,
+  CodeIcon,
+  CopyIcon,
+  DatabaseIcon,
+  DownloadIcon,
+  ExternalLinkIcon,
+  FileTextIcon,
+  FlagIcon,
+  FolderIcon,
+  GlobeIcon,
+  InfoIcon,
+  LayoutDashboardIcon,
+  LightbulbIcon,
+  LinkIcon,
+  ListIcon,
+  PencilIcon,
+  PinIcon,
+  PlayIcon,
+  PlusIcon,
+  PuzzleIcon,
+  SearchIcon,
+  SettingsIcon,
+  ShareIcon,
+  SparklesIcon,
+  StarIcon,
+  TagIcon,
+  TrashIcon,
+  WrenchIcon,
+  ZapIcon,
+} from "lucide-react";
+import type { ComponentType } from "react";
+
+// The icons a manifest may name (docs/specs/UI_SLOTS.md): a fixed set, one component each. The app imports neither the protocol nor core, so this
+// is its mirror of `UI_ICONS`; tests/app/UiMirrors.test.ts keeps them equal. A name that is not here shows the default icon.
+
+export type IconComponent = ComponentType<{ className?: string }>;
+
+export const ICONS = {
+  bell: BellIcon,
+  "book-open": BookOpenIcon,
+  bookmark: BookmarkIcon,
+  bug: BugIcon,
+  "chart-bar": ChartBarIcon,
+  "circle-help": CircleHelpIcon,
+  clock: ClockIcon,
+  code: CodeIcon,
+  copy: CopyIcon,
+  database: DatabaseIcon,
+  download: DownloadIcon,
+  "external-link": ExternalLinkIcon,
+  "file-text": FileTextIcon,
+  flag: FlagIcon,
+  folder: FolderIcon,
+  globe: GlobeIcon,
+  info: InfoIcon,
+  "layout-dashboard": LayoutDashboardIcon,
+  lightbulb: LightbulbIcon,
+  link: LinkIcon,
+  list: ListIcon,
+  pencil: PencilIcon,
+  pin: PinIcon,
+  play: PlayIcon,
+  plus: PlusIcon,
+  puzzle: PuzzleIcon,
+  search: SearchIcon,
+  settings: SettingsIcon,
+  share: ShareIcon,
+  sparkles: SparklesIcon,
+  star: StarIcon,
+  tag: TagIcon,
+  trash: TrashIcon,
+  wrench: WrenchIcon,
+  zap: ZapIcon,
+} as const satisfies Record<string, IconComponent>;
+
+export type IconName = keyof typeof ICONS;
+
+/** The component for a name, or the fallback when the name is not in the set (or absent). */
+export const iconFor = (name: string | undefined, fallback: IconComponent = PuzzleIcon): IconComponent => (name !== undefined && Object.hasOwn(ICONS, name) ? ICONS[name as IconName] : fallback);

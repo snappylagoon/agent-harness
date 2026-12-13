@@ -1,0 +1,180 @@
+import { expect } from "bun:test";
+
+import { bootHarness, parsePluginsYaml } from "@agent-harness/kernel";
+import type { IKernel } from "@agent-harness/kernel";
+import { HarnessRouteError } from "@agent-harness/plugin-harnesses/Errors";
+import type { HarnessRouter } from "@agent-harness/plugin-harnesses/Router";
+import type { IHarnessLifecycle } from "@agent-harness/plugin-harnesses/Support";
+import { AiAgent } from "@agent-harness/agent/Agent";
+import type { IAiHarness } from "@agent-harness/agent/harness/index";
+import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { ScriptedGenerator, answer } from "../../../agent/EngineSupport";
+import { StepRegistry } from "../../Gherkin";
+
+/** A feature says `<own>` for our own loop, whatever it is currently called. */
+function named(text: string): string {
+  return text.replaceAll("<own>", HARNESS_NAME);
+}
+
+const STUB = `${import.meta.dir}/StubCli.ts`.replaceAll("\\", "/");
+
+/** What a request answered, or the error it ended in. */
+type Outcome = { readonly text: string } | { readonly error: Error };
+
+/** The world: one kernel with harness plugins, the lifecycle events they announced, and the turns asked. */
+export class HarnessWorld {
+  kernel: IKernel | undefined;
+
+  readonly events: string[] = [];
+
+  /** The harness each named session was built with, kept to show it is unaffected by a swap. */
+  readonly sessions = new Map<string, IAiHarness | null>();
+
+  outcome: Outcome | undefined;
+
+  get live(): IKernel {
+    if (this.kernel === undefined) {
+      throw new Error("no kernel booted yet");
+    }
+    return this.kernel;
+  }
+
+  get router(): HarnessRouter {
+    return this.live.root.harnessRouter;
+  }
+
+  async dispose(): Promise<void> {
+    await this.kernel?.dispose();
+  }
+}
+
+export const harnessSteps = new StepRegistry<HarnessWorld>();
+
+const PLUGINS = `${import.meta.dir}/../../../../packages`.replaceAll("\\", "/");
+
+/** `$STUB` is the stub CLI; `./packages/` is the packages folder, absolute (a module is imported from a path). */
+function withStub(yaml: string): string {
+  return yaml.replaceAll("$STUB", STUB).replaceAll("./packages/", `${PLUGINS}/`);
+}
+
+async function boot(world: HarnessWorld, yaml: string): Promise<void> {
+  world.kernel = await bootHarness({ plugins: [] });
+  const root = world.live.root;
+  root.on("harness/built", (event: IHarnessLifecycle) => void world.events.push(`built ${event.id}`));
+  root.on("harness/released", (event: IHarnessLifecycle) => void world.events.push(`released ${event.id}`));
+  for (const row of parsePluginsYaml(withStub(yaml)).plugins) {
+    await world.live.mount(row);
+  }
+}
+
+/** A turn on an agent whose model says "own says hi" (what our own graph answers), over the harness from the router. */
+async function ask(world: HarnessWorld, id: string, harness?: IAiHarness | null): Promise<void> {
+  try {
+    const chosen = harness === undefined ? await world.router.harnessFor(named(id), { cwd: process.cwd() }) : harness;
+    const agent = new AiAgent("worker", {
+      model: "test:m",
+      client: new ScriptedGenerator(answer("own says hi")),
+      harness: chosen,
+      instructions: "Be brief.",
+      approver: async () => true,
+    } as never);
+    const response = await agent.request("hello");
+    world.outcome = { text: aiAgentResponseOutputText(response) ?? "" };
+  } catch (error) {
+    world.outcome = { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+}
+
+harnessSteps.step("a kernel booted from this plugins file:", async (world: HarnessWorld, yaml: string) => {
+  await boot(world, yaml);
+});
+
+harnessSteps.step("the plugins file becomes:", async (world: HarnessWorld, yaml: string) => {
+  await world.live.sync(parsePluginsYaml(withStub(yaml)).plugins);
+});
+
+harnessSteps.step("the plugin {string} is {string}", (world: HarnessWorld, id: string, status: string) => {
+  const found = world.live.snapshot().plugins.find((plugin) => plugin.id === id);
+  expect(found?.status).toBe(status as never);
+});
+
+harnessSteps.step("the plugin {string} is {string} with an error mentioning {string}", (world: HarnessWorld, id: string, status: string, text: string) => {
+  const found = world.live.snapshot().plugins.find((plugin) => plugin.id === id);
+  expect(found?.status).toBe(status as never);
+  expect(found?.error ?? "").toContain(text);
+});
+
+harnessSteps.step("the harnesses registry lists {string}", (world: HarnessWorld, list: string) => {
+  expect(world.live.root.harnesses.ids().sort()).toEqual(named(list).split(",").map((id) => id.trim()).sort());
+});
+
+harnessSteps.step("the harness {string} says it has approvals {string} and needs {string}", (world: HarnessWorld, id: string, approvals: string, needs: string) => {
+  const capabilities = world.live.root.harnesses.require(named(id)).capabilities as { approvals: string; needs: string[] };
+  expect(capabilities.approvals).toBe(approvals);
+  expect([...capabilities.needs].sort()).toEqual(needs === "nothing" ? [] : needs.split(",").map((need) => need.trim()).sort());
+});
+
+harnessSteps.step("the harness {string} says it has a graph", (world: HarnessWorld, id: string) => {
+  expect((world.live.root.harnesses.require(named(id)).capabilities as { graph: boolean }).graph).toBe(true);
+});
+
+harnessSteps.step("the router builds a harness named {string} for {string}", async (world: HarnessWorld, name: string, id: string) => {
+  const harness = await world.router.harnessFor(named(id), { cwd: process.cwd() });
+  expect(harness?.name).toBe(name);
+});
+
+harnessSteps.step("I ask through the router for {string}", async (world: HarnessWorld, id: string) => {
+  await ask(world, named(id));
+});
+
+harnessSteps.step("I open the session {string} on {string}", async (world: HarnessWorld, session: string, id: string) => {
+  world.sessions.set(session, await world.router.harnessFor(named(id), { cwd: process.cwd() }));
+});
+
+harnessSteps.step("I ask on the session {string}", async (world: HarnessWorld, session: string) => {
+  if (!world.sessions.has(session)) {
+    throw new Error(`no session "${session}"`);
+  }
+  await ask(world, session, world.sessions.get(session) ?? null);
+});
+
+harnessSteps.step("the answer is {string}", (world: HarnessWorld, text: string) => {
+  const outcome = world.outcome;
+  if (outcome === undefined || "error" in outcome) {
+    throw new Error(`no answer: ${outcome === undefined ? "nothing was asked" : outcome.error.message}`);
+  }
+  expect(outcome.text).toBe(text);
+});
+
+harnessSteps.step("routing fails saying {string}", (world: HarnessWorld, text: string) => {
+  const outcome = world.outcome;
+  if (outcome === undefined || !("error" in outcome)) {
+    throw new Error("expected routing to fail");
+  }
+  // the error class lives in a package module the bundle leaves external, so it is the host's own class: instanceof holds
+  expect(outcome.error).toBeInstanceOf(HarnessRouteError);
+  expect(outcome.error.name).toBe("HarnessRouteError");
+  expect(outcome.error.message).toContain(named(text));
+});
+
+harnessSteps.step("the plugin {string} is unmounted", async (world: HarnessWorld, id: string) => {
+  await world.live.unmount(id);
+});
+
+harnessSteps.step("the lifecycle events are {string}", (world: HarnessWorld, list: string) => {
+  expect(world.events.join(", ")).toBe(list);
+});
+
+harnessSteps.step("the old registry sees {string}", (world: HarnessWorld, list: string) => {
+  expect(world.router.legacyRegistry().names().sort()).toEqual(named(list).split(",").map((id) => id.trim()).sort());
+});
+
+harnessSteps.step("the old registry builds {string} as {string}", (world: HarnessWorld, id: string, name: string) => {
+  const built = world.router.legacyRegistry().build(named(id), { cwd: process.cwd() });
+  expect(built?.name ?? "null").toBe(name);
+});
+
+harnessSteps.step("the registry id {string} is owned by the plugin {string}", (world: HarnessWorld, id: string, owner: string) => {
+  expect(world.live.root.harnesses.list().find((row) => row.id === id)?.owner).toBe(owner);
+});

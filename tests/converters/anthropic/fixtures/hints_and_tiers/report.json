@@ -1,0 +1,38 @@
+{
+  "dropped": [
+    {
+      "field": "temperature",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "top_p",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "frequency_penalty",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "seed",
+      "reason": "unsupported by this model"
+    },
+    {
+      "field": "metadata",
+      "reason": "the Messages API has no slot for it; it stays in the run record"
+    }
+  ],
+  "emulated": [
+    {
+      "field": "response_format",
+      "as": "a system instruction to reply with one JSON object"
+    }
+  ],
+  "adjusted": [
+    {
+      "field": "reasoning.effort",
+      "from": "minimal",
+      "to": "low",
+      "reason": "Claude has no minimal effort"
+    }
+  ]
+}

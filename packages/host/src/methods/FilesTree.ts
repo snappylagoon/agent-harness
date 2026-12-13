@@ -1,0 +1,99 @@
+/**
+ * `files.tree` (docs/specs/UI_PLUGINS_PLAN.md, the file-explorer proof): one level of the folders granted to a session or a project, for a plugin's file tree.
+ * Read-only and never file content. The roots are what the model's file tools may reach: for a session its working folder and the folders given to the file
+ * tools, for a project its repos; none granted is an empty list, never the disk. A path is served only when its real location (links resolved) is inside a real
+ * root, so `..` and a link that points out are refused `path_not_granted`. A link is listed as `link` and never followed. Ignored folders are the ones `list_files` skips.
+ */
+
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
+
+import { AiErrorCode } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/core";
+import { SEARCH_SKIPPED, workspaceFolderStore } from "@agent-harness/agent";
+import { SessionForbidden } from "@agent-harness/sessions/services";
+
+import type { IHost } from "../Host";
+
+/** The most entries of one level; the rest is left out and `truncated` says so. */
+export const TREE_MAX_ENTRIES = 1000;
+
+export type TreeRoot = { readonly name: string; readonly path: string };
+export type TreeEntry = { readonly name: string; readonly path: string; readonly kind: "dir" | "file" | "link"; readonly size?: number };
+export type FilesTreeInput = { readonly caller: AiCaller; readonly sessionId?: string | undefined; readonly projectId?: string | undefined; readonly path?: string | undefined };
+export type FilesTreeOutput = { readonly roots: readonly TreeRoot[] } | { readonly path: string; readonly entries: readonly TreeEntry[]; readonly truncated: boolean };
+
+function realOf(path: string): string | null {
+  try {
+    return realpathSync(path);
+  } catch {
+    return null;
+  }
+}
+
+function insideRoot(root: string, path: string): boolean {
+  const rel = relative(root, path);
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
+}
+
+async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly TreeRoot[]> {
+  const found: TreeRoot[] = [];
+  if (input.sessionId !== undefined) {
+    // refused as `getSession` refuses: a caller who cannot view the session lists nothing
+    const own = await host.sessionWorkspace({ caller: input.caller, sessionId: input.sessionId });
+    if (own.path !== null) {
+      found.push({ name: "workspace", path: own.path });
+    }
+    const file = host.workspaceFoldersFile;
+    if (file !== null) {
+      for (const folder of workspaceFolderStore(file).list()) {
+        found.push({ name: basename(folder.path) || folder.path, path: folder.path });
+      }
+    }
+  } else if (input.projectId !== undefined) {
+    for (const repo of await host.listProjectRepos({ caller: input.caller, projectId: input.projectId })) {
+      found.push({ name: repo.name, path: repo.path });
+    }
+  }
+  // a root that is not there (a working folder made on first use) has nothing to show
+  return found.filter((root) => realOf(root.path) !== null);
+}
+
+function refused(path: string): SessionForbidden {
+  return new SessionForbidden(AiErrorCode.PathNotGranted, `'${path}' is not inside a folder granted to this session or project`);
+}
+
+/** `read` is where the folder really is, `shown` the path the caller named: the entries keep the caller's spelling. */
+function level(read: string, shown: string): { readonly entries: TreeEntry[]; readonly truncated: boolean } {
+  const all: TreeEntry[] = [];
+  for (const dirent of readdirSync(read, { withFileTypes: true })) {
+    const full = join(shown, dirent.name);
+    const onDisk = join(read, dirent.name);
+    if (dirent.isSymbolicLink()) {
+      all.push({ name: dirent.name, path: full, kind: "link" });
+    } else if (dirent.isDirectory()) {
+      if (!SEARCH_SKIPPED.has(dirent.name)) {
+        all.push({ name: dirent.name, path: full, kind: "dir" });
+      }
+    } else if (dirent.isFile()) {
+      all.push({ name: dirent.name, path: full, kind: "file", size: lstatSync(onDisk).size });
+    }
+  }
+  const rank = (entry: TreeEntry): number => (entry.kind === "file" ? 1 : 0);
+  all.sort((a, b) => rank(a) - rank(b) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  return { entries: all.slice(0, TREE_MAX_ENTRIES), truncated: all.length > TREE_MAX_ENTRIES };
+}
+
+export async function filesTree(host: IHost, input: FilesTreeInput): Promise<FilesTreeOutput> {
+  const roots = await rootsOf(host, input);
+  if (input.path === undefined) {
+    return { roots };
+  }
+  const path = resolve(input.path);
+  const real = realOf(path);
+  const granted = real !== null && roots.some((root) => insideRoot(realOf(root.path) as string, real));
+  if (!granted || !lstatSync(real).isDirectory()) {
+    throw refused(input.path);
+  }
+  return { path, ...level(real, path) };
+}

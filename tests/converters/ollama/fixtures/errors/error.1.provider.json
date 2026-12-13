@@ -1,0 +1,5 @@
+{
+  "status": 404,
+  "text": "{\"error\":\"model 'qwen3:8b' not found\"}",
+  "modelId": "qwen3:8b"
+}

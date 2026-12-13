@@ -1,0 +1,14 @@
+{
+  "status": 404,
+  "body": {
+    "error": {
+      "code": 404,
+      "message": "models/gemini-9 is not found.",
+      "metadata": {
+        "error_type": "not_found",
+        "provider_code": "model_not_found"
+      }
+    }
+  },
+  "retryable": false
+}

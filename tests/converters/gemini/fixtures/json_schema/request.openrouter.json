@@ -1,0 +1,20 @@
+{
+  "model": "gemini-2.5-flash",
+  "messages": [{ "role": "user", "content": "Give me a person." }],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "person",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 40 },
+          "tags": { "type": "array", "items": { "type": "string" }, "uniqueItems": true },
+          "minLength": { "type": "integer", "minimum": 0 }
+        },
+        "required": ["name"]
+      }
+    }
+  }
+}

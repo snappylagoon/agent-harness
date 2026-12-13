@@ -1,0 +1,11 @@
+# Cargo's output and Tauri's generated schemas
+/target/
+/gen/
+# The compiled sidecar (`bun run sidecar`): 100+ MB, one per platform, built not committed
+/binaries/*
+!/binaries/.gitkeep
+# Copied from config/plugins.consumer.yaml by `bun run sidecar`
+/resources/plugins.yaml
+/resources/model_labs.yaml
+/resources/model_providers.yaml
+/resources/system_prompt.md

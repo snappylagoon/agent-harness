@@ -1,0 +1,18 @@
+{
+  "candidates": [
+    {
+      "content": {
+        "role": "model",
+        "parts": [
+          { "text": "Need the weather.", "thought": true },
+          { "functionCall": { "name": "get_weather", "args": { "city": "Lisbon" } }, "thoughtSignature": "sig-call" },
+          { "functionCall": { "id": "fc-2", "name": "get_weather", "args": { "city": "Porto" } } }
+        ]
+      },
+      "finishReason": "STOP",
+      "index": 0
+    }
+  ],
+  "usageMetadata": { "promptTokenCount": 50, "candidatesTokenCount": 15, "thoughtsTokenCount": 25, "totalTokenCount": 90 },
+  "modelVersion": "gemini-3-pro-preview"
+}

@@ -1,0 +1,23 @@
+{
+  "dropped": [
+    {
+      "field": "messages[1].reasoning_details",
+      "reason": "reasoning from anthropic-claude-v1 is not Gemini's own"
+    },
+    {
+      "field": "tools[0].function.strict",
+      "reason": "Gemini has no strict function schema"
+    },
+    {
+      "field": "tools[1]",
+      "reason": "openrouter:web_search is an OpenRouter server tool, not a Gemini one"
+    }
+  ],
+  "emulated": [
+    {
+      "field": "parallel_tool_calls",
+      "as": "only the first function call of an answer is kept"
+    }
+  ],
+  "adjusted": []
+}

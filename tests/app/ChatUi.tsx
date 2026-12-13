@@ -1,0 +1,305 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { App } from "@agent-harness/app/App";
+import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
+import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { TurnMessages } from "@agent-harness/app/features/chat/TurnMessages";
+import { emptyLiveTurn } from "@agent-harness/app/feed/Reducer";
+import { viewOfLive } from "@agent-harness/app/feed/TurnView";
+import { ContextMeter } from "@agent-harness/app/features/chat/ContextMeter";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { setNative } from "@agent-harness/app/native/Native";
+
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+
+// The chat on the shadcn patterns, in the DOM on the demo world: suggestions, the model selector, the context card, the confirmation, the
+// composer's files and the details panel. One DOM per process: registered by `Ui.test.tsx`.
+
+const demoConnection = (): Connection => {
+  const demo = createDemoBackend({ validate: true });
+  return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
+};
+
+const open = (hash: string, connection = demoConnection()) => {
+  window.location.hash = hash;
+  return { view: render(<App connection={connection} />), connection, client: connection.client };
+};
+
+export function chatTests(): void {
+  beforeEach(() => {
+    window.location.hash = "";
+  });
+  afterEach(() => cleanup());
+
+  describe("empty user turn", () => {
+    test.each([
+      ["a turn with text draws the user bubble", "hello", 1],
+      ["a pending job turn (no user text) draws none", "", 0],
+    ])("%s", (_name, userText, bubbles) => {
+      const ui = render(<TurnMessages view={viewOfLive(emptyLiveTurn(userText, "t1"), "t1")} />);
+      expect(ui.container.querySelectorAll("[data-slot=bubble]").length).toBe(bubbles);
+    });
+  });
+
+  describe("a delegate's result", () => {
+    const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-group][data-kind=reported]") as HTMLElement | null;
+
+    test("is a sub-agent row with its state and Open sub-agent chat, not a bubble, and has no Edit nor Regenerate", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
+      await waitFor(async () => expect((await connection.client.sessions.transcript({ sessionId: session.id })).items).toHaveLength(2), { timeout: 5000 });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      await waitFor(() => expect(reported(ui.view.container)!.querySelector("[data-slot=subagent-row]")).not.toBeNull(), { timeout: 8000 });
+      const group = reported(ui.view.container)!;
+      const row = group.querySelector("[data-slot=subagent-row]") as HTMLElement;
+      await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
+      expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
+      // the row opens like a tool call: the task as Input, the final message as Output
+      fireEvent.click(within(row).getByRole("button", { name: "Expand sub-agent" }));
+      await waitFor(() => expect(within(row).getByText("Output")).toBeTruthy(), { timeout: 5000 });
+      expect(within(row).getByText("Input")).toBeTruthy();
+      const turn = group.closest("article")!;
+      expect(turn.querySelectorAll("[data-slot=bubble]").length).toBe(0);
+      expect(within(turn).queryByRole("button", { name: "Edit" })).toBeNull();
+      expect(within(turn).queryByRole("button", { name: "Regenerate" })).toBeNull();
+    }, 20000);
+
+    test("shows up live in a chat that is already open: a turn the engine starts needs no reload", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      // open first: nothing in the page starts what follows (it is started from outside, as a finished delegate's result is by the engine)
+      const ui = open(`#/sessions/${session.id}`, connection);
+      await waitFor(() => ui.view.getByRole("group", { name: "Suggestions" }), { timeout: 5000 });
+      await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
+      await waitFor(() => expect(reported(ui.view.container)).not.toBeNull(), { timeout: 8000 });
+    }, 20000);
+  });
+
+  describe("a lead that delegates", () => {
+    test("one sub-agent is its own row, with no Started 1 subagent folder", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      await connection.client.turns.start({ sessionId: session.id, message: "delegate" });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      await waitFor(() => expect(ui.view.container.querySelectorAll("[data-slot=subagent-row]").length).toBe(1), { timeout: 8000 });
+      expect(ui.view.container.querySelector("[data-slot=subagent-group]")).toBeNull();
+      expect(ui.view.container.textContent).not.toContain("Started 1 subagent");
+    }, 30000);
+
+    test("shows one group row with live counts; a running child opens on its tool and summary, and Open is apart from expand", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      await connection.client.turns.start({ sessionId: session.id, message: "delegate a crew and hold" });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const group = await waitFor(() => {
+        const found = ui.view.container.querySelector("[data-slot=subagent-group][data-kind=kicked_off]") as HTMLElement | null;
+        expect(found?.textContent).toContain("Started 3 subagents · 3 working");
+        return found!;
+      }, { timeout: 8000 });
+      // one group, not one tool row per delegating call
+      expect(ui.view.container.querySelectorAll("[data-slot=subagent-group]").length).toBe(1);
+      fireEvent.click(within(group).getByText(/Started 3 subagents/));
+      const rows = await waitFor(() => {
+        const found = group.querySelectorAll("[data-slot=subagent-row]");
+        expect(found.length).toBe(3);
+        return [...found] as HTMLElement[];
+      });
+      expect(rows.every((row) => row.getAttribute("data-state") === "working")).toBe(true);
+      fireEvent.click(within(rows[0]!).getByRole("button", { name: "Expand sub-agent" }));
+      await waitFor(() => expect(rows[0]!.querySelector("[data-slot=subagent-current-tool]")?.textContent).toBe("Bash"), { timeout: 8000 });
+      expect(rows[0]!.querySelector("[data-slot=subagent-detail]")?.textContent).toMatch(/^General purpose · .*47\.1k tokens$/);
+    }, 30000);
+  });
+
+  describe("chat patterns", () => {
+    test("a transcript that fails to load says so with a Retry, and Retry loads it", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({});
+      const transcript = connection.client.sessions.transcript.bind(connection.client.sessions);
+      let failing = true;
+      (connection.client.sessions as { transcript: typeof transcript }).transcript = async (params) => {
+        if (failing) {
+          throw new Error("the transcript is unreadable");
+        }
+        return transcript(params);
+      };
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const alert = await waitFor(() => ui.view.getByText(/the transcript is unreadable/).closest<HTMLElement>("[role=alert]")!, { timeout: 8000 }); // the dock has its own, empty live region with this role
+      expect(alert).not.toBeNull();
+      expect(ui.view.queryByRole("group", { name: "Suggestions" })).toBeNull();
+      failing = false;
+      fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+      await waitFor(() => ui.view.getByRole("group", { name: "Suggestions" }), { timeout: 5000 });
+    }, 20000); // the query retries a failed read twice (1 s and 2 s) before it reports the failure
+
+    test("an empty session offers suggestions, and a click sends one", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({});
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const group = await waitFor(() => ui.view.getByRole("group", { name: "Suggestions" }));
+      fireEvent.click(within(group).getByRole("button", { name: "What can you help me with?" }));
+      await waitFor(() => ui.view.getByText("You said: What can you help me with?"), { timeout: 3000 });
+      expect(ui.view.queryByRole("group", { name: "Suggestions" })).toBeNull();
+    });
+
+    test("the options of a turn show its tokens, cost and share of the model's window", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ labels: { model: "demo:fast" } });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      await waitFor(() => ui.view.getByRole("group", { name: "Suggestions" }));
+      fireEvent.change(ui.view.getByLabelText("Message"), { target: { value: "hello" } });
+      fireEvent.click(ui.view.getByLabelText("Send"));
+      const options = await waitFor(() => ui.view.getAllByRole("button", { name: "Message options" }), { timeout: 3000 });
+      fireEvent.click(options[1]!);
+      await waitFor(() => ui.view.getByText("0% of 200000"));
+      expect(ui.view.getByText("160")).toBeTruthy();
+      // the calls the turn made: its one call, with the context it carried, the tokens and the cost
+      const calls = await waitFor(() => ui.view.getByRole("list", { name: "Model calls" }));
+      expect(within(calls).getAllByRole("listitem")).toHaveLength(1);
+      expect(calls.textContent).toContain("120 context, 120 in, 40 out");
+      expect(calls.textContent).toContain("$0.0004");
+    });
+
+    test("a session with no stored request says what its meter could not see, never a zero for it", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ labels: { model: "demo:fast" } });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const meter = await waitFor(() => ui.view.getByRole("button", { name: "Context window: 0% used, ~0 of 200k tokens" }));
+      fireEvent.pointerEnter(meter);
+      fireEvent.mouseEnter(meter);
+      fireEvent.focus(meter);
+      const rows = within(await waitFor(() => ui.view.getByRole("list", { name: "Context by kind" }))).getAllByRole("listitem");
+      expect(within(rows[0]!).getByText("not recorded")).toBeTruthy();
+      expect(ui.view.getByText("Not recorded for this session", { exact: false })).toBeTruthy();
+    });
+
+    test.each([
+      ["under 80 percent", 62_000, "Context window: 62% used, 62k of 100k tokens", false],
+      ["over 80 percent", 95_000, "Context window: 95% used, 95k of 100k tokens", true],
+    ])("the trigger is a radial ring with the exact numbers in its label, %s", async (_name, tokens, label, warm) => {
+      const demo = createDemoBackend({ validate: true });
+      const measure = { source: "last_request", totalTokens: tokens, reported: true, estimatedTokens: tokens, outputTokens: null, inputCostUsd: null, outputCostUsd: null, components: [], notRecorded: [] };
+      (demo.client.sessions.context as { measure: unknown }).measure = async () => measure;
+      const view = render(
+        <ClientProvider value={{ client: demo.client, mode: "demo", label: "t" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <ContextMeter sessionId="s1" timelineId={null} window={100_000} />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      const trigger = await waitFor(() => view.getByRole("button", { name: label }));
+      expect(trigger.textContent).toBe("");
+      const arc = trigger.querySelector("svg[data-slot=context-ring] [data-slot=context-ring-arc]") as SVGElement;
+      expect(arc.getAttribute("style")).toContain(warm ? "color-mix" : "var(--primary)");
+    });
+
+    test("the composer's meter shows the context in use against the model's window, refreshed after a turn, with the share of each kind", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ labels: { model: "demo:fast" } });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      await waitFor(() => ui.view.getByRole("button", { name: "Context window: 0% used, ~0 of 200k tokens" }));
+      fireEvent.change(ui.view.getByLabelText("Message"), { target: { value: "hello" } });
+      fireEvent.click(ui.view.getByLabelText("Send"));
+      const meter = await waitFor(() => ui.view.getByRole("button", { name: "Context window: 0% used, 120 of 200k tokens" }), { timeout: 3000 });
+      fireEvent.pointerEnter(meter);
+      fireEvent.mouseEnter(meter);
+      fireEvent.focus(meter);
+      const kinds = await waitFor(() => ui.view.getByRole("list", { name: "Context by kind" }));
+      expect(within(kinds).getAllByRole("listitem").filter((item) => item.hasAttribute("data-kind")).map((item) => item.getAttribute("data-kind"))).toEqual(["system", "skill", "tool_definition", "user", "assistant", "tool_call", "tool_result"]);
+      // each named part sits under its group, with its tokens; the total and the source are said
+      // the tool definitions are shown per server (`byServer`): the built-in tools as one row, each MCP server with its tool count
+      const tools = within(kinds).getByRole("list", { name: "Tool definitions in detail" });
+      expect(within(tools).getAllByRole("listitem").map((item) => item.getAttribute("data-part")).sort()).toEqual(["Built-in tools (3)", "docs (2)"]);
+      expect(ui.view.getByText("The last request to demo:fast: the total is what the provider counted", { exact: false })).toBeTruthy();
+      expect(ui.view.getByText("of 200k, $0.00024", { exact: false })).toBeTruthy();
+    });
+
+    test("an approval is a confirmation: it names the tool and the input, and Approve answers it", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({});
+      const ui = open(`#/sessions/${session.id}`, connection);
+      fireEvent.change(await waitFor(() => ui.view.getByLabelText("Message")), { target: { value: "please approve this note" } });
+      fireEvent.click(ui.view.getByLabelText("Send"));
+      const card = await waitFor(() => ui.view.getByRole("region", { name: "Approval for write_note" }), { timeout: 3000 });
+      expect(within(card).getByText("Allow write_note?")).toBeTruthy();
+      expect(within(card).getByRole("button", { name: "this call" }).getAttribute("aria-pressed")).toBe("true");
+      fireEvent.click(within(card).getByRole("button", { name: "this session" }));
+      await waitFor(() => expect(within(card).getByRole("button", { name: "this session" }).getAttribute("aria-pressed")).toBe("true"));
+      fireEvent.click(within(card).getByRole("button", { name: "Approve" }));
+      await waitFor(() => ui.view.getByText("Done: the note is saved."), { timeout: 3000 });
+    });
+
+    test("a picked file becomes a chip, can be removed, and a kept one is attached when the message is sent", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({});
+      const keep = new File(["hello"], "keep.txt", { type: "text/plain" });
+      const drop = new File(["x"], "drop.txt", { type: "text/plain" });
+      const restore = setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => [keep, drop] });
+      try {
+        const ui = open(`#/sessions/${session.id}`, connection);
+        fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Add" })));
+        fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitem", { name: "Attachments" })));
+        fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitem", { name: "Attach files…" })));
+        const chips = await waitFor(() => ui.view.getByLabelText("Files to attach"));
+        expect(within(chips).getByText("keep.txt")).toBeTruthy();
+        fireEvent.click(within(chips).getByRole("button", { name: "Remove drop.txt" }));
+        expect(within(chips).queryByText("drop.txt")).toBeNull();
+
+        fireEvent.change(ui.view.getByLabelText("Message"), { target: { value: "read the file" } });
+        fireEvent.click(ui.view.getByLabelText("Send"));
+        await waitUntilGone(() => ui.view.queryByLabelText("Files to attach"));
+        await waitFor(async () => expect((await connection.client.files.list({ sessionId: session.id })).items.map((file) => file.name)).toEqual(["keep.txt"]), { timeout: 3000 });
+      } finally {
+        restore();
+      }
+    });
+
+    test("a file dropped on the message box becomes a chip", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({});
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const box = (await waitFor(() => ui.view.getByLabelText("Message"))).closest("[data-slot=input-group]")!;
+      fireEvent.drop(box, { dataTransfer: { files: [new File(["a"], "dropped.md")] } });
+      await waitFor(() => within(ui.view.getByLabelText("Files to attach")).getByText("dropped.md"));
+    });
+
+    test("the header keeps the sidebar toggle, the title, Attachments, Settings and New session, and nothing else", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      await connection.client.sessions.regenerate({ sessionId: session.id, turnId: (await connection.client.turns.start({ sessionId: session.id, message: "first" })).turn!.id });
+      const ui = open(`#/sessions/${session.id}`, connection);
+      const header = await waitFor(() => {
+        const found = document.querySelector<HTMLElement>('section[aria-label="Chat panel"] > header');
+        if (found === null) {
+          throw new Error("the chat header is not there yet");
+        }
+        return found;
+      });
+      await waitFor(() => within(header).getByText("Lead"));
+      const names = [...header.querySelectorAll("button, a[href]")].map((node) => node.getAttribute("aria-label") ?? node.textContent ?? "");
+      expect(names).toEqual(["Toggle sidebar", "Choose a session", "Attachments", "Session settings", "New session"]);
+      expect(ui.view.queryByRole("complementary", { name: "Session details" })).toBeNull();
+    });
+
+    test("the branches of the session are in the settings dialog, where a branch can be made active", async () => {
+      const connection = demoConnection();
+      const { session } = await connection.client.sessions.create({ title: "Lead" });
+      const started = await connection.client.turns.start({ sessionId: session.id, message: "first" });
+      for await (const _line of connection.client.turns.follow({ sessionId: session.id, turnId: started.turn!.id })) {
+        void _line;
+      }
+      const regenerated = await connection.client.sessions.regenerate({ sessionId: session.id, turnId: started.turn!.id });
+      const original = (await connection.client.sessions.timelines({ sessionId: session.id })).items[0]!.id;
+      const ui = open(`#/sessions/${session.id}`, connection);
+      fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Session settings" })));
+      const dialog = within(await waitFor(() => within(document.body).getByRole("dialog", { name: "Session settings" })));
+      const branches = await waitFor(() => dialog.getByRole("region", { name: "Branches" }));
+      expect(within(branches).getByText("active")).toBeTruthy();
+      fireEvent.click(within(branches).getAllByRole("button", { name: "Make active" })[0]!);
+      await waitFor(async () => expect((await connection.client.sessions.timelines({ sessionId: session.id })).activeTimelineId).toBe(original));
+      expect(regenerated.timeline.id).not.toBe(original);
+    });
+  });
+}

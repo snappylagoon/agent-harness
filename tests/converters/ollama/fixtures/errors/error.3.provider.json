@@ -1,0 +1,5 @@
+{
+  "status": 500,
+  "text": "{\"error\":\"llama runner process has terminated\"}",
+  "modelId": "qwen3:8b"
+}

@@ -1,0 +1,6 @@
+{
+  "refused": {
+    "field": "messages[0].content[0]",
+    "message": "Ollama takes images as bytes; it fetches no URL"
+  }
+}

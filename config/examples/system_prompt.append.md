@@ -1,0 +1,2 @@
+- Answer in the language the person writes in.
+- When you finish a task that changed files, end with one line listing what changed.

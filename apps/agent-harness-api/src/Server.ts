@@ -1,0 +1,182 @@
+import { newId } from "@agent-harness/core";
+import { SHUTDOWN_PATH, Scope, WS_PATH, WireErrorCode } from "@agent-harness/protocol";
+import type { IHost } from "@agent-harness/host";
+
+import { authenticate, bearerToken, scopeAllows } from "./Auth";
+import { createDispatcher } from "./Dispatcher";
+import type { Dispatcher, DispatcherOptions } from "./Dispatcher";
+import { ApiError } from "./Errors";
+import { handleHook, isHookPath } from "./Hooks";
+import { originAllowed } from "./Origin";
+import { errorResponse, handleRest, jsonResponse, isCataloguePath } from "./Rest";
+import { handleV1, isV1Path } from "./v1/Router";
+import { isWebBundlePath, serveWebBundle } from "./WebBundle";
+import type { V1Options } from "./v1/Router";
+import type { RequestLog, RestOptions } from "./Rest";
+import { DEFAULT_WS_OPTIONS, createWebSocketHandlers, wsUpgradeHeaders } from "./Ws";
+import type { WsData, WsOptions } from "./Ws";
+
+export { SHUTDOWN_PATH };
+
+export type ApiServerOptions = {
+  /** The host the server answers for. It starts it (`host.start()`) and, on stop, disposes it, unless told not to. */
+  readonly host: IHost;
+  /** Default `127.0.0.1`: a server that is not for the network never listens on it. */
+  readonly hostname?: string;
+  /** Default 0: a free port, read from `url` or `port`. */
+  readonly port?: number;
+  /** Default true. Pass false when the program that made the host runs its loops and disposes it. */
+  readonly ownHost?: boolean;
+  readonly limits?: { readonly jsonBytes?: number; readonly uploadBytes?: number };
+  /** Origins a browser page may call from; none by default (no CORS header is sent). */
+  readonly corsOrigins?: readonly string[];
+  /** The model API routes (under `/api/v1/ai`): the keep-alive interval of a stream and the check of every body against the spec. */
+  readonly v1?: V1Options;
+  /** The folder of the versioned web bundles of the app (`web-active.json` and `<version>/`), served under `/app-bundle/`; unset: only the answer `bundled`. */
+  readonly webBundleDir?: string;
+  readonly ws?: Partial<WsOptions>;
+  readonly dispatcher?: Omit<DispatcherOptions, "closing">;
+  /** Seconds a stop waits for the requests in flight before it ends them (default 10). */
+  readonly drainSeconds?: number;
+  readonly log?: (entry: RequestLog) => void;
+  /** Called once when a stop has finished (the program exits from here). */
+  readonly onStopped?: () => void;
+};
+
+export interface ApiServer {
+  readonly url: string;
+  readonly hostname: string;
+  readonly port: number;
+  readonly dispatch: Dispatcher;
+  /** Graceful and idempotent: new requests are refused (`shutting_down`), sockets are told goodbye, requests in flight finish, then the host is disposed. */
+  stop(): Promise<void>;
+  /** Resolves when a stop has finished, whoever asked for it (`stop()`, `POST /api/v1/harness/shutdown`). */
+  readonly closed: Promise<void>;
+}
+
+const DEFAULT_JSON_BYTES = 1024 * 1024;
+const DEFAULT_UPLOAD_BYTES = 64 * 1024 * 1024;
+
+/** Start the API server: REST and the WebSocket on one `Bun.serve`, in front of a host. */
+export async function startApiServer(options: ApiServerOptions): Promise<ApiServer> {
+  const { host } = options;
+  const ownHost = options.ownHost ?? true;
+  let closingNow = false;
+  const closing = (): boolean => closingNow;
+  const dispatch = createDispatcher(host, { ...options.dispatcher, closing });
+  const rest: RestOptions = {
+    jsonBytes: options.limits?.jsonBytes ?? DEFAULT_JSON_BYTES,
+    uploadBytes: options.limits?.uploadBytes ?? DEFAULT_UPLOAD_BYTES,
+    corsOrigins: options.corsOrigins ?? [],
+    ...(options.log === undefined ? {} : { log: options.log }),
+  };
+  const sockets = createWebSocketHandlers({ host, dispatch, options: { ...DEFAULT_WS_OPTIONS, ...options.ws }, closing });
+  let inFlight = 0;
+  let stopping: Promise<void> | null = null;
+  let finished!: () => void;
+  const closed = new Promise<void>((resolve) => (finished = resolve));
+
+  if (ownHost) {
+    await host.start();
+  }
+
+  const peer = (request: Request): string | null => server.requestIP(request)?.address ?? null;
+
+  async function shutdown(request: Request): Promise<Response> {
+    const requestId = request.headers.get("x-request-id") ?? newId();
+    try {
+      const caller = await authenticate(host, bearerToken(request.headers.get("authorization")), peer(request));
+      if (!scopeAllows(caller.scopes, Scope.AdminOperator)) {
+        throw new ApiError(WireErrorCode.ForbiddenScope, `this token lacks the scope ${Scope.AdminOperator}`, { required: Scope.AdminOperator });
+      }
+      // the answer leaves first; the stop follows it
+      setTimeout(() => void stop(), 10);
+      return jsonResponse({ stopping: true }, 202, requestId);
+    } catch (error) {
+      return errorResponse(error, requestId);
+    }
+  }
+
+  async function handle(request: Request): Promise<Response | undefined> {
+    const path = new URL(request.url).pathname;
+    if (path === WS_PATH) {
+      if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
+        return errorResponse(new ApiError(WireErrorCode.MethodNotAllowed, `${WS_PATH} is a WebSocket: upgrade the connection`), newId());
+      }
+      const origin = request.headers.get("origin");
+      if (!originAllowed(origin, request.headers.get("host"), rest.corsOrigins)) {
+        return errorResponse(new ApiError(WireErrorCode.ForbiddenScope, "the WebSocket is refused for this Origin", { origin }), newId());
+      }
+      return server.upgrade(request, { data: sockets.newData(), headers: wsUpgradeHeaders(request) }) ? undefined : errorResponse(new ApiError(WireErrorCode.InvalidParams, "the WebSocket upgrade failed"), newId());
+    }
+    if (path === SHUTDOWN_PATH && request.method === "POST") {
+      return await shutdown(request);
+    }
+    if (isHookPath(path)) {
+      return await handleHook(request, host, closing);
+    }
+    if (isCataloguePath(path)) {
+      return await handleRest(request, { host, dispatch, options: rest, closing, peer });
+    }
+    if (isV1Path(path)) {
+      return await handleV1(request, { host, options: rest, closing, peer, ...(options.v1 === undefined ? {} : { v1: options.v1 }) });
+    }
+    if (isWebBundlePath(path)) {
+      // static public code of the app, on loopback: no token
+      return closing() ? errorResponse(new ApiError(WireErrorCode.ShuttingDown, "the server is shutting down"), newId()) : serveWebBundle(request, options.webBundleDir);
+    }
+    return errorResponse(new ApiError(WireErrorCode.MethodNotFound, `no route ${request.method} ${path}`), newId());
+  }
+
+  // the host was started above: when the server cannot listen (the port is taken) a host this server owns is disposed, not left running
+  let server: ReturnType<typeof Bun.serve<WsData>>;
+  try {
+    server = Bun.serve<WsData>({
+      hostname: options.hostname ?? "127.0.0.1",
+      port: options.port ?? 0,
+      maxRequestBodySize: Math.max(rest.uploadBytes, rest.jsonBytes) + 1024 * 1024,
+      idleTimeout: 60,
+      async fetch(request) {
+        inFlight += 1;
+        try {
+          return await handle(request);
+        } finally {
+          inFlight -= 1;
+        }
+      },
+      websocket: sockets.websocket,
+    });
+  } catch (error) {
+    if (ownHost) {
+      await host.dispose().catch(() => undefined);
+    }
+    throw error;
+  }
+
+  function stop(): Promise<void> {
+    stopping ??= (async () => {
+      closingNow = true;
+      sockets.goodbye();
+      const drain = Date.now() + (options.drainSeconds ?? 10) * 1000;
+      const stopped = server.stop();
+      while (inFlight > 0 && Date.now() < drain) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      await server.stop(true);
+      await stopped.catch(() => undefined);
+      try {
+        if (ownHost) {
+          await host.dispose();
+        }
+      } finally {
+        options.onStopped?.();
+        finished();
+      }
+    })();
+    return stopping;
+  }
+
+  const hostname = server.hostname ?? "127.0.0.1";
+  const port = server.port ?? 0;
+  return { url: `http://${hostname}:${port}`, hostname, port, dispatch, stop, closed };
+}

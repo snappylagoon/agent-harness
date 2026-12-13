@@ -1,0 +1,14 @@
+{
+  "dropped": [
+    {
+      "field": "messages[1].reasoning_details",
+      "reason": "reasoning from google-gemini-v1 is not Claude's own"
+    },
+    {
+      "field": "messages[1].reasoning_details",
+      "reason": "a thinking block without its signature cannot be replayed"
+    }
+  ],
+  "emulated": [],
+  "adjusted": []
+}

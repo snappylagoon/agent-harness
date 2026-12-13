@@ -1,0 +1,23 @@
+{
+  "dropped": [
+    {
+      "field": "user",
+      "reason": "the Gemini Developer API has no slot for it; it stays in the run record"
+    }
+  ],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "messages[4]",
+      "from": "developer",
+      "to": "user",
+      "reason": "a system message mid-conversation travels as user text"
+    },
+    {
+      "field": "temperature",
+      "from": 2.5,
+      "to": 2,
+      "reason": "the provider takes 0 to 2"
+    }
+  ]
+}

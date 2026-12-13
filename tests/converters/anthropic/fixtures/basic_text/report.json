@@ -1,0 +1,12 @@
+{
+  "dropped": [],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "messages[5]",
+      "from": "developer",
+      "to": "user",
+      "reason": "a system message mid-conversation travels as user text"
+    }
+  ]
+}

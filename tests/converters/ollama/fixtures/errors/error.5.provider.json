@@ -1,0 +1,5 @@
+{
+  "status": 400,
+  "text": "{\"error\":\"invalid options\"}",
+  "modelId": "qwen3:8b"
+}

@@ -1,0 +1,147 @@
+{
+  "modelId": "eu.anthropic.claude-sonnet-4-6",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "text": "weather?"
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "reasoningContent": {
+            "reasoningText": {
+              "text": "let me check",
+              "signature": "sig-1"
+            }
+          }
+        },
+        {
+          "text": "checking"
+        },
+        {
+          "toolUse": {
+            "toolUseId": "toolu_01_a",
+            "name": "weather",
+            "input": {
+              "city": "Porto",
+              "units": [
+                "c"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "toolResult": {
+            "toolUseId": "toolu_01_a",
+            "content": [
+              {
+                "text": "sunny"
+              }
+            ],
+            "status": "success"
+          }
+        }
+      ]
+    },
+    {
+      "role": "assistant",
+      "content": [
+        {
+          "reasoningContent": {
+            "redactedContent": {
+              "$bytes": "b3BhcXVl"
+            }
+          }
+        },
+        {
+          "toolUse": {
+            "toolUseId": "toolu_01_a",
+            "name": "weather",
+            "input": {
+              "city": "Porto",
+              "units": [
+                "c"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "toolResult": {
+            "toolUseId": "toolu_01_a",
+            "content": [
+              {
+                "text": "boom"
+              }
+            ],
+            "status": "error"
+          }
+        },
+        {
+          "cachePoint": {
+            "type": "default"
+          }
+        },
+        {
+          "text": "thanks"
+        },
+        {
+          "cachePoint": {
+            "type": "default"
+          }
+        }
+      ]
+    }
+  ],
+  "system": [
+    {
+      "text": "use tools"
+    }
+  ],
+  "inferenceConfig": {
+    "maxTokens": 4096
+  },
+  "toolConfig": {
+    "tools": [
+      {
+        "toolSpec": {
+          "name": "weather",
+          "description": "weather in a city",
+          "inputSchema": {
+            "json": {
+              "type": "object",
+              "properties": {
+                "city": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "additionalModelRequestFields": {
+    "thinking": {
+      "type": "adaptive",
+      "display": "summarized"
+    },
+    "output_config": {
+      "effort": "high"
+    }
+  }
+}

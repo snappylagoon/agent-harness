@@ -1,0 +1,48 @@
+{
+  "name": "@agent-harness/host",
+  "version": "0.1.0",
+  "description": "The host: boots the kernel, builds the session environment from its registries and seams, runs the background loops",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-agent": "workspace:*",
+    "@agent-harness/plugin-agents": "workspace:*",
+    "@agent-harness/plugin-auth": "workspace:*",
+    "@agent-harness/plugin-harnesses": "workspace:*",
+    "@agent-harness/plugin-mcp": "workspace:*",
+    "@agent-harness/plugin-marketplace": "workspace:*",
+    "@agent-harness/plugin-commands": "workspace:*",
+    "@agent-harness/plugin-prompts": "workspace:*",
+    "@agent-harness/plugin-providers": "workspace:*",
+    "@agent-harness/plugin-seams": "workspace:*",
+    "@agent-harness/plugin-secrets": "workspace:*",
+    "@agent-harness/plugin-skills": "workspace:*",
+    "@agent-harness/event-bus": "workspace:*",
+    "@agent-harness/notifications": "workspace:*",
+    "@agent-harness/plugin-storage": "workspace:*",
+    "@agent-harness/plugin-ui": "workspace:*",
+    "@agent-harness/openrouter": "workspace:*",
+    "@agent-harness/plugin-trace": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "@agent-harness/storage": "workspace:*",
+    "@agent-harness/webhooks": "workspace:*",
+    "@xterm/headless": "6.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

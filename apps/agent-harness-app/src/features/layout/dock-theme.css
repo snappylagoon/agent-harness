@@ -1,0 +1,35 @@
+/* The dock library's variables mapped to the app's shadcn tokens. `.dock-theme` is the class of the custom theme given to the library (`DOCK_THEME`), so
+   it replaces the library's default dark theme instead of sitting under it: the dock follows the light and the dark theme of the app (the `.dark` class on
+   the root changes the tokens, this file has no colour of its own). The geometry of tabs and bars is in `components/ui/tab-look.css`, shared with the
+   right and settings sidebars. */
+.dock-theme {
+  --dv-group-view-background-color: var(--background);
+  --dv-tabs-and-actions-container-background-color: var(--tab-strip-background);
+  --dv-activegroup-visiblepanel-tab-background-color: var(--tab-background-selected);
+  --dv-activegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-inactivegroup-visiblepanel-tab-background-color: var(--tab-background-selected);
+  --dv-inactivegroup-hiddenpanel-tab-background-color: transparent;
+  --dv-activegroup-visiblepanel-tab-color: var(--tab-foreground-selected);
+  --dv-activegroup-hiddenpanel-tab-color: var(--tab-foreground);
+  --dv-inactivegroup-visiblepanel-tab-color: var(--tab-foreground);
+  --dv-inactivegroup-hiddenpanel-tab-color: var(--tab-foreground);
+  --dv-separator-border: var(--border);
+  --dv-paneview-header-border-color: var(--border);
+  --dv-tab-divider-color: var(--border);
+  --dv-sash-color: transparent;
+  --dv-active-sash-color: transparent;
+  --dv-paneview-active-outline-color: var(--ring);
+  --dv-icon-hover-background-color: var(--accent);
+  --dv-drag-over-background-color: color-mix(in oklab, var(--primary) 20%, transparent);
+  --dv-drag-over-border-color: var(--primary);
+  --dv-edge-dock-indicator-color: var(--primary);
+  --dv-tabs-container-scrollbar-color: var(--border);
+  --dv-tabs-and-actions-container-font-size: 0.875rem;
+  --dv-tabs-and-actions-container-height: 2.25rem;
+  --dv-tab-font-size: 0.875rem;
+  --dv-tab-margin: 0 2px;
+  --dv-tab-border-radius: var(--radius-md);
+  --dv-border-radius: var(--radius-md);
+  --dv-active-sash-transition-delay: 0s;
+  color: var(--foreground);
+}

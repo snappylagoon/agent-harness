@@ -1,0 +1,520 @@
+/**
+ * Sub-agents with sessions (docs/JOBS_AND_SUBAGENT_SESSIONS.md, section 2).
+ *
+ * A delegate run through a session host is a **child session**: a real session (`sessionType: "subagent"`, owned by the lead's
+ * caller) with its own timeline, one turn, messages, calls, events, usage and trace, linked to the lead's turn and call by
+ * `parentSessionId`, `parentTurnId` and `parentCallId`. `SessionDelegateRunner` makes and runs it; the turn runner hands one
+ * to every agent request (`delegateRunner`), so a delegate's call reaches it through `AiToolInvocation.delegates`.
+ *
+ * - The child's turn is an ordinary turn, started and executed with the session services, so it is journaled as any is.
+ * - Approvals move up the chain of parent sessions. An approver the host gave a run (an explicit one) is lent down to its
+ *   delegates, and on to theirs, so an ask goes to the nearest ancestor that has one. When no run up the chain has one, the
+ *   child's asks are raised at the origin session as stored asks (`EscalatingApprover`, SessionApprovals.ts), answerable there
+ *   and from every session on the way.
+ * - The child's budget is the delegate's own. Stopping the lead (`input.signal`) cancels the child's turn.
+ * - A child with delegates of its own makes grandchild sessions, linked to the child: its turn is given a runner as well.
+ * - Reading a child needs the right to view its parent (`loadSession`).
+ */
+
+import type { AiAgent } from "@agent-harness/agent/Agent";
+import type { AiDelegate, AiDelegateRun, IAiDelegateRunner } from "@agent-harness/agent/Delegates";
+import { aiAgentResponseOutputText } from "@agent-harness/agent";
+import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
+import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import { type AiCaller, AiCallerSchema } from "@agent-harness/core/Caller";
+import { SessionAction, visibilityNothing } from "../Access";
+import { AgentRole, AiRole, aiMessageText, delegateState } from "@agent-harness/core";
+import type { DelegateState, DelegateStateCause } from "@agent-harness/core";
+import { type AgentForOptions, type BuiltAgent, type IAgentSource, StaticAgentSource, isBuiltAgent } from "../Agents";
+import { SessionNotFound } from "../Errors";
+import { emitSubagentStart } from "../Hooks";
+import { AiTurnOutcome } from "@agent-harness/agent";
+import { type Issue, type Session, type SessionConfig, type SessionTurnState, newSessionProject, newSessionSettings, newSessionType, referencePathsOf } from "../records";
+import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import { requestCancel } from "./SessionCancel";
+import { EscalatingApprover, cancelApprovalsOf, chainOf, isEscalating } from "./SessionApprovals";
+import { catalogEntryOf } from "./SessionAgentBinding";
+import { createSession } from "./Sessions";
+import type { executeTurn, startTurn } from "./SessionTurns";
+import { sessionConfigOf } from "./SessionSettings";
+import { sessionUsage } from "../repositories/Turns";
+import { childLabels, delegateBrief, settleIssueFor, settleOf, startIssueFor } from "./DelegateIssues";
+import { IssueService } from "./Issues";
+import { type SessionEnv, loadSession, requireInput } from "./Support";
+
+/** The session type of a sub-agent's session. */
+export const SUBAGENT_SESSION_TYPE = "subagent";
+
+/** How much of the task a child's title keeps. */
+const TITLE_TASK_CHARS = 60;
+
+/**
+ * Make sure the `subagent` session type exists (a deployment that seeds its types may seed it too). Does not commit. An upsert
+ * that keeps what is there, not a check and an insert: parallel delegates of one lead all ensure it at once, and none may fail.
+ */
+export async function ensureSubAgentSessionType(uow: ISessionUnitOfWork): Promise<void> {
+  await uow.sessionTypes.ensure(
+    newSessionType({
+      code: SUBAGENT_SESSION_TYPE,
+      name: "Sub-agent",
+      description: "The session a delegate of another agent runs in: linked to the lead's turn and call.",
+    }),
+  );
+}
+
+/**
+ * An agent source for a child's turn: the delegate's agent, committing through the child's journal. `approver` is who it asks:
+ * an explicit one lent from up the chain, else the escalating one; an agent that has an approver of its own and is lent none
+ * keeps it (`null` here).
+ */
+class DelegateAgentSource extends StaticAgentSource {
+  constructor(agent: AiAgent, approver: AiApprover | null) {
+    super((_session, _config, commit) => {
+      const own = agent.withCommit(commit);
+      if (approver !== null) {
+        own.approveWith(approver);
+      }
+      return own;
+    });
+  }
+}
+
+/**
+ * The agent source of a catalog delegate's child: the host's own (`env.agents`, which lays the child's `delegate` binding over its
+ * agent), asked as a delegate is, with the approver lent down the chain.
+ */
+class CatalogDelegateSource implements IAgentSource {
+  constructor(
+    private readonly inner: IAgentSource,
+    private readonly approver: AiApprover | null,
+  ) {}
+
+  async agentFor(session: Session, config: SessionConfig, options: AgentForOptions): Promise<AiAgent | BuiltAgent> {
+    const built = await this.inner.agentFor(session, config, options);
+    const agent = isBuiltAgent(built) ? built.agent : built;
+    if (this.approver !== null) {
+      agent.approveWith(this.approver);
+    }
+    return built;
+  }
+}
+
+/**
+ * What a child's turn is started and executed with (`SessionTurns.ts`). Handed in, so this file does not import the module
+ * whose turns it runs: that would close an import cycle with the turn runner.
+ */
+export type SubAgentTurns = { readonly startTurn: typeof startTurn; readonly executeTurn: typeof executeTurn };
+
+/** Runs a delegate as a child session of one turn of the lead's session. */
+export class SessionDelegateRunner implements IAiDelegateRunner {
+  constructor(
+    private readonly env: SessionEnv,
+    private readonly turns: SubAgentTurns,
+    private readonly parentSessionId: string,
+    private readonly parentTurnId: string,
+    /** The lead turn's explicit approver: the one the host gave the run, not the session approver the turn runner installs. */
+    private readonly explicit: AiApprover | null = null,
+  ) {}
+
+  async run(input: Parameters<IAiDelegateRunner["run"]>[0]): Promise<AiDelegateRun> {
+    const parent = await this.env.uow.sessions.get(this.parentSessionId);
+    if (parent === null) {
+      throw new SessionNotFound("session_not_found", `no session ${this.parentSessionId}`);
+    }
+    const caller: AiCaller = input.caller ?? AiCallerSchema.parse({ id: parent.ownerId });
+    // the nearest explicit approver wins: the lead's is lent (the escalating one a lead's own run was given is not explicit)
+    const lent = isEscalating(this.explicit) ? null : this.explicit;
+    const escalating =
+      lent === null && input.delegate.agent.approver === null
+        ? new EscalatingApprover(this.env, {
+            callerId: caller.id,
+            timeoutSeconds: resolveApprovalSettings(input.delegate.agent.settings.approvals).approvalTimeout,
+          })
+        : null;
+    const approver = lent ?? (escalating !== null ? escalating.approver : null);
+    // a child with a unit of its own where there is one (another connection), else the lead's
+    const unit = this.env.openUnit !== null ? this.env.openUnit() : this.env.uow;
+    const own = unit !== this.env.uow;
+    // a delegate that names a catalog agent runs as it: refused here (a tool error the lead's model reads) before any session is made
+    const catalogId = input.delegate.agentId ?? null;
+    if (catalogId !== null) {
+      await catalogEntryOf(this.env, catalogId);
+    }
+    const childEnv: SessionEnv = {
+      ...this.env,
+      uow: unit,
+      agents: catalogId === null || this.env.agents === null ? new DelegateAgentSource(input.delegate.agent, approver) : new CatalogDelegateSource(this.env.agents, approver),
+    };
+    // the issue the lead gave it, read in the lead's project (a failure is logged: the delegate runs without it)
+    let issues: IssueService | null = null;
+    let issue: Issue | null = null;
+    if (input.issue !== undefined) {
+      try {
+        const bound = await this.env.uow.sessionProjects.get(this.parentSessionId);
+        if (bound !== null) {
+          issues = new IssueService({ uow: unit, access: this.env.access, tenant: parent.tenant, clock: this.env.clock });
+          issue = (await issues.getByNumber(caller, bound.projectId, input.issue)).issue;
+        }
+      } catch (error) {
+        console.warn(`issue #${input.issue} could not be read for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    const scrub = this.env.scrubText ?? undefined;
+    let stop: (() => void) | null = null;
+    let childId: string | null = null;
+    let ran = false;
+    try {
+      await ensureSubAgentSessionType(unit);
+      const made = await createSession(childEnv, {
+        caller,
+        agentRef: catalogId ?? input.delegate.name,
+        ...(catalogId === null ? {} : { agent: catalogId, agentRole: AgentRole.Delegate }),
+        tenant: parent.tenant,
+        sessionType: SUBAGENT_SESSION_TYPE,
+        title: `${input.delegate.name}: ${input.task.slice(0, TITLE_TASK_CHARS)}`,
+        trigger: "subagent",
+        parentSessionId: this.parentSessionId,
+        parentTurnId: this.parentTurnId,
+        parentCallId: input.callId,
+        teamRef: parent.teamRef,
+        // the lead's labels too (a team label, a cost centre): a policy that shows a team its sessions by label, and a search
+        // that applies it in the SQL, then shows the team the sub-agents' sessions as `mayView` already lets it read them
+        labels: childLabels(parent.labels, issue === null ? null : issue.number),
+      });
+      const child = made.session;
+      childId = child.id;
+      // a delegate of a project chat works in the same project and task folder: the host serves folders by the child's own row
+      const inherited = await this.env.uow.sessionProjects.get(this.parentSessionId);
+      if (inherited !== null) {
+        await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: inherited.workspace }));
+      }
+      // and reads the same reference folders: the child's own layer carries the lead's effective paths
+      const references = referencePathsOf(await sessionConfigOf(this.env, parent));
+      if (references.length > 0) {
+        await unit.sessionSettings.add(
+          newSessionSettings({ sessionId: child.id, version: 1, config: { references: { paths: references } }, createdAt: this.env.clock.now(), createdBy: caller.id }),
+        );
+      }
+      if (issues !== null && issue !== null) {
+        try {
+          await startIssueFor(issues, caller, { issue, delegate: input.delegate.name, childSessionId: child.id });
+        } catch (error) {
+          console.warn(`issue #${issue.number} could not be started for ${input.delegate.name}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+      // the model: the one the lead named for this delegate, else the one its own turn runs on
+      const leadModel = input.model ?? (await unit.turns.get(this.parentTurnId))?.model ?? null;
+      const started = await this.turns.startTurn(childEnv, {
+        caller,
+        sessionId: child.id,
+        message: issue === null ? input.task : delegateBrief(issue, input.task, scrub),
+        settings: AiAgentConfigSchema.parse({
+          // the limits the delegate names; the child's own type and agent settings say the rest, and none is a limit
+          budget: input.budget,
+          // a delegate runs on the model its lead's turn ran on (the lead's call chose it, so the child's own default would be another model)
+          ...(leadModel === null ? {} : { generation: { text: { model: leadModel } } }),
+        }),
+        instructions: input.instructions ?? null,
+        metadata: { delegate: input.delegate.name, delegated_by_call: input.callId, origin_session_id: this.parentSessionId },
+      });
+      if (escalating !== null) {
+        // its asks are raised at the origin of the chain this child hangs from
+        escalating.bind({ chain: await chainOf(childEnv, child.id), turnId: started.turn.id });
+      }
+      await unit.commit();
+      input.onSession?.(child.id);
+
+      emitSubagentStart(childEnv, {
+        child,
+        childTurnId: started.turn.id,
+        parentSessionId: this.parentSessionId,
+        parentTurnId: this.parentTurnId,
+        parentCallId: input.callId,
+        delegate: input.delegate.name,
+        task: input.task,
+        budget: input.budget,
+      });
+      const run = this.turns.executeTurn(childEnv, { turnId: started.turn.id, worker: childEnv.worker });
+      stop = (): void => {
+        void this.cancelChild(childEnv, caller, child, started.turn.id, run.cancel("the lead was stopped"));
+      };
+      input.signal?.addEventListener("abort", stop, { once: true });
+      if (input.signal?.aborted === true) {
+        stop();
+      }
+      ran = true;
+      let out: Awaited<typeof run>;
+      try {
+        out = await run;
+      } catch (error) {
+        await this.settleIssue(unit, issues, caller, issue, input.delegate.name, AiTurnOutcome.Failed, error instanceof Error ? error.message : String(error), scrub);
+        throw error;
+      }
+      await this.settleIssue(unit, issues, caller, issue, input.delegate.name, out.response.status, aiAgentResponseOutputText(out.response), scrub);
+      return { response: out.response, childSessionId: child.id };
+    } finally {
+      // whatever happened, from the first statement on: the listener, the asks, and the child's unit (a connection) are let go
+      if (stop !== null) {
+        input.signal?.removeEventListener("abort", stop);
+      }
+      if (escalating !== null) {
+        // the turn is over: what it still asked of the origin session is no longer asked
+        escalating.close();
+        if (childId !== null) {
+          await this.cancelAsks(childEnv, childId);
+        }
+      }
+      if (own) {
+        // a unit whose turn never ran has nothing to keep
+        await (ran ? unit.commit() : unit.rollback()).catch((error: unknown) => {
+          console.warn(`the child's unit could not be closed: ${error instanceof Error ? error.message : String(error)}`);
+        });
+      }
+    }
+  }
+
+  /** The end of the child's turn on its issue (DelegateIssues.ts). Never throws: the delegate's result does not depend on the board. */
+  private async settleIssue(
+    unit: ISessionUnitOfWork,
+    issues: IssueService | null,
+    caller: AiCaller,
+    issue: Issue | null,
+    delegate: string,
+    status: AiTurnOutcome,
+    said: string,
+    scrub: ((text: string) => string) | undefined,
+  ): Promise<void> {
+    if (issues === null || issue === null) {
+      return;
+    }
+    try {
+      await settleIssueFor(issues, caller, issue.id, delegate, settleOf(delegate, status, said, scrub));
+      await unit.commit();
+    } catch (error) {
+      console.warn(`issue #${issue.number} could not be settled for ${delegate}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** The child's pending asks become canceled, in the unit that ran it. */
+  private async cancelAsks(env: SessionEnv, childSessionId: string): Promise<void> {
+    try {
+      await cancelApprovalsOf(env, childSessionId);
+      await env.uow.commit();
+    } catch (error) {
+      console.warn(`the pending approvals of ${childSessionId} could not be canceled: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  /** Record the cancel on the child's turn, for a reader in another process; the running loop is already told. */
+  private async cancelChild(env: SessionEnv, caller: AiCaller, child: Session, turnId: string, running: boolean): Promise<void> {
+    if (!running) {
+      return;
+    }
+    try {
+      await requestCancel(env, { caller, sessionId: child.id, turnId, reason: "the lead was stopped", by: "system" });
+      await env.uow.commit();
+    } catch {
+      // the loop was stopped in this process: a cancel that cannot be recorded changes nothing it does
+    }
+  }
+}
+
+export type ListSubAgentSessionsInput = {
+  readonly caller: AiCaller;
+  /** The lead's session. */
+  readonly sessionId: string;
+  /** Only the sub-agents of this turn of it. */
+  readonly turnId?: string | null;
+};
+
+/**
+ * The sessions the lead's session (or one of its turns) started, oldest first. Whoever may view the lead's session may read
+ * them; a turn that is not the session's is not found.
+ */
+export async function listSubAgentSessions(env: SessionEnv, input: ListSubAgentSessionsInput): Promise<readonly Session[]> {
+  const parent = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
+  if (input.turnId !== undefined && input.turnId !== null) {
+    const turn = await env.uow.turns.get(input.turnId);
+    if (turn === null || turn.sessionId !== parent.id) {
+      throw new SessionNotFound("turn_not_found", `no turn ${input.turnId} in this session`);
+    }
+  }
+  return await env.uow.sessions.childrenOf(parent.id, { parentTurnId: input.turnId ?? null });
+}
+
+/**
+ * A sub-agent's session with how its work stands: what a graph of sub-agents shows without a call per child. `turnState` is the
+ * state of its latest turn on its active timeline (null before it has one); `startedAt` and `endedAt` are that turn's; `turnCount`,
+ * `totalTokens` and `costUsd` are the whole session's (`costUsd` is null when no turn of it was priced); `childCount` is how many
+ * sessions it started itself; `pendingApprovals` is how many asks it holds that wait for a person.
+ */
+export type SubAgentSession = Session & {
+  readonly turnState: SessionTurnState | null;
+  readonly turnCount: number;
+  readonly totalTokens: number;
+  readonly costUsd: string | null;
+  readonly startedAt: Date | null;
+  readonly endedAt: Date | null;
+  readonly childCount: number;
+  readonly pendingApprovals: number;
+};
+
+/** The most characters of a delegated task a `DelegateSession` keeps. */
+export const DELEGATE_TASK_CHARS = 200;
+
+/** The most delegates one `listDelegates` call reads (a whole project's). */
+export const DELEGATES_LIMIT = 500;
+
+/** `listSubAgentSessions`, each child with its state (`SubAgentSession`). Same access rules and order. */
+export async function listSubAgents(env: SessionEnv, input: ListSubAgentSessionsInput): Promise<readonly SubAgentSession[]> {
+  return (await withState(env, await listSubAgentSessions(env, input))).map((row) => row.session);
+}
+
+type StatedChild = { readonly session: SubAgentSession; readonly firstTurnId: string | null; readonly lastEventAt: Date | null };
+
+/** The state of each child (`SubAgentSession`), read in a fixed number of queries whatever their count. */
+async function withState(env: SessionEnv, children: readonly Session[]): Promise<readonly StatedChild[]> {
+  const ids = children.map((child) => child.id);
+  const timelines = [...new Set(children.flatMap((child) => (child.activeTimelineId === null ? [] : [child.activeTimelineId])))];
+  const usages = await env.uow.turns.usageOfSessions(ids);
+  const onTimeline = await env.uow.turns.onTimelines(timelines);
+  const childCounts = await env.uow.sessions.childCounts(ids);
+  const pending = await env.uow.approvalAsks.pendingCounts(ids);
+  return children.map((child) => {
+    const usage = usages.get(child.id) ?? sessionUsage();
+    const turns = child.activeTimelineId === null ? [] : (onTimeline.get(child.activeTimelineId) ?? []);
+    const latest = turns.length === 0 ? null : turns[turns.length - 1]!;
+    return {
+      firstTurnId: turns.length === 0 ? null : turns[0]!.id,
+      lastEventAt: latest === null ? null : (latest.lastEventAt ?? latest.startedAt),
+      session: {
+        ...child,
+        turnState: latest === null ? null : latest.state,
+        turnCount: usage.turns,
+        totalTokens: usage.tokens,
+        costUsd: usage.turns === 0 || usage.unpricedTurns >= usage.turns ? null : usage.costUsd,
+        startedAt: latest === null ? null : latest.startedAt,
+        endedAt: latest === null ? null : latest.endedAt,
+        childCount: childCounts.get(child.id) ?? 0,
+        pendingApprovals: pending.get(child.id) ?? 0,
+      },
+    };
+  });
+}
+
+/**
+ * A delegate's session as a chat's pane shows it: its state (`SubAgentSession`), `task` (the first line of what it was asked,
+ * cut to `DELEGATE_TASK_CHARS`; empty when unknown) and `parentTitle` (the title of the session that started it; null when
+ * that has none).
+ */
+export type DelegateSession = SubAgentSession & {
+  readonly task: string;
+  readonly parentTitle: string | null;
+  /** `delegateState` of the newest turn, as seen by the caller (docs/AGENT_SESSIONS.md, "Agent states"). */
+  readonly agentState: DelegateState;
+  /** Why `agentState` is `unknown`; null for every other state. */
+  readonly agentStateCause: DelegateStateCause | null;
+  /** When the caller last opened the session (`sessions.mark_seen`); null when never. */
+  readonly viewedAt: Date | null;
+};
+
+export type ListDelegatesInput = {
+  readonly caller: AiCaller;
+  /** The delegates of this chat. */
+  readonly sessionId?: string | null;
+  /** The delegates of every chat of this project the caller may view. */
+  readonly projectId?: string | null;
+};
+
+/** The first non-empty line of a task, cut to `DELEGATE_TASK_CHARS` with an ellipsis. */
+export function taskLine(text: string): string {
+  const line = text.split(/\r?\n/).map((part) => part.trim()).find((part) => part.length > 0) ?? "";
+  return line.length > DELEGATE_TASK_CHARS ? `${line.slice(0, DELEGATE_TASK_CHARS - 1)}…` : line;
+}
+
+/** How many generations of delegates under a chat a listing follows (a delegate of a delegate is one more). */
+export const DELEGATE_DEPTH = 8;
+
+/**
+ * Every session under `rootId` (its delegates, theirs, and so on), oldest first: one query per generation, not per child.
+ * A chat's delegates listing shows the whole tree, so a nested delegate is listed like a direct one.
+ */
+async function descendantsOf(env: SessionEnv, rootId: string): Promise<readonly Session[]> {
+  const seen = new Set<string>([rootId]);
+  const found: Session[] = [];
+  let level: readonly string[] = [rootId];
+  for (let depth = 0; depth < DELEGATE_DEPTH && level.length > 0 && found.length < DELEGATES_LIMIT; depth += 1) {
+    const next = (await env.uow.sessions.childrenOfMany(level)).filter((child) => !seen.has(child.id));
+    next.forEach((child) => seen.add(child.id));
+    found.push(...next);
+    level = next.map((child) => child.id);
+  }
+  return found.sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) || a.id.localeCompare(b.id)).slice(0, DELEGATES_LIMIT);
+}
+
+/**
+ * The delegates of one chat (`sessionId`, with theirs under them) or of a whole project (`projectId`), oldest first, each with its state, its task and
+ * its parent's title: exactly one of the two is given. A fixed number of queries whatever the count (no call per child).
+ * A chat's needs the right to view it; a project's are the sub-agent sessions bound to it that the caller may view.
+ */
+export async function listDelegates(env: SessionEnv, input: ListDelegatesInput): Promise<readonly DelegateSession[]> {
+  const bySession = input.sessionId !== undefined && input.sessionId !== null;
+  const byProject = input.projectId !== undefined && input.projectId !== null;
+  requireInput(bySession !== byProject, "give exactly one of session_id and project_id");
+  let children: readonly Session[];
+  if (bySession) {
+    const parent = await loadSession(env, input.sessionId as string, input.caller, { action: SessionAction.View });
+    children = await descendantsOf(env, parent.id);
+  } else {
+    const visible = env.access.visibility(input.caller);
+    if (visibilityNothing(visible)) {
+      return [];
+    }
+    const found = await env.uow.sessions.list({
+      visible,
+      sessionType: SUBAGENT_SESSION_TYPE,
+      projectId: input.projectId as string,
+      limit: DELEGATES_LIMIT,
+    });
+    children = [...found].sort((a, b) => (a.createdAt?.getTime() ?? 0) - (b.createdAt?.getTime() ?? 0) || a.id.localeCompare(b.id));
+  }
+  const stated = await withState(env, children);
+  const firstTurns = stated.flatMap((row) => (row.firstTurnId === null ? [] : [row.firstTurnId]));
+  const messages = await env.uow.messages.ofTurns(firstTurns);
+  const taskOf = new Map<string, string>();
+  for (const message of messages) {
+    if (!taskOf.has(message.turnId) && message.message.role === AiRole.USER) {
+      taskOf.set(message.turnId, taskLine(aiMessageText(message.message)));
+    }
+  }
+  const parents = await env.uow.sessions.byIds([...new Set(children.flatMap((child) => (child.parentSessionId === null ? [] : [child.parentSessionId])))]);
+  const titleOf = new Map(parents.map((parent) => [parent.id, parent.title ?? null] as const));
+  // the caller's views of every listed session: one query per tenant (a listing is of one tenant in practice)
+  const viewedOf = new Map<string, Date>();
+  for (const tenant of new Set(children.map((child) => child.tenant))) {
+    const ofTenant = children.filter((child) => child.tenant === tenant).map((child) => child.id);
+    for (const view of await env.uow.sessionViews.ofSessions(tenant, input.caller.id, ofTenant)) {
+      viewedOf.set(view.sessionId, view.viewedAt);
+    }
+  }
+  const now = env.clock.now();
+  return stated.map(({ session, firstTurnId, lastEventAt }) => {
+    const viewedAt = viewedOf.get(session.id) ?? null;
+    const { state, cause } = delegateState({
+      turnState: session.turnState,
+      pendingApprovals: session.pendingApprovals,
+      endedAt: session.endedAt,
+      viewedAt,
+      lastEventAt,
+      now,
+    });
+    return {
+      ...session,
+      task: firstTurnId === null ? "" : (taskOf.get(firstTurnId) ?? ""),
+      parentTitle: session.parentSessionId === null ? null : (titleOf.get(session.parentSessionId) ?? null),
+      agentState: state,
+      agentStateCause: cause,
+      viewedAt,
+    };
+  });
+}

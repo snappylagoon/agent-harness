@@ -1,0 +1,242 @@
+import { appendFileSync, mkdirSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+import { WORKSPACES_ENV } from "@agent-harness/agent";
+import { PROJECTS_ENV } from "@agent-harness/core";
+import { createHost } from "@agent-harness/host";
+import { COMMANDS_DIR_ENV } from "@agent-harness/plugin-commands";
+import { PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
+import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host";
+
+import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
+import { startApiServer } from "./Server";
+import type { ApiServer } from "./Server";
+
+// the API program and `agha serve`: build a host from a plugins file and the environment, serve it, print where it listens.
+
+export const LAUNCH_TOKEN_ENV = "AGENT_HARNESS_LAUNCH_TOKEN";
+
+const USAGE = `the API server (REST and WebSocket) in front of one host
+
+  --plugins <file>        plugins file (or AGENT_HARNESS_PLUGINS)
+  --data <dir>            the data folder of a program that has its own plugin rows (or AGENT_HARNESS_DATA_DIR)
+  --files <dir>           local file store for attachments (or AGENT_HARNESS_FILES_DIR)
+  --trace <dir>           local trace store: the full event log of each turn (or AGENT_HARNESS_TRACE_DIR)
+  --workspace-folders <file>  the file that lists the folders given to the file tools besides each session's own (or AGENT_HARNESS_WORKSPACE_FOLDERS; default <data>/workspace-folders.json)
+  --workspaces <dir>      the base folder of the sessions' working folders, <dir>/<session id>, where the file tools read and write (or AGENT_HARNESS_WORKSPACES_DIR)
+  --projects <dir>        the projects base: each project has its folder <dir>/<slug> (or AGENT_HARNESS_PROJECTS_DIR; default ./projects)
+  --system-prompt <file>  the system prompt the program ships, markdown, read at the start of every turn (or AGENT_HARNESS_SYSTEM_PROMPT; docs/SYSTEM_PROMPT.md)
+  --system-prompt-dir <dir>  the person's folder: its system_prompt.md replaces that file and its system_prompt.append.md is added after (or AGENT_HARNESS_SYSTEM_PROMPT_DIR)
+  --commands <dir>        the user's command files, markdown, one per command (or AGENT_HARNESS_COMMANDS_DIR); a missing folder is no error
+  --prompts <dir>         the user's operation prompts, one op_<operation>.md per overridden prompt (or AGENT_HARNESS_PROMPTS_DIR); made when missing; what prompts.* edit
+  --agent-model <model>   the host's agent model (or AGENT_HARNESS_AGENT_MODEL)
+  --tenant <name>         the host's tenant, default "default" (or AGENT_HARNESS_TENANT)
+  --web-dir <dir>         the versioned web bundles of the app, served under /app-bundle/ (or AGENT_HARNESS_WEB_DIR; default <data>/web when --data is set)
+  --host <address>        listen address, default 127.0.0.1
+  --port <n>              listen port, default 0 (a free one)
+  --cors-origin <origin>  an origin a browser page may call from (repeatable); none by default
+  --log-file <path>       also append everything written to standard output and standard error to this file, one line per write, folders made (or AGENT_HARNESS_LOG_FILE); a failed write never stops the server
+  --check                 preflight: run the startup schema migration on a COPY of the database, print one JSON line {"event":"preflight","database","stored_version","build_version","added_tables","added_columns","dropped_columns","downgrade_refused","old_build_tolerates","reasons"} and exit (0 when the previous build tolerates it, 3 when not); the database itself is not written
+  --allow-downgrade       open a database whose schema version is newer than this build's (or AGENT_HARNESS_ALLOW_DOWNGRADE=1); without it that is refused
+  --exit-on-stdin-close   stop when standard input closes (a parent process stopping its child; Windows has no SIGTERM)
+
+Authentication: the per-launch token is read from ${LAUNCH_TOKEN_ENV} (agha_launch_<secret>). Other tokens
+come from the auth row of the plugins file (docs/AUTH.md). It prints one line on standard output when it listens:
+  {"event":"listening","port":N,"url":"http://127.0.0.1:N"}
+Stop it with POST /api/v1/harness/shutdown (a token with the admin:operator scope) or by closing its standard input.`;
+
+type Parsed = { readonly values: Map<string, string[]>; readonly flags: Set<string> };
+
+function parse(argv: readonly string[]): Parsed {
+  const values = new Map<string, string[]>();
+  const flags = new Set<string>();
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index]!;
+    if (arg === "--exit-on-stdin-close" || arg === "--help" || arg === "--check" || arg === "--allow-downgrade") {
+      flags.add(arg.slice(2));
+    } else if (arg.startsWith("--") && index + 1 < argv.length) {
+      const name = arg.slice(2);
+      values.set(name, [...(values.get(name) ?? []), argv[(index += 1)]!]);
+    } else {
+      throw new Error(`unknown argument ${arg}\n\n${USAGE}`);
+    }
+  }
+  return { values, flags };
+}
+
+/** Tee standard output (`out`, console.log) and standard error (console.error, process.stderr.write) into a file, synchronously so lines survive a closed stdout. A failed write is ignored. */
+function teeToFile(path: string, out: (line: string) => void): { readonly out: (line: string) => void; readonly restore: () => void } {
+  let ready = false;
+  let inside = false;
+  const append = (text: string): void => {
+    try {
+      if (!ready) {
+        mkdirSync(dirname(path), { recursive: true });
+        ready = true;
+      }
+      appendFileSync(path, text.endsWith("\n") ? text : `${text}\n`);
+    } catch {
+      // the log is a convenience: the server goes on without it
+    }
+  };
+  // console.* may call process.stderr.write inside: `inside` keeps one write from being logged twice
+  const guarded = (original: (...args: unknown[]) => unknown): ((...args: unknown[]) => unknown) => (...args: unknown[]) => {
+    if (inside) {
+      return original(...args);
+    }
+    inside = true;
+    append(args.map((arg) => (typeof arg === "string" ? arg : Bun.inspect(arg))).join(" "));
+    try {
+      return original(...args);
+    } finally {
+      inside = false;
+    }
+  };
+  const log = console.log;
+  const error = console.error;
+  const write = process.stderr.write;
+  console.log = guarded(log.bind(console)) as typeof console.log;
+  console.error = guarded(error.bind(console)) as typeof console.error;
+  process.stderr.write = ((chunk: string | Uint8Array, ...rest: unknown[]) => {
+    if (!inside) {
+      append(typeof chunk === "string" ? chunk : Buffer.from(chunk).toString("utf8"));
+    }
+    return (write as (...args: unknown[]) => boolean).call(process.stderr, chunk, ...rest);
+  }) as typeof process.stderr.write;
+  return {
+    out: (line) => {
+      append(line);
+      try {
+        out(line);
+      } catch {
+        // a closed standard output (EPIPE) must not stop a server that has a log
+      }
+    },
+    restore: () => {
+      console.log = log;
+      console.error = error;
+      process.stderr.write = write;
+    },
+  };
+}
+
+/** What a compiled program adds (`Modules.ts`, docs/COMPILED_BUILD.md): the module map, the extractors, and plugin rows to use when no file is named. */
+export type ServeExtras = {
+  readonly modules?: Readonly<Record<string, object>>;
+  readonly extractors?: HostExtractorsRow;
+  /** The agent model when the program's own rows are used and none is named. */
+  readonly defaultAgentModel?: string;
+  readonly defaultPlugins?: (dataDir: string | undefined) => HostOptions["plugins"];
+};
+
+export type ServeResult = { readonly server: ApiServer; readonly host: IHost } | null;
+
+/** Run the server as the binary does; null after `--help` or a `--check` the previous build tolerates (a `PreflightNotToleratedError` otherwise). Resolves once it listens. */
+export async function serve(argv: readonly string[], env: Record<string, string | undefined> = process.env, plainOut: (line: string) => void = (line) => console.log(line), extras: ServeExtras = {}): Promise<ServeResult> {
+  const { values, flags } = parse(argv);
+  if (flags.has("help")) {
+    plainOut(USAGE);
+    return null;
+  }
+  const one = (name: string, variable: string): string | undefined => values.get(name)?.[0] ?? (env[variable] === "" ? undefined : env[variable]);
+  const dataDir = one("data", "AGENT_HARNESS_DATA_DIR");
+  const named = one("plugins", "AGENT_HARNESS_PLUGINS");
+  const plugins = named ?? extras.defaultPlugins?.(dataDir);
+  if (plugins === undefined) {
+    throw new Error(`a plugins file is required: --plugins <file>\n\n${USAGE}`);
+  }
+  const allowDowngrade = flags.has("allow-downgrade") || env[ALLOW_DOWNGRADE_ENV] === "1";
+  if (flags.has("check")) {
+    const report = await preflight(storageUrlOf(plugins), allowDowngrade);
+    plainOut(JSON.stringify(report));
+    if (!report.old_build_tolerates) {
+      throw new PreflightNotToleratedError(report);
+    }
+    return null;
+  }
+  if (!allowDowngrade) {
+    await refuseSchemaTooNew(storageUrlOf(plugins));
+  }
+  if (allowDowngrade) {
+    // the storage plugin reads it when it opens the database
+    process.env[ALLOW_DOWNGRADE_ENV] = "1";
+  }
+  const tenant = one("tenant", "AGENT_HARNESS_TENANT");
+  // a program with its own rows keeps attachments and traces beside its database
+  const files = one("files", "AGENT_HARNESS_FILES_DIR") ?? (named === undefined && plugins !== undefined ? resolve(dataDir ?? "data", "files") : undefined);
+  const trace = one("trace", "AGENT_HARNESS_TRACE_DIR") ?? (named === undefined ? resolve(dataDir ?? "data", "traces") : undefined);
+  const workspaces = one("workspaces", WORKSPACES_ENV);
+  const projects = one("projects", PROJECTS_ENV);
+  // the folders a person gave the file tools: one small file beside the data (made when the first one is added)
+  const workspaceFolders = resolve(one("workspace-folders", "AGENT_HARNESS_WORKSPACE_FOLDERS") ?? join(dataDir ?? "data", "workspace-folders.json"));
+  const commands = one("commands", COMMANDS_DIR_ENV);
+  const prompts = one("prompts", PROMPTS_DIR_ENV);
+  const promptFile = one("system-prompt", "AGENT_HARNESS_SYSTEM_PROMPT");
+  const promptDir = one("system-prompt-dir", "AGENT_HARNESS_SYSTEM_PROMPT_DIR");
+  const model = one("agent-model", "AGENT_HARNESS_AGENT_MODEL") ?? (named === undefined ? extras.defaultAgentModel : undefined);
+  const launch = (env[LAUNCH_TOKEN_ENV] ?? "") !== "";
+  // a handover (docs/SELF_EDIT.md): the worker name of the process this one replaces, so its jobs become lost at start
+  const previousWorker = (env["AGENT_HARNESS_PREVIOUS_WORKER"] ?? "") === "" ? undefined : env["AGENT_HARNESS_PREVIOUS_WORKER"];
+  const options: HostOptions = {
+    plugins,
+    ...(previousWorker === undefined ? {} : { previousWorker }),
+    ...(tenant === undefined ? {} : { tenant }),
+    ...(files === undefined ? {} : { files: { kind: "local", directory: files } }),
+    ...(trace === undefined ? {} : { trace: { directory: trace } }),
+    ...(workspaces === undefined ? {} : { workspaces: resolve(workspaces) }),
+    workspaceFolders,
+    // where `bash` keeps the whole output of a cut command, beside the data
+    ...(dataDir === undefined ? {} : { toolOutputDir: resolve(dataDir, "tool-output") }),
+    // the hidden per-turn snapshots of the working folders (the Changes feed and undo), beside the data, never inside a working folder
+    ...(dataDir === undefined ? {} : { snapshotsDir: resolve(dataDir, "snapshots") }),
+    ...(projects === undefined ? {} : { projects: resolve(projects) }),
+    ...(commands === undefined ? {} : { commands: resolve(commands) }),
+    ...(prompts === undefined ? {} : { promptsDir: resolve(prompts) }),
+    ...(promptFile === undefined && promptDir === undefined ? {} : { systemPrompt: { ...(promptFile === undefined ? {} : { file: resolve(promptFile) }), ...(promptDir === undefined ? {} : { dir: resolve(promptDir) }) } }),
+    ...(model === undefined ? {} : { agent: { model } }),
+    following: true,
+    // a turn the engine starts (the result of a background delegate, delivered to its chat) is `pending` until something runs it: the server has no caller waiting on it
+    loops: { turns: {} },
+    ...(extras.modules === undefined ? {} : { modules: extras.modules }),
+    ...(extras.extractors === undefined ? {} : { extractors: extras.extractors }),
+    ...(launch ? { auth: { launch: { tokenEnv: LAUNCH_TOKEN_ENV, tenant: tenant ?? "default" } } } : {}),
+  };
+  // a terminal is a shell: only the desktop sidecar (started with the launch token, on loopback) runs them, unless AGENT_HARNESS_TERMINALS says otherwise
+  const terminalsFlag = env["AGENT_HARNESS_TERMINALS"];
+  const terminals = terminalsFlag === undefined || terminalsFlag === "" ? launch : terminalsFlag === "1";
+  const host = await createHost({ ...options, ...(terminals ? { terminals: { enabled: true } } : {}) });
+
+  const webDir = one("web-dir", "AGENT_HARNESS_WEB_DIR") ?? (dataDir === undefined ? undefined : join(dataDir, "web"));
+  const port = one("port", "AGENT_HARNESS_PORT");
+  const fromEnv = (env["AGENT_HARNESS_CORS_ORIGINS"] ?? "").split(",").map((origin) => origin.trim()).filter((origin) => origin !== "");
+  const origins = values.get("cors-origin") ?? (fromEnv.length > 0 ? fromEnv : undefined);
+  const server = await startApiServer({
+    host,
+    ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
+    ...(port === undefined ? {} : { port: Number(port) }),
+    ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),
+    ...(origins === undefined ? {} : { corsOrigins: origins }),
+  });
+  const logFile = one("log-file", "AGENT_HARNESS_LOG_FILE");
+  const tee = logFile === undefined ? undefined : teeToFile(resolve(logFile), plainOut);
+  const out = tee?.out ?? plainOut;
+  if (tee !== undefined) {
+    // the log lives as long as the server: stopping it gives the console back
+    const stop = server.stop.bind(server);
+    (server as { stop: () => Promise<void> }).stop = async () => {
+      tee.restore();
+      await stop();
+    };
+  }
+  if (host.describe().auth === "none") {
+    console.error(`api: the host has no auth seam: every request except /healthz is refused (set ${LAUNCH_TOKEN_ENV} or add an auth row to the plugins file)`);
+  }
+  if (flags.has("exit-on-stdin-close") || env["AGENT_HARNESS_EXIT_ON_STDIN_CLOSE"] === "1") {
+    // the parent closing our standard input is the portable "stop": a hard kill runs no handler on Windows
+    process.stdin.on("end", () => void server.stop());
+    process.stdin.on("close", () => void server.stop());
+    process.stdin.resume();
+  }
+  out(JSON.stringify({ event: "listening", port: server.port, url: server.url }));
+  return { server, host };
+}

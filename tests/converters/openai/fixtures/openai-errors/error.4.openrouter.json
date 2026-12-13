@@ -1,0 +1,14 @@
+{
+  "status": 402,
+  "body": {
+    "error": {
+      "code": 402,
+      "message": "You exceeded your current quota",
+      "metadata": {
+        "error_type": "payment_required",
+        "provider_code": "insufficient_quota"
+      }
+    }
+  },
+  "retryable": false
+}

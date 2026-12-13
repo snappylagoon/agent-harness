@@ -1,0 +1,250 @@
+/**
+ * `MikroSessionUnitOfWork`: `ISessionUnitOfWork` over MikroORM, with the same semantics as `SqlSessionUnitOfWork`: one
+ * transaction begun at the first statement, ended by `commit` / `rollback`; a disposed unit rolls back.
+ *
+ * All 22 repositories are implemented.
+ */
+
+import type { IClock } from "@agent-harness/core";
+import type { IEventLog } from "../../EventLog";
+import type { INotificationRepository } from "../../Notifications";
+import type { IWebhookStore } from "../../Webhooks";
+import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
+import type {
+  IEmbeddingJobRepository,
+  ISessionTurnEdgeRepository,
+  ISessionVectorRepository,
+} from "@agent-harness/sessions/repositories/Embeddings";
+import type { ISessionEventRepository } from "@agent-harness/sessions/repositories/Events";
+import type { ISessionFeedbackRepository } from "@agent-harness/sessions/repositories/Feedback";
+import type {
+  ISessionUnitOfWork,
+  IDocumentVersionRepository,
+  IIssueRepository,
+  IProjectPersonRepository,
+  IProjectRepository,
+  ISessionAgentRepository,
+  ISessionViewRepository,
+  ISessionProjectRepository,
+  ISessionMemoryLabelRepository,
+  ISessionQueueLeaseRepository,
+  ISessionSettingsRepository,
+} from "@agent-harness/sessions";
+import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
+import type { ISessionMemoryRepository } from "@agent-harness/sessions/repositories/Memories";
+import type { ISessionMessageRepository } from "@agent-harness/sessions/repositories/Messages";
+import type { ISessionRequestRepository } from "@agent-harness/sessions/repositories/Requests";
+import type { ISessionTypeRepository } from "@agent-harness/sessions/repositories/SessionTypes";
+import type { ISessionRepository } from "@agent-harness/sessions/repositories/Sessions";
+import type { ISessionSearchRepository } from "@agent-harness/sessions/repositories/Search";
+import type { ISessionSummaryRepository } from "@agent-harness/sessions/repositories/Summaries";
+import type { ISessionTimelineRepository } from "@agent-harness/sessions/repositories/Timelines";
+import type { ISessionToolCallRepository } from "@agent-harness/sessions/repositories/ToolCalls";
+import type { ISessionTraceRepository } from "@agent-harness/sessions/repositories/Traces";
+import type { ISessionTurnRepository } from "@agent-harness/sessions/repositories/Turns";
+import type { ISessionOperationRunRepository } from "@agent-harness/sessions/repositories/OperationRuns";
+import type { ISessionUsageRepository } from "@agent-harness/sessions/repositories/Usage";
+import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIndex";
+import { MikroApiTokens } from "./repositories/ApiTokens";
+import { MikroSessionApprovalAskRepository } from "./repositories/ApprovalAsks";
+import { MikroEventLog } from "./repositories/EventLog";
+import { MikroNotificationRepository } from "./repositories/Notifications";
+import { MikroWebhookStore } from "./repositories/Webhooks";
+import { MikroEmbeddingJobRepository, MikroSessionTurnEdgeRepository, MikroSessionVectorRepository } from "./repositories/Embeddings";
+import { MikroPgvectorIndex } from "./repositories/PgvectorIndex";
+import { MikroBruteForceVectorIndex } from "./repositories/VectorIndex";
+import { MikroSessionEventRepository } from "./repositories/Events";
+import { MikroSessionFeedbackRepository } from "./repositories/Feedback";
+import { MikroSessionFileUnits } from "./repositories/FileUnits";
+import { MikroSessionFiles } from "./repositories/Files";
+import { MikroSessionMemoryRepository } from "./repositories/Memories";
+import { MikroSessionMessageRepository } from "./repositories/Messages";
+import { MikroSessionRequestRepository } from "./repositories/Requests";
+import { MikroSecretKeys, MikroSecrets } from "./repositories/Secrets";
+import { MikroSessionSearchRepository } from "./repositories/Search";
+import { MikroSessionSummaryRepository } from "./repositories/Summaries";
+import { MikroSessionToolCallRepository } from "./repositories/ToolCalls";
+import { MikroSessionTraceRepository } from "./repositories/Traces";
+import { MikroSessionOperationRunRepository } from "./repositories/OperationRuns";
+import { MikroSessionUsageRepository } from "./repositories/Usage";
+import { MikroSessionJobRepository } from "./repositories/Jobs";
+import { MikroDocumentVersionRepository } from "./repositories/DocumentVersions";
+import { MikroIssueRepository } from "./repositories/Issues";
+import { MikroProjectPersonRepository, MikroProjectRepository, MikroSessionProjectRepository } from "./repositories/Projects";
+import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
+import { MikroSessionViewRepository } from "./repositories/SessionViews";
+import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
+import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
+import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
+import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
+import { MikroSessionRepository } from "./repositories/Sessions";
+import { MikroSessionTimelineRepository } from "./repositories/Timelines";
+import { MikroSessionTurnRepository } from "./repositories/Turns";
+import type { MikroUnit } from "./Unit";
+
+/** Errors that say the connection went away (better-sqlite3 and the file under it, or PostgreSQL's `pg` client): what `lostConnection` answers true to. */
+const LOST =
+  /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
+
+export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
+  readonly sessionTypes: ISessionTypeRepository;
+  /** A session's own settings layer, over its type's. */
+  readonly sessionSettings: ISessionSettingsRepository;
+  /** The edit leases of the sessions' queues. */
+  readonly queueLeases: ISessionQueueLeaseRepository;
+  /** The tenant's memory label registry. */
+  readonly memoryLabels: ISessionMemoryLabelRepository;
+  readonly sessionAgents: ISessionAgentRepository;
+  readonly sessionViews: ISessionViewRepository;
+  readonly projects: IProjectRepository;
+  readonly sessionProjects: ISessionProjectRepository;
+  readonly projectPeople: IProjectPersonRepository;
+  readonly issues: IIssueRepository;
+  readonly documentVersions: IDocumentVersionRepository;
+
+  /** The event log and its consumers (EVENT_BUS_PLAN section 3.3); appends join this unit's transaction. */
+  readonly eventLog: IEventLog;
+
+  /** The notification inbox (EVENT_BUS_PLAN section 3.6). */
+  readonly notifications: INotificationRepository;
+  /** Outbound webhook subscriptions and their delivery log (EVENT_BUS_PLAN section 3.7). */
+  readonly webhooks: IWebhookStore;
+
+  readonly sessions: ISessionRepository;
+
+
+  readonly timelines: ISessionTimelineRepository;
+
+  readonly turns: ISessionTurnRepository;
+
+  readonly messages: ISessionMessageRepository;
+
+  readonly toolCalls: ISessionToolCallRepository;
+
+  readonly feedback: ISessionFeedbackRepository;
+
+  readonly events: ISessionEventRepository;
+
+  readonly summaries: ISessionSummaryRepository;
+
+  readonly memories: ISessionMemoryRepository;
+
+  readonly edges: ISessionTurnEdgeRepository;
+
+  readonly vectors: ISessionVectorRepository;
+
+  readonly vectorIndex: IVectorIndex;
+
+  readonly embeddingJobs: IEmbeddingJobRepository;
+
+  readonly search: ISessionSearchRepository;
+
+  readonly traces: ISessionTraceRepository;
+
+  readonly usage: ISessionUsageRepository;
+
+  readonly operationRuns: ISessionOperationRunRepository;
+
+
+  readonly requests: ISessionRequestRepository;
+
+  readonly jobs: ISessionJobRepository;
+
+  readonly approvalAsks: ISessionApprovalAskRepository;
+
+  readonly sessionFiles: ISessionUnitOfWork["sessionFiles"];
+  readonly sessionFileUnits: ISessionUnitOfWork["sessionFileUnits"];
+  readonly secrets: ISessionUnitOfWork["secrets"];
+  readonly secretKeys: ISessionUnitOfWork["secretKeys"];
+
+  readonly apiTokens: ISessionUnitOfWork["apiTokens"];
+
+  constructor(
+    private readonly unit: MikroUnit,
+    readonly clock?: IClock,
+    indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
+  ) {
+    this.sessionTypes = new MikroSessionTypeRepository(unit);
+    this.sessionSettings = new MikroSessionSettingsRepository(unit);
+    this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
+    this.sessionAgents = new MikroSessionAgentRepository(unit);
+    this.sessionViews = new MikroSessionViewRepository(unit);
+    this.projects = new MikroProjectRepository(unit);
+    this.sessionProjects = new MikroSessionProjectRepository(unit);
+    this.projectPeople = new MikroProjectPersonRepository(unit);
+    this.issues = new MikroIssueRepository(unit);
+    this.documentVersions = new MikroDocumentVersionRepository(unit);
+    this.eventLog = new MikroEventLog(unit);
+    this.notifications = new MikroNotificationRepository(unit);
+    this.webhooks = new MikroWebhookStore(unit);
+    this.queueLeases = new MikroSessionQueueLeaseRepository(unit);
+    this.sessions = new MikroSessionRepository(unit);
+    this.timelines = new MikroSessionTimelineRepository(unit);
+    this.turns = new MikroSessionTurnRepository(unit);
+    this.messages = new MikroSessionMessageRepository(unit);
+    this.toolCalls = new MikroSessionToolCallRepository(unit);
+    this.feedback = new MikroSessionFeedbackRepository(unit);
+    this.events = new MikroSessionEventRepository(unit);
+    this.summaries = new MikroSessionSummaryRepository(unit);
+    const pgvector = indexes.pgvector === undefined ? null : new MikroPgvectorIndex(unit, indexes.pgvector.approximate);
+    this.vectorIndex = pgvector ?? new MikroBruteForceVectorIndex(unit);
+    this.memories = new MikroSessionMemoryRepository(unit, this.vectorIndex);
+    this.edges = new MikroSessionTurnEdgeRepository(unit);
+    this.vectors = pgvector === null ? new MikroSessionVectorRepository(unit) : pgvector.vectors;
+    this.embeddingJobs = new MikroEmbeddingJobRepository(unit);
+    this.search = new MikroSessionSearchRepository(unit);
+    this.traces = new MikroSessionTraceRepository(unit);
+    this.usage = new MikroSessionUsageRepository(unit);
+    this.operationRuns = new MikroSessionOperationRunRepository(unit);
+    this.requests = new MikroSessionRequestRepository(unit);
+    this.jobs = new MikroSessionJobRepository(unit);
+    this.approvalAsks = new MikroSessionApprovalAskRepository(unit);
+    this.sessionFiles = new MikroSessionFiles(unit);
+    this.sessionFileUnits = new MikroSessionFileUnits(unit);
+    this.secrets = new MikroSecrets(unit);
+    this.secretKeys = new MikroSecretKeys(unit);
+    this.apiTokens = new MikroApiTokens(unit);
+  }
+
+  /** Whether statements ran since the last commit or rollback. */
+  get pending(): boolean {
+    return this.unit.open;
+  }
+
+  /** How many entities MikroORM's own identity map holds: always 0, by design (`Unit.ts`). */
+  get managed(): number {
+    return this.unit.managed;
+  }
+
+  /** Runs `fn` after this unit's next successful commit (what `afterCommitOf` of the event bus looks for). */
+  afterCommit(fn: () => void): void {
+    this.unit.afterCommit(fn);
+  }
+
+  async commit(): Promise<void> {
+    await this.unit.commit();
+  }
+
+  async rollback(): Promise<void> {
+    await this.unit.rollback();
+  }
+
+  /** Roll back what the block wrote and did not commit, at the end of `await using`. */
+  async [Symbol.asyncDispose](): Promise<void> {
+    await this.unit.rollback();
+  }
+
+  /** Whether `error` says the database connection went away: anywhere in the error's `cause` chain. */
+  lostConnection(error: unknown): boolean {
+    const seen = new Set<unknown>();
+    let current: unknown = error;
+    while (current instanceof Error && !seen.has(current)) {
+      seen.add(current);
+      if (LOST.test(current.message)) {
+        return true;
+      }
+      current = current.cause;
+    }
+    return false;
+  }
+}

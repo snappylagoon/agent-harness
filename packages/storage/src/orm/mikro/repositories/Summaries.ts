@@ -1,0 +1,48 @@
+/** `MikroSessionSummaryRepository`: `ISessionSummaryRepository` over MikroORM (the rolling summaries and the turn summaries). */
+
+import type { SessionSummary, SessionTurnSummary } from "@agent-harness/sessions";
+import type { ISessionSummaryRepository } from "@agent-harness/sessions/repositories/Summaries";
+import { SessionSummaryEntity, SessionTurnSummaryEntity } from "../Entities";
+import type { MikroUnit } from "../Unit";
+import { dropOwners } from "./Embeddings";
+
+export class MikroSessionSummaryRepository implements ISessionSummaryRepository {
+  constructor(private readonly unit: MikroUnit) {}
+
+  async add(summary: SessionSummary): Promise<void> {
+    summary.createdAt ??= this.unit.now();
+    await this.unit.insert(SessionSummaryEntity, summary);
+  }
+
+  async revisions(sessionId: string, timelineId: string): Promise<readonly SessionSummary[]> {
+    return await this.unit.rows<SessionSummary>(SessionSummaryEntity, { sessionId, timelineId }, { orderBy: { revision: "desc" } });
+  }
+
+  async latest(sessionId: string, timelineId: string): Promise<SessionSummary | null> {
+    const newest = await this.unit.rows<SessionSummary>(SessionSummaryEntity, { sessionId, timelineId }, { orderBy: { revision: "desc" }, limit: 1 });
+    return newest[0] ?? null;
+  }
+
+  async addTurnSummary(summary: SessionTurnSummary): Promise<void> {
+    summary.createdAt ??= this.unit.now();
+    await this.unit.insert(SessionTurnSummaryEntity, summary);
+  }
+
+  async turnSummary(turnId: string, timelineId: string): Promise<SessionTurnSummary | null> {
+    return await this.unit.one<SessionTurnSummary>(SessionTurnSummaryEntity, { turnId, timelineId });
+  }
+
+  async turnSummariesOf(sessionId: string, timelineId: string | null = null): Promise<readonly SessionTurnSummary[]> {
+    return await this.unit.rows<SessionTurnSummary>(
+      SessionTurnSummaryEntity,
+      timelineId === null ? { sessionId } : { sessionId, timelineId },
+      { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+    );
+  }
+
+  async removeTurnSummaries(turnId: string): Promise<number> {
+    const found = await this.unit.rows<{ id: string }>(SessionTurnSummaryEntity, { turnId });
+    await dropOwners(this.unit, "turn_summary", found.map((summary) => summary.id));
+    return await this.unit.delete(SessionTurnSummaryEntity, { turnId });
+  }
+}

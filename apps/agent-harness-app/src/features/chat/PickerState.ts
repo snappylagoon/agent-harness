@@ -1,0 +1,226 @@
+import { assertNever } from "@agent-harness/client-sdk";
+
+// The state machine of the composer's inline pickers (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3), pure. Three things are known: which picker (the
+// commands behind `/`, the skills behind `$` or Ctrl+Shift+K), where it came from (a trigger typed in the box, or the shortcut, which gives the
+// picker a search box of its own) and the query and the highlighted row. Closed, Open and Dismissed (Esc was pressed for this very token: it
+// stays shut until the token is gone, so typing on does not reopen it) are the only states, and every event has one answer in each.
+
+export const PickerTrigger = { Commands: "commands", Skills: "skills" } as const;
+export type PickerTrigger = (typeof PickerTrigger)[keyof typeof PickerTrigger];
+
+/** Where the picker came from: `Typed` reads its query from the box, `Shortcut` from a search box of its own (and inserts at the caret). */
+export const PickerSource = { Typed: "typed", Shortcut: "shortcut" } as const;
+export type PickerSource = (typeof PickerSource)[keyof typeof PickerSource];
+
+export const PickerKind = { Closed: "closed", Open: "open", Dismissed: "dismissed" } as const;
+export type PickerKind = (typeof PickerKind)[keyof typeof PickerKind];
+
+export type PickerState =
+  | { readonly kind: typeof PickerKind.Closed }
+  | {
+      readonly kind: typeof PickerKind.Open;
+      readonly trigger: PickerTrigger;
+      readonly source: PickerSource;
+      /** Where the token starts in the draft (the caret, for the shortcut): what a choice replaces runs from here to the caret. */
+      readonly anchor: number;
+      readonly query: string;
+      readonly index: number;
+    }
+  | { readonly kind: typeof PickerKind.Dismissed; readonly trigger: PickerTrigger; readonly anchor: number };
+
+export const CLOSED: PickerState = { kind: PickerKind.Closed };
+
+// ── what the box holds ───────────────────────────────────────────────────────────
+
+/** A trigger found in the box at the caret. */
+export type Detected = { readonly trigger: PickerTrigger; readonly anchor: number; readonly query: string };
+
+const SKILL_WORD = /^\$([A-Za-z][\w:-]*)?$/;
+
+/**
+ * The picker the text before the caret asks for. `/` as the very first character of the draft opens the commands while the caret is still in
+ * that first word (once a space comes the arguments are being typed). `$` followed by a letter, at the start of a word, opens the skills: `$5`
+ * (an amount) and `a$b` (not a word start) do not.
+ */
+export function detectTrigger(draft: string, caret: number): Detected | null {
+  const before = draft.slice(0, Math.max(0, Math.min(caret, draft.length)));
+  const wordStart = Math.max(before.lastIndexOf(" "), before.lastIndexOf("\n"), before.lastIndexOf("\t")) + 1;
+  const word = before.slice(wordStart);
+  if (wordStart === 0 && word.startsWith("/")) {
+    return { trigger: PickerTrigger.Commands, anchor: 0, query: word.slice(1) };
+  }
+  const skill = SKILL_WORD.exec(word);
+  if (skill !== null && word.length >= 2) {
+    return { trigger: PickerTrigger.Skills, anchor: wordStart, query: word.slice(1) };
+  }
+  return null;
+}
+
+/** The draft after a choice: what ran from `anchor` to `caret` becomes `token`, and the caret goes after it. */
+export function insertToken(draft: string, anchor: number, caret: number, token: string): { readonly text: string; readonly caret: number } {
+  const lead = anchor > 0 && !/\s/.test(draft[anchor - 1] ?? "") ? " " : "";
+  const text = `${draft.slice(0, anchor)}${lead}${token}${draft.slice(caret)}`;
+  return { text, caret: anchor + lead.length + token.length };
+}
+
+// ── events ───────────────────────────────────────────────────────────────────────
+
+export const PickerEventType = {
+  /** The box changed: `draft` and the caret are what it holds now. */
+  TextChanged: "textChanged",
+  /** Ctrl+Shift+K: the skills, with a search box, inserting at the caret. */
+  ShortcutOpened: "shortcutOpened",
+  /** The search box of a shortcut picker changed. */
+  Typed: "typed",
+  /** An arrow: the next or previous row that can be chosen (`selectable` says which rows can). */
+  Moved: "moved",
+  Escape: "escape",
+  /** The message box lost the focus (a click away). Only a picker typed in the box cares. */
+  BoxBlurred: "boxBlurred",
+  /** The search box lost the focus. Only a shortcut picker cares. */
+  SearchBlurred: "searchBlurred",
+  /** A row was chosen (Enter, Tab or a click): the picker is done. */
+  Chosen: "chosen",
+} as const;
+export type PickerEventType = (typeof PickerEventType)[keyof typeof PickerEventType];
+
+export type PickerEvent =
+  | { readonly type: typeof PickerEventType.TextChanged; readonly draft: string; readonly caret: number }
+  | { readonly type: typeof PickerEventType.ShortcutOpened; readonly caret: number }
+  | { readonly type: typeof PickerEventType.Typed; readonly query: string }
+  | { readonly type: typeof PickerEventType.Moved; readonly step: 1 | -1; readonly selectable: readonly boolean[] }
+  | { readonly type: typeof PickerEventType.Escape }
+  | { readonly type: typeof PickerEventType.BoxBlurred }
+  | { readonly type: typeof PickerEventType.SearchBlurred }
+  | { readonly type: typeof PickerEventType.Chosen };
+
+/** The row to highlight: `index` when it can be chosen, else the next that can (wrapping); -1 when none can. */
+export function settleIndex(index: number, selectable: readonly boolean[]): number {
+  const count = selectable.length;
+  for (let offset = 0; offset < count; offset += 1) {
+    const at = (Math.max(0, index) + offset) % count;
+    if (selectable[at] === true) {
+      return at;
+    }
+  }
+  return -1;
+}
+
+function moved(index: number, step: 1 | -1, selectable: readonly boolean[]): number {
+  const count = selectable.length;
+  for (let offset = 1; offset <= count; offset += 1) {
+    const at = (((index + step * offset) % count) + count) % count;
+    if (selectable[at] === true) {
+      return at;
+    }
+  }
+  return index;
+}
+
+function textChanged(state: PickerState, draft: string, caret: number): PickerState {
+  const found = detectTrigger(draft, caret);
+  switch (state.kind) {
+    case PickerKind.Closed:
+      return found === null ? state : { kind: PickerKind.Open, trigger: found.trigger, source: PickerSource.Typed, anchor: found.anchor, query: found.query, index: 0 };
+    case PickerKind.Dismissed:
+      return found !== null && found.trigger === state.trigger && found.anchor === state.anchor ? state : found === null ? CLOSED : { kind: PickerKind.Open, trigger: found.trigger, source: PickerSource.Typed, anchor: found.anchor, query: found.query, index: 0 };
+    case PickerKind.Open:
+      if (state.source === PickerSource.Shortcut) {
+        // The shortcut's picker lives on its own search box; the text behind it is not its business.
+        return state;
+      }
+      return found === null ? CLOSED : found.trigger === state.trigger && found.anchor === state.anchor && found.query === state.query ? state : { ...state, trigger: found.trigger, anchor: found.anchor, query: found.query, index: 0 };
+    default:
+      return assertNever(state, "picker state");
+  }
+}
+
+/** The picker after an event. Every event has an answer in every state; the ones that mean nothing there return the state as it was. */
+export function reducePicker(state: PickerState, event: PickerEvent): PickerState {
+  switch (event.type) {
+    case PickerEventType.TextChanged:
+      return textChanged(state, event.draft, event.caret);
+    case PickerEventType.ShortcutOpened:
+      return state.kind === PickerKind.Open ? state : { kind: PickerKind.Open, trigger: PickerTrigger.Skills, source: PickerSource.Shortcut, anchor: event.caret, query: "", index: 0 };
+    case PickerEventType.Typed:
+      return state.kind === PickerKind.Open ? { ...state, query: event.query, index: 0 } : state;
+    case PickerEventType.Moved:
+      return state.kind === PickerKind.Open && event.selectable.includes(true) ? { ...state, index: moved(settleIndex(state.index, event.selectable), event.step, event.selectable) } : state;
+    case PickerEventType.Escape:
+      if (state.kind !== PickerKind.Open) {
+        return state;
+      }
+      // Esc on a typed token leaves the text and keeps the picker shut for that token; on the shortcut's it is simply closed.
+      return state.source === PickerSource.Typed ? { kind: PickerKind.Dismissed, trigger: state.trigger, anchor: state.anchor } : CLOSED;
+    case PickerEventType.BoxBlurred:
+      return state.kind === PickerKind.Open && state.source === PickerSource.Typed ? CLOSED : state;
+    case PickerEventType.SearchBlurred:
+      return state.kind === PickerKind.Open && state.source === PickerSource.Shortcut ? CLOSED : state;
+    case PickerEventType.Chosen:
+      return CLOSED;
+    default:
+      return assertNever(event, "picker event");
+  }
+}
+
+// ── the key the box hands to the picker ──────────────────────────────────────────
+
+/** What a key means to an open picker. `Pass` leaves it to the box (Enter then sends). */
+export const PickerKey = { Next: "next", Previous: "previous", Choose: "choose", Insert: "insert", Close: "close", Pass: "pass" } as const;
+export type PickerKey = (typeof PickerKey)[keyof typeof PickerKey];
+
+export type KeyFacts = { readonly key: string; readonly shiftKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean; readonly altKey: boolean; readonly composing: boolean };
+
+/** Never during IME composition; Enter chooses, Tab inserts, arrows move, Esc closes; a chord is not the picker's. */
+export function pickerKeyOf(facts: KeyFacts, hasChoice: boolean): PickerKey {
+  if (facts.composing || facts.ctrlKey || facts.metaKey || facts.altKey) {
+    return PickerKey.Pass;
+  }
+  switch (facts.key) {
+    case "ArrowDown":
+      return PickerKey.Next;
+    case "ArrowUp":
+      return PickerKey.Previous;
+    case "Enter":
+      return facts.shiftKey || !hasChoice ? PickerKey.Pass : PickerKey.Choose;
+    case "Tab":
+      return facts.shiftKey || !hasChoice ? PickerKey.Pass : PickerKey.Insert;
+    case "Escape":
+      return PickerKey.Close;
+    default:
+      return PickerKey.Pass;
+  }
+}
+
+/** Ctrl+Shift+K (or Cmd+Shift+K): the skills picker anywhere in the message. */
+export const isSkillShortcut = (facts: KeyFacts): boolean => facts.key.toLowerCase() === "k" && facts.shiftKey && (facts.ctrlKey || facts.metaKey) && !facts.altKey && !facts.composing;
+
+// ── what a choice does ───────────────────────────────────────────────────────────
+
+/** A choice puts text in the box (`Insert`) or runs the command at once (`Run`). */
+export const ChoiceKind = { Insert: "insert", Run: "run" } as const;
+export type Choice = { readonly kind: typeof ChoiceKind.Insert; readonly token: string } | { readonly kind: typeof ChoiceKind.Run; readonly text: string };
+
+export type Pickable = { readonly name: string; readonly requiredArguments: number };
+
+/**
+ * What choosing a row does. A skill is always inserted as `$name `. A command with arguments to give is inserted as `/name ` (the picker shuts
+ * and the person types them); one without is run, with Enter (`how` is `Choose`); Tab (`Insert`) always inserts. Without a session (the landing)
+ * nothing can run, so a command is inserted.
+ */
+export function choiceOf(trigger: PickerTrigger, row: Pickable, how: typeof PickerKey.Choose | typeof PickerKey.Insert, canRun: boolean): Choice {
+  switch (trigger) {
+    case PickerTrigger.Skills:
+      return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
+    case PickerTrigger.Commands:
+      return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}` } : { kind: ChoiceKind.Insert, token: `/${row.name} ` };
+    default:
+      return assertNever(trigger, "picker trigger");
+  }
+}
+
+/** The draft with `/name ` as its command: a line that already starts with `/word` has that word replaced, the rest (the arguments) kept. */
+export function commandInDraft(draft: string, name: string): { readonly text: string; readonly caret: number } {
+  const rest = draft.startsWith("/") ? draft.replace(/^\/\S*/, "") : draft === "" ? "" : ` ${draft}`;
+  return { text: `/${name}${rest.startsWith(" ") ? rest : ` ${rest}`}`, caret: name.length + 2 };
+}

@@ -1,0 +1,32 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "hi"
+    }
+  ],
+  "top_k": 20,
+  "provider": {
+    "order": [
+      "anthropic"
+    ],
+    "require_parameters": true
+  },
+  "models": [
+    "a/b"
+  ],
+  "plugins": [
+    {
+      "id": "web"
+    }
+  ],
+  "session_id": "s-1",
+  "stream": true,
+  "reasoning": {
+    "max_tokens": 1024
+  },
+  "model": "anthropic/claude-sonnet-4.5",
+  "stream_options": {
+    "include_usage": true
+  }
+}

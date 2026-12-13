@@ -1,0 +1,21 @@
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 8000,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Plan a trip."
+        }
+      ]
+    }
+  ],
+  "thinking": {
+    "type": "enabled",
+    "budget_tokens": 5952,
+    "display": "omitted"
+  },
+  "temperature": 1
+}

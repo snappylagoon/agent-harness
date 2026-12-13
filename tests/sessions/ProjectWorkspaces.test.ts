@@ -1,0 +1,166 @@
+import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import type { HookDispatcher } from "@agent-harness/agent";
+import { AiErrorCode } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/core";
+import { runGit } from "@agent-harness/plugin-projects";
+import { OwnerOnly } from "@agent-harness/sessions/Access";
+import { newSessionProject } from "@agent-harness/sessions/records/index";
+import { ProjectService } from "@agent-harness/sessions/services/Projects";
+import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
+import type { IWorktreeHookRunner } from "@agent-harness/sessions/services/ProjectWorkspaces";
+import { fresh, seedSession } from "../db/support";
+
+// Every test makes a store (its tables) and repos (a process each for git): about 2 s on a free machine, and more than bun's 5 s ceiling on a busy one.
+// `bunfig.toml` has no effect on that ceiling in bun 1.4, so the file names its own.
+setDefaultTimeout(30_000);
+
+const ann: AiCaller = { id: "ann", name: null, kind: "user" };
+
+const temp: string[] = [];
+const scratch = (): string => {
+  const dir = mkdtempSync(join(tmpdir(), "pws-"));
+  temp.push(dir);
+  return dir;
+};
+afterAll(() => {
+  for (const dir of temp) rmSync(dir, { recursive: true, force: true });
+});
+
+// One repo with a first commit is made once (three git processes); each test gets a copy of its folder.
+let template: string | null = null;
+function gitRepo(name: string): string {
+  if (template === null) {
+    template = join(scratch(), "template");
+    mkdirSync(template);
+    runGit(["init", "-q", "-b", "main"], template);
+    runGit(["config", "user.name", "t"], template);
+    runGit(["config", "user.email", "t@t"], template);
+    runGit(["commit", "-q", "--allow-empty", "-m", "first"], template);
+  }
+  const dir = join(scratch(), name);
+  cpSync(template, dir, { recursive: true });
+  return dir;
+}
+
+const code = async (work: Promise<unknown>): Promise<string | null> => await work.then(() => null, (error: { code?: string }) => error.code ?? "?");
+
+type Seen = { event: string; payload: Record<string, unknown> };
+
+async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner } = {}) {
+  const { uow, clock } = fresh();
+  const base = join(scratch(), "projects");
+  const access = new OwnerOnly("default");
+  const projects = new ProjectService({ uow, clock, base, tenant: "default", access });
+  const folder = join(scratch(), "plain");
+  mkdirSync(folder);
+  const paths = repoNames.map((name) => (name === "plain" ? folder : gitRepo(name)));
+  const { project } = await projects.create(ann, { name: "Demo", repos: paths });
+  const seen: Seen[] = [];
+  const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
+  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null });
+  return { service, uow, project, seen };
+}
+
+describe("create", () => {
+  test("one repo: a plain worktree, and a second call creates nothing", async () => {
+    const { service, project, seen } = await world(["a"]);
+    const first = await service.create(ann, project.id, { name: "Fix login" });
+    expect(first.repos).toMatchObject([{ name: "a", mode: "worktree", created: true, branch: "Fix-login", hook: "none" }]);
+    expect(existsSync(first.repos[0]?.path ?? "")).toBe(true);
+    const second = await service.create(ann, project.id, { name: "Fix login" });
+    expect(second.repos[0]?.created).toBe(false);
+    expect(seen.map((one) => one.event)).toEqual(["worktree_create"]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.payload).toMatchObject({ project_id: project.id, repo: "a", branch: "Fix-login" });
+  });
+
+  test("two git repos and a folder repo: a worktree each and a link", async () => {
+    const { service, project } = await world(["a", "b", "plain"]);
+    const made = await service.create(ann, project.id, { name: "t1" });
+    expect(made.repos.map((repo) => [repo.name, repo.mode === "worktree" ? "worktree" : "link"])).toEqual([["a", "worktree"], ["b", "worktree"], ["plain", "link"]]);
+    const skipped = await service.create(ann, project.id, { name: "t2", includeFolders: false });
+    expect(skipped.repos.find((repo) => repo.name === "plain")?.mode).toBe("skipped");
+  });
+
+  test("a name with a separator or '..' is refused", async () => {
+    const { service, project } = await world(["a"]);
+    for (const name of ["", "a/b", "..", "x\\y"]) {
+      expect(await code(service.create(ann, project.id, { name }))).toBe(AiErrorCode.WorkspaceNameInvalid);
+    }
+  });
+
+  test("a setup hook is refused with no runner, and run through a runner", async () => {
+    const refused = await world(["a"]);
+    const one = await refused.service.create(ann, refused.project.id, { name: "t", setup: "npm i" });
+    expect(one.repos[0]).toMatchObject({ hook: "refused", created: true });
+    const calls: string[] = [];
+    const ran = await world(["a"], { runner: { run: async (input) => (calls.push(`${input.repo}:${input.command}`), "ran") } });
+    const two = await ran.service.create(ann, ran.project.id, { name: "t", hooks: { a: "make" } });
+    expect(two.repos[0]?.hook).toBe("ran");
+    expect(calls).toEqual(["a:make"]);
+  });
+});
+
+describe("list and remove", () => {
+  test("list shows the folder with its branch map", async () => {
+    const { service, project } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    const [one] = await service.list(ann, project.id);
+    expect(one).toMatchObject({ name: "t", dirty: false, unmerged: false, sessions: [] });
+    expect(Object.keys(one?.repos[0]?.worktrees ?? {})).toContain("t");
+  });
+
+  test("a clean folder is removed with its worktrees, events and links, and the folder", async () => {
+    const { service, project, seen } = await world(["a", "plain"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    await service.remove(ann, project.id, "t");
+    expect(existsSync(made.path)).toBe(false);
+    expect(await service.list(ann, project.id)).toEqual([]);
+    expect(seen.map((one) => one.event)).toEqual(["worktree_create", "worktree_remove"]);
+  });
+
+  test("an unknown folder is not found", async () => {
+    const { service, project } = await world(["a"]);
+    expect(await code(service.remove(ann, project.id, "nope"))).toBe(AiErrorCode.WorktreeNotFound);
+  });
+
+  test("dirty is refused and force removes it", async () => {
+    const { service, project } = await world(["a"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    writeFileSync(join(made.repos[0]?.path ?? "", "x.txt"), "x");
+    expect(await code(service.remove(ann, project.id, "t"))).toBe(AiErrorCode.WorktreeDirty);
+    await service.remove(ann, project.id, "t", { force: true });
+    expect(existsSync(made.path)).toBe(false);
+  });
+
+  test("an unmerged branch is refused", async () => {
+    const { service, project } = await world(["a"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    const dir = made.repos[0]?.path ?? "";
+    writeFileSync(join(dir, "x.txt"), "x");
+    runGit(["add", "."], dir);
+    runGit(["commit", "-q", "-m", "work"], dir);
+    expect(await code(service.remove(ann, project.id, "t"))).toBe(AiErrorCode.WorktreeUnmerged);
+  });
+
+  test("a live session blocks removal even with force", async () => {
+    const { service, project, uow } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    const { session } = await seedSession(uow);
+    await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
+    expect(await code(service.remove(ann, project.id, "t", { force: true }))).toBe(AiErrorCode.WorktreeInUse);
+  });
+
+  test("a closed session does not block removal", async () => {
+    const { service, project, uow } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    const { session } = await seedSession(uow, { state: "closed" });
+    await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
+    await service.remove(ann, project.id, "t");
+    expect(await service.list(ann, project.id)).toEqual([]);
+  });
+});

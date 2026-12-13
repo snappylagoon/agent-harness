@@ -1,0 +1,70 @@
+export { AI_PREFIX, HARNESS_PREFIX, SHUTDOWN_PATH, WEB_BUNDLE_PATH_PREFIX, WEB_BUNDLE_VERSION_PATH, WS_PATH, WebhookDeliveryStatus, WireErrorCode, assertNever, ignoreUnknown } from "@agent-harness/protocol";
+export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState, type DelegateStateInput, type DelegateStateResult } from "@agent-harness/protocol";
+export { DELEGATE_RESULT_STATUSES, TURN_TRIGGERS, parseDelegateResults, parseJobHandle } from "@agent-harness/protocol";
+export { DOCUMENT_KINDS, VERSION_SOURCES, diffDocuments, isDocumentKind, isVersionSource, lineDiff } from "@agent-harness/protocol";
+export type { DiffChange, DiffHunk, DiffLine, DocumentDiff, DocumentKind, TextDiff, VersionSource } from "@agent-harness/protocol";
+export * from "./AgentError";
+export { createLocalClient } from "./Local";
+export type { Dispatch, DispatchRequest, LocalClientOptions, LocalSubscribe, LocalSubscribeRequest } from "./Local";
+export { createEndpointRef } from "./Endpoint";
+export type { Endpoint, EndpointRef } from "./Endpoint";
+export { createClient } from "./Rest";
+export type { ClientOptions, FetchLike } from "./Rest";
+export type { ReconnectOptions, WebSocketConstructor, WebSocketLike } from "./Socket";
+export type {
+  AgentClient,
+  CallOptions,
+  Camelize,
+  ClientFn,
+  EventStream,
+  FileDownload,
+  LocalCaller,
+  MethodEvent,
+  MethodParams,
+  MethodResult,
+  Operations,
+  RawNotification,
+  UploadBody,
+  UploadOptions,
+  VersionDiff,
+  VersionDocument,
+  VersionKey,
+  VersionSummary,
+} from "./Types";
+export { HEADER_GENERATION_ID, TERMINAL_JOB_STATUSES, createAiClient } from "./Ai";
+export type {
+  AiBytes,
+  AiCallOptions,
+  AiCapabilities,
+  AiCapability,
+  AiClient,
+  AiClientOptions,
+  AiJob,
+  AiResponse,
+  AiStream,
+  ImagesRequest,
+  ImagesResult,
+  ModelsListQuery,
+  SpeechRequest,
+  TranscriptionRequest,
+  TranscriptionResult,
+  VideosRequest,
+  WaitOptions,
+} from "./Ai";
+export type {
+  ChatRequest,
+  ChatResult,
+  ChatStreamChunk,
+  DecisionsRequest,
+  DecisionsResult,
+  EmbeddingsRequest,
+  EmbeddingsResult,
+  ExtractionsRequest,
+  ExtractionsResult,
+  MessagesRequest,
+  MessagesResult,
+  RerankRequest,
+  RerankResult,
+  ResponsesRequest,
+  ResponsesResult,
+} from "@agent-harness/openrouter";

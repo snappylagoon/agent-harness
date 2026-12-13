@@ -1,0 +1,24 @@
+{
+  "name": "storage-mikro-sqlite",
+  "version": "0.1.0",
+  "description": "Storage adapter: MikroORM over SQLite (better-sqlite3 through @mikro-orm/sqlite). The repositories are storage's (packages/storage/src/orm/mikro).",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/storage": "workspace:*",
+    "@mikro-orm/sqlite": "^7.2.13"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

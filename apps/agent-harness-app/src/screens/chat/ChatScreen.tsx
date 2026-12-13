@@ -1,0 +1,348 @@
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArchiveIcon } from "lucide-react";
+import { useEffect, useMemo, useReducer, useState } from "react";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { SidebarTrigger } from "@/components/ui/sidebar";
+import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
+import { useClient } from "../../client/ClientProvider";
+import { isLoaded, loadState } from "../../client/LoadState";
+import { keys } from "../../client/Query";
+import { isTerminal } from "../../feed/TurnStage";
+import { viewOfLive, viewOfTranscript } from "../../feed/TurnView";
+import type { TurnView } from "../../feed/TurnView";
+import { actionsOff, modeOf, mutationOf } from "./ChatMode";
+import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
+import { ChatAside } from "./ChatAside";
+import { ThreadNotice } from "./ThreadNotice";
+import { useAnswer } from "../../features/approvals/Approvals";
+import { contextWindowOf } from "../../features/chat/Adapter";
+import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
+import type { AskAnswer } from "../../features/chat/ComposerContextMenu";
+import { AskKind, openAskOf } from "../../features/chat/ComposerContextMenuAsk";
+import type { OpenAsk } from "../../features/chat/ComposerContextMenuAsk";
+import { CHAT_CONTAINER, CHAT_GUTTERS, ComposerDock, dockPadding, useDock } from "../../features/chat/ComposerDock";
+import { useOfferings } from "../../features/models/Offerings";
+import { MODEL_LABEL, turnSettings } from "../../features/chat/Settings";
+import { Suggestions } from "../../features/chat/Suggestions";
+import { useMarkSeen } from "../../features/chat/useMarkSeen";
+import { TurnCard } from "../../features/chat/TurnCard";
+import { useFollow } from "../../features/chat/useFollow";
+import { useSessionWatch } from "../../features/chat/useSessionWatch";
+import { cyclesOf } from "../../features/chat/Versions";
+import { isArchived } from "../../features/sessions/Edit";
+import { useSessionActions } from "../../features/sessions/Actions";
+import { SessionSettingsDialog } from "../../features/sessions/SessionSettingsDialog";
+import { BackButton } from "../../features/sessions/BackButton";
+import { SessionPicker } from "../../features/sessions/SessionPicker";
+import { useFlag } from "../../features/settings/Flags";
+import { messageOf } from "../../lib/Errors";
+import { notifyError } from "../../lib/Toast";
+import { navigate, pathFor } from "../../router/Router";
+import { Tip, TooltipGroup } from "../../features/sidebar/Tip";
+import { Slot } from "../../slots/Slot";
+import { UiSlot } from "../../slots/Slots";
+import { SESSION_ROUTE } from "../sessions/paths";
+import { TRACE_ROUTE } from "../traces/paths";
+
+// The chat of one session (a tab of the chat workspace, `ChatWorkspace.tsx`): the stored turns of a timeline, the live turn on top of them (in a Message Scroller that keeps the place while
+// a reply streams), a Prompt Input, and the actions on turns. Transient failures are toasts.
+
+type Outgoing = { readonly text: string; readonly files: readonly File[] };
+
+/** `embedded`: shown in a tab of another chat's workspace, so it has no header (the workspace has the title and the sidebar toggle stays on the chat tab). */
+/** `workspaceId` and `onShowChat`: the workspace whose tab this is and how to show its Chat tab (the Back button of an agent's session). `shortcut` false: another view of the workspace is shown, so Alt+Left is its. */
+export function ChatView({ sessionId, embedded = false, workspaceId = null, onShowChat, shortcut = true }: { sessionId: string; embedded?: boolean; workspaceId?: string | null; onShowChat?: () => void; shortcut?: boolean }) {
+  const client = useClient();
+  const queries = useQueryClient();
+  const [timelineId, setTimelineId] = useState<string | null>(null);
+  const [overlay, sendOverlay] = useReducer(reduceOverlay, Overlay.None);
+  const openOverlay = (next: Exclude<Overlay, typeof Overlay.None>): void => sendOverlay({ type: OverlayEventType.Open, overlay: next });
+  const closeOverlay = (which: Exclude<Overlay, typeof Overlay.None>): void => sendOverlay({ type: OverlayEventType.Close, overlay: which });
+  /** `/edit` asks the last message to open for editing: a count, so asking twice opens it twice. */
+  const [editAsked, setEditAsked] = useState(0);
+  const sessionActions = useSessionActions();
+  const traceLinks = useFlag("traceLinks");
+  const follower = useFollow(client, sessionId);
+  const answer = useAnswer();
+  const offerings = useOfferings();
+  const dock = useDock();
+  useMarkSeen(sessionId);
+
+  const session = useQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }) });
+  const timelines = useQuery({ queryKey: keys.sessions.timelines(sessionId), queryFn: () => client.sessions.timelines({ sessionId }) });
+  const activeTimeline = timelineId ?? session.data?.session.activeTimelineId ?? null;
+  const transcript = useQuery({
+    queryKey: keys.sessions.transcript(sessionId, activeTimeline),
+    queryFn: () => client.sessions.transcript({ sessionId, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }) }),
+    enabled: session.isSuccess,
+  });
+
+  // The turns of every branch (only once there is one), to find the other versions of each message.
+  const branches = timelines.data?.items ?? [];
+  const branchTurns = useQueries({
+    queries: (branches.length > 1 ? branches : []).map((timeline) => ({
+      queryKey: keys.sessions.turns(sessionId, timeline.id),
+      queryFn: () => client.turns.list({ sessionId, timelineId: timeline.id }),
+    })),
+  });
+  const turnsStamp = branchTurns.map((result) => result.dataUpdatedAt).join(",");
+  const cycles = useMemo(() => {
+    const byTimeline: Record<string, string[]> = {};
+    (branches.length > 1 ? branches : []).forEach((timeline, index) => {
+      byTimeline[timeline.id] = (branchTurns[index]?.data?.items ?? []).map((turn) => turn.id);
+    });
+    return activeTimeline === null || branches.length < 2 ? {} : cyclesOf(branches, byTimeline, activeTimeline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timelines.data, activeTimeline, turnsStamp]);
+
+  const labels = session.data?.session.labels;
+  const settings = turnSettings(labels);
+  const contextWindow = contextWindowOf(offerings.data?.find((offering) => offering.address === labels?.[MODEL_LABEL]));
+
+  // What a local action needs to see at once: the stored turns, the queue and the session list (all under `sessions`). Everything else (approvals, usage,
+  // the sub-agents, the agents) follows the bus events of the turn (`useBusInvalidation`, one debounce), so no event makes this page refetch the world.
+  const refresh = async (): Promise<void> => {
+    await queries.invalidateQueries({ queryKey: keys.sessions.all });
+  };
+
+  // A turn the engine starts (a delegate's result reaching an idle lead) is not one this page started: the session's change stream says so, and the
+  // stored turns are read again; the last one still running is then followed by the effect below.
+  useSessionWatch(client, sessionId, () => void refresh());
+
+  /** A message waiting behind the turn starts the next one the moment this ends; look again a little later in case the first look came first. */
+  const settleQueue = (): void => {
+    if ((queries.getQueryData<{ items: readonly unknown[] }>(keys.sessions.queue(sessionId))?.items.length ?? 0) > 0) {
+      setTimeout(() => void refresh(), 700);
+    }
+  };
+
+  /** Follow a turn; when it ends, reload the stored turns and only then drop the live view, so nothing flickers. */
+  const watch = (turnId: string, userText: string): void => {
+    follower.follow(
+      turnId,
+      userText,
+      () => {
+        void refresh().then(() => follower.clear());
+        settleQueue();
+      },
+      () => void refresh(),
+    );
+  };
+
+  /** The server says what happened: a turn started (watch it), or the message was queued (the queue chip shows it). A prompt command answers the same way. */
+  const settle = (started: { readonly turn: { readonly id: string } | null }, text: string): void => {
+    if (started.turn !== null) {
+      watch(started.turn.id, text);
+    }
+    void refresh();
+  };
+
+  const send = useMutation({
+    mutationFn: async ({ text, files }: Outgoing) => {
+      for (const file of files) {
+        await client.files.attach({ sessionId, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type });
+      }
+      if (files.length > 0) {
+        await queries.invalidateQueries({ queryKey: keys.files.all });
+      }
+      return client.turns.start({ sessionId, message: text, expandCommands: true, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }), ...(settings === undefined ? {} : { settings }) });
+    },
+    onSuccess: (started, { text }) => settle(started, text),
+    onError: notifyError,
+  });
+
+  const regenerate = useMutation({
+    mutationFn: async (input: { turnId: string; text: string | null }) => {
+      const base = { sessionId, turnId: input.turnId, ...(settings === undefined ? {} : { settings }) };
+      return input.text === null ? client.sessions.regenerate(base) : client.sessions.editAndRegenerate({ ...base, message: input.text });
+    },
+    onSuccess: (result, input) => {
+      setTimelineId(result.timeline.id);
+      watch(result.turn.id, input.text ?? "");
+      void refresh();
+    },
+    onError: notifyError,
+  });
+
+  const cancel = useMutation({
+    mutationFn: (turnId: string) => client.turns.cancel({ sessionId, turnId }),
+    onSuccess: () => void refresh(),
+    onError: notifyError,
+  });
+
+  const branch = useMutation({
+    mutationFn: (messageId: string) => client.sessions.branchFromMessage({ sessionId, messageId, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }) }),
+    onSuccess: async (result) => {
+      await queries.invalidateQueries({ queryKey: keys.sessions.all });
+      navigate(pathFor(SESSION_ROUTE, { id: result.session.id }));
+    },
+    onError: notifyError,
+  });
+
+  useEffect(() => {
+    if (follower.error !== null) {
+      notifyError(follower.error);
+    }
+  }, [follower.error]);
+
+  const stored = useMemo(() => (transcript.data?.items ?? []).map(viewOfTranscript), [transcript.data]);
+
+  // A turn that was still going when the page opened (a restart, another window): follow it from the start of its feed.
+  const last = stored[stored.length - 1];
+  useEffect(() => {
+    if (last !== undefined && !isTerminal(last.state) && follower.turnId === null) {
+      follower.follow(
+        last.turnId,
+        last.userText,
+        () => {
+          void refresh().then(() => follower.clear());
+          settleQueue();
+        },
+        () => void refresh(),
+      );
+    }
+    // The follower's turn is a dependency: a queued message that starts as the turn ends is already in the list when the old view clears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [last?.turnId, last?.state, follower.turnId]);
+
+  const views: TurnView[] = useMemo(() => {
+    const live = follower.live;
+    if (live === null || follower.turnId === null) {
+      return stored;
+    }
+    const liveView = viewOfLive(live, follower.turnId);
+    const index = stored.findIndex((view) => view.turnId === follower.turnId);
+    if (index === -1) {
+      return [...stored, liveView];
+    }
+    return stored.map((view, at) => (at === index ? { ...liveView, trigger: liveView.trigger ?? view.trigger, jobId: liveView.jobId ?? view.jobId, delegateResults: liveView.delegateResults.length > 0 ? liveView.delegateResults : view.delegateResults, userText: liveView.userText === "" ? view.userText : liveView.userText, separators: liveView.separators.length > 0 ? liveView.separators : view.separators } : view));
+  }, [stored, follower.live, follower.turnId]);
+
+  const modelName = (address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address;
+
+  const open = views[views.length - 1];
+  const running = open !== undefined && !isTerminal(open.state);
+  const archived = session.data !== undefined && isArchived(session.data.session);
+  const transcriptState = loadState(transcript);
+  const mutation = mutationOf({ send: send.isPending, regenerate: regenerate.isPending, answer: answer.isPending, cancel: cancel.isPending, branch: branch.isPending });
+  const mode = modeOf({ transcript: transcriptState, hasTurns: views.length > 0, archived, running, mutation });
+  const busy = actionsOff(mode);
+
+  /** The person's answer to the ask the composer's context menu shows: the same two calls for an approval and for a question. */
+  const respond = async (ask: OpenAsk, reply: AskAnswer): Promise<void> => {
+    const base = { sessionId, turnId: ask.turnId, askId: ask.askId };
+    await answer.mutateAsync(reply.kind === AskKind.Approval ? { ...base, approved: reply.approved, duration: reply.duration } : { ...base, replies: reply.replies });
+  };
+
+  if (session.isError) {
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>{messageOf(session.error)}</AlertDescription>
+      </Alert>
+    );
+  }
+
+  // What a plugin's entry around the thread may read (docs/specs/UI_SLOTS.md, "Context"). These slots add around the thread, never over it.
+  const slotContext = { sessionId, sessionType: session.data?.session.sessionType ?? null, route: "chat" };
+  return (
+    <section aria-label="Chat panel" className={`${CHAT_CONTAINER} relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
+      {/* The header keeps only what a conversation needs at hand: the sidebar toggle (the menu bar above it has the mobile one), the session title and
+          selector, then Attachments, Settings (branches, details, usage and the settings of the session are in that dialog) and New session. Its own
+          layer (relative z-20) above the history: the session selector opens out of it, over the thread. It never wraps; titles truncate. */}
+      {embedded ? (
+        <div className="flex shrink-0 items-center px-2 empty:hidden">
+          <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} {...(onShowChat === undefined ? {} : { onShowChat })} />
+        </div>
+      ) : (
+      <header className={`relative z-20 flex h-14 shrink-0 items-center gap-2 border-b ${CHAT_GUTTERS}`}>
+        <TooltipGroup>
+          <Tip label="Toggle sidebar (Ctrl+B)" side="bottom">
+            <SidebarTrigger className="hidden md:inline-flex" aria-label="Toggle sidebar" />
+          </Tip>
+          <BackButton parentId={session.data?.session.parentSessionId ?? null} workspaceId={workspaceId} keys={shortcut} />
+          <SessionPicker currentId={sessionId} title={session.data?.session.title ?? "Untitled session"} />
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            <Slot
+              slot={UiSlot.ChatHeaderActions}
+              ctx={{
+                sessionId,
+                sessionType: session.data?.session.sessionType ?? null,
+                route: "chat",
+                header: {
+                  attachmentsOpen: overlay === Overlay.Attachments,
+                  setAttachmentsOpen: (open) => (open ? openOverlay(Overlay.Attachments) : closeOverlay(Overlay.Attachments)),
+                  openSettings: () => openOverlay(Overlay.Settings),
+                },
+              }}
+            />
+          </div>
+        </TooltipGroup>
+      </header>
+      )}
+      <SessionSettingsDialog sessionId={overlay === Overlay.Settings ? sessionId : null} onClose={() => closeOverlay(Overlay.Settings)} shownTimelineId={timelineId ?? timelines.data?.activeTimelineId ?? null} onShowTimeline={setTimelineId} />
+      {archived ? (
+        <Alert className="m-4 w-auto @xl/chat:mx-6 @3xl/chat:mx-8" role="status">
+          <ArchiveIcon />
+          <AlertTitle>Archived</AlertTitle>
+          <AlertDescription>This session is read-only. Restore it to continue the conversation.</AlertDescription>
+          <Button type="button" size="sm" variant="outline" className="col-start-2 mt-1 w-fit" disabled={sessionActions.restore.isPending} onClick={() => sessionActions.restore.mutate(sessionId)}>
+            Restore
+          </Button>
+        </Alert>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
+        <div className="relative flex min-w-0 flex-1 flex-col">
+        <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+          <MessageScroller className="min-w-0 flex-1">
+            <MessageScrollerViewport aria-live="polite" className={`pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
+              <MessageScrollerContent>
+                <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
+                <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
+                {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
+                {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}
+                {views.map((view, index) => (
+                  <MessageScrollerItem key={view.turnId} messageId={view.turnId}>
+                    <TurnCard
+                      view={view}
+                      sessionId={sessionId}
+                      cycles={cycles[view.turnId]}
+                      isLast={index === views.length - 1}
+                      traceTo={traceLinks ? pathFor(TRACE_ROUTE, { sessionId, turnId: view.turnId }) : null}
+                      busy={busy}
+                      editAsked={index === views.length - 1 ? editAsked : 0}
+                      contextWindow={contextWindow}
+                      modelName={modelName}
+                      sessionType={session.data?.session.sessionType ?? null}
+                      actions={{
+                        onCancel: () => cancel.mutate(view.turnId),
+                        onRetry: () => send.mutate({ text: view.userText, files: [] }),
+                        onRegenerate: () => regenerate.mutate({ turnId: view.turnId, text: null }),
+                        onEdit: (text) => regenerate.mutate({ turnId: view.turnId, text }),
+                        onBranch: (messageId) => branch.mutate(messageId),
+                        onShowTimeline: setTimelineId,
+                      }}
+                    />
+                  </MessageScrollerItem>
+                ))}
+                <Slot slot={UiSlot.ChatThreadAfter} ctx={slotContext} />
+              </MessageScrollerContent>
+            </MessageScrollerViewport>
+            <MessageScrollerButton style={{ bottom: dock.height + 16 }} />
+          </MessageScroller>
+        </MessageScrollerProvider>
+        {archived ? null : (
+        <ComposerDock dockRef={dock.ref}>
+          <ComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files) => send.mutateAsync({ text, files }).then(() => undefined)} onStop={() => open !== undefined && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />
+        </ComposerDock>
+        )}
+        </div>
+        <ChatAside ctx={slotContext} />
+      </div>
+
+    </section>
+  );
+}

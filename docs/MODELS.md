@@ -1,0 +1,286 @@
+# Models
+
+No model is listed in the code. What a model is, who serves it and what it costs are two YAML files you edit:
+
+| File | Holds |
+|---|---|
+| [`config/model_labs.yaml`](../config/model_labs.yaml) | **labs** and their **model cards**: what each model is, whoever serves it (modalities, window, parameters, reasoning, a list price) |
+| [`config/model_providers.yaml`](../config/model_providers.yaml) | **providers** (protocol, connection, defaults) and their **offerings**: one model as one provider serves it, with its own limits, parameters, prices |
+
+The shapes are OpenRouter's model object and endpoint object ([research/openrouter-model-card.md](specs/research/openrouter-model-card.md)),
+in snake_case in YAML and camelCase in code (`AGENTS.md`). The comments at the top of each file describe every field. The decisions
+are in [MODEL_CATALOGUE_PLAN.md](specs/MODEL_CATALOGUE_PLAN.md); prices in [PRICING.md](PRICING.md).
+
+A Claude on Bedrock needs no offering: it resolves from its id (`core/bindings/bedrock/Describe.ts`, with a floor of 200k context and
+32k output). An offering is for a model with more room than that, or one the binding does not know.
+
+## A card, an offering, a provider
+
+A card (`model_labs.yaml`), addressed `<lab>/<card id>`:
+
+```yaml
+labs:
+  - id: anthropic
+    name: Anthropic
+    models:
+      - id: claude-sonnet-5-5
+        name: "Claude Sonnet 5.5"
+        context_length: 1000000
+        architecture: { input_modalities: [text, image, file], output_modalities: [text], tokenizer: Claude }
+        top_provider: { max_completion_tokens: 128000 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, reasoning]
+        reasoning: { mandatory: true, supported_efforts: [max, xhigh, high, medium, low] }
+        extensions: { caching: { cache_points: true } }
+```
+
+A provider and its offerings (`model_providers.yaml`):
+
+```yaml
+providers:
+  - id: bedrock-eu
+    protocol: bedrock_converse
+    connection: { region: eu-west-1 }
+    model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
+    models:
+      - { id: eu.anthropic.claude-sonnet-5-5, lab_model: anthropic/claude-sonnet-5-5, key: sonnet55 }
+```
+
+An offering that overrides its card, and one that is complete on its own:
+
+```yaml
+      - id: eu.acme.wiz
+        lab_model: acme/wiz
+        key: wiz
+        context_length: 100000                       # this provider's window
+        supported_parameters: [max_tokens, stop]     # narrows the card's list
+        pricing: { prompt: "0.0000035" }             # replaces the card's prompt price, key by key
+        discount: 0.1
+        overrides: { input: { modalities: [text, image] } }   # narrows (a provider cannot add a modality)
+      - id: own.model                                # no lab_model: complete on its own
+        key: own
+        context_length: 50000
+        max_completion_tokens: 2000
+        overrides: { input: { modalities: [text] }, output: { modalities: [text] } }
+```
+
+A model is called as `<provider id>:<offering id>`, for example `bedrock-eu:global.xai.grok-4.7`; its `key` (`sonnet55`) is a short name for
+scripts and the live suite.
+
+### The fields
+
+- **Card**: `id, name, description, context_length, architecture { input_modalities, output_modalities, tokenizer, instruct_type },
+  top_provider { max_completion_tokens, is_moderated }, supported_parameters, default_parameters { temperature, top_p }, reasoning
+  { mandatory, default_enabled, supported_efforts, default_effort, supports_max_tokens }, expiration_date, knowledge_cutoff, pricing,
+  extensions { caching { cache_points, cache_after_tool_results, cache_min_tokens, cache_points_max, cache_ttl_1h, cache_prefix_points_default, reasoning_replay }, embedding { inputs_per_call, mixed_inputs,
+  normalize, purposes } }`. `cache_points` is ours, beside the standard's silence about caching. `cache_min_tokens` (the least prefix the provider caches), `cache_points_max` (cache points per request) and `cache_ttl_1h` (takes the 1-hour lifetime) and `cache_prefix_points_default` (the prefix points are on unless the agent says otherwise; Anthropic Claude cards only) are set only where the provider documents them; unset means unknown and nothing is built on it. Bedrock, from the AWS prompt caching page (read 2026-12-07): Claude takes up to 4 points in `system`, `messages` and `tools`, both 5 minutes and 1 hour; minimums are 4,096 (Opus 4.5 to 4.7, Haiku 4.5), 1,024 (Opus 4.8, Sonnet 4.6, Sonnet 5) and 512 (Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable); the lookback is about 20 content blocks. Models the page does not list (Sonnet 4.5, Opus 4.1) have no figures here.
+- **Modalities** are names (`text`, `image`, `file`, `audio`, `video`; outputs also `embeddings`, `decisions` and `rerank`) or typed descriptors:
+  `{ type: image, supported_inputs: { formats, max_content_size_bytes, max_items } }`; a limit that is set is checked before the call,
+  one that is unset is not. The text descriptor's `{ max_context_length: { value, unit: token }, max_prompt_length: { value, unit:
+  character } }` gives the window and the most characters one text may have (a text over it is refused before the call, and the
+  chunker never cuts a chunk over it). An embedding model's `dimensions` is the standard's descriptor on the `embeddings` output:
+  `{ type: enum, values: [256, 512, 1024], default: 1024 }`.
+- **Reasoning** efforts are `max, xhigh, high, medium, low, minimal, none`; `none` (does not think) is our `off`, and is listed exactly when
+  `mandatory` is false.
+- **Offering**: `id` (the wire id), `lab_model`, `key`, `enabled`, `context_length`, `max_completion_tokens`, `max_prompt_tokens`,
+  `supported_parameters`, `pricing`, `discount`, `quantization`, `service_tier`, `supports_implicit_caching`, `provider_name`, `tag`, and
+  `overrides` where a field has no endpoint spelling: `{ input: { modalities, limits, max_tokens, inputs_per_call, parameters, reasoning, ... },
+  output: { modalities, max_tokens, dimensions, ... }, defaults: { max_output_tokens, temperature, top_p, reasoning, dimensions } }`. A field
+  given both on the row and in `overrides` is an error.
+- **Provider**: `id, protocol (bedrock_converse, ollama, openai, openrouter, anthropic_messages, gemini_generate_content; the HTTP ones are in [CONVERTERS.md](CONVERTERS.md)), connection, credential_ref (a name, never a secret), model_source (catalogued |
+  discovered), model_defaults { context_length, max_completion_tokens, supported_parameters, overrides }, enabled, models`.
+- An unknown **field** is an error naming the file and the row, so a typo never drops a setting. An unknown **value** of an open enumeration
+  (a modality, a parameter, an effort, a tokenizer, a quantization) is kept out of the capabilities and warned about, never fatal.
+
+## From a resolved link to a converter
+
+An address `<provider>:<model>` resolves through the catalogue to a provider and an offering (a link). `routeOf(resolved)` in `core/converters/Registry.ts` gives the converter of the provider's `protocol` and the `ModelRef` of the call: the provider's protocol and the wire id of the offering, which is what the converter (and its model table, for example the Claude generation read from a Bedrock id) is told. The Bedrock request map is the Bedrock converter's, so a request's bytes are the same as before ([CONVERTERS.md](CONVERTERS.md), Bedrock).
+
+## Add, remove or override a model
+
+1. Add a card under its lab in `model_labs.yaml` (and the lab, when it is new), unless the model has none to share.
+2. Add an offering under its provider in `model_providers.yaml`: `lab_model`, the wire id, a `key`. A region we do not have is a new provider
+   row with `protocol: bedrock_converse` and `connection: { region: ... }`.
+3. To remove one, delete the row or set `enabled: false`. To serve one card from two providers, write two offerings: each overrides its own
+   context, parameters, modalities (narrowing) and prices.
+4. Call it as `<provider>:<id>`.
+5. Or edit the user layer instead of the shipped files: `model_catalogue.apply` (the app's Models tab, the agent's `model_edit`) writes `models.user.yaml` after the parser has accepted it (see "Edit it from the app, the host or the agent").
+
+Both files are checked together when `defaultClient()` first runs, and every enabled offering is resolved at load: a bad row (an unknown
+`lab_model`, a key used twice, a provider adding a modality its card lacks, settings that do not add up) is refused once, with the file, the
+row and the address. In a running kernel the catalogue plugin follows the three files (and the desktop engine, which has no watcher, re-reads at once after a write through `modelsFiles`) and keeps the last good version through a bad edit.
+
+### Merge rule
+
+`resolve()` merges: the card, then the provider's `model_defaults`, then the offering. Numbers, flags, defaults and prices: the later layer wins.
+Modalities, formats, `supported_parameters`, efforts and maxima: the later layer replaces, and may only narrow (a provider cannot make a model
+see images or take a parameter). **Pricing**: the offering's keys replace the card's list price key by key (a key it leaves out keeps the
+card's); its `overrides` list, when it has one, replaces the card's whole list; `discount` rides beside and takes over the pricing's own.
+
+## Limits a provider puts on a tool's schema
+
+Bedrock refuses a whole request when one tool's input schema has an upper bound over 1,000,000 (`'maxLength' must not exceed 1000000`, seen with GLM 5.3 and the `obsidian-mcp` server). A request lists every tool, so one such tool of an MCP server would fail every turn. The Bedrock binding therefore leaves out a `maxLength`, `maxItems` or `maxProperties` over that limit when it builds `toolConfig` (`boundedSchema`, `core/bindings/bedrock/Converse.ts`). The server still checks its own input, so nothing is loosened.
+
+## Models that write their tool calls as text
+
+A model trained on its own tool-call syntax can write that syntax in a text block even though the tools were declared. DeepSeek V3.2 does:
+on Bedrock (`deepseek.v3.2`, `bedrock-eu-north`) the service parses the calls into Converse `toolUse` blocks but leaves the opening marker
+`<｜DSML｜function_calls` in the text. The card is right (`tools`, `tool_choice` are supported; they work). `core/generation/TextToolCalls.ts` keeps a registry
+of per-family parsers (DSML first) and the Bedrock binding applies it to each finished generation: a marker beside real tool calls is cut from the
+text; a complete DSML block with no real call is read into tool calls, only for declared tools whose arguments fit their schema; anything else
+is the error `tool_call_as_text` ("The model wrote a tool call as text and it could not be parsed"), nothing is run and no step is counted.
+Text streamed before the answer ended has already been shown live. Record: [specs/investigations/DSML_TOOL_CALLS.md](specs/investigations/DSML_TOOL_CALLS.md).
+
+## The user layer
+
+A third file, `models.user.yaml` (path in `AGENT_HARNESS_MODELS_USER`; it need not exist, and nothing is created until the first write), lays the person's
+own rows over the two shipped files. It holds four lists: `labs`, `models` (cards, id `<lab>/<id>`), `providers` and `links` (offerings, id
+`<provider>:<wire id>`). A row whose id ships patches it: only the keys written change, the rest of the shipped row stays, and `key: null` clears
+a field. A row whose id does not ship is a new row. `hidden: true` hides a shipped row (hiding a provider hides its links). A patch or `hidden` for a row
+that no longer ships is kept and reported as an orphan in `warnings`, never fatal. The shipped files are parsed first, alone; the merged rows then go through
+the same parser, so an error in a user row names `models.user.yaml` and the row. `ModelFiles.patched` says which fields the user layer set on each shipped row
+(its provenance, so a page can show what is overridden) and `ModelFiles.hidden` which shipped rows it hides.
+
+A call resolves its model through the links catalogue (`core/models/Route.ts`, `resolveRoutes`; [CONVERTERS.md](CONVERTERS.md)): a card id lists every link (offering) of the card, an address `<provider>:<wire id>` is one link. `provider.only` and `provider.ignore` pick providers by id, `provider.order` ranks them, `provider.allow_fallbacks: false` keeps the first candidate only, `provider.require_parameters: true` makes a parameter the model does not list a refusal instead of a drop, and `models` adds fallback cards after every link of the first. A link whose capabilities refuse the request is skipped; the next link is tried only after a retryable failure, once the binding's own retries are spent and before anything was delivered. An empty answer is the `no_route` request error; a name with no colon is a card id, so an unknown one is `no_route`.
+
+A model can be asked for by its card id (`vendor/slug`) with an optional `provider` preference (`only`, `order`, `allow_fallbacks`), or by the
+`<provider>:<wire id>` shorthand; a card id wins when both read (`core/models/Identity`). Every shipped address resolves exactly as it did before the layer
+existed (`tests/core/ModelCatalogueFile.test.ts`, against `tests/fixtures/model-catalogue/golden-addresses.json`).
+
+## Where the files are
+
+`AGENT_HARNESS_MODEL_LABS` and `AGENT_HARNESS_MODEL_PROVIDERS` (paths; a path that does not exist is an error), else `config/model_labs.yaml`
+and `config/model_providers.yaml` under the working directory, else the copies beside the source. A missing file is empty; with no providers
+file a process still has the built-in `ollama`, `bedrock-eu` and `bedrock-us`. `OLLAMA_BASE_URL` and `OLLAMA_CONTEXT_LENGTH`, when set,
+replace the connection of the provider called `ollama`.
+
+
+### Edit it from the app, the host or the agent
+
+The host's `model_catalogue.read`, `model_catalogue.apply` and `model_catalogue.test` (scope `config:admin`) and the agent's tools `model_catalogue` (read), `model_edit` and `model_test` (each asks a person every call) are one code path (`plugin-models/src/CatalogueEdit.ts`, `ConnectionTest.ts`); the plugin `models-tools` (`@agent-harness/plugin-models/Tools`) mounts the tools. They answer `models_not_configured` when no user file is set.
+
+- **Read** gives the four lists with the merged `fields` (snake_case as in the files), `origin` (`shipped`, `user`, or `patched`), `hidden`, `enabled`, `refused` (why the row cannot be used, found by resolving it even when it is disabled) and, for a link, `inherited` (the layer each field comes from: `model`, `provider_default`, `link`, `user`). Disabled, hidden and broken rows are listed, unlike `models.list`.
+- **Apply** takes `ops`, each `{ kind: lab|model|provider|link, op: upsert|unset|hide|reset, id, patch }`: `upsert` merges `patch` into the user row (a `null` clears the shipped value), `unset` clears the keys of `patch`, `hide` sets `hidden: true` on a shipped row and deletes a user row, `reset` drops the user layer's change of the id. The user file's rows with the ops applied are laid over the shipped files in memory and run through the real parser; a row that is refused, or a value that looks like a key (`sk-...`, `AKIA...`, a long hex or base64 token: only the name of a secret, `credential_ref: secret:env:NAME`, is kept), is `model_invalid` with one message per row and nothing is written. Otherwise the file is written atomically, `modelsFiles.refresh()` runs, and `models.list` shows it at once. It answers the rows touched.
+- **Test** takes a `provider` or a `link` and never calls a model (no tokens). Ollama: `GET <base_url>/api/tags`, and for a link `POST /api/show` for the wire id. Bedrock: the AWS credential chain resolves for the profile and region, and the region's runtime endpoint answers; for a link the listing is not asked (no control-plane dependency), and the check says so. It answers `{ ok, latency_ms, checks: [{ name, ok, detail }] }`.
+
+## Pricing
+
+A card or an offering may carry `pricing`: USD per token as decimal strings (`prompt`, `completion`, `input_cache_read`, `input_cache_write`,
+`overrides` by prompt size or time, ...), and an offering a `discount`. The cost of each call is computed from the RESOLVED offering's pricing, the
+call's usage and the time (`core/models/Pricing.ts`, [PRICING.md](PRICING.md)) where the usage is recorded (`sessions/Usage.ts`): exact,
+`null` while any part of it has no price (never $0). A model whose offering has no pricing stays unpriced (`costUsd: null`; there is no tenant price list).
+
+**The shipped Bedrock offerings carry the AWS list price** (table in [PRICING.md](PRICING.md#the-shipped-bedrock-price-list), read 2026-12-12 from the AWS Price List API; Claude also checked against Anthropic's pricing page). The price sits on the OFFERING, not the card, because Bedrock prices the profile of the wire id: `global.` at the global rate, `eu.`/`us.` and single-region ids at the regional rate (10% above global for Claude). An offering with no verified price (GLM 5.3, Titan Multimodal Embeddings G1) stays unpriced: its cost is `null`, never $0. A price is written only where its source can be cited; the comment on top of `model_providers.yaml` says where each was read.
+
+## Import a model from OpenRouter
+
+```
+bun examples/ImportOpenRouter.ts <openrouter model id> [--provider <our provider id>] [--lab <lab id>] [--tag <endpoint tag>]
+bun examples/ImportOpenRouter.ts meta-llama/llama-3.3-70b-instruct --provider bedrock-eu
+```
+
+It fetches OpenRouter's PUBLIC `/api/v1/models` (and `/embeddings/models`) and `/api/v1/models/{author}/{slug}/endpoints` (no key; first-party
+`openrouter.ai` only; only the model id is sent) and prints YAML for a card and an offering in the shape of the two files: reasoning,
+modalities, parameters, pricing strings, expiration date, tokenizer. The card carries no price (the standard's model-level price is an
+aggregate); the offering carries the chosen endpoint's (the first, or `--tag`). Read it before merging: the offering's `id` is OpenRouter's
+and probably not your provider's wire id, the price is OpenRouter's for that endpoint, and an embedding card has no dimensions in the
+standard, so the script says to add them. Fetching and mapping are apart (`cardOf`, `offeringOf`), and the mapping is tested offline on the real
+examples of the research file (`tests/fixtures/openrouter/`).
+
+## Check what this account can call
+
+```
+AWS_PROFILE=root-dev bun examples/ProbeModels.ts
+```
+
+calls every keyed enabled chat model once (and embeds once with an embedding model) and prints which answered. A model the account has no
+access to shows the Bedrock error.
+
+## The live tests follow the files
+
+The Gherkin `models.feature` runs the core scenarios on every harness against every keyed chat model. Regenerate it after editing the files:
+
+```
+bun run gen:models-feature
+LIVE=1 SKIP_OLLAMA=1 FILTER="The model catalogue" bun test tests/bdd/Live.bdd.test.ts
+```
+
+The decision-model loop has its own live scenarios (`FILTER=decision`, see [TESTING.md](TESTING.md)).
+
+The seeded rows are the models the platform lists today. They exist to test through Bedrock; they are not defaults of the code, so remove any
+you do not want. The embedding rows carry the measured figures of [LIVE_BEDROCK_CHECK.md](specs/reports/LIVE_BEDROCK_CHECK.md): Titan v2 8,192 tokens and
+50,000 characters; Titan multimodal about 100 tokens of text (the card says 128, the service cuts silently); Cohere v3 512 tokens, 2,048 characters
+per text, 96 inputs per call; Cohere v4 128,000 tokens, 96 per call, text only (our binding does not send images).
+
+## Reasoning
+
+Models disagree on how to be asked to think, on what they return, and on what they take back. One adapter per family holds the answer
+(`packages/core/src/reasoning/`): `Adapter.ts` is the interface and the replay rule, `Registry.ts` is the one list, and nothing else in the
+code asks whether a model is Claude. The adapter of an offering is found by its card's lab (`lab_model: zai/glm-5.3` is `zai`), else by the
+wire model id (a Bedrock binding that was handed only an id), else by the protocol; a model nobody claims gets the plain adapter.
+
+| Family (lab) | Asked to think by | Efforts (from the card) | Returns | Sent back of the history |
+|---|---|---|---|---|
+| `anthropic`, Sonnet 5.5 and Haiku 5.5 | `thinking: {type: adaptive, display: summarized}` and `output_config.effort` | low, medium, high, xhigh, max; always thinks (no `off`) | signed `reasoningText`, or redacted | its own signed or redacted blocks |
+| `anthropic`, Sonnet 4.6 | the same, or a budget (`reasoning_budget_tokens`) | off, low, medium, high, max | signed | its own signed blocks |
+| `anthropic`, Haiku 4.5 | `thinking: {type: enabled, budget_tokens}` (low 1,024, medium 4,096, high 16,384, clamped under `max_output_tokens`) | off, low, medium, high | signed | its own signed blocks |
+| `xai` (Grok) | nothing to send: it reasons unasked | none declared | unsigned text and an opaque redacted block | nothing |
+| `zai`, GLM 5.3 | flat `reasoning_effort` (`reasoning/FlatEffort.ts`) | low, medium, high, xhigh, max; always thinks | unsigned text | nothing |
+| `zai`, GLM 5 | nothing to send | none declared | none seen | nothing |
+| `moonshotai` (Kimi K3) | flat `reasoning_effort`; `off` is sent as `none` (without a value it reasons at its maximum) | off, low, medium, high, xhigh, max | unsigned text | nothing (it fails when it gets it) |
+| `deepseek`, `qwen` | nothing to send | none declared | none seen | nothing |
+| `ollama` (discovered) | `think: true/false` | off, high (when the model lists `thinking`) | `thinking` text | its own text |
+| `fake` (test double) | n/a | as its test declares | n/a | its own |
+
+Replay is decided per earlier reasoning block, by where it came from. The client stamps every reasoning block of an answer with the family
+that wrote it (`origin` on the `reasoning` part, `AiReasoning`), and the request is built from the history with this rule
+(`replayable` in `Adapter.ts`, applied by `replayableContext` in the client before any binding and again in the Converse and Ollama request maps):
+
+- A family is sent only blocks it wrote. A block of another family is dropped, and so is the message when nothing else is left in it.
+- A family that signs (Claude) is sent only blocks that carry the provider's signature or redacted data, unmodified. A signature is never made
+  up. A block with no `origin` (a history stored before the field, or one an outside client sent) counts as Claude's only when it has a
+  signature.
+- A family that does not need reasoning back (`none`) is sent none. `caching.reasoning_replay: false` on a card forces this for one model.
+- Claude asks that the assistant messages of the turn in progress (a tool loop after the person's last message) keep their thinking next to
+  the tool calls. If those blocks were written by another model they cannot be sent, so the call is refused with "turn reasoning off for
+  this model, or start a new turn" instead of failing at the provider. Blocks of earlier turns may always be dropped.
+- A tool call id is sent as letters, digits, `_` and `-` only, at most 64 (`wireToolId`), the same for the call and its result, because a history that crossed models may carry ids another provider made.
+- A failed call stores nothing: its partial reasoning is never part of the history, so a retry sends what the turn before it sent.
+
+The reported failure (GLM 5.3 on the first turn, then Claude Haiku 5.5 with reasoning) was GLM's unsigned block sent as a Claude thinking block:
+`messages.3.content.0.thinking.signature: Field required`. See [the investigation](specs/investigations/REASONING_ADAPTERS.md).
+
+### Add a family
+
+1. A file `packages/core/src/reasoning/<Family>.ts` exporting an `AiReasoningAdapter`: its `family` (the lab id), `replay` (`none`, `own` or
+   `own_signed`), `thinks(settings)` and `requestFields(settings, {display})` that maps the common effort to the provider's fields or refuses
+   what it does not take. A family with no dialect needs no file: `plainAdapter("<lab>")` is one line, and one that takes a flat `reasoning_effort` is `flatEffortAdapter("<lab>")`.
+2. A line in `ADAPTERS` of `Registry.ts`.
+3. A card in `config/model_labs.yaml` with `reasoning: { mandatory, supported_efforts }`, and the offering in `model_providers.yaml`.
+4. A row in the table of `tests/core/ReasoningReplay.test.ts` (a history shape to the blocks sent), and a cell in `examples/ReasoningMatrix.ts`.
+
+`bun run reasoning:matrix` calls every chat offering of the catalogue at each level it declares, with a tool call, and across the model
+switches that matter (each cell is `ok`, `refused` with the provider's words, or `skipped`). It needs credentials (`AWS_PROFILE`), sends tiny
+prompts, and ends with `STALE: <step>` and a non-zero exit when a call does not answer.
+
+## What a model declares
+
+The capability vocabulary is the model-card standard's, in camelCase (`packages/core/src/models/Capabilities.ts`).
+
+- Input: `modalities` (`text`, `image`, `file`, `audio`, `video`), `limits` per modality (`text.maxChars`; `formats` as media types, `maxBytes`,
+  `maxItems`, `maxPages` for a file, `maxSeconds` for audio and video), `maxTokens` (the context window, the text modality's
+  `maxContextLength`), `parameters` (the standard's request parameters), `reasoning`, and for embeddings `inputsPerCall`, `mixedInputs`,
+  `purposes`. `cachePoints`, `cacheAfterToolResults` and `reasoningReplay` are ours.
+- Output: `modalities` (`text`, `image`, `audio`, `video`, `embeddings`, `decisions`, `rerank`), `maxTokens`, `streaming` (a text model streams), and for embeddings
+  `dimensions` and `normalize`.
+
+### Decision, rerank and extractions kinds
+
+Beside text, image, audio, video and embedding, the settings have three more kinds (`packages/core/src/generation/Settings.ts`): `decision`, `rerank` and `extractions`. A model that produces `decisions` serves the `decision` endpoint (`/systemone` on the wire) (typed answers with a confidence to questions about a state) and extractions (typed values read from a text); a model that produces `rerank` scores documents for a query. `AiClient.decide`, `rerank` and `extract` take the OpenRouter request shape (`packages/openrouter`), resolve the address like any call, refuse a model without the modality as `unsupported_kind`, and try the offerings in order (a retryable failure falls to the next). The typed builders and readers are in `packages/core/src/decisions/`.
+
+Backends of these kinds: `OllamaBinding.decide` posts to `{base_url}/v1/systemone` (the local server and Ollama cloud take the same path; the cloud differs by base URL and the bearer credential of the provider row; the pure wire is `converters/ollama/Systemone.ts`), and an endpoint the server lacks (404 without a model name, 405, 501) is the typed `unsupported_kind` error so the cascade moves on. `OpenRouterBinding` has `decide` (`POST {base_url}/systemone`), `rerank` (`POST {base_url}/rerank`) and `extract` (`POST` to the alpha `extractions` endpoint of OpenRouter, beside its `/api/v1`); each answer is checked with the generated schema, and a body that drifts is a `malformed_response` error, never a default answer. The LLM backend (`decisions/LlmDecider.ts`, `decideWithChat`) answers the same `DecisionsRequest` with one chat call, in a `structured` mode (a `json_schema` response format) or a `plain` mode (no response format, schema in the system text, tolerant reader, one retry), chosen by the card or the `jsonMode` option; `AiClient.decide` uses it for every text model (docs/DECISION_MODELS.md). A probability or confidence the model does not give is not invented: the answer then has no usable confidence and `readAnswer` reads it as `invalid`.
+- The listing reports `decision` per model (`native`, `structured`, `plain` or `none`: how it serves a decision call, from `decisionEligibility` in core): read it, never recompute it.
+- Over the API (`GET /api/v1/harness/models`, `models.list`) the capabilities keep these camelCase names and a set is an array: `reasoning.supportedEfforts`
+  lists the efforts (`off`, `minimal`, `low`, `medium`, `high`, `xhigh`, `max`), which is how the desktop app's model selector knows the levels of a model. An empty `supportedEfforts` says the model does not reason; `off` is in it exactly when `mandatory` is false. `tests/host/ModelsReasoning.test.ts` loads the shipped files through the sidecar's catalogue plugin and checks each Claude offering's efforts, in the REST encoding, against what the Claude binding accepts.
+- A call is refused before it is made when it sets a parameter the model does not take, or sends a file beyond a limit that is set, or a text
+  over `limits.text.maxChars`. An unset limit is unchecked.
+- A lab model may carry `expiration_date`: past it, the model still resolves and the result says `deprecated`.

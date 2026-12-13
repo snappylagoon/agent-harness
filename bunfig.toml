@@ -1,0 +1,7 @@
+# bun test finds *.test.ts files anywhere under the working directory. `references/` holds third-party clones and
+# `spikes/` holds experiments with their own dependencies: neither is ours to run. Only `tests/` is.
+[test]
+root = "tests"
+# The per-test ceiling (bun's default is 5 s). A hung test is still caught; a test that takes 2 s on a free machine and 12 s on a busy one is not
+# a failure. Scenarios set their own, larger ceiling (tests/bdd/Gherkin.ts).
+timeout = 60000

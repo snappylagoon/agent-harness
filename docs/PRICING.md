@@ -1,0 +1,145 @@
+# Pricing
+
+What a call cost, from a price list, a usage and a time. Code: `packages/core/src/models/Pricing.ts`. Spec: decision 9 of
+`docs/specs/MODEL_CATALOGUE_PLAN.md`; the standard it follows: `docs/specs/research/openrouter-model-card.md` (section 1.2, 2, 5).
+
+## The price list
+
+`AiPricingSchema` (camelCase) and `parsePricing(raw)` (the standard's snake_case record). Prices are plain decimal
+strings of USD: per token, except `web_search` (per search), `image` and `image_output` (per image), `request` (per
+request). The exact string is kept. Rejected: negatives, exponents (`1e-7`), signs, spaces, numbers, more than 24 decimals.
+
+Keys: `prompt`, `completion`, `request`, `image`, `image_token`, `image_output`, `audio`, `audio_output`,
+`input_audio_cache`, `input_cache_read`, `input_cache_write` (5-minute), `input_cache_write_1h`, `internal_reasoning`,
+`web_search`, `overrides[]`, `discount` (a number 0..1). Every price key is optional: absent means "not priced
+separately", never zero. An unknown top-level key throws (an importer filters first).
+
+`overrides[]`: conditions `min_prompt_tokens`, `utc_start` + `utc_end` (HHMM, `[start, end)`, wraps midnight when
+start > end, end may be `2400`, start = end is rejected), `utc_days` (`monday`..`sunday`); prices `prompt`,
+`completion`, `audio`, `input_audio_cache`, `input_cache_read`, `input_cache_write`, `input_cache_write_1h`. An entry
+with any other field is **skipped** (the standard: do not apply prices you cannot condition); `parsePricing` returns
+`{ pricing, skippedOverrides }` so the loader can warn. A malformed value in a known field throws.
+
+## Rules (`priceUsage`)
+
+| Usage | Billed at | Else |
+|---|---|---|
+| `inputTokens` (not cache) | `prompt` | unpriced |
+| `cacheReadTokens` | `input_cache_read` | `prompt` |
+| `cacheWriteTokens` (5-minute) | `input_cache_write` | `prompt` |
+| `cacheWrite1hTokens` (subset of the writes) | `input_cache_write_1h` | `input_cache_write`, then `prompt` |
+| `outputTokens` - `reasoningTokens` | `completion` | unpriced |
+| `reasoningTokens` | `internal_reasoning` | `completion` |
+| `audioInputTokens` / `audioOutputTokens` | `audio` / `audio_output` | unpriced |
+| `audioCacheTokens` | `input_audio_cache` | `audio` |
+| `images` / `imagesOutput` / `imageTokens` | `image` / `image_output` / `image_token`, only when set | unpriced |
+| `webSearches` | `web_search` each | unpriced |
+| `requests` (default 1) | `request` each, only when set | free |
+
+Overrides: all entries whose conditions all match apply; later entries win per key; absent keys keep the base price.
+`min_prompt_tokens` is strictly less than the request's TOTAL prompt tokens (input + cache reads + cache writes +
+audio + cached audio + image tokens): equal does not apply. The window and the day are those of `options.at` in UTC (a
+window that wraps midnight is judged by the UTC day of `at` itself).
+
+Discount: `options.discount` if given (it replaces, never stacks with, `pricing.discount`), else `pricing.discount`.
+The whole is multiplied by `1 - discount`.
+
+### The usage schema, as assumed
+
+`AiUsage` (`generation/Result.ts`) has `inputTokens`, `outputTokens`, `cacheReadTokens`, `cacheWriteTokens` and
+`units`, and an optional `cacheWrite1hTokens` (the part of the writes made with the 1-hour lifetime, from Converse `cacheDetails`; not stored per turn yet). The four counts are disjoint: `inputTokens` is the prompt without the cache (the rest of the code totals a call as the sum of
+the four). A message's usage items (`sessions/Usage.ts`, `billed`) also record `reasoningTokens` as a `reasoning_tokens` item (part of the output tokens, no cost of its own) and the provider's own `cost` as a `provider_cost` item in `usd` (`priceId` `provider`); neither changes the cost the catalogue's pricing gives. An `AiUsage` is accepted as is. `AiPricingUsage` adds optional counts that `AiUsage` does not carry yet
+(`reasoningTokens`, audio, image, `webSearches`, `requests`; M3 maps `units` onto them). Reasoning
+tokens are assumed to be INCLUDED in `outputTokens` (the reasoning guide: they are output tokens), so they are carved out of
+it, never added: `internal_reasoning` absent gives the same total as not splitting. Reasoning above the output count is
+clamped and noted. Audio, image tokens and cached audio are assumed NOT included in the other counts.
+
+## Result
+
+```ts
+priceUsage(pricing: AiPricing | undefined, usage: AiPricingUsage, options: { at: Date; discount?: number }): {
+  usd: string | null; unpriced: boolean; parts: Record<string, string>; appliedOverrides: number; notes: string[];
+}
+```
+
+- `unpriced: false`: `usd` is the cost (`"0"` for a free or empty usage).
+- `pricing` undefined: `usd: null`, `unpriced: true`, even for a usage of zero (never a silent $0).
+- Some part needs an absent price: `unpriced: true`, and `usd` is the priced part only (a lower bound) or `null` when no
+  part could be priced. Record the cost as `unpriced ? null : usd`, as `records/Usage` does (null while any item is unpriced).
+- `parts`: each priced part after the discount, keyed by the standard's price key (a part billed by fallback is in the
+  key it was billed at, so reasoning without `internal_reasoning` is in `completion`). Parts are rounded individually;
+  `usd` is rounded once from the exact total, so they may differ in the last place.
+- Throws `RangeError` for a count that is not a non-negative safe integer or a discount outside 0..1.
+
+`sumUsd(values)` adds decimal strings exactly (a turn's cost); `compareUsd(a, b)` gives -1, 0, 1; `isDecimalUsd(x)` tests
+the form (non-negative, plain).
+
+## Arithmetic and rounding
+
+No floating point in a money path. A price is parsed into a BigInt scaled by 10^24; a token count is a BigInt; the
+products are exact. The discount number is read as the decimal text it prints as (`String(0.05)` is `"0.05"`, not the
+binary float's long tail; exponent forms like `1e-7` are expanded exactly) and applied as the exact ratio
+`(10^k - n) / 10^k` to the exact total.
+
+The only rounding is the last step: **half up at 18 decimal places**, trailing zeros trimmed (`"2.5"`, `"0"`). 18 is the
+scale of `AiDecimal` (`agent/records/Money`), whose `decimalAdd` truncates beyond 18 places, so our strings add there
+without losing a digit. Prices of up to 18 places times integer tokens are exact. A cost that is above zero but would
+round to zero is reported as `0.000000000000000001` with a note, never as `"0"`.
+
+## Unit anomalies (unresolved)
+
+- `image` is documented as USD per input image, yet a live model carries `image` numerically equal to its `prompt`
+  price, a per-token-scale number. `image_token` (per image token) is documented but never emitted for chat models.
+  So an image is priced only from an explicit `image` / `image_output` / `image_token` and the unit is taken as
+  documented; it is never derived from `prompt`. A usage with images and no such price is unpriced. Treat a listing's
+  `image` price with suspicion until verified per model.
+- `request` is documented but never seen live.
+- `internal_reasoning` vs `completion` when both exist: the docs do not say whether reasoning is carved out of the
+  output (assumed here) or an extra. With the carve-out a provider that reports reasoning separately from its output
+  count (not inside it) would be undercounted: the binding must normalise before pricing.
+
+## What M3 wires (done)
+
+- **Loading.** `models/File.ts` runs `parsePricing` over a card's and an offering's `pricing` and warns when `skippedOverrides > 0`. `resolve()` puts
+  the merged list on the resolved model (`AiResolvedModel.pricing`, `mergePricing`): the offering's keys replace the card's key by key, its
+  `overrides` list replaces the card's whole list when it has one, and the offering's `discount` is carried as `AiResolvedModel.discount`.
+- **Recording.** `sessions/Usage.ts` prices a message by it when its address resolves to an offering with `pricing` (`offeringPricesOf(client)`,
+  `AiClient.resolve`; the journal, the turn settlement, the embedding and the memory-resolution calls all pass it):
+
+```ts
+const priced = priceUsage(offering.pricing, { inputTokens, outputTokens, cacheReadTokens, cacheWriteTokens }, { at, discount: offering.discount });
+const costUsd = priced.unpriced ? null : priced.usd;          // SessionMessageUsage.costUsd, up to 18 places
+```
+
+  The loop's budget (`SessionJournal.cost`, the agent's `IAiPricer`) asks the same function. A usage with `units` (images, seconds) is unpriced by a
+  token price list. A message keeps its items (quantity, and its own share of the cost when its price key is its own; `price_id` is `catalogue`).
+- **Totals.** A turn's cost is the exact sum of its messages' costs (the record layer's `decimalAdd`, 18 places, which gives `sumUsd`'s result on
+  any mix of eight- and eighteen-place costs) and is `null` while any message is unpriced (`unpricedMessages`), as before.
+- **No offering pricing.** A model whose offering has none, or an address that resolves to nothing (a harness's own model), is unpriced: its
+  message records `costUsd: null`, and so does its turn. There is no tenant price list (it was removed), so a budget by cost (`maxCostUsd`)
+  needs priced offerings. The shipped Bedrock offerings are priced (next section), except the two named there.
+
+## The shipped Bedrock price list
+
+USD per 1M tokens, as written in `config/model_providers.yaml` (per token there). Source: the AWS Price List API (`AmazonBedrockFoundationModels` for Claude and Cohere Embed, `AmazonBedrock` for the rest; on-demand, standard tier), read 2026-12-12; effective 2026-11-01 (Claude), 2026-07-01 (Cohere Embed), 2026-12-01 (the rest). Claude's global rates match Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing) and its note that regional endpoints carry a 10 percent premium. The `eu.` / `us.` (geo) profile is priced at the regional rate and `global.` at the global rate; that mapping of a profile to a rate is AWS's naming (`..._global_...` against plain usage types), not checked against a billed line. Batch, flex, priority and provisioned throughput are not modelled.
+
+| Offering (wire id, provider) | Rate | Input | Output | Cache read | 5-min write | 1-h write |
+|---|---|---|---|---|---|---|
+| `eu.anthropic.claude-sonnet-5-5` (bedrock-eu) | regional | 2.20 | 11 | 0.11 | 2.75 | 4.40 |
+| `eu.anthropic.claude-haiku-5-5` (bedrock-eu), prompt up to 100,000 tokens | regional | 0.11 | 0.55 | 0.011 | 0.1375 | 0.22 |
+| the same, prompt over 100,000 tokens (`overrides[].min_prompt_tokens`) | regional | 0.55 | 2.75 | 0.055 | 0.6875 | 1.10 |
+| `eu.anthropic.claude-opus-5-5` (bedrock-eu) | regional | 4.40 | 22 | 0.22 | 5.50 | 8.80 |
+| `eu.anthropic.claude-sonnet-4-6` (bedrock-eu) | regional | 3.30 | 16.50 | 0.33 | 4.125 | 6.60 |
+| `eu.anthropic.claude-haiku-4-5-20251001-v1:0` (bedrock-eu) | regional | 1.10 | 5.50 | 0.11 | 1.375 | 2.20 |
+| `global.xai.grok-4.7` (bedrock-eu) | global | 2 | 6 | 0.50 | - | - |
+| `global.moonshotai.kimi-k3` (bedrock-eu) | global | 3 | 15 | 0.30 | 3.75 (a 30-minute write) | - |
+| `zai.glm-5` (bedrock-eu-north) | regional | 1.20 | 3.84 | - | - | - |
+| `deepseek.v3.2` (bedrock-eu-north) | regional | 0.74 | 2.22 | - | - | - |
+| `qwen.qwen3-coder-next` (bedrock-us) | regional | 0.50 | 1.20 | - | - | - |
+| `amazon.titan-embed-text-v2:0` (bedrock-eu) | regional | 0.026004 | - | - | - | - |
+| `cohere.embed-multilingual-v3`, `cohere.embed-english-v3` (bedrock-eu) | regional | 0.10 | - | - | - | - |
+| `eu.cohere.embed-v4:0` (bedrock-eu) | regional | 0.12 | - | - | - | - |
+
+For reference, the global rates of the Claude models (the `global.anthropic.<id>` profile) and one the shipped files have no offering for: Sonnet 5.5 2 / 10 / 0.10 / 2.50 / 4; Haiku 5.5 0.10 / 0.50 / 0.01 / 0.125 / 0.20 (over 100,000 prompt tokens 0.50 / 2.50 / 0.05 / 0.625 / 1.00); Opus 5.5 4 / 20 / 0.20 / 5 / 8; Sonnet 4.6 3 / 15 / 0.30 / 3.75 / 6; Haiku 4.5 1 / 5 / 0.10 / 1.25 / 2; **Fable 5.2** 8 / 40 / 0.20 / 10 / 16 global, 8.80 / 44 / 0.22 / 11 / 17.60 regional (no card in the shipped files, so no offering: its capabilities are not verified here).
+
+**Unpriced on purpose** (cost `null`): `global.zai.glm-5.3` (not in the AWS price list) and `amazon.titan-embed-image-v1` (the list has per-image and per-1K-token rows whose text and image units were not reconciled). Test: `tests/core/ModelCatalogueFile.test.ts` (one row per offering, plus a known Haiku 5.5 usage: 10,000 input, 2,000 output, 50,000 cache read and 5,000 cache write cost exactly `0.0034375` USD).

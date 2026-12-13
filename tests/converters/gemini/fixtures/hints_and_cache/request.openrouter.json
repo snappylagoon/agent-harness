@@ -1,0 +1,14 @@
+{
+  "model": "gemini-2.5-flash",
+  "cache_control": { "type": "ephemeral" },
+  "messages": [{ "role": "user", "content": [{ "type": "text", "text": "Reply as JSON.", "cache_control": { "type": "ephemeral" } }] }],
+  "response_format": { "type": "json_object" },
+  "service_tier": "priority",
+  "metadata": { "k": "v" },
+  "session_id": "s-1",
+  "prediction": { "type": "content", "content": "x" },
+  "logprobs": true,
+  "top_logprobs": 50,
+  "reasoning": { "enabled": false },
+  "provider": { "options": { "google": { "safety_settings": [{ "category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_NONE" }] } } }
+}

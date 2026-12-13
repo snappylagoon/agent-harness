@@ -1,0 +1,128 @@
+# The plugins of the desktop app's engine (apps/agent-harness-app, bun run app:sidecar copies this file next to the sidecar): the consumer
+# set with the model catalogue and the providers (the scripted test model is the default). The catalogue is config/model_labs.yaml and config/model_providers.yaml (the app ships
+# both; AGENT_HARNESS_MODEL_LABS and AGENT_HARNESS_MODEL_PROVIDERS point at them), with the user layer `models.user.yaml` in the app data folder laid over them
+# (AGENT_HARNESS_MODELS_USER; the engine does not watch, so the models row follows the files itself: `watch: true`). Bedrock is listed but lazy:
+# no AWS credential is read until a call uses it, and no AWS profile is ever a default of the app (docs/APP.md, "Trying real models").
+# Every module is a package specifier the compiled sidecar has in its module map (apps/agent-harness-api/src/Modules.ts).
+plugins:
+  - id: clock
+    module: "@agent-harness/plugin-clock/System"
+  - id: storage
+    module: "@agent-harness/plugin-storage/Storage"
+    options: { url: "libsql:./agent.db" }
+  # who served each step of a turn, for the trace (relative to the sidecar's working folder, the app data folder; the trace store itself is AGENT_HARNESS_TRACE_DIR)
+  - id: trace-archive
+    module: "@agent-harness/plugin-trace/Archive"
+    options: { dir: ./traces/archive }
+  - id: models
+    module: "@agent-harness/plugin-models/Catalogue"
+    options: { watch: true }
+  # the agent's tools for the catalogue: model_catalogue (read), model_edit and model_test (each asks every call; model_test never calls a model)
+  - id: models-tools
+    module: "@agent-harness/plugin-models/Tools"
+  - id: bedrock
+    module: "@agent-harness/plugin-providers/Bedrock"
+  # the scripted test model `fake:scripted`: what a session runs on until a person picks a real model, with no network and no credentials
+  - id: fake
+    module: "@agent-harness/plugin-providers/Fake"
+    options: { replies: ["This is the scripted test model. Pick a real model for the session to get real answers."], cycle: true }
+  - id: ollama
+    module: "@agent-harness/plugin-providers/Ollama"
+  - id: own
+    module: "@agent-harness/plugin-harnesses/AgentHarness"
+  - id: router
+    module: "@agent-harness/plugin-harnesses/Router"
+  - id: projects
+    module: "@agent-harness/plugin-projects/Detect"
+  - id: builtin
+    module: "@agent-harness/plugin-tools/Builtin"
+    # `bash`, and the four file tools the shipped builder uses (list_files, read_file, write_file, edit_file; the other agents narrow them away). A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
+    options: { tools: [bash, list_files, read_file, write_file, edit_file] }
+  # the four issue tools (issue_create, issue_update, issue_list, issue_comment) the shipped agents use for the task board (docs/ISSUES.md)
+  - id: issues
+    module: "@agent-harness/plugin-tools/Issues"
+
+  # the three delegate talk tools (send_message, delegate_output, ask_parent) a lead and its delegates talk with
+  - id: delegate-talk
+    module: "@agent-harness/plugin-tools/DelegateTalk"
+
+  # --- commands (docs/COMMANDS.md): what a person starts with /name in the chat ---
+  # One row per domain of built-in commands: leave a row out to leave that domain out. The model never calls a command.
+  - id: commands-sessions
+    module: "@agent-harness/plugin-commands/Sessions"   # /rename /archive /restore /delete /branch /label /regenerate /retry, and /new /edit /resume
+  - id: commands-turns
+    module: "@agent-harness/plugin-commands/Turns"   # /stop /steer /approve /deny /delegate, and /queue /context /cost /usage
+  - id: commands-memory
+    module: "@agent-harness/plugin-commands/Memory"   # /remember /forget, and /memory /labels
+  - id: commands-files
+    module: "@agent-harness/plugin-commands/Files"   # /pwd, and /attach /files /workspace
+  - id: commands-models
+    module: "@agent-harness/plugin-commands/Models"   # /model /reasoning /limits /approvals, and /settings
+  - id: commands-debug
+    module: "@agent-harness/plugin-commands/Debug"   # /agents /skills /tools /plugins /trace /doctor /explain
+  - id: commands-client
+    module: "@agent-harness/plugin-commands/Client"   # /help /theme /sidebar /version /search
+  # the example prompt commands (/review, /explain-file, /summarize, /commit-message, /test-plan: config/commands/), built in
+  - id: commands-examples
+    module: "@agent-harness/plugin-commands/Examples"
+  # the user's own command files, one markdown file per command, in AGENT_HARNESS_COMMANDS_DIR (the app sets it to <app data>/commands; the folder is made when the engine starts).
+  # `workspace: true` would also read <working folder>/.commands of a session, untrusted content that a session type must turn on (commands.workspace): off here.
+  - id: commands-directory
+    module: "@agent-harness/plugin-commands/Directory"
+    options: { create: true, watch: true }   # watch: a file dropped into the folder is a command at once, though the app's engine does not watch its plugins
+
+  # --- agents (docs/AGENTS.md): the shipped examples, and the user's own files, one *.agent.yaml each, in AGENT_HARNESS_AGENTS_DIR (the app sets it to <app data>/agents; the folder is made when the engine starts) ---
+  - id: agents-directory
+    module: "@agent-harness/plugin-agents/Directory"
+    options: { shipped: true, create: true, watch: true }   # watch: a file dropped into the folder is an agent at once, though the app's engine does not watch its plugins
+
+  # --- the operation prompts (config/prompts/README.md): the user's overrides, one op_<aspect>_<operation>.md per prompt, in AGENT_HARNESS_PROMPTS_DIR (the app sets it to <app data>/prompts; the folder is made when the engine starts) ---
+  # No `directory` here: the host fills it from that variable. `watch`: a prompt saved in the app (or a file edited by hand) is used by the next call, though the app's engine does not watch its plugins.
+  - id: prompts
+    module: "@agent-harness/plugin-prompts/Directory"
+    options: { watch: true }
+  # the agent's tools for those prompts: prompt_get (read) and prompt_edit (asks every call)
+  - id: prompts-tools
+    module: "@agent-harness/plugin-prompts/Tools"
+
+  # --- the user's UI contributions (docs/PLUGINS.md, "UI contributions"): manifests dropped in AGENT_HARNESS_UI_DIR (the app sets it to <app data>/ui; the folder is made when the engine starts) ---
+  - id: ui-user
+    module: "@agent-harness/plugin-ui/Directory"
+    options: { create: true, watch: true }   # watch: a file dropped into the folder is a UI contribution within one refetch of the app, though the app's engine does not watch its plugins
+
+  # --- UI plugins the agent builds and a person approves (docs/UI_PLUGINS.md): one folder per plugin in AGENT_HARNESS_UI_PLUGINS_DIR (the app sets it to <app data>/ui-plugins) ---
+  - id: ui-plugins
+    module: "@agent-harness/plugin-ui/Plugins"
+    options: { create: true, watch: true }   # watch: an install is visible within one refetch of the app, though the app's engine does not watch its plugins
+  # the agent's tools for them: ui_plugin_scaffold, _validate, _install, _list, _disable, _restore (the writes ask a person)
+  - id: ui-tools
+    module: "@agent-harness/plugin-ui/Tools"
+
+  # --- MCP servers (docs/MCP.md): the MCP servers tab of the app's settings lists them and connects one by address; their tools join the model's as <server>___<tool> ---
+  # No server is declared here: a person adds them in Settings, and the engine keeps them (and any on/off choice) in `stateDir`, relative to the sidecar's working folder (the app data folder).
+  # To declare one yourself add `servers: { docs: { url: https://mcp.example.com/mcp, headers: { Authorization: "Bearer secret:env:DOCS_TOKEN" } } }`: a token is always the name of an environment variable, never the value.
+  # A person may connect only an http server (a command is declared here, by you), and plain http only to this machine unless `policy.allowInsecure` says otherwise.
+  # Mounted before `bundles`, so a plugin's MCP servers have a manager to go to.
+  - id: mcp
+    module: "@agent-harness/plugin-mcp/Servers"
+    options: { stateDir: ./mcp }
+
+  # --- the skills that explain how to configure the harness itself (agha-add-skill, agha-add-mcp, agha-edit-ui, agha-edit-core, agha-edit-models, agha-edit-prompts, agha-ui-plugin), built in: no folder to ship ---
+  - id: skills-internal
+    module: "@agent-harness/plugin-skills/Internal"
+
+  # --- the skills the model writes for the person (`skill_create`, asked before every call): a folder of the app's data, loaded when the engine starts, and each new one live ---
+  - id: skills-authored
+    module: "@agent-harness/plugin-skills/Authored"
+    options: { directory: ./skills }
+
+  # --- skills from marketplaces and repositories (docs/MARKETPLACE.md): the Skills tab of the app's settings adds, installs and imports through these two rows ---
+  # `stateDir` is relative to the sidecar's working folder (the app data folder): marketplaces and their cache, what is installed, and the skill repositories imported.
+  # No `project`: only the `user` scope is offered. Nothing installs untrusted: the app shows what a plugin or repository ships and asks first.
+  # Mount `bundles` after `commands-directory`, with the same `stateDir` as `marketplace`.
+  - id: marketplace
+    module: "@agent-harness/plugin-marketplace/Marketplace"
+    options: { stateDir: ./plugins }
+  - id: bundles
+    module: "@agent-harness/plugin-marketplace/Bundles"
+    options: { stateDir: ./plugins }

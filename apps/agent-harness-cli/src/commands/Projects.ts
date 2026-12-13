@@ -1,0 +1,349 @@
+import { ProjectKind, ProjectRole } from "@agent-harness/protocol";
+
+import { UsageError } from "../Args";
+import { flag } from "../Command";
+import type { Command } from "../Command";
+import { orNone, renderPairs, renderTable } from "../Format";
+import { confirm } from "./Mcp";
+
+const KINDS: readonly string[] = ProjectKind.options;
+type ProjectRoleName = (typeof ProjectRole.options)[number];
+const ROLES: readonly string[] = ProjectRole.options;
+
+// A remote url form: scheme://..., or user@host:path (anything else is a path).
+const URL_FORM = /^([a-z][a-z0-9+.-]*:\/\/|[^@/\\\s]+@[^:/\\\s]+:)/i;
+
+type PersonRow = { projectId: string; person: string; role: string };
+const peopleTable = (people: readonly PersonRow[]): string => orNone(renderTable(["person", "role"], people.map((r) => [r.person, r.role])), people.length, "people");
+
+type RepoRow = { id: string; name: string; path: string; source: string; kind: string; detected: { branch: string | null; probe?: string; warning?: string } | null };
+type ProjectRow = { id: string; name: string; slug: string; kind: string; rootPath: string; ownerId: string | null; createdAt: string; updatedAt: string };
+
+// a repo read from its .git files (git could not run) has `*` after its branch and its reason below the table
+const reposTable = (repos: readonly RepoRow[]): string => {
+  const table = orNone(renderTable(["id", "name", "kind", "source", "branch", "path"], repos.map((r) => [r.id, r.name, r.kind, r.source, `${r.detected?.branch ?? "-"}${r.detected?.probe === "marker" ? "*" : ""}`, r.path])), repos.length, "repos");
+  const notes = repos.flatMap((r) => (r.detected?.probe === "marker" ? [`* ${r.name}: read from the .git files (${r.detected.warning ?? "git could not be run"}); redetect when git works`] : []));
+  return [table, ...notes].join("\n");
+};
+
+type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean };
+type WorkspaceRow = { name: string; repos: readonly WorkspaceRepoRow[] };
+
+// One row per repo of each task folder; `mode` is what create did, `dirty` what list found (each shown where the result has it).
+const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
+  orNone(
+    renderTable(
+      ["workspace", "repo", "kind", "branch", "mode", "path", "dirty"],
+      workspaces.flatMap((w) => w.repos.map((r) => [w.name, r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
+    ),
+    workspaces.length,
+    "task folders",
+  );
+
+const projectPairs = (p: ProjectRow): string =>
+  renderPairs([
+    ["id", p.id],
+    ["name", p.name],
+    ["slug", p.slug],
+    ["kind", p.kind],
+    ["root", p.rootPath],
+    ["owner", p.ownerId],
+    ["created", p.createdAt],
+    ["updated", p.updatedAt],
+  ]);
+
+const detail = (p: ProjectRow & { repos: readonly RepoRow[] }): string => `${projectPairs(p)}\n\nrepos\n${reposTable(p.repos)}`;
+
+const projectsCreate: Command = {
+  path: ["projects", "create"],
+  summary: "Make a project (a named folder under the projects base), with the given folders as its repos",
+  usage: "<name>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [flag("repo", "list", "An absolute path of an existing folder to link as a repo (repeatable)", { value: "<path>" })],
+  examples: ["agha projects create shop --repo /work/shop-api --repo /work/shop-web"],
+  async run(ctx) {
+    const repos = ctx.flags.list("repo");
+    const project = await ctx.client.projects.create({ name: ctx.args[0]!, ...(repos.length === 0 ? {} : { repos }) });
+    ctx.print(project, () => detail(project));
+  },
+};
+
+const projectsAdd: Command = {
+  path: ["projects", "add"],
+  summary: "Make a project named for a folder, with that folder as its one repo",
+  usage: "<path>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects add /work/shop-api"],
+  async run(ctx) {
+    const project = await ctx.client.projects.add({ path: ctx.args[0]! });
+    ctx.print(project, () => detail(project));
+  },
+};
+
+const projectsLs: Command = {
+  path: ["projects", "ls"],
+  summary: "The projects you may view, oldest first",
+  usage: "",
+  min: 0,
+  max: 0,
+  client: true,
+  flags: [],
+  examples: ["agha projects ls"],
+  async run(ctx) {
+    const page = await ctx.client.projects.list({});
+    ctx.print(page, () => orNone(renderTable(["id", "name", "slug", "kind", "root"], page.items.map((p) => [p.id, p.name, p.slug, p.kind, p.rootPath])), page.items.length, "projects"));
+  },
+};
+
+const projectsShow: Command = {
+  path: ["projects", "show"],
+  summary: "One project (id or slug) with its repos",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects show shop"],
+  async run(ctx) {
+    const project = await ctx.client.projects.get({ projectId: ctx.args[0]! });
+    ctx.print(project, () => detail(project));
+  },
+};
+
+const projectsUpdate: Command = {
+  path: ["projects", "update"],
+  summary: "Rename a project or pin its kind (reads the project first, so a write over a newer copy is project_conflict)",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [
+    flag("name", "string", "The new name (the slug and folder stay)", { value: "<name>" }),
+    flag("kind", "string", `Pin the kind (${KINDS.join(", ")}); "auto" removes the pin`, { value: "<kind>" }),
+  ],
+  examples: ["agha projects update shop --name Shop", "agha projects update shop --kind auto"],
+  async run(ctx) {
+    const name = ctx.flags.string("name");
+    const kind = ctx.flags.string("kind");
+    if (name === undefined && kind === undefined) {
+      throw new UsageError("give --name or --kind");
+    }
+    if (kind !== undefined && kind !== "auto" && !KINDS.includes(kind)) {
+      throw new UsageError(`--kind ${kind}: one of ${KINDS.join(", ")}, auto`);
+    }
+    const current = await ctx.client.projects.get({ projectId: ctx.args[0]! });
+    const project = await ctx.client.projects.update({
+      projectId: current.id,
+      ...(name === undefined ? {} : { name }),
+      ...(kind === undefined ? {} : { kind: kind === "auto" ? null : (kind as never) }),
+      expectedUpdatedAt: current.updatedAt,
+    });
+    ctx.print(project, () => detail(project));
+  },
+};
+
+const projectsRm: Command = {
+  path: ["projects", "rm"],
+  summary: "Remove a project and the folder the engine made for it (linked repos stay where they are)",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [flag("yes", "boolean", "Do not ask", { short: "y" })],
+  examples: ["agha projects rm shop --yes"],
+  async run(ctx) {
+    await confirm(ctx, `remove project ${ctx.args[0]}?`, "not removed");
+    await ctx.client.projects.remove({ projectId: ctx.args[0]! });
+    ctx.print({}, () => `removed ${ctx.args[0]}`);
+  },
+};
+
+const reposLs: Command = {
+  path: ["projects", "repos", "ls"],
+  summary: "The repos of a project, in order",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects repos ls shop"],
+  async run(ctx) {
+    const page = await ctx.client.projects.repos.list({ projectId: ctx.args[0]! });
+    ctx.print(page, () => reposTable(page.items));
+  },
+};
+
+const reposAdd: Command = {
+  path: ["projects", "repos", "add"],
+  summary: "Add a repo to a project: link a folder, or clone a url (https://, ssh://, user@host:path, or --clone) into the project's repos folder",
+  usage: "<project> [path-or-url]",
+  min: 1,
+  max: 2,
+  client: true,
+  flags: [
+    flag("name", "string", "The repo's name in the project (default the folder's name, or the url's last segment without .git)", { value: "<name>" }),
+    flag("clone", "string", "A url to clone (instead of a path; --url is the server address)", { value: "<url>" }),
+  ],
+  examples: ["agha projects repos add shop /work/shop-web --name web", "agha projects repos add shop https://github.com/acme/shop-web.git"],
+  async run(ctx) {
+    const name = ctx.flags.string("name");
+    const given = ctx.flags.string("clone");
+    const arg = ctx.args[1];
+    if ((given === undefined) === (arg === undefined)) {
+      throw new UsageError("give a path or url, or --clone (exactly one)");
+    }
+    const url = given ?? (arg !== undefined && URL_FORM.test(arg) ? arg : undefined);
+    const where = url === undefined ? { path: arg! } : { url };
+    const repo = await ctx.client.projects.repos.add({ projectId: ctx.args[0]!, ...where, ...(name === undefined ? {} : { name }) });
+    ctx.print(repo, () => reposTable([repo]));
+  },
+};
+
+const reposRm: Command = {
+  path: ["projects", "repos", "rm"],
+  summary: "Take a repo out of a project (a linked folder is never touched; a clone the engine made is deleted, a dirty one only with --force)",
+  usage: "<project> <repo>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [flag("force", "boolean", "Delete a clone with uncommitted files too")],
+  examples: ["agha projects repos rm shop web", "agha projects repos rm shop web --force"],
+  async run(ctx) {
+    await ctx.client.projects.repos.remove({ projectId: ctx.args[0]!, repoId: ctx.args[1]!, ...(ctx.flags.bool("force") ? { force: true } : {}) });
+    ctx.print({}, () => `removed ${ctx.args[1]} from ${ctx.args[0]}`);
+  },
+};
+
+const reposRedetect: Command = {
+  path: ["projects", "repos", "redetect"],
+  summary: "Probe a repo again (a folder that became a git working tree is git now)",
+  usage: "<project> <repo>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [],
+  examples: ["agha projects repos redetect shop web"],
+  async run(ctx) {
+    const repo = await ctx.client.projects.repos.redetect({ projectId: ctx.args[0]!, repoId: ctx.args[1]! });
+    ctx.print(repo, () => reposTable([repo]));
+  },
+};
+
+const peopleLs: Command = {
+  path: ["projects", "people", "ls"],
+  summary: "The people with a role on a project (the owner is implicit and not listed)",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects people ls shop"],
+  async run(ctx) {
+    const page = await ctx.client.projects.people.list({ projectId: ctx.args[0]! });
+    ctx.print(page, () => peopleTable(page.items));
+  },
+};
+
+const peopleAdd: Command = {
+  path: ["projects", "people", "add"],
+  summary: `Give a person a role on a project, or change theirs (${ROLES.join(", ")}; default ${ProjectRole.enum.viewer})`,
+  usage: "<project> <person>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [flag("role", "string", `The role (${ROLES.join(", ")}); default ${ProjectRole.enum.viewer}`, { value: "<role>" })],
+  examples: [`agha projects people add shop ana --role ${ProjectRole.enum.editor}`],
+  async run(ctx) {
+    const role = ctx.flags.string("role");
+    if (role !== undefined && !ROLES.includes(role)) {
+      throw new UsageError(`--role ${role}: one of ${ROLES.join(", ")}`);
+    }
+    const person = await ctx.client.projects.people.add({ projectId: ctx.args[0]!, person: ctx.args[1]!, ...(role === undefined ? {} : { role: role as ProjectRoleName }) });
+    ctx.print(person, () => peopleTable([person]));
+  },
+};
+
+const peopleRm: Command = {
+  path: ["projects", "people", "rm"],
+  summary: "Take a person off a project (the owner cannot be removed)",
+  usage: "<project> <person>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [],
+  examples: ["agha projects people rm shop ana"],
+  async run(ctx) {
+    await ctx.client.projects.people.remove({ projectId: ctx.args[0]!, person: ctx.args[1]! });
+    ctx.print({}, () => `removed ${ctx.args[1]} from ${ctx.args[0]}`);
+  },
+};
+
+const workspacesCreate: Command = {
+  path: ["projects", "workspaces", "create"],
+  summary: "Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo",
+  usage: "<project> <name>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [
+    flag("repo", "list", "A repo of the project to include (repeatable; default all)", { value: "<repo>" }),
+    flag("branch", "string", "The branch of every worktree (default the name)", { value: "<branch>" }),
+    flag("base", "string", "What a new branch starts from (default the head of the repo)", { value: "<ref>" }),
+    flag("no-folders", "boolean", "Do not link the folder repos"),
+    flag("setup", "string", "A setup command to run in each new worktree (it needs approval; refused when none can be given)", { value: "<command>" }),
+  ],
+  examples: ["agha projects workspaces create shop fix-login --repo api --branch fix/login"],
+  async run(ctx) {
+    const repos = ctx.flags.list("repo");
+    const branch = ctx.flags.string("branch");
+    const base = ctx.flags.string("base");
+    const setup = ctx.flags.string("setup");
+    const made = await ctx.client.projects.workspaces.create({
+      projectId: ctx.args[0]!,
+      name: ctx.args[1]!,
+      ...(repos.length === 0 ? {} : { repos }),
+      ...(branch === undefined ? {} : { branch }),
+      ...(base === undefined ? {} : { base }),
+      ...(ctx.flags.bool("no-folders") ? { includeFolders: false } : {}),
+      ...(setup === undefined ? {} : { setup }),
+    });
+    ctx.print(made, () => workspacesTable([made]));
+  },
+};
+
+const workspacesLs: Command = {
+  path: ["projects", "workspaces", "ls"],
+  summary: "The task folders of a project, with their repos and whether they are dirty",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces ls shop"],
+  async run(ctx) {
+    const page = await ctx.client.projects.workspaces.list({ projectId: ctx.args[0]! });
+    ctx.print(page, () => workspacesTable(page.items));
+  },
+};
+
+const workspacesRm: Command = {
+  path: ["projects", "workspaces", "rm"],
+  summary: "Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never)",
+  usage: "<project> <name>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [flag("force", "boolean", "Remove a dirty or unmerged folder too")],
+  examples: ["agha projects workspaces rm shop fix-login --force"],
+  async run(ctx) {
+    await ctx.client.projects.workspaces.remove({ projectId: ctx.args[0]!, name: ctx.args[1]!, ...(ctx.flags.bool("force") ? { force: true } : {}) });
+    ctx.print({}, () => `removed ${ctx.args[1]} from ${ctx.args[0]}`);
+  },
+};
+
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];

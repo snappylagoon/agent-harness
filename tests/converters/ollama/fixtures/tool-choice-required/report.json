@@ -1,0 +1,6 @@
+{
+  "refused": {
+    "field": "tool_choice",
+    "message": "this model cannot be forced to call a tool"
+  }
+}

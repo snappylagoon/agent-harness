@@ -1,0 +1,70 @@
+import { describe, expect, test } from "bun:test";
+import { renderToStaticMarkup } from "react-dom/server";
+
+import { Markdown } from "@agent-harness/app/features/markdown/Markdown";
+import { safeLinkUrl } from "@agent-harness/app/features/markdown/Sanitize";
+
+// Model and tool output is untrusted: whatever it says, the page must get no script, no event handler, no dangerous link and no remote image.
+const MALICIOUS = [
+  "<script>alert('xss')</script>",
+  '<img src=x onerror="alert(1)">',
+  '<a href="https://ok.example" onclick="steal()">raw anchor</a>',
+  '<iframe src="https://evil.example"></iframe>',
+  "[js](javascript:alert(1))",
+  "[tabbed](java\tscript:alert(1))",
+  "[data](data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==)",
+  "![beacon](https://evil.example/track.png)",
+  "[fine](https://example.com/page)",
+].join("\n\n");
+
+describe("Markdown", () => {
+  const html = renderToStaticMarkup(<Markdown>{MALICIOUS}</Markdown>);
+
+  // Text is escaped (`&lt;`), so a real `<` in the output is a real element: these look at the elements and attributes the page would get.
+  test.each([
+    ["an active element", /<(script|iframe|img|object|embed|style|link|form)\b/i],
+    ["an event handler attribute", /<[^>]*\son\w+\s*=/i],
+    ["a src attribute (nothing is fetched)", /<[^>]*\ssrc\s*=/i],
+    ["a link that is not http, https, mailto or an anchor", /<a\b[^>]*\shref="(?!https?:|mailto:|#)/i],
+  ])("the output holds no %s", (_name, pattern) => {
+    expect(pattern.test(html)).toBe(false);
+  });
+
+  test("the patterns do catch what they look for (a control)", () => {
+    const hostile = '<img src="x" onerror="y"><a href="javascript:z">a</a><script>w</script>';
+    for (const pattern of [/<(script|iframe|img)\b/i, /<[^>]*\son\w+\s*=/i, /<[^>]*\ssrc\s*=/i, /<a\b[^>]*\shref="(?!https?:|mailto:|#)/i]) {
+      expect(pattern.test(hostile)).toBe(true);
+    }
+  });
+
+  test("raw HTML is shown as text, an ordinary link survives, an image shows its alt text", () => {
+    expect(html).toContain("&lt;script&gt;");
+    expect(html).toContain('href="https://example.com/page"');
+    expect(html).toContain("[image: beacon]");
+  });
+
+  test("formatting still works", () => {
+    expect(renderToStaticMarkup(<Markdown>{"**bold** and `code`\n\n- one\n- two"}</Markdown>)).toContain("<strong>bold</strong>");
+  });
+});
+
+describe("safeLinkUrl", () => {
+  test.each([
+    ["https://example.com/a?b=1", "https://example.com/a?b=1"],
+    ["http://example.com", "http://example.com"],
+    ["mailto:me@example.com", "mailto:me@example.com"],
+    ["#section", "#section"],
+    ["javascript:alert(1)", null],
+    ["JaVaScRiPt:alert(1)", null],
+    ["  javascript:alert(1)", null],
+    ["java\tscript:alert(1)", null],
+    ["data:text/html,hi", null],
+    ["file:///etc/passwd", null],
+    ["vbscript:x", null],
+    ["blob:https://x/y", null],
+    ["/relative/path", null],
+    ["", null],
+  ])("%j", (url, expected) => {
+    expect(safeLinkUrl(url)).toBe(expected);
+  });
+});

@@ -1,0 +1,28 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Reply as JSON."
+        }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "responseLogprobs": true,
+    "logprobs": 20,
+    "responseMimeType": "application/json",
+    "thinkingConfig": {
+      "includeThoughts": false,
+      "thinkingBudget": 0
+    }
+  },
+  "safetySettings": [
+    {
+      "category": "HARM_CATEGORY_HARASSMENT",
+      "threshold": "BLOCK_NONE"
+    }
+  ],
+  "serviceTier": "priority"
+}

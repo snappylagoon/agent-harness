@@ -1,0 +1,26 @@
+{
+  "name": "@agent-harness/agent",
+  "version": "0.1.0",
+  "description": "The agent: its turn engine and default graph, the tool layer (contracts, router, MCP, sandbox) and skills. Merged because agent and tools import each other.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "zod": "^4.6.7",
+    "ajv": "^8.20.0",
+    "@modelcontextprotocol/sdk": "^1.32.2"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

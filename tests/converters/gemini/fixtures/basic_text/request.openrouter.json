@@ -1,0 +1,20 @@
+{
+  "model": "gemini-2.5-flash",
+  "messages": [
+    { "role": "system", "content": "You are terse." },
+    { "role": "user", "content": "Hello" },
+    { "role": "assistant", "content": "Hi." },
+    { "role": "user", "content": "Name three colours." },
+    { "role": "developer", "content": "Use lower case." }
+  ],
+  "temperature": 2.5,
+  "top_p": 0.9,
+  "top_k": 20,
+  "max_tokens": 300,
+  "seed": 7,
+  "frequency_penalty": 0.5,
+  "presence_penalty": 0,
+  "stop": ["a", "b"],
+  "user": "user-1",
+  "stream": true
+}

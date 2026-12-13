@@ -1,0 +1,26 @@
+{
+  "id": "gen-1",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "claude-sonnet-4-5",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "stop",
+      "message": {
+        "role": "assistant",
+        "content": "Red, green, blue."
+      }
+    }
+  ],
+  "system_fingerprint": null,
+  "usage": {
+    "prompt_tokens": 100,
+    "completion_tokens": 9,
+    "total_tokens": 109,
+    "prompt_tokens_details": {
+      "cached_tokens": 60,
+      "cache_write_tokens": 20
+    }
+  }
+}

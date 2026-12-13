@@ -1,0 +1,6 @@
+{
+  "refused": {
+    "field": "messages[0].content[0]",
+    "message": "a video_url part cannot be read by this model"
+  }
+}

@@ -1,0 +1,502 @@
+{
+  "bedrock-eu:eu.anthropic.claude-sonnet-5-5": {
+    "key": "sonnet55",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": true,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 1000000,
+        "mixedInputs": false,
+        "modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "reasoning",
+          "stop",
+          "tool_choice",
+          "tools"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": true,
+          "supportedEfforts": [
+            "high",
+            "low",
+            "max",
+            "medium",
+            "xhigh"
+          ],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true,
+        "cacheMinTokens": 512,
+        "cachePointsMax": 4,
+        "cacheTtl1h": true,
+        "cachePrefixPointsDefault": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 128000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu:eu.anthropic.claude-haiku-5-5": {
+    "key": "haiku55",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": true,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 1000000,
+        "mixedInputs": false,
+        "modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "reasoning",
+          "stop",
+          "tool_choice",
+          "tools"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": true,
+          "supportedEfforts": [
+            "high",
+            "low",
+            "max",
+            "medium",
+            "xhigh"
+          ],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true,
+        "cacheMinTokens": 512,
+        "cachePointsMax": 4,
+        "cacheTtl1h": true,
+        "cachePrefixPointsDefault": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 128000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu:eu.anthropic.claude-sonnet-4-6": {
+    "key": "sonnet46",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": true,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 200000,
+        "mixedInputs": false,
+        "modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "reasoning",
+          "stop",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [
+            "high",
+            "low",
+            "max",
+            "medium",
+            "off"
+          ],
+          "supportsMaxTokens": true
+        },
+        "reasoningReplay": true,
+        "cacheMinTokens": 1024,
+        "cachePointsMax": 4,
+        "cacheTtl1h": true,
+        "cachePrefixPointsDefault": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 64000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0": {
+    "key": "haiku45",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": true,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 200000,
+        "mixedInputs": false,
+        "modalities": [
+          "file",
+          "image",
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "reasoning",
+          "stop",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [
+            "high",
+            "low",
+            "medium",
+            "off"
+          ],
+          "supportsMaxTokens": true
+        },
+        "reasoningReplay": true,
+        "cacheMinTokens": 4096,
+        "cachePointsMax": 4,
+        "cacheTtl1h": true,
+        "cachePrefixPointsDefault": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 64000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu:global.xai.grok-4.7": {
+    "key": "grok47",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": false,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 500000,
+        "mixedInputs": false,
+        "modalities": [
+          "image",
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "stop",
+          "tool_choice",
+          "tools"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 64000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu:global.zai.glm-5.3": {
+    "key": "glm53",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": false,
+        "cachePoints": true,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 1000000,
+        "mixedInputs": false,
+        "modalities": [
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "reasoning",
+          "stop",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": true,
+          "supportedEfforts": [
+            "high",
+            "low",
+            "max",
+            "medium",
+            "xhigh"
+          ],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 128000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu:global.moonshotai.kimi-k3": {
+    "key": "kimik3",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": false,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 1000000,
+        "mixedInputs": false,
+        "modalities": [
+          "image",
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "reasoning",
+          "stop",
+          "tool_choice",
+          "tools"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [
+            "high",
+            "low",
+            "max",
+            "medium",
+            "off",
+            "xhigh"
+          ],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": false
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 64000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu-north:zai.glm-5": {
+    "key": "glm5",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": false,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 200000,
+        "mixedInputs": false,
+        "modalities": [
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "stop",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 128000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  },
+  "bedrock-eu-north:deepseek.v3.2": {
+    "key": "deepseek32",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": false,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 164000,
+        "mixedInputs": false,
+        "modalities": [
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "stop",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 8000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8000
+    }
+  },
+  "bedrock-us:qwen.qwen3-coder-next": {
+    "key": "qwen3coder",
+    "capabilities": {
+      "input": {
+        "cacheAfterToolResults": true,
+        "cachePoints": false,
+        "inputsPerCall": 1,
+        "limits": {},
+        "maxTokens": 256000,
+        "mixedInputs": false,
+        "modalities": [
+          "text"
+        ],
+        "parameters": [
+          "max_tokens",
+          "stop",
+          "temperature",
+          "tool_choice",
+          "tools",
+          "top_p"
+        ],
+        "purposes": false,
+        "reasoning": {
+          "defaultEnabled": false,
+          "mandatory": false,
+          "supportedEfforts": [],
+          "supportsMaxTokens": false
+        },
+        "reasoningReplay": true
+      },
+      "output": {
+        "dimensions": [],
+        "maxTokens": 16000,
+        "modalities": [
+          "text"
+        ],
+        "normalize": false,
+        "streaming": true
+      }
+    },
+    "defaults": {
+      "maxOutputTokens": 8192
+    }
+  }
+}

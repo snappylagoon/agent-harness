@@ -1,0 +1,30 @@
+{
+  "name": "@agent-harness/plugin-ui",
+  "version": "0.1.0",
+  "description": "The `config/ui/` directory plugin: manifest files that put entries in the desktop app's slots",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Directory": "./src/Directory.ts",
+    "./Docs": "./src/Docs.ts",
+    "./Plugins": "./src/Plugins.ts",
+    "./Tools": "./src/Tools.ts",
+    "./Store": "./src/Store.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
+    "@agent-harness/ui-sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

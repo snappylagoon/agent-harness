@@ -1,0 +1,22 @@
+{
+  "name": "@agent-harness/webhooks",
+  "version": "0.1.0",
+  "description": "Outbound webhooks: Standard Webhooks signing, the SSRF guard, delivery, the retry schedule and the per-subscription bus consumers",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/event-bus": "workspace:*",
+    "@agent-harness/storage": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

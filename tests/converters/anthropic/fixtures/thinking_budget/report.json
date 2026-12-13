@@ -1,0 +1,12 @@
+{
+  "dropped": [],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "reasoning.max_tokens",
+      "from": 40000,
+      "to": 5952,
+      "reason": "a thinking budget must leave room under max_tokens=8000"
+    }
+  ]
+}

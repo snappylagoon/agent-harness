@@ -1,0 +1,14 @@
+{
+  "status": 429,
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "Resource has been exhausted (e.g. check quota).",
+      "metadata": {
+        "error_type": "rate_limit_exceeded",
+        "provider_code": "RESOURCE_EXHAUSTED"
+      }
+    }
+  },
+  "retryable": true
+}

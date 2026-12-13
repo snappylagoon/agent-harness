@@ -1,0 +1,20 @@
+{
+  "dropped": [
+    {
+      "field": "response_format.json_schema.name",
+      "reason": "generateContent has no slot for the schema name or description"
+    }
+  ],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "response_format.json_schema.schema",
+      "from": [
+        "maxLength",
+        "uniqueItems"
+      ],
+      "to": "removed",
+      "reason": "Gemini's response schema does not enforce these keywords; validate the answer"
+    }
+  ]
+}

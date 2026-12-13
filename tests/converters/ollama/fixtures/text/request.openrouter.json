@@ -1,0 +1,21 @@
+{
+  "model": "ignored",
+  "messages": [
+    {
+      "role": "system",
+      "content": "Be brief."
+    },
+    {
+      "role": "user",
+      "content": "Say hi"
+    }
+  ],
+  "temperature": 0.2,
+  "max_completion_tokens": 256,
+  "stop": [
+    "END"
+  ],
+  "seed": 7,
+  "top_k": 20,
+  "repetition_penalty": 1.1
+}

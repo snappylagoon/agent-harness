@@ -1,0 +1,85 @@
+# Documentation
+
+What is built and how to use it. Each page describes the code as it is and is kept true by `bun run docs:check` (broken links and paths, and code blocks that import a non-public path).
+
+Plans, decision records, investigations and dated reports are not here: they live in [specs/](specs/README.md).
+
+## Start here
+
+| Page | What it covers |
+|---|---|
+| [GETTING_STARTED.md](GETTING_STARTED.md) | Build a program on the host only: the shortest path from nothing to a running agent |
+| [CONFIGURATION.md](CONFIGURATION.md) | Where a setting comes from: the four layers, `explain` and `doctor`; the one `operations.<aspect>` shape (six aspects, ten operations) |
+| [DECISION_MODELS.md](DECISION_MODELS.md) | Decision, rerank and extractions kinds: the wire, the backends, the executor chain and cascade rules (shadow mode, never an allow on failure), the operation mappings, recorded features, agreement and calibration, the evaluation script, promoting a shadow entry |
+| [PUBLIC_API.md](PUBLIC_API.md) | The public entry of each package, how to add one, how a consumer reads the changelog |
+| [PACKAGES.md](PACKAGES.md) | The packages, what a consumer imports, the exports convention |
+
+## How it works
+
+| Page | What it covers |
+|---|---|
+| [AGENT_LOOP.md](AGENT_LOOP.md) | How one turn runs: graph, nodes, tools, approvals |
+| [COMPACTION.md](COMPACTION.md) | The summarize node: what is kept, what is summarised |
+| [HARNESSES.md](HARNESSES.md) | Who runs the loop: the own loop, `claude_code`, and the experimental ones |
+| [AGENT_SESSIONS.md](AGENT_SESSIONS.md) | Sessions, timelines, turns, branching, regenerate, feedback, tenancy |
+| [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md) | Background jobs, and sub-agents that run in sessions of their own |
+| [EVENT_BUS.md](EVENT_BUS.md) | The event bus package: envelope, topics, `Bus`, `MemoryBus`, durable consumers (phase E0), `StoredBus` (E1), what the host publishes and the watches over the bus (E2), the desktop app on the bus (E4), and the test that proves each review problem and done-when item (E7) |
+| [NOTIFICATIONS.md](NOTIFICATIONS.md) | The `notifications` package: the rules table, channels (inbox, OS, webhook), preferences, de-duplication and coalescing, presence and the one-client OS notice, `notifications.*` and `presence.set`, the app inbox and badge |
+| [WEBHOOKS.md](WEBHOOKS.md) | Webhooks, both ways: outbound subscriptions (the signed request, how to verify it, the retry table, the delivery log, auto-disable, the SSRF rules) and inbound hooks (`POST /api/v1/hooks/<name>`, the signature and 5 minute window, the seen-id table, status codes, `external.<name>.received`) |
+| [MEMORY.md](MEMORY.md) | Facts, history search, the embedding drain, the vector index |
+| [MODELS.md](MODELS.md) | Cards, offerings and providers; adding, removing or overriding a model; pricing |
+| [PRICING.md](PRICING.md) | What a call cost: price lists and usage |
+| [MODEL_GATEWAY.md](MODEL_GATEWAY.md) | The gateway and its codecs (experimental) |
+| [COMMANDS.md](COMMANDS.md) | Commands (`/name`): the `commands` registry and its entry, the resolver as a state machine, command files and the directory plugin, the built-in domains, the working folder's commands, `commands.list` and `commands.run`, the message gate (`expand_commands`), the settings and the widening rule, the demo backend |
+| [SYSTEM_PROMPT.md](SYSTEM_PROMPT.md) | The model's system prompt as files: `config/system_prompt.md` shipped, a person's `system_prompt.md` that replaces it and `system_prompt.append.md` that adds to it, read again every turn; where each lives in the desktop app |
+| [CACHING.md](CACHING.md) | Prompt caching: where the cache points go, what moves the start of the request and what does not, the settings `cachePrefixPoints` and `cacheTtl`, the hit rate in the app and the `model.cache_miss_suspected` event, the baseline script |
+| [MCP.md](MCP.md) | MCP servers: declared in the plugins file, connected by a person (Settings, `/mcp:*`, `mcp.servers.*`) or shipped by a bundle; tools as `<server>___<tool>`, secrets by reference, approvals, policy, what was tested against, what is not built |
+| [AGENTS.md](AGENTS.md) | Agents: shareable definitions (instructions, skills, MCP server names, tools, limits) as an `.agent.yaml` file: the format, the rules of what a file may carry, the revision, `requires`, the pure module in `core` (what is built: the definition; binding and catalog are not yet) |
+| [MARKETPLACE.md](MARKETPLACE.md) | Plugin bundles (skills and commands in one folder, in the layout of a Claude Code plugin) and the marketplace that installs them: the manifest, catalogue and sources, install state and scopes, the `/plugin:*` commands, trust, pinning and policy, what is not built |
+| [HOOKS.md](HOOKS.md) | Hooks: the 33 events and their status, observe and gate hooks, the decision, the dispatcher, `agent.onHook` and `agent.gate`, `createHost({ hooks })`, how to add an event |
+| [OPENROUTER_API.md](OPENROUTER_API.md) | The OpenRouter API package: the vendored, pruned OpenAPI spec and the Zod 4 schemas generated from it (pinned generator), `z.input` and `z.infer`, updating and regenerating, the policy (open enums on responses, strict requests, nullable, stream events by discriminator), the guards; `core` consumes it in `converters/` (CONVERTERS.md) |
+| [CONVERTERS.md](CONVERTERS.md) | The provider converter foundation in `core/src/converters/`: the `ProviderConverter` contract over the OpenRouter chat shape, the unsupported-parameter policy (pass, emulate, drop, refuse), usage arithmetic, the stored transcript to `ChatRequest` and `ChatResult` to `AiTurn` pair, the `ChunkAssembler`, the converters (Ollama, OpenAI and OpenRouter, Anthropic, Gemini, Bedrock Converse: model tables, thinking, replay, cache, usage, streams, errors, what is not yet checked live), the protocol registry and the shared test support |
+| [PROJECTS.md](PROJECTS.md) | The projects base: what a project is (one or many repos, a folder of its own), the projects folder setting, repos by path and by url, git detection and forge recognition, binding to sessions, task folders and worktrees, people and access, and its methods, CLI commands and app screen |
+| [ISSUES.md](ISSUES.md) | Issues (the app's tasks): the tables, the states and the transition table, boards as queries, compare-and-set, access, and the `issues.*` methods |
+| [HOST.md](HOST.md) | `createHost`, the seams, the supervised loops |
+| [PROTOCOL.md](PROTOCOL.md) | The protocol package: the 182 methods as zod schemas, the wire rules and the error table, the WebSocket messages and the feed, the case mapping, scopes, the generated OpenAPI and JSON Schema, how to add a method |
+| [COMPILED_BUILD.md](COMPILED_BUILD.md) | The host in one executable (`bun build --compile`): the `modules` and `workerUrl` options, the extractor worker entry, `scripts/BuildSidecar.ts`, the check |
+| [CLIENT_SDK.md](CLIENT_SDK.md) | The TypeScript client: `createClient` (REST and WebSocket) and `createLocalClient(dispatch)` with one `AgentClient` type, typed errors, uploads and downloads, streams that reconnect and resume, the fake dispatch for tests |
+| [API_SERVER.md](API_SERVER.md) | The API server app: `createDispatcher(host)`, the `HOST_BINDINGS` table, REST routes from the catalogue, the WebSocket and `turns.follow` resume, auth and scopes at the door, limits, lifecycle (stdin close, `POST /api/v1/harness/shutdown`) |
+| [AI_API.md](AI_API.md) | The stateless model API under `/api/v1/ai`: the categories, the table of every kind (path, scope, stream, async, implemented or reserved), async jobs, the `ai:<category>` scopes, the `501 kind_not_implemented` rule, `GET /api/v1/ai/capabilities`, `session_id` and `X-Generation-Id`, pointing an OpenRouter client at it |
+| [CLI.md](CLI.md) | The command line (`agha`, `agent-harness`): the commands, connecting by flags, environment, profiles or `--local`, human output and `--json`, exit codes by error class, approvals in the terminal, secrets, completion scripts, the compiled binary and its limit |
+| [CHANGES.md](CHANGES.md) | What each turn did to the session folder: the per-turn snapshot service, the `sessions.turn_changes.*` feed and its scopes, the `turn_changes` watch kind, undo and its conflicts, the Changes pane and turn chip, and "Accept edits" for bash (`bash:inside_folder`); what is verified and what is unrun |
+| [APP.md](APP.md) | The desktop app (Tauri v2 shell, React UI on the SDK): the three modes (Tauri sidecar, browser, demo), the source layout and how to add a screen, the sessions and chat screens (approvals are answered inline), untrusted-text rules, the sidecar lifecycle, and what was not run (the Rust shell was not compiled) |
+| [SECRETS.md](SECRETS.md) | Secret references (`secret:env:`, `secret:file:`), the `secrets` seam and its providers, the redactor and what it does not catch, config fields that refuse plaintext, `doctor` output, adding a provider |
+| [FILES.md](FILES.md) | The file store port and its adapters (local, S3, memory), the attach/list/read/delete services, the blob lifecycle and collector, files in messages, and ingestion of documents into search (text units, vectors, the tools) |
+| [SECRETS_STORE.md](SECRETS_STORE.md) | The encrypted secret store (`secret:db:`): tables, AES-256-GCM and wrapped data keys, scope rules, the write-only API, the key rotation runbook |
+| [EXTRACTION.md](EXTRACTION.md) | The extractor port, the units, the text, Office and PDF extractors, the limits and safety rules, the PDF spike, how to add an extractor |
+
+## Plugins and storage
+
+| Page | What it covers |
+|---|---|
+| [CORDIS_PLUGIN_SYSTEM.md](CORDIS_PLUGIN_SYSTEM.md) | The plugin kernel in one read |
+| [PLUGINS.md](PLUGINS.md) | The kernel, seams and registries, boot, config, and how to write a plugin |
+| [UI_PLUGINS.md](UI_PLUGINS.md) | UI plugins the agent builds and a person approves: folder layout, statuses, the `ui_plugin_*` tools, the install gate, safe mode and history |
+| [WEBVIEW2_TESTS.md](WEBVIEW2_TESTS.md) | The WebView2 proofs of the UI plugins (composer replacement, draggable pomodoro, right-sidebar file explorer, the loop): prerequisites, build, `bun run test:webview2`, cleanup and STALE rules |
+| [SELF_EDIT.md](SELF_EDIT.md) | The agent edits the harness core in its own worktree and proves it in a candidate instance: the candidate, process and log tools, the build id, the protected paths hook, the `core-builder` agent, the skill `agha-edit-core`, the loop, the handover (drain, client rebinding, swap and rollback), the proof bundle, the approval policy and lock, the app bundle (T2) and the desktop updater (T4), calibration of the live tests, and what is not built or still a pending live gate (idempotent consumers, the Rust parts, the live runs) |
+| [RELOAD.md](RELOAD.md) | Hot reload and sweep on Bun |
+| [AUTH.md](AUTH.md) | The `auth` seam: the token format (`agha_<id>_<secret>`), the keyed hash and the pepper, the database, static and launch authenticators, scopes, failure counting and lockout, audit events, the `api_tokens` table and the host methods (`authenticate`, `createApiToken`, `listApiTokens`, `revokeApiToken`) |
+| [STORAGE.md](STORAGE.md) | MikroORM over libSQL, SQLite or PostgreSQL: layout, what is pluggable, the conformance scenarios |
+| [SQLITE.md](SQLITE.md) | How SQLite and libSQL connections may be used |
+
+## Working on the repository
+
+| Page | What it covers |
+|---|---|
+| [TESTING.md](TESTING.md) | Where the tests are, which are kept and why, adding a test, hunting a flake |
+| [GOLDEN.md](GOLDEN.md) | The golden tests that gate a merge: the tiers, how to run them, the lanes, the report, the pending owner gates |
+| [REVIEW_GUIDE.md](REVIEW_GUIDE.md) | Review the sessions services, the drain and the tools plugin in a day |
+| [RELEASING.md](RELEASING.md) | Tags, what breaks a consumer, the changelog, taking an update |
+| [EXPERIMENTAL.md](EXPERIMENTAL.md) | What is experimental, what that promises, how to opt in |
+
+## Documentation or spec?
+
+- **Documentation (here):** describes what exists now and how to use it. If the code changes, the page changes with it.
+- **Spec (`specs/`):** a plan, a decision record, an investigation, a dated report, or research. It says what was decided or found and why. When a plan is built, the how-it-works content moves into a page here and the spec's status line says what was built.

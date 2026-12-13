@@ -1,0 +1,153 @@
+{
+  "compilerOptions": {
+    "target": "ESNext",
+    "module": "Preserve",
+    "moduleResolution": "bundler",
+    "lib": [
+      "ESNext"
+    ],
+    "types": [
+      "bun"
+    ],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": false,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "customConditions": [
+      "repo"
+    ],
+    "paths": {
+      "@/*": [
+        "./apps/agent-harness-app/src/*"
+      ],
+      "@agent-harness/client-sdk/*": [
+        "./apps/agent-harness-client-sdk/src/*"
+      ],
+      "@agent-harness/agent/*": [
+        "./packages/agent/src/*"
+      ],
+      "@agent-harness/core/*": [
+        "./packages/core/src/*"
+      ],
+      "@agent-harness/harnesses/*": [
+        "./packages/harnesses/src/*"
+      ],
+      "@agent-harness/host/*": [
+        "./packages/host/src/*"
+      ],
+      "@agent-harness/kernel/*": [
+        "./packages/kernel/src/*"
+      ],
+      "@agent-harness/plugin-agent/*": [
+        "./packages/plugin-agent/src/*"
+      ],
+      "@agent-harness/plugin-auth/*": [
+        "./packages/plugin-auth/src/*"
+      ],
+      "@agent-harness/protocol/*": [
+        "./packages/protocol/src/*"
+      ],
+      "@agent-harness/openrouter/*": [
+        "./packages/openrouter/src/*"
+      ],
+      "@agent-harness/plugin-clock/*": [
+        "./packages/plugin-clock/src/*"
+      ],
+      "@agent-harness/plugin-commands/*": [
+        "./packages/plugin-commands/src/*"
+      ],
+      "@agent-harness/plugin-extractors/*": [
+        "./packages/plugin-extractors/src/*"
+      ],
+      "@agent-harness/plugin-harnesses/*": [
+        "./packages/plugin-harnesses/src/*"
+      ],
+      "@agent-harness/plugin-models/*": [
+        "./packages/plugin-models/src/*"
+      ],
+      "@agent-harness/plugin-projects/*": [
+        "./packages/plugin-projects/src/*"
+      ],
+      "@agent-harness/plugin-prompts/*": [
+        "./packages/plugin-prompts/src/*"
+      ],
+      "@agent-harness/plugin-mcp/*": [
+        "./packages/plugin-mcp/src/*"
+      ],
+      "@agent-harness/plugin-marketplace/*": [
+        "./packages/plugin-marketplace/src/*"
+      ],
+      "@agent-harness/plugin-providers/*": [
+        "./packages/plugin-providers/src/*"
+      ],
+      "@agent-harness/plugin-seams/*": [
+        "./packages/plugin-seams/src/*"
+      ],
+      "@agent-harness/plugin-agents/*": [
+        "./packages/plugin-agents/src/*"
+      ],
+      "@agent-harness/ui-sdk/*": [
+        "./packages/ui-sdk/src/*"
+      ],
+      "@agent-harness/plugin-ui/*": [
+        "./packages/plugin-ui/src/*"
+      ],
+      "@agent-harness/plugin-skills/*": [
+        "./packages/plugin-skills/src/*"
+      ],
+      "@agent-harness/plugin-storage/*": [
+        "./packages/plugin-storage/src/*"
+      ],
+      "@agent-harness/plugin-secrets/*": [
+        "./packages/plugin-secrets/src/*"
+      ],
+      "@agent-harness/event-bus/*": [
+        "./packages/event-bus/src/*"
+      ],
+      "@agent-harness/notifications/*": [
+        "./packages/notifications/src/*"
+      ],
+      "@agent-harness/plugin-tools/*": [
+        "./packages/plugin-tools/src/*"
+      ],
+      "@agent-harness/plugin-trace/*": [
+        "./packages/plugin-trace/src/*"
+      ],
+      "@agent-harness/sessions/*": [
+        "./packages/sessions/src/*"
+      ],
+      "@agent-harness/storage/*": [
+        "./packages/storage/src/*"
+      ],
+      "@agent-harness/webhooks/*": [
+        "./packages/webhooks/src/*"
+      ],
+      "storage-mikro-libsql/*": [
+        "./packages/storage-mikro-libsql/src/*"
+      ],
+      "storage-mikro-postgres/*": [
+        "./packages/storage-mikro-postgres/src/*"
+      ],
+      "storage-mikro-sqlite/*": [
+        "./packages/storage-mikro-sqlite/src/*"
+      ],
+      "@agent-harness/app/*": [
+        "./apps/agent-harness-app/src/*"
+      ],
+      "@agent-harness/app-scripts/*": [
+        "./apps/agent-harness-app/scripts/*"
+      ],
+      "@agent-harness/api/*": [
+        "./apps/agent-harness-api/src/*"
+      ],
+      "@agent-harness/cli/*": [
+        "./apps/agent-harness-cli/src/*"
+      ]
+    }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "gen-1",
+  "object": "chat.completion",
+  "created": 1700000000,
+  "model": "gemini-x",
+  "choices": [
+    {
+      "index": 0,
+      "finish_reason": "content_filter",
+      "message": {
+        "role": "assistant",
+        "content": "I can start, but"
+      }
+    }
+  ],
+  "system_fingerprint": null,
+  "usage": {
+    "prompt_tokens": 12,
+    "completion_tokens": 4,
+    "total_tokens": 16
+  }
+}

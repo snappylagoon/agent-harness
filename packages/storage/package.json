@@ -1,0 +1,29 @@
+{
+  "name": "@agent-harness/storage",
+  "version": "0.1.0",
+  "description": "Storage contracts (IStorage, openStorage, capabilities), and the MikroORM entities and repositories every driver package reuses. No database driver.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/event-bus": "workspace:*",
+    "@agent-harness/sessions": "workspace:*",
+    "zod": "^4.6.7",
+    "@mikro-orm/core": "^7.2.13",
+    "@mikro-orm/sql": "7.2.13"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

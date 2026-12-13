@@ -1,0 +1,22 @@
+{
+  "model": "qwen3:8b",
+  "messages": [
+    {
+      "role": "user",
+      "content": "17*3?"
+    },
+    {
+      "role": "assistant",
+      "content": "51",
+      "thinking": "17*3 = 51"
+    },
+    {
+      "role": "user",
+      "content": "again"
+    }
+  ],
+  "stream": false,
+  "options": {
+    "num_ctx": 4096
+  }
+}

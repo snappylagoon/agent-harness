@@ -1,0 +1,29 @@
+{
+  "name": "@agent-harness/plugin-mcp",
+  "version": "0.1.0",
+  "description": "MCP servers declared in config, added at run time and carried by bundles: connected, listed, and their tools registered",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./Servers": "./src/Servers.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/core": "workspace:*",
+    "@agent-harness/kernel": "workspace:*",
+    "@agent-harness/plugin-tools": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

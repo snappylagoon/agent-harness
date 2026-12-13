@@ -1,0 +1,11 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "think"
+    }
+  ],
+  "reasoning": {
+    "effort": "high"
+  }
+}

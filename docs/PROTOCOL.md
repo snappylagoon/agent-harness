@@ -1,0 +1,158 @@
+# Protocol
+
+`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 182 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
+
+It is a **library**, not a server: it holds data and schemas. It depends on `zod` and nothing else, imports no Node module and no other package of the repository, so it bundles for a webview. A guard test (`tests/protocol/Guards.test.ts`) keeps it that way. The reference for what each method means is [specs/PROTOCOL_CATALOGUE.md](specs/PROTOCOL_CATALOGUE.md); a test reads that document and fails when the registry disagrees with it.
+
+## What is in it
+
+| Where | Holds |
+|---|---|
+| `src/methods/` | One file per domain: `Meta`, `Sessions`, `Turns`, `Approvals`, `Files`, `Search`, `Memory`, `Models`, `ModelCatalogue` (`model_catalogue.read`, `apply`, `test`), `Operations` (`operations.catalogue`; the runs are `sessions.operations.*` in `Sessions`), `Config`, `Commands` (`commands.*`, `skills.list`, `tools.list`, `plugins.list`), `Marketplace` (`marketplace.*`), `Traces`, `Jobs`, `Admin`, `Subscriptions`; `index.ts` is the registry (`METHODS`, `METHOD_LIST`, `DOMAINS`) |
+| `src/Method.ts` | `defineMethod`, `methodsOf` and the `MethodDef` type |
+| `src/Scopes.ts` | The scope names and the table that maps the catalogue's access rules to them |
+| `src/wire/` | Ids, ISO timestamps, money, pagination (`cursor`, `limit`, `next_cursor`), the REST envelope, the error table with the HTTP status of every code, the protocol version and range, the shared views (`Session`, `Turn`, `File`, ...) and `verbatim` |
+| `src/ws/` | The WebSocket frames (`WsFrame`, `ClientFrame`, `ServerFrame`, `auth.hello` and its answer, the control messages) and the feed (`FeedLine` and every event) |
+| `src/case/` | `toWire` and `fromWire` |
+| `src/generate/` | `toOpenApi()` and `toJsonSchemaBundle()` |
+| `generated/` | `openapi.json` and `ws.schema.json`, checked in |
+
+Entries: the root (everything), `./methods` (the registry) and `./wire` (the shared types and the error table).
+
+```ts
+import { METHODS, fromWire, toWire } from "@agent-harness/protocol";
+
+const create = METHODS["sessions.create"];
+const wire = toWire(create.params, { sessionType: "chat", idempotencyKey: "k1" }); // { session_type: "chat", idempotency_key: "k1" }
+create.params.parse(wire);
+```
+
+## The method definition
+
+Every method is declared once with these members (a member the catalogue is silent on is left out, never invented):
+
+| Member | Meaning |
+|---|---|
+| `method` | The dotted name, `sessions.create` |
+| `transport` | `rest`, `ws` or `rest+ws` (171, 6 and 5 methods) |
+| `rest` | `{ verb, route, status }`; the route has `{param}` placeholders, each a member of `params`. Optional: `alt` (other routes of the method), `body: "raw"` (file upload), `response: "binary" \| "ndjson"`, `safe` (a `POST` that reads), `headers`, `query`. Absent for a `ws` method |
+| `summary` | One line |
+| `params` | A strict zod object in wire spelling (snake_case): the fields the catalogue lists, with their types, defaults and limits |
+| `result` | The zod schema of the envelope's `data` (REST) or of the response frame's `result` (WebSocket) |
+| `errors` | The codes the catalogue lists; each is in the error table |
+| `scope` | The scope a token needs (below) |
+| `stream` | For a subscription: the `event` schema of its notifications, what the cursor is and how it replays |
+| `host`, `hostStatus` | The host method that implements it, `NEW` when it does not exist yet, `SERVER` when the server answers from its own state; and the catalogue's status (`EXISTS`, `EXTEND`, `NEW`, `SERVER`) |
+| `idempotent` | Repeating the call is harmless: a read, a safe `POST`, a call that takes an idempotency key, or one the catalogue calls idempotent |
+
+In-process values never appear: file bytes are a REST body (`files.attach`, `files.read`), a base64 string where a message carries them, and never a `Uint8Array`.
+
+## Scopes
+
+A token carries scopes; the effective permission is the intersection of the scopes and the caller's access policy, so a token only narrows ([AUTH.md](AUTH.md): scopes are carried and not yet enforced). The scope of a method is derived from the catalogue's "Access" column:
+
+| Catalogue access | Scope | Methods |
+|---|---|---|
+| none, no token | `public` | `meta.health` |
+| any caller | `*` | `meta.info`, `meta.whoami`, `models.*`, `operations.catalogue`, `config.describe`, `config.explain`, `config.keys`, the `session_types` reads, `commands.get`, `commands.export` |
+| view a session | `sessions:read` | `sessions.get`, `list`, `children`, `timelines`, `transcript`, `summaries.list`, `project.get`, `operations.list`, `operations.get`, `watch`; `turns.get`, `list`, `queue.list`, `follow`, `feedback.get` |
+| none (creates), admin | `sessions:write` | `sessions.create`, `update`, `delete`, `branch_from_message`, `operations.run` |
+| run | `turns:run` | `turns.start`, `steer`, `cancel`, `answer`, `queue.withdraw`, `queue.promote`, `queue.edit.begin`, `queue.edit.commit`, `queue.edit.cancel`; `sessions.regenerate`, `edit_and_regenerate`; `approvals.answer`; `jobs.cancel` |
+| view, and a person | `feedback:write` | `turns.feedback.rate`, `edit`, `remove` |
+| view approvals | `approvals:read` | `approvals.list`, `waiting`, `watch` |
+| view files / run (files) | `files:read` / `files:write` | `files.list`, `get`, `read`, `units.read` / `files.attach`, `delete` |
+| view turn changes / undo them | `turn_changes:read` / `turn_changes:undo` | `sessions.turn_changes.list`, `diff` / `sessions.turn_changes.undo` |
+| search_history, view; read_full | `history:read` | `history.search`, `history.read` |
+| search_memory, view (facts) | `memory:read` | `memory.search`, `memory.facts.list`, `get`, `history`, `members`; `memory.watch` |
+| admin (a session's facts) | `memory:write` | `memory.facts.add`, `edit`, `remove`, `import` |
+| tenant admin (memory) | `memory:admin` | `memory.admin.*` |
+| view usage | `usage:read` | `usage.report`, `usage.active`, `sessions.usage`, `turns.calls` |
+| tenant admin (configuration) | `config:admin` | `config.doctor`, `session_types.settings.update`, `marketplace.*`, `prompts.*`, `model_catalogue.*`, `commands.save`, `delete`, `import`, `skills.put`, `versions.*` |
+| view traces / jobs | `traces:read` / `jobs:read` | `traces.*` / `jobs.list`, `get`, `watch` |
+| view events (docs/EVENT_BUS.md) | `events:read` | `events.subscribe`, `events.read` |
+| view the inbox and its preferences (docs/EVENT_BUS.md, "Notifications") | `notifications:read` | `notifications.list`, `notifications.settings.get` |
+| change the inbox, the preferences and the client presence | `notifications:write` | `notifications.mark_seen`, `notifications.dismiss`, `notifications.answer_self_edit`, `notifications.settings.set`, `presence.set` |
+| view a project / change one (docs/PROJECTS.md) | `projects:read` / `projects:write` | `projects.get`, `list`, `repos.list`, `people.list`, `workspaces.list` / `projects.create`, `add`, `update`, `remove`, `repos.add`, `remove`, `redetect`, `people.add`, `remove`, `workspaces.create`, `remove` |
+| view webhooks / change them (docs/EVENT_BUS.md) | `webhooks:read` / `webhooks:write` | `webhooks.list`, `deliveries`, `inbound_list` / `webhooks.create`, `update`, `delete`, `test`, `inbound_create`, `inbound_delete` |
+| view an issue / change one (docs/ISSUES.md) | `issues:read` / `issues:write` | `issues.get`, `list`, `events` / `issues.create`, `update`, `comment` |
+| run a terminal (a shell: open, type, resize, attach, close) / view terminals (docs/specs/DOCK_WORKSPACE_PLAN.md, 6 and 7) | `terminals:run` / `terminals:read` | `terminals.create`, `update`, `close`, `resize`, `input`, `attach`, `ack` / `terminals.list`, `get`, `watch`, `shells` |
+| operator | `admin:operator` | `admin.*`, `host.events` |
+| a call of a model (not a catalogue method) | `ai:generation`, `ai:judgement`, `ai:perception`, `ai:retrieval`, `ai:platform`, or `ai:*` for all (`models:call` still reaches every kind) | the HTTP routes under `/api/v1/ai`, one scope per kind category ([AI_API.md](AI_API.md)); else `forbidden_scope` ([AUTH.md](AUTH.md), "Model API seam") |
+
+The `/api/v1/ai` routes are outside the method catalogue (they are not in `openapi.json` or the SDK); they answer OpenRouter's shapes under the `ai:*` scopes ([API_SERVER.md](API_SERVER.md), "The model API").
+
+The table is `SCOPE_TABLE` in `src/Scopes.ts`; a test checks that every method names a scope of it.
+
+## Terminals
+
+The `terminals.*` methods run a shell on a pty in the host (catalogue 4.26). A terminal is a shell, so `terminals:run` is enforced for these methods (a token without it and without `*` is refused `forbidden_scope`), a caller that is not an operator is refused, and an agent session token never holds it without a human approval. A host with `terminals.enabled` off answers `terminals_not_configured`; `meta.info` `features.terminals` tells a client whether to offer the kind.
+
+The stream is JSON on the existing WebSocket: `terminals.attach` pushes `{ kind: "output", data_b64, offset }` (the cursor is the byte offset after the event), `resized` and `exit`; `after` replays out of a ring of about 1 MB, an older `after` gets the gap marker (and the kept screen with `restore: "tail"`). `terminals.input` sends typed bytes (base64, at most 65536 decoded), and the client acks the characters it has written to its screen with `terminals.ack` about every 5000: the host pauses reading the pty above 100000 unacked characters and resumes below 5000, and output is coalesced about every 16 ms. One client owns the size (`terminals.resize` with `intent: "claim"`); the others letterbox. A socket that falls behind is closed with `closed.reason: "lagged"` and subscribes again from its last cursor. At most 8 terminals per session and 16 in the host (`terminal_limit_reached`).
+
+A `Terminal` says who opened it: `opener` (`user` or `agent`), `owner_session_id` (the chat of an agent-opened terminal) and `shared` (a terminal of the user the agent may read and type into). `terminals.update` (`PATCH /terminals/{id}`, `terminals:run`) sets `shared` and `title` and sends an `updated` change on `terminals.watch`; an agent-opened terminal is the agent's own and ignores `shared`.
+
+Error codes (in `AiErrorCode` and the error table): `terminal_not_found` (404), `terminal_not_shared` (409: the agent wrote into a terminal of the user that is not shared), `terminal_cwd_invalid` (422), `terminal_shell_not_found` (422), `terminal_limit_reached` (429), `terminal_input_too_large` (413), `terminals_not_configured` (503). The vocabularies and limits (`TerminalStatus`, `TerminalEventKind`, `TerminalCwdSource`, `TerminalIntent`, the limit constants) are in `packages/core/src/Terminals.ts`; the wire spells the closed sets in `src/wire/Terminals.ts` and `tests/protocol/Terminals.test.ts` keeps them equal.
+
+## Version history
+
+`src/methods/Versions.ts` holds the history of the file-backed documents: `versions.keys`, `versions.list`, `versions.get`, `versions.diff`, `versions.restore` and `versions.purge`. The kind is part of the route (`/versions/{kind}/{key}`), taken from `DocumentKind` (`agent`, `prompt`, `skill`, `mcp_server`), and a version's `source` from `VersionSource` (`src/Versions.ts`, re-exported by the SDK with `diffDocuments` and `lineDiff`). The plan is [specs/VERSION_HISTORY_AND_PICKERS_PLAN.md](specs/VERSION_HISTORY_AND_PICKERS_PLAN.md); the rows are in [4.23 of the catalogue](specs/PROTOCOL_CATALOGUE.md).
+
+- **Keys.** An agent `<scope>:<slug>`, a prompt `op_<operation>`, a skill its name, an MCP server its id. A `version` in a path is a number or `latest`; `versions.diff` also takes `builtin` for a prompt's shipped text.
+- **Access.** Every `versions.*` method is `config:admin`: the history endpoints return stored content (agent instructions, skill bodies, MCP specs) to a ConfigAdmin caller, and the history is host-wide (there is no tenant). `versions.purge` hard-deletes the content of one version (never the latest).
+- **The version number.** `agents.list` and `agents.get` carry `version`: the agent's revision number in this host's history (null for a shipped or bundle agent and for one never recorded). It is local to the host's history, not a portable identity: the portable one is `revision`. `PromptListed` and `PromptDetail` carry `version` too (0: the built-in runs and no override was recorded; null: no history is kept).
+- **Writes.** `agents.save`, `prompts.set` and `skills.put` take `note` and `expected_revision`. `expected_revision` is the content hash the caller read (the agent's `revision`; the version's `content_hash` for a prompt or a skill): when the file now hashes differently the write is `version_conflict` (409) and nothing is written; **left out, the last write wins** (the behaviour before the history). Their results carry `version` (the version recorded, null when no history is kept) and `history: "skipped_too_large"` when the save worked but the version was over the size cap. `agents.delete`, `prompts.reset` and `mcp.servers.remove` record a tombstone first and carry its `version`; a failed record refuses the operation (`version_record_failed`, 503).
+- **Restore.** `versions.restore` writes an old version back through the kind's own write path, so every check runs again, and appends a new version with `restored_from`; history is never rewritten. Restoring the latest is `changed: false`; a stale `expected_version` is `version_conflict`.
+- **Errors.** `version_not_found` (404), `version_kind_unsupported` (422), `versions_not_configured` (503: a host without a database), `version_conflict` (409), `version_content_too_large` (422), `version_record_failed` (503), all from `AiErrorCode` and mapped in `wire/Errors.ts`.
+- **Skills.** `skills.list` rows carry `origin` and `editable`; `skills.put` writes the SKILL.md and text files of a user-owned skill.
+- **Settings history.** The settings of a session type and of a session are append-only versions already, so they have no `versions.*` row: `session_types.settings.get` and `sessions.settings.get` take an optional `version`, `session_types.settings.versions` and `sessions.settings.versions` list every version newest first, `*.settings.diff` (`from`, `to`; 0 is the empty layer) answers the common `VersionDiff` shape over dotted setting keys (plus `runtime.*` for a type), and `*.settings.restore` (`version`, `expected_version`) writes an old version back as a new one through the update path, so every guard of an update runs again (the operator's right, `session_graph_fixed`, the widening guard, a stale `expected_version` is `settings_version_conflict`). A missing version is `settings_version_not_found`. The `config_change` hook payload carries `restored_from` for a restore. Access follows the update and the reads: `session_types.settings.restore` is `config:admin`, `sessions.settings.restore` is `sessions:write`, the other four are reads.
+
+## The wire rules
+
+- **Names.** Methods, params, fields and enum values are snake_case ([AGENTS.md](../AGENTS.md) naming rule). The SDK spells the same fields camelCase.
+- **Values.** Timestamps are ISO 8601 UTC strings (`2026-12-02T09:30:00.000Z`), money is a decimal string, ids are opaque.
+- **Pagination.** A request takes `cursor` and `limit`; a list answers `{ items, next_cursor }`, with `next_cursor` `null` on the last page and on a list that is not paged.
+- **Envelope.** REST answers `{ ok: true, data }` or `{ ok: false, error: { code, message, details } }`; on the WebSocket the same split is a response frame `{ id, result }` or `{ id, error }`.
+- **Turn trigger and delegate results.** `Turn.trigger` (`job_result`, from `TURN_TRIGGERS`) and `Turn.job_id` say that a delegate's result, not a person, started the turn; both are null otherwise. `parseDelegateResults(text)` (`DelegateResults.ts`, pure) reads the `<delegate_result>` blocks of a message into `DelegateResult` objects (`job_id`, `call_id`, `status` of `DELEGATE_RESULT_STATUSES`, `session_id`, `issue`, `summary`, `text`) and returns the text outside them; clients render a card from it (docs/JOBS_AND_SUBAGENT_SESSIONS.md).
+- **Errors.** `ERROR_TABLE` has every code with its HTTP status: the request refusals of the session services (grouped by class: 404, 403, 409, 422, with the overrides 413, 415, 429, 501, 503), the protocol codes the server raises (`invalid_params`, `unauthenticated`, `forbidden_scope`, `not_implemented`, ...; the `auth` seam's `auth_invalid`, `token_expired`, `token_revoked`, `auth_required` are 401, `token_admin_required` 403, `token_not_found` 404, `host_disposed` 503: the host was disposed and refuses new work), the lookup codes of `models.get` and `unknown_setting` and `unresolvable_settings`, `idempotency_key_taken` (409) and `type_settings_forbidden` and `session_settings_forbidden` (403), and the `AiErrorCode` values a turn carries (`status: null`: they are data on a `202` or in the feed, never an HTTP status). `AI_ERROR_CODES` is kept equal to the core's `AiErrorCode` by a test. `WireErrorCode` names the codes a server, a client or a UI spells in code (a test keeps each a row of the table; `tests/guards` fails on the literal elsewhere), and `responseStatusOf(code)` is the one lookup of a response status.
+- **Version.** `PROTOCOL_VERSION` is 1 and the supported range is `{ min: 1, max: 1 }` (`versionsMeet`, `negotiate`).
+
+### Case mapping
+
+`fromWire(schema, value)` turns a wire value into the SDK's camelCase (`session_id` to `sessionId`, `input_cache_write_1h` to `inputCacheWrite1h`); `toWire(schema, value)` does the reverse by looking up the schema's own keys, so a key with a digit round trips. The schema is in wire spelling and drives the walk. Never converted:
+
+- **Open maps**: `z.record` and `z.unknown` keep their keys (`labels`, `metadata`, a tool `input`, `error.details`, `client_data`); the values of a record are still walked by its value schema.
+- **`verbatim` schemas** (`src/wire/Verbatim.ts`), the catalogue's two documented exceptions, and everything under them: **E1** `settings` and `call` (a sparse `AiAgentConfig` or `SessionConfig`, camelCase, keyed by tool names); **E2** the feed line (`{ v, c, e }`, the trace line as the writer stores it, with `turnId`, `toolUseId` and the like). The mark is declared on the schema (`verbatim(schema, why)`) and shows in the generated JSON Schema as `x-wire-case: "verbatim"`.
+
+### WebSocket messages
+
+One endpoint, `/api/v1/harness/ws`, subprotocol `agent-harness.v1`. A frame is one of four kinds told apart by its members: a **request** (`id`, `method`, `params`), a **response** (`id` and `result` or `error`; a subscription answers `{ sub, cursor }`), a **notification** (`sub`, `cursor`, `event`) or a **control** message (`ctl`: `auth.hello`, `auth.ok`, `auth.error`, `ping`, `pong`, `unsubscribe`, `unsubscribed`, `closed`, `goodbye`). `closed.reason` is `ended`, `lagged`, `access_lost` or `error` (`ClosedReasonCode`); `goodbye.reason` is `shutting_down` (`GoodbyeReason`). The `loop` of a `host.events` event is a `HostLoop`: `embedding`, `files`, `recovery`, `turns`, `turn` (a detached turn) or `changes`. Because there is no tag, `WsFrame` is a union of strict objects with disjoint required members and `frameKind(value)` names the kind; the controls are discriminated on `ctl`.
+
+### The feed
+
+`FeedLine` is `{ v: 1, c, e }` with `c` one of `commit`, `observe`, `session`, `marker`, and `e` an event discriminated on `kind`: the 44 loop events, the 3 `hook.*` events (`hook.started`, `hook.completed`, `hook.failed`, class `observe`; the catalogue predates them, so they come from [HOOKS.md](HOOKS.md)), the 13 session events and the 3 markers (`feed.gap`, `feed.end`, `trace.dropped`). The catalogue lists the payload field names of each event, not their types: a field whose type the catalogue or the code states is typed, the rest are `unknown` and optional. A client that does not know a `kind` ignores it.
+
+## Adding a method
+
+1. Add `defineMethod({ ... })` to the file of its domain in `src/methods/` (a new domain: a new file, exported from `src/methods/index.ts` and added to `DOMAINS` and `METHODS`). Write `params` as a strict object in snake_case with the catalogue's types and limits; reuse the views of `src/wire/Views.ts`. A shared object gets an id in the `NAMED` table at the end of that file, so a generated document names it once.
+2. Put its `{param}` placeholders in `params`, pick its `scope` (add a row to `SCOPE_TABLE` only for a new scope), list its `errors` (every code must be in `ERROR_TABLE`; a new code goes in `src/wire/Errors.ts`).
+3. Add it to `docs/specs/PROTOCOL_CATALOGUE.md` first: the consistency test (`tests/protocol/Registry.test.ts`) compares names, transports, routes, host status, params and errors with the document, and the count assertions (80, and 69, 6 and 5) change with it.
+4. Run `bun run protocol:generate` and commit the two generated files; `tests/protocol/Generated.test.ts` fails when they are out of date.
+
+## The generators
+
+`bun run protocol:generate` rewrites `packages/protocol/generated/`:
+
+| File | From | Holds |
+|---|---|---|
+| `openapi.json` | `toOpenApi()` | OpenAPI 3.1: an operation per REST route (alternative routes included) with its path, query, header and body parameters, the envelope as the response, one error response per status with the codes in `x-error-codes`, the `bearerAuth` scheme, `/healthz` and `/api/v1/harness/meta`; `x-method`, `x-scope`, `x-transport`, `x-host`, `x-idempotent` on each operation; named views under `components.schemas` |
+| `ws.schema.json` | `toJsonSchemaBundle()` | JSON Schema 2020-12: the frames, the control messages, the feed line and its markers, and for each method with a WebSocket form its params, result and event (`x-methods` maps the names) |
+
+Both use zod's own converter (`z.toJSONSchema`), with no extra dependency. What JSON Schema cannot say is left to the code: the UTC rule of a timestamp (it is a `format: date-time` string), "at least one of" on `memory.facts.edit`, and the `idempotency_key` param, which is the `Idempotency-Key` header on REST (it is a header parameter in the document). `bun scripts/GenerateProtocol.ts --check` exits non-zero when a file is out of date.
+
+## How a transport uses the registry
+
+- **The server** walks `METHOD_LIST`: for each method with a `rest` binding it mounts the route (the placeholders and the `query` names are read from `params`), parses path, query and body against `params` (unknown members are refused: the schemas are strict), calls the host method named by `host`, and wraps the result in the envelope; for a `ws` or `rest+ws` method it dispatches request frames by `method`, and for a method with `stream` it answers `{ sub, cursor }` and pushes notifications shaped by `stream.event`. It resolves the token to a caller and a tenant, which are never params.
+- **The SDK and the CLI** derive one function per method from `params` and `result`, call `toWire` on the params and `fromWire` on the result, and choose the transport from `transport`. A method moves to the other transport by changing the catalogue, not the code.
+- **The app** uses the SDK; the OpenAPI document is for tools and for people reading the REST surface.
+
+Nothing here is a server: the routes, the host methods marked `NEW` and the SDK are separate tracks.

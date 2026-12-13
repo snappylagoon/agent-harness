@@ -1,0 +1,30 @@
+{
+  "name": "@agent-harness/protocol",
+  "version": "0.1.0",
+  "description": "The transport-neutral, browser-safe protocol: the method catalogue, wire types, WebSocket messages, case mapping and the OpenAPI and JSON Schema generators",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./methods": "./src/methods/index.ts",
+    "./wire": "./src/wire/index.ts",
+    "./Never": "./src/Never.ts",
+    "./DelegateState": "./src/DelegateState.ts",
+    "./DelegateResults": "./src/DelegateResults.ts",
+    "./LocalUrl": "./src/LocalUrl.ts",
+    "./PanePlacement": "./src/PanePlacement.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

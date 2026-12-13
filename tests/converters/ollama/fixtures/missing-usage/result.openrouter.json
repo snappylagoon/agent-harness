@@ -1,0 +1,16 @@
+{
+  "error": {
+    "status": 502,
+    "body": {
+      "error": {
+        "code": 502,
+        "message": "Ollama's final frame carried no token counts; usage is never guessed",
+        "metadata": {
+          "error_type": "server",
+          "provider_code": "missing_usage"
+        }
+      }
+    },
+    "retryable": true
+  }
+}

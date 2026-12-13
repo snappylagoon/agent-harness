@@ -1,0 +1,50 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Hello"
+        }
+      ]
+    },
+    {
+      "role": "model",
+      "parts": [
+        {
+          "text": "Hi."
+        }
+      ]
+    },
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Name three colours."
+        },
+        {
+          "text": "Use lower case."
+        }
+      ]
+    }
+  ],
+  "systemInstruction": {
+    "parts": [
+      {
+        "text": "You are terse."
+      }
+    ]
+  },
+  "generationConfig": {
+    "maxOutputTokens": 300,
+    "temperature": 2,
+    "topP": 0.9,
+    "topK": 20,
+    "frequencyPenalty": 0.5,
+    "seed": 7,
+    "stopSequences": [
+      "a",
+      "b"
+    ]
+  }
+}

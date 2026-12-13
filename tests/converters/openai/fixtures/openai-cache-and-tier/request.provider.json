@@ -1,0 +1,16 @@
+{
+  "model": "gpt-4.1",
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "long prefix"
+        }
+      ]
+    }
+  ],
+  "service_tier": "priority",
+  "prompt_cache_key": "s-1"
+}

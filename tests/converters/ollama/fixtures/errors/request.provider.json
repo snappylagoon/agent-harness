@@ -1,0 +1,13 @@
+{
+  "model": "qwen3:8b",
+  "messages": [
+    {
+      "role": "user",
+      "content": "x"
+    }
+  ],
+  "stream": false,
+  "options": {
+    "num_ctx": 4096
+  }
+}

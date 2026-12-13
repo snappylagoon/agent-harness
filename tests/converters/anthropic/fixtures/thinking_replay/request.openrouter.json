@@ -1,0 +1,22 @@
+{
+  "model": "claude-opus-4-8",
+  "reasoning": { "effort": "high" },
+  "max_completion_tokens": 4000,
+  "messages": [
+    { "role": "user", "content": "What is 17 * 23?" },
+    {
+      "role": "assistant",
+      "content": "391",
+      "reasoning": "17 * 23 = 391",
+      "reasoning_details": [
+        { "type": "reasoning.text", "text": "17 * ", "format": "anthropic-claude-v1", "index": 0 },
+        { "type": "reasoning.text", "text": "23 = 391", "format": "anthropic-claude-v1", "index": 0 },
+        { "type": "reasoning.text", "signature": "sig-abc", "format": "anthropic-claude-v1", "index": 0 },
+        { "type": "reasoning.encrypted", "data": "redacted-xyz", "format": "anthropic-claude-v1", "index": 1 },
+        { "type": "reasoning.summary", "summary": "from another vendor", "format": "google-gemini-v1", "index": 2 },
+        { "type": "reasoning.text", "text": "unsigned", "format": "anthropic-claude-v1", "index": 3 }
+      ]
+    },
+    { "role": "user", "content": "And times 2?" }
+  ]
+}

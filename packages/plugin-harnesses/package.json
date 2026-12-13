@@ -1,0 +1,31 @@
+{
+  "name": "@agent-harness/plugin-harnesses",
+  "version": "0.1.0",
+  "description": "Harness plugins and the router",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./AgentHarness": "./src/AgentHarness.ts",
+    "./ClaudeCode": "./src/ClaudeCode.ts",
+    "./Codex": "./src/Codex.ts",
+    "./Pi": "./src/Pi.ts",
+    "./Router": "./src/Router.ts",
+    "./Errors": "./src/Errors.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/agent": "workspace:*",
+    "@agent-harness/harnesses": "workspace:*",
+    "@agent-harness/kernel": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

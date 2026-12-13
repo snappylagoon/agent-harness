@@ -1,0 +1,8 @@
+import type { Row } from "./Row";
+
+export const ROWS: readonly Row[] = [
+  { name: "approvals ls", argv: ["approvals", "ls"], script: { "approvals.waiting": { items: [{ sessionId: "ses_1", turnId: "trn_1", turnState: "awaiting_approval", kind: "approval", askId: "approve:t1", tool: "shell", input: {}, title: "Run ls", description: "" }], nextCursor: null } }, method: "approvals.waiting", params: {}, human: ["approve:t1", "shell", "Run ls"], json: { items: [{ askId: "approve:t1" }] } },
+  { name: "approvals ls <session>", argv: ["approvals", "ls", "ses_1"], script: { "approvals.list": { items: [{ id: "a1", askId: "approve:t1", rootSessionId: "ses_1", raisedSessionId: "ses_2", raisedTurnId: "trn_2", path: ["ses_1", "ses_2"], tool: "shell", input: { command: "ls" }, title: "", description: "", createdAt: "x", expiresAt: null }], nextCursor: null } }, method: "approvals.list", params: { session_id: "ses_1" }, human: ["ses_2", "shell", "command"], json: { items: [{ tool: "shell" }] } },
+  { name: "approvals answer (turn)", argv: ["approvals", "answer", "ses_1", "approve:t1", "--turn", "trn_1", "--approve", "--duration", "turn"], script: { "turns.answer": { held: true, requestId: null } }, method: "turns.answer", params: { session_id: "ses_1", turn_id: "trn_1", ask_id: "approve:t1", approved: true, duration: "turn" }, human: ["answered (the turn resumes)"], json: { held: true } },
+  { name: "approvals answer (stored ask)", argv: ["approvals", "answer", "ses_1", "approve:t1", "--deny", "--reason", "no"], script: { "approvals.answer": { ask: { tool: "shell" }, answer: {} } }, method: "approvals.answer", params: { session_id: "ses_1", ask_id: "approve:t1", approved: false, reason: "no" }, human: ["denied shell"], json: { ask: { tool: "shell" } } },
+];

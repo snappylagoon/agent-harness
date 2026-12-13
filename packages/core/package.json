@@ -1,0 +1,27 @@
+{
+  "name": "@agent-harness/core",
+  "version": "0.1.0",
+  "description": "Foundations: ids, messages, the model client and bindings, tracing, and the operations built on them. Depends on the protocol and openrouter leaf packages only.",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/openrouter": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
+    "zod": "^4.6.7",
+    "@aws-sdk/client-bedrock-runtime": "^3.1181.0",
+    "@opentelemetry/api": "^1.10.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

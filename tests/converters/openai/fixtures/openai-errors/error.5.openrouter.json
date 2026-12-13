@@ -1,0 +1,14 @@
+{
+  "status": 529,
+  "body": {
+    "error": {
+      "code": 529,
+      "message": "The server is overloaded",
+      "metadata": {
+        "error_type": "provider_overloaded",
+        "provider_code": "server_is_overloaded"
+      }
+    }
+  },
+  "retryable": true
+}

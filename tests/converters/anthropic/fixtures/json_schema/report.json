@@ -1,0 +1,20 @@
+{
+  "dropped": [
+    {
+      "field": "response_format.json_schema.name",
+      "reason": "the Messages API has no slot for the schema name or description"
+    }
+  ],
+  "emulated": [],
+  "adjusted": [
+    {
+      "field": "response_format.json_schema.schema",
+      "from": [
+        "maxLength",
+        "minimum"
+      ],
+      "to": "removed",
+      "reason": "Claude's structured outputs do not enforce these keywords; validate the answer"
+    }
+  ]
+}

@@ -1,0 +1,54 @@
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 16384,
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Compare these."
+        },
+        {
+          "type": "image",
+          "source": {
+            "type": "base64",
+            "media_type": "image/png",
+            "data": "iVBORw0KGgo="
+          }
+        },
+        {
+          "type": "image",
+          "source": {
+            "type": "url",
+            "url": "https://example.com/a.jpg"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "type": "base64",
+            "media_type": "application/pdf",
+            "data": "JVBERi0="
+          },
+          "title": "doc.pdf"
+        },
+        {
+          "type": "document",
+          "source": {
+            "type": "text",
+            "media_type": "text/plain",
+            "data": "hello"
+          }
+        },
+        {
+          "type": "document",
+          "source": {
+            "type": "file",
+            "file_id": "file_011"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,136 @@
+# Compaction: keeping a conversation inside its model's window
+
+What exists, the rules it follows, how to configure it, and what is not done. The code is `Summarize`
+(`packages/agent/src/default/nodes/Summarize.ts`); the scenarios are `tests/bdd/plugins/FullLoop/Compaction*.feature` and
+`tests/agent/Compaction.test.ts`.
+
+## What it is
+
+A conversation that grows past its model's context window is refused by the provider. Compaction puts a **summary** in place of
+the earlier part of the conversation **in what the model is sent**. It never rewrites the transcript: the summary is appended as a
+`user` message plus an `AiSummarized` record naming the messages it `covers`, and `toContext()` hides the covered messages and shows
+the summary where the first of them was. Ids, events and the audit trail do not change.
+
+A `Summarize` node sits in front of every arrival at `generate` (the first model call of a turn and the call after each tool
+batch). It does nothing until the size passes the threshold.
+
+## The rules
+
+1. **The threshold comes from the model.** `overRatio` (default 0.7) of the called model's context window (its card in the
+   catalogue; 200,000 when the card cannot be read), less the call's own `maxOutputTokens`, which the reply needs. A fixed `over`
+   can be given as well: the lower of the two applies, so a fixed number never lets a small window overflow. The conversation
+   graph (`conversationGraph`) has both (`summarizeOver` 120,000 and `summarizeOverRatio` 0.7); the registry agent has the ratio.
+2. **The size is the provider's count, then a rough one.** The input plus output tokens of the last model call are the base (a
+   summary makes that count stale). What was appended since, or all of it for a new conversation or a history loaded from
+   storage, is counted by `AiTokenCounter` (`packages/core/src/Tokens.ts`). The default, `roughTokenCounter`, counts by character
+   class: prose a quarter token a character, punctuation (JSON, code) half, Chinese/Japanese/Korean one, emoji two, an image or
+   other file a flat 1,600 (its bytes are never counted as text; an inline file (document) or audio file is dearer, one token for every
+   40 bytes), and 4 for each message's framing. A real tokenizer is given as `counter` (to `Summarize`, to `conversationGraph`, or
+   to the registry agent's `compaction`). The session `window` strategy uses the same count.
+3. **The cut is on a safe boundary.** What is covered ends before a user message that follows a finished answer (or an earlier
+   summary), so a tool call is never separated from its result. `keepRecentTurns` (default 2, `KEEP_RECENT_TURNS` in `default/Defaults.ts`) turns stay as they are, the one in
+   flight among them. A turn too long on its own has its tool loop cut instead: from just after its question to the end of a
+   batch, keeping the last `keepRecentBatches` batches (default 3, `KEEP_RECENT_BATCHES`; a batch is a call and the result of every call in it). A batch with an
+   open call (an approval or a job still waiting) is never covered, because a batch is only counted once every call is answered.
+4. **It compacts all the way, not just under the line.** Everything before the boundary is covered, so the next summary is a whole
+   turn away; there is no thrash around the limit. A summary of nothing but summaries is never made: when the kept turns alone
+   are over the limit the node does nothing rather than summarise its own summary at every model call (a defect this audit
+   found and fixed). Recovery (below) deals with a call that still overflows.
+5. **A failed summary never ends the turn** (unless the node is `required`). It is recorded (`operation.failed` and an
+   `AiSummaryFailed` record on the turn), the turn goes on with the context whole, and the node does not try again **in the same
+   turn**: a long tool loop would otherwise pay for a failing call at every model call. The next turn tries afresh. The
+   summarising call itself corrects an answer that is not valid JSON once (`structured`). If the model then refuses the call as
+   too long, `Recovery` (`generation.recovery.shrink`) truncates the largest tool results to a head and a tail, in what is sent
+   only. Truncation is deterministic and cannot itself fail; it never summarises.
+6. **A cancel is not a failure.** It stops the summarising call and the turn ends canceled. The summary call counts against
+   `maxOperationTokens` (an operation's `budget.max_tokens`); a spent allowance skips the run (`operation.skipped`, `budget_spent`). `runOperation` applies it, the same for every operation; the permission check also counts what the batch's earlier checks spent.
+7. **What must survive** is the `keep` argument of the summarising call (the typed options of `summaries.session` do not carry it): "Make sure to
+   keep: ...". In a tool loop the default is "what has been found, what was tried and failed, and what is left to do for the
+   latest request". The question of the turn in flight is never summarised.
+8. **A summary is stored whole.** The summary message and the journal's `session_summaries` revision keep the text the model wrote:
+   nothing cuts it, and no host screen is needed to keep it. The source messages are stored whole and unscreened, so a summary adds
+   no exposure; a screen, where a host has one, only redacts (see `redactedText`, `docs/AGENT_SESSIONS.md`).
+9. **The size is a token budget, not a word count** (`operations/Budget.ts`): `clamp(0.25 x source tokens, 300, 6000)`, told to
+   the model as the target for the summary text; over 1.5 times it the model is asked once to tighten, then the summary is kept
+   whole and recorded `overBudget`. A summary the model could not finish (output limit) is an error. Override with the call's `targetTokens`
+   or `budget` argument. A tool result longer than `toolResultChars` (default 2000) is shown with
+   `…[N more characters not shown]`.
+10. **The summary keeps the user messages that matter.** The model names (`keep_messages`) the earlier user messages most relevant
+   to the task; the harness copies them word for word after the summary text, in the same message, each in `<said id="...">`
+   and introduced as a record, not new requests. The latest user message of the span is always kept; whole messages only; they
+   count against the budget (the model is told the budget less the latest message), and a named message that does not fit is
+   skipped. `AiSummarized.keptMessages` / `skippedMessages` and the run's result say which. A previous summary
+   goes to the model as `<previous_summary>` without its kept messages.
+11. **Kept messages are carried over.** `AiSummarized.kept` holds the kept messages' ids and text. The next compaction reads
+   them from that record (never from the summary's text) and offers them to the model again, by id, older first, beside the new
+   span's user messages; it can keep or drop each. Kept ones are re-copied word for word. The budget covers the total (summary
+   text, the span's latest message, and every kept message), so a carried message that no longer fits is skipped and listed in
+   `skippedMessages`, and the total never grows without bound. A record from before carry-over has no `kept` and carries nothing.
+   The update rule added to the prompt when there is a previous summary is the prompt `op_summaries_session_update`.
+
+## Provenance
+
+- The `summaries.session` run is the record (there is no event of its own): `operation.completed` carries the run, whose result is the
+  summary (its text, the messages it covers, the model that wrote it, the call's usage, its `tokens`, the `targetTokens` it was asked
+  for and `overBudget`); `operation.failed` carries the error; a spent allowance or a layer that switched the operation off is
+  `operation.skipped` (`budget_spent`, `disabled`). The node's PreCompact hook still names the scope and the limit.
+- The kernel provenance sink (`plugin-agent` `provenanceSink`) records the summarising model and its provider on that event, like
+  any model call, so the trace names the plugin and bundle that served it.
+- The session trace (`plugin-trace`) has a `summary` step per compaction (`TraceKind.Summary`) under its turn: what it covers,
+  the model, before and after, what the call cost, or `failed` with the error. It is rendered as one line.
+
+## Durability
+
+The summary is a message of the transcript and a record of the turn that made it, so it is stored with the turn and replayed as
+it was (sessions never re-summarise what is stored). Verified by scenarios:
+
+- **Reboot / another process**: the next turn is sent the summary and not what it covers.
+- **Regenerate**: the regenerated turn keeps the summaries of the turns it shares. **Edit** a turn before the
+  summary: the branch shares only the earlier turns, so a summary made on another branch never reaches it.
+- **Branch from a message**: copies turns and their messages, so the transcript's summary comes with it and the new session is sent the summary.
+  (The copied turns have no trace events of their own, which is how forks always were.)
+- `SessionSummary` rows (`getSessionSummary`, `listSessionSummaries`) are a **projection, written only for session graph kinds
+  that project `summary` (`chat`)** and only when the agent is built by the sessions runtime. They are about their timeline, are
+  not copied by a fork, and are never the source of truth. Sessions on the `operation` and `evaluation` kinds, and agents built
+  from the registries, compact without writing them.
+
+## CLI harnesses (claude_code, pi, codex)
+
+A CLI runs its own loop and compacts its own history. We do not run `Summarize` for it (no graph), do not tell it our window, and
+never inject a summary into its own context. What we send is the prompt of `conversationPrompt`: the instructions, the
+conversation before this turn, what was recalled, and the user's message.
+
+- The conversation in that prompt is **what a model would be shown** (`aiAgentContextSentMessages`): a summary our own loop wrote
+  in an earlier turn stands in for the messages it covers. Before this audit it was the raw transcript, so a session that moved
+  from our loop to a CLI sent the covered messages **and** the summary (the earlier conversation twice).
+- Only what was **said** is replayed (user and assistant text), not tool traffic.
+- The replay is **bounded** (`REPLAY_TOKENS`, 60,000 rough tokens): the newest messages that fit, the summary always, with a line
+  saying how many earlier messages were left out. Without it a long session would outgrow the CLI's own window by replay alone.
+- A session that switches harness between turns is therefore consistent: the transcript is ours and whole; each harness is shown
+  the part it needs.
+
+## Configuration
+
+| Where | What |
+|---|---|
+| `registryAgent(ctx, { compaction })` | on by default for our own loop; `false` off; `{ overRatio, over, keepRecentTurns, keepRecentBatches, counter }`. Ignored for a CLI harness. |
+| `conversationGraph({ summarizeOver, summarizeOverRatio, keepRecentTurns, keepRecentBatches, counter })` | `summarizeOver: null` with no ratio: never |
+| `new Summarize({ over, overRatio, keepRecentTurns, keepRecentBatches, counter, count, required })` | `count` replaces the whole size (the provider's count too) |
+| session settings `operations.summaries` | `enabled` (the compaction switch), `options.over_ratio`, `summarize_over_tokens`, `keep_recent_turns`, `keep_recent_batches`, `window_tokens` and the history `strategy` (`window` or `summarize`) |
+| `operations.summaries.operations.session` | the executors, prompt and budget of the summarising call |
+| the `fake` provider | `contextTokens` and `outputTokens` set a scripted model's card |
+
+## Not done
+
+- **A real tokenizer.** The seam exists and the default is better than four characters a token, but it is still an estimate; the
+  provider's count of the last call is the only exact number, and it is one call stale.
+- **Summary-of-summary drift.** A summary that covers an earlier summary summarises its text; each generation can lose detail.
+  Nothing re-reads the covered originals. `keep` is the only control.
+- **Quality checks.** Nothing verifies that a summary kept the facts, decisions and tool results it should; the scripted
+  scenarios prove the plumbing, not a real model's summary.
+- **Retry across turns.** A failed summary is tried once per turn; there is no backoff or circuit breaker across turns.
+- **Integration test of the `SessionSummary` projection** through the sessions runtime (the repository and journal code exist and
+  are unchanged; the registry-agent path does not write them).
+- **Steering and continuations** inside a turn were reasoned about (the node runs inside the graph pass, over the context that
+  pass has) but have no scenario of their own.
+- **Images in the summary.** Files are counted at a flat price and are summarised as text mentions only.

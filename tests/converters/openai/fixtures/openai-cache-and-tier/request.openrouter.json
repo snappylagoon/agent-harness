@@ -1,0 +1,23 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "long prefix",
+          "cache_control": {
+            "type": "ephemeral"
+          }
+        }
+      ]
+    }
+  ],
+  "service_tier": "fast",
+  "session_id": "s-1",
+  "provider": {
+    "order": [
+      "x"
+    ]
+  }
+}

@@ -1,0 +1,41 @@
+/** `MikroSessionToolCallRepository`: `ISessionToolCallRepository` over MikroORM (all six methods). */
+
+import type { SessionToolCall } from "@agent-harness/sessions";
+import type { ISessionToolCallRepository } from "@agent-harness/sessions/repositories/ToolCalls";
+import { AiToolCallState, aiToolCallStateTerminal } from "@agent-harness/agent/tools/Call";
+import { SessionToolCallEntity } from "../Entities";
+import type { MikroUnit } from "../Unit";
+import { without } from "./Support";
+
+export class MikroSessionToolCallRepository implements ISessionToolCallRepository {
+  constructor(private readonly unit: MikroUnit) {}
+
+  async get(turnId: string, callId: string): Promise<SessionToolCall | null> {
+    return await this.unit.one<SessionToolCall>(SessionToolCallEntity, { turnId, callId });
+  }
+
+  async ofTurn(turnId: string): Promise<readonly SessionToolCall[]> {
+    return await this.unit.rows<SessionToolCall>(SessionToolCallEntity, { turnId }, { orderBy: { callId: "asc" } });
+  }
+
+  async byParkedToken(token: string): Promise<SessionToolCall | null> {
+    return await this.unit.one<SessionToolCall>(SessionToolCallEntity, { parkedToken: token });
+  }
+
+  async add(call: SessionToolCall): Promise<void> {
+    await this.unit.insert(SessionToolCallEntity, call);
+  }
+
+  async save(call: SessionToolCall): Promise<void> {
+    await this.unit.update(SessionToolCallEntity, { turnId: call.turnId, callId: call.callId }, without(call, "turnId", "callId"));
+  }
+
+  async overdue(now: Date, options: { readonly limit: number }): Promise<readonly SessionToolCall[]> {
+    const open = Object.values(AiToolCallState).filter((state) => !aiToolCallStateTerminal(state));
+    return await this.unit.rows<SessionToolCall>(
+      SessionToolCallEntity,
+      { state: { $in: open }, deadline: { $ne: null, $lte: now } },
+      { orderBy: { deadline: "asc" }, limit: options.limit },
+    );
+  }
+}

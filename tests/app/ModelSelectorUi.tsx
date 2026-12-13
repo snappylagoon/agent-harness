@@ -1,0 +1,483 @@
+import axe from "axe-core";
+import { useState } from "react";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { App } from "@agent-harness/app/App";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
+import { Dialog, DialogContent, DialogTitle } from "@agent-harness/app/components/ui/dialog";
+import { FAVORITES_KEY, FILTER_KEY, chipKey } from "@agent-harness/app/features/chat/Models";
+import { FIELD_STORAGE_KEY, ModelPicker } from "@agent-harness/app/features/models/ModelPicker";
+import type { ModelPickerProps } from "@agent-harness/app/features/models/ModelPicker";
+
+import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
+
+// The model selector in the DOM on the demo world: its popover, filter chips, grouped list, search, favourites, shortcuts and reasoning slider, and what a choice
+// writes to the session. The logic under it is in ModelSelectorLogic. One DOM per process: registered by `Ui.test.tsx`.
+
+const SONNET = "bedrock-eu:eu.anthropic.claude-sonnet-5-5";
+const HAIKU = "bedrock-eu:eu.anthropic.claude-haiku-5-5";
+const OPUS = "bedrock-eu:eu.anthropic.claude-opus-5-5";
+const FABLE = "bedrock-eu:eu.anthropic.claude-fable-5-2";
+
+const demoConnection = (): Connection => {
+  const demo = createDemoBackend({ validate: true });
+  return { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
+};
+
+/**
+ * An offering exactly as the SDK hands it to the app from the compiled sidecar's `GET /api/v1/harness/models` for Claude Sonnet 5.5 (captured from the real
+ * engine: the catalogue's reasoning merged into `capabilities.input.reasoning`, sets as arrays), trimmed of what the selector does not read.
+ */
+const WIRE_SONNET = {
+  address: "bedrock-eu:eu.anthropic.claude-sonnet-5-5",
+  key: "sonnet55",
+  providerId: "bedrock-eu",
+  modelId: "eu.anthropic.claude-sonnet-5-5",
+  name: "Claude Sonnet 5.5",
+  lab: { id: "anthropic", name: "Anthropic" },
+  labModel: { id: "anthropic/claude-sonnet-5-5", name: "Claude Sonnet 5.5", description: null, expiresOn: null, knowledgeCutoff: null, tokenizer: "Claude", instructType: null, isModerated: null },
+  capabilities: {
+    input: {
+      modalities: ["text", "image", "file"],
+      limits: {},
+      maxTokens: 1000000,
+      inputsPerCall: 1,
+      mixedInputs: false,
+      parameters: ["max_tokens", "stop", "tools", "tool_choice", "reasoning"],
+      reasoning: { mandatory: true, defaultEnabled: false, supportedEfforts: ["max", "xhigh", "high", "medium", "low"], supportsMaxTokens: false },
+      cachePoints: true,
+      cacheAfterToolResults: true,
+      reasoningReplay: true,
+      purposes: false,
+    },
+    output: { modalities: ["text"], maxTokens: 128000, streaming: true, dimensions: [], normalize: false },
+  },
+  pricing: null,
+  discount: null,
+  enabled: true,
+  deprecated: false,
+};
+
+/** The demo engine, answering `models.list` with these offerings instead of its own. */
+const withOfferings = (items: readonly unknown[]): Connection => {
+  const connection = demoConnection();
+  const client = new Proxy(connection.client, { get: (target, key) => (key === "models" ? { ...target.models, list: async () => ({ items }) } : Reflect.get(target, key)) });
+  return { ...connection, client };
+};
+
+/** A chat with these labels, its selector open. */
+async function openSelector(labels: Record<string, string> = { model: SONNET, reasoning: "high" }, connection: Connection = demoConnection()) {
+  const { session } = await connection.client.sessions.create({ labels });
+  window.location.hash = `#/sessions/${session.id}`;
+  const view = render(<App connection={connection} />);
+  const trigger = await waitFor(() => view.getByRole("button", { name: "Choose model" }));
+  await waitFor(() => expect(trigger.textContent).not.toBe(""));
+  fireEvent.click(trigger);
+  const body = within(document.body);
+  await waitFor(() => body.getByLabelText("Search models"));
+  const labelsNow = async () => (await connection.client.sessions.get({ sessionId: session.id })).session.labels;
+  return { view, trigger, body, labelsNow };
+}
+
+type Body = ReturnType<typeof within>;
+const chips = (body: Body): HTMLElement[] => within(body.getByRole("group", { name: "Filter models" })).getAllByRole("button");
+const chip = (body: Body, name: string): HTMLElement => within(body.getByRole("group", { name: "Filter models" })).getByRole("button", { name });
+const headings = (): string[] => [...document.body.querySelectorAll("[data-slot=popover-content] h3")].map((heading) => heading.textContent ?? "");
+const names = (body: Body): string[] => within(body.getByRole("group", { name: "Models" })).getAllByRole("listitem").map((row) => row.querySelector("[data-row] > span:not([aria-hidden])")!.textContent ?? "");
+// by its name: the test DOM has no layout, so Base UI keeps the thumb hidden (and out of the role queries) until it has measured the track
+const slider = (body: Body): HTMLInputElement =>
+  body.getByLabelText("Reasoning level") as HTMLInputElement;
+/** The step names under the slider's track, and the one it is on. */
+const steps = (body: Body): string[] => [...body.getByRole("region", { name: "Reasoning" }).querySelectorAll("[aria-hidden] > span")].map((step) => step.textContent ?? "");
+const level = (body: Body): string | null => slider(body).getAttribute("aria-valuetext");
+
+export function modelSelectorTests(): void {
+  beforeEach(() => {
+    window.location.hash = "";
+    globalThis.localStorage.removeItem(FAVORITES_KEY);
+    globalThis.localStorage.removeItem(FILTER_KEY);
+    globalThis.localStorage.removeItem(chipKey(FIELD_STORAGE_KEY));
+  });
+  afterEach(() => cleanup());
+
+  describe("model selector", () => {
+    test("the trigger reads the model's short name and its reasoning level", async () => {
+      const { trigger } = await openSelector({ model: SONNET, reasoning: "xhigh" });
+      expect(trigger.textContent).toContain("Sonnet 5.5");
+      expect(trigger.textContent).toContain("Extra High");
+    });
+
+    test("with no model the trigger says the default model", async () => {
+      const { trigger } = await openSelector({});
+      expect(trigger.textContent).toContain("Default model");
+    });
+
+    test("it opens on All with the search focused and the first four rows numbered", async () => {
+      const { body } = await openSelector();
+      await waitFor(() => expect(document.activeElement).toBe(body.getByLabelText("Search models")));
+      expect(names(body).slice(0, 4)).toEqual(["Claude Opus 5.5", "Claude Sonnet 5.5", "Claude Fable 5.2", "Claude Haiku 5.5"]);
+      expect(body.getAllByText(/^Ctrl\+[1-4]$/).map((key) => key.textContent)).toEqual(["Ctrl+1", "Ctrl+2", "Ctrl+3", "Ctrl+4"]);
+      expect(body.getByRole("button", { name: "Claude Sonnet 5.5" }).getAttribute("aria-current")).toBe("true");
+    });
+
+    test("there is no rail of makers", async () => {
+      const { body } = await openSelector();
+      expect(body.queryByRole("navigation", { name: "Model makers" })).toBeNull();
+    });
+
+    test("the chips are Favorites (a star, no text), All, then the makers, the fullest first", async () => {
+      const { body } = await openSelector();
+      expect(chips(body).map((one) => one.getAttribute("aria-label") ?? one.textContent)).toEqual(["Favorites", "All", "Anthropic", "demo", "Northwind", "Qwen", "xAI", "Z.ai", "DeepSeek", "Moonshot"]);
+      expect(chip(body, "Favorites").textContent).toBe("");
+      expect(chip(body, "All").getAttribute("aria-pressed")).toBe("true");
+      expect(chips(body).filter((one) => one.getAttribute("aria-pressed") === "true")).toHaveLength(1);
+    });
+
+    test("All lists every maker under a heading with its model count", async () => {
+      const { body } = await openSelector();
+      expect(headings()).toEqual(["Anthropic5", "demo2", "Northwind2", "Qwen2", "xAI2", "Z.ai2", "DeepSeek1", "Moonshot1"]);
+      expect(names(body)).toHaveLength(17);
+    });
+
+    test("a maker chip lists its own models, without a heading, and is remembered", async () => {
+      const { body } = await openSelector();
+      fireEvent.click(chip(body, "Northwind"));
+      expect(names(body)).toEqual(["Atlas 5", "Atlas Mini"]);
+      expect(headings()).toEqual([]);
+      expect(chip(body, "Northwind").getAttribute("aria-pressed")).toBe("true");
+      expect(chip(body, "All").getAttribute("aria-pressed")).toBe("false");
+      expect(globalThis.localStorage.getItem(FILTER_KEY)).toBe("lab:northwind");
+    });
+
+    test("pressing the chip that is pressed keeps it", async () => {
+      const { body } = await openSelector();
+      fireEvent.click(chip(body, "All"));
+      expect(chip(body, "All").getAttribute("aria-pressed")).toBe("true");
+    });
+
+    test("the last chip is the one the selector opens on", async () => {
+      globalThis.localStorage.setItem(FILTER_KEY, "lab:northwind");
+      const { body } = await openSelector();
+      expect(chip(body, "Northwind").getAttribute("aria-pressed")).toBe("true");
+      expect(names(body)).toEqual(["Atlas 5", "Atlas Mini"]);
+    });
+
+    test("with favourites and nothing stored it opens on Favorites", async () => {
+      globalThis.localStorage.setItem(FAVORITES_KEY, JSON.stringify([HAIKU]));
+      const { body } = await openSelector();
+      expect(chip(body, "Favorites").getAttribute("aria-pressed")).toBe("true");
+      expect(names(body)).toEqual(["Claude Haiku 5.5"]);
+    });
+
+    test("the search filters within the chip", async () => {
+      const { body } = await openSelector();
+      fireEvent.change(body.getByLabelText("Search models"), { target: { value: "atlas" } });
+      await waitFor(() => expect(names(body)).toEqual(["Atlas 5", "Atlas Mini"]));
+      fireEvent.click(chip(body, "Anthropic"));
+      await waitFor(() => body.getByText("No model matches."));
+    });
+
+    test("the search finds nothing: it says so", async () => {
+      const { body } = await openSelector();
+      fireEvent.change(body.getByLabelText("Search models"), { target: { value: "zzz" } });
+      await waitFor(() => body.getByText("No model matches."));
+    });
+
+    test("the star chip shows a tooltip naming it", async () => {
+      const { body } = await openSelector();
+      const star = chip(body, "Favorites");
+      fireEvent.pointerEnter(star);
+      fireEvent.mouseEnter(star);
+      fireEvent.focus(star);
+      await waitFor(() => expect(body.getAllByText("Favorites").length).toBeGreaterThan(0));
+    });
+
+    test("the arrows move between the chips, and Arrow Down from a chip enters the list", async () => {
+      const { body } = await openSelector();
+      const first = chip(body, "Favorites");
+      first.focus();
+      fireEvent.keyDown(first, { key: "ArrowRight" });
+      await waitFor(() => expect(document.activeElement?.textContent).toBe("All"));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowRight" });
+      await waitFor(() => expect(document.activeElement?.textContent).toBe("Anthropic"));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement?.textContent).toContain("Claude Opus 5.5");
+    });
+
+    test.each([
+      ["a model with levels: the ones it honours", SONNET, ["Low", "Medium", "High", "Extra High", "Max"]],
+      ["a model that can stop reasoning also offers Off", HAIKU, ["Off", "Low", "Medium", "High"]],
+    ])("the slider of %s", async (_label, address, expected) => {
+      const { body } = await openSelector({ model: address, reasoning: "low" });
+      expect(steps(body)).toEqual(expected);
+      expect(slider(body).disabled).toBe(false);
+      expect(slider(body).getAttribute("max")).toBe(String(expected.length - 1));
+    });
+
+    test.each([
+      ["a model with no reasoning control", { model: "northwind:atlas-mini" }, "This model does not let you choose a reasoning level."],
+      ["the default model", {}, "The session's default model and reasoning level apply."],
+    ])("%s: the slider is disabled and says why", async (_label, labels, note) => {
+      const { body } = await openSelector(labels);
+      expect(slider(body).disabled).toBe(true);
+      expect(steps(body)).toEqual([]);
+      expect(body.getByText(note)).toBeTruthy();
+    });
+
+    test("the slider is on the chosen level, speaks its name, and the region names the model", async () => {
+      const { body } = await openSelector({ model: SONNET, reasoning: "xhigh" });
+      expect(level(body)).toBe("Extra High");
+      const region = within(body.getByRole("region", { name: "Reasoning" }));
+      expect(region.getAllByText("Extra High")).toHaveLength(2);
+      expect(region.getByText("Sonnet 5.5")).toBeTruthy();
+    });
+
+    test("the arrows move the level one step, Home and End go to its ends, and each writes the reasoning label", async () => {
+      const { body, labelsNow, trigger } = await openSelector({ model: SONNET, reasoning: "high", team: "x" });
+      fireEvent.keyDown(slider(body), { key: "ArrowRight" });
+      await waitFor(async () => expect(await labelsNow()).toEqual({ model: SONNET, reasoning: "xhigh", team: "x" }));
+      await waitFor(() => expect(level(body)).toBe("Extra High"));
+      fireEvent.keyDown(slider(body), { key: "ArrowLeft" });
+      await waitFor(() => expect(level(body)).toBe("High"));
+      fireEvent.keyDown(slider(body), { key: "End" });
+      await waitFor(async () => expect((await labelsNow())["reasoning"]).toBe("max"));
+      await waitFor(() => expect(trigger.textContent).toContain("Max"));
+      fireEvent.keyDown(slider(body), { key: "Home" });
+      await waitFor(async () => expect((await labelsNow())["reasoning"]).toBe("low"));
+    });
+
+    test("an offering as the real engine sends it (the catalogue's reasoning in its capabilities) offers its levels", async () => {
+      const { body } = await openSelector({ model: WIRE_SONNET.address, reasoning: "medium" }, withOfferings([WIRE_SONNET]));
+      expect(steps(body)).toEqual(["Low", "Medium", "High", "Extra High", "Max"]);
+      expect(level(body)).toBe("Medium");
+    });
+
+    test.each([
+      ["sets that were not encoded ({})", { ...WIRE_SONNET.capabilities.input.reasoning, supportedEfforts: {} }],
+      ["no reasoning at all", undefined],
+    ])("%s: the levels are unknown, not absent, and Default model stays available", async (_label, reasoning) => {
+      const input = { ...WIRE_SONNET.capabilities.input, reasoning };
+      const offering = { ...WIRE_SONNET, capabilities: { ...WIRE_SONNET.capabilities, input } };
+      const { body, labelsNow } = await openSelector({ model: offering.address }, withOfferings([offering]));
+      expect(slider(body).disabled).toBe(true);
+      expect(body.getByText("Reasoning levels unknown.")).toBeTruthy();
+      expect(body.queryByText("This model does not let you choose a reasoning level.")).toBeNull();
+      fireEvent.click(body.getByRole("button", { name: "Default model" }));
+      await waitFor(async () => expect(await labelsNow()).toEqual({}));
+    });
+
+    test("choosing a model keeps the level it honours", async () => {
+      const { body, labelsNow } = await openSelector({ model: SONNET, reasoning: "high" });
+      fireEvent.click(body.getByRole("button", { name: "Claude Opus 5.5" }));
+      await waitFor(async () => expect(await labelsNow()).toEqual({ model: OPUS, reasoning: "high" }));
+    });
+
+    test("two quick picks: the button keeps showing the last one while the first settles, and the last choice is what the session ends with", async () => {
+      const connection = demoConnection();
+      const gates: (() => void)[] = [];
+      const update = connection.client.sessions.update.bind(connection.client.sessions);
+      const client = new Proxy(connection.client, {
+        get: (target, key) =>
+          key === "sessions" ? { ...target.sessions, update: (params: Parameters<typeof update>[0]) => new Promise((resolve, reject) => gates.push(() => update(params).then(resolve, reject))) } : Reflect.get(target, key),
+      });
+      const { body, trigger, labelsNow } = await openSelector({ model: SONNET, reasoning: "high" }, { ...connection, client });
+      fireEvent.click(body.getByRole("button", { name: "Claude Opus 5.5" }));
+      fireEvent.click(body.getByRole("button", { name: "Claude Haiku 5.5" }));
+      expect(trigger.textContent).toContain("Haiku");
+      await waitFor(() => expect(gates.length).toBeGreaterThan(0));
+      gates[0]!(); // the first pick settles while the second is still pending
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(trigger.textContent).toContain("Haiku"); // it showed the first pick again before: the flicker
+      await waitFor(() => expect(gates.length).toBe(2));
+      gates[1]!();
+      await waitFor(async () => expect((await labelsNow())["model"]).toBe(HAIKU));
+      await waitFor(() => expect(trigger.textContent).toContain("Haiku"));
+    });
+
+    test("choosing a model that does not honour the level takes its own default", async () => {
+      const { body, labelsNow } = await openSelector({ model: SONNET, reasoning: "xhigh" });
+      fireEvent.click(body.getByRole("button", { name: "Claude Haiku 5.5" }));
+      await waitFor(async () => expect(await labelsNow()).toEqual({ model: HAIKU, reasoning: "off" }));
+    });
+
+    test("choosing a model with no levels drops the reasoning label", async () => {
+      const { body, labelsNow } = await openSelector({ model: SONNET, reasoning: "high" });
+      fireEvent.click(chip(body, "Northwind"));
+      fireEvent.click(body.getByRole("button", { name: "Atlas Mini" }));
+      await waitFor(async () => expect(await labelsNow()).toEqual({ model: "northwind:atlas-mini" }));
+    });
+
+    test("Default model clears both labels", async () => {
+      const { body, labelsNow } = await openSelector();
+      fireEvent.click(body.getByRole("button", { name: "Default model" }));
+      await waitFor(async () => expect(await labelsNow()).toEqual({}));
+    });
+
+    test.each([
+      ["All", "All", SONNET],
+      ["a maker chip", "Northwind", "northwind:atlas-mini"],
+    ])("Ctrl+2 chooses the second visible row under %s", async (_label, name, expected) => {
+      const { body, labelsNow } = await openSelector({ model: HAIKU });
+      fireEvent.click(chip(body, name));
+      fireEvent.keyDown(body.getByLabelText("Search models"), { key: "2", ctrlKey: true });
+      await waitFor(async () => expect((await labelsNow())["model"]).toBe(expected));
+    });
+
+    test("a star adds a favourite, kept in the browser, and the star again removes it", async () => {
+      const { body } = await openSelector();
+      fireEvent.click(body.getByRole("button", { name: "Add to favorites: Claude Fable 5.2" }));
+      expect(JSON.parse(globalThis.localStorage.getItem(FAVORITES_KEY)!)).toEqual([FABLE]);
+      fireEvent.click(chip(body, "Favorites"));
+      expect(names(body)).toEqual(["Claude Fable 5.2"]);
+      expect(headings()).toEqual(["Anthropic1"]);
+      fireEvent.click(body.getByRole("button", { name: "Remove from favorites: Claude Fable 5.2" }));
+      expect(JSON.parse(globalThis.localStorage.getItem(FAVORITES_KEY)!)).toEqual([]);
+      await waitFor(() => body.getByText("Star a model to find it here."));
+    });
+
+    test("Favorites with none says how to add one", async () => {
+      const { body } = await openSelector();
+      fireEvent.click(chip(body, "Favorites"));
+      body.getByText("Star a model to find it here.");
+    });
+
+    test("the favourites of an earlier visit are listed grouped by maker", async () => {
+      globalThis.localStorage.setItem(FAVORITES_KEY, JSON.stringify([HAIKU, "northwind:atlas-5", OPUS]));
+      const { body } = await openSelector();
+      fireEvent.click(chip(body, "Favorites"));
+      expect(names(body)).toEqual(["Claude Haiku 5.5", "Claude Opus 5.5", "Atlas 5"]);
+      expect(headings()).toEqual(["Anthropic2", "Northwind1"]);
+    });
+
+    test("the star shows a tooltip naming what it does", async () => {
+      const { body } = await openSelector();
+      const star = body.getByRole("button", { name: "Add to favorites: Claude Opus 5.5" });
+      fireEvent.pointerEnter(star);
+      fireEvent.mouseEnter(star);
+      fireEvent.focus(star);
+      await waitFor(() => body.getByText("Add to favorites"));
+    });
+
+    test("the arrows walk the rows, Enter in the search chooses the first, and Escape closes with focus back on the trigger", async () => {
+      const { body, trigger, labelsNow } = await openSelector({ model: HAIKU });
+      const search = body.getByLabelText("Search models");
+      fireEvent.keyDown(search, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(body.getByRole("button", { name: "Claude Opus 5.5" }));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" });
+      expect(document.activeElement).toBe(body.getByRole("button", { name: "Claude Sonnet 5.5" }));
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+      fireEvent.keyDown(document.activeElement!, { key: "ArrowUp" });
+      expect(document.activeElement).toBe(search);
+      fireEvent.keyDown(search, { key: "Enter" });
+      await waitFor(async () => expect((await labelsNow())["model"]).toBe(OPUS));
+      fireEvent.keyDown(search, { key: "Escape" });
+      await waitUntilGone(() => document.body.querySelector("[data-slot=popover-content]"));
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    test("the open selector has no accessibility violation", async () => {
+      await openSelector();
+      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
+    });
+  });
+
+  describe("model picker field", () => {
+    /** The picker alone in a Dialog (as the settings forms use it); `changes` collects what it answers. */
+    function Host({ initial, changes, ...rest }: { initial: string; changes: string[] } & Partial<ModelPickerProps>) {
+      const [value, setValue] = useState(initial);
+      return (
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>Form</DialogTitle>
+            <ModelPicker {...rest} value={value} emptyLabel={rest.emptyLabel ?? "The session's model"} onChange={(address) => { changes.push(address); setValue(address); }} />
+          </DialogContent>
+        </Dialog>
+      );
+    }
+    const mount = (props: { initial: string; changes?: string[] } & Partial<ModelPickerProps>) => {
+      const connection = demoConnection();
+      const changes = props.changes ?? [];
+      render(
+        <ClientProvider value={{ client: connection.client, mode: "demo", label: "t" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <Host {...props} changes={changes} />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      return { body: within(document.body), changes };
+    };
+    const open = async (props: Parameters<typeof mount>[0]) => {
+      const mounted = mount(props);
+      const trigger = await waitFor(() => mounted.body.getByRole("button", { name: props.ariaLabel ?? "Choose model" }));
+      await waitFor(() => expect(trigger.textContent).not.toBe(""));
+      fireEvent.click(trigger);
+      await waitFor(() => mounted.body.getByLabelText("Search models"));
+      return { ...mounted, trigger };
+    };
+
+    test("the list is inline in the dialog (no popover), focused, and Escape closes the list only", async () => {
+      const { body, trigger } = await open({ initial: SONNET });
+      expect(document.body.querySelector("[data-slot=popover-content]")).toBeNull();
+      expect(document.querySelector("[data-slot=dialog-content] [data-slot=inline-picker]")).not.toBeNull();
+      await waitFor(() => expect(document.activeElement).toBe(body.getByLabelText("Search models")));
+      fireEvent.keyDown(body.getByLabelText("Search models"), { key: "Escape" });
+      await waitUntilGone(() => document.querySelector("[data-slot=inline-picker]"));
+      expect(document.querySelector("[data-slot=dialog-content]")).not.toBeNull();
+      expect(document.activeElement).toBe(trigger);
+    });
+
+    test("a pick answers its address and closes the list", async () => {
+      const { body, changes } = await open({ initial: "" });
+      fireEvent.click(body.getByRole("button", { name: /^Claude Haiku 5\.5/ }));
+      expect(changes).toEqual([HAIKU]);
+      await waitUntilGone(() => document.querySelector("[data-slot=inline-picker]"));
+    });
+
+    test.each([
+      ["field rows add the muted address", "field" as const, true],
+      ["popover rows show the name only", "popover" as const, false],
+    ])("%s", async (_label, variant, withAddress) => {
+      const { body } = await open({ initial: "", variant });
+      await waitFor(() => body.getAllByRole("button", { name: /Claude Haiku 5\.5/ }));
+      expect(document.body.textContent?.includes(HAIKU) ?? false).toBe(withAddress);
+    });
+
+    test.each([
+      ["empty value reads the empty label", "", "The session's model"],
+      ["an offered address reads the human name", SONNET, "Claude Sonnet 5.5"],
+    ])("the trigger: %s", async (_label, initial, text) => {
+      const { trigger } = await open({ initial });
+      expect(trigger.textContent).toContain(text);
+    });
+
+    test("an address no offering has stays as the value, with a not-offered hint, and is savable", async () => {
+      const { trigger, changes } = await open({ initial: "gone:model-x" });
+      expect(trigger.textContent).toContain("gone:model-x");
+      expect(trigger.textContent).toContain("not offered");
+      fireEvent.click(document.querySelector("[data-unknown]")!);
+      expect(changes).toEqual(["gone:model-x"]);
+      expect(trigger.textContent).toContain("gone:model-x");
+    });
+
+    test.each([
+      ["without the prop", undefined, false],
+      ["with the prop", { value: "", onChange: () => undefined }, true],
+    ])("the reasoning footer is absent %s", async (_label, reasoning, shown) => {
+      const { body } = await open({ initial: SONNET, ...(reasoning === undefined ? {} : { reasoning }) });
+      expect(body.queryByRole("region", { name: "Reasoning" }) !== null).toBe(shown);
+    });
+
+    test("the chip is kept per storageKey while favourites stay shared", async () => {
+      const first = await open({ initial: "" });
+      fireEvent.click(within(first.body.getByRole("group", { name: "Filter models" })).getByRole("button", { name: "Northwind" }));
+      fireEvent.click(first.body.getAllByRole("button", { name: /Add to favorites/ })[0]!);
+      expect(globalThis.localStorage.getItem(chipKey(FIELD_STORAGE_KEY))).toBe("lab:northwind");
+      expect(globalThis.localStorage.getItem(FILTER_KEY)).toBeNull();
+      expect(JSON.parse(globalThis.localStorage.getItem(FAVORITES_KEY) ?? "[]")).toHaveLength(1);
+    });
+  });
+}

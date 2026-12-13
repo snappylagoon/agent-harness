@@ -1,0 +1,19 @@
+{
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "Plan a trip."
+        }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "maxOutputTokens": 4000,
+    "thinkingConfig": {
+      "includeThoughts": true,
+      "thinkingBudget": 512
+    }
+  }
+}

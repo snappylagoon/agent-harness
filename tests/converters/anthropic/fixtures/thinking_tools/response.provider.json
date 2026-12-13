@@ -1,0 +1,14 @@
+{
+  "id": "msg_02B",
+  "type": "message",
+  "role": "assistant",
+  "model": "claude-opus-4-8",
+  "content": [
+    { "type": "thinking", "thinking": "Need the weather.", "signature": "sig-1" },
+    { "type": "redacted_thinking", "data": "enc-2" },
+    { "type": "tool_use", "id": "toolu_01", "name": "get_weather", "input": { "city": "Lisbon" } }
+  ],
+  "stop_reason": "tool_use",
+  "stop_sequence": null,
+  "usage": { "input_tokens": 50, "output_tokens": 40, "output_tokens_details": { "thinking_tokens": 25 } }
+}

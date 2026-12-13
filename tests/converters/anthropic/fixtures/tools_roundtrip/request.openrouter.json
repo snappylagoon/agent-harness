@@ -1,0 +1,32 @@
+{
+  "model": "claude-opus-4-8",
+  "messages": [
+    { "role": "user", "content": "Weather in Lisbon and Porto?" },
+    {
+      "role": "assistant",
+      "content": null,
+      "tool_calls": [
+        { "id": "call.1", "type": "function", "function": { "name": "get_weather", "arguments": "{\"city\":\"Lisbon\"}" } },
+        { "id": "call.2", "type": "function", "function": { "name": "get_weather", "arguments": "{\"city\":\"Porto\"}" } }
+      ]
+    },
+    { "role": "tool", "tool_call_id": "call.1", "content": "21C, sunny" },
+    { "role": "tool", "tool_call_id": "call.2", "content": [{ "type": "text", "text": "17C, rain" }] },
+    { "role": "user", "content": "Which is warmer?" }
+  ],
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_weather",
+        "description": "Current weather",
+        "parameters": { "type": "object", "properties": { "city": { "type": "string" } }, "required": ["city"] },
+        "strict": true
+      },
+      "cache_control": { "type": "ephemeral", "ttl": "1h" }
+    },
+    { "type": "openrouter:web_search", "parameters": {} }
+  ],
+  "tool_choice": "auto",
+  "parallel_tool_calls": false
+}

@@ -1,0 +1,14 @@
+{
+  "status": 429,
+  "body": {
+    "error": {
+      "code": 429,
+      "message": "too many requests",
+      "metadata": {
+        "error_type": "rate_limit_exceeded",
+        "provider_code": "http_429"
+      }
+    }
+  },
+  "retryable": true
+}

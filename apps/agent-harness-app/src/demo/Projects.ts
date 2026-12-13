@@ -1,0 +1,354 @@
+import { fail } from "@agent-harness/client-sdk/testing";
+import type { Script } from "@agent-harness/client-sdk/testing";
+import type { MethodResult } from "@agent-harness/client-sdk";
+
+import type { DemoContext } from "./Context";
+
+// The projects of the demo world (docs/APP.md, "Projects"): in memory, with the host's refusals (a path that is not absolute, a whole drive, a folder of keys,
+// a path the project holds already) and nothing behind it: no folder is looked at. What git would say about a path is decided by its name (`probeDemoPath`).
+
+type Detail = MethodResult<"projects.get">;
+type Repo = Detail["repos"][number];
+type Detected = NonNullable<Repo["detected"]>;
+type Remote = Detected["remotes"][number];
+type Kind = Detail["kind"];
+type Probe = { kind: Repo["kind"]; detected: Detected | null };
+type Stored = Omit<Detail, "repos" | "kind"> & { pinned: Kind | null; repos: Repo[] };
+
+const ABSOLUTE = /^([A-Za-z]:[\\/]|\/|\\\\)/;
+const DRIVE_ROOT = /^([A-Za-z]:[\\/]?|\/)$/;
+const SECRET = /(^|[\\/])\.(ssh|aws|gnupg|kube|docker|git)([\\/]|$)/i;
+
+/** The projects base of the demo world. */
+export const DEMO_PROJECTS_BASE = String.raw`C:\Demo\projects`;
+
+/** The folder names the demo world takes for git working trees, besides any name that ends in `-git` or `repo`. */
+const GIT_NAMES: ReadonlySet<string> = new Set(["agent-harness", "atlas"]);
+
+const FORGES: Readonly<Record<string, NonNullable<Remote["forge"]>>> = {
+  "github.com": "github",
+  "gitlab.com": "gitlab",
+  "bitbucket.org": "bitbucket",
+};
+
+const lastPart = (path: string): string => path.split(/[\\/]/).filter((part) => part !== "").pop() ?? path;
+
+/** A remote url as the host reads it: `https://host/owner/repo(.git)` or `git@host:owner/repo(.git)`; the forge is set for a known host. */
+export function parseRemote(name: string, url: string): Remote {
+  const match = /^(?:[a-z+]+:\/\/(?:[^@/]+@)?|[^@/]+@)([^/:]+)[/:]([^/]+)\/(.+?)(?:\.git)?\/?$/i.exec(url);
+  if (match === null) {
+    return { name, url, host: null, owner: null, repo: null, forge: null };
+  }
+  const host = match[1]!.toLowerCase();
+  return { name, url, host, owner: match[2]!, repo: match[3]!, forge: FORGES[host] ?? null };
+}
+
+/** What the demo world says git found at a path: a working tree on `main` with two remotes, or a plain folder. */
+export function probeDemoPath(path: string): Probe {
+  const name = lastPart(path).toLowerCase();
+  if (!(GIT_NAMES.has(name) || name.endsWith("-git") || name.endsWith("repo"))) {
+    return { kind: "folder", detected: null };
+  }
+  return {
+    kind: "git",
+    detected: {
+      gitRoot: path,
+      branch: "main",
+      defaultBranch: "main",
+      remotes: [
+        parseRemote("origin", `https://github.com/demo/${name}.git`),
+        parseRemote("upstream", `https://git.internal.example/demo/${name}.git`),
+      ],
+    },
+  };
+}
+
+type Person = MethodResult<"projects.people.add">;
+
+// The role a person added to a project gets. Not imported from `@agent-harness/core`: its barrel pulls Node's crypto into the browser build.
+const VIEWER: Person["role"] = "viewer";
+
+/** The repo name a url gives: its last segment without `.git`. */
+const urlName = (url: string): string => lastPart(url.replace(/:(?=[^/])/, "/").replace(/\.git\/?$/i, ""));
+const URL_OK = /^([a-z][a-z0-9+.-]*:\/\/\S+|[^@/\\\s]+@[^:/\\\s]+:\S+)$/i;
+
+const slugOf = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "project";
+const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+
+/** The project script, and what the folders script needs: `ensure` (the project of a folder just given: the one it is in, else a new one) and `projectOf`. */
+export type DemoProjects = { script: Script; ensure(path: string): { id: string; kind: Kind } | undefined; projectOf(path: string): { id: string; kind: Kind } | undefined };
+
+export function createProjects(context: DemoContext): DemoProjects {
+  const projects: Stored[] = [];
+  const people = new Map<string, Person[]>();
+  const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
+  const bindings = new Map<string, { projectId: string; workspace: string | null }>();
+  const kindOf = (project: Stored): Kind => project.pinned ?? (project.repos.some((repo) => repo.kind === "git") ? "coding" : "folder");
+  const detail = (project: Stored): Detail => {
+    const { pinned: _pinned, repos, ...rest } = project;
+    return { ...rest, kind: kindOf(project), repos: repos.map((repo) => ({ ...repo })) };
+  };
+  const find = (idOrSlug: string): Stored => {
+    const found = projects.find((project) => project.id === idOrSlug || project.slug === idOrSlug);
+    if (found === undefined) {
+      throw fail("project_not_found", `No project ${idOrSlug}`);
+    }
+    return found;
+  };
+  const findRepo = (project: Stored, idOrName: string): Repo => {
+    const found = project.repos.find((repo) => repo.id === idOrName || repo.name === idOrName);
+    if (found === undefined) {
+      throw fail("project_repo_not_found", `No repo ${idOrName} in the project ${project.slug}`);
+    }
+    return found;
+  };
+  const checkPath = (path: string): void => {
+    if (!ABSOLUTE.test(path)) {
+      throw fail("project_path_invalid", `'${path}' is not an absolute path`);
+    }
+    if (DRIVE_ROOT.test(path)) {
+      throw fail("project_path_invalid", `'${path}' is a whole drive: give a folder in it`);
+    }
+    if (SECRET.test(path)) {
+      throw fail("project_path_invalid", `'${path}' holds keys or credentials by its name and is never linked`);
+    }
+  };
+  const touch = (project: Stored): void => {
+    project.updatedAt = context.now();
+  };
+  const addRepo = (project: Stored, location: string, name?: string, cloneUrl?: string): Repo => {
+    if (cloneUrl === undefined) {
+      checkPath(location);
+    }
+    const base = cloneUrl === undefined ? lastPart(location) : urlName(cloneUrl);
+    const path = cloneUrl === undefined ? location : `${project.rootPath}\\repos\\${name ?? base}`;
+    if (project.repos.some((repo) => keyOf(repo.path) === keyOf(path))) {
+      throw fail("project_repo_duplicate", `The project holds '${path}' already`);
+    }
+    const taken = (candidate: string): boolean => project.repos.some((repo) => repo.name === candidate);
+    let chosen = name ?? base;
+    if (name !== undefined && taken(name)) {
+      throw fail("project_repo_duplicate", `The project has a repo named '${name}' already`);
+    }
+    if (name === undefined) {
+      for (let n = 2; taken(chosen); n += 1) {
+        chosen = `${base}-${n}`;
+      }
+    }
+    const probe: Probe =
+      cloneUrl === undefined
+        ? probeDemoPath(path)
+        : { kind: "git", detected: { gitRoot: path, branch: "main", defaultBranch: "main", remotes: [parseRemote("origin", cloneUrl)] } };
+    const repo: Repo = {
+      projectId: project.id,
+      id: context.nextId("repo"),
+      name: chosen,
+      path,
+      source: cloneUrl === undefined ? "linked" : "cloned",
+      kind: probe.kind,
+      position: project.repos.length,
+      detected: probe.detected,
+      createdAt: context.now(),
+    };
+    project.repos.push(repo);
+    return repo;
+  };
+  const make = (name: string, paths: string[]): Stored => {
+    for (const path of paths) {
+      checkPath(path);
+    }
+    const base = slugOf(name);
+    let slug = base;
+    for (let n = 2; projects.some((project) => project.slug === slug); n += 1) {
+      slug = `${base}-${n}`;
+    }
+    const at = context.now();
+    const project: Stored = {
+      id: context.nextId("project"),
+      tenant: "demo",
+      ownerId: "demo-user",
+      name,
+      slug,
+      pinned: null,
+      rootPath: `${DEMO_PROJECTS_BASE}\\${slug}`,
+      createdAt: at,
+      updatedAt: at,
+      repos: [],
+    };
+    for (const path of paths) {
+      addRepo(project, path);
+    }
+    projects.push(project);
+    return project;
+  };
+  const projectOf =(path: string): { id: string; kind: Kind } | undefined => {
+    const found = projects.find((project) => project.repos.some((repo) => keyOf(repo.path) === keyOf(path)));
+    return found === undefined ? undefined : { id: found.id, kind: kindOf(found) };
+  };
+  // as the host: a folder just given is made a project, and a failure here never fails the add
+  const ensure = (path: string): { id: string; kind: Kind } | undefined => {
+    try {
+      const made = projectOf(path) === undefined ? make(lastPart(path), [path]) : undefined;
+      return made === undefined ? projectOf(path) : { id: made.id, kind: kindOf(made) };
+    } catch {
+      return undefined;
+    }
+  };
+  context.bindSession =(sessionId, project, workspace) => {
+    if (project === undefined) {
+      if (workspace !== undefined) {
+        throw fail("invalid_input", "workspace needs project");
+      }
+      return;
+    }
+    bindings.set(sessionId, { projectId: find(project).id, workspace: workspace ?? null });
+  };
+  context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
+  const script: Script = {
+    "sessions.project.get": (params) => {
+      const binding = bindings.get((params as { sessionId: string }).sessionId);
+      const project = projects.find((one) => one.id === binding?.projectId);
+      if (project === undefined) {
+        return { project: null, workspace: null };
+      }
+      const { repos: _repos, ...view } = detail(project);
+      return { project: view, workspace: binding?.workspace ?? null };
+    },
+    "projects.create":(params) => {
+      const { name, repos } = params as { name: string; repos?: string[] };
+      return detail(make(name, repos ?? []));
+    },
+    "projects.add": (params) => {
+      const { path } = params as { path: string };
+      return detail(make(lastPart(path), [path]));
+    },
+    "projects.get": (params) => detail(find((params as { projectId: string }).projectId)),
+    "projects.list": () => ({
+      items: projects.map((project) => {
+        const { repos: _repos, ...rest } = detail(project);
+        return rest;
+      }),
+      nextCursor: null,
+    }),
+    "projects.update": (params) => {
+      const { projectId, name, kind, expectedUpdatedAt } = params as { projectId: string; name?: string; kind?: Kind | null; expectedUpdatedAt?: string };
+      const project = find(projectId);
+      if (expectedUpdatedAt !== undefined && expectedUpdatedAt !== project.updatedAt) {
+        throw fail("project_conflict", `The project changed since ${expectedUpdatedAt}: read it again`);
+      }
+      if (name !== undefined) {
+        project.name = name;
+      }
+      if (kind !== undefined) {
+        project.pinned = kind;
+      }
+      touch(project);
+      return detail(project);
+    },
+    "projects.remove": (params) => {
+      const project = find((params as { projectId: string }).projectId);
+      projects.splice(projects.indexOf(project), 1);
+      people.delete(project.id);
+      return {};
+    },
+    "projects.repos.list": (params) => ({ items: find((params as { projectId: string }).projectId).repos.map((repo) => ({ ...repo })), nextCursor: null }),
+    "projects.repos.add": (params) => {
+      const { projectId, path, url, name } = params as { projectId: string; path?: string; url?: string; name?: string };
+      const project = find(projectId);
+      if ((path === undefined) === (url === undefined)) {
+        throw fail("project_path_invalid", "Give a path or a url, exactly one");
+      }
+      if (url !== undefined && !URL_OK.test(url)) {
+        throw fail("project_url_invalid", `'${url}' is not a clone url`);
+      }
+      const repo = addRepo(project, path ?? url!, name, url);
+      touch(project);
+      return { ...repo };
+    },
+    "projects.repos.remove": (params) => {
+      const { projectId, repoId } = params as { projectId: string; repoId: string };
+      const project = find(projectId);
+      project.repos.splice(project.repos.indexOf(findRepo(project, repoId)), 1);
+      project.repos.forEach((repo, position) => {
+        repo.position = position;
+      });
+      touch(project);
+      return {};
+    },
+    // people: the owner is implicit (not a row) and keeps the owner role
+    "projects.people.list": (params) => ({ items: (people.get(find((params as { projectId: string }).projectId).id) ?? []).map((one) => ({ ...one })), nextCursor: null }),
+    "projects.people.add": (params) => {
+      const { projectId, person, role } = params as { projectId: string; person: string; role?: Person["role"] };
+      const project = find(projectId);
+      if (person === project.ownerId) {
+        throw fail("project_owner_required", `${person} owns the project: the owner keeps the owner role`);
+      }
+      const row: Person = { projectId: project.id, person, role: role ?? VIEWER };
+      people.set(project.id, [...(people.get(project.id) ?? []).filter((one) => one.person !== person), row]);
+      touch(project);
+      return { ...row };
+    },
+    "projects.people.remove": (params) => {
+      const { projectId, person } = params as { projectId: string; person: string };
+      const project = find(projectId);
+      if (person === project.ownerId) {
+        throw fail("project_owner_required", `${person} owns the project and cannot be removed`);
+      }
+      people.set(project.id, (people.get(project.id) ?? []).filter((one) => one.person !== person));
+      touch(project);
+      return {};
+    },
+    "projects.repos.redetect": (params) => {
+      const { projectId, repoId } = params as { projectId: string; repoId: string };
+      const project = find(projectId);
+      const repo = findRepo(project, repoId);
+      Object.assign(repo, probeDemoPath(repo.path));
+      touch(project);
+      return { ...repo };
+    },
+    // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
+    "projects.workspaces.create": (params) => {
+      const { projectId, name, repos, branch } = params as { projectId: string; name: string; repos?: string[]; branch?: string };
+      const project = find(projectId);
+      if (name.trim() === "" || /[\\/]|\.\./.test(name)) {
+        throw fail("workspace_name_invalid", `'${name}' is not a usable task folder name`);
+      }
+      const chosen = repos === undefined || repos.length === 0 ? project.repos : repos.map((ref) => findRepo(project, ref));
+      const root = `${project.rootPath}/workspaces/${name}`;
+      const made = chosen.map((repo) => ({
+        name: repo.name,
+        kind: repo.kind,
+        path: `${root}/${repo.name}`,
+        branch: repo.kind === "git" ? (branch ?? name) : null,
+        mode: repo.kind === "git" ? ("worktree" as const) : ("linked" as const),
+        created: true,
+        hook: "none" as const,
+      }));
+      workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
+      return { name, path: root, repos: made };
+    },
+    "projects.workspaces.list": (params) => {
+      const project = find((params as { projectId: string }).projectId);
+      const items = (workspaces.get(project.id) ?? []).map((one) => ({
+        name: one.name,
+        path: one.path,
+        repos: one.repos.map(({ name, kind, path, branch }) => ({ name, kind, path, branch, dirty: false, unmerged: false })),
+        dirty: false,
+        unmerged: false,
+        sessions: [],
+      }));
+      return { items, nextCursor: null };
+    },
+    "projects.workspaces.remove": (params) => {
+      const { projectId, name } = params as { projectId: string; name: string };
+      const project = find(projectId);
+      const all = workspaces.get(projectId) ?? [];
+      if (!all.some((one) => one.name === name)) {
+        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+      }
+      workspaces.set(projectId, all.filter((one) => one.name !== name));
+      return {};
+    },
+  };
+  return { script, ensure, projectOf };
+}

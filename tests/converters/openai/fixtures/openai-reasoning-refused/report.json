@@ -1,0 +1,6 @@
+{
+  "refused": {
+    "field": "reasoning",
+    "message": "reasoning effort high cannot be honoured by this model"
+  }
+}

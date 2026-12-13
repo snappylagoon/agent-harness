@@ -1,0 +1,180 @@
+/**
+ * `core`: the public entry. What a consumer needs to build on the packages: the message and generation vocabulary, the clock, ids,
+ * the model client and the operations. Everything else in `core` is internal: it is reachable inside this repository (the
+ * `repo` condition, docs/PUBLIC_API.md) and not by a consumer. To make a name public, export it here and list it in docs/PUBLIC_API.md.
+ */
+
+export { type AiCaller, AiCallerKind, AiCallerSchema } from "./Caller";
+export { type Deferred, deferred, withTimeout } from "./Async";
+export { chunkText } from "./Chunking";
+export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
+export { embeddingInputsOf } from "./EmbeddingInputs";
+export { AiErrorCode } from "./ErrorCodes";
+export { ForgeId, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "./Projects";
+export * from "./agents/index";
+export * from "./versions/index";
+export { CATALOG_CHECK, CATALOG_TOOLS, MCP_LOADING, SKILL_RESOURCE_KINDS, type CatalogCheckMode, type CatalogToolName, type McpLoading, type SkillResourceKind } from "./CatalogNames";
+export { AiApprovalDuration, AiHoldAnswered, AiHoldBroke, AiHoldExpired, AiHoldStopped } from "./ask/index";
+export type { AiAnswer, AiHeld } from "./ask/index";
+export type { ChatCallOptions, ChatRoute, EmbedRequest, IAiBinding, IAiDecider, IAiGenerator, IAiMedia, MediaRequest, MediaWireKind } from "./Execution";
+export { checkChat, chatOpenToolCallIds, unsupportedDecision, unsupportedEmbedding, unsupportedExtractions, unsupportedRerank, unsupportedWireMedia } from "./Execution";
+export type { MediaAnswer, MediaBytes, TranscribeRequest, TranscribeUpload } from "./MediaKinds";
+export { isTranscribeUpload } from "./MediaKinds";
+export {
+  imageJobCreateOver,
+  imageJobGetOver,
+  imageOver,
+  speechOver,
+  transcribeOver,
+  videoContentOver,
+  videoCreateOver,
+  videoGetOver,
+} from "./MediaCall";
+export type { KindOffering } from "./DecisionCall";
+export * from "./decisions/index";
+export { fromChatResult, toChatMessages, toChatRequest } from "./converters/Chat";
+export type { ChatInput } from "./converters/Chat";
+export {
+  type AiResolvedFiles,
+  type AiStoredFileRef,
+  type AiStoredFileRestore,
+  type IAiFileResolver,
+  aiFileDelivery,
+  aiFileRefOf,
+  carriesStoredFile,
+  isTextLikeMediaType,
+  resolveStoredFiles,
+  restoreStoredFiles,
+  storedFileBytesPart,
+  storedFileError,
+  storedFileExcerpt,
+  storedFileTextPart,
+} from "./FileResolver";
+export { HARNESS_NAME } from "./Identity";
+export { McpErrorCode } from "./McpServers";
+export { WorkspaceFolderErrorCode } from "./WorkspaceFolders";
+export { ModelCatalogueErrorCode } from "./ModelCatalogueErrors";
+export { PromptErrorCode } from "./PromptErrors";
+export { CommandFileErrorCode } from "./CommandFileErrors";
+export { InspectErrorCode } from "./Inspect";
+export { jsonCopy } from "./JsonCopy";
+export { type IdFactory, newId, newShortId, sessionIdOfConversation } from "./Ids";
+export { COMMAND_NAME, CommandErrorCode, SKILL_MENTION_LIMITS, SessionActionErrorCode, commandInvocation, commandNameMatches, commandNameMatchesAny, skillMentions, skillMentionsWithArguments } from "./Commands";
+export { assertNever, ignoreUnknown } from "@agent-harness/protocol/Never";
+export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState } from "@agent-harness/protocol";
+export type { DelegateMoment, DelegateStateInput, DelegateStateResult } from "@agent-harness/protocol";
+export { HostLoop } from "@agent-harness/protocol";
+export { LOCAL_HOSTS, LocalUrlReason, localUrl } from "@agent-harness/protocol/LocalUrl";
+export type { LocalUrlResult } from "@agent-harness/protocol/LocalUrl";
+export { GLOB_MAX, GREP_MAX_PATTERN, PatternError, compileRegex, globToRegExp } from "./PatternSearch";
+export { mediaTypeFor } from "./Media";
+export { AiContentKind, type AiExtension, type AiFile, type AiMessage, AiMessageSchema, AiStoredFileSchema, AiRole, aiMessageFromText, aiMessageText, aiIsNotePart } from "./Messages";
+export { aiMessageExtensions, aiMessageToolResults, aiMessageToolUses, defineExtension } from "./Messages";
+export { TurnTrigger } from "./TurnTrigger";
+export { AI_CACHE_TTLS, AiCacheTtl } from "./Messages";
+export { roughContextShares, roughTextTokens, roughTokenCounter } from "./Tokens";
+export { sumUsd } from "./models/Pricing";
+export type { AiContextShares } from "./Tokens";
+export { ContextKind, apportion, roughContextComponents } from "./ContextComposition";
+export type { AiContextComponent, AiSystemPart, AiSystemPartKind } from "./ContextComposition";
+export { defaultClient } from "./bindings/Defaults";
+export { cacheHitRate, isAiCallError } from "./generation/Result";
+export { shown } from "./Truncate";
+export { REPO_PREFIX, mergedTags, modelTags, normalTag, normalTags } from "./MemoryTags";
+export type { AiCallError } from "./Errors";
+export { AiToolSchema } from "./ToolDefinition";
+export { bedrockRuntimeClient } from "./bindings/bedrock/Binding";
+export { AiResolvedTextSettingsSchema } from "./generation/Settings";
+export type { AiResolvedDecisionSettings, AiResolvedExtractionsSettings, AiResolvedRerankSettings } from "./generation/Settings";
+export { type AiTurn, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
+export { textInTextOut } from "./models/Capabilities";
+export { isResolvedModel, providerModelAddress, resolvedAddress } from "./models/Catalogue";
+export { resolveAddress } from "./models/Lookup";
+export { repr } from "./Base";
+export type { JsonValue } from "./Base";
+export { enabledProviderModels, loadModelFiles } from "./models/File";
+export {
+  AI_CATEGORIES,
+  AI_SCOPES,
+  AI_SCOPE_ALL,
+  AiCategory,
+  AiCategorySchema,
+  IMPLEMENTED_KINDS,
+  KINDS,
+  OUTPUT_KINDS,
+  RESERVED_KINDS,
+  capabilities,
+  kindById,
+  kindByPath,
+  kindsOfCategory,
+} from "./ai/Kinds";
+export type { AiCapability, AiKind, AiKindRow, AiScope } from "./ai/Kinds";
+export { DATA_TAGS } from "./operations/Inputs";
+export { conversationOf } from "./operations/Support";
+export { catalogSelect, factExtraction, memoryRecall, memoryResolve, summarize, title, turnSummary } from "./operations";
+export type { AiCatalogSelection } from "./operations";
+export {
+  ASPECTS,
+  ASPECT_IDS,
+  ENDPOINT_KINDS,
+  ENDPOINT_KIND_LIST,
+  IMPLEMENTED_ENDPOINTS,
+  OPERATIONS,
+  OPERATION_IDS,
+  OPERATION_PROMPT_IDS,
+  isAspectId,
+  isOperationId,
+  operationIdOf,
+  operationPromptId,
+  operationsOfAspect,
+} from "./operations/Names";
+export type { AspectId, EndpointKind, OperationId, OperationNameOf, OperationOptions, OperationPromptId } from "./operations/Names";
+export {
+  CatalogueOptionsSchema,
+  DEFAULT_MEMORY_KINDS,
+  GuidanceOptionsSchema,
+  HISTORY_STRATEGY,
+  HistoryStrategySchema,
+  MEMORY_VISIBILITY,
+  MemoryExtractOptionsSchema,
+  MemoryRecallOptionsSchema,
+  MemoryResolveOptionsSchema,
+  MemoryVisibilitySchema,
+  RECALL_SOURCES,
+  RecallSourcesSchema,
+  SessionSummaryOptionsSchema,
+  TitleOptionsSchema,
+  TurnSummaryOptionsSchema,
+} from "./operations/Options";
+export type { HistoryStrategy, MemoryVisibility, RecallSources } from "./operations/Options";
+export { FactLabelsSchema, MemoryLabelsMode, MemoryLabelsModeSchema } from "./MemoryLabels";
+export type { FactLabels } from "./MemoryLabels";
+
+// The model API (`/api/v1`) vocabulary and the model-catalogue files, for the host, the API app and the models plugin.
+export { ChatErrorType, ChatFinishReason } from "./converters/Converter";
+export type { ChatRequest, ChatResult, ChatStreamChunk } from "./converters/Converter";
+export { usageToChat } from "./converters/Usage";
+export { API_PURPOSE, OperationAttemptStatus } from "./operations/Run";
+export { AiClient } from "./Client";
+export type { AiPrompt } from "./Prompt";
+export { AiCall } from "./generation/Call";
+export type { AiStreamEvent } from "./generation/Streaming";
+export { MODEL_LABS_FILE, MODEL_PROVIDERS_FILE, modelFilePaths, parseModelFiles, readModelFiles } from "./models/File";
+export type { ModelFiles } from "./models/File";
+export { FLAT_LISTS, mergeUserLayer, normalise, userRowsOf } from "./models/Flat";
+export type { FlatCatalogue, FlatList, FlatRow } from "./models/Flat";
+export { mergePricing, resolve, strictCapabilities } from "./models/Catalogue";
+export type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./models/Catalogue";
+export type { UserFields } from "./models/Resolve";
+export type { AiPricing } from "./models/Pricing";
+export { BEDROCK_CONVERSE, OLLAMA } from "./bindings/index";
+export { normalStatement } from "./MemoryText";
+export { tagsMatch } from "./MemoryTags";
+export { agreementOf, calibrationBins, latencyAndCostOf } from "./operations/Calibration";
+export type { AgreementReport, CalibrationBin, CalibrationSample, LatencyAndCost } from "./operations/Calibration";
+export * from "./ai/schemas/Common";
+export * from "./ai/schemas/Vision";
+export * from "./Issues";
+export * from "./Terminals";
+export * from "./Projects";
+export * from "./DelegateTalk";

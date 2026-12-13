@@ -1,0 +1,307 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { busTiming } from "@agent-harness/app/features/events/useBusInvalidation";
+import { queueTiming } from "@agent-harness/app/features/chat/useQueue";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+
+import { body, chat, press, type } from "./ComposerUi";
+import { cleanup, fireEvent, waitFor, waitUntilGone, within } from "./Dom";
+
+// The queue menu and the edit of a queued message: the groups, the three buttons of an item, Steer, Delete and Edit, the composer's Editing mode
+// (Save, Cancel, Enter, Esc, the stashed draft, the lease that is renewed and may be lost), and the lock a second window sees. The pure
+// machines are proved in QueueMachines.test.ts and ComposerState.test.ts. Registered by `Ui.test.tsx`.
+
+const demoConnection = (clock?: () => Date): { connection: Connection; client: ReturnType<typeof createDemoBackend>["client"] } => {
+  const demo = createDemoBackend({ validate: true, ...(clock === undefined ? {} : { clock }) });
+  return { connection: { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }, client: demo.client };
+};
+
+/** A chat whose turn waits for approval (so it runs) with the messages already queued behind it. */
+async function queued(...texts: string[]) {
+  const ui = await chat(true);
+  for (const text of texts) {
+    await ui.client.turns.start({ sessionId: ui.sessionId, message: text });
+  }
+  const button = await waitFor(() => ui.form.getByRole("button", { name: `Queue (${texts.length})` }), { timeout: 4000 });
+  return { ...ui, button };
+}
+
+const openMenu = async (ui: { button: HTMLElement }) => {
+  fireEvent.click(ui.button);
+  return await waitFor(() => body().getByRole("dialog", { name: "Queue" }));
+};
+const rowOf = (menu: HTMLElement, text: string): HTMLElement => within(menu).getByText(text).closest("[data-slot=queue-item]") as HTMLElement;
+const buttonsOf = (row: HTMLElement): string[] => within(row).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? "");
+const waitingTexts = async (ui: { client: ReturnType<typeof demoConnection>["client"]; sessionId: string }) =>
+  (await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items.map((item) => ({ id: item.id, kind: item.kind, text: item.content.content.map((block) => (block.kind === "text" ? block.text : "")).join("") }));
+
+export function queueTests(): void {
+  const saved = { ...queueTiming };
+  const savedBus = { ...busTiming };
+  beforeEach(() => {
+    window.location.hash = "";
+    busTiming.debounceMs = 20;
+    queueTiming.renewMs = 40;
+  });
+  afterEach(() => {
+    Object.assign(queueTiming, saved);
+    Object.assign(busTiming, savedBus);
+    cleanup();
+  });
+
+  describe("the queue menu", () => {
+    test("there is no Queue button while nothing waits", async () => {
+      const ui = await chat(true);
+      expect(ui.form.queryByRole("button", { name: /^Queue \(/ })).toBeNull();
+    });
+
+    test("it has two groups, Steering above Queued, each message in its own", async () => {
+      const ui = await queued("first", "second");
+      await ui.client.turns.queue.promote({ sessionId: ui.sessionId, requestId: (await waitingTexts(ui))[1]!.id });
+      const menu = await openMenu(ui);
+      await waitFor(() => within(menu).getByRole("region", { name: "Steering (applied at the next step)" }));
+      expect(within(within(menu).getByRole("region", { name: "Steering (applied at the next step)" })).getByText("second")).toBeTruthy();
+      expect(within(within(menu).getByRole("region", { name: "Queued (next turns)" })).getByText("first")).toBeTruthy();
+    });
+
+    test("a queued message has Steer, Edit and Delete in that order; a steering one only Delete", async () => {
+      const ui = await queued("first", "second");
+      await ui.client.turns.queue.promote({ sessionId: ui.sessionId, requestId: (await waitingTexts(ui))[1]!.id });
+      const menu = await openMenu(ui);
+      await waitFor(() => within(menu).getByRole("region", { name: "Steering (applied at the next step)" }));
+      expect(buttonsOf(rowOf(menu, "first"))).toEqual(["Steer message", "Edit message", "Delete message"]);
+      expect(buttonsOf(rowOf(menu, "second"))).toEqual(["Delete message"]);
+    });
+
+    test("Steer moves the message to the Steering group", async () => {
+      const ui = await queued("first");
+      const menu = await openMenu(ui);
+      fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Steer message" }));
+      await waitFor(() => within(within(menu).getByRole("region", { name: "Steering (applied at the next step)" })).getByText("first"));
+      expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "steer" });
+    });
+
+    test("Delete takes the message out, and the button counts one less", async () => {
+      const ui = await queued("first", "second");
+      const menu = await openMenu(ui);
+      fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Delete message" }));
+      await waitUntilGone(() => within(menu).queryByText("first"));
+      await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" }));
+    });
+
+    test("Steer on a turn that takes no steer says so, and the message stays queued", async () => {
+      const ui = await chat(true, [], { message: "approve it, no steer" });
+      await ui.client.turns.start({ sessionId: ui.sessionId, message: "later" });
+      const menu = await openMenu({ button: await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" })) });
+      fireEvent.click(within(rowOf(menu, "later")).getByRole("button", { name: "Steer message" }));
+      await waitFor(() => within(menu).getByText(/takes no message while it works/));
+      expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "message" });
+    });
+
+    test("Steer when the turn already ended says the message will be the next turn", async () => {
+      const ui = await queued("first", "second");
+      const waiting = await waitingTexts(ui);
+      // the second is being edited elsewhere, so the queue is held when the turn ends
+      await ui.client.turns.queue.edit.begin({ sessionId: ui.sessionId, requestId: waiting[1]!.id });
+      await ui.client.turns.cancel({ sessionId: ui.sessionId, turnId: ui.turn!.id });
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Stop" }));
+      const menu = await openMenu(ui);
+      await waitFor(() => within(menu).getByText("Queue paused: a message is being edited elsewhere"));
+      await ui.client.turns.queue.edit.cancel({ sessionId: ui.sessionId, requestId: waiting[1]!.id, leaseId: "any" }); // not the holder: nothing changes
+      expect(within(rowOf(menu, "first")).getByRole("button", { name: "Steer message" }).hasAttribute("disabled")).toBe(true);
+    });
+  });
+
+  describe("editing a queued message", () => {
+    /** Press Edit on `text`; resolves with the composer once it is in Editing mode. */
+    const startEdit = async (ui: Awaited<ReturnType<typeof queued>>, text: string) => {
+      const menu = await openMenu(ui);
+      fireEvent.click(within(rowOf(menu, text)).getByRole("button", { name: "Edit message" }));
+      await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
+      return menu;
+    };
+
+    test("the message goes in the box, the buttons become Save and Cancel, and the old draft is kept", async () => {
+      const ui = await queued("first", "second");
+      type(ui.box, "my draft");
+      await startEdit(ui, "second");
+      expect(ui.box.value).toBe("second");
+      const shown = ui.form.getAllByRole("button").map((button) => button.getAttribute("aria-label"));
+      expect(shown).toEqual(expect.arrayContaining(["Cancel edit", "Save edit", "Stop"]));
+      expect(shown).not.toContain("Queue message");
+      expect(ui.form.getByRole("status", { name: "" }).textContent).toBe("Editing a queued message");
+    });
+
+    test("the queue is locked while one is edited: the note shows and no item's button works", async () => {
+      const ui = await queued("first", "second");
+      await startEdit(ui, "second");
+      const menu = await openMenu({ button: ui.form.getByRole("button", { name: "Queue (2)" }) });
+      expect(within(menu).getByText("Queue locked while you edit")).toBeTruthy();
+      for (const text of ["first", "second"]) {
+        expect(within(rowOf(menu, text)).getAllByRole("button").every((button) => button.hasAttribute("disabled"))).toBe(true);
+      }
+    });
+
+    test("Save replaces the text in place (same message, same place) and gives the draft back", async () => {
+      const ui = await queued("first", "second");
+      const before = await waitingTexts(ui);
+      type(ui.box, "my draft");
+      await startEdit(ui, "second");
+      type(ui.box, "second, changed");
+      fireEvent.click(ui.form.getByRole("button", { name: "Save edit" }));
+      await waitFor(() => expect(ui.box.value).toBe("my draft"));
+      const after = await waitingTexts(ui);
+      expect(after.map((item) => item.id)).toEqual(before.map((item) => item.id));
+      expect(after.map((item) => item.text)).toEqual(["first", "second, changed"]);
+      expect((await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items.every((item) => item.lease === null)).toBe(true);
+    });
+
+    test("Cancel gives the draft back and changes nothing", async () => {
+      const ui = await queued("first");
+      type(ui.box, "my draft");
+      await startEdit(ui, "first");
+      type(ui.box, "something else");
+      fireEvent.click(ui.form.getByRole("button", { name: "Cancel edit" }));
+      await waitFor(() => expect(ui.box.value).toBe("my draft"));
+      expect((await waitingTexts(ui))[0]!.text).toBe("first");
+      expect((await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items[0]!.lease).toBeNull();
+    });
+
+    test.each([
+      ["Enter", { key: "Enter" }, "first, saved"],
+      ["Escape", { key: "Escape" }, "first"],
+    ])("%s in the box ends the edit (the text is %j)", async (_name, key, text) => {
+      const ui = await queued("first");
+      await startEdit(ui, "first");
+      type(ui.box, "first, saved");
+      fireEvent.keyDown(ui.box, key);
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
+      expect((await waitingTexts(ui))[0]!.text).toBe(text);
+    });
+
+    test("an empty text cannot be saved: Save is off and Enter does nothing", async () => {
+      const ui = await queued("first");
+      await startEdit(ui, "first");
+      type(ui.box, "  ");
+      expect(ui.form.getByRole("button", { name: "Save edit" }).hasAttribute("disabled")).toBe(true);
+      press(ui.box, {});
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect((await waitingTexts(ui))[0]!.text).toBe("first");
+    });
+
+    test("the lease is renewed while the edit lasts", async () => {
+      const ui = await queued("first");
+      await startEdit(ui, "first");
+      const first = Date.parse((await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items[0]!.lease!.expiresAt);
+      await waitFor(async () => expect(Date.parse((await ui.client.turns.queue.list({ sessionId: ui.sessionId })).items[0]!.lease!.expiresAt)).toBeGreaterThan(first), { timeout: 2000 });
+    });
+
+    test("when the lease is lost an alert says so and the text stays in the box", async () => {
+      let now = Date.now();
+      const { connection, client } = demoConnection(() => new Date(now));
+      const ui = await chat(true, [], { connection });
+      await client.turns.start({ sessionId: ui.sessionId, message: "first" });
+      const button = await waitFor(() => ui.form.getByRole("button", { name: "Queue (1)" }));
+      type(ui.box, "my draft");
+      const menu = await openMenu({ button });
+      fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Edit message" }));
+      await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
+      type(ui.box, "first, edited");
+      now += 10 * 60 * 1000; // the lease ran out
+      await waitFor(() => body().getByText(/nothing was saved/), { timeout: 2000 });
+      expect(ui.box.value).toBe("first, edited\n\nmy draft");
+      expect(ui.form.queryByRole("button", { name: "Save edit" })).toBeNull();
+      expect((await waitingTexts({ client, sessionId: ui.sessionId }))[0]!.text).toBe("first");
+    });
+
+    type BeginParams = { sessionId: string; requestId: string; leaseId?: string };
+    type Begin = (params: BeginParams) => Promise<{ leaseId: string; request: never }>;
+    /** Replace `edit.begin` with `wrap(original)`; returns the calls it saw. */
+    const wrapBegin = (ui: Awaited<ReturnType<typeof queued>>, wrap: (original: Begin, params: BeginParams, seen: BeginParams[]) => Promise<{ leaseId: string; request: never }>) => {
+      const edit = (ui.client as unknown as { turns: { queue: { edit: { begin: Begin } } } }).turns.queue.edit;
+      const original = edit.begin.bind(edit);
+      const seen: BeginParams[] = [];
+      edit.begin = (params) => {
+        seen.push(params);
+        return wrap(original, params, seen);
+      };
+      return seen;
+    };
+
+    test("text typed while the lease is being taken is what the edit gives back", async () => {
+      const ui = await queued("first");
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      wrapBegin(ui, async (original, params) => {
+        await gate;
+        return original(params);
+      });
+      const menu = await openMenu(ui);
+      fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Edit message" }));
+      type(ui.box, "typed meanwhile");
+      release();
+      await waitFor(() => ui.form.getByRole("button", { name: "Cancel edit" }));
+      fireEvent.click(ui.form.getByRole("button", { name: "Cancel edit" }));
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Save edit" }));
+      expect(ui.box.value).toBe("typed meanwhile");
+    });
+
+    test("a second Edit while the first is being taken takes no second lease", async () => {
+      const ui = await queued("first");
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const seen = wrapBegin(ui, async (original, params) => {
+        await gate;
+        return original(params);
+      });
+      const menu = await openMenu(ui);
+      const edit = within(rowOf(menu, "first")).getByRole("button", { name: "Edit message" });
+      fireEvent.click(edit);
+      fireEvent.click(edit);
+      release();
+      await waitFor(() => ui.form.getByRole("button", { name: "Save edit" }));
+      expect(seen.filter((call) => call.leaseId === undefined)).toHaveLength(1);
+    });
+
+    test("a renewal that fails for a moment shows its notice, and the next one that works clears it", async () => {
+      const ui = await queued("first");
+      let failing = true;
+      wrapBegin(ui, async (original, params) => {
+        if (params.leaseId !== undefined && failing) {
+          throw new Error("the connection dropped");
+        }
+        return original(params);
+      });
+      await startEdit(ui, "first");
+      await waitFor(() => body().getByText(/the connection dropped/), { timeout: 2000 });
+      failing = false;
+      await waitUntilGone(() => body().queryByText(/the connection dropped/), { timeout: 2000 });
+      expect(ui.form.getByRole("button", { name: "Save edit" })).toBeTruthy();
+    });
+
+    test("an edit someone else holds locks this queue, and releases it", async () => {
+      const ui = await queued("first", "second");
+      const waiting = await waitingTexts(ui);
+      const lease = await ui.client.turns.queue.edit.begin({ sessionId: ui.sessionId, requestId: waiting[0]!.id });
+      const menu = await openMenu(ui);
+      await waitFor(() => within(menu).getByText("Queue locked: a message is being edited elsewhere"));
+      expect(within(rowOf(menu, "second")).getAllByRole("button").every((button) => button.hasAttribute("disabled"))).toBe(true);
+      await ui.client.turns.queue.edit.cancel({ sessionId: ui.sessionId, requestId: waiting[0]!.id, leaseId: lease.leaseId });
+      await waitUntilGone(() => within(menu).queryByText(/being edited elsewhere/));
+      expect(within(rowOf(menu, "second")).getByRole("button", { name: "Steer message" }).hasAttribute("disabled")).toBe(false);
+    });
+
+    test("a queue held while the session is idle says it is paused, and drains when the edit ends", async () => {
+      const ui = await queued("first");
+      await startEdit(ui, "first");
+      await ui.client.turns.cancel({ sessionId: ui.sessionId, turnId: ui.turn!.id });
+      await waitUntilGone(() => ui.form.queryByRole("button", { name: "Stop" }));
+      const menu = await openMenu({ button: ui.form.getByRole("button", { name: "Queue (1)" }) });
+      expect(within(menu).getByText("Queue paused while you edit")).toBeTruthy();
+      expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(1);
+      fireEvent.click(ui.form.getByRole("button", { name: "Cancel edit" }));
+      await waitFor(async () => expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(2));
+    });
+  });
+}

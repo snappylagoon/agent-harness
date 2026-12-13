@@ -1,0 +1,185 @@
+# Projects
+
+A project is a named place where a session works: a folder of its own that holds one or many repos. This page is the whole projects base: what a project is, where its folders live, how repos are added (by path and by url), how git and forges are recognised, how a session is bound to a project, task folders and worktrees, people and access, and the methods, CLI commands and app screen that expose it. The plan and the decisions behind it are in `docs/specs/PROJECTS_AND_FORGES_PLAN.md` (the connectors to forges, issue and PR sync and the software factory are later plans and are not built).
+
+Contents: [What a project is](#what-a-project-is), [Configuration](#configuration), [Detection](#detection) (git, the marker reader, remotes and forges, dedupe, project types), [The projects service](#the-projects-service) (folder layout, repos by path and by url, people and roles, kind, writes and access), [Folders you add](#folders-you-add), [Binding to sessions](#binding-to-sessions), [Task folders and worktrees](#task-folders-and-worktrees), [Methods](#methods), [CLI](#cli), [App and demo](#app-and-demo).
+
+## What a project is
+
+- **One or many repos.** A project holds any number of repos from the start. A repo is a folder on the machine the engine runs on: `linked` (an existing folder, used where it is, never moved, copied or deleted) or `cloned` (made by `git clone` under the project's own folder). Its kind is `git` (a working tree) or `folder` (anything else).
+- **A folder of its own.** Each project has `<projects base>/<slug>/` (see Configuration) with `workspaces/`, `repos/` and `scratch/`.
+- **A kind.** `coding` when any repo is git, else `folder`; recomputed on every change to the repos, or pinned.
+- **Four tables of their own**, in `packages/storage/src/orm/mikro/EntitiesProjects.ts` (no foreign keys, no new columns on an old table, so `createSchema` adds them to an existing store): `projects` (`tenant`, `owner_id`, `name`, `slug`, `kind`, `root_path`), `project_repos` (`project_id`, `name`, `path`, `source`, `kind`, `position`, `detected`), `session_projects` (`session_id`, `project_id`, `workspace`) and `project_people` (`project_id`, `person`, `role`). The table is `project_people`, not `project_members`, and there is no team column. The columns are in `docs/STORAGE.md`.
+- **Owner and access.** `owner_id` and `tenant` are on the project. Who may view or change it goes through the `IAccessPolicy` port (`canProject`), extended with the project's people (see "The projects service").
+- **One home for the wire strings.** `packages/core/src/Projects.ts` holds `ProjectKind` (`folder`, `coding`), `ProjectRepoSource` (`linked`, `cloned`), `ProjectRepoKind` (`git`, `folder`), `ProjectRole` (`owner`, `editor`, `viewer`), `ForgeId` (`github`, `gitlab`, `bitbucket`) and `PROJECTS_ENV`. Code imports them; the guards reject a stray literal.
+
+## Configuration
+
+The projects base is the folder each project's own folder is made in. It is, first that is set: the host's `projects` option (`createHost({ projects })`; the API program's `--projects <dir>`), the environment variable `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory. It is resolved to an absolute path when the host is made (`projectsBaseOf` in `packages/host/src/methods/Projects.ts`; the same ladder as the workspaces base) and `host.projectsBase` returns it. A project's folder is made when the project is. Tests give a temporary base. See `docs/CONFIGURATION.md` and `docs/API_SERVER.md`.
+
+## Detection
+
+The detection below lives in `packages/plugin-projects` and is pure: no database, no network, no credential.
+
+## Running git
+
+`Git.ts` holds the one copy of `runGit` (marketplace imports it and wraps a failure into its own error). It shells out to the `git` executable with `GIT_TERMINAL_PROMPT=0` and `-c core.longpaths=true`, and throws `GitError` (code `git_failed`, git's own message, `timedOut` for a kill). The timeout defaults to 120 s and can be given per call. It never passes a `safe.directory` override.
+
+## The git probe
+
+`probeGit(path, { timeoutMs })` asks git (`rev-parse`) and answers one of:
+
+| state | meaning |
+|---|---|
+| `repo` | inside a working tree: `root` (top level), `branch` (null when detached or unborn), `defaultBranch` (from `refs/remotes/origin/HEAD`, else `init.defaultBranch`, `main` or `master` when that branch exists, else null), `linkedWorktree` (git dir differs from the common dir) and `mainCheckout` (the main working tree of a linked worktree, else null) |
+| `not-repo` | not a working tree; `bare: true` for a bare repository (reported as not a work tree) |
+| `indeterminate` | git could not answer (timeout, git missing); only then a scan walks up for a `.git` file or folder and returns it as `marker` (the projects service then reads it: "The marker reader") |
+| `error` | git refused, for example `dubious ownership`: the message is git's and is shown, never read as not-repo. The user fixes `safe.directory`; the probe does not |
+
+## The marker reader
+
+When git cannot answer, a real repo must still be a repo. `probeOrMarker(path)` (`packages/plugin-projects/src/Marker.ts`) asks `probeGit`; on `indeterminate` (git not on PATH, a timeout) or `error` (`dubious ownership`, `safe.directory`) it reads the `.git` files with `readMarker(dir)`, a pure reader that never throws and never writes: the branch from `.git/HEAD` (`ref: refs/heads/x`; a commit id is detached, branch null), the default branch from `refs/remotes/origin/HEAD` when that file exists (else null), the remotes from the `[remote "name"]` sections of the config (the existing URL parser and forge recognition, `origin` first, credentials dropped; a corrupt or empty config gives none). A linked worktree has a `.git` FILE with `gitdir: <path>`: the reader follows it, then the `commondir` file to the main `.git`, whose config and `origin/HEAD` it reads; `mainCheckout` is the folder above the main `.git`. A `.git` that is an empty folder, a file that is not a pointer, or a pointer to nothing is not a repo. `not-repo` from git is final. The projects service uses it for `create`, `add`, `addRepo`, `redetect` and the duplicate check: such a repo is kind `git` (project `coding`) and its `detected` has `probe: "marker"` (`ProjectRepoProbe` in `core/src/Projects.ts`) and a `warning` (`git could not be run: ...`) that the CLI (`*` after the branch and a note under the table) and the app (the branch line) show. `redetect` runs the full probe again, so the record becomes `probe: "git"` as soon as git answers. Real refusals stay: a path that is not absolute, not a folder, a drive or a secrets folder is `project_path_invalid`. The host option `projectsGit` replaces the git runner (a test passes one that fails).
+
+## Remotes and forges
+
+`readRemotes(root)` lists the remotes with `origin` first (credentials removed from the URL). `parseRemoteUrl(url)` understands scp form (`git@host:owner/repo.git`), `ssh://` (user, port), `https://`, `http://` and `git://`. A credential in an https URL is never kept. Owner is everything before the last segment (`group/sub` for nested GitLab groups), the repo is the last segment, `.git` and a trailing slash are removed. Anything else, including a local path, is null.
+
+`forgeOf(host)` is by name only, case-insensitive: `github` for `github.com` and `*.ghe.com`, `gitlab` for `gitlab.com` and hosts starting `gitlab.`, `bitbucket` for `bitbucket.org`, else null.
+
+## Dedupe keys
+
+`dedupeKeys(path, probe)` gives `{ path, toplevel, realpath, mainCheckout }`, each normalised (absolute, forward slashes, no trailing slash, lower case on Windows, symlinks resolved for `realpath`). `sameRepo(a, b)` is true when any key of one equals any key of the other, so a linked worktree matches its main checkout and two worktrees of one repo match each other.
+
+## Project types
+
+`Detect` is the plugin `projects` (a row in `config/plugins.yaml`, `plugins.desktop.yaml` and `plugins.consumer.yaml`). It registers two entries in the kernel's `projectTypes` registry, and `detectProjectType` asks them in priority order:
+
+| Id | Priority | Claims | Match |
+|---|---|---|---|
+| `coding` | 10 | a folder inside a git working tree | `kind: git`, `detected`: `root`, `branch`, `defaultBranch`, `linkedWorktree`, `mainCheckout`, `remotes` (each `name`, `url`, `host`, `owner`, `repo`, `forge`) |
+| `folder` | 1000 | any existing path | `kind: folder`, `detected: {}` |
+
+A folder git does not know (not a repo, a bare repo) is left to `folder`; with git missing or refusing, the project service reads a real repo from its `.git` files instead ("The marker reader", below; the `coding` type plugin itself is unchanged). When git refuses (`dubious ownership`) `coding` throws git's message: `detectProjectType` reports it in `skipped` (`{ type: "coding", error }`) and the folder falls to `folder`, so the caller can show the message. Unmounting the plugin removes both entries.
+
+## The projects service
+
+`ProjectService` (`packages/sessions/src/services/Projects.ts`) is built from the unit of work, the access policy, the tenant, the projects base (an absolute folder the host resolves) and, optionally, a git runner (tests pass real temporary repos) and a registry of workspace folders. It never commits: the unit is the caller's.
+
+| Method | Does |
+|---|---|
+| `create(caller, { name, repos? })` | the row, the folder and the repos, in order. A refused repo path leaves nothing behind |
+| `add(caller, { path })` | one call: a project named for the folder, with that folder as its one repo |
+| `get`, `list`, `update`, `remove` | read, list (only what the caller may view), rename and pin a kind, remove |
+| `addRepo(caller, id, { path? , url?, name? })`, `removeRepo(caller, id, repo, { force? })`, `listRepos`, `redetect` | the repos of one project: `addRepo` links a `path` or clones a `url` (exactly one) |
+| `listPeople`, `addPerson(caller, id, { person, role? })`, `removePerson` | the people of one project and their roles |
+
+**Folder layout.** Each project has `<base>/<slug>/` with `workspaces/`, `repos/` and `scratch/`. The slug comes from the name (lower case words joined with `-`), is unique per tenant (a taken slug gets `-2`, `-3`) and does not change on rename. `remove` deletes only that folder (and only when it is inside the base); a linked repo is never touched.
+
+**Repos.** A path is checked like a workspace folder (absolute, an existing folder, not a drive root, not a secrets folder; refused with `project_path_invalid`), probed with git (`git` or `folder`; `detected` keeps the top level, branch, default branch and remotes), and compared with the repos already in the project through the dedupe keys: the same path, a subfolder of a repo's top level, and a linked worktree of the repo are `project_repo_duplicate`. The name defaults to the folder's name (a taken default gets a number; a given name that is taken is refused). Each repo path is also given to the file tools through the folder registry.
+
+**Clone by url.** `addRepo` with `url` runs `git clone -- <url> <rootPath>/repos/<name>` through the shared git runner (timeout 300 s). `parseCloneUrl` accepts https, ssh, scp-style (`git@host:owner/repo.git`) and an absolute local path (for tests); http, file, git, `ext::`, a leading `-`, whitespace and control characters are `project_url_invalid`. The name defaults to the last segment without `.git` (a taken one gets a number; an existing destination folder is refused). A failed clone removes what git left and is `project_clone_failed` with the message passed through `redactUrl` (credentials and query removed); nothing is stored: credentials come only from the person's own git config. The repo is stored with source `cloned`, probed and deduplicated like a linked one. `removeRepo` only unlinks a linked repo; a cloned repo inside `repos/` is deleted from disk, refused with `project_repo_dirty` when `git status --porcelain` is not empty or unreadable unless `force`; a path outside `repos/` is never deleted.
+
+**People and roles.** `project_people` rows give a person a role (`ProjectRole`: `owner`, `editor`, `viewer`; `addPerson` defaults to `viewer` and changes the role of a person already in). The project's `ownerId` is always the owner and needs no row: adding or removing it is `project_owner_required`. Only a caller allowed `Admin` adds or removes people; `listPeople` needs `View`. Removing a person who is not in the list does nothing.
+
+**Kind.** `coding` when any repo is git, else `folder`, recomputed on every change to the repos. A kind pinned with `update({ kind })` wins until `update({ kind: null })`; the pin is kept in `project.json` in the project folder, because the table has no column for it.
+
+**Writes and access.** `update` compares `updatedAt` (the caller's `expectedUpdatedAt`, else the one just read) and answers `project_conflict` when another write came in between. Every method asks `IAccessPolicy.canProject(caller, project, action)` (`ProjectAction.View`, `Admin`); a policy without it gives the project to its owner (`ownerId`), and `OwnerOnly` also checks the tenant. The service wraps the policy with the project's people (`withProjectPeople(policy, rows, tenant)` in `Access.ts`): the base decision stands, and a listed person is also allowed by role (a viewer `View`; an editor and the owner `View` and `Admin`) when the project is of the tenant. With no rows it is the base policy, owner only. A project the caller may not view is `project_not_found`; one that may be viewed but not changed is `project_forbidden`.
+
+## Folders you add
+
+Giving the file tools a folder (`workspace.folders.add`, `agha folders add`, the app's Folders tab and "+" menu) always makes a project (docs/PLUGINS.md, "Folders you add"): after the folder is validated and stored the host calls `ProjectService.ensure(path)`, which keeps the project the folder is already in (one of its repos is the same repo by the dedupe keys) or makes one with `add(path)`: `coding` when the folder holds git, else `folder`. It is idempotent (adding twice, or adding a repo of a project, makes no second project), uses the caller's tenant and owner as `projects.add` does, and never fails the folder add: a host that cannot make the project (no store, a path git refuses) answers the folder as before with no `project`. The access the caller gave the folder is kept. `workspace.folders.list` carries `project` (`id`, `kind`) for a folder that is in one (`ProjectService.lookup`: one probe per repo), so a folder added before this change shows none and `projects.add` makes its project. `workspace.folders.remove` does not remove the project.
+
+## Binding to sessions
+
+A session works in one project, in the project's folder or in one of its task folders. The row is `session_projects` (`session_id` is the primary key, so a session has one binding; `workspace` is the task folder name or null).
+
+- **Creating.** `sessions.create` takes `project` (an id or a slug) and an optional `workspace` (a plain folder name: letters, digits, `-`, `_`, `.`; `sessions/services/SessionProjectBinding.ts`). The project must be visible to the caller through the access policy; otherwise `project_not_found`, and it is resolved before the session is made, so a refusal leaves nothing behind. The binding is stored in the same unit as the session. The task folder is not created by this call.
+- **The default agent.** `sessions.create` with `project` and no `agent` binds the shipped `orchestrator` as the primary agent (a `session_agents` row; the person can change it in the composer). With no `orchestrator` in the catalog nothing is bound and the session runs as before. The orchestrator is offered the catalog delegates its `delegates` allowlist names, each run in the background (docs/AGENTS.md).
+- **Reading.** `sessions.project.get` (`getSessionProject`) answers `{ project, workspace }`; `project` is null when the session has none, or the project is gone or no longer visible to the caller.
+- **Listing.** `sessions.list` takes `project_id` and answers only the sessions bound to that project (`session_projects`), within the caller's own visibility; the app's sidebar uses it for the Chats pane of the current project (the project selector replaced the old Projects list).
+- **Tasks.** The selector's **Tasks** item opens the project board (`/board`), the tasks of the current project; docs/APP.md, "Tasks (board)".
+- **What the session sees.** `bash` and the file tools resolve their folder synchronously, so the host keeps the bindings it has read in memory (`packages/host/src/ProjectBinding.ts`, `ProjectBindings`). It reads one on every turn, when a session is made and when `sessions.workspace.get` is asked. A bound session works in the project's root, or `<root>/workspaces/<workspace>`, instead of `<workspaces base>/<session id>`; it can reach each repo by absolute path with `ask` access (a write there asks first); a path that climbs out of those folders is refused. A CLI harness runs with that folder as its `cwd`. **In a task folder** the project note names each repo by the task folder's worktree (`<root>/workspaces/<name>/<repo>`, on the task's own branch, read from the worktree's files), not by the linked checkout, and says the checkout is not written; a `bash` call whose `workdir` is the linked checkout of a git repo the task folder holds is refused (`main_checkout_in_task`, naming the worktree). A repo the task folder does not hold keeps its linked path.
+- **What the model is told.** The system piece `workspace` names the project folder, and the turn note `<note name="project">` gives the project's name and kind, the task folder, and each repo with its kind, current branch and remotes (with the forge id). It is written on the first turn and again only when its text changes (a branch switch, a remote change, a repo added or removed).
+- **Reference folders.** The session setting `references.paths` (layer 4: a list of absolute paths, docs/CONFIGURATION.md) gives the session read-only reach to those folders: the file tools read them and `bash` accepts them as `workdir`, but nothing is written there. They are separate from, and in addition to, the global "Folders you add" list, which is unchanged. The host adds them to the folders the session may reach next to the project's own (`ProjectBindings`), and the model is told them in one sentence. A child session (a delegate) inherits them: the paths are copied to the child's own layer when it is made, next to the project binding.
+- **Git state.** The `git` note (`notes.enabled`, docs/AGENT_SESSIONS.md) tells each repo's branch, status and recent commits (the task folder's worktrees when a task folder is active); the project note keeps the project facts. The person's git identity is not a project fact: the opt-in `user` note tells it (docs/CONFIGURATION.md, `notes.enabled`).
+- **Cleanup.** Deleting the session removes its `session_projects` row.
+
+See `docs/AGENT_SESSIONS.md` ("A session in a project") and `docs/PLUGINS.md` (the session folder hooks).
+
+## Task folders and worktrees
+
+A task folder is `<project>/workspaces/<name>/`. It holds one git worktree per git repo of the project, at `<name>/<repo-name>/`, and a link to each folder repo. Nothing is stored in a table: the folders on disk and `git worktree list --porcelain` of each repo are the state, and `session_projects.workspace` names the folder a session works in. `ProjectWorkspaceService` (`packages/sessions/src/services/ProjectWorkspaces.ts`) is built from the unit of work, the access policy, the tenant, `ProjectService` (for the load and access check), a git runner and, optionally, a hook dispatcher and a hook runner. The git primitives are in `packages/plugin-projects/src/Worktrees.ts` and use `runGit`.
+
+| Method | Does |
+|---|---|
+| `create(caller, projectId, { name, repos?, branch?, base?, includeFolders?, hooks?, setup? })` | the folder, a worktree per chosen git repo (default all) and a link per folder repo; answers the mode of each repo (`worktree`, `linked`, `marker`, `skipped`) |
+| `list(caller, projectId)` | the folders found on disk, each with its repos, the branch to path map of each repo, the dirty and unmerged flags and the live sessions bound to it |
+| `remove(caller, projectId, name, { force? })` | removes the worktrees, the links and the empty folder |
+
+**Names and branches.** The folder name is refused (`workspace_name_invalid`) when it is empty, has a path separator or `..`. The branch defaults to the name and is made git-safe by `sanitizeBranchName` (no spaces, `..`, leading `-`, trailing `.lock` or `/`, control characters or `~^:?*[\`; each run becomes `-`; never empty). A branch that exists is checked out; else it is created from `base` (default the head of the repo).
+
+**Idempotence.** A second `create` with the same name returns the existing state and makes only what is missing: a branch already checked out at the folder is `created: false`, and no event is emitted for it.
+
+**Guards on `remove`.** Uncommitted files are `worktree_dirty`; a branch with commits that neither the default branch nor any remote has is `worktree_unmerged`; `force` overrides both. A session bound to the folder that is not closed is `worktree_in_use`, and `force` never overrides it. A closed session does not block. A folder that is not there is `worktree_not_found`. Only worktrees and links are removed (a link's target is never touched); the folder is deleted only when it is empty and inside the project folder. After a worktree is removed its branch is deleted only when merged (`git branch -d`).
+
+**Setup hook.** `hooks` (a command per repo name) or `setup` (one for every git repo) runs once in a worktree this call created, and only through the injected `IWorktreeHookRunner`, which asks for approval and runs the command in the sandbox. With no runner the hook is `refused` (`hook: "refused"` for that repo; the worktree is kept); the code `worktree_hook_refused` is the shared name for that refusal.
+
+**Folder repos and Windows.** A folder repo is linked with a directory symlink, or a junction on Windows (no privilege needed). When no link can be made a marker file `<repo-name>.link.json` with `{ "target": "..." }` is written next to it and the mode is `marker`. `remove` deletes the link or the marker only.
+
+**Events.** Each worktree made or removed fires `worktree_create` or `worktree_remove` (`docs/HOOKS.md`) with `path`, `project_id`, `repo` and `branch`; they have no session, so `session_id` and `turn_id` are null. No dispatcher, no event.
+
+The issues of a project (its tasks and boards) are described in `docs/ISSUES.md`.
+
+## Methods
+
+All are REST methods under `/api/v1/harness` (not the model-call kinds), generated into the client SDK (`sdk.projects.*`) and checked in `docs/specs/PROTOCOL_CATALOGUE.md`; the full schemas are in `docs/PROTOCOL.md` and the catalogue. `{project_id}` is the id or the slug. Read methods need `projects:read`, the others `projects:write`; the access policy then decides per project (`project_not_found` for one the caller may not view, `project_forbidden` for one that may be viewed and not changed). Defined in `packages/protocol/src/methods/Projects.ts`, served by `packages/host/src/methods/Projects.ts` and `apps/agent-harness-api/src/Projects.ts`.
+
+| Method | Verb and path | Scope | Errors (besides the two above) |
+|---|---|---|---|
+| `projects.create` | `POST /projects` | write | `project_path_invalid`, `project_repo_duplicate` |
+| `projects.add` | `POST /projects/add` | write | `project_path_invalid` |
+| `projects.get` | `GET /projects/{project_id}` | read | |
+| `projects.list` | `GET /projects` | read | |
+| `projects.update` | `PATCH /projects/{project_id}` | write | `project_conflict` |
+| `projects.remove` | `DELETE /projects/{project_id}` | write | |
+| `projects.repos.list` | `GET /projects/{project_id}/repos` | read | |
+| `projects.repos.add` | `POST /projects/{project_id}/repos` | write | `project_path_invalid`, `project_url_invalid`, `project_clone_failed`, `project_repo_duplicate` |
+| `projects.repos.remove` | `DELETE /projects/{project_id}/repos/{repo_id}` | write | `project_repo_not_found`, `project_repo_dirty` |
+| `projects.repos.redetect` | `POST /projects/{project_id}/repos/{repo_id}/redetect` | write | `project_repo_not_found`, `project_path_invalid` |
+| `projects.people.list` | `GET /projects/{project_id}/people` | read | |
+| `projects.people.add` | `POST /projects/{project_id}/people` | write | `project_owner_required` |
+| `projects.people.remove` | `DELETE /projects/{project_id}/people/{person}` | write | `project_owner_required` |
+| `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid` |
+| `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
+| `projects.workspaces.remove` | `DELETE /projects/{project_id}/workspaces/{name}` | write | `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_in_use` |
+
+`projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
+
+## CLI
+
+`agha projects ...` (`apps/agent-harness-cli/src/commands/Projects.ts`; all need a server, see `docs/CLI.md`). `<project>` is an id or a slug.
+
+| Command | Does |
+|---|---|
+| `projects create <name> [--repo <path>]...` | make a project, with the given existing folders as repos |
+| `projects add <path>` | a project named for the folder, with it as its one repo |
+| `projects ls` | the projects you may view, oldest first |
+| `projects show <project>` | one project with its repos |
+| `projects update <project> [--name <name>] [--kind <kind>]` | rename, or pin the kind (`folder`, `coding`, or `auto` to remove the pin); reads first, so a newer copy is `project_conflict` |
+| `projects rm <project> [--yes]` | remove the project and its own folder (linked repos stay) |
+| `projects repos ls <project>` | the repos |
+| `projects repos add <project> [path-or-url] [--name <name>] [--clone <url>]` | link a folder or clone a url (`https://`, `ssh://`, `user@host:path`, or `--clone`); exactly one |
+| `projects repos rm <project> <repo> [--force]` | take a repo out (a dirty clone only with `--force`) |
+| `projects repos redetect <project> <repo>` | probe a repo again |
+| `projects people ls <project>` | the people with a role |
+| `projects people add <project> <person> [--role <role>]` | give or change a role (`owner`, `editor`, `viewer`; default `viewer`) |
+| `projects people rm <project> <person>` | take a person off |
+| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--setup <cmd>]` | make a task folder |
+| `projects workspaces ls <project>` | the task folders, with their repos and dirty flags |
+| `projects workspaces rm <project> <name> [--force]` | remove a task folder |
+
+## App and demo
+
+The app has a Projects tab in the settings screen (`apps/agent-harness-app/src/features/settings/ProjectsTab.tsx`, helpers in `Projects.ts` beside it; `docs/APP.md`). It lists the projects with their kind, expands each to show its repos (kind, branch, the remotes and the forge of each), and offers: New project (a name and an optional folder), Add a project from a folder (with a folder picker where the shell has one), add a repo by folder to a project, redetect a repo, remove a repo and remove a project. Linked folders stay where they are. A host with no project store answers 501 and the tab says so.
+
+The demo backend (`apps/agent-harness-app/src/demo/Projects.ts`) serves the same methods in memory, with the host's refusals (a path that is not absolute, a whole drive, a folder of keys, a path the project holds already) and no folder looked at; what git would say about a path is decided by its name. Its projects base is `C:\Demo\projects`. The sidebar has a Chats | Projects toggle: the Projects segment lists the projects, each opening to the sessions bound to it with a New session button (`docs/APP.md`, "Sessions"). The demo binds a session on `sessions.create` with `project` and answers `sessions.list` with `project_id` and `sessions.project.get`.

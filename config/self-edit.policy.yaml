@@ -1,0 +1,22 @@
+# The approval policy of a self-edit promotion (docs/SELF_EDIT.md, "Approval policy and lock").
+# This file is itself a protected path: an agent that edits it is asked in every mode.
+# The loader (scripts/selfedit/Policy.ts) rejects unknown keys, wrong types and negative numbers.
+
+# Extra protected entries. They are merged with the list of the `builtin:protected_paths` hook (docs/specs/SELF_EDIT_CORE_PLAN.md,
+# section 4): this list can only add, never remove. A folder ends with "/", anything else is a file. Lower case, forward slashes.
+protected_paths: []
+
+# The cost cap of one proof run, in USD (the value passed to `golden --max-usd`). A proof that cost more always needs the user.
+max_usd: 5
+
+# A change that meets every rule below is promoted without asking. A protected file touched, a failed proof or a cost over the cap
+# always needs the user, whatever is set here.
+auto_approve:
+  enabled: true
+  max_files: 5
+  max_insertions: 100
+  # Every changed path must start with one of these folders.
+  allowed_paths:
+    - docs/
+    - tests/
+    - ui-plugins/

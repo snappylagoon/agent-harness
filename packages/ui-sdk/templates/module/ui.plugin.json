@@ -1,0 +1,22 @@
+{
+  "id": "hello",
+  "name": "Hello",
+  "version": "0.1.0",
+  "contract": 5,
+  "manifestVersion": 1,
+  "source": "workspace",
+  "entries": [
+    {
+      "id": "hello.panel",
+      "slot": "app.sidebar.right",
+      "order": 1,
+      "kind": "module",
+      "title": "Hello",
+      "entry": "module.js",
+      "requires": {
+        "contract": 5,
+        "scope": []
+      }
+    }
+  ]
+}

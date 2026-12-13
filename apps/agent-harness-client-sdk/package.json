@@ -1,0 +1,26 @@
+{
+  "name": "@agent-harness/client-sdk",
+  "version": "0.1.0",
+  "description": "The browser-safe TypeScript client of the agent-harness API: one AgentClient type over REST and WebSocket (createClient) or an injected dispatch (createLocalClient)",
+  "type": "module",
+  "private": true,
+  "exports": {
+    ".": "./src/index.ts",
+    "./testing": "./src/testing/index.ts",
+    "./*": {
+      "repo": "./src/*.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@agent-harness/openrouter": "workspace:*",
+    "@agent-harness/protocol": "workspace:*",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}

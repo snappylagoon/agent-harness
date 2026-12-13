@@ -1,0 +1,22 @@
+{
+  "model": "claude-opus-4-6",
+  "messages": [{ "role": "user", "content": "Give me a person." }],
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "person",
+      "description": "A person",
+      "strict": true,
+      "schema": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "maxLength": 40 },
+          "age": { "type": "integer", "minimum": 0 },
+          "minimum": { "type": "string" },
+          "address": { "type": "object", "properties": { "city": { "type": "string" } }, "required": ["city"] }
+        },
+        "required": ["name", "age"]
+      }
+    }
+  }
+}

@@ -21,7 +21,7 @@ export function ThemeToggle({ side = "top", align = "end" }: { side?: TipSide; a
         <DropdownMenuTrigger
           aria-label="Theme"
           data-theme-choice={choice}
-          className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-sidebar-accent aria-expanded:text-foreground"
+          className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-sidebar-accent aria-expanded:text-foreground"
         >
           <Current className="size-4" aria-hidden="true" />
         </DropdownMenuTrigger>

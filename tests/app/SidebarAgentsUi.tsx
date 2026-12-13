@@ -81,20 +81,34 @@ export function sidebarAgentsTests(): void {
       expect(body().queryByRole("dialog", { name: "New project" })).toBeNull();
     });
 
-    test("the Project settings button is not rendered with no project selected", async () => {
+    test("the Project settings menu item is absent with no project selected", async () => {
       const { view } = mount(<ProjectSelector />);
-      await waitFor(() => view.getByRole("button", { name: "Project: Select a project" }));
-      expect(view.queryByRole("button", { name: "Project settings" })).toBeNull();
+      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project: Select a project" })));
+      await waitFor(() => body().getByRole("menuitem", { name: "Manage projects" }));
+      expect(body().queryByRole("menuitem", { name: "Project settings" })).toBeNull();
     });
 
-    test("the Project settings button opens the Projects tab for the selected project, without opening the menu", async () => {
+    test("Project settings opens the Projects tab for the selected project from the selector menu", async () => {
       const demo = createDemoBackend({ validate: true });
       const project = await demo.client.projects.create({ name: "Shop", repos: [GIT] });
       window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
       const { view } = mount(<ProjectSelector />, demo);
-      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project settings" })));
+      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project: Shop" })));
+      fireEvent.click(await waitFor(() => body().getByRole("menuitem", { name: "Project settings" })));
       expect(window.location.hash).toBe(`#/settings?tab=projects&project=${project.id}`);
-      expect(body().queryByRole("menuitem", { name: "Manage projects" })).toBeNull();
+      await waitFor(() => expect(body().queryByRole("menuitem", { name: "Manage projects" }) === null).toBe(true));
+    });
+
+    test("a long project name and its repo count remain accessible in the compact selector", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const name = "A project name that is much longer than the sidebar footer";
+      const project = await demo.client.projects.create({ name, repos: [GIT] });
+      window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+      const { view } = mount(<ProjectSelector />, demo);
+      const trigger = await waitFor(() => view.getByRole("button", { name: `Project: ${name}` }));
+      await waitFor(() => expect(trigger.getAttribute("aria-description")).toBe("1 repo"));
+      expect(trigger.title).toBe(name);
+      expect(within(trigger).getByText("1 repo")).toBeTruthy();
     });
 
     test("a stored project that no longer exists reads as no selection", async () => {

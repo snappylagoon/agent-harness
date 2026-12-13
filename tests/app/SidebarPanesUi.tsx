@@ -63,7 +63,11 @@ export function sidebarPanesTests(): void {
       fireEvent.click(within(document.body).getByRole("button", { name: "Projects" }));
       expect(within(sidebar()).queryByRole("region", { name: "Agents" })).toBeNull();
       expect(within(sidebar()).queryByRole("separator", { name: /Chats and Agents/ })).toBeNull();
-      expect(within(sidebar()).getByRole("button", { name: /^Project:/ })).toBeTruthy();
+      const footer = sidebar().querySelector<HTMLElement>("[data-slot=sidebar-footer]")!;
+      expect(within(footer).getByRole("button", { name: /^Project:/ })).toBeTruthy();
+      for (const label of ["Options", "Models and usage", "Theme"]) {
+        expect(within(footer).getByLabelText(label)).toBeTruthy();
+      }
     });
   });
 

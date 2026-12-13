@@ -1,4 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
+import { join } from "node:path";
+import { newProject, newSessionProject } from "@agent-harness/sessions";
 
 import { createClient } from "@agent-harness/client-sdk/index";
 import { keys } from "@agent-harness/app/client/Query";
@@ -33,4 +35,27 @@ test("a session made through another client invalidates the sessions", async () 
     other.close();
   }
   void ANN;
+}, 20_000);
+
+test("committed project deletion refreshes project, membership and issue snapshots through the real host stream", async () => {
+  const mine = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
+  const other = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
+  const sessionId = (await other.sessions.create({ title: "Project member" })).session.id;
+  const project = newProject({ tenant: "default", name: "Project facts", slug: "project-facts", rootPath: join(running.dir, "project-facts"), ownerId: ANN.id });
+  await running.host.withEnv(async env => {
+    await env.uow.projects.create(project);
+    await env.uow.sessionProjects.bind(newSessionProject({ sessionId, projectId: project.id }));
+  });
+  const calls: string[][] = [];
+  const stop = startBusInvalidation(mine, list => calls.push(list.map(key => JSON.stringify(key)).sort()));
+  try {
+    await until(() => calls.length === 1, "the first project snapshot");
+    await running.host.withEnv(env => env.uow.projects.remove("default", project.id));
+    await until(() => calls.length === 2, "the committed project deletion");
+    expect(calls[1]).toEqual([keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all].map(key => JSON.stringify(key)).sort());
+  } finally {
+    stop();
+    mine.close();
+    other.close();
+  }
 }, 20_000);

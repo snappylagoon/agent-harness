@@ -21,6 +21,7 @@ import {
   type ConsumerOptions,
   type ConsumerStore,
   completeEvent,
+  EventType,
   type DeadLetter,
   matchesAny,
   type NewEvent,
@@ -40,6 +41,8 @@ export type EventUnit = {
   readonly eventLog: IEventLog;
   /** True while statements of the unit are not yet committed (a shared unit may hold the work of another flow). */
   readonly pending?: boolean;
+  /** Atomic committed-log operation, serialized with caller-owned transactions. */
+  withEventLog?<T>(work: (log: IEventLog) => Promise<T>, signal?: AbortSignal): Promise<T>;
   commit(): Promise<void>;
   rollback(): Promise<void>;
 };
@@ -71,7 +74,7 @@ const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_MS = 10_000;
 const PAGE = 200;
 
-type LogRun = <T>(body: (log: IEventLog) => Promise<T>, write?: boolean) => Promise<T>;
+type LogRun = <T>(body: (log: IEventLog) => Promise<T>, write?: boolean, signal?: AbortSignal) => Promise<T>;
 
 export class StoredBus implements Bus {
   private readonly options: StoredBusOptions;
@@ -88,6 +91,7 @@ export class StoredBus implements Bus {
   private cancelTrim: (() => void) | null = null;
   private stopWake: (() => void) | null = null;
   private closed = false;
+  private readonly closing = new AbortController();
 
   private constructor(
     private readonly openUnit: () => Promise<EventUnit>,
@@ -118,25 +122,25 @@ export class StoredBus implements Bus {
     return bus;
   }
 
-  /** One short unit: committed after the body unless another flow of a shared unit has uncommitted work in it. */
-  private readonly run: LogRun = async (body, write = false) => {
+  /** One committed operation; the transaction owner prevents shared-unit reads from seeing staged rows. */
+  private readonly run: LogRun = async (body, write = false, signal) => {
     const unit = await this.openUnit();
-    const mine = write || unit.pending !== true;
+    const stop = write ? signal : signal === undefined ? this.closing.signal : AbortSignal.any([signal, this.closing.signal]);
+    stop?.throwIfAborted();
+    if (unit.withEventLog !== undefined) return await unit.withEventLog(body, stop);
+    if (unit.pending === true) throw new Error("committed event-log access requires the transaction owner");
     try {
       const result = await body(unit.eventLog);
-      if (mine) {
-        await unit.commit();
-      }
+      await unit.commit();
       return result;
     } catch (error) {
-      if (mine) {
-        await unit.rollback().catch(() => undefined);
-      }
+      await unit.rollback().catch(() => undefined);
       throw error;
     }
   };
 
   async publish(event: NewEvent, within?: UnitOfWork): Promise<void> {
+    if (event.type === EventType.UiWorkspaceNavigationRequested) throw new Error("workspace navigation requests are app-local commands");
     const { seq: _seq, ...stored } = completeEvent(event, 0, this.now());
     const append: EventAppend = stored;
     const afterCommit = afterCommitOf(within);
@@ -155,6 +159,10 @@ export class StoredBus implements Bus {
   }
 
   async read(filter: TopicFilter, after: number, limit: number): Promise<ReadResult> {
+    return await this.readPage(filter, after, limit);
+  }
+
+  private async readPage(filter: TopicFilter, after: number, limit: number, signal?: AbortSignal): Promise<ReadResult> {
     return await this.run(async (log) => {
       // head first: a row appended while reading is then never covered by the head returned
       const head = await log.head();
@@ -178,12 +186,12 @@ export class StoredBus implements Bus {
         cursor = last.seq;
       }
       return { events, floor, head };
-    });
+    }, false, signal);
   }
 
   subscribe(filter: TopicFilter, options: SubscribeOptions = {}): AsyncIterable<BusEvent | BusGap> {
     // The start is fixed now, not at the first next(), so "live only" means from this call.
-    const start = options.after === undefined ? this.head() : Promise.resolve(options.after);
+    const start = options.after === undefined ? this.run(log => log.head(), false, options.signal) : Promise.resolve(options.after);
     start.catch(() => undefined);
     return this.iterate(filter, start, options.signal);
   }
@@ -218,6 +226,7 @@ export class StoredBus implements Bus {
   /** Stops the poller, the retention timer and the consumers (their leases are released); open iterators end. */
   async close(): Promise<void> {
     this.closed = true;
+    this.closing.abort();
     this.cancelTrim?.();
     this.cancelTrim = null;
     this.stopWake?.();
@@ -315,7 +324,8 @@ export class StoredBus implements Bus {
       let cursor = await start;
       while (!signal?.aborted && !this.closed) {
         const seen = this.version;
-        const page = await this.read(filter, cursor, PAGE);
+        const page = await this.readPage(filter, cursor, PAGE, signal);
+        if (signal?.aborted || this.closed) return;
         if (cursor < page.floor - 1) {
           yield { kind: "gap", floor: page.floor, head: page.head };
           cursor = page.head;
@@ -331,6 +341,8 @@ export class StoredBus implements Bus {
         cursor = Math.max(cursor, page.head);
         await this.waitChange(seen, signal);
       }
+    } catch (error) {
+      if (!signal?.aborted && !this.closed) throw error;
     } finally {
       this.endPoll();
     }

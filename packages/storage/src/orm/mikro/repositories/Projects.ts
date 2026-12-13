@@ -1,15 +1,28 @@
 /** `MikroProjectRepository`, `MikroSessionProjectRepository`, `MikroProjectPersonRepository`: the projects ports over MikroORM. */
 
 import type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository, Project, ProjectPerson, ProjectRepo, SessionProject } from "@agent-harness/sessions";
+import { EventType } from "@agent-harness/event-bus";
+import type { ProjectFactData, SessionProjectChangedData } from "@agent-harness/event-bus";
 import { ProjectEntity, ProjectPersonEntity, ProjectRepoEntity, SessionProjectEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { MikroIssueRepository } from "./Issues";
+import { emitEvent } from "./Emit";
+
+/** A cascade only removes the binding it read, never a session concurrently rebound to another project. */
+async function removeBinding(unit: MikroUnit, binding: SessionProject): Promise<void> {
+  if ((await unit.delete(SessionProjectEntity, { sessionId: binding.sessionId, projectId: binding.projectId, workspace: binding.workspace })) > 0) {
+    await emitEvent(unit, EventType.SessionProjectChanged, binding.sessionId, {
+      session_id: binding.sessionId, project_id: null, previous_project_id: binding.projectId, workspace: null,
+    } satisfies SessionProjectChangedData);
+  }
+}
 
 export class MikroProjectRepository implements IProjectRepository {
   constructor(private readonly unit: MikroUnit) {}
 
   async create(project: Project): Promise<void> {
     await this.unit.insert(ProjectEntity, project);
+    await emitEvent(this.unit, EventType.ProjectCreated, project.id, { project_id: project.id } satisfies ProjectFactData);
   }
 
   async get(tenant: string, id: string): Promise<Project | null> {
@@ -27,7 +40,9 @@ export class MikroProjectRepository implements IProjectRepository {
 
   async update(project: Project, expectedUpdatedAt: Date): Promise<boolean> {
     const { id, tenant, ...data } = project;
-    return (await this.unit.race(ProjectEntity, { id, tenant, updatedAt: expectedUpdatedAt }, data)) > 0;
+    const changed = (await this.unit.race(ProjectEntity, { id, tenant, updatedAt: expectedUpdatedAt }, data)) > 0;
+    if (changed) await emitEvent(this.unit, EventType.ProjectUpdated, id, { project_id: id } satisfies ProjectFactData);
+    return changed;
   }
 
   async remove(tenant: string, id: string): Promise<void> {
@@ -35,10 +50,15 @@ export class MikroProjectRepository implements IProjectRepository {
       return;
     }
     await this.unit.delete(ProjectRepoEntity, { projectId: id });
-    await this.unit.delete(SessionProjectEntity, { projectId: id });
+    const memberships = new MikroSessionProjectRepository(this.unit);
+    for (const binding of await memberships.listByProject(id)) {
+      await removeBinding(this.unit, binding);
+    }
     await this.unit.delete(ProjectPersonEntity, { projectId: id });
     await new MikroIssueRepository(this.unit).removeByProject(tenant, id);
-    await this.unit.delete(ProjectEntity, { tenant, id });
+    if ((await this.unit.delete(ProjectEntity, { tenant, id })) > 0) {
+      await emitEvent(this.unit, EventType.ProjectDeleted, id, { project_id: id } satisfies ProjectFactData);
+    }
   }
 
   async addRepo(repo: ProjectRepo): Promise<void> {
@@ -67,8 +87,13 @@ export class MikroSessionProjectRepository implements ISessionProjectRepository 
   constructor(private readonly unit: MikroUnit) {}
 
   async bind(binding: SessionProject): Promise<void> {
+    const before = await this.get(binding.sessionId);
+    if (before?.projectId === binding.projectId && before.workspace === binding.workspace) return;
     await this.unit.delete(SessionProjectEntity, { sessionId: binding.sessionId });
     await this.unit.insert(SessionProjectEntity, binding);
+    await emitEvent(this.unit, EventType.SessionProjectChanged, binding.sessionId, {
+      session_id: binding.sessionId, project_id: binding.projectId, previous_project_id: before?.projectId ?? null, workspace: binding.workspace,
+    } satisfies SessionProjectChangedData);
   }
 
   async get(sessionId: string): Promise<SessionProject | null> {
@@ -81,7 +106,8 @@ export class MikroSessionProjectRepository implements ISessionProjectRepository 
   }
 
   async remove(sessionId: string): Promise<void> {
-    await this.unit.delete(SessionProjectEntity, { sessionId });
+    const before = await this.get(sessionId);
+    if (before !== null) await removeBinding(this.unit, before);
   }
 }
 

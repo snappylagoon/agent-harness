@@ -221,6 +221,11 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.unit.afterCommit(fn);
   }
 
+  /** Committed event-log access: waits outside the queue for caller work to settle, then owns a short transaction. */
+  withEventLog<T>(work: (log: IEventLog) => Promise<T>, signal?: AbortSignal): Promise<T> {
+    return this.unit.withSettledEventLog(unit => work(new MikroEventLog(unit)), signal);
+  }
+
   async commit(): Promise<void> {
     await this.unit.commit();
   }

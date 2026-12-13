@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { type BusEvent, isBusGap } from "../../packages/event-bus/src";
+import { type BusEvent, EventType, isBusGap } from "../../packages/event-bus/src";
 import { createStoredBus, type StoredBus, type StoredBusOptions } from "../../packages/storage/src/StoredBus";
 import type { MikroSessionUnitOfWork } from "../../packages/storage/src/orm/mikro/UnitOfWork";
 import { busContract, event, take } from "./BusContract";
@@ -41,6 +41,12 @@ busContract("StoredBus", async () => {
 describe("StoredBus publish within a unit", () => {
   const unitOf = async (store: TestStore): Promise<MikroSessionUnitOfWork> => (await store.storage.unitOfWork()) as unknown as MikroSessionUnitOfWork;
 
+  it("rejects app-local navigation commands at the durable publish boundary", async () => {
+    const { bus } = await setup();
+    await expect(bus.publish(event(EventType.UiWorkspaceNavigationRequested))).rejects.toThrow("app-local");
+    expect(await bus.head()).toBe(0);
+  });
+
   it.each([
     ["commit", true],
     ["rollback", false],
@@ -69,6 +75,43 @@ describe("StoredBus publish within a unit", () => {
     }
     stop.abort();
     await pending;
+  });
+});
+
+describe("StoredBus replay during caller work", () => {
+  it.each([true, false])("pending append commit=%s is never exposed before settlement", async (commit) => {
+    const { store, bus } = await setup({ pollMs: 60_000 });
+    await bus.publish(event("a.committed"));
+    const uow = await store.storage.unitOfWork() as unknown as MikroSessionUnitOfWork;
+    await bus.publish(event("a.pending"), uow);
+    const stop = new AbortController();
+    const iterator = bus.subscribe(["**"], { after: 0, signal: stop.signal })[Symbol.asyncIterator]();
+    let result: IteratorResult<BusEvent | import("@agent-harness/event-bus").BusGap> | undefined;
+    const pending = iterator.next().then(value => { result = value; });
+    await Bun.sleep(30);
+    expect(result).toBeUndefined();
+    if (commit) await uow.commit(); else await uow.rollback();
+    await pending;
+    expect((result?.value as BusEvent).type).toBe("a.committed");
+    if (commit) expect((await iterator.next()).value).toMatchObject({ type: "a.pending" });
+    expect((await bus.read(["**"], 0, 10)).events.map(value => value.type)).toEqual(commit ? ["a.committed", "a.pending"] : ["a.committed"]);
+    stop.abort();
+    await iterator.return?.();
+  });
+
+  it.each(["abort", "close"])("%s ends a subscription waiting for a transaction without settling writer work", async (action) => {
+    const { store, bus } = await setup({ pollMs: 60_000 });
+    const uow = await store.storage.unitOfWork() as unknown as MikroSessionUnitOfWork;
+    await bus.publish(event("a.pending"), uow);
+    const stop = new AbortController();
+    const iterator = bus.subscribe(["**"], { after: 0, signal: stop.signal })[Symbol.asyncIterator]();
+    const pending = iterator.next();
+    await Bun.sleep(30);
+    if (action === "abort") stop.abort(); else await bus.close();
+    expect((await pending).done).toBe(true);
+    expect(uow.pending).toBe(true);
+    await uow.rollback();
+    expect(await inLog(store.storage, log => log.head())).toBe(0);
   });
 });
 

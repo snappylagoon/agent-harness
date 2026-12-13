@@ -2503,7 +2503,7 @@ class Host implements IHost {
       if (open.webhooks === undefined) {
         throw new Error("the storage in use keeps no webhooks");
       }
-      const store = await open.webhooks();
+      const store = webhookMethods.hostWebhookStore(this);
       const given = this.options.webhooks ?? {};
       const secrets = webhookMethods.webhookSecretPort(this, this.secretDeps().masterKey);
       const inbound = new InboundWebhooks({ store, bus, secrets, ...(given.now === undefined ? {} : { now: given.now }) });

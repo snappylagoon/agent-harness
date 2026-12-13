@@ -112,7 +112,7 @@ export function fromDockview(json: unknown, doc: LayoutDoc): LayoutDoc {
     const axis = grid.orientation === DockOrientation.Horizontal ? Axis.Row : grid.orientation === DockOrientation.Vertical ? Axis.Column : fail();
     const root = grid.root;
     const emptyRoot = isRecord(root) && ((root.type === DockNode.Branch && Array.isArray(root.data) && root.data.length === 0) || (root.type === DockNode.Leaf && isRecord(root.data) && Array.isArray(root.data.views) && root.data.views.length === 0));
-    if (Object.keys(panels).length === 0 && emptyRoot) return reconcileProjectTasks(defaultLayout(doc.scope));
+    if (Object.keys(panels).length === 0 && emptyRoot) return reconcileProjectTasks({ ...doc, ...defaultLayout(doc.scope) });
     if (!Object.entries(panels).every(([id, panel]) => isRecord(panel) && panel.id === id && doc.panes[id] !== undefined)) {
       return doc;
     }

@@ -3,6 +3,9 @@
  * string; producers and readers import the table instead of writing the literal.
  */
 
+/** The shipped catalogue agent used for project coordination. */
+export { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol";
+
 /** What a project holds: a plain folder, or a folder with at least one git repository. Recomputed from the repos. */
 export const ProjectKind = { Folder: "folder", Coding: "coding" } as const;
 export type ProjectKind = (typeof ProjectKind)[keyof typeof ProjectKind];

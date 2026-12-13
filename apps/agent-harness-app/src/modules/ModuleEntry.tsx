@@ -17,7 +17,7 @@ import type { ModuleView } from "../slots/Narrow";
 import { APP_CONTRACT, UiSlot } from "../slots/Slots";
 import { isDesktop, loadUiModule } from "./Loader";
 import type { ModuleFactory } from "./Loader";
-import { boxKey, pickFiles, useBox, useComposerHost, writeBox } from "./ComposerApi";
+import { boxKey, boxLifetime, pickFiles, readBox, sameBox, sendBox, updateBox, useBox, useComposerHost } from "./ComposerApi";
 import { useSessionLines } from "./ChatLines";
 import type { ComposerHost } from "./ComposerApi";
 import { scopedClient } from "./ScopedClient";
@@ -137,23 +137,22 @@ export function paneApiFor(plugin: string, entryId: string, pane: PaneContextVal
 export function composerApiFor(plugin: string, host: ComposerHost, box: { readonly draft: string; readonly files: readonly File[] }): ModuleComposerApi {
   const { ctx } = host;
   const key = boxKey(ctx.sessionId);
-  const setFiles = (files: readonly File[]): void => writeBox(key, { draft: box.draft, files });
+  const setFiles = (files: readonly File[]): void => updateBox(key, (current) => ({ ...current, files }));
   const send = guarded(plugin, async (text: string, options?: { readonly files?: readonly File[] }) => {
-    await ctx.send(text, options?.files ?? box.files);
-    writeBox(key, { draft: "", files: [] });
+    await sendBox(key, text, options?.files ?? readBox(key).files, ctx.send);
   });
   return {
     sessionId: ctx.sessionId ?? null,
     projectId: host.projectId,
     send: async (text, options) => void (await send(text, options)),
     draft: box.draft,
-    setDraft: guarded(plugin, (text: string) => writeBox(key, { draft: text, files: box.files })) as ModuleComposerApi["setDraft"],
+    setDraft: guarded(plugin, (text: string) => updateBox(key, (current) => ({ ...current, draft: text }))) as ModuleComposerApi["setDraft"],
     busy: ctx.running,
     stop: guarded(plugin, () => ctx.stop?.()) as ModuleComposerApi["stop"],
     model: host.model,
     attachments: box.files.map((file) => ({ name: file.name, size: file.size, type: file.type })),
-    addAttachments: async () => setFiles([...box.files, ...(await pickFiles())]),
-    removeAttachment: guarded(plugin, (index: number) => setFiles(box.files.filter((_, at) => at !== index))) as ModuleComposerApi["removeAttachment"],
+    addAttachments: async () => { const lifetime = boxLifetime(key); const files = await pickFiles(); if (sameBox(key, lifetime)) updateBox(key, (current) => ({ ...current, files: [...current.files, ...files] })); },
+    removeAttachment: guarded(plugin, (index: number) => { const target = box.files[index]; setFiles(readBox(key).files.filter((file) => file !== target)); }) as ModuleComposerApi["removeAttachment"],
   };
 }
 

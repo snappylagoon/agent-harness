@@ -39,6 +39,14 @@ const localClient = (): AgentClient =>
   });
 
 describe("local and REST clients agree", () => {
+  test("session creation sends an option idempotency key beside the captured project", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const client = createLocalClient(async ({ params }) => { seen.push(params); return {}; });
+    await client.sessions.create({ project: "captured-project" }, { idempotencyKey: "same-attempt" });
+    await client.sessions.create({ project: "captured-project" }, { idempotencyKey: "same-attempt" });
+    await client.sessions.create({ project: "ordinary-project" });
+    expect(seen.map((params) => [params.project, params.idempotency_key])).toEqual([["captured-project", "same-attempt"], ["captured-project", "same-attempt"], ["ordinary-project", undefined]]);
+  });
   const calls: { name: string; call: (sdk: AgentClient) => Promise<unknown> }[] = [
     { name: "sessions.create", call: (sdk) => sdk.sessions.create({ sessionType: "chat" }) },
     { name: "sessions.get", call: (sdk) => sdk.sessions.get({ sessionId: "s1" }) },

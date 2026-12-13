@@ -1,10 +1,15 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { readBox, writeBox } from "@agent-harness/app/modules/ComposerApi";
 import { setNative } from "@agent-harness/app/native/Native";
+import { AgentError, CLIENT_ERROR_CODES } from "@agent-harness/client-sdk";
+import { boxSendStore } from "@agent-harness/app/modules/ComposerApi";
+import { SendKind } from "@agent-harness/app/features/chat/SendSteps";
+import { navigate } from "@agent-harness/app/router/Router";
+import { act } from "react";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
@@ -26,7 +31,7 @@ export async function chat(running: boolean, fileNames: readonly string[] = [], 
   const turn = running ? (await client.turns.start({ sessionId: session.id, message: options.message ?? "approve it" })).turn! : null;
   window.location.hash = `#/sessions/${session.id}`;
   const view = render(<App connection={connection} />);
-  const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
+  const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement, { timeout: 5000 });
   const form = box.closest("form")!;
   if (running) {
     await waitFor(() => within(form).getByRole("button", { name: "Stop" }));
@@ -44,11 +49,117 @@ const names = (form: ReturnType<typeof within>): (string | null)[] =>
 export const body = () => within(document.body);
 const queueButton = (ui: { form: ReturnType<typeof within> }, count: number) => ui.form.getByRole("button", { name: `Queue (${count})` });
 
+export const paste = (box: HTMLElement, text: string, files: readonly File[] = []) => {
+  const event = new Event("paste", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "clipboardData", { value: { getData: () => text, files, items: files.map((file) => ({ kind: "file", getAsFile: () => file })), types: ["text/plain", "text/html"] } });
+  fireEvent(box, event);
+  return event;
+};
+
 export function composerTests(): void {
   beforeEach(() => {
     window.location.hash = "";
   });
   afterEach(() => cleanup());
+
+  describe("adaptive clipboard paste", () => {
+    test("committed creation with a lost acknowledgement reuses its project and key after route change", async () => {
+      const connection = demoConnection();
+      const client = connection.client;
+      const first = await client.projects.create({ name: "Captured project" });
+      const second = await client.projects.create({ name: "Other project" });
+      const realCreate = client.sessions.create.bind(client.sessions);
+      const committed = new Map<string, Awaited<ReturnType<typeof realCreate>>>();
+      const create = spyOn(client.sessions, "create").mockImplementation(async (params, options) => {
+        const key = options?.idempotencyKey;
+        if (key === undefined) throw new Error("creation key missing from SDK options");
+        const previous = committed.get(key);
+        if (previous !== undefined) return previous;
+        const result = await realCreate(params, options);
+        committed.set(key, result);
+        if (committed.size === 1) throw new AgentError({ code: CLIENT_ERROR_CODES.network, message: "committed; acknowledgement lost" });
+        return result;
+      });
+      window.location.hash = `#/projects/${first.id}/new`;
+      const view = render(<App connection={connection} />);
+      let box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement, { timeout: 5000 });
+      type(box, "first attempt");
+      fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(boxSendStore("new").current.kind).toBe(SendKind.Uncertain));
+      await act(async () => { navigate(`/projects/${second.id}/new`); });
+      await waitFor(() => view.getByRole("button", { name: "Project: Other project" }));
+      box = view.getByLabelText("Message") as HTMLTextAreaElement;
+      fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(boxSendStore("new").current.kind).toBe(SendKind.Idle));
+      await waitFor(() => expect(window.location.hash).toContain([...committed.values()][0]!.session.id));
+      expect(create.mock.calls.map(([params]) => params?.project)).toEqual([first.id, first.id]);
+      expect(create.mock.calls[0]?.[1]?.idempotencyKey).toBe(create.mock.calls[1]?.[1]?.idempotencyKey);
+      expect(committed.size).toBe(1);
+      await act(async () => { navigate(`/projects/${second.id}/new`); });
+      box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
+      type(box, "intentional next send");
+      fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(create).toHaveBeenCalledTimes(3));
+      expect(create.mock.calls[2]?.[0]?.project).toBe(second.id);
+      expect(create.mock.calls[2]?.[1]?.idempotencyKey).not.toBe(create.mock.calls[0]?.[1]?.idempotencyKey);
+      expect(committed.size).toBe(2);
+      await waitFor(() => expect(window.location.hash).toContain([...committed.values()][1]!.session.id));
+      create.mockRestore();
+    });
+    test("mixed short text keeps native insertion and stages each image once", async () => {
+      const ui = await chat(false);
+      type(ui.box, "before after");
+      ui.box.setSelectionRange(3, 5);
+      const file = new File(["synthetic image"], "fixture.png", { type: "image/png" });
+      expect(paste(ui.box, "caption", [file]).defaultPrevented).toBe(false);
+      expect(readBox(ui.sessionId).files).toHaveLength(1);
+      expect(ui.box.value).toBe("before after"); // Synthetic events do not perform native insertion.
+      expect(ui.box.selectionStart).toBe(3);
+      fireEvent.click(ui.form.getByRole("button", { name: "Remove fixture.png" }));
+      expect(readBox(ui.sessionId).files).toHaveLength(0);
+    });
+
+    test("long paste preserves selection and can be inspected and moved into it", async () => {
+      const ui = await chat(false);
+      type(ui.box, "prefix suffix");
+      ui.box.setSelectionRange(7, 13);
+      const text = "😀".repeat(2501);
+      expect(paste(ui.box, text).defaultPrevented).toBe(true);
+      expect(ui.box.value).toBe("prefix suffix");
+      fireEvent.click(ui.form.getByRole("button", { name: "Inspect pasted-text.txt" }));
+      const dialog = await waitFor(() => body().getByRole("dialog"));
+      expect((within(dialog).getByLabelText("Pasted text preview") as HTMLTextAreaElement).value).toBe(text);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Move into message" }));
+      await waitFor(() => expect(ui.box.value).toBe(`prefix ${text}`));
+      expect(readBox(ui.sessionId).files).toHaveLength(0);
+    });
+
+    test.each([false, true])("image-only paste sends its reference with running=%p", async (running) => {
+      const ui = await chat(running);
+      const start = spyOn(ui.client.turns, "start");
+      paste(ui.box, "", [new File(["synthetic image"], "fixture.png", { type: "image/png" })]);
+      const button = await waitFor(() => ui.form.getByRole("button", { name: running ? "Queue message" : "Send" }));
+      expect((button as HTMLButtonElement).disabled).toBe(false);
+      fireEvent.click(button);
+      await waitFor(() => expect(start).toHaveBeenCalled());
+      expect(start.mock.calls.at(-1)?.[0].message).toMatchObject({ role: "user", content: [{ kind: "file", mediaType: "image/png", source: { kind: "stored_file" } }] });
+      start.mockRestore();
+    });
+
+    test("landing long-text-only paste sends a structured first message", async () => {
+      const connection = demoConnection();
+      const start = spyOn(connection.client.turns, "start");
+      window.location.hash = "#/sessions";
+      const view = render(<App connection={connection} />);
+      const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
+      paste(box, "x".repeat(2501));
+      fireEvent.click(within(box.closest("form")!).getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(start).toHaveBeenCalled());
+      expect(start.mock.calls.at(-1)?.[0].message).toMatchObject({ role: "user", content: [{ kind: "file", mediaType: "text/plain;charset=utf-8", source: { kind: "stored_file" } }] });
+      start.mockRestore();
+    });
+  });
 
   describe("the host draft", () => {
     test("the built-in box types into the host's draft of its session and shows what a replacement left there", async () => {

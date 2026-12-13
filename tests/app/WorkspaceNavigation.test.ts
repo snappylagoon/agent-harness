@@ -9,7 +9,7 @@ import { NavigationEventKind, NavigationPhase, navigationTransition } from "@age
 import type { NavigationState } from "@agent-harness/app/features/navigation/State";
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
 import { closePane, defaultLayout, focusPane, groupsOf, openPane, openSessionPane, splitActive } from "@agent-harness/app/features/layout/Layout";
-import { getLayout, resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
+import { flushLayouts, getLayout, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
 import { projectTasksPaneId } from "@agent-harness/app/features/layout/ProjectTasksIdentity";
 import { reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
 import { fromDockview, toDockview } from "@agent-harness/app/features/layout/DockviewAdapter";
@@ -38,6 +38,87 @@ describe("workspace addresses", () => {
     const scope = projectScope("a/b ?");
     expect(parseWorkspaceRoute(sessionPath(scope, "c/d ?"))).toEqual({ kind: "workspace", scope, selection: { kind: "session", sessionId: "c/d ?" } });
     expect(parseWorkspaceRoute(panePath(scope, "plugin:a/b"))).toEqual({ kind: "workspace", scope, selection: { kind: "pane", paneId: "plugin:a/b" } });
+  });
+});
+
+describe("initial project session tabs", () => {
+  test("new project opens Tasks and a real Orchestrator without a provider turn or Chats pollution", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Empty" });
+    const scope = projectScope(project.id);
+    const { nav } = owner(demo.client);
+    await nav.request(workspacePath(scope));
+    const doc = getLayout(scope);
+    const sessionId = doc.projectSetup!.sessionId;
+    expect(Object.values(doc.panes).map((pane) => pane.kind)).toEqual([PaneKind.Tasks, PaneKind.Chat]);
+    expect((await demo.client.sessions.agent.get({ sessionId })).binding?.agentId).toBe("orchestrator");
+    expect((await demo.client.sessions.project.get({ sessionId })).project?.id).toBe(project.id);
+    expect((await demo.client.sessions.get({ sessionId })).turnCount).toBe(0);
+    expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(0);
+  });
+  test("reuses existing identity/title, and closure survives reload, library all-close and navigation", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Existing" });
+    const existing = (await demo.client.sessions.create({ project: project.id, agent: "orchestrator", title: "My lead" })).session;
+    const scope = projectScope(project.id);
+    const { nav } = owner(demo.client);
+    await nav.request(sessionPath(scope, existing.id));
+    expect(getLayout(scope).projectSetup?.sessionId).toBe(existing.id);
+    updateLayout(scope, (doc) => closePane(doc, doc.active!));
+    const empty = { grid: { orientation: "HORIZONTAL", root: { type: "branch", data: [] } }, panels: {} };
+    updateLayout(scope, (doc) => fromDockview(empty, doc));
+    setLayout(scope, defaultLayout(scope));
+    flushLayouts(); resetLayouts();
+    await nav.request(workspacePath(scope));
+    expect(Object.values(getLayout(scope).panes).map((pane) => pane.kind)).toEqual([PaneKind.Tasks]);
+    expect(getLayout(scope).projectSetup?.sessionId).toBe(existing.id);
+    expect((await demo.client.sessions.get({ sessionId: existing.id })).session.title).toBe("My lead");
+    expect((await demo.client.sessions.list({ projectId: project.id })).items).toHaveLength(1);
+    await nav.request(sessionPath(scope, existing.id));
+    expect(getLayout(scope).panes[getLayout(scope).active!]?.title).toBe("My lead");
+  });
+  test("late P initialization cannot write P or select it after Q; returning to P reuses the session", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const p = await demo.client.projects.create({ name: "P" });
+    const q = await demo.client.projects.create({ name: "Q" });
+    let release!: () => void;
+    let entered!: () => void;
+    const started = new Promise<void>((resolve) => { entered = resolve; });
+    const delayed = new Promise<void>((resolve) => { release = resolve; });
+    const client = { ...demo.client, projects: { ...demo.client.projects, orchestrator: { ensure: async (input: { projectId: string }) => {
+      const made = await demo.client.projects.orchestrator.ensure(input);
+      if (input.projectId === p.id) { entered(); await delayed; }
+      return made;
+    } } } } as AgentClient;
+    const { nav } = owner(client);
+    const first = nav.request(workspacePath(projectScope(p.id)));
+    await started;
+    await nav.request(workspacePath(projectScope(q.id)));
+    release(); await first;
+    expect(nav.snapshot().target).toContain(`/projects/${q.id}`);
+    expect(getLayout(projectScope(p.id)).projectSetup).toBeUndefined();
+    expect(Object.values(getLayout(projectScope(p.id)).panes).filter((pane) => pane.kind === PaneKind.Chat)).toHaveLength(0);
+    await nav.request(workspacePath(projectScope(p.id)));
+    expect((await demo.client.sessions.list({ projectId: p.id })).items).toHaveLength(1);
+    expect(getLayout(projectScope(p.id)).projectSetup).toBeDefined();
+  });
+  test.each(["network_error", "agent_not_found", "agent_unresolved", "project_forbidden"])("%s is retryable without a completed marker or fake session", async (code) => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Retry" });
+    let fail = true;
+    const client = { ...demo.client, projects: { ...demo.client.projects, orchestrator: { ensure: (input: { projectId: string }) => {
+      if (fail) throw new AgentError({ code, message: "fixture" });
+      return demo.client.projects.orchestrator.ensure(input);
+    } } } } as AgentClient;
+    const { nav } = owner(client);
+    const scope = projectScope(project.id);
+    await nav.request(workspacePath(scope));
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Failed);
+    expect(getLayout(scope).projectSetup).toBeUndefined();
+    fail = false;
+    await nav.request(workspacePath(scope), "replace", true);
+    expect(nav.snapshot().phase).toBe(NavigationPhase.Ready);
+    expect(getLayout(scope).projectSetup).toBeDefined();
   });
 });
 
@@ -94,7 +175,7 @@ describe("scope-resolved activation", () => {
   test("explicit multi-session split resolves each scope and keeps duplicate semantics separate", async () => {
     const demo = createDemoBackend({ validate: true });
     const p = await demo.client.projects.create({ name: "Project" });
-    const a = (await demo.client.sessions.create({ title: "First", project: p.id })).session;
+    const a = (await demo.client.sessions.create({ title: "First", project: p.id, agent: "orchestrator" })).session;
     const b = (await demo.client.sessions.create({ title: "Second", project: p.id })).session;
     const { nav } = owner(demo.client);
     await nav.request(`/sessions/${a.id}`);
@@ -133,7 +214,7 @@ describe("scope-resolved activation", () => {
     const demo = createDemoBackend({ validate: true });
     const p = await demo.client.projects.create({ name: "Old" });
     const q = await demo.client.projects.create({ name: "New" });
-    const a = (await demo.client.sessions.create({ title: "Moved", project: p.id })).session;
+    const a = (await demo.client.sessions.create({ title: "Moved", project: p.id, agent: "orchestrator" })).session;
     let moved = false;
     const client = { ...demo.client, sessions: { ...demo.client.sessions, project: { ...demo.client.sessions.project, get: async (input: { sessionId: string }) => moved ? { project: { id: q.id } } : demo.client.sessions.project.get(input) } } } as AgentClient;
     const { nav, queries } = owner(client);
@@ -150,8 +231,8 @@ describe("scope-resolved activation", () => {
     const demo = createDemoBackend({ validate: true });
     const p = await demo.client.projects.create({ name: "One" });
     const q = await demo.client.projects.create({ name: "Two" });
-    const a = (await demo.client.sessions.create({ title: "A", project: p.id })).session;
-    const b = (await demo.client.sessions.create({ title: "B", project: q.id })).session;
+    const a = (await demo.client.sessions.create({ title: "A", project: p.id, agent: "orchestrator" })).session;
+    const b = (await demo.client.sessions.create({ title: "B", project: q.id, agent: "orchestrator" })).session;
     const loose = (await demo.client.sessions.create({ title: "Loose" })).session;
     const { nav } = owner(demo.client);
     for (const id of [a.id, b.id, loose.id]) await nav.request(`/sessions/${id}`);
@@ -164,7 +245,7 @@ describe("scope-resolved activation", () => {
   test("Tasks and Changes associations never replace a real chat, and repeated clicks retain all tabs", async () => {
     const demo = createDemoBackend({ validate: true });
     const p = await demo.client.projects.create({ name: "One" });
-    const a = (await demo.client.sessions.create({ title: "Actual A", project: p.id })).session;
+    const a = (await demo.client.sessions.create({ title: "Actual A", project: p.id, agent: "orchestrator" })).session;
     const b = (await demo.client.sessions.create({ title: "Actual B", project: p.id })).session;
     const scope = projectScope(p.id);
     const { nav } = owner(demo.client);

@@ -4,7 +4,13 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { Id, Timestamp } from "../wire/Primitives";
 const text = z.string().trim().min(1).max(2048).regex(/^[^\x00-\x1f\x7f]+$/);
-const authorization = z.strictObject({ worktree: z.literal(true), env_copy: z.boolean(), local_merge: z.boolean(), restart: z.boolean() });
+export const SelfEditExecutionMode = { TrustedSameUser: "trusted_same_user", EnforcedLoopback: "enforced_loopback" } as const;
+export type SelfEditExecutionMode = (typeof SelfEditExecutionMode)[keyof typeof SelfEditExecutionMode];
+const argument = z.string().max(2048).regex(/^[^\x00-\x1f\x7f]*$/);
+const authorization = z.strictObject({ worktree: z.literal(true), env_copy: z.boolean(), local_merge: z.boolean(), restart: z.boolean(),
+  execution_mode: z.enum(SelfEditExecutionMode),
+  commands: z.array(z.strictObject({ argv: z.array(argument).min(1).max(64).refine(argv => argv[0]!.trim().length > 0), timeout_ms: z.number().int().min(1).max(600000) })).min(1).max(16),
+});
 export const SelfEditCreate = z.strictObject({
   request_id: text.max(128), session_id: text.max(128), issue_id: text.max(128).nullable().default(null),
   target: z.strictObject({ repo_identity: text, base_checkout: text, base_ref: text,
@@ -13,7 +19,7 @@ export const SelfEditCreate = z.strictObject({
 });
 export const SelfEditStatus = z.strictObject({
   job_id: Id, request_id: Id, session_id: Id, issue_id: Id.nullable(), phase: z.string(),
-  attempt: z.number().int().min(1), revision: z.number().int().min(0), deadline: Timestamp, authorization, source_merged: z.boolean().nullable(),
+  attempt: z.number().int().min(1), revision: z.number().int().min(0), deadline: Timestamp, authorization: authorization.omit({ commands: true }), source_merged: z.boolean().nullable(),
 });
 const command = z.strictObject({ job_id: Id, command_id: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/), expected_revision: z.number().int().min(0) });
 export const selfEdit = methodsOf([

@@ -18,7 +18,7 @@ let service: SelfEditJobsService;
 let sessionId: string;
 const request = () => ({ requestId: "request", sessionId,
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
-  authorization: { worktree: true as const, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
+  authorization: { executionMode: "trusted_same_user" as const, commands: [{ argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true as const, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
 const fact = (job: SelfEditJob, f: SelfEditFact, eventId = "fact") => ({ ...f, eventId, jobId: job.jobId, attempt: job.attempt,
   expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: "2026-12-13T23:00:00.000Z" });
 beforeEach(async () => {
@@ -69,6 +69,18 @@ describe("durable self-edit jobs", () => {
   test("reused request id with different scope conflicts", async () => {
     await service.create(ann, request());
     await expect(service.create(ann, { ...request(), authorization: { ...request().authorization, restart: false } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+  });
+  test.each([
+    { executionMode: "enforced_loopback" as const },
+    { commands: [{ argv: ["bun", "test", "different"], timeoutMs: 60000 }] },
+  ])("request replay refuses changed execution authority %j", async scope => {
+    await service.create(ann, request());
+    await expect(service.create(ann, { ...request(), authorization: { ...request().authorization, ...scope } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+  });
+  test("execution mode and exact argv remain explicit, with no silent downgrade or trimming", async () => {
+    const authorization = { ...request().authorization, executionMode: "enforced_loopback" as const, commands: [{ argv: ["bun", "test", " spaced ", ""], timeoutMs: 5000 }] };
+    const job = await service.create(ann, { ...request(), authorization });
+    expect(job.authorization).toEqual(authorization);
   });
   test.each(["stranger", "other_tenant", "empty_session"])("%s cannot create or read another session's job", async kind => {
     const made = await service.create(ann, request());
@@ -127,6 +139,10 @@ describe("durable self-edit jobs", () => {
   test.each([
     { target: { ...request().target, token: "canary" } }, { authorization: { ...request().authorization, token: "canary" } },
     { sessionId: "\n" }, { target: { ...request().target, baseRef: "HEAD" } }, { deadline: "2020-01-01T00:00:00.000Z" },
+    { authorization: { ...request().authorization, executionMode: undefined } },
+    { authorization: { ...request().authorization, commands: [] } },
+    { authorization: { ...request().authorization, commands: [{ argv: ["bun", "\n"], timeoutMs: 100 }] } },
+    { authorization: { ...request().authorization, commands: [{ argv: ["bun"], timeoutMs: 0 }] } },
   ])("rejects unsafe input %j before persistence", async override => {
     await expect(service.create(ann, { ...request(), ...override } as never)).rejects.toMatchObject({ code: AiErrorCode.SelfEditInvalid });
     expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toEqual([]);

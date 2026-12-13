@@ -1,12 +1,12 @@
 {
   "status": "Observed Windows basic native Browser verification; exact final commit is reported separately after artifact commit",
-  "codeBase": "b4c9e6762d656bf79ccb02b1e42e51ab494661c2",
+  "codeBase": "04999510703632852b570c3f8ee0348daccb617c",
   "nativeIntegrationMilestone": "620b8ea3f9f21cad5fbe12c8844daf622325e988",
   "approvedChatInput": "4a9087788be0eb8d7e837d6aef54da5d928fe9d8",
   "originalG1": "FAILED; unauthenticated WebSocket reachability counterexample retained",
   "revisedG1b": {
     "status": "accepted by coordinator and observed against final product native construction",
-    "driverSeconds": 29.9,
+    "driverSeconds": 23.6,
     "privateDispatch": 0,
     "privateSubscriptions": 0,
     "privateSideEffects": 0,
@@ -37,11 +37,186 @@
     },
     "G6": {
       "status": "pass; actual App/dock/fallback/native keys/parent hide/widget/HTTPS/rebind",
-      "seconds": 32.7,
-      "root": ".tmp\\browser-gate-run-product-profile-lSEBgN"
+      "seconds": 29.0,
+      "root": ".tmp\\browser-gate-run-product-profile-V8g7mJ"
     }
   },
   "checks": [
+    {
+      "command": [
+        "bun",
+        "run",
+        "typecheck"
+      ],
+      "exitCode": 0,
+      "seconds": 142.2,
+      "log": ".tmp/browser-transcript-types.log"
+    },
+    {
+      "command": [
+        "bun",
+        "run",
+        "app:build"
+      ],
+      "exitCode": 0,
+      "seconds": 4.1,
+      "log": ".tmp/browser-transcript-build.log"
+    },
+    {
+      "command": [
+        "cargo",
+        "check",
+        "--offline",
+        "--locked",
+        "--manifest-path",
+        "apps/agent-harness-app/src-tauri/Cargo.toml"
+      ],
+      "environment": {
+        "TAURI_CONFIG": "{\"bundle\":{\"externalBin\":[],\"resources\":[]}}"
+      },
+      "exitCode": 0,
+      "seconds": 29.0,
+      "log": ".tmp/browser-transcript-cargo.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "tests/app/BrowserAddress.test.ts",
+        "tests/app/BrowserFraming.test.ts",
+        "tests/app/Csp.test.ts",
+        "tests/protocol/LocalUrl.test.ts",
+        "tests/app/BrowserContract.test.ts",
+        "tests/app/BrowserSurface.test.ts",
+        "tests/app/BrowserShellCommands.test.ts",
+        "tests/app/NativeBrowserPane.test.tsx",
+        "tests/app/WorkspaceNavigation.test.ts",
+        "tests/app/WorkspaceCommands.test.ts",
+        "tests/app/SyncDock.test.ts",
+        "tests/app/Layout.test.ts",
+        "tests/app/LayoutCommands.test.ts",
+        "tests/app/DockAdapter.test.ts",
+        "tests/app/ComposerPaste.test.ts",
+        "tests/app/ComposerState.test.ts",
+        "tests/app/ComposerBox.test.ts",
+        "tests/app/MessageAttachments.test.ts",
+        "tests/app/ToolPresentation.test.ts"
+      ],
+      "exitCode": 0,
+      "pass": 407,
+      "fail": 0,
+      "assertions": 663,
+      "log": ".tmp/browser-transcript-focused.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "--preload",
+        "./tests/app/BrowserFixturePreload.ts",
+        "tests/app/WorkspaceNavigationUi.test.tsx",
+        "tests/app/DockRenders.test.tsx"
+      ],
+      "exitCode": 0,
+      "pass": 16,
+      "fail": 0,
+      "assertions": 63,
+      "log": ".tmp/browser-transcript-workspace-ui.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "tests/app/MessageAttachmentsUi.test.tsx"
+      ],
+      "exitCode": 0,
+      "pass": 9,
+      "fail": 0,
+      "assertions": 49,
+      "log": ".tmp/browser-transcript-attachments-ui.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "tests/app/ToolPresentationDom.test.tsx"
+      ],
+      "exitCode": 0,
+      "pass": 8,
+      "fail": 0,
+      "assertions": 23,
+      "log": ".tmp/browser-transcript-tools-ui.log"
+    },
+    {
+      "command": [
+        "bun",
+        "test",
+        "--preload",
+        "./tests/app/BrowserFixturePreload.ts",
+        "tests/app/Ui.test.tsx",
+        "-t",
+        "adaptive clipboard paste|composer buttons|composer keys|the attachments dialog|the \\+ menu"
+      ],
+      "exitCode": 1,
+      "pass": 47,
+      "fail": 3,
+      "log": ".tmp/browser-transcript-clipboard-ui.log",
+      "classification": "Same3 names/assertions reproduced on exact678bd41 baseline: retired session hashes and existing Commands-list Base UI axe focus guards"
+    },
+    {
+      "command": [
+        "bun",
+        "run",
+        "test:guards"
+      ],
+      "exitCode": 0,
+      "pass": 45,
+      "fail": 0,
+      "assertions": 59,
+      "log": ".tmp/browser-transcript-guards.log"
+    },
+    {
+      "command": [
+        "bun",
+        "run",
+        "docs:check"
+      ],
+      "exitCode": 0,
+      "pages": 59,
+      "seconds": 0.8,
+      "log": ".tmp/browser-transcript-docs.log"
+    },
+    {
+      "command": [
+        "git",
+        "diff",
+        "--check"
+      ],
+      "exitCode": 0
+    }
+  ],
+  "fixtureCorrection": "DockRenders uses existing PluginState reset and canonical sessionPath(GLOBAL,id); same3 corrected tests pass on current and reviewed23cc2b0 product source; no product navigation edit",
+  "unexecuted": [
+    "packaged clean install/update/missing-runtime bootstrap",
+    "physical multi-monitor DPI/physical pointer/tray interaction",
+    "release devtools UI/customized context menus",
+    "real-account/OAuth/opener flows",
+    "Brave extras/extensions",
+    "DRM/media",
+    "non-Windows parity"
+  ],
+  "cleanup": "All owned native host/process/UDF/listener/synthetic file/certificate/source archive junction resources removed; only logs/evidence/build caches retained",
+  "mainDesktopOr1420Mutation": false,
+  "realClipboardOrBrowserProfileAccess": false,
+  "staleSteps": [
+    "Historical two initial G2 asset steps hit owned40s deadlines; correct build owner used and repeated",
+    "No final check hit120s no-growth watchdog"
+  ],
+  "bunReporter": "Bun1.4.5 default per-test named output; --reporter=verbose rejected; Bounded.py supplies elapsed logs/deadline/no-growth watchdog",
+  "previousVerifiedCodeBase": "b4c9e6762d656bf79ccb02b1e42e51ab494661c2",
+  "approvedTranscriptInput": "b851eb91d03641787450e830d640f1f9a5fecd32",
+  "addressAndNativeEvidenceMilestone": "2e3cea3c2c972184e471034f702e4fbe4054c1d2",
+  "previousChecks": [
     {
       "command": [
         "bun",
@@ -170,22 +345,10 @@
       "exitCode": 0
     }
   ],
-  "fixtureCorrection": "DockRenders uses existing PluginState reset and canonical sessionPath(GLOBAL,id); same3 corrected tests pass on current and reviewed23cc2b0 product source; no product navigation edit",
-  "unexecuted": [
-    "packaged clean install/update/missing-runtime bootstrap",
-    "physical multi-monitor DPI/physical pointer/tray interaction",
-    "release devtools UI/customized context menus",
-    "real-account/OAuth/opener flows",
-    "Brave extras/extensions",
-    "DRM/media",
-    "non-Windows parity"
-  ],
-  "cleanup": "All owned native host/process/UDF/listener/synthetic file/certificate/source archive junction resources removed; only logs/evidence/build caches retained",
-  "mainDesktopOr1420Mutation": false,
-  "realClipboardOrBrowserProfileAccess": false,
-  "staleSteps": [
-    "Historical two initial G2 asset steps hit owned40s deadlines; correct build owner used and repeated",
-    "No final check hit120s no-growth watchdog"
-  ],
-  "bunReporter": "Bun1.4.5 default per-test named output; --reporter=verbose rejected; Bounded.py supplies elapsed logs/deadline/no-growth watchdog"
+  "finalIntegrationNotes": [
+    "Approved img-src blob allowance retained; Csp.test now proves blob is confined to img-src in production and development, with exact script/connect/frame boundaries unchanged",
+    "One native keyboard attempt refused all input because the owned caption was covered; bounded retries retain all HWND/foreground checks; final native App replay passed",
+    "DOM suites using releaseDom run as separate test processes from legacy static-DOM suites; combined global-fixture attempt failed before correct isolated invocations passed",
+    "Protected prompt/evidence files only arrived through exact coordinator-approved b851eb9 merge; worker made no independent protected text edits"
+  ]
 }

@@ -3,6 +3,7 @@ import { AiErrorCode, AiCallerSchema } from "@agent-harness/core";
 import { SelfEditPhase as P, SelfEditEventKind as E, type SelfEditFact, type SelfEditJob } from "@agent-harness/core/selfedit/State";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { SelfEditJobsService } from "@agent-harness/sessions/services/SelfEditJobs";
+import { newIssue } from "@agent-harness/sessions";
 import type { IStorage } from "@agent-harness/storage/Storage";
 import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { EventType } from "@agent-harness/event-bus";
@@ -17,7 +18,7 @@ let service: SelfEditJobsService;
 let sessionId: string;
 const request = () => ({ requestId: "request", sessionId,
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
-  authorization: { worktree: true as const, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
+  authorization: { executionMode: "trusted_same_user" as const, commands: [{ argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true as const, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
 const fact = (job: SelfEditJob, f: SelfEditFact, eventId = "fact") => ({ ...f, eventId, jobId: job.jobId, attempt: job.attempt,
   expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: "2026-12-13T23:00:00.000Z" });
 beforeEach(async () => {
@@ -69,6 +70,18 @@ describe("durable self-edit jobs", () => {
     await service.create(ann, request());
     await expect(service.create(ann, { ...request(), authorization: { ...request().authorization, restart: false } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
   });
+  test.each([
+    { executionMode: "enforced_loopback" as const },
+    { commands: [{ argv: ["bun", "test", "different"], timeoutMs: 60000 }] },
+  ])("request replay refuses changed execution authority %j", async scope => {
+    await service.create(ann, request());
+    await expect(service.create(ann, { ...request(), authorization: { ...request().authorization, ...scope } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+  });
+  test("execution mode and exact argv remain explicit, with no silent downgrade or trimming", async () => {
+    const authorization = { ...request().authorization, executionMode: "enforced_loopback" as const, commands: [{ argv: ["bun", "test", " spaced ", ""], timeoutMs: 5000 }] };
+    const job = await service.create(ann, { ...request(), authorization });
+    expect(job.authorization).toEqual(authorization);
+  });
   test.each(["stranger", "other_tenant", "empty_session"])("%s cannot create or read another session's job", async kind => {
     const made = await service.create(ann, request());
     const other = kind === "other_tenant" ? new SelfEditJobsService({ uow, tenant: "other", access: new OwnerOnly() }) : service;
@@ -109,9 +122,27 @@ describe("durable self-edit jobs", () => {
     const blocked = await service.apply(fact(preparing, { kind: E.StepFailed, payload: { failureCode: "prepare_failed" } }, "failed"));
     await expect(service.retry(ann, { jobId: job.jobId, commandId: "again", expectedRevision: blocked.revision })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
   });
+  test("child binding commits before execution and survives cancellation as a checkpoint", async () => {
+    const issue = newIssue({ tenant: "default", projectId: "project", sessionId, title: "fixture", createdByKind: "person", createdByRef: ann.id });
+    await uow.issues.create(issue);
+    let job = await service.create(ann, { ...request(), issueId: issue.id });
+    job = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "res" } }, "validated"));
+    job = await service.apply(fact(job, { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" } } }, "ready"));
+    const binding = { childSessionId: "child", childTurnId: "turn", parentTurnId: "parent", parentCallId: "call", projectId: "project", workspaceId: "w", issueId: issue.id };
+    job = await service.apply(fact(job, { kind: E.BuilderBound, payload: binding }, "bound"));
+    await uow.commit();
+    expect(await service.get(ann, job.jobId)).toMatchObject({ builder: { state: "bound", binding } });
+    const cancelled = await service.cancel(ann, { jobId: job.jobId, commandId: "stop", expectedRevision: job.revision });
+    await uow.commit();
+    expect(cancelled).toMatchObject({ phase: P.Cancelling, checkpoint: { builder: { state: "bound", binding } } });
+  });
   test.each([
     { target: { ...request().target, token: "canary" } }, { authorization: { ...request().authorization, token: "canary" } },
     { sessionId: "\n" }, { target: { ...request().target, baseRef: "HEAD" } }, { deadline: "2020-01-01T00:00:00.000Z" },
+    { authorization: { ...request().authorization, executionMode: undefined } },
+    { authorization: { ...request().authorization, commands: [] } },
+    { authorization: { ...request().authorization, commands: [{ argv: ["bun", "\n"], timeoutMs: 100 }] } },
+    { authorization: { ...request().authorization, commands: [{ argv: ["bun"], timeoutMs: 0 }] } },
   ])("rejects unsafe input %j before persistence", async override => {
     await expect(service.create(ann, { ...request(), ...override } as never)).rejects.toMatchObject({ code: AiErrorCode.SelfEditInvalid });
     expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toEqual([]);

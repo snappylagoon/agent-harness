@@ -537,6 +537,26 @@ Two mechanisms exist and the protocol keeps both visible. A turn's **own** asks 
 
 **Gaps (approvals).** `listPendingApprovals` and `answerApproval` have no host method (`answerApproval` commits itself). `approvals.waiting` needs a repository query. Declining a question needs an `outcome` on `answerTurn` and `answerApproval` inputs. The subscription `approvals.watch` is NEW ([4.14](#414-subscriptions-websocket)).
 
+### 4.5a Automation script catalogue
+
+Source saves never execute. Session access and the token's `automation:read` or `automation:write` scope intersect. The catalogue retains immutable source/metadata revisions through document versions and blobs, with SHA-256 over exact UTF-8 executable bytes (256 KiB maximum). These session documents cannot be read, restored or purged through the host-wide configuration version API; generic pruning preserves them. Deletion tombstones the catalogue row; explicit authorized historical revision reads remain available while the owning session exists. No run, browser or execution grant is exposed by this slice.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `automation.scripts.create` | rest | `POST /api/v1/harness/automation/scripts` | NEW over createAutomationScript | NEW | run |
+| `automation.scripts.update` | rest | `PUT /api/v1/harness/automation/scripts/{script_id}` | NEW over updateAutomationScript | NEW | run |
+| `automation.scripts.list` | rest | `GET /api/v1/harness/automation/scripts` | NEW over listAutomationScripts | NEW | view |
+| `automation.scripts.get` | rest | `GET /api/v1/harness/automation/scripts/{script_id}` | NEW over getAutomationScript | NEW | view |
+| `automation.scripts.delete` | rest | `DELETE /api/v1/harness/automation/scripts/{script_id}` | NEW over deleteAutomationScript | NEW | admin |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `automation.scripts.create` | `session_id`, `name`, `source`, `manifest` required | source document, `201` | `session_not_found`, `session_forbidden`, `invalid_input` | manifest has api_version 1 and language javascript or typescript; invalid syntax may be saved |
+| `automation.scripts.update` | `expected_revision`, `name`, `source`, `manifest` required | source document | `automation_script_not_found`, `session_forbidden`, `version_conflict`, `invalid_input` | exact unchanged saves are no-ops after the revision check; changed metadata appends a revision |
+| `automation.scripts.list` | `session_id` required; `cursor`, `limit` optional | summary page | `session_not_found` | active scripts only; no source in summaries; cursor is last script id |
+| `automation.scripts.get` | `revision` optional | source document | `automation_script_not_found` | revision omitted reads current active source; explicit revision reads retained history |
+| `automation.scripts.delete` | `expected_revision` required | deleted boolean | `automation_script_not_found`, `session_forbidden`, `version_conflict` | repeating the same successful delete is idempotent; stale edits/deletes conflict |
+
 ### 4.5 Files
 
 Bytes move over REST only ([2.1.5](#215-files-raw-bodies-and-ranges)). A file belongs to a session; its id is global, so the routes after creation do not repeat the session.
@@ -818,7 +838,7 @@ Reading a feed for a UI: `model.delta` for the typing effect (drop it with `incl
 
 ### 4.15 Counts
 
-Current registry (2026-12-13): **230 methods**: **203 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure`. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
+Current registry (2026-12-13): **235 methods**: **208 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure` and the automation script catalogue. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
 
 | Section | Methods | EXISTS | EXTEND | NEW | SERVER | rest | ws | rest+ws |
 |---|---|---|---|---|---|---|---|---|
@@ -1252,7 +1272,7 @@ Outbound webhooks ([EVENT_BUS.md](../EVENT_BUS.md)): a subscription is a URL and
 A `WebhookSubscription` is `{ id, url, event_types, secret_ref, enabled, disabled_reason, created_at }`; a `WebhookDelivery` is `{ id, subscription_id, event_seq, event_id, attempt, status (pending, delivered, failed, dead), status_code, duration_ms, error, next_attempt_at, created_at }`.
 
 
-### 4.27 Local self-edit jobs
+### 4.28 Local self-edit jobs
 
 Built S1 persists requests and verified lifecycle facts. Creating work returns `requested`; it does not verify the repository or start a builder, merge or restart. The later trusted runner must verify capture before `request_validated`, use prepared workspace receipts, reconcile interrupted effects before retry and submit supervisor receipts through the owning service. Clients cannot submit lifecycle facts.
 
@@ -1270,9 +1290,9 @@ Built S1 persists requests and verified lifecycle facts. Creating work returns `
 | `self_edit.cancel` | `command_id` *req*; `expected_revision` *req* (`job_id` in the path) | `SelfEditStatus` | `self_edit_invalid`, `self_edit_not_found`, `self_edit_conflict` | Unstarted work cancels with a no-effects receipt; active cancellation waits for verified cleanup or runtime rollback. |
 | `self_edit.retry` | `command_id` *req*; `expected_revision` *req* (`job_id` in the path) | `SelfEditStatus` | `self_edit_invalid`, `self_edit_not_found`, `self_edit_conflict` | S1 safely retries only a blocked requested checkpoint before effects; active-effect checkpoints require later runner reconciliation. Authorization and deadline remain unchanged. |
 
-`target` contains `repo_identity`, `base_checkout`, explicit local `base_ref` (`refs/heads/...`), `captured_base_sha`, `deployment_id` and `deployed_build_id`. These are claimed inputs until verified capture, never proof that effects ran. `authorization` is the once-captured requested scope: `worktree: true`, `env_copy`, `local_merge` and `restart`; existing operator/session policy and later effect/promotion policy still apply. It grants no remote push or shell-update capability.
+`target` contains `repo_identity`, `base_checkout`, explicit local `base_ref` (`refs/heads/...`), `captured_base_sha`, `deployment_id` and `deployed_build_id`. These are claimed inputs until verified capture, never proof that effects ran. `authorization` is the once-captured requested scope: `worktree: true`, `env_copy`, `local_merge` and `restart`, required `execution_mode` (`trusted_same_user` or `enforced_loopback`) and a nonempty `commands` manifest of exact `argv` arrays with bounded `timeout_ms`; existing operator/session policy and later effect/promotion policy still apply. It grants no remote push or shell-update capability.
 
-`SelfEditStatus` contains `job_id`, `request_id`, `session_id`, nullable `issue_id`, `phase`, `attempt`, `revision`, `deadline`, `authorization` and `source_merged` (null while promotion effects remain unconfirmed). It omits target paths, internal receipts and credentials. Writes require `admin:operator` token scope and the existing operator policy plus session admin; reads require `sessions:read` and session view. Every persisted revision appends `EventType.SelfEditJobChanged` in the same transaction, carrying a nonempty `session_id`, job id, attempt, revision and phase. A rollback publishes nothing. SDK methods are `client.selfEdit.create/status/cancel/retry`; CLI commands are `agha self-edit create --in request.json`, `status <job-id>` and `cancel|retry <job-id> --command-id <id> --expected-revision <n>`. Request JSON uses wire snake_case and accepts no unknown members.
+`SelfEditStatus` contains `job_id`, `request_id`, `session_id`, nullable `issue_id`, `phase`, `attempt`, `revision`, `deadline`, `authorization` and `source_merged` (null while promotion effects remain unconfirmed). Its authorization projection omits command argv; it also omits target paths, internal receipts and credentials. An unavailable enforced-loopback boundary must be refused by the trusted runner before validation/launch; it is never silently downgraded. Writes require `admin:operator` token scope and the existing operator policy plus session admin; reads require `sessions:read` and session view. Every persisted revision appends `EventType.SelfEditJobChanged` in the same transaction, carrying a nonempty `session_id`, job id, attempt, revision and phase. A rollback publishes nothing. SDK methods are `client.selfEdit.create/status/cancel/retry`; CLI commands are `agha self-edit create --in request.json`, `status <job-id>` and `cancel|retry <job-id> --command-id <id> --expected-revision <n>`. Request JSON uses wire snake_case and accepts no unknown members.
 
 ## 5. The host gaps summary
 

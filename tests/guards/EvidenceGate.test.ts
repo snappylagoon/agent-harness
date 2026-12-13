@@ -10,6 +10,7 @@ import { GIT_NOTE_HEADER, renderGitNote } from "@agent-harness/host/GitNote";
 import { NoteName } from "@agent-harness/host/NoteName";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { userNote } from "@agent-harness/host/UserNote";
+import { permissionWordingTexts } from "../support/PermissionWording";
 
 // The evidence gate (docs/specs/FREEHAND_ADOPTION_PLAN.md, F0): a text the model reads (the system prompt, a tool description, a note, the meter line)
 // changes only with a benchmark report. `evidence-gate.json` has one row per guarded text: its sha256 and the report in docs/specs/reports/.
@@ -20,7 +21,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 9;
+const MIN_ROWS = 13;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -49,6 +50,7 @@ const identityContext = {
   git: { read: async () => null, identity: async () => ({ name: null, email: null }) },
   redact: (text: string) => text,
 } as unknown as SessionNoteContext;
+const permissionTexts = permissionWordingTexts();
 
 /**
  * The guarded texts: id -> the text now. A producer returns null while its source does not exist yet; such a text
@@ -59,6 +61,10 @@ const producers: Record<string, () => string | null | Promise<string | null>> = 
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   system_prompt: () => fileText("config/system_prompt.md"),
   bash_description: () => bashDescription(shell),
+  write_file_description: async () => (await permissionTexts).write_file_description!,
+  edit_file_description: async () => (await permissionTexts).edit_file_description!,
+  note_project: async () => (await permissionTexts).note_project!,
+  note_folders: async () => (await permissionTexts).note_folders!,
   note_git_header: () => GIT_NOTE_HEADER,
   note_git_render: () => renderGitNote([repo]),
   note_environment: () => environmentNote({ now: () => new Date("2026-01-02T03:04:05Z"), system }).text,

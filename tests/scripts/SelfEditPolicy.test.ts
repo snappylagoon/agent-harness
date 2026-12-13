@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { Glob } from "bun";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import { PolicyError, PolicyDecision, effectiveProtected, evaluate, loadPolicy, parsePolicy } from "../../scripts/selfedit/Policy";
 import type { SelfEditPolicy } from "../../scripts/selfedit/Policy";
@@ -35,6 +37,12 @@ describe("the policy loader", () => {
 });
 
 const policy: SelfEditPolicy = { protectedPaths: ["extra/"], maxUsd: 5, autoApprove: { enabled: true, maxFiles: 3, maxInsertions: 50, allowedPaths: ["docs/", "tests/"] } };
+
+test.each([...new Glob('scripts/selfedit/Supervisor*.ts').scanSync('.'), `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`])('automatic promotion cannot replace supervisor owner %s', (path) => {
+  const result = evaluate({ ...policy, autoApprove: { ...policy.autoApprove, allowedPaths: ['scripts/', 'apps/'] } }, bundle({}, { paths: [path] }));
+  expect(result.decision).toBe(PolicyDecision.NeedsUser);
+  expect(result.reasons.some(reason => reason.startsWith('protected files touched:'))).toBe(true);
+});
 
 function bundle(over: Partial<ProofBundle> = {}, diff: Partial<ProofBundle["diffStat"]> = {}): ProofBundle {
   return {

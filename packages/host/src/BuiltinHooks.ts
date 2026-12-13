@@ -1,7 +1,7 @@
 import { BuiltinTool, HIGH_RISK_TOOLS, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
-import { ISSUE_CREATE, IssueState } from "@agent-harness/core";
+import { HARNESS_NAME, ISSUE_CREATE, IssueState } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
@@ -204,6 +204,11 @@ export const PROTECTED_PATHS: readonly string[] = Object.freeze([
   "apps/agent-harness-app/src/sidecar/",
   "apps/agent-harness-app/scripts/preparesidecar.ts",
   "config/self-edit.policy.yaml",
+  "scripts/selfedit/supervisor.ts",
+  "scripts/selfedit/supervisorcontract.ts",
+  "scripts/selfedit/supervisorjournal.ts",
+  "scripts/selfedit/supervisorlauncher.ts",
+  `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`,
   "packages/host/src/terminals/",
   "packages/host/src/methods/terminals.ts",
   "apps/agent-harness-api/src/terminals.ts",

@@ -219,3 +219,11 @@ The plan (docs/specs/EVENT_BUS_PLAN.md) lists nine problems in the old event pat
 | 8 | `tests/guards/NoNewDependency.test.ts` | every third-party dependency of every package.json is in the list recorded before the event bus work |
 
 Item 8 (no new dependency) is `tests/guards/NoNewDependency.test.ts`, against `tests/guards/dependencies-recorded.json`. Item 1 is the first table. Item 9 is not a test of its own: `bun run test:guards` and `bun run docs:check` are the check.
+
+## Project facts and local navigation
+
+Project repositories publish EventType.ProjectCreated, ProjectUpdated and ProjectDeleted with `{ project_id }`. Session membership changes publish EventType.SessionProjectChanged with `{ session_id, project_id, previous_project_id, workspace }`; a null resulting project and workspace means unbound. These facts commit in the same transaction as their rows. `parseProjectFact(type, data)` validates unknown payloads. Project deletion publishes one unbind fact per removed membership and one project-deleted fact.
+
+StoredBus log operations use a short transaction serialized by the storage unit. While a shared caller transaction is pending, readers wait for commit or rollback outside the writer queue. They cannot see staged rows or commit unrelated caller work. Abort/close removes settlement waits; failed commit does not release readers as though it succeeded.
+
+EventType.UiWorkspaceNavigationRequested is an app-local MemoryBus command, rejected by StoredBus. The app installs its live-only subscriber before producers, validates command payloads, deduplicates request IDs and cleans up on teardown. Local layout transitions stay with the navigation owner. Host replay invalidates current query snapshots; it never repeats user navigation. The central app invalidator includes projects and issues in initial/gap/reconnect refresh, and refreshes projects, sessions/root, tree and issues for project deletion or membership changes.

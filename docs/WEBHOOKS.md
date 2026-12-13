@@ -148,3 +148,7 @@ The accepted body is published as `external.<name>.received`, source `webhook:<n
 | `webhooks.inbound_delete` | `webhooks:write` | `name` | `{}` (also the secret and the seen ids) |
 
 REST: `POST` and `GET` `/api/v1/harness/webhooks/inbound`, `DELETE` `/api/v1/harness/webhooks/inbound/{name}`. Errors: `inbound_hook_invalid` (bad name), `inbound_hook_exists`, `inbound_hook_not_found`. The secret is a tenant secret `webhook-in-<name>`, so it needs the `secrets` option and a master key like an outbound one. CLI: `agha webhooks inbound ls|add|rm` (`add` prints the secret once, `--disabled` makes the hook switched off; `rm` asks unless `--yes`). The host method `receiveWebhook` is what the API route calls.
+
+## Host transaction ownership
+
+The host webhook store settles each repository port call through the existing host unit-of-work boundary before the service starts a consumer, publishes an event or performs delivery. Startup and signature checks leave no raw shared transaction open for the event bus to commit later. Subscription, delivery and inbound APIs retain their existing behavior.

@@ -1,4 +1,4 @@
-Status: planned; implementation delegated after plan commit.
+Status: implemented and verified on combined branch; coordinator documentation/review complete, final correction verified; native activation pending.
 
 # Workspace routing, session tabs and project Tasks
 

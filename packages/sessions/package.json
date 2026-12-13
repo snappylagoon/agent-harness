@@ -7,6 +7,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./services": "./src/Operations.ts",
+    "./selfedit": "./src/selfedit/Prepare.ts",
     "./files/Extractor": "./src/files/Extractor.ts",
     "./files/ExtractWorker": "./src/files/ExtractWorker.ts",
     "./auth/Authenticator": "./src/auth/Authenticator.ts",

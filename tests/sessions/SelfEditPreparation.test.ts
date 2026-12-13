@@ -112,7 +112,7 @@ test("failed preparation can clean up using only its durable capture", async () 
 test("receipt and Git failures never echo untrusted diagnostic content", async () => {
   const f = fixture(); const canary = "SYNTHETIC_DIAGNOSTIC_CANARY";
   const refusing = new SelfEditPreparationAdapter({ ...f.ports, git() { throw new Error(canary); } });
-  expect(() => refusing.capture(f.request)).toThrow("Preparation Git rev-parse failed or timed out");
+  expect(() => refusing.capture(f.request)).toThrow("Trusted preparation Git rev-parse refused configuration or failed");
   const capture = f.adapter.capture({ ...f.request, extraSecret: canary } as SelfEditPreparationRequest);
   expect(JSON.stringify(capture)).not.toContain(canary);
   await f.adapter.prepare(capture);
@@ -215,7 +215,7 @@ test("preparation Git runs with an explicit environment and disabled checkout ho
   } });
   const receipt = await adapter.prepare(adapter.capture(f.request));
   expect(observed.length).toBeGreaterThan(0);
-  expect(observed.every((names) => names.every((name) => ["PATH", "SystemRoot", "TEMP", "TMP"].includes(name)))).toBe(true);
+  expect(observed.every((names) => names.every((name) => ["PATH", "SystemRoot", "TEMP", "TMP", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_SYSTEM", "GIT_CONFIG_GLOBAL", "GIT_ATTR_NOSYSTEM"].includes(name)))).toBe(true);
   expect(existsSync(join(receipt.rootPath, "unexpected-hook"))).toBe(false);
 }, 60_000);
 

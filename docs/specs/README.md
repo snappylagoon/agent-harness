@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Self-edit delivery](2026-12-13-self-edit-delivery.md) | Implementation started: staged Codex ownership, contract integration and Windows proof gates for the reviewed lifecycle plan |
 | [Playwright runner investigation](2026-12-13-playwright-runner-investigation.md) | Research complete: reusable API/session/storage/event owners, local/server execution boundaries and isolation gaps |
 | [Playwright runner plan](2026-12-13-playwright-runner-plan.md) | Proposed: shared managed automation service, immutable script runs, cancellation, scoped artifacts and isolated desktop/server workers; platform feasibility gates pending |
 | [Modal viewport bounds](reports/2026-12-13-modal-viewport-bounds.md) | Built: shared viewport containment, scrollable pasted preview and producer-level success-notice removal; 64 real geometry cases and focused lifecycle evidence |

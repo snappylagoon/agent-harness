@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { SIDEBAR_WIDTH_DEFAULT, SIDEBAR_WIDTH_KEY, SIDEBAR_WIDTH_MAX, SIDEBAR_WIDTH_MIN, clampSidebarWidth, widthAfterKey } from "@agent-harness/app/components/ui/lib/sidebar-width";
 import { edgeAlign } from "@agent-harness/app/features/sidebar/EdgeAlign";
+import { RAIL_WIDTH_KEY, clampRailWidth, readRailWidth, saveRailWidth } from "@agent-harness/app/components/ui/lib/shell-navigation-width";
 
 // The sidebar's width and the tooltip alignment of a button row, as tables. The DOM side (drag, keys, ARIA) is in SidebarUi.tsx.
 
@@ -29,6 +30,16 @@ describe("widthAfterKey", () => {
     [300, "a", null],
   ])("from %p, %p gives %p", (width, key, next) => {
     expect(widthAfterKey(width, key)).toBe(next);
+  });
+});
+
+describe("shell rail states", () => {
+  test.each([
+    [-Number.MAX_VALUE, 40], [40, 40], [99.99, 40], [100, 160], [100.01, 160],
+    [160, 160], [176, 160], [200, 160], [Number.MAX_VALUE, 160],
+    [Number.NaN, 40], [Infinity, 40], [-Infinity, 40],
+  ] as const)("candidate %p normalizes to %p", (candidate, width) => {
+    expect(clampRailWidth(candidate)).toBe(width);
   });
 });
 
@@ -77,6 +88,26 @@ describe("the stored width", () => {
     expect(SIDEBAR_WIDTH_KEY in store).toBe(false);
     withStorage({}, true);
     expect(() => saveSidebarWidth(300)).not.toThrow();
+  });
+
+  test.each([
+    [undefined, 40], ["160", 160], ["176", 160], ["200", 160], ["1e300", 160],
+    ["99", 40], ["100", 160], ["wide", 40], ["", 40], ["NaN", 40], ["Infinity", 40],
+  ] as const)("stored shell width %p normalizes to %p", (stored, expected) => {
+    withStorage(stored === undefined ? {} : { [RAIL_WIDTH_KEY]: stored });
+    expect(readRailWidth()).toBe(expected);
+  });
+
+  test("shell storage saves only stable widths and survives blocked storage", () => {
+    const store: Record<string, string> = {};
+    withStorage(store);
+    saveRailWidth(176);
+    expect(store[RAIL_WIDTH_KEY]).toBe("160");
+    saveRailWidth(Number.NaN);
+    expect(store[RAIL_WIDTH_KEY]).toBe("40");
+    withStorage({}, true);
+    expect(readRailWidth()).toBe(40);
+    expect(() => saveRailWidth(160)).not.toThrow();
   });
 });
 

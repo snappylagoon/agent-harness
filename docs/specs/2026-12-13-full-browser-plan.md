@@ -1,4 +1,4 @@
-Status: Blocked at G1 after native G0 proof; strict protected-endpoint isolation failed; no product remote integration implemented.
+Status: Original G1 failed; explicitly revised G1b real-API/native authority proof awaits coordinator review; no product remote integration implemented.
 
 # Full in-app Browser implementation plan — 2026-12-13
 
@@ -8,13 +8,14 @@ Status: Blocked at G1 after native G0 proof; strict protected-endpoint isolation
 | --- | --- |
 | Scope | Windows desktop full remote browsing in existing Browser dock panes; React/Tauri shell preserved; desktop >=1024px; tablet/mobile deferred |
 | Evidence | [Investigation and official versioned sources](2026-12-13-full-browser-investigation.md); base `8c945b9`; Tauri 2.13.0 / Wry 0.58.2 / webview2-com 0.39.1 |
-| Recommendation | Native WebView2 adapter; prove Tauri child webviews first; retain bridge-free Wry/WebView2 content-controller option if G1 fails on bridge/protocol isolation |
+| Recommendation | Bridge-free Wry/WebView2 content controller; Tauri content child rejected by observed bridge injection; real API Origin/auth gates remain authority boundary |
 | Brave preference | No supported desktop embedding SDK found; installed Brave cannot replace WebView2 runtime; full Brave UI/security/extensions not inherited |
 | Fallback | Explicit external-browser action; optional separately designed external Brave launch; separate window is not in-app success |
 | Preserve | Route-owned project/global layouts, dock tabs, terminal/chat state, shared 40px chrome /32px controls, existing typed EventBus and transactional persisted-event path |
 | No shortcut | Do not widen shared `LocalUrl`, strip site protections, proxy remote pages, relax shell CSP globally, disable TLS/sandbox, copy Brave data or inject harness bridge into content |
 | Product defaults | One persistent app-owned browser profile per workspace scope; same-scope tabs share session; separate scopes isolate; search provider default recommended Brave Search with visible setting |
-| Questions | G1 strict protected-endpoint request isolation fails for WebSockets in the executed native fixture; coordinator security-boundary review required before product integration; optional Brave extras remain separate scope |
+| Questions | Coordinator review of explicit G1b authority boundary and native/real API proof required before product integration; original zero-request G1 remains failed |
+| Later integration input | Combined UI/Projects/clipboard head `678bd41c7be6edd063f12a2b2d1e0e7596253137`, only after G1b approval; preserve route scope, Tasks/projectSetup policy and header/close styles; no composer/send overlap |
 
 ## 2. Current Flow Graph
 
@@ -89,7 +90,7 @@ flowchart TD
 | Scheme without `://` | Recognize before domain/search parsing; reject javascript/data/file/tauri/agh-ui/chrome/brave/about except host-created blank page |
 | mailto/tel/custom protocol | Explicit trusted-shell confirmation; deny unsupported/unsafe schemes; never send to shell command string |
 | Public HTTP(S) | Parse with URL; reject credentials/control characters; HTTPS default for bare remote domain; preserve explicit HTTP warning semantics |
-| Local development HTTP(S) | Allow ordinary dev pages; deny shell origins (including localhost:1420) and actual sidecar endpoint; apply to redirects/subresources/popups, not only address input |
+| Local development HTTP(S) | Allow ordinary dev pages; deny shell origin/code access and known API document/script navigation including frames/redirects/aliases; reachable API HTTP/WS traffic must gain no authority without a bearer token; preserve existing server Origin/auth rules |
 | Existing candidate preview / agent tools | Keep protocol `localUrl`, native frame probe and `candidate_view` restrictive; no remote agent-automation authority added |
 
 ## 4. Key Changes
@@ -138,14 +139,16 @@ flowchart TD
 | any live state | close / route host teardown | closing -> closed; hide first, cancel requests, detach callbacks, close controller |
 | closing/closed | duplicate/late callback | ignore; release any late-created native resource |
 
-### Hard feasibility gates — G0 observed; G1 failed; G2–G5 unexecuted
+### Hard feasibility gates — G0 observed; G1 failed; G1b proof under review; G2–G5 unexecuted
 
-- Execution evidence: [native fixture and strict G1 counterexample](reports/2026-12-13-full-browser-native-gates.md); no gate relaxation or production integration.
+- Original execution evidence: [native fixture and strict G1 counterexample](reports/2026-12-13-full-browser-native-gates.md); failure preserved; product integration remains unapproved.
+- Explicit coordinator-authorized revision: [G1b real API authority proof and residual reachability](reports/2026-12-13-full-browser-g1b-authority.md); no claim that original G1 passed; no product approval inferred.
 
 | Gate | Bounded proof / representative target | Pass / failure action |
 | --- | --- | --- |
 | G0 runtime | Isolated throwaway fixture using locked Tauri 2.13.0, Windows child creation, thread marshalling and interface queries; read actual runtime version; audit native arguments/default security; no second live desktop | Compile and display top-level HTTPS; missing interface fails closed; document exact feature pin; failure -> evaluate bridge-free WebView2 adapter, then CEF only if justified |
 | G1 privilege separation | Disposable hostile origin attempts existing/custom invoke commands, shell event subscriptions, app/agh-ui schemes, app-origin storage, redirects, subframes, fetch/forms/websocket to actual sidecar endpoint; shell retains necessary operations | Zero harness authority/token/storage/module disclosure; verify label+origin policy even after navigation to local hosts; failed isolation blocks all remote product integration |
+| G1b authority revision | Owned real API/fake host with random synthetic token withheld from native main/frame/opaque/dedicated/shared contexts; observe Origin refusal, auth before real dispatch, private state/event log and trusted controls | Review required: no bridge/IPC/storage/module/credential delivery or authenticated private operation; unauthenticated reachability, public routes and bounded resource pressure explicitly accepted residuals; original G1 failure retained |
 | G2 dock composition | Two split browsers + hidden tabs; actual screenshot/pointer bounds, sash drag, move group, maximize/restore, sidebars, token overrides, modal/palette/menu/drag overlay, tray hide/restore; DPI 100/125/150/200% | Content never paints/captures over shell overlay/chrome; no focus theft; no duplicate/lost controller; unsupported native stacking blocks rollout |
 | G3 profiles/login | Disposable local HTTPS cookie/login fixture, two scoped profiles + shell, close/restart, redirect + same-document history; later user-authorized test account on representative supported login site | Persist same-scope session; isolate scopes/shell; no Brave data reuse; record provider-specific failure rather than bypassing restrictions |
 | G4 popups | Fixture target-blank/middle-click + synchronous window.open/about:blank/document-write/opener postMessage/window.close; related profile/environment native adoption; GitHub login navigation and Google account flow only with later test-account authorization | Basic links dock correctly for MVP; full scripted popup/OAuth only after opener relationship demonstrated; Tauri separate-window return is not proof; failure -> defer scripted parity with explicit support limitation |
@@ -157,13 +160,13 @@ flowchart TD
 
 ## 5. Implementation Steps
 
-- [ ] S0 / R4–R5,R11 — G0 native fixture evidence published; G1 failed; resolve the reviewed isolation boundary and replay hostile direct/worker/frame checks before product feature/dependency edits.
+- [ ] S0 / R4–R5,R11 — G0 and revised G1b fixture evidence published; original G1 failed; obtain coordinator review of authority/residual-resource boundary before product feature/dependency edits.
 - [ ] S1 / R1,R2,R4–R6 — A/B/C integrate one Browser pane end to end: normalization -> trusted adapter -> native navigation -> committed toolbar/layout URL; isolated app profile and unsupported-build alternative; prove links/redirect/back/stop/error.
 - [ ] S2 / R3,R9,R10 — C integrates scoped multiple panes, measured content bounds, scale/focus, all visibility/overlay owners and teardown; B owns controller disposal; pass G2 and existing workspace regression tests before enabling broadly.
 - [ ] S3 / R6,R10 — B persists scope-to-profile UUID registry atomically; C retains v1 layout URL compatibility; prove G3, corrupt/missing metadata recovery, shell reload reconciliation and explicit retry after crash.
 - [ ] S4 / R7,R8 — B/C add ordinary new-link dock tabs, native permission/external-protocol/TLS decisions, download destination/status/cancel and upload dialogs; A renders trusted request/error UI; pass basic G4/G5.
 - [ ] S5 / R9,R11 — A/B/C complete keyboard/context menu/devtools focus routing and capability diagnostics; D verifies packaged Windows runtime/bootstrap/update behavior and records exact supported features.
-- [ ] MVP integration / R1–R11 — Pass G0–G3 and basic G4/G5, native geometry/security checks and focused regressions; update `docs/APP.md` and `docs/TESTING.md`; mark this plan built only for evidenced slices.
+- [ ] MVP integration / R1–R11 — Review G0/G1b and pass G2/G3 plus basic G4/G5, native geometry/security checks and focused regressions; preserve original G1 failure as superseded engineering requirement; coordinate owned APP/TESTING docs; mark built only for evidenced slices.
 - [ ] Later / R12 — Preserve scripted popup/opener semantics if G4 proves adoption; test representative login/OAuth providers; expose explicit external fallback for rejected embedded flows.
 - [ ] Later / R12 — Separately scope profile management/clear data/private mode, bookmarks/global history, extension API/store support, Brave-specific extras and cross-platform adapters; no runtime migration until a recorded gate failure justifies it.
 - [ ] Compatibility / R6,R11 — Keep shell UDF and prior layout source; optional metadata remains additive; structural schema change requires explicit migration and confirmed durable write before source removal; no automatic browser data deletion on downgrade/uninstall.
@@ -174,4 +177,4 @@ flowchart TD
 - [ ] Build verification / R4,R5,R11 — Later `cargo check --locked` and focused `cargo test --locked --lib` in `src-tauri`, plus app typecheck and `bun run test:guards`; no protected prompt text changes; run docs checks after behavior docs update.
 - [ ] Execution discipline — Every future command has internal deadline; long checks background to task log with elapsed progress every 30–60s and 120s no-growth kill; clean only owned fixtures/processes; no concurrent full `bun test`; never use preparation that stops user's desktop.
 - [ ] Documentation-only verification now — `bun run docs:check`, explicit spec relative-link/format checks, `git diff --check`, docs-only staged diff and clean post-commit status; record results in investigation.
-- [ ] Limitations — Native fixture compiled and rendered loopback plus anonymous public HTTPS; strict G1 failed on WebSocket request isolation; no product integration, login/transfer proof, performance measurement or G2–G5 dock/compositor/popup proof delivered.
+- [ ] Limitations — G0 and explicit G1b real-API/native authority proof observed; original G1 failed on WebSocket reachability; G1b awaits review; no product integration, login/transfer proof, load measurement or G2–G5 dock/compositor/popup proof delivered.

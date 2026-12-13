@@ -1,8 +1,10 @@
-Status: Investigation complete; subsequent native G0 demonstrated, strict G1 failed; product integration blocked (see follow-up report).
+Status: Investigation complete; G0 demonstrated, original G1 failed; explicit revised G1b authority proof under coordinator review; no product integration.
 
 # Full in-app Browser investigation — 2026-12-13
 
 Follow-up: [native G0/G1 execution report](reports/2026-12-13-full-browser-native-gates.md). The initial investigation below records what was known before execution; its unexecuted-probe entries are historical, not the current gate status. No product remote-browsing implementation followed the failed isolation gate.
+
+Subsequent authorized proof: [G1b real API authority boundary](reports/2026-12-13-full-browser-g1b-authority.md). The coordinator explicitly revised zero network requests to no authenticated harness authority/private-data or bridge/storage/module/credential exposure, with residual unauthenticated reachability and public routes recorded for review. Original G1 remains failed; Tauri content bridge remains disallowed; bridge-free candidate only; no product rollout approval inferred.
 
 ## Decision
 

@@ -60,6 +60,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 ## Evidence
 
+- [Full Browser G1b authority proof](reports/2026-12-13-full-browser-g1b-authority.md): explicitly revised gate, real API/native hostile main/frame/worker observations, no private authority/credential delivery, residual reachability and coordinator review pending (2026-12-13).
+
 - [Full Browser native gates](reports/2026-12-13-full-browser-native-gates.md): actual Tauri/Wry/WebView2 child surfaces and strict G1 WebSocket isolation failure; product integration blocked (2026-12-13).
 
 - [DeepSeek and OpenRouter defaults](reports/DEEPSEEK_OPENROUTER_DEFAULTS.md): built and locally verified; three exact offerings, bounded live calls, credentials and desktop runtime evidence (2026-12-13).

@@ -2,6 +2,8 @@ Status: G0 native embedding demonstrated; G1 failed the agreed strict network bo
 
 # Full Browser native feasibility gates — 2026-12-13
 
+Follow-up: the coordinator authorized an explicit [G1b authority-boundary proof against the real API](2026-12-13-full-browser-g1b-authority.md), with unauthenticated reachability accepted for review. This report's original zero-request G1 failure and counterexample are retained; they are not relabeled as passing.
+
 ## Result
 
 No product remote-browsing changes were made. A dedicated native fixture rendered actual content in the existing runtime family, including HTTPS, but neither tested construction passes all of G1:

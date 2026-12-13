@@ -196,6 +196,23 @@ fn loopback(url: &tauri::Url) -> bool {
     let host = url.host_str().unwrap_or("");
     host=="localhost"||host.ends_with(".localhost")||host.trim_matches(['[',']']).parse::<std::net::IpAddr>().is_ok_and(|ip|ip.is_loopback()||matches!(ip,std::net::IpAddr::V6(v6) if v6.to_ipv4_mapped().is_some_and(|v4|v4.is_loopback())))
 }
+fn navigation_error(error: COREWEBVIEW2_WEB_ERROR_STATUS) -> String {
+    match error {
+        COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED
+        | COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS => {
+            "TLS certificate verification failed".into()
+        }
+        COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED => {
+            "The website address could not be resolved".into()
+        }
+        COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT => "The website could not be reached".into(),
+        COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED => "Navigation stopped".into(),
+        _ => format!("Navigation failed ({})", error.0),
+    }
+}
 fn api_endpoint(url: &tauri::Url, api: &tauri::Url) -> bool {
     url.origin() == api.origin()
         || (loopback(url)
@@ -330,11 +347,16 @@ fn create(
     let root = profile(window, &command.scope_key)?;
     let mut context = wry::WebContext::new(Some(root));
     let nav_api = api.clone();
+    let nav_facts = facts.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_additional_browser_args("")
         .with_visible(false)
         .with_focused(false)
-        .with_navigation_handler(move |url| page_allowed(&url, &nav_api))
+        .with_navigation_handler(move |url| {
+            let allowed=page_allowed(&url,&nav_api);
+            if !allowed {nav_facts.send(serde_json::json!({"kind":"notice","message":"A protected or unsupported address was blocked"}));}
+            allowed
+        })
         .build_as_child(window)
         .map_err(|e| e.to_string())?;
     unsafe {
@@ -397,6 +419,10 @@ fn create(
         let core = view.webview();
         let env = view.environment();
         let mut token = 0;
+        let f = facts.clone();
+        core.cast::<ICoreWebView2_14>().map_err(|error|error.to_string())?.add_ServerCertificateErrorDetected(&webview2_com::ServerCertificateErrorDetectedEventHandler::create(Box::new(move|_,args|{
+            if let Some(args)=args {args.SetAction(COREWEBVIEW2_SERVER_CERTIFICATE_ERROR_ACTION_CANCEL)?;f.send(serde_json::json!({"kind":"notice","message":"TLS certificate verification failed; navigation was blocked"}));}Ok(())
+        })),&mut token).map_err(|error|error.to_string())?;
         let f = facts.clone();
         core.cast::<ICoreWebView2_15>()
             .map_err(|error| error.to_string())?
@@ -544,7 +570,7 @@ fn create(
                         args.WebErrorStatus(&mut error)?;
                         Navigation::Failed {
                             id,
-                            error: format!("Navigation failed ({})", error.0),
+                            error: navigation_error(error),
                         }
                     };
                     f.snapshot(&core)?;
@@ -837,6 +863,32 @@ pub(crate) fn fixture_click(instance: &str, x: f64, y: f64) -> Result<(), String
         })
         .ok_or("Missing owned surface")?;
     fixture_mouse_step(surface.view.webview(), x, y, 0).map_err(|error| error.to_string())
+}
+/// Crash only an owned raw renderer for the isolated debug fixture; never a product command.
+#[cfg(debug_assertions)]
+pub(crate) fn fixture_crash(instance: &str) -> Result<(), String> {
+    let surface = REGISTRY
+        .with(|all| match all.borrow().get(instance) {
+            Some(Slot::Live(surface)) => Some(surface.clone()),
+            _ => None,
+        })
+        .ok_or("Missing owned surface")?;
+    unsafe {
+        surface
+            .view
+            .webview()
+            .CallDevToolsProtocolMethod(
+                &HSTRING::from("Page.crash"),
+                &HSTRING::from("{}"),
+                &webview2_com::CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
+                    |result, value| {
+                        println!("Owned renderer crash callback: {result:?} {value}");
+                        Ok(())
+                    },
+                )),
+            )
+            .map_err(|error| error.to_string())
+    }
 }
 #[cfg(debug_assertions)]
 fn fixture_mouse_step(

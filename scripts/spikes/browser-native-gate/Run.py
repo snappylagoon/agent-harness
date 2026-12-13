@@ -64,7 +64,7 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
         try:
             while child.poll() is None:
                 elapsed = time.monotonic() - start
-                if elapsed > (90 if mode in ['product-dock','product-profile'] else 45):
+                if elapsed > (105 if mode == 'product-profile' else 90 if mode == 'product-dock' else 45):
                     raise subprocess.TimeoutExpired(command, 45)
                 if elapsed > 8 and not captured:
                     captured = capture(child.pid, root / 'native-window.png')

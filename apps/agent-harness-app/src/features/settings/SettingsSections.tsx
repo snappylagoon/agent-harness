@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 
-import { EFFORT_SCALE, effortLabel, entryOf } from "../chat/Models";
+import { effortLabel, entryOf } from "../chat/Models";
 import { useOfferings } from "../models/Offerings";
 import { ModelPicker } from "../models/ModelPicker";
 import { navigate } from "../../router/Router";
@@ -307,7 +307,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const model = String(getIn(view, MODEL_PATH) ?? "");
   const reasoning = String(getIn(view, REASONING_PATH) ?? "");
   const chosen = entries.find((entry) => entry.address === model);
-  const levels = chosen !== undefined && chosen.efforts.length > 0 ? chosen.efforts : EFFORT_SCALE;
+  const levels = chosen?.efforts ?? [];
   const reasoningChoices = [{ value: DEFAULT_CHOICE, label: "Model default" }, ...(reasoning !== "" && !levels.some((level) => level === reasoning) ? [{ value: reasoning, label: effortLabel(reasoning) }] : []), ...levels.map((level) => ({ value: level, label: effortLabel(level) }))];
   const autoRename = getIn(view, AUTO_RENAME_PATH) === true;
   const labelsMode = memoryLabelsModeOf(view);

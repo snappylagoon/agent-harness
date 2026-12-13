@@ -45,16 +45,16 @@ const entry = (address: string): ModelEntry => ENTRIES.find((one) => one.address
 
 describe("reasoningOf", () => {
   test.each<[string, OfferingLike, string[], string | null]>([
-    ["the efforts come in scale order, and the declared default is used", SONNET, ["low", "medium", "high", "xhigh", "max"], "high"],
-    ["a model that can switch it off defaults to off", HAIKU, ["off", "low", "high"], "off"],
-    ["one that cannot declares nothing: medium when it has it, else the first level", OPUS, ["low", "medium"], "medium"],
-    ["one that reasons by default does not default to off", ATLAS, ["off", "low"], "low"],
+    ["the local scale is ordered and the declared default is used", SONNET, ["low", "medium", "high", "xhigh"], "high"],
+    ["a model that can switch it off defaults to off", HAIKU, ["off", "low", "medium", "high", "xhigh"], "off"],
+    ["a mandatory model defaults to local medium", OPUS, ["low", "medium", "high", "xhigh"], "medium"],
+    ["one that reasons by default does not default to off", ATLAS, ["off", "low", "medium", "high", "xhigh"], "medium"],
   ])("%s", (_label, one, efforts, defaultEffort) => {
     expect(reasoningOf(one.capabilities)).toEqual({ efforts, defaultEffort, kind: "levels" } as never);
   });
 
   test("a mandatory model is never offered off, even when the list holds it", () => {
-    expect(reasoningOf({ input: { reasoning: { mandatory: true, supportedEfforts: ["off", "low", "high"] } } }).efforts).toEqual(["low", "high"]);
+    expect(reasoningOf({ input: { reasoning: { mandatory: true, supportedEfforts: ["off", "low", "high"] } } }).efforts).toEqual(["low", "medium", "high", "xhigh"]);
   });
 
   test.each<[string, Record<string, unknown>, string]>([
@@ -69,12 +69,17 @@ describe("reasoningOf", () => {
 });
 
 describe("groupEntries", () => {
-  test("one group per lab, a lab-less offering under its provider, by name", () => {
+  test("Luna is served by OpenRouter and remains created by OpenAI", () => {
+    const luna = entryOf(offering("openrouter:openai/gpt-6-luna", "GPT-6 Luna", "OpenAI"));
+    expect([luna.groupId, luna.groupName, luna.creatorName]).toEqual(["provider:openrouter", "OpenRouter", "OpenAI"]);
+    expect(filterEntries([luna], "OpenAI OpenRouter")).toEqual([luna]);
+  });
+  test("one group per serving provider, independently of creator, by name", () => {
     const groups = groupEntries(ENTRIES);
     expect(groups.map((group) => [group.name, group.entries.map((one) => one.name)])).toEqual([
-      ["Anthropic", ["Claude Sonnet 5.5", "Claude Haiku 5.5", "Claude Opus 5.5"]],
+      ["Amazon Bedrock", ["Claude Sonnet 5.5", "Claude Haiku 5.5", "Claude Opus 5.5"]],
       ["demo", ["Demo Fast"]],
-      ["Northwind", ["Atlas 5"]],
+      ["northwind", ["Atlas 5"]],
     ]);
   });
 });
@@ -86,16 +91,16 @@ describe("chips and groups", () => {
   const shownNames = (chip: string, query = "", favorites: string[] = []): string[][] => visibleGroups(ENTRIES, GROUPS, chip, query, favorites).map((group) => [group.name, ...group.entries.map((one) => one.name)]);
 
   test("the chips are the makers, the fullest first, then by name", () => {
-    expect(GROUPS.map((group) => group.name)).toEqual(["Anthropic", "demo", "Northwind"]);
+    expect(GROUPS.map((group) => group.name)).toEqual(["Amazon Bedrock", "demo", "northwind"]);
   });
 
   test.each<[string, string, string, string[], string[][]]>([
-    ["All lists every group", ALL_CHIP, "", [], [["Anthropic", "Claude Sonnet 5.5", "Claude Haiku 5.5", "Claude Opus 5.5"], ["demo", "Demo Fast"], ["Northwind", "Atlas 5"]]],
-    ["a provider chip lists its group only", "lab:northwind", "", [], [["Northwind", "Atlas 5"]]],
-    ["the search narrows within the chip", "lab:anthropic", "haiku", [], [["Anthropic", "Claude Haiku 5.5"]]],
-    ["the search leaves out a chip's other makers", "lab:northwind", "claude", [], []],
-    ["the search narrows All and drops the empty groups", ALL_CHIP, "5", [], [["Anthropic", "Claude Sonnet 5.5", "Claude Haiku 5.5", "Claude Opus 5.5"], ["Northwind", "Atlas 5"]]],
-    ["Favorites is grouped too, in the order added within a group", FAVORITES_CHIP, "", ["northwind:atlas", "bedrock:opus", "bedrock:sonnet"], [["Anthropic", "Claude Opus 5.5", "Claude Sonnet 5.5"], ["Northwind", "Atlas 5"]]],
+    ["All lists every group", ALL_CHIP, "", [], [["Amazon Bedrock", "Claude Sonnet 5.5", "Claude Haiku 5.5", "Claude Opus 5.5"], ["demo", "Demo Fast"], ["northwind", "Atlas 5"]]],
+    ["a provider chip lists its group only", "provider:northwind", "", [], [["northwind", "Atlas 5"]]],
+    ["the search narrows within the chip", "provider:bedrock", "haiku", [], [["Amazon Bedrock", "Claude Haiku 5.5"]]],
+    ["the search leaves out a chip's other makers", "provider:northwind", "claude", [], []],
+    ["the search narrows All and drops the empty groups", ALL_CHIP, "5", [], [["Amazon Bedrock", "Claude Sonnet 5.5", "Claude Haiku 5.5", "Claude Opus 5.5"], ["northwind", "Atlas 5"]]],
+    ["Favorites is grouped too, in the order added within a group", FAVORITES_CHIP, "", ["northwind:atlas", "bedrock:opus", "bedrock:sonnet"], [["Amazon Bedrock", "Claude Opus 5.5", "Claude Sonnet 5.5"], ["northwind", "Atlas 5"]]],
     ["Favorites with none is empty", FAVORITES_CHIP, "", [], []],
   ])("%s", (_label, chip, query, favorites, expected) => {
     expect(shownNames(chip, query, favorites)).toEqual(expected);
@@ -111,7 +116,7 @@ describe("startChip", () => {
   test.each<[string, string | null, string[], string]>([
     ["nothing stored and no favourites: All", null, [], ALL_CHIP],
     ["nothing stored with favourites: Favorites", null, ["a"], FAVORITES_CHIP],
-    ["the last chip is kept", "lab:northwind", ["a"], "lab:northwind"],
+    ["the last chip is kept", "provider:northwind", ["a"], "provider:northwind"],
     ["All is kept even with favourites", ALL_CHIP, ["a"], ALL_CHIP],
     ["Favorites without favourites falls back to All", FAVORITES_CHIP, [], ALL_CHIP],
     ["a maker that is gone falls back", "lab:gone", [], ALL_CHIP],
@@ -121,7 +126,7 @@ describe("startChip", () => {
 
   test("with no storage the last chip reads as none and saving does not throw", () => {
     expect(globalThis.localStorage).toBeUndefined();
-    expect(() => saveChip("lab:northwind")).not.toThrow();
+    expect(() => saveChip("provider:northwind")).not.toThrow();
     expect(loadChip()).toBeNull();
   });
 });
@@ -167,7 +172,9 @@ describe("shortcutIndex", () => {
 describe("carryEffort", () => {
   test.each([
     ["it keeps the level a model honours", "bedrock:sonnet", "xhigh", "xhigh"],
-    ["it takes the model's default when the level is not honoured", "bedrock:haiku", "xhigh", "off"],
+    ["it carries a local level even when the native scale is smaller", "bedrock:haiku", "xhigh", "xhigh"],
+    ["it normalizes the legacy maximum label", "bedrock:haiku", "max", "xhigh"],
+    ["it normalizes the legacy minimal label", "bedrock:haiku", "minimal", "low"],
     ["it takes the default when there was no level", "bedrock:sonnet", "", "high"],
     ["a model with no levels has none", "demo:fast", "high", ""],
   ])("%s", (_label, address, current, expected) => {
@@ -190,9 +197,9 @@ describe("names", () => {
   });
 
   test.each([
-    ["xhigh", "Extra High"],
+    ["xhigh", "xHigh"],
     ["off", "Off"],
-    ["max", "Max"],
+    ["max", "xHigh"],
     ["turbo", "turbo"],
   ])("level %s reads %s", (effort, label) => {
     expect(effortLabel(effort)).toBe(label);

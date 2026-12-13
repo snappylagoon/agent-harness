@@ -12,6 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { assertNever } from "@agent-harness/client-sdk";
 import { ALL_CHIP, FAVORITES_CHIP, SHORTCUT_COUNT, carryEffort, chipGroups, displayOrder, effortLabel, entryOf, loadChip, loadFavorites, saveChip, saveFavorites, shortName, shortcutIndex, startChip, toggleFavorite, visibleGroups } from "../chat/Models";
 import type { ModelEntry } from "../chat/Models";
+import { ReasoningChoiceKind } from "../chat/Models";
 import { ModelKey, modelKeyOf } from "../chat/ModelKeys";
 import { useOfferings } from "./Offerings";
 
@@ -380,9 +381,9 @@ function ReasoningControl({ selected, modelName, effort, onChange }: { selected:
   const note =
     selected === undefined
       ? "The session's default model and reasoning level apply."
-      : selected.reasoning === "none"
+      : selected.reasoning === ReasoningChoiceKind.None
         ? "This model does not let you choose a reasoning level."
-        : selected.reasoning === "unknown"
+        : selected.reasoning === ReasoningChoiceKind.Unknown
           ? "Reasoning levels unknown."
           : levels.length === 1
             ? "This model reasons at one level only."

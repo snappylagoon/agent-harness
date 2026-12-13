@@ -71,6 +71,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [reports/2026-12-13-shared-theme-tokens.md](reports/2026-12-13-shared-theme-tokens.md) | Base shadcn token extraction checks and production CSS browser evidence in light, dark and overridden themes |
 | [reports/2026-12-13-projects-subagent-disclosure.md](reports/2026-12-13-projects-subagent-disclosure.md) | Projects route ownership, removed Agents pane, hierarchy disclosure tests, browser evidence and baseline failures |
 | [reports/2026-12-13-ui-integration.md](reports/2026-12-13-ui-integration.md) | Coordinator review, rail/hierarchy reconciliation and combined UI verification |
+| [reports/2026-12-13-state-machine-instructions-benchmark.md](reports/2026-12-13-state-machine-instructions-benchmark.md) | Existing state-machine design cases and regression benchmark for root implementation guidance |
+| [reports/2026-12-13-state-event-slice-instructions-benchmark.md](reports/2026-12-13-state-event-slice-instructions-benchmark.md) | Existing EventBus, feature ownership and state-transition evidence for vertical-slice implementation guidance |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [research/](research/) | Research kept for a decision, such as OpenRouter's model card format |
 | [research/openrouter-api-reference.md](research/openrouter-api-reference.md) | The OpenRouter OpenAPI spec read for the implementation (2026-12-08): the 15 operations and their schema names, the error shape, the stream events, the nullable, open-enum and strictness pitfalls with counts, the 7 bad examples, the alpha endpoints, usage and finish-reason notes |

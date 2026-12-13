@@ -5,5 +5,6 @@
   { "id": "note_git_render", "kind": "note", "sha256": "bde7a137ea588e2d8432b954214e2cd96eebbda63fe7140222b9f4812d625aa7", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_environment", "kind": "note", "sha256": "f0e2230fbb2d71d76390d968037b280f016ec1088173d6de30c58b2817d6b15b", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
-  { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" }
+  { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
+  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "6b7585ad03aeb749b780b04f7f150b7acaa13fc493fc01ec2a0fc24717ec2030", "report": "docs/specs/reports/2026-12-13-state-event-slice-instructions-benchmark.md" }
 ]

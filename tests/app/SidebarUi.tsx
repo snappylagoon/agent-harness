@@ -221,7 +221,7 @@ export function sidebarTests(): void {
       window.innerWidth = 600;
       try {
         const ui = open("#/models");
-        fireEvent.click(await ui.view.findByLabelText("Open the menu"));
+        fireEvent.click(await ui.view.findByLabelText("Toggle sidebar"));
         const sheet = await waitFor(() => within(document.body).getByRole("dialog"));
         await new Promise((resolve) => setTimeout(resolve, 100)); // a moment later it must still be there
         expect(within(sheet).getByLabelText("Search session list")).toBeTruthy();
@@ -345,7 +345,7 @@ export function sidebarTests(): void {
       window.innerWidth = 600;
       try {
         const ui = open("#/models");
-        fireEvent.click(await ui.view.findByLabelText("Open the menu"));
+        fireEvent.click(await ui.view.findByLabelText("Toggle sidebar"));
         await waitFor(() => within(document.body).getByRole("dialog"));
         expect(rail()).toBeNull();
       } finally {

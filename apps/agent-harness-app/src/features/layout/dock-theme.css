@@ -36,14 +36,13 @@
 
 /* The library still allocates the full group minus its real tab header. The
    pane renderer owns the inset body, including overlay-rendered chat panes. */
-@media (min-width: 1024px) {
-  .dock-theme {
-    --dv-group-view-background-color: var(--sidebar);
-    --dv-tabs-and-actions-container-background-color: var(--sidebar);
-    --dv-separator-border: transparent;
-  }
 
-  .dock-theme .dv-tabs-and-actions-container {
-    border-bottom: 0;
-  }
+.dock-theme {
+  --dv-group-view-background-color: var(--sidebar);
+  --dv-tabs-and-actions-container-background-color: var(--sidebar);
+  --dv-separator-border: transparent;
+}
+
+.dock-theme .dv-tabs-and-actions-container {
+  border-bottom: 0;
 }

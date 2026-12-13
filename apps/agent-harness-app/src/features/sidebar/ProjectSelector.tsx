@@ -14,6 +14,7 @@ import { workspacePath } from "../navigation/Routes";
 import { SETTINGS_PATH } from "../settings/SettingsNav";
 import { useSidebarProject } from "./CurrentProject";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { Tip } from "./Tip";
 
 // The project selector at the bottom of the sidebar (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.1): the current project's name and repo count, a
 // menu of every project, then Tasks, Manage projects and Add folder, and "New project" as the first menu item, which opens the creation modal. There is
@@ -35,13 +36,13 @@ export function ProjectSelector() {
   const name = current?.name ?? engine.t("app.projects.select");
   const repos = detail.data === undefined ? null : repoCountLine(detail.data.repos.length, engine.t);
   return (
-    <div className="min-w-24 flex-1">
+    <div className="group/project-selector flex min-w-24 flex-1 items-center">
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={engine.t("app.projects.selected", { name })}
         aria-description={repos ?? undefined}
         title={name}
-        className="flex h-(--chrome-control-height) w-full min-w-0 items-center gap-1 rounded-lg px-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
+        className="flex h-(--chrome-control-height) min-w-0 flex-1 items-center gap-1 rounded-lg px-1 text-left text-sm outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
       >
         <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
         {repos === null ? null : <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{repos}</span>}
@@ -60,18 +61,24 @@ export function ProjectSelector() {
           </DropdownMenuItem>
         ))}
         <DropdownMenuSeparator />
-        {current === null ? null : (
-          <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&project=${encodeURIComponent(current.id)}`)}>
-            <SettingsIcon aria-hidden="true" />
-            {engine.t("app.projects.settings")}
-          </DropdownMenuItem>
-        )}
         <DropdownMenuItem disabled={current === null} onClick={() => navigate(BOARD_ROUTE)}>{engine.t("app.projects.tasks")}</DropdownMenuItem>
         <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects`)}>{engine.t("app.projects.manage")}</DropdownMenuItem>
         {/* The add-folder form lives in the Projects tab (`ProjectsTab`), so this opens that tab; it carries `add=folder` for a tab that reads it. */}
         <DropdownMenuItem onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&add=folder`)}>{engine.t("app.projects.addFolder")}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+    {current === null ? null : (
+      <Tip label={engine.t("app.projects.settings")}>
+        <button
+          type="button"
+          aria-label={engine.t("app.projects.settings")}
+          className="flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg opacity-0 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 group-hover/project-selector:opacity-100 group-focus-within/project-selector:opacity-100 [@media(hover:none)]:opacity-100"
+          onClick={() => navigate(`${SETTINGS_PATH}?tab=projects&project=${encodeURIComponent(current.id)}`)}
+        >
+          <SettingsIcon className="size-4" aria-hidden="true" />
+        </button>
+      </Tip>
+    )}
     <NewProjectDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

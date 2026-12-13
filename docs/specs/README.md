@@ -81,6 +81,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [2026-12-13-workspace-navigation-plan.md](2026-12-13-workspace-navigation-plan.md) | Route-owned Chats/Projects workspaces, session activation, project Tasks and typed EventBus implementation plan |
 | [reports/2026-12-13-workspace-navigation-integration.md](reports/2026-12-13-workspace-navigation-integration.md) | Coordinator review, routing/tab/Tasks and transactional event integration evidence |
 | [reports/2026-12-13-ui-clipboard-checkpoint.md](reports/2026-12-13-ui-clipboard-checkpoint.md) | Reviewed chat/tab/Projects and adaptive clipboard checkpoint, verification and activation |
+| [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |
 | [reports/2026-12-13-localization-ui-baseline.md](reports/2026-12-13-localization-ui-baseline.md) | Exact isolated pre-localization baseline comparison of eleven inherited UI failures |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [research/](research/) | Research kept for a decision, such as OpenRouter's model card format |
@@ -92,4 +93,3 @@ Plans, decision records, investigations and reports: what was decided, found or 
 ## Writing a spec
 
 A spec starts with a `Status:` line (proposed, decided, built, superseded) and the date or commit it was written against. When part of it is built, say which part and where the code departs from it, and move the how-it-works text into a page of `docs/`.
-| [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |

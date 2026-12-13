@@ -135,6 +135,14 @@ describe("tool call ids", () => {
 
 describe("the registry", () => {
   test.each([
+    [OpenAiFlavour.OpenRouter, "openai/gpt-6-luna", ReasoningReplay.Own],
+    [OpenAiFlavour.OpenAi, "openai/gpt-6-luna", ReasoningReplay.None],
+    [OpenAiFlavour.OpenRouter, "anthropic/claude-sonnet-5-5", ReasoningReplay.OwnSigned],
+  ])("%s %s retains its replay policy %s", (protocol, labModelId, replay) => {
+    expect(adapterFor({ protocol, labModelId, modelId: labModelId }).replay).toBe(replay);
+  });
+
+  test.each([
     [{ labModelId: "zai/glm-5.3", modelId: GLM }, "zai"],
     [{ labModelId: "anthropic/claude-haiku-5-5", modelId: HAIKU55 }, "anthropic"],
     [{ modelId: SONNET46 }, "anthropic"],

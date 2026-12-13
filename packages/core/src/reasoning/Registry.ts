@@ -42,6 +42,8 @@ export type AdapterKey = {
 
 export function adapterFor(key: AdapterKey): AiReasoningAdapter {
   if (key.protocol === OpenAiFlavour.OpenAi && key.dialect === OpenAiDialect.DeepSeek) return DEEPSEEK_DIRECT;
+  // OpenRouter carries structured reasoning details across tool continuations, including encrypted OpenAI blocks.
+  if (key.protocol === OpenAiFlavour.OpenRouter && key.labModelId?.startsWith("openai/")) return plainAdapter("openai", { replay: ReasoningReplay.Own });
   const lab = key.labModelId?.split("/", 1)[0];
   const byLab = lab === undefined ? undefined : ADAPTERS.find((adapter) => adapter.family === lab);
   return (

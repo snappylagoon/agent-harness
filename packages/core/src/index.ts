@@ -84,7 +84,7 @@ export { REPO_PREFIX, mergedTags, modelTags, normalTag, normalTags } from "./Mem
 export type { AiCallError } from "./Errors";
 export { AiToolSchema } from "./ToolDefinition";
 export { bedrockRuntimeClient } from "./bindings/bedrock/Binding";
-export { AiResolvedTextSettingsSchema } from "./generation/Settings";
+export { AiResolvedTextSettingsSchema, AiReasoningEffort } from "./generation/Settings";
 export type { AiResolvedDecisionSettings, AiResolvedExtractionsSettings, AiResolvedRerankSettings } from "./generation/Settings";
 export { type AiTurn, AiTurnSchema, AiStopReason, AiUsageSchema } from "./generation";
 export { textInTextOut } from "./models/Capabilities";

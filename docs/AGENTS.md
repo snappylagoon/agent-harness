@@ -163,6 +163,10 @@ Tests: `tests/marketplace/BundleAgents.test.ts` (load, refusals by key, the trus
 
 ## Binding a session to an agent
 
+The shipped orchestrator coordinates: builder implements and tests, reviewer checks the result, and explorer investigates. Quick read-only discovery is allowed. It closes implementation work only after reviewed evidence of a change or demonstrated existing fix, including visual proof for UI changes; otherwise it reports blocked or unverified work. The concise prompt's bounded benchmark and limitations are recorded in [the routing report](specs/reports/2026-12-13-orchestrator-routing-benchmark.md).
+
+Catalog edits apply to new bindings. Existing sessions retain their saved instruction snapshot after a restart. To use an updated definition in an existing idle session, call `sessions.agent.bind` again with the same agent id after the updated catalog loads. The prior binding remains in history, and the next turn uses the new revision. Project and user definitions still override shipped definitions.
+
 A session does not hold an agent id. The **binding** is a row of the table `session_agents` (`SessionAgent`, `packages/sessions/src/records/SessionAgent.ts`): `session_id`, `agent_id` (the catalog id), `agent_revision` (the hash that was bound), `role` (`AgentRole`: `primary`, or `delegate` for the child session of a catalog delegate, below), `definition_snapshot` (the normalised definition, its instructions as text, and the skills by name with the hash they had), `bound_at`, `bound_by`, `ended_at`. A session has **at most one active primary row** (`ended_at` null): a partial unique index of the table holds it on libSQL, SQLite and PostgreSQL (docs/STORAGE.md). A session with no binding runs as the host's one agent, exactly as before.
 
 | Method | Does |

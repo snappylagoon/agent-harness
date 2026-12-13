@@ -76,6 +76,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [reports/2026-12-13-state-event-slice-instructions-benchmark.md](reports/2026-12-13-state-event-slice-instructions-benchmark.md) | Existing EventBus, feature ownership and state-transition evidence for vertical-slice implementation guidance |
 | [reports/2026-12-13-composer-rail-integration.md](reports/2026-12-13-composer-rail-integration.md) | Coordinator review and combined reasoning/provider, two-state rail and public browser boundary verification |
 | [reports/2026-12-13-chrome-contract-benchmark.md](reports/2026-12-13-chrome-contract-benchmark.md) | Shared chrome geometry benchmark and desktop shell integration evidence |
+| [2026-12-13-workspace-navigation-plan.md](2026-12-13-workspace-navigation-plan.md) | Route-owned Chats/Projects workspaces, session activation, project Tasks and typed EventBus implementation plan |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [research/](research/) | Research kept for a decision, such as OpenRouter's model card format |
 | [research/openrouter-api-reference.md](research/openrouter-api-reference.md) | The OpenRouter OpenAPI spec read for the implementation (2026-12-08): the 15 operations and their schema names, the error shape, the stream events, the nullable, open-enum and strictness pitfalls with counts, the 7 bad examples, the alpha endpoints, usage and finish-reason notes |

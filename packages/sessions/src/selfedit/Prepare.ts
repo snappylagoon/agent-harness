@@ -2,7 +2,7 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
-import { listWorktrees, normalizePath, runGit } from "@agent-harness/plugin-projects";
+import { listWorktrees, normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
 
 import type { CreateWorkspaceInput, WorkspaceCreated } from "../services/ProjectWorkspaces";
@@ -115,17 +115,7 @@ export class SelfEditPreparationAdapter {
   private readonly git: GitRunner;
   private readonly secrets: SecretFilePort;
   constructor(private readonly ports: SelfEditPreparationPorts) {
-    const runner = ports.git ?? runGit;
-    const environment: Record<string, string> = {};
-    for (const name of ["PATH", "SystemRoot", "TEMP", "TMP"]) {
-      const value = process.env[name];
-      if (value !== undefined) environment[name] = value;
-    }
-    // Neither inherited provider/storage variables nor checkout hooks enter preparation.
-    this.git = (args, cwd) => {
-      try { return runner(["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`, ...args], cwd, { timeoutMs: 20_000, environment }); }
-      catch { throw new Error(`Preparation Git ${args[0] ?? "operation"} failed or timed out`); }
-    };
+    this.git = trustedWorktreeGit(ports.git);
     this.secrets = ports.secrets ?? trustedSecretFiles;
   }
 

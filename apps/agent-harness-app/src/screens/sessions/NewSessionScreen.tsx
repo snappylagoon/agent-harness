@@ -75,7 +75,7 @@ export function NewSessionScreen() {
   };
 
   return (
-    <section aria-label="New session" className={`${CHAT_CONTAINER} relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
+    <section aria-label="New session" className={`${CHAT_CONTAINER} main-surface routed-surface relative flex min-w-0 flex-1 flex-col overflow-hidden`}>
       <div className={`flex min-h-0 flex-1 flex-col overflow-y-auto pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
         <div className="m-auto flex w-full max-w-xl flex-col items-center gap-8 py-6">
           <div className="flex flex-col items-center gap-1 text-center">

@@ -1,4 +1,4 @@
-import { FolderIcon, MessagesSquareIcon, SettingsIcon, SquarePenIcon } from "lucide-react";
+import { FolderClosed, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
 import { useRef, useState } from "react";
 import type { ReactElement } from "react";
 
@@ -45,7 +45,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-1">
           {tip("New session", <Link to={NEW_SESSION_PATH} aria-label="New session" onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label("New session")}</Link>)}
           {SEGMENTS.map((one) => {
-            const Icon = one === SidebarSegment.Chats ? MessagesSquareIcon : FolderIcon;
+            const Icon = one === SidebarSegment.Chats ? MessageCircle : FolderClosed;
             return <div key={one}>{tip(SEGMENT_LABEL[one], <Button variant="ghost" aria-label={SEGMENT_LABEL[one]} aria-pressed={!ownSidebar && segment === one} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
               markSegmentChosen();
               setSegment(one);

@@ -1,4 +1,4 @@
-import { ListTodoIcon, MessageSquareIcon, PlusIcon, XIcon } from "lucide-react";
+import { ListTodoIcon, MessageCircleIcon, PlusIcon, XIcon } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 
@@ -15,6 +15,7 @@ import type { Tab } from "../../features/tabs/Tabs";
 import { useChatTabs } from "../../features/tabs/useChatTabs";
 import { useIsOrchestrator } from "../../features/tabs/useIsOrchestrator";
 import { ChatView } from "./ChatScreen";
+import { MainSurface } from "../../layout/MainSurface";
 
 // The content of a chat as file-style tabs (several things in view at once, per chat): an orchestrator's chat has first its Tasks, then the orchestrator's chat, then whatever
 // a person opened with "+" or from the sidebar hierarchy (an agent's session today). A regular chat (any other agent, or none) has no strip: the dock draws its panes. The chat tab stays mounted while another is shown, so a draft and
@@ -23,7 +24,7 @@ import { ChatView } from "./ChatScreen";
 /** The first tab: every chat is the orchestrator's (the session's own title is in the header of the chat). */
 const ORCHESTRATOR_LABEL = "Orchestrator";
 
-const TAB_ICON = { [TabKind.Chat]: MessageSquareIcon, [TabKind.Tasks]: ListTodoIcon, [TabKind.Session]: MessageSquareIcon } as const;
+const TAB_ICON = { [TabKind.Chat]: MessageCircleIcon, [TabKind.Tasks]: ListTodoIcon, [TabKind.Session]: MessageCircleIcon } as const;
 
 /** An agent's session shown as a tab: its chat, with a switch to its Tasks (its own issue, see `TasksPane`). The chat stays mounted while Tasks is shown. */
 function AgentTab({ sessionId, workspaceId, onShowChat }: { sessionId: string; workspaceId: string; onShowChat: () => void }) {
@@ -142,13 +143,13 @@ function Workspace({ sessionId, orchestrator }: { sessionId: string; orchestrato
         </div> : null}
         {orchestrator === true ? <AddTab rootId={sessionId} opened={strip.tabs} onOpen={strip.open} /> : null}
       </div>
-      <div role={orchestrator === true ? "tabpanel" : undefined} id={`panel-${CHAT_TAB_ID}`} aria-labelledby={orchestrator === true ? `tab-${CHAT_TAB_ID}` : undefined} hidden={shown.kind !== TabKind.Chat} className={shown.kind === TabKind.Chat ? "flex min-h-0 min-w-0 flex-1" : "hidden"}>
+      <MainSurface role={orchestrator === true ? "tabpanel" : undefined} id={`panel-${CHAT_TAB_ID}`} aria-labelledby={orchestrator === true ? `tab-${CHAT_TAB_ID}` : undefined} hidden={shown.kind !== TabKind.Chat} className={shown.kind === TabKind.Chat ? "headed-surface" : "hidden"}>
         <ChatView sessionId={sessionId} shortcut={shown.kind === TabKind.Chat} />
-      </div>
+      </MainSurface>
       {shown.kind === TabKind.Chat ? null : (
-        <div role="tabpanel" id={`panel-${shown.id}`} aria-labelledby={`tab-${shown.id}`} className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <MainSurface role="tabpanel" id={`panel-${shown.id}`} aria-labelledby={`tab-${shown.id}`} className="headed-surface">
           {shown.kind === TabKind.Tasks ? <TasksPane sessionId={sessionId} /> : <AgentTab key={shown.sessionId} sessionId={shown.sessionId} workspaceId={sessionId} onShowChat={() => strip.select(CHAT_TAB_ID)} />}
-        </div>
+        </MainSurface>
       )}
     </section>
   );

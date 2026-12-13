@@ -28,7 +28,7 @@ export function MainArea({ title, fullBleed, outlet }: { title: string; fullBlee
         <SidebarTrigger className="size-(--chrome-control-height)" aria-label="Open the menu" />
         <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
       </header>
-      <div className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
+      <div className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `main-surface routed-surface min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
         <Suspense fallback={<ScreenSkeleton fullBleed={fullBleed} />}>{outlet}</Suspense>
       </div>
     </SidebarInset>

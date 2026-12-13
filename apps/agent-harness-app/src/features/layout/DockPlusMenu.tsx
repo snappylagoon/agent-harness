@@ -1,4 +1,4 @@
-import { FileDiffIcon, GlobeIcon, LayoutGridIcon, ListTodoIcon, MessageSquarePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
+import { FileDiffIcon, GlobeIcon, LayoutGridIcon, ListTodoIcon, MessageCirclePlusIcon, PlugIcon, PlusIcon, SquareTerminalIcon, UsersIcon } from "lucide-react";
 import type { IDockviewHeaderActionsProps } from "dockview-react";
 
 import { Button } from "@/components/ui/button";
@@ -83,7 +83,7 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
           </DropdownMenuGroup>
         ) : null}
         <DropdownMenuItem disabled={full} onClick={() => void openChat(null)}>
-          <MessageSquarePlusIcon />
+          <MessageCirclePlusIcon />
           {PLUS_MENU_TEXT.newChat}
         </DropdownMenuItem>
         <DropdownMenuSub>

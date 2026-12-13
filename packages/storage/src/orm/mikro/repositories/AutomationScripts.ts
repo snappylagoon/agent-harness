@@ -1,4 +1,4 @@
-import { AutomationScriptState } from "@agent-harness/protocol";
+import { AutomationScriptState } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { AutomationScript, IAutomationScriptRepository } from "@agent-harness/sessions";
 import { AutomationScriptEntity } from "../EntitiesAutomation";

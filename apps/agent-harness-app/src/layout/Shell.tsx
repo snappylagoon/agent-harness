@@ -14,11 +14,12 @@ import type { RouteDef } from "../router/Router";
 import { PLUGIN_ROUTE_PREFIX } from "../router/Routes";
 import { MainArea, PAGE_GUTTERS, ScreenSkeleton } from "./MainArea";
 import { ShellFrame } from "./ShellFrame";
+import { ShellNavigation, useShellNavigationWidth } from "./ShellNavigation";
 
 // The palette (cmdk and its dialog) is a separate chunk, loaded right after the first paint.
 const CommandPalette = lazy(() => import("../features/palette/CommandPalette").then((module) => ({ default: module.CommandPalette })));
 
-// The frame every screen is drawn in: the shadcn Sidebar (search and new session on top, the session list, the icon bar of the route table
+// The frame every screen is drawn in: global shell navigation, the shadcn content Sidebar (search, the session list, the icon bar of the route table
 // below), the outlet, the command palette (Ctrl or Cmd + K) and the toasts. The shell also mounts the notification sync (the bus subscription, the presence and
 // the OS notice), so the inbox badge and the system notice work whichever screen is open.
 
@@ -26,6 +27,7 @@ export { PAGE_GUTTERS, ScreenSkeleton };
 
 export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: string }) {
   const path = useHashPath();
+  const [railWidth, setRailWidth] = useShellNavigationWidth();
   useBusInvalidation();
 
   const match = matchRoute(routes, path);
@@ -62,6 +64,8 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
 
   return (
     <ShellFrame
+      navigation={<ShellNavigation routes={routes} home={home} width={railWidth} onWidthChange={setRailWidth} />}
+      navigationWidth={railWidth}
       before={<NotificationSync />}
       left={match?.route.sidebar === undefined ? <SidebarFrame routes={routes} /> : <match.route.sidebar />}
       main={<MainArea title={match?.route.title ?? "Agent Harness"} fullBleed={fullBleed} outlet={outlet} />}

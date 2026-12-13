@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 import { Sidebar, SidebarProvider, SidebarRail, useSidebar } from "@/components/ui/sidebar";
 import { useHashPath } from "../router/Router";
@@ -24,18 +24,31 @@ function CloseSheetOnNavigate() {
 }
 
 /** The frame of the shell: the sidebar provider, the left sidebar slot, the main area, the right sidebar slot, and the overlays (children) after them. */
-export function ShellFrame({ before, left, main, right, children }: { before?: ReactNode; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
+export function ShellFrame({ before, navigation, navigationWidth = 0, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; navigationWidth?: number; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
   return (
-    <SidebarProvider className="h-svh min-h-0 overflow-hidden">
+    <SidebarProvider className="h-svh min-h-0 overflow-hidden" style={{ "--shell-navigation-width": `${navigationWidth}px` } as CSSProperties}>
+      <ShellFrameContents before={before} navigation={navigation} left={left} main={main} right={right}>{children}</ShellFrameContents>
+    </SidebarProvider>
+  );
+}
+
+function ShellFrameContents({ before, navigation, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
+  const { isMobile, openMobile } = useSidebar();
+  return (
+    <>
       <CloseSheetOnNavigate />
       {before}
+      {navigation !== undefined && isMobile && openMobile ? <div className="w-10 shrink-0" aria-hidden="true" /> : navigation}
       <Sidebar>
-        {left}
+        <div className="flex h-full min-h-0">
+          {isMobile && openMobile ? navigation : null}
+          <div className="flex min-h-0 min-w-0 flex-1 flex-col">{left}</div>
+        </div>
         <SidebarRail />
       </Sidebar>
       {main}
       {right}
       {children}
-    </SidebarProvider>
+    </>
   );
 }

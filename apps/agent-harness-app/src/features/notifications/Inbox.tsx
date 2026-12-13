@@ -9,8 +9,9 @@ import { SelfEditApprovalCards, useSelfEditApprovalEvents } from "./SelfEditAppr
 import { useAskNotices } from "./AskNotices";
 import { useDismiss, useMarkSeen, useNotificationEvents, useNotifications, usePresence } from "./Notifications";
 import type { NotificationItem } from "./Notifications";
+import { Tip } from "../sidebar/Tip";
 
-// The inbox: a bell with the unseen count in the sidebar header and a popover with the list (fixed title, time; a click opens the session and marks the item
+// The inbox: a bell with the unseen count in the shell rail footer and a popover with the list (fixed title, time; a click opens the session and marks the item
 // seen; a dismiss button; "Mark all seen"). `NotificationSync` is what keeps it live: the bus subscription, the presence and the OS notice.
 
 /** Mounted once by the shell: the subscription to `notification.*`, the OS notice and the presence report. */
@@ -40,7 +41,7 @@ function Row({ item, onOpen, onDismiss }: { item: NotificationItem; onOpen: (ite
   );
 }
 
-export function InboxButton() {
+export function InboxButton({ expanded = false }: { expanded?: boolean }) {
   const [open, setOpen] = useState(false);
   const inbox = useNotifications();
   const markSeen = useMarkSeen();
@@ -59,17 +60,21 @@ export function InboxButton() {
     }
   };
 
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={label} data-testid="inbox-button" className="relative shrink-0 text-muted-foreground" />}>
-        <BellIcon aria-hidden="true" />
+  const trigger = (
+      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={label} data-testid="inbox-button" className={`relative h-8 shrink-0 justify-start gap-0 border-0 p-0 text-muted-foreground ${expanded ? "w-full" : "w-8"}`} />}>
+        <span className="flex size-8 shrink-0 items-center justify-center"><BellIcon aria-hidden="true" /></span>
+        {expanded ? <span className="whitespace-nowrap pr-2">Notifications</span> : null}
         {unseen === 0 ? null : (
           <span data-testid="inbox-badge" aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] leading-none font-medium text-primary-foreground">
             {unseen > 99 ? "99+" : unseen}
           </span>
         )}
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72" aria-label="Notifications" data-testid="inbox">
+  );
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      {expanded ? trigger : <Tip label="Notifications" side="right">{trigger}</Tip>}
+      <PopoverContent side="right" align="end" className="w-72" aria-label="Notifications" data-testid="inbox">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-medium">Notifications</span>
           <Button variant="ghost" size="xs" disabled={unseen === 0} onClick={() => markSeen.mutate({ all: true })}>

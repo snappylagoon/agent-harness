@@ -82,7 +82,7 @@ export function manifestTests(): void {
       const { connection } = world();
       const view = open("#/models", connection);
       await waitFor(() => expect(navNames()).toContain("Demo docs"), WAIT);
-      expect(navNames()).toEqual(["Settings", "Options", "Demo docs", "Demo panel", "Models and usage", "Theme"]); // Usage and the theme menu are at the end
+      expect(navNames()).toEqual(["Options", "Demo docs", "Demo panel", "Models and usage", "Theme"]); // Usage and the theme menu are at the end
       // the settings page has its own sidebar: the plugin's tab is one of its options, under Extensions
       window.location.hash = "#/settings";
       fireEvent.click(await view.findByRole("tab", { name: "Demo plugin" }));

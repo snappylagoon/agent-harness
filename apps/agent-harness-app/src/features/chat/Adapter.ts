@@ -25,9 +25,35 @@ const TITLE: Readonly<Record<ToolStatus, (name: string) => string>> = {
   denied: (name) => `Denied ${name}`,
 };
 
-export const toolLine = (tool: ToolView): { readonly status: LineStatus; readonly title: string } => ({
-  status: LINE_STATUS[tool.status],
-  title: TITLE[tool.status](tool.name),
+/** Display outcome only: process failures do not change a completed tool's transport state. */
+export type ToolPresentationOutcome =
+  | { readonly status: Exclude<ToolStatus, "failed"> }
+  | { readonly status: "failed"; readonly detail: string | null };
+
+// Active execution wins over stale result text. Terminal errors win over a successful shell header.
+// Completed shell results: nonzero/absent exit, timeout or cancellation -> failed; zero -> succeeded.
+export function toolPresentationOutcome(tool: ToolView, shell = bashView(tool)): ToolPresentationOutcome {
+  switch (tool.status) {
+    case "pending":
+    case "awaiting_approval":
+    case "running":
+    case "denied":
+      return { status: tool.status };
+    case "failed":
+      return { status: "failed", detail: null };
+    case "succeeded":
+      if (tool.isError) return { status: "failed", detail: null };
+      if (shell?.aborted) return { status: "failed", detail: "cancelled" };
+      if (shell?.timedOut) return { status: "failed", detail: "timed out" };
+      if (shell?.exit !== null && shell?.exit !== undefined && shell.exit !== 0) return { status: "failed", detail: `exit ${shell.exit}` };
+      if (shell?.noExit) return { status: "failed", detail: "no exit code" };
+      return { status: "succeeded" };
+  }
+}
+
+export const toolLine = (tool: ToolView, outcome = toolPresentationOutcome(tool)): { readonly status: LineStatus; readonly title: string } => ({
+  status: LINE_STATUS[outcome.status],
+  title: outcome.status === "failed" && outcome.detail !== null ? `Failed ${tool.name} (${outcome.detail})` : TITLE[outcome.status](tool.name),
 });
 
 /** Reasoning is a running line while the turn is live, a collapsed "Thought" after. */
@@ -179,13 +205,14 @@ export type BashView = {
   readonly exit: number | null;
   readonly timedOut: boolean;
   readonly aborted: boolean;
+  readonly noExit: boolean;
   readonly output: string;
   /** The first lines of the output, and how many more there are. */
   readonly shown: string;
   readonly hiddenLines: number;
 };
 
-const STATUS_LINE = /^\[(exit (\d+|none) in [\d.]+ s|timed out after [^\]]*|aborted after [^\]]*)\]\n?/;
+const STATUS_LINE = /^\[(exit (-?\d+|none) in [\d.]+ s|timed out after [^\]\r\n]*|aborted after [^\]\r\n]*)\](?:\r?\n|$)/;
 
 /** The view of a `bash` call (`tool.name` is `bash`), or null for any other tool. The output is the tool's own text, shown as it is, never as markup. */
 export function bashView(tool: ToolView): BashView | null {
@@ -205,6 +232,7 @@ export function bashView(tool: ToolView): BashView | null {
     exit: code === undefined || code === "none" ? null : Number(code),
     timedOut: status?.[1]?.startsWith("timed out") ?? false,
     aborted: status?.[1]?.startsWith("aborted") ?? false,
+    noExit: code === "none",
     output,
     shown: lines.slice(0, BASH_OUTPUT_LINES).join("\n"),
     hiddenLines: Math.max(0, lines.length - BASH_OUTPUT_LINES),

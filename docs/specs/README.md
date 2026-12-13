@@ -51,6 +51,13 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [DOCK_WORKSPACE_PLAN.md](DOCK_WORKSPACE_PLAN.md) | A docking main area (left sidebar, dock, right sidebar) with several chats side by side, terminals, a browser pane and agent terminal tools: how Orca and peers do it, the layout engine, pty placement and stream protocol, browser embedding, layout persistence, the protocol additions, the security model, Windows specifics, phases D0 to D12 with gates, risks and the owner's open decisions. Approved; D1 to D8 and D12 built (the dock is on by default); D9 to D11 and D7.4 not built; the e2e specs and the full run are left to the final stage |
 | [FREEHAND_ADOPTION_PLAN.md](FREEHAND_ADOPTION_PLAN.md) | Taking seven things from the FreeHand harness, each measured first: bash output spilled to a file, a per-turn folder snapshot with a Changes feed and undo (and "Accept edits" for bash), longer-running bash, a per-turn meter line, errors as information, and an evidence gate (rule, guard, A/B bench). Decisions, phases F0 to F7, risks, not adopted. Owner approved scope on 2026-12-12. Built on the branch `feat/freehand-adoption` (F0 to F4, F6, F7); the `minimal` agent (F5) was removed at the owner's decision. Proven live on Haiku: the Changes and Dock specs; not proven live: spill, meter, `tell_model`; the bench report and the golden runs are pending. Defaults unchanged (F7 decision in the plan) |
 
+## Full Browser investigation and plan
+
+| Spec | What it holds |
+|---|---|
+| [2026-12-13-full-browser-investigation.md](2026-12-13-full-browser-investigation.md) | Current Browser restriction owners, locked native stack, Brave/WebView2/CEF comparison, official API evidence and unverified native feasibility gates |
+| [2026-12-13-full-browser-plan.md](2026-12-13-full-browser-plan.md) | Proposed Windows-first native browsing slices, typed state/events, isolated profiles, dock geometry/security gates, ownership and verification; no product changes implemented |
+
 ## Evidence
 
 - [DeepSeek and OpenRouter defaults](reports/DEEPSEEK_OPENROUTER_DEFAULTS.md): built and locally verified; three exact offerings, bounded live calls, credentials and desktop runtime evidence (2026-12-13).

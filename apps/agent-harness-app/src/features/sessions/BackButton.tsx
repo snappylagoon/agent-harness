@@ -5,11 +5,10 @@ import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { navigate, pathFor } from "../../router/Router";
-import { Tip } from "../sidebar/Tip";
-import { showChatTab } from "../tabs/useChatTabs";
+import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { usePane } from "../layout/PaneContext";
+import { Tip } from "../sidebar/Tip";
 import { BackKind, backTarget, isBackKey } from "./Back";
 
 // The arrow at the left of a sub-agent session's title: back to the chat that started it (docs/APP.md, "Back to the parent chat"). Nothing is drawn
@@ -17,7 +16,6 @@ import { BackKind, backTarget, isBackKey } from "./Back";
 
 /** Open a session's Chat tab as a screen: the way Back goes to a parent and a result card goes to its sub-agent. */
 export function openSession(sessionId: string): void {
-  showChatTab(sessionId);
   navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
 }
 
@@ -34,7 +32,7 @@ export function BackButton({ parentId, workspaceId, onShowChat, keys: keysOn = t
     }
     // The parent's Chat tab, in the workspace the session is a tab of or in the parent's own.
     if (target.kind === BackKind.Tab) {
-      showChatTab(target.parentId);
+      openSession(target.parentId);
       onShowChat?.();
     } else {
       openSession(target.parentId);

@@ -1,10 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
 
 
 // The ONE root-resolution helper of the app: the root chat of a session (a sub-agent's session has a `parent_session_id`, a root has none) and
-// the project that root is bound to. The sidebar scope (`features/sidebar/ScopeFollow.ts`) and the tasks of a sub-agent's session (S4) both use it,
+// the project that root is bound to. The navigation owner and sidebar ancestry queries both use it,
 // so "which chat does this session belong to" has one answer. Never walk `parentSessionId` anywhere else.
 
 /** How far up the walk goes: a deeper chain (or a cycle the host should not have) stops here. */
@@ -46,7 +47,7 @@ export type RootPhase = "pending" | "ready" | "failed";
 export function useRootScope(sessionId: string | null): { rootId: string | null; projectId: string | null; ready: boolean; reading: RootPhase } {
   const client = useClient();
   const query = useQuery({
-    queryKey: ["sessions", "root", sessionId],
+    queryKey: keys.sessions.root(sessionId),
     queryFn: async () => {
       const { rootId } = await rootOf(client, sessionId as string);
       return { rootId, projectId: await projectOfRoot(client, rootId) };

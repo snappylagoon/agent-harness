@@ -1,5 +1,3 @@
-import { useQuery } from "@tanstack/react-query";
-import { listAllSessions } from "../../features/sessions/ListAll";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { LoadNotice } from "@/components/LoadNotice";
@@ -8,20 +6,21 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/comp
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClient } from "../../client/ClientProvider";
 import { loadState } from "../../client/LoadState";
-import { keys } from "../../client/Query";
-import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
 import { CHAT_CONTAINER, CHAT_GUTTERS, ComposerDock, dockPadding, useDock } from "../../features/chat/ComposerDock";
-import { MODEL_LABEL, NO_CHOICE, labelsForModel, turnSettings } from "../../features/chat/Settings";
 import type { ModelChoice } from "../../features/chat/Settings";
+import { MODEL_LABEL, NO_CHOICE, labelsForModel, turnSettings } from "../../features/chat/Settings";
+import { useSidebarProject } from "../../features/sidebar/CurrentProject";
+import { useScopedSessions } from "../../features/sidebar/ScopedSessions";
+import { ComposerSlot } from "../../features/surfaces/ComposerSlot";
 import { formatRelative } from "../../lib/Format";
 import { hashParam } from "../../lib/Hash";
 import { notifyError } from "../../lib/Toast";
 import { APP_VERSION } from "../../lib/Version";
 import { Link, navigate, pathFor, useHashPath } from "../../router/Router";
-import { IDLE_SEND, runSend } from "./SendSteps";
-import type { SendState } from "./SendSteps";
 import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from "./paths";
 import { recentSessions } from "./Recent";
+import type { SendState } from "./SendSteps";
+import { IDLE_SEND, runSend } from "./SendSteps";
 import { useCreateSession } from "./useCreateSession";
 
 // The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
@@ -35,7 +34,7 @@ export function NewSessionScreen() {
   const createSession = useCreateSession();
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
   const dock = useDock();
-  const list = useQuery({ queryKey: keys.sessions.list(), queryFn: () => listAllSessions(client, {}) });
+  const list = useScopedSessions(useSidebarProject());
   const recent: Recent[] = useMemo(() => recentSessions(list.data ?? []), [list.data]);
 
   // The palette's "New session" (`#/sessions?new=1`) and the chat's New session button land here: the composer is focused on arrival (the

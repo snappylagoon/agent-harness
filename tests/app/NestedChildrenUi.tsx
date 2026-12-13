@@ -6,12 +6,11 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, keys, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { NestedChildren } from "@agent-harness/app/features/sidebar/NestedChildren";
-import { resetChatTabs } from "@agent-harness/app/features/tabs/useChatTabs";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
 export function nestedChildrenTests(): void {
-  afterEach(() => { cleanup(); resetChatTabs(); });
+  afterEach(() => { cleanup(); });
 
   describe("hierarchy disclosure", () => {
     test("collapse survives refresh and parent rerender, keeps status visible, and expansion restores reachable children", async () => {

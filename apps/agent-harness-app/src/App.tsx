@@ -5,17 +5,16 @@ import { ClientProvider } from "./client/ClientProvider";
 import { createQueryClient } from "./client/Query";
 import type { Connection } from "./connection/Connect";
 import { useAttentionTitle } from "./features/attention/useWindowTitle";
+import { WorkspaceNavigationProvider } from "./features/navigation/WorkspaceNavigation";
 import { ThemeProvider } from "./features/theme/ThemeProvider";
-import { startPath } from "./features/layout/LastPlace";
-import { flagValue } from "./features/settings/Flags";
 import { Shell } from "./layout/Shell";
-import { HOME_PATH, routes } from "./routes";
 import type { RouteDef } from "./router/Router";
 import { createRouteRegistry, useRouteList } from "./router/Routes";
+import { HOME_PATH, routes } from "./routes";
 import { registerBuiltins } from "./slots/Builtins";
 import { SlotsProvider } from "./slots/Slot";
-import { UiSync } from "./slots/Sync";
 import { createSlotRegistry } from "./slots/Slots";
+import { UiSync } from "./slots/Sync";
 
 // The providers, in the order every screen relies on: the theme, the client (who to talk to), the query cache, then the shell and the route table.
 // `routes` and `home` are parameters so a test can mount a smaller table.
@@ -32,7 +31,6 @@ function AttentionTitle({ demo }: { demo: boolean }) {
 export function App({ connection, table = routes, home = HOME_PATH }: { connection: Connection; table?: readonly RouteDef[]; home?: string }) {
   const queryClient = useMemo(() => createQueryClient(), []);
   // Where `#/` goes: the chat the person left (dock on), else the new-chat landing. Read once, at mount; a table with its own `home` (a test) keeps it.
-  const start = useMemo(() => (home === HOME_PATH ? startPath(home, flagValue("dockEnabled")) : home), [home]);
   // One route registry and one slot registry per mounted app, with the built-ins in them before the first render (an effect would draw the
   // sidebar empty once). The route registry is seeded from the table; the slot registry gets the app's own entries (the palette's actions).
   const routeRegistry = useMemo(() => createRouteRegistry(table), [table]);
@@ -58,7 +56,7 @@ export function App({ connection, table = routes, home = HOME_PATH }: { connecti
           <SlotsProvider registry={slots}>
             <UiSync />
             <AttentionTitle demo={connection.mode === "demo"} />
-            <Shell routes={routeList} home={start} />
+            <WorkspaceNavigationProvider home={home}><Shell routes={routeList} home={home} /></WorkspaceNavigationProvider>
           </SlotsProvider>
         </QueryClientProvider>
       </ClientProvider>

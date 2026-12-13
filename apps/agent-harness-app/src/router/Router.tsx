@@ -1,5 +1,5 @@
-import { useSyncExternalStore } from "react";
 import type { AnchorHTMLAttributes, ComponentType, ReactNode } from "react";
+import { useSyncExternalStore } from "react";
 
 // A hash router in a few lines: the app is a local page (Tauri's asset protocol, a dev server, a file), where `#/sessions/abc` needs
 // no server rewrite rule and no dependency. Routes are plain data (`RouteDef`); `routes.tsx` is the table.
@@ -48,7 +48,7 @@ export function matchRoute(routes: readonly RouteDef[], path: string): Match | n
     const fits = pattern.every((part, index) => {
       const value = actual[index]!;
       if (part.startsWith(":")) {
-        params[part.slice(1)] = decodeURIComponent(value);
+        try { params[part.slice(1)] = decodeURIComponent(value); } catch { return false; }
         return true;
       }
       return part === value;
@@ -74,9 +74,11 @@ export const pathFor = (pattern: string, params: RouteParams = {}): string =>
     .map((part) => (part.startsWith(":") ? encodeURIComponent(params[part.slice(1)] ?? "") : part))
     .join("/")}`;
 
+const locationListeners = new Set<() => void>();
 const subscribe = (notify: () => void): (() => void) => {
+  locationListeners.add(notify);
   window.addEventListener("hashchange", notify);
-  return () => window.removeEventListener("hashchange", notify);
+  return () => { locationListeners.delete(notify); window.removeEventListener("hashchange", notify); };
 };
 
 export function useHashPath(): string {
@@ -102,13 +104,31 @@ export function forgetPlace(): void {
   placeBefore = null;
 }
 
-export function navigate(path: string): void {
-  window.location.hash = hashOf(path);
+export type NavigationHandler = (path: string, replace: boolean) => void;
+let navigationHandler: NavigationHandler | null = null;
+export function installNavigationHandler(handler: NavigationHandler): () => void {
+  navigationHandler = handler;
+  return () => { if (navigationHandler === handler) navigationHandler = null; };
+}
+/** The owner alone commits addresses. History API updates notify our external store explicitly. */
+export function commitNavigation(path: string, replace: boolean): void {
+  if (pathOfHash(window.location.hash) === path) return;
+  window.history[replace ? "replaceState" : "pushState"](null, "", hashOf(path));
+  locationListeners.forEach((notify) => notify());
+}
+export function navigate(path: string, options: { readonly replace?: boolean } = {}): void {
+  if (navigationHandler !== null) navigationHandler(path, options.replace === true);
+  else commitNavigation(path, options.replace === true);
 }
 
-export function Link({ to, children, ...rest }: { to: string; children?: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
+export function Link({ to, children, onClick, ...rest }: { to: string; children?: ReactNode } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href">) {
   return (
-    <a href={hashOf(to)} {...rest}>
+    <a href={hashOf(to)} {...rest} onClick={(event) => {
+      onClick?.(event);
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || (rest.target !== undefined && rest.target !== "_self") || rest.download !== undefined) return;
+      event.preventDefault();
+      navigate(to);
+    }}>
       {children}
     </a>
   );

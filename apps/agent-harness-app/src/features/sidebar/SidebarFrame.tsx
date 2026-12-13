@@ -2,12 +2,12 @@ import { SearchIcon } from "lucide-react";
 import { useState } from "react";
 
 import { SidebarFooter, SidebarHeader } from "@/components/ui/sidebar";
-import { matchRoute, useHashPath } from "../../router/Router";
 import type { RouteDef } from "../../router/Router";
-import { SidebarSegment, useCurrentProject, useSidebarSegment } from "./CurrentProject";
+import { matchRoute, useHashPath } from "../../router/Router";
+import { useResolvedSession } from "../navigation/WorkspaceNavigation";
+import { useSidebarProject } from "./CurrentProject";
 import { NavBar } from "./NavBar";
 import { ProjectSelector } from "./ProjectSelector";
-import { useScopeFollowsSession } from "./ScopeFollow";
 import { SessionList } from "./SessionList";
 
 // Chats and Projects share one scrolling session list; Projects adds its project selector.
@@ -16,13 +16,10 @@ import { SessionList } from "./SessionList";
 export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
   const path = useHashPath();
   const [query, setQuery] = useState("");
-  const [segment] = useSidebarSegment();
-  const projects = segment === SidebarSegment.Projects;
-  const [selected] = useCurrentProject();
-  const projectId = projects ? selected : null;
+  const projectId = useSidebarProject();
+  const projects = projectId !== null;
   const match = matchRoute(routes, path);
-  const currentId = match?.route.id === "chat" ? (match.params.id ?? null) : null;
-  useScopeFollowsSession(currentId);
+  const currentId = useResolvedSession() ?? null;
 
   // In Projects only the selected project's chats are listed; with none selected the pane asks for one (the chats with no project are the Chats segment)
   const chats =

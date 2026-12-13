@@ -7,7 +7,6 @@ import { localCaller } from "@agent-harness/api";
 import { createLocalClient } from "@agent-harness/client-sdk/index";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
-import { PROJECT_KEY, SEGMENT_KEY, SidebarSegment, resetCurrentProject, resetSidebarSegment } from "@agent-harness/app/features/sidebar/CurrentProject";
 import { runGit } from "@agent-harness/plugin-projects";
 
 import { ANN, cleanup as stopServer, startServer } from "../api/Support";
@@ -151,10 +150,8 @@ export function liveUiTests(): void {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     });
     afterEach(() => {
-      window.localStorage.removeItem(PROJECT_KEY);
-      window.localStorage.removeItem(SEGMENT_KEY);
-      resetCurrentProject();
-      resetSidebarSegment();
+
+
     });
 
     /** The app open on a project, with a sidebar panel whose list reads one level of `path`. */
@@ -166,10 +163,8 @@ export function liveUiTests(): void {
       });
       const connection: Connection = { mode: "browser", client, label: "the real host", dispose: () => client.close() };
       projectId ??= (await client.projects.create({ name: "Shop", repos: [repo] })).id;
-      window.localStorage.setItem(PROJECT_KEY, projectId);
-      window.localStorage.setItem(SEGMENT_KEY, SidebarSegment.Projects);
-      resetCurrentProject();
-      resetSidebarSegment();
+
+
       const block = { kind: "list", title_field: "name", source: { method: "files.tree", params: { project_id: "${project.id}", path } } };
       await tree.host.kernel.mount({ id: "explorer", module: FIXTURE, options: { entries: { files: { slot: "app.sidebar.right", order: 1, kind: "panel", title: "Files", blocks: [block] } } } } as never);
       window.location.hash = "#/models";

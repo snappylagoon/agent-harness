@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
 
-import { entriesOf, orchestratorLayout, regularLayout } from "@agent-harness/app/features/layout/ChatModel";
 import { Axis, Direction, LAYOUT_MAX_CHARS, LayoutScopeKind, MAX_CHAT_PANES, PaneKind, layoutKey } from "@agent-harness/app/features/layout/Constants";
 import {
   chatPanesToSuspend,
@@ -30,7 +29,7 @@ import {
 import type { DockTree, LayoutDoc, PaneRef } from "@agent-harness/app/features/layout/Layout";
 import { paneIsReadOnly } from "@agent-harness/app/features/layout/PaneContext";
 import { flushLayouts, getLayout, installLayoutFlush, resetLayouts, setLayout, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
-import { fixedTabs, sessionTab } from "@agent-harness/app/features/tabs/Tabs";
+import { reconcileProjectTasks } from "@agent-harness/app/features/layout/ProjectTasks";
 
 // The layout model (pure), its persisted store, and the chat strips as a layout.
 
@@ -222,7 +221,7 @@ describe("the persisted store", () => {
     expect(store[savedKey("round")]).toBeDefined();
     const before = getLayout(mine);
     resetLayouts();
-    expect(getLayout(mine)).toEqual(before);
+    expect(getLayout(mine)).toEqual({ ...before, active: groupsOf(before.dock).find((group) => group.active !== null)?.active ?? null });
     expect(getLayout(mine)).toBe(getLayout(mine));
   });
 
@@ -232,7 +231,7 @@ describe("the persisted store", () => {
   ])("%s in storage gives the default", (_name, text) => {
     const id = `bad-${text.length}`;
     store[savedKey(id)] = text;
-    expect(getLayout(own(id))).toEqual(defaultLayout(own(id)));
+    expect(getLayout(own(id))).toEqual(reconcileProjectTasks(defaultLayout(own(id))));
   });
 
   test.each([
@@ -266,24 +265,6 @@ describe("the persisted store", () => {
 
 });
 
-describe("the chat tabs as a layout", () => {
-  test("an orchestrator chat: Tasks, then the Orchestrator, then the opened agents; the first two cannot be closed", () => {
-    const opened = [{ id: "session:a1", ref: chat("a1") }];
-    const layout = orchestratorLayout("root", "Lead", opened);
-    expect(entriesOf(layout).map((entry) => entry.id)).toEqual(["tasks", "chat", "session:a1"]);
-    expect(layout.active).toBe("chat");
-    expect(groupsOf(layout.dock)).toHaveLength(1);
-    expect(fixedTabs("root", "Lead").map((tab) => [tab.id, tab.label, tab.closable])).toEqual([["tasks", "Tasks", false], ["chat", "Lead", false]]);
-    expect(sessionTab("a1", "explorer").closable).toBe(true);
-  });
-
-  test("a regular chat is one group of the open chats", () => {
-    const layout = regularLayout(["a", "b"], "b");
-    expect(tabsOf(layout)).toEqual([["a", "b"]]);
-    expect(layout.active).toBe("b");
-  });
-});
-
 describe("chat panes and sessions", () => {
   const withSessions = (sessions: Record<string, string>, active: string | null): LayoutDoc => ({
     ...doc(group("g1", Object.keys(sessions), active), Object.keys(sessions), active),
@@ -302,18 +283,18 @@ describe("chat panes and sessions", () => {
     expect(Object.fromEntries(Object.entries(opened.panes).map(([id, ref]) => [id, ref.sessionId]))).toEqual(sessions);
   });
 
-  test("openSessionPane with no chat pane focused opens one; at the cap a beside does nothing", () => {
+  test("openSessionPane opens a separate pane even beyond the live render budget", () => {
     expect(tabsOf(openSessionPane(defaultLayout(scope), "s1", { mode: "focus-or-replace" }))).toEqual([["chat:s1"]]);
     const ids = Array.from({ length: MAX_CHAT_PANES }, (_, at) => `p${at}`);
     const full = withSessions(Object.fromEntries(ids.map((id) => [id, `s-${id}`])), "p0");
-    expect(openSessionPane(full, "new", { mode: "beside" })).toBe(full);
+    expect(openSessionPane(full, "new", { mode: "beside" }).panes["chat:new"]?.sessionId).toBe("new");
   });
 
   test("chatPanesToSuspend lists the oldest hidden chat panes past the cap, and nothing below it", () => {
     const ids = Array.from({ length: MAX_CHAT_PANES + 2 }, (_, at) => `p${at}`);
     const many = withSessions(Object.fromEntries(ids.map((id) => [id, `s-${id}`])), "p9");
     expect(chatPanesToSuspend(many, ["p1", "p2", "p3", "p9"])).toEqual(["p1", "p2"]);
-    expect(chatPanesToSuspend(many, [])).toEqual([]);
+    expect(chatPanesToSuspend(many, [])).toEqual(["p0", "p1"]);
     expect(chatPanesToSuspend(base, ["a", "b"])).toEqual([]);
   });
 

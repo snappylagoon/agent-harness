@@ -2,12 +2,12 @@ import { describe, expect, test } from "bun:test";
 
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
 import { DOCKVIEW_OPTIONS, fromDockview, sameArrangement, sizesKey, toDockview } from "@agent-harness/app/features/layout/DockviewAdapter";
-import { defaultLayout, ensureTasksPane, normalize, tasksPaneId } from "@agent-harness/app/features/layout/Layout";
+import { defaultLayout, normalize } from "@agent-harness/app/features/layout/Layout";
 import type { DockTree, LayoutDoc } from "@agent-harness/app/features/layout/Layout";
 
 // The adapter between the neutral dock tree and the dock library JSON: a round trip keeps the doc, invalid JSON gives the default layout.
 
-const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
+const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[], active: string | null = tabs[0] ?? null): DockTree => ({ type: "group", id, tabs, active });
 const split = (direction: Axis, sizes: number[], ...children: DockTree[]): DockTree => ({ type: "split", direction, sizes, children });
 const doc = (dock: DockTree, ids: string[], active: string | null = null): LayoutDoc =>
@@ -77,30 +77,7 @@ describe("fromDockview with invalid input", () => {
   };
 
   test.each(Object.entries(cases))("%s gives the default layout", (_name, json) => {
-    expect(fromDockview(json, base)).toEqual(defaultLayout(scope));
-  });
-});
-
-describe("fromDockview after the library closed a chat tab", () => {
-  const chatsOf = (...ids: string[]): LayoutDoc => {
-    const base = doc(group("g1", ids), ids);
-    return { ...base, panes: Object.fromEntries(ids.map((id) => [id, { kind: PaneKind.Chat, sessionId: id.split(":")[1] ?? id }])) };
-  };
-  /** The doc after the library dropped `paneId` from its single group. */
-  const closed = (one: LayoutDoc, paneId: string): LayoutDoc => {
-    const json = JSON.parse(JSON.stringify(toDockview(one)));
-    delete json.panels[paneId];
-    json.grid.root.data[0].data.views = json.grid.root.data[0].data.views.filter((id: string) => id !== paneId);
-    return fromDockview(json, one);
-  };
-  const ids = (one: LayoutDoc): string[] => Object.keys(one.panes).sort();
-
-  test.each([
-    ["the Tasks tab of the closed chat closes with it", ["chat:a", "chat:b"], "chat:a", ["chat:b"]],
-    ["the last pane closed leaves an empty dock", ["chat:a"], "chat:a", []],
-    ["a Tasks tab stays while another pane shows the same chat", ["chat:a", "chat:a:2"], "chat:a", ["chat:a:2", tasksPaneId("a")]],
-  ])("%s", (_name, open, close, left) => {
-    expect(ids(closed(ensureTasksPane(chatsOf(...open), "a"), close))).toEqual([...left].sort());
+    expect(fromDockview(json, base)).toEqual(base);
   });
 });
 

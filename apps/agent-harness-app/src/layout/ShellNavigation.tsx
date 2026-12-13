@@ -1,17 +1,17 @@
 import { FolderClosed, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
-import { useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { RAIL_COLLAPSED_WIDTH, RAIL_EXPANDED_WIDTH, clampRailWidth, railWidthAfterKey, readRailWidth, saveRailWidth } from "@/components/ui/lib/shell-navigation-width";
 import { useSidebar } from "@/components/ui/sidebar";
-import { SidebarSegment, SEGMENT_LABEL, SEGMENTS, markSegmentChosen, useSidebarSegment } from "../features/sidebar/CurrentProject";
+import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH, newSessionPath } from "../features/navigation/Routes";
+import { useResolvedWorkspace, useWorkspaceNavigation } from "../features/navigation/WorkspaceNavigation";
+import { InboxButton } from "../features/notifications/Inbox";
 import { focusComposer } from "../features/sidebar/FocusComposer";
 import { Tip, TooltipGroup } from "../features/sidebar/Tip";
-import { InboxButton } from "../features/notifications/Inbox";
-import { Link, matchRoute, navigate, placeBeforeOwnSidebar, useHashPath } from "../router/Router";
 import type { RouteDef } from "../router/Router";
-import { NEW_SESSION_PATH } from "../screens/sessions/paths";
-import { clampRailWidth, railWidthAfterKey, readRailWidth, saveRailWidth, RAIL_COLLAPSED_WIDTH, RAIL_EXPANDED_WIDTH } from "@/components/ui/lib/shell-navigation-width";
+import { Link, matchRoute, navigate, useHashPath } from "../router/Router";
 
 const controlClass = "flex h-(--chrome-control-height) w-full shrink-0 items-center rounded-lg text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
 const iconClass = "flex size-(--chrome-control-height) shrink-0 items-center justify-center [&>svg]:size-4";
@@ -20,7 +20,8 @@ const rowClass = "flex h-(--chrome-height) shrink-0 items-center px-1";
 /** Global shell navigation; its label width is independent of the content sidebar. */
 export function ShellNavigation({ routes, home, width, onWidthChange }: { routes: readonly RouteDef[]; home: string; width: number; onWidthChange: (width: number) => void }) {
   const { isMobile, setOpen, setOpenMobile } = useSidebar();
-  const [segment, setSegment] = useSidebarSegment();
+  const workspace = useResolvedWorkspace();
+  const navigation = useWorkspaceNavigation();
   const path = useHashPath();
   const ownSidebar = matchRoute(routes, path)?.route.sidebar !== undefined;
   const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
@@ -43,15 +44,13 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
           {tip("Home", <Link to={home} aria-label="Home" onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label("Home")}</Link>)}
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-1">
-          {tip("New session", <Link to={NEW_SESSION_PATH} aria-label="New session" onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label("New session")}</Link>)}
-          {SEGMENTS.map((one) => {
-            const Icon = one === SidebarSegment.Chats ? MessageCircle : FolderClosed;
-            return <div key={one}>{tip(SEGMENT_LABEL[one], <Button variant="ghost" aria-label={SEGMENT_LABEL[one]} aria-pressed={!ownSidebar && segment === one} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
-              markSegmentChosen();
-              setSegment(one);
-              if (ownSidebar) navigate(placeBeforeOwnSidebar() ?? home);
+          {tip("New session", <Link to={newSessionPath(workspace?.scope ?? GLOBAL_WORKSPACE)} aria-label="New session" onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label("New session")}</Link>)}
+          {[{ path: CHATS_PATH, label: "Chats", Icon: MessageCircle }, { path: PROJECTS_PATH, label: "Projects", Icon: FolderClosed }].map((one) => {
+            const Icon = one.Icon;
+            return <div key={one.path}>{tip(one.label, <Button variant="ghost" aria-label={one.label} aria-pressed={navigation?.state.phase === "ready" && (navigation.state.target === one.path || navigation.state.target.startsWith(`${one.path}/`) || navigation.state.target.startsWith(`${one.path}?`))} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
+              navigate(one.path);
               if (isMobile) setOpenMobile(true); else setOpen(true);
-            }}><span className={iconClass}><Icon aria-hidden="true" /></span>{label(SEGMENT_LABEL[one])}</Button>)}</div>;
+            }}><span className={iconClass}><Icon aria-hidden="true" /></span>{label(one.label)}</Button>)}</div>;
           })}
         </div>
         <footer className="flex shrink-0 flex-col">

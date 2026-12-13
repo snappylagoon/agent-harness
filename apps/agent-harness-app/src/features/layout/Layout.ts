@@ -1,4 +1,5 @@
 import { Axis, Direction, LAYOUT_VERSION, LayoutScopeKind, MAX_CHAT_PANES, PaneKind, isPaneKind } from "./Constants";
+import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
 // The dock layout as plain data, and the named actions that change it. Pure: no React, no storage. Every action returns a normalized doc (a doc is
 // never left with an empty group, a one-child split or a dangling active pane). Maximised is local UI state, not in the doc (`toggleMaximize`).
@@ -149,6 +150,7 @@ export const mapGroup = (tree: DockTree, id: string, change: (group: DockGroup) 
 /** Show and focus `id` (no change when there is no such pane). */
 export function focusPane(doc: LayoutDoc, id: PaneId): LayoutDoc {
   const group = groupOfPane(doc, id);
+  if (doc.active === id && group?.active === id) return doc;
   return group === undefined ? doc : { ...doc, dock: mapGroup(doc.dock, group.id, (one) => ({ ...one, active: id })), active: id };
 }
 
@@ -163,6 +165,7 @@ export function openPane(doc: LayoutDoc, id: PaneId, ref: PaneRef): LayoutDoc {
 
 /** Remove a pane. When it was the focused one, the one before it in its group is focused (or the one after it, or another group's). A chat pane takes the Tasks tab of its chat with it unless another pane still shows that chat. */
 export function closePane(doc: LayoutDoc, id: PaneId): LayoutDoc {
+  if (isProjectTasksPane(doc, id)) return doc;
   const closed = removePane(doc, id);
   return doc.panes[id]?.kind === PaneKind.Chat ? dropOrphanTasks(closed) : closed;
 }
@@ -265,68 +268,40 @@ export function newChatPaneId(doc: LayoutDoc, sessionId: string): PaneId {
 }
 
 /**
- * Open a session in the dock. `focus-or-replace`: focus a chat pane that already shows it, else show it in the focused group in place of the
- * focused chat pane (a new pane when there is none). `beside`: split to the right of the focused group and open it there. At the cap of chat
- * panes a replace still works, a beside or a new pane focuses the focused pane's group instead (no change).
+ * Normal navigation uses `open-or-activate`: focus the exact chat or append it. Explicit `focus-or-replace` replaces the focused chat;
+ * `beside` opens a separate view in a split. The live render budget never removes or refuses tab identities.
  */
-export function openSessionPane(doc: LayoutDoc, sessionId: string, options: { readonly mode: "focus-or-replace" | "beside" }): LayoutDoc {
+export function openSessionPane(doc: LayoutDoc, sessionId: string, options: { readonly mode: "open-or-activate" | "focus-or-replace" | "beside"; readonly title?: string }): LayoutDoc {
   const existing = chatPanesInOrder(doc).find((id) => doc.panes[id]?.sessionId === sessionId);
-  if (existing !== undefined && options.mode === "focus-or-replace") {
-    return focusPane(doc, existing);
+  if (existing !== undefined && options.mode !== "beside") {
+    return focusPane(options.title === undefined || doc.panes[existing]?.title === options.title ? doc : updatePaneRef(doc, existing, { title: options.title }), existing);
   }
-  const ref: PaneRef = { kind: PaneKind.Chat, sessionId };
+  const ref: PaneRef = { kind: PaneKind.Chat, sessionId, ...(options.title === undefined ? {} : { title: options.title }) };
   const id = newChatPaneId(doc, sessionId);
-  const full = chatPanesInOrder(doc).length >= MAX_CHAT_PANES;
+  if (options.mode === "open-or-activate") return openPane(doc, id, ref);
   if (options.mode === "beside") {
-    return full ? doc : splitActive(doc, Axis.Row, id, ref);
+    return splitActive(doc, Axis.Row, id, ref);
   }
   const current = doc.active !== null && doc.panes[doc.active]?.kind === PaneKind.Chat ? doc.active : null;
   if (current === null) {
-    return full ? doc : openPane(doc, id, ref);
+    return openPane(doc, id, ref);
   }
   return dropOrphanTasks({ ...doc, panes: { ...doc.panes, [current]: { ...doc.panes[current], ...ref } } });
 }
 
-// ---- an orchestrator chat as panes
+// ---- legacy Tasks cleanup and session panes
 
-/** The id of the Tasks pane of an orchestrator chat: `tasks:<session>`. */
-export const tasksPaneId = (sessionId: string): PaneId => `tasks:${sessionId}`;
-
-/** The doc without the Tasks panes whose chat is no longer open (the chat pane closed, or shows another session now). */
+/** Remove legacy session Tasks on replacement; project Tasks has no session reference. */
 export function dropOrphanTasks(doc: LayoutDoc): LayoutDoc {
-  const orphans = Object.entries(doc.panes).filter(([, ref]) => ref.kind === PaneKind.Tasks && ref.sessionId !== undefined && chatPaneOf(doc, ref.sessionId) === undefined);
-  return orphans.reduce((current, [id]) => removePane(current, id), doc);
+  return Object.entries(doc.panes).filter(([, ref]) => ref.kind === PaneKind.Tasks && ref.sessionId !== undefined).reduce((next, [id]) => removePane(next, id), doc);
 }
-
-/** The first chat pane that shows `sessionId`. */
+/** First chat pane matching the session, never a Tasks or Changes association. */
 const chatPaneOf = (doc: LayoutDoc, sessionId: string): PaneId | undefined => chatPanesInOrder(doc).find((id) => doc.panes[id]?.sessionId === sessionId);
 
-/** Give the chat of `sessionId` a Tasks tab right before it in its group (the orchestrator's chat is Tasks, then Orchestrator). Focus does not move; a Tasks pane that exists, or a chat that is not open, changes nothing. */
-export function ensureTasksPane(doc: LayoutDoc, sessionId: string): LayoutDoc {
-  const chat = chatPaneOf(doc, sessionId);
-  const id = tasksPaneId(sessionId);
-  const group = chat === undefined ? undefined : groupOfPane(doc, chat);
-  if (chat === undefined || group === undefined || doc.panes[id] !== undefined) {
-    return doc;
-  }
-  const tabs = [...group.tabs];
-  tabs.splice(tabs.indexOf(chat), 0, id);
-  return normalize({ ...doc, panes: { ...doc.panes, [id]: { kind: PaneKind.Tasks, title: "Tasks", sessionId } }, dock: mapGroup(doc.dock, group.id, (one) => ({ ...one, tabs })) });
-}
+/** A new session as the last tab of the focused group. */
+export const openNewChatPane = (doc: LayoutDoc, sessionId: string): LayoutDoc => openSessionPane(doc, sessionId, { mode: "open-or-activate" });
 
-/** Show the Tasks tab of the chat `sessionId` (made when it has none) and focus it; a chat that is not open changes nothing. */
-export const showTasksPane = (doc: LayoutDoc, sessionId: string): LayoutDoc => focusPane(ensureTasksPane(doc, sessionId), tasksPaneId(sessionId));
-
-/** Whether the layout holds as many chat panes as it may (`MAX_CHAT_PANES`). */
-export const chatPanesFull = (doc: LayoutDoc): boolean => chatPanesInOrder(doc).length >= MAX_CHAT_PANES;
-
-/** A chat pane of a new session as the last tab of the focused group, focused; no change at the cap of chat panes. */
-export const openNewChatPane = (doc: LayoutDoc, sessionId: string): LayoutDoc => (chatPanesFull(doc) ? doc : openPane(doc, newChatPaneId(doc, sessionId), { kind: PaneKind.Chat, sessionId }));
-
-/** Whether a delegate (a sub-agent session) opened on its own route gets a Tasks tab: only when its root chat is not open as a pane (beside its root it is a tab of the root's group, which has the Tasks). */
-export const delegateTasksWanted = (doc: LayoutDoc, sessionId: string, rootId: string | null): boolean => rootId !== null && rootId !== sessionId && chatPaneOf(doc, rootId) === undefined;
-
-/** Open an agent's session as a tab of the group of its root chat and focus it; a pane that already shows it is only focused. At the cap of chat panes the root chat is focused instead. */
+/** Open an agent in its root's group, or the focused group when the root has no pane. */
 export function openAgentPane(doc: LayoutDoc, rootId: string, sessionId: string, title: string): LayoutDoc {
   const existing = chatPaneOf(doc, sessionId);
   if (existing !== undefined) {
@@ -334,19 +309,20 @@ export function openAgentPane(doc: LayoutDoc, rootId: string, sessionId: string,
   }
   const root = chatPaneOf(doc, rootId);
   const group = root === undefined ? undefined : groupOfPane(doc, root);
-  if (root === undefined || group === undefined || chatPanesInOrder(doc).length >= MAX_CHAT_PANES) {
-    return root === undefined ? openSessionPane(doc, sessionId, { mode: "focus-or-replace" }) : focusPane(doc, root);
+  if (root === undefined || group === undefined) {
+    return root === undefined ? openSessionPane(doc, sessionId, { mode: "open-or-activate", title }) : focusPane(doc, root);
   }
   const id = newChatPaneId(doc, sessionId);
   return normalize({ ...doc, panes: { ...doc.panes, [id]: { kind: PaneKind.Chat, sessionId, title } }, dock: mapGroup(doc.dock, group.id, (one) => ({ ...one, tabs: [...one.tabs, id], active: id })), active: id });
 }
 
-/** The chat panes to stop rendering: of the hidden ones (`hiddenIds`: a background tab), the oldest (first in the document) beyond `MAX_CHAT_PANES` in all. Their feeds stay open. */
+/** Suspend old background views first, then other unfocused views until the live budget fits; feeds and drafts remain owned by the session. */
 export function chatPanesToSuspend(doc: LayoutDoc, hiddenIds: ReadonlySet<PaneId> | readonly PaneId[]): PaneId[] {
   const hidden = new Set(hiddenIds);
   const chats = chatPanesInOrder(doc);
   const over = chats.length - MAX_CHAT_PANES;
-  return over <= 0 ? [] : chats.filter((id) => hidden.has(id)).slice(0, over);
+  const candidates = chats.filter((id) => id !== doc.active);
+  return over <= 0 ? [] : [...candidates.filter((id) => hidden.has(id)), ...candidates.filter((id) => !hidden.has(id))].slice(0, over);
 }
 
 // ---- browser panes

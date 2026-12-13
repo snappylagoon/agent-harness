@@ -1,10 +1,11 @@
+import { WorkspaceNavigationProvider } from "@agent-harness/app/features/navigation/WorkspaceNavigation";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ProjectSelector } from "@agent-harness/app/features/sidebar/ProjectSelector";
-import { useCurrentProject } from "@agent-harness/app/features/sidebar/CurrentProject";
+import { useSidebarProject } from "@agent-harness/app/features/sidebar/CurrentProject";
 
 import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 
@@ -18,7 +19,7 @@ function mount(ui: React.ReactNode, demo = createDemoBackend({ validate: true })
   const view = render(
     <ClientProvider value={value}>
       <QueryClientProvider client={createQueryClient()}>
-        {ui}
+        <WorkspaceNavigationProvider>{ui}</WorkspaceNavigationProvider>
       </QueryClientProvider>
     </ClientProvider>,
   );
@@ -26,7 +27,7 @@ function mount(ui: React.ReactNode, demo = createDemoBackend({ validate: true })
 }
 
 function Chosen() {
-  const [id] = useCurrentProject();
+  const id = useSidebarProject();
   return <output aria-label="chosen">{id ?? "none"}</output>;
 }
 
@@ -91,11 +92,11 @@ export function sidebarAgentsTests(): void {
     test("Project settings opens the Projects tab for the selected project from the selector menu", async () => {
       const demo = createDemoBackend({ validate: true });
       const project = await demo.client.projects.create({ name: "Shop", repos: [GIT] });
-      window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+      window.location.hash = `#/projects/${project.id}`;
       const { view } = mount(<ProjectSelector />, demo);
       fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Project: Shop" })));
       fireEvent.click(await waitFor(() => body().getByRole("menuitem", { name: "Project settings" })));
-      expect(window.location.hash).toBe(`#/settings?tab=projects&project=${project.id}`);
+      await waitFor(() => expect(window.location.hash).toBe(`#/settings?tab=projects&project=${project.id}`));
       await waitFor(() => expect(body().queryByRole("menuitem", { name: "Manage projects" }) === null).toBe(true));
     });
 
@@ -103,7 +104,7 @@ export function sidebarAgentsTests(): void {
       const demo = createDemoBackend({ validate: true });
       const name = "A project name that is much longer than the sidebar footer";
       const project = await demo.client.projects.create({ name, repos: [GIT] });
-      window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+      window.location.hash = `#/projects/${project.id}`;
       const { view } = mount(<ProjectSelector />, demo);
       const trigger = await waitFor(() => view.getByRole("button", { name: `Project: ${name}` }));
       await waitFor(() => expect(trigger.getAttribute("aria-description")).toBe("1 repo"));

@@ -1,11 +1,12 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { navigate } from "../../router/Router";
+import { LayoutScopeKind } from "../layout/Constants";
+import { workspacePath } from "../navigation/Routes";
 import { NewProjectForm } from "../settings/ProjectsTab";
-import { useCurrentProject } from "./CurrentProject";
 
 // The modal behind the sidebar's "New project" button: the same form as the Projects tab of the settings. The project it makes becomes the current one.
 
 export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
-  const [, setProjectId] = useCurrentProject();
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
@@ -15,7 +16,7 @@ export function NewProjectDialog({ open, onOpenChange }: { open: boolean; onOpen
         </DialogHeader>
         <NewProjectForm
           onCreated={(project) => {
-            setProjectId(project.id);
+            navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }));
             onOpenChange(false);
           }}
         />

@@ -7,8 +7,10 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { navigate } from "../../router/Router";
 import { BOARD_ROUTE } from "../../screens/board/paths";
+import { LayoutScopeKind } from "../layout/Constants";
+import { workspacePath } from "../navigation/Routes";
 import { SETTINGS_PATH } from "../settings/SettingsNav";
-import { useCurrentProject } from "./CurrentProject";
+import { useSidebarProject } from "./CurrentProject";
 import { NewProjectDialog } from "./NewProjectDialog";
 
 // The project selector at the bottom of the sidebar (docs/specs/PROJECT_WORKSPACE_PLAN.md, 3.1): the current project's name and repo count, a
@@ -23,7 +25,7 @@ export const repoCountLine = (count: number): string => `${count} ${count === 1 
 export function ProjectSelector() {
   const client = useClient();
   const [creating, setCreating] = useState(false);
-  const [projectId, setProjectId] = useCurrentProject();
+  const projectId = useSidebarProject();
   const projects = useQuery({ queryKey: keys.projects.list, queryFn: async () => (await client.projects.list({})).items, retry: false });
   const current = projects.data?.find((project) => project.id === projectId) ?? null;
   // The repo count is on the detail, as the old Projects segment read it.
@@ -50,7 +52,7 @@ export function ProjectSelector() {
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {(projects.data ?? []).map((project) => (
-          <DropdownMenuItem key={project.id} aria-label={project.name} onClick={() => setProjectId(project.id)}>
+          <DropdownMenuItem key={project.id} aria-label={project.name} onClick={() => navigate(workspacePath({ kind: LayoutScopeKind.Project, id: project.id }))}>
             <span className="flex-1 truncate">{project.name}</span>
             {project.id === current?.id ? <CheckIcon aria-hidden="true" /> : null}
           </DropdownMenuItem>

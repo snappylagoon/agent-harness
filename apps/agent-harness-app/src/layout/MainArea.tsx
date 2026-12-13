@@ -1,5 +1,5 @@
-import { Suspense } from "react";
 import type { ReactNode } from "react";
+import { Suspense } from "react";
 
 import { SidebarInset, SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +20,7 @@ export function ScreenSkeleton({ fullBleed }: { fullBleed: boolean }) {
 }
 
 /** The routed screen region: the mobile bar that opens the sidebar sheet, and the outlet inside its Suspense with the skeleton. */
-export function MainArea({ title, fullBleed, outlet }: { title: string; fullBleed: boolean; outlet: ReactNode }) {
+export function MainArea({ title, fullBleed, outlet, pending = false }: { title: string; fullBleed: boolean; outlet: ReactNode; pending?: boolean }) {
   return (
     <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
       {/* Under 768 px the sidebar is a sheet: this bar is the way to open it (the window is never narrower than 720 px). */}
@@ -28,7 +28,7 @@ export function MainArea({ title, fullBleed, outlet }: { title: string; fullBlee
         <SidebarTrigger className="size-(--chrome-control-height)" aria-label="Open the menu" />
         <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
       </header>
-      <div className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `main-surface routed-surface min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
+      <div inert={pending} aria-busy={pending} className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `main-surface routed-surface min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
         <Suspense fallback={<ScreenSkeleton fullBleed={fullBleed} />}>{outlet}</Suspense>
       </div>
     </SidebarInset>

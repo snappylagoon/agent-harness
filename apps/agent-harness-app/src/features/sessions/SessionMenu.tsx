@@ -1,5 +1,5 @@
-import { ArchiveIcon, MoreHorizontalIcon, PencilIcon, SettingsIcon, Trash2Icon, Undo2Icon } from "lucide-react";
-import { useReducer } from "react";
+import { ArchiveIcon, CodeIcon, MoreHorizontalIcon, PencilIcon, SettingsIcon, Trash2Icon, Undo2Icon } from "lucide-react";
+import { Suspense, lazy, useReducer } from "react";
 import type { ReactNode } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,11 +7,12 @@ import { cn } from "cn";
 import { Tip } from "../sidebar/Tip";
 import { useSessionActions } from "./Actions";
 import { isArchived, sessionName } from "./Edit";
-import { CLOSED_SESSION_DIALOG, SessionDialogEventType, SessionDialogKind, reduceSessionDialog, sessionOfDialog, settingsIdOfDialog } from "./SessionDialog";
+import { CLOSED_SESSION_DIALOG, SessionDialogEventType, SessionDialogKind, reduceSessionDialog, sessionOfDialog, settingsIdOfDialog, automationIdOfDialog } from "./SessionDialog";
 import type { SessionDialogKind as Kind } from "./SessionDialog";
 import { ArchiveSessionDialog, DeleteSessionDialog, RenameSessionDialog } from "./SessionDialogs";
 import type { SessionRef } from "./SessionDialogs";
 import { SessionSettingsDialog } from "./SessionSettingsDialog";
+const AutomationDialog = lazy(() => import("../automation/AutomationDialog").then((module) => ({ default: module.AutomationDialog })));
 
 // The "More options" menu of a session and the dialogs it opens. `useSessionMenu` gives the menu of a row (`menu(row)`) and the dialogs to
 // render once (`dialogs`): the sidebar and "All sessions" use the same. A live session offers Rename, Settings and Archive; an archived one
@@ -31,6 +32,7 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
         {...(className === undefined ? {} : { className })}
         onRename={() => open(SessionDialogKind.Rename, row)}
         onSettings={() => send({ type: SessionDialogEventType.Open, dialog: { kind: SessionDialogKind.Settings, sessionId: row.id } })}
+        onAutomation={() => send({ type: SessionDialogEventType.Open, dialog: { kind: SessionDialogKind.Automation, sessionId: row.id } })}
         onArchive={() => open(SessionDialogKind.Archive, row)}
         onRestore={() => actions.restore.mutate(row.id)}
         onDelete={() => open(SessionDialogKind.Delete, row)}
@@ -40,6 +42,7 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
       <>
         <RenameSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Rename)} onClose={close(SessionDialogKind.Rename)} />
         <SessionSettingsDialog sessionId={settingsIdOfDialog(dialog)} onClose={close(SessionDialogKind.Settings)} />
+        {automationIdOfDialog(dialog) !== null ? <Suspense fallback={<p role="status">Loading automation editor…</p>}><AutomationDialog key={automationIdOfDialog(dialog)!} sessionId={automationIdOfDialog(dialog)!} onClose={close(SessionDialogKind.Automation)} /></Suspense> : null}
         <ArchiveSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Archive)} onClose={close(SessionDialogKind.Archive)} onConfirm={(session) => actions.archive.mutate(session.id)} />
         <DeleteSessionDialog
           session={sessionOfDialog(dialog, SessionDialogKind.Delete)}
@@ -51,13 +54,13 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
   };
 }
 
-type Handlers = { onRename: () => void; onSettings: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
+type Handlers = { onRename: () => void; onSettings: () => void; onAutomation: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
 
 /**
  * The ellipsis button. It sits over the right end of a row (`group/row` on the row): shown while the pointer is on the row, while focus is in
  * it, while its menu is open, and always where there is no hover (touch). A sibling of the row's link, so opening it never navigates.
  */
-function SessionMenu({ row, className, onRename, onSettings, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string } & Handlers) {
+function SessionMenu({ row, className, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string } & Handlers) {
   const archived = isArchived(row);
   const name = sessionName(row.title);
   return (
@@ -74,6 +77,7 @@ function SessionMenu({ row, className, onRename, onSettings, onArchive, onRestor
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent side="right" align="start" className="w-44">
+        <DropdownMenuItem onClick={onAutomation}><CodeIcon />Automation scripts</DropdownMenuItem>
         {archived ? (
           <>
             <DropdownMenuItem onClick={onRestore}>

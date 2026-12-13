@@ -36,7 +36,7 @@ function OptionsMenu({ items, active, plugin }: { items: readonly RouteDef[]; ac
       <Tip label="Options" side="top" align="start">
         <DropdownMenuTrigger
           aria-label="Options"
-          className="inline-flex size-7 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-sidebar-accent aria-expanded:text-foreground"
+          className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-sidebar-accent aria-expanded:text-foreground"
         >
           <EllipsisIcon className="size-4" aria-hidden="true" />
         </DropdownMenuTrigger>
@@ -74,7 +74,7 @@ export function NavBar({ routes }: { routes: readonly RouteDef[] }) {
   const count = start.length + groups.start.length + 1 + groups.after.length + groups.end.length + end.length + 1;
   return (
     <TooltipGroup>
-      <nav aria-label="Main" className="flex items-center gap-1">
+      <nav aria-label="Main" className="flex min-w-max flex-1 items-center gap-1">
         {start.map((route, index) => (
           <RouteButton key={route.id} route={route} active={activeRoute === route.id} index={index} count={count} />
         ))}

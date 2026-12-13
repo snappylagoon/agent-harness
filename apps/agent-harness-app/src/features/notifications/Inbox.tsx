@@ -61,8 +61,8 @@ export function InboxButton({ expanded = false }: { expanded?: boolean }) {
   };
 
   const trigger = (
-      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={label} data-testid="inbox-button" className={`relative h-8 shrink-0 justify-start gap-0 border-0 p-0 text-muted-foreground ${expanded ? "w-full" : "w-8"}`} />}>
-        <span className="flex size-8 shrink-0 items-center justify-center"><BellIcon aria-hidden="true" /></span>
+      <PopoverTrigger render={<Button variant="ghost" size="icon" aria-label={label} data-testid="inbox-button" className={`relative h-(--chrome-control-height) shrink-0 justify-start gap-0 border-0 p-0 text-muted-foreground ${expanded ? "w-full" : "w-(--chrome-control-height)"}`} />}>
+        <span className="flex size-(--chrome-control-height) shrink-0 items-center justify-center"><BellIcon aria-hidden="true" /></span>
         {expanded ? <span className="whitespace-nowrap pr-2">Notifications</span> : null}
         {unseen === 0 ? null : (
           <span data-testid="inbox-badge" aria-hidden="true" className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[0.65rem] leading-none font-medium text-primary-foreground">

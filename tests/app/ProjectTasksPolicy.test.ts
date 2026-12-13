@@ -17,6 +17,10 @@ const make = (project: boolean, tasks: Record<string, PaneRef>, active: string |
 });
 
 describe("project Tasks policy", () => {
+  test("retains the live project task count without keeping a session association", () => {
+    const doc = make(true, { [canonical]: { kind: PaneKind.Tasks, title: "Tasks (9)" } });
+    expect(reconcileProjectTasks(doc).panes[canonical]).toEqual({ kind: PaneKind.Tasks, title: "Tasks (9)" });
+  });
   test.each([
     ["Chats without Tasks", false, {}],
     ["Chats with legacy Tasks", false, { old: task("s") }],

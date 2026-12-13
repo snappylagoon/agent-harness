@@ -8,6 +8,7 @@
     ".": "./src/index.ts",
     "./ModelSelection": "./src/ModelSelection.ts",
     "./BrowserInput": "./src/BrowserInput.ts",
+    "./ErrorCodes": "./src/ErrorCodes.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

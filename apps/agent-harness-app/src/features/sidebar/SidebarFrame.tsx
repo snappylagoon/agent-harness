@@ -50,8 +50,10 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
       <div data-slot="sidebar-chats" className="min-h-0 flex-1 overflow-y-auto">
         {chats}
       </div>
+      {projects ? <SidebarFooter data-project-selector-row className="border-t">
+        <ProjectSelector />
+      </SidebarFooter> : null}
       <SidebarFooter className="overflow-x-auto overflow-y-hidden border-t [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {projects ? <ProjectSelector /> : null}
         <NavBar routes={routes} />
       </SidebarFooter>
     </>

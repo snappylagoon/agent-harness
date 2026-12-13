@@ -1,4 +1,6 @@
 import type { AgentClient, AiClient } from "@agent-harness/client-sdk";
+import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { TURN_TRIGGERS, WireErrorCode } from "@agent-harness/client-sdk";
 import { Failure, createFakeLocal, fail } from "@agent-harness/client-sdk/testing";
 import type { FakeLocal, Script, StreamScript } from "@agent-harness/client-sdk/testing";
@@ -852,6 +854,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const catalogue = createAgents(versions);
   const sessionAgents = createSessionAgents(context, catalogue);
   const projects = createProjects(context);
+  const projectOrchestrators = new Map<string, string>();
   const terminals = createTerminals(context);
 
   const raw: Script = {
@@ -875,6 +878,21 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...sessionAgents.script,
     ...createFolders(context, projects),
     ...projects.script,
+    "projects.orchestrator.ensure": (params) => {
+      const get = projects.script["projects.get"] as (input: { projectId: string }) => { id: string };
+      const projectId = get({ projectId: params.projectId as string }).id;
+      const ids = context.sessionsOfProject?.(projectId) ?? new Set<string>();
+      for (const id of ids) {
+        const session = sessions.get(id);
+        if (session?.state === "active" && session.parentSessionId === null && sessionAgents.active(id)?.agentId === DEFAULT_PROJECT_AGENT) return { session: sessionView(session), created: false };
+      }
+      const previous = projectOrchestrators.get(projectId);
+      if (previous !== undefined && sessions.has(previous)) throw fail(AiErrorCode.ProjectConflict, "The previous project Orchestrator changed; restore it before retrying setup.");
+      const create = raw["sessions.create"] as (input: Record<string, unknown>) => { session: { id: string } };
+      const made = create({ project: projectId, agent: DEFAULT_PROJECT_AGENT, title: "Orchestrator" });
+      projectOrchestrators.set(projectId, made.session.id);
+      return { session: made.session, created: true };
+    },
     ...createIssues(context, projects),
     ...(options.terminals === false ? {} : terminals.script),
     ...createWebhooks(context),

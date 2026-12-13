@@ -4,6 +4,7 @@
  */
 
 export const PROJECT_KINDS = ["folder", "coding"] as const;
+export const DEFAULT_PROJECT_AGENT = "orchestrator";
 export const PROJECT_REPO_SOURCES = ["linked", "cloned"] as const;
 export const PROJECT_REPO_KINDS = ["git", "folder"] as const;
 export const PROJECT_REPO_PROBES = ["git", "marker"] as const;

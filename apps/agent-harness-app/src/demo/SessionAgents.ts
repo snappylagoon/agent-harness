@@ -24,6 +24,7 @@ type Found = { readonly id: string; readonly revision: string; readonly definiti
 
 export type DemoSessionAgents = {
   readonly script: Script;
+  active(sessionId: string): Binding | null;
   /** The catalogue agent `agentId`, or the refusal bind gives (`agent_not_found`, `agent_unresolved`). Called before a session is made. */
   resolve(agentId: string): Found;
   /** Add the binding of a new session to `found`. */
@@ -100,5 +101,5 @@ export function createSessionAgents(context: DemoContext, catalogue: Script): De
       return { unbound: true, previous: before };
     },
   };
-  return { script, resolve, add: (sessionId, found) => void add(sessionId, found) };
+  return { script, resolve, active, add: (sessionId, found) => void add(sessionId, found) };
 }

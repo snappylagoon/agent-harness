@@ -1,14 +1,16 @@
 import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IDockviewPanelProps } from "dockview-react";
 import { DockviewReact } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
+import { KanbanIcon } from "lucide-react";
 import type { FunctionComponent, ReactNode } from "react";
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { MainSurface } from "../../layout/MainSurface";
 import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
 import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
 import type { LayoutDoc } from "./Layout";
+import { groupsOf } from "./Layout";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
@@ -40,6 +42,18 @@ type PaneParams = { paneId: string };
 const CloseTab = createContext<((paneId: string) => void) | null>(null);
 const LayoutContext = createContext<LayoutDoc | null>(null);
 
+/** Reserve the one workspace control's existing tab-band space in the top-left
+ * group (or the maximized group). The control itself lives outside every group. */
+function MainHeaderSpace({ containerApi, api, group }: IDockviewHeaderActionsProps) {
+  const doc = useContext(LayoutContext);
+  const subscribe = useCallback((listener: () => void) => {
+    const subscription = containerApi.onDidMaximizedGroupChange(listener);
+    return () => subscription.dispose();
+  }, [containerApi]);
+  const responsible = useSyncExternalStore(subscribe, () => containerApi.hasMaximizedGroup() ? api.isMaximized() : group.id === (doc === null ? undefined : groupsOf(doc.dock)[0]?.id), () => false);
+  return responsible ? <div data-workspace-main-space aria-hidden="true" className="hidden h-(--chrome-height) w-(--chrome-height) shrink-0 lg:block" /> : null;
+}
+
 /**
  * The tab of a pane. The library draws it inside an element with role "tab", so a button in it is an interactive control inside one (axe: nested-interactive).
  * The close mark is therefore a plain click target for the pointer; the keyboard closes a pane with the "Close pane" command.
@@ -55,7 +69,8 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     return () => subscription.dispose();
   }, [api]);
   return (
-    <div className="dv-default-tab">
+    <div className="dv-default-tab gap-2">
+      {pinned ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}
       <div className="dv-default-tab-content">{title}</div>
       {pinned ? null : <div
         className="dv-default-tab-action"
@@ -138,7 +153,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   return (
     <div className="relative h-full w-full min-w-0 overflow-hidden">
       <LayoutContext.Provider value={doc}><CloseTab.Provider value={onClosePane ?? null}>
-        <DockviewReact components={components} defaultTabComponent={DockTab} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
+        <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
       </CloseTab.Provider></LayoutContext.Provider>
     </div>
   );

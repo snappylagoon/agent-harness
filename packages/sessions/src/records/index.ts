@@ -46,3 +46,4 @@ export * from "./ProjectPerson";
 export * from "./SessionProject";
 export * from "./Version";
 export * from "./SessionView";
+export * from "./AutomationScript";

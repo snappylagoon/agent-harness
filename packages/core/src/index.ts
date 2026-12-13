@@ -10,6 +10,7 @@ export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode } from "./ErrorCodes";
+export { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";
 export { ForgeId, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "./Projects";
 export * from "./agents/index";
 export * from "./versions/index";

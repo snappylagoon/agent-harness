@@ -6,6 +6,7 @@
  */
 
 import type { IClock } from "@agent-harness/core";
+import { MikroAutomationScriptRepository } from "./repositories/AutomationScripts";
 import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
@@ -87,6 +88,7 @@ const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
 
 export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
+  readonly automationScripts: ISessionUnitOfWork["automationScripts"];
   readonly sessionTypes: ISessionTypeRepository;
   /** A session's own settings layer, over its type's. */
   readonly sessionSettings: ISessionSettingsRepository;
@@ -165,6 +167,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
   ) {
     this.sessionTypes = new MikroSessionTypeRepository(unit);
+    this.automationScripts = new MikroAutomationScriptRepository(unit);
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);

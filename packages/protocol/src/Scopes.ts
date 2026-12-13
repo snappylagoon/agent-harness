@@ -21,6 +21,8 @@ export const Scope = {
   ApprovalsRead: "approvals:read",
   FilesRead: "files:read",
   FilesWrite: "files:write",
+  AutomationRead: "automation:read",
+  AutomationWrite: "automation:write",
   HistoryRead: "history:read",
   MemoryRead: "memory:read",
   MemoryWrite: "memory:write",
@@ -50,6 +52,8 @@ export type ScopeName = (typeof Scope)[keyof typeof Scope];
 
 /** The mapping, one row per catalogue access rule: what the rule is, and the scope a method with it declares. */
 export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
+  { access: "view (automation source and history)", scope: Scope.AutomationRead, methods: "automation.scripts.list, get" },
+  { access: "run (save automation source), admin (delete)", scope: Scope.AutomationWrite, methods: "automation.scripts.create, update, delete" },
   { access: "none, no token", scope: Scope.Public, methods: "meta.health" },
   { access: "any caller", scope: Scope.Any, methods: "meta.info, meta.whoami, models.*, operations.catalogue, config.describe, config.explain, config.keys, session_types.* (reads), commands.list, commands.get, commands.export, skills.list, skills.get, skills.export, tools.list, tools.get, plugins.list, ui.contributions.list, ui.slots.list, files.tree (the access policy gates the session or project it names), ui.watch, agents.list, agents.get, agents.export" },
   { access: "view (a session, its turns, queue, transcript, timelines, summaries, children, feedback)", scope: Scope.SessionsRead, methods: "sessions.get, list, children, delegates, mark_seen, timelines, agent.get, agent.history, transcript, summaries.list, context.measure, workspace.get, project.get, export, operations.list, operations.get; workspace.folders.list; turns.get, list, queue.list, follow, feedback.get; sessions.watch" },

@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { DelegateState, DelegateStateCause } from "@agent-harness/client-sdk";
-import { FILTER_STATES, TASK_CHARS, allStates, countStates, filterAgents, hiddenCount, rowView, sortAgents, taskLine, toggleState } from "@agent-harness/app/features/sidebar/Agents";
+import { TASK_CHARS, rowView, sortAgents, taskLine } from "@agent-harness/app/features/sidebar/Agents";
 import type { DelegateItem } from "@agent-harness/app/features/sidebar/Agents";
 
-// The sidebar's Agents pane as data: the order of the rows and the words of one row.
+// Shared delegate row data: the order and the words of one row.
 
 const item = (over: Partial<DelegateItem>): DelegateItem =>
   ({ id: "s1", agentRef: "writer", task: "Draft it", parentTitle: "Lead", agentState: DelegateState.Idle, agentStateCause: null, updatedAt: "2026-01-01T00:00:00.000Z", ...over }) as DelegateItem;
@@ -46,30 +46,4 @@ describe("sidebar agents", () => {
     const row = rowView(item({ parentTitle: null, issue: 7 }));
     expect([row.chat, row.issue]).toEqual(["Untitled chat", 7]);
   });
-});
-
-describe("sidebar agents state filter", () => {
-  const views = [DelegateState.Working, DelegateState.Working, DelegateState.Blocked, DelegateState.Idle].map((agentState, index) => rowView(item({ id: `s${index}`, agentState })));
-
-  test("by default every state is shown and none is hidden", () => {
-    expect([allStates().size, hiddenCount(allStates()), filterAgents(views, allStates()).length]).toEqual([FILTER_STATES.length, 0, views.length]);
-  });
-
-  test.each<{ hide: DelegateState[]; ids: string[]; hidden: number }>([
-    { hide: [DelegateState.Working], ids: ["s2", "s3"], hidden: 1 },
-    { hide: [DelegateState.Working, DelegateState.Idle], ids: ["s2"], hidden: 2 },
-    { hide: [DelegateState.Done], ids: ["s0", "s1", "s2", "s3"], hidden: 1 },
-    { hide: [...FILTER_STATES], ids: [], hidden: FILTER_STATES.length },
-  ])("hiding $hide leaves $ids", ({ hide, ids, hidden }) => {
-    const shown = hide.reduce((set, state) => toggleState(set, state, false), allStates());
-    expect([filterAgents(views, shown).map((row) => row.id), hiddenCount(shown)]).toEqual([[...ids], hidden]);
-  });
-
-  test("the counts are per state, and turning a state back on restores it", () => {
-    expect(countStates(views)).toEqual({ working: 2, blocked: 1, done: 0, idle: 1, unknown: 0 });
-    const off = toggleState(allStates(), DelegateState.Idle, false);
-    expect(toggleState(off, DelegateState.Idle, true)).toEqual(allStates());
-    expect(off.has(DelegateState.Idle)).toBe(false);
-  });
-
 });

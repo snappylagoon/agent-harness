@@ -4,15 +4,12 @@ import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { SEGMENT_KEY, SidebarSegment, markSegmentChosen, resetCurrentProject, resetSidebarSegment } from "@agent-harness/app/features/sidebar/CurrentProject";
-import { SPLIT_DEFAULT, SPLIT_KEY, SPLIT_STEP } from "@agent-harness/app/components/ui/lib/split-size";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The sidebar frame: the Chats | Projects toggle (Agents and the project selector are only in Projects), the Chats pane follows the selected project, New chat makes the chat in it, the splitter between the Chats and Agents
-// panes (keys, double click, the stored share) and the mobile stack. Registered by `Ui.test.tsx`, which owns the one DOM.
+// The shared Chats and Projects list, scope, New chat and mobile sheet.
 
 const GIT = String.raw`C:\Work\shop-git`;
-const SEPARATOR = "Resize the Chats and Agents panes";
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });
@@ -34,11 +31,6 @@ async function pick(name: string): Promise<void> {
   await waitFor(() => within(sidebar()).getByRole("button", { name: `Project: ${name}` }));
 }
 
-/** Give the panes column a height: happy-dom has no layout, so the bounds of the splitter would be the default only. */
-const giveHeight = (): void => {
-  document.querySelector<HTMLElement>("[data-slot=sidebar-panes]")!.getBoundingClientRect = () => ({ height: 600, top: 0, bottom: 600, left: 0, right: 200, width: 200, x: 0, y: 0, toJSON: () => ({}) });
-};
-
 export function sidebarPanesTests(): void {
   beforeEach(() => {
     window.localStorage.clear();
@@ -58,7 +50,7 @@ export function sidebarPanesTests(): void {
   };
 
   describe("Chats | Projects toggle", () => {
-    test("Chats shows the chats with no project and no Agents pane or project selector; Projects shows both", async () => {
+    test("Chats shows loose chats; Projects adds its selector without an Agents pane or splitter", async () => {
       const connection = demoConnection();
       const project = await connection.client.projects.create({ name: "Shop", repos: [GIT] });
       await connection.client.sessions.create({ title: "In shop", project: project.id });
@@ -69,7 +61,8 @@ export function sidebarPanesTests(): void {
       expect(within(sidebar()).queryByRole("region", { name: "Agents" })).toBeNull();
       expect(within(sidebar()).queryByRole("button", { name: /^Project:/ })).toBeNull();
       fireEvent.click(within(document.body).getByRole("button", { name: "Projects" }));
-      await within(sidebar()).findByRole("region", { name: "Agents" });
+      expect(within(sidebar()).queryByRole("region", { name: "Agents" })).toBeNull();
+      expect(within(sidebar()).queryByRole("separator", { name: /Chats and Agents/ })).toBeNull();
       expect(within(sidebar()).getByRole("button", { name: /^Project:/ })).toBeTruthy();
     });
   });
@@ -148,33 +141,7 @@ export function sidebarPanesTests(): void {
       await waitFor(async () => expect((await connection.client.sessions.list({ projectId: project.id })).items).toHaveLength(1));
     });
 
-    test("the separator moves with the arrow keys, is remembered, and a double click restores the default", async () => {
-      inProjects();
-      open();
-      const separator = await waitFor(() => within(sidebar()).getByRole("separator", { name: SEPARATOR }));
-      giveHeight();
-      expect(separator.getAttribute("aria-valuenow")).toBe(String(Math.round(SPLIT_DEFAULT * 100)));
-      fireEvent.keyDown(separator, { key: "ArrowDown" });
-      expect(separator.getAttribute("aria-valuenow")).toBe(String(Math.round((SPLIT_DEFAULT + SPLIT_STEP) * 100)));
-      expect(window.localStorage.getItem(SPLIT_KEY)).toBe(String(SPLIT_DEFAULT + SPLIT_STEP));
-      fireEvent.doubleClick(separator);
-      expect(separator.getAttribute("aria-valuenow")).toBe(String(Math.round(SPLIT_DEFAULT * 100)));
-      expect(window.localStorage.getItem(SPLIT_KEY)).toBeNull();
-    });
-
-    test("the separator line rests as the 1 px sidebar border and only thickens on hover, focus and drag", async () => {
-      inProjects();
-      open();
-      const classes = (await waitFor(() => within(sidebar()).getByRole("separator", { name: SEPARATOR }))).className.split(" ");
-      expect(classes).toContain("after:bg-sidebar-border");
-      expect(classes).toContain("after:h-px");
-      for (const state of ["hover", "focus-visible", "active"]) {
-        expect(classes).toContain(`${state}:after:h-[3px]`);
-        expect(classes).toContain(`${state}:after:bg-sidebar-ring`);
-      }
-    });
-
-    test("under 768 px the sheet stacks the two panes with no separator", async () => {
+    test("under 768 px the sheet shows one session list with no Agents pane or separator", async () => {
       const width = window.innerWidth;
       window.innerWidth = 600;
       try {
@@ -182,7 +149,7 @@ export function sidebarPanesTests(): void {
         const ui = open();
         fireEvent.click(await ui.view.findByLabelText("Open the menu"));
         const sheet = await waitFor(() => body().getByRole("dialog"));
-        expect(within(sheet).getByRole("region", { name: "Agents" })).toBeTruthy();
+        expect(within(sheet).queryByRole("region", { name: "Agents" })).toBeNull();
         expect(within(sheet).queryByRole("separator")).toBeNull();
         fireEvent.click(within(sheet).getByLabelText("Settings"));
         await waitUntilGone(() => document.body.querySelector("[role=dialog]"));

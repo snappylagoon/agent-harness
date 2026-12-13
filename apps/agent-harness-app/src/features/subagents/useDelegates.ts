@@ -5,7 +5,7 @@ import { keys } from "../../client/Query";
 import { useRootScope } from "../sessions/RootSession";
 
 // The ONE read of "the delegates of this root session" (`sessions.delegates`, the whole tree under the chat, nested delegates included). The sidebar
-// nesting, the Agents pane and the tab picker all use it, so they show the same agents. The list is not polled: the bus events of a turn, a job and a delegate
+// nesting, the chat transcript and the tab picker all use it, so they show the same agents. The list is not polled: the bus events of a turn, a job and a delegate
 // invalidate `keys.agents` (`useBusInvalidation`).
 
 export type DelegateScope = { readonly sessionId: string } | { readonly projectId: string };

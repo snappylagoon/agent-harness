@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import axe from "axe-core";
 
 import { App } from "@agent-harness/app/App";
-import { SEGMENT_KEY, SidebarSegment, markSegmentChosen, resetSidebarSegment } from "@agent-harness/app/features/sidebar/CurrentProject";
+import { SEGMENT_KEY, resetSidebarSegment } from "@agent-harness/app/features/sidebar/CurrentProject";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetCurrentProject } from "@agent-harness/app/features/sidebar/CurrentProject";
@@ -142,33 +142,6 @@ export function axeTests(): void {
       const view = render(<App connection={world.connection} />);
       fireEvent.click(await view.findByRole("button", { name: "Options" }));
       await waitFor(() => within(document.body).getAllByRole("menuitem"));
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
-      expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
-    });
-
-    test("the sidebar's Chats and Agents panes with their separator have no violation", async () => {
-      window.localStorage.setItem(SEGMENT_KEY, SidebarSegment.Projects);
-      resetSidebarSegment();
-      markSegmentChosen(); // the open chat has no project: without this the scope would follow it to the Chats segment
-      const world = await seeded();
-      window.location.hash = `#/sessions/${world.sessionId}`;
-      const view = render(<App connection={world.connection} />);
-      const panes = await waitFor(() => view.getByRole("separator", { name: "Resize the Chats and Agents panes" }));
-      expect(panes.getAttribute("aria-valuenow")).not.toBeNull();
-      const sidebar = document.querySelector("[data-slot=sidebar-panes]")!;
-      const results = await axe.run(sidebar, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
-      expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
-    });
-
-    test("the Agents pane with its state filter popup open has no violation", async () => {
-      window.localStorage.setItem(SEGMENT_KEY, SidebarSegment.Projects);
-      resetSidebarSegment();
-      markSegmentChosen();
-      const world = await seeded();
-      window.location.hash = `#/sessions/${world.sessionId}`;
-      const view = render(<App connection={world.connection} />);
-      fireEvent.click(await view.findByRole("button", { name: "Filter agents" }));
-      await waitFor(() => within(document.body).getByRole("checkbox", { name: /^Working/ }));
       const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });

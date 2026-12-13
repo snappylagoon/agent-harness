@@ -17,7 +17,7 @@ import { useIsOrchestrator } from "../../features/tabs/useIsOrchestrator";
 import { ChatView } from "./ChatScreen";
 
 // The content of a chat as file-style tabs (several things in view at once, per chat): an orchestrator's chat has first its Tasks, then the orchestrator's chat, then whatever
-// a person opened with "+" or from the Agents pane (an agent's session today). A regular chat (any other agent, or none) has no strip: the dock draws its panes. The chat tab stays mounted while another is shown, so a draft and
+// a person opened with "+" or from the sidebar hierarchy (an agent's session today). A regular chat (any other agent, or none) has no strip: the dock draws its panes. The chat tab stays mounted while another is shown, so a draft and
 // the scroll place survive; the others are drawn when they are shown. The opened tabs are kept in the window's memory (`useChatTabs`).
 
 /** The first tab: every chat is the orchestrator's (the session's own title is in the header of the chat). */

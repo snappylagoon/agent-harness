@@ -3,7 +3,7 @@
  * what sessions have used. Functions over the host's `withEnv` and kernel; `Host.ts` delegates in one line each.
  */
 
-import { decisionEligibility, isResolvedModel } from "@agent-harness/core";
+import { AiReasoningEffort, decisionEligibility, isResolvedModel } from "@agent-harness/core";
 import type { DecisionEligibilityKind } from "@agent-harness/core";
 import type { IModelCatalogueEntry } from "@agent-harness/plugin-models/Entry";
 import { SessionConflict, SessionNotFound, SessionRefused, countActiveTurns, getSessionUsage, listTurnCalls, usageReport } from "@agent-harness/sessions/services";
@@ -88,7 +88,10 @@ export function offeringOf(resolved: AiResolvedModel, entry: IModelCatalogueEntr
             instructType: card.instructType ?? null,
             isModerated: card.isModerated ?? null,
           },
-    capabilities: resolved.capabilities,
+    capabilities: { ...resolved.capabilities, input: { ...resolved.capabilities.input, reasoning: {
+      ...resolved.capabilities.input.reasoning,
+      ...(resolved.defaults.reasoning === undefined ? {} : { defaultEffort: resolved.defaults.reasoning, defaultEnabled: resolved.defaults.reasoning !== AiReasoningEffort.Off }),
+    } } },
     pricing: resolved.pricing ?? null,
     discount: resolved.discount ?? null,
     enabled: resolved.model.enabled,

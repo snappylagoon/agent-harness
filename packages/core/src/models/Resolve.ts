@@ -2,6 +2,7 @@
 
 import { systemClock } from "../Clock";
 import { AiReasoningEffort } from "../generation/Settings";
+import { adaptReasoningEffort } from "../reasoning/Choices";
 import {
   AiInputCapabilitiesSchema,
   AiModelCapabilitiesSchema,
@@ -106,7 +107,8 @@ export function resolve(
     }
     throw error;
   }
-  const merged = AiModelDefaultsSchema.parse(defaults);
+  const adaptedDefault = typeof defaults.reasoning === "string" ? adaptReasoningEffort(defaults.reasoning, capabilities.input.reasoning) : undefined;
+  const merged = AiModelDefaultsSchema.parse({ ...defaults, ...(adaptedDefault === undefined ? {} : { reasoning: adaptedDefault }) });
   const unhonoured = unhonouredDefault(merged, capabilities);
   if (unhonoured !== null) {
     // Filled into every call that leaves the knob unset, it would refuse each one, naming a setting the caller never

@@ -54,6 +54,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 ## Evidence
 
 - [DeepSeek and OpenRouter defaults](reports/DEEPSEEK_OPENROUTER_DEFAULTS.md): built and locally verified; three exact offerings, bounded live calls, credentials and desktop runtime evidence (2026-12-13).
+- [Composer provider identity and reasoning](reports/2026-12-13-composer-provider-reasoning.md): serving-provider grouping, five local reasoning choices, native adaptation, real calls, replay and browser persistence evidence (2026-12-13).
 
 | Folder | What it holds |
 |---|---|
@@ -73,6 +74,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [reports/2026-12-13-ui-integration.md](reports/2026-12-13-ui-integration.md) | Coordinator review, rail/hierarchy reconciliation and combined UI verification |
 | [reports/2026-12-13-state-machine-instructions-benchmark.md](reports/2026-12-13-state-machine-instructions-benchmark.md) | Existing state-machine design cases and regression benchmark for root implementation guidance |
 | [reports/2026-12-13-state-event-slice-instructions-benchmark.md](reports/2026-12-13-state-event-slice-instructions-benchmark.md) | Existing EventBus, feature ownership and state-transition evidence for vertical-slice implementation guidance |
+| [reports/2026-12-13-composer-rail-integration.md](reports/2026-12-13-composer-rail-integration.md) | Coordinator review and combined reasoning/provider, two-state rail and public browser boundary verification |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [research/](research/) | Research kept for a decision, such as OpenRouter's model card format |
 | [research/openrouter-api-reference.md](research/openrouter-api-reference.md) | The OpenRouter OpenAPI spec read for the implementation (2026-12-08): the 15 operations and their schema names, the error shape, the stream events, the nullable, open-enum and strictness pitfalls with counts, the 7 bad examples, the alpha endpoints, usage and finish-reason notes |

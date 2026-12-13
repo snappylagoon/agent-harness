@@ -6,6 +6,8 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [SELF_EDIT_LIFECYCLE_PLAN.md](SELF_EDIT_LIFECYCLE_PLAN.md) | Proposed: isolated worktree and required environment provisioning, exact integration proof, local merge, surviving restart supervisor and crash recovery; implementation and native gates pending |
+| [Self-edit lifecycle investigation](investigations/2026-12-13-self-edit-lifecycle.md) | Research complete: reusable workspace/delegation/promotion owners and missing environment, snapshot, supervision and recovery boundaries |
 | [2026-12-13-full-browser-integration.md](reports/2026-12-13-full-browser-integration.md) | Coordinator review: native Windows Browser and independent authority/lifecycle review accepted; documentation and final activation receipt |
 | [2026-12-13-transcript-fixes-integration.md](reports/2026-12-13-transcript-fixes-integration.md) | Integrated: message attachments, danger tool outcomes, strict seconds validation and concise orchestrator routing; combined verification and activation evidence |
 | [2026-12-13-orchestrator-routing-benchmark.md](reports/2026-12-13-orchestrator-routing-benchmark.md) | Built: 198-word orchestrator-only correction, bounded fake-tool model comparison and explicit binding activation proof; production-context limitations recorded |

@@ -4,6 +4,12 @@
 
 /** Every event type the host publishes (EVENT_BUS_PLAN section 7). The one home of these strings: import, never retype. */
 export const EventType = {
+  /** App-local command only; never publish on the durable host stream. */
+  UiWorkspaceNavigationRequested: "ui.workspace_navigation_requested",
+  ProjectCreated: "project.created",
+  ProjectUpdated: "project.updated",
+  ProjectDeleted: "project.deleted",
+  SessionProjectChanged: "session.project_changed",
   SessionCreated: "session.created",
   SessionUpdated: "session.updated",
   SessionDeleted: "session.deleted",

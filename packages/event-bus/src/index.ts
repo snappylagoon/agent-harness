@@ -17,6 +17,8 @@ export type { ConsumerStore } from "./Consumer";
 export { completeEvent, fromWire, gapFromWire, gapToWire, isBusGap, toWire } from "./Envelope";
 export type { BusEvent, BusEventWire, BusGap, BusGapWire, NewEvent } from "./Envelope";
 export { MemoryBus } from "./MemoryBus";
+export { parseProjectFact } from "./ProjectFacts";
+export type { ProjectFact, ProjectFactData, SessionProjectChangedData } from "./ProjectFacts";
 export type { Faults, MemoryBusOptions, Retention } from "./MemoryBus";
 export { abortableSleep } from "./Sleep";
 export type { Sleep } from "./Sleep";

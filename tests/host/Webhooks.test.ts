@@ -6,7 +6,8 @@ import { join } from "node:path";
 import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
-import { verify } from "@agent-harness/webhooks";
+import { InboundHeader, sign, verify } from "@agent-harness/webhooks";
+import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 
 // The host serves the webhooks.* methods over its bus, store and secret store: a published event reaches a local server signed, the secret is shown once.
 
@@ -73,6 +74,37 @@ afterEach(async () => {
 });
 
 describe("webhooks on the host", () => {
+  test("cold startup settles its webhook read before the first bus snapshot", async () => {
+    const host = await open(loopback);
+    await host.start();
+    expect((await (await host.bus()).read(["**"], 0, 10)).events).toEqual([]);
+    expect(((await host.env()).uow as unknown as MikroSessionUnitOfWork).pending).toBe(false);
+  });
+
+  test("a webhook subscription is committed before the consumer starts", async () => {
+    const host = await open(loopback);
+    const { subscription } = await host.createWebhook({ url: target, eventTypes: [EventType.SessionCreated] });
+    await (await host.env()).uow.rollback();
+    expect((await host.listWebhooks()).subscriptions.map(row => row.id)).toEqual([subscription.id]);
+  });
+
+  test("inbound verification, replay detection and publication leave no raw transaction pending", async () => {
+    const host = await open(loopback);
+    const made = await host.createInboundHook({ name: "project-input" });
+    const body = JSON.stringify({ value: 1 });
+    const id = "delivery-1";
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = await sign(made.secret, id, Number(timestamp), body);
+    const headers = { [InboundHeader.Id]: id, [InboundHeader.Timestamp]: timestamp, [InboundHeader.Signature]: signature };
+    expect((await host.receiveWebhook({ name: made.hook.name, headers: { ...headers, [InboundHeader.Signature]: "invalid" }, body })).status).toBe(401);
+    expect(((await host.env()).uow as unknown as MikroSessionUnitOfWork).pending).toBe(false);
+    expect((await host.receiveWebhook({ name: made.hook.name, headers, body })).status).toBe(202);
+    expect((await host.receiveWebhook({ name: made.hook.name, headers, body })).status).toBe(409);
+    expect((await (await host.bus()).read([made.hook.event_type], 0, 10)).events).toHaveLength(1);
+    await host.deleteInboundHook({ name: made.hook.name });
+    expect((await host.listInboundHooks()).hooks).toEqual([]);
+  });
+
   test("create answers the secret once, list never shows it, and a published event arrives signed", async () => {
     const host = await open(loopback);
     const made = await host.createWebhook({ url: target, eventTypes: ["session.*"] });

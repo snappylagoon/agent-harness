@@ -10,8 +10,16 @@ Delete requires session Admin access, `automation:write` and the current expecte
 
 Catalogue changes publish a committed session-scoped event containing only script identity, revision and state. Source and credentials are not event payloads. Generic configuration history APIs cannot read automation source; the catalogue remains its access owner.
 
+## Authoring in the app
+
+Open a session's ellipsis menu and choose **Automation scripts**. The session catalogue opens in a modal using the existing menu/dialog owner; it adds no shell rail button. Choose **New script**, enter a name/language/source, and choose **Save source**. The plain text editor preserves untouched CRLF, mixed line endings and Unicode bytes across metadata changes and source edits. It shows the UTF-8 byte limit and the saved revision's source hash. Keep credentials outside source.
+
+Select a saved script to edit its current revision. Enter a revision number and choose **View revision** for read-only history; **Edit current** returns to the current source. Save or discard a dirty draft before switching scripts or closing. A remote edit never replaces an unsaved draft: a stale save shows a revision conflict and keeps the text visible for copying before an explicit reload discards it. Delete asks for confirmation and sends the expected revision through the same session Admin/scope checks as the API; a refusal leaves the source intact. Other clients' committed changes refresh the catalogue through the shared event/query invalidation owner. Drafts are held only while this editor is mounted.
+
+There is no Run action. The editor explicitly reports that execution is unavailable. The demo backend supports the same authoring methods and immutable revision/history behavior, using synthetic in-memory data.
+
 ## Execution status
 
 Managed Playwright execution is unavailable. The server-only executor package validates requests and returns an isolation-unavailable refusal; installing a test bundle cannot enable it. It is not a browser automation tool or a working run engine. The [S0 evidence](specs/reports/2026-12-13-playwright-runtime-s0.md) records why Windows sandboxed Chromium startup and the available Linux containment prerequisites did not pass. The Windows startup probe hit its bounded deadline and its owned process tree was reaped.
 
-The immutable catalogue is implemented independently of that gate. Editor UI, agent catalogue tools, durable executions, run artifacts and reusable authentication state remain later slices. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution.
+The immutable catalogue and its source editor are implemented independently of that gate. Agent catalogue tools, durable executions, run artifacts and reusable authentication state remain later slices. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution.

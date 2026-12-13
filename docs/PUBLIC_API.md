@@ -40,6 +40,8 @@ file the path names). `config/plugins.consumer.yaml` shows a plugins file writte
 
 ## What resolves, and for whom
 
+`ConfigDocumentKind` and `isConfigDocumentKind` are exported by the protocol and client SDK for configuration-only version history. Their registry excludes session-owned automation source, whose authorized catalogue is a separate API.
+
 ```json
 "exports": { ".": "./src/index.ts", "./System": "./src/System.ts", "./*": { "repo": "./src/*.ts" } }
 ```

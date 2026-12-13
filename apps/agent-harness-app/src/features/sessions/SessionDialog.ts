@@ -10,13 +10,14 @@ export const SessionDialogKind = {
   Archive: "archive",
   Delete: "delete",
   Settings: "settings",
+  Automation: "automation",
 } as const;
 export type SessionDialogKind = (typeof SessionDialogKind)[keyof typeof SessionDialogKind];
 
 export type SessionDialog =
   | { readonly kind: typeof SessionDialogKind.Closed }
   | { readonly kind: typeof SessionDialogKind.Rename | typeof SessionDialogKind.Archive | typeof SessionDialogKind.Delete; readonly session: SessionRef }
-  | { readonly kind: typeof SessionDialogKind.Settings; readonly sessionId: string };
+  | { readonly kind: typeof SessionDialogKind.Settings | typeof SessionDialogKind.Automation; readonly sessionId: string };
 
 export const SessionDialogEventType = { Open: "open", Close: "close" } as const;
 
@@ -44,3 +45,4 @@ export function sessionOfDialog(state: SessionDialog, kind: typeof SessionDialog
 }
 
 export const settingsIdOfDialog = (state: SessionDialog): string | null => (state.kind === SessionDialogKind.Settings ? state.sessionId : null);
+export const automationIdOfDialog = (state: SessionDialog): string | null => (state.kind === SessionDialogKind.Automation ? state.sessionId : null);

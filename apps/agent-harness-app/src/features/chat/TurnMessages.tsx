@@ -22,6 +22,7 @@ import { openedTerminal } from "../terminal/OpenedTerminal";
 import { TerminalCard } from "../terminal/TerminalCard";
 import { TurnPartToolApproval, TurnPartToolQuestion } from "./TurnPartToolAsks";
 import { MessageAttachmentCard } from "../attachments/MessageAttachmentCard";
+import type { MessageAttachment } from "../attachments/MessageAttachments";
 
 // One `TurnView` through the shadcn chat patterns: the person's text in a Message and Bubble, the reasoning and each tool call as a
 // Trace line, the model's text through `Markdown` (the sanitising rule of docs/APP.md). Tool input and output stay plain text in a Code
@@ -60,13 +61,29 @@ function BashBlocks({ view, failed }: { readonly view: BashView; readonly failed
   );
 }
 
+/** A message's files in their own row above its bubble (outside it): right-aligned for the person, left-aligned for the agent. */
+function MessageAttachments({ attachments, align }: { readonly attachments: readonly MessageAttachment[]; readonly align: "start" | "end" }): ReactNode {
+  if (attachments.length === 0) return null;
+  return (
+    <div
+      role="group"
+      aria-label="Attachments"
+      data-slot="message-attachments"
+      data-align={align}
+      className={`flex max-w-full flex-wrap items-end gap-2 ${align === "end" ? "justify-end" : "justify-start"}`}
+    >
+      {attachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} presentation="row" />)}
+    </div>
+  );
+}
+
 export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolView; sessionId?: string; turnId?: string }) {
   const shell = bashView(tool);
   const outcome = toolPresentationOutcome(tool, shell);
   const failed = outcome.status === "failed" || outcome.status === "denied";
-  // An explicit choice survives streaming updates; otherwise a newly arrived error opens its output.
+  // Every tool row starts closed, a failure included. An explicit choice survives streaming updates and later results.
   const [disclosure, setDisclosure] = useState<{ readonly callId: string; readonly open: boolean } | null>(null);
-  const open = disclosure?.callId === tool.callId ? disclosure.open : failed;
+  const open = disclosure?.callId === tool.callId ? disclosure.open : false;
   const line = toolLine(tool, outcome);
   // a shell call is titled by its command, as a terminal shows it
   const title = shell === null || shell.command === "" ? line.title : line.title.replace(tool.name, () => `$ ${bashTitle(shell.command)}`);
@@ -155,14 +172,14 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
         <Message align="end" key={message.messageId ?? index}>
           <MessageContent>
             <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
-            {(index === 0 ? userContent : undefined) ?? (
+            <MessageAttachments attachments={message.attachments} align="end" />
+            {(index === 0 ? userContent : undefined) ?? (message.text === "" ? null : (
               <Bubble align="end" variant="muted">
                 <BubbleContent className="flex min-w-0 flex-col gap-2 whitespace-pre-wrap">
                   {message.text === "" ? null : <span>{message.text}</span>}
-                  {message.attachments.map((attachment, at) => <MessageAttachmentCard key={`${attachment.fileId}:${at}`} attachment={attachment} />)}
                 </BubbleContent>
               </Bubble>
-            )}
+            ))}
             <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
             {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
           </MessageContent>
@@ -171,6 +188,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
       <Message className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
+          <MessageAttachments attachments={view.attachments} align="start" />
           {view.reasoning === "" ? null : (
             <>
             <Trace>

@@ -47,7 +47,7 @@ test.each([
   }
 });
 
-test("attachment-only bubbles show raster previews, plain text cards and unavailable references, and release owned URLs", async () => {
+test("attachment-only rows sit outside bubbles with square images and shadcn file cards, and release owned URLs", async () => {
   const demo = createDemoBackend();
   const { session } = await demo.client.sessions.create({ title: "Attachment fixture" });
   const image = await demo.client.files.attach({ sessionId: session.id, name: "fixture.png" }, new Uint8Array([137, 80, 78, 71]), { contentType: "image/png" });
@@ -66,7 +66,13 @@ test("attachment-only bubbles show raster previews, plain text cards and unavail
   try {
     const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={viewOfLive(live, "turn")} /></QueryClientProvider></ClientProvider>);
     await waitFor(() => { expect(ui.container.querySelector("img")).not.toBeNull(); expect(ui.container.querySelector("pre")?.textContent).toBe("<script>untrusted text</script>"); });
-    expect(ui.container.querySelectorAll("[data-slot=bubble]")).toHaveLength(1);
+    expect(ui.container.querySelectorAll("[data-slot=bubble]")).toHaveLength(0);
+    const row = ui.container.querySelector('[data-slot=message-attachments]')!;
+    expect(row.getAttribute('data-align')).toBe('end');
+    expect(row.classList.contains('justify-end')).toBe(true);
+    expect(ui.container.querySelectorAll('[data-slot=bubble] [data-slot=message-attachment]')).toHaveLength(0);
+    expect(ui.container.querySelector('img')!.classList.contains('size-12')).toBe(true);
+    expect(ui.container.querySelector(`[data-file-id="${document.id}"] [data-slot=attachment]`)).not.toBeNull();
     expect(ui.container.querySelectorAll("[data-slot=message-attachment]")).toHaveLength(4);
     expect(ui.container.textContent).not.toContain(orphan.name);
     expect(ui.container.querySelector("script")).toBeNull();
@@ -80,6 +86,22 @@ test("attachment-only bubbles show raster previews, plain text cards and unavail
     URL.revokeObjectURL = originalRevoke;
     await demo.client.close();
   }
+});
+
+test("assistant file messages render their own left-aligned top row", async () => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: 'Assistant attachment' });
+  const file = await demo.client.files.attach({ sessionId: session.id, name: 'answer.pdf' }, 'fixture', { contentType: 'application/pdf' });
+  const live = reduceFeed(emptyLiveTurn(), { e: { kind: FeedKind.messageAppended, seq: 1, message: { role: 'assistant', content: [{ kind: 'file', name: file.name, mediaType: file.mediaType, source: { kind: 'stored_file', fileId: file.id } }] } } });
+  try {
+    const ui = render(<ClientProvider value={{ client: demo.client, mode: 'demo', label: 'Fixture' }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={viewOfLive(live, 'turn')} /></QueryClientProvider></ClientProvider>);
+    await waitFor(() => expect(ui.container.querySelector('[data-slot=attachment]')).not.toBeNull());
+    const row = ui.container.querySelector('[data-slot=message-attachments]')!;
+    expect(row.getAttribute('data-align')).toBe('start');
+    expect(row.classList.contains('justify-start')).toBe(true);
+    expect(ui.container.querySelectorAll('[data-slot=bubble]')).toHaveLength(0);
+    ui.unmount();
+  } finally { await demo.client.close(); }
 });
 
 test("an unmounted loading preview aborts its read and ignores a late completion", async () => {

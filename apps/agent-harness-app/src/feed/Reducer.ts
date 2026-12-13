@@ -6,7 +6,7 @@ import type { Dict } from "../lib/Json";
 import { FeedKind } from "./Kinds";
 import { TurnStage, stageOf } from "./TurnStage";
 import { attachmentsOf } from "../features/attachments/MessageAttachments";
-import type { UserMessageView } from "../features/attachments/MessageAttachments";
+import type { MessageAttachment, UserMessageView } from "../features/attachments/MessageAttachments";
 
 // The live view of one turn, folded from its feed. `reduceFeed` is pure: the same lines in the same order always give the same state,
 // a line at or below `lastSeq` is dropped (a resume may replay one), and a kind it does not know changes nothing.
@@ -50,6 +50,7 @@ export type LiveTurn = {
   /** The first user message without its result blocks: what the person said ("" for a turn a result started). */
   readonly userText: string;
   readonly userMessages: readonly UserMessageView[];
+  readonly attachments: readonly MessageAttachment[];
   /** The first user message has come (its blocks may have left `userText` empty). */
   readonly userSeen: boolean;
   /** What started the turn when it was not a person (`job_result`), and the job of its first result. */
@@ -81,6 +82,7 @@ export const emptyLiveTurn = (userText = "", turnId: string | null = null): Live
   turnId,
   userText,
   userMessages: userText === "" ? [] : [{ messageId: null, text: userText, attachments: [] }],
+  attachments: [],
   // The text above is optimistic. The first feed message replaces it with canonical text and files.
   userSeen: false,
   trigger: null,
@@ -217,7 +219,7 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
         };
       }
       if (message["role"] === "assistant") {
-        return { ...state, turnId, streaming: "", reasoning: "", parts: text === "" ? state.parts : [...state.parts, { kind: "text", text }] };
+        return { ...state, turnId, streaming: "", reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)], parts: text === "" ? state.parts : [...state.parts, { kind: "text", text }] };
       }
       return state;
     }

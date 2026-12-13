@@ -160,6 +160,7 @@ describe("the chip on a TurnCard", () => {
     live: false,
     userText: "make files",
     userMessages: [{ messageId: null, text: "make files", attachments: [] }],
+    attachments: [],
     trigger: null,
     jobId: null,
     delegateResults: [],

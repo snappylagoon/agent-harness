@@ -1,4 +1,328 @@
 {
+  "app.composer.add": {
+    "message": "Add",
+    "comment": "Composer plus menu tooltip and accessible name."
+  },
+  "app.composer.addFolder": {
+    "message": "Add folder…",
+    "comment": "Composer menu action."
+  },
+  "app.composer.attachFiles": {
+    "message": "Attach files…",
+    "comment": "Composer menu action."
+  },
+  "app.composer.attachments": {
+    "message": "Attachments",
+    "comment": "Composer submenu heading."
+  },
+  "app.composer.cancelEdit": {
+    "message": "Cancel edit",
+    "comment": "Composer action accessible name."
+  },
+  "app.composer.cancelEditTip": {
+    "message": "Cancel edit (Esc)",
+    "comment": "Composer action tooltip."
+  },
+  "app.composer.cancelSend": {
+    "message": "Cancel send",
+    "comment": "Composer cancel send text and accessible name."
+  },
+  "app.composer.commands": {
+    "message": "Commands",
+    "comment": "Composer submenu label and accessible group name."
+  },
+  "app.composer.editHint": {
+    "message": "Editing a queued message. Enter to save, Esc to cancel",
+    "comment": "Queued edit placeholder."
+  },
+  "app.composer.files": {
+    "message": "Files to attach",
+    "comment": "Accessible name of staged attachments."
+  },
+  "app.composer.inspectFile": {
+    "message": "Inspect {name}",
+    "comment": "Attachment action accessible name; name is an unchanged filename."
+  },
+  "app.composer.loading": {
+    "message": "Loading",
+    "comment": "Lazy composer submenu status."
+  },
+  "app.composer.message": {
+    "message": "Message",
+    "comment": "Composer textarea accessible name."
+  },
+  "app.composer.pastedTextSize": {
+    "message": "Pasted text · {size}",
+    "comment": "Complete attachment description; size is formatted bytes."
+  },
+  "app.composer.queue": {
+    "message": "Queue message",
+    "comment": "Composer action accessible name."
+  },
+  "app.composer.queueHint": {
+    "message": "Enter to queue behind the running turn",
+    "comment": "Running turn placeholder."
+  },
+  "app.composer.queueTip": {
+    "message": "Queue (Enter)",
+    "comment": "Composer action tooltip."
+  },
+  "app.composer.removeFile": {
+    "message": "Remove {name}",
+    "comment": "Attachment action accessible name; name is an unchanged filename."
+  },
+  "app.composer.saveEdit": {
+    "message": "Save edit",
+    "comment": "Composer action accessible name."
+  },
+  "app.composer.saveEditTip": {
+    "message": "Save edit (Enter)",
+    "comment": "Composer action tooltip."
+  },
+  "app.composer.send": {
+    "message": "Send",
+    "comment": "Composer action accessible name."
+  },
+  "app.composer.sendHint": {
+    "message": "Message the model. Enter to send, Shift+Enter for a new line",
+    "comment": "Idle composer placeholder."
+  },
+  "app.composer.sendTip": {
+    "message": "Send (Enter)",
+    "comment": "Composer action tooltip."
+  },
+  "app.composer.skills": {
+    "message": "Skills",
+    "comment": "Composer submenu label and accessible group name."
+  },
+  "app.composer.stop": {
+    "message": "Stop",
+    "comment": "Composer and streaming-message stop tooltip and accessible name."
+  },
+  "app.composer.viewAttachments": {
+    "message": "View attachments",
+    "comment": "Composer action when there are no attachments."
+  },
+  "app.composer.viewAttachmentsCount": {
+    "message": "View attachments ({count})",
+    "comment": "Composer action including an attachment count."
+  },
+  "app.format.bytes": {
+    "message": "{size} B",
+    "comment": "Binary attachment byte size; size is already formatted."
+  },
+  "app.format.days": {
+    "message": "{count}d",
+    "comment": "Compact age in days, e.g. 2d."
+  },
+  "app.format.hours": {
+    "message": "{count}h",
+    "comment": "Compact age in hours, e.g. 1h."
+  },
+  "app.format.kilobytes": {
+    "message": "{size} KB",
+    "comment": "Binary attachment size using a 1024 divisor, preserves current label."
+  },
+  "app.format.megabytes": {
+    "message": "{size} MB",
+    "comment": "Binary attachment size using a 1024 squared divisor, preserves current label."
+  },
+  "app.format.minutes": {
+    "message": "{count}m",
+    "comment": "Compact age in minutes, e.g. 5m."
+  },
+  "app.format.months": {
+    "message": "{count}mo",
+    "comment": "Compact age in months, e.g. 2mo."
+  },
+  "app.format.now": {
+    "message": "now",
+    "comment": "Compact relative time for a timestamp less than a minute old."
+  },
+  "app.format.weeks": {
+    "message": "{count}w",
+    "comment": "Compact age in weeks, e.g. 3w."
+  },
+  "app.format.years": {
+    "message": "{count}y",
+    "comment": "Compact age in years, e.g. 1y."
+  },
+  "app.notifications.dismiss": {
+    "message": "Dismiss {title}",
+    "comment": "Notification dismiss accessible name; title is external content and must stay intact."
+  },
+  "app.notifications.empty": {
+    "message": "Nothing new.",
+    "comment": "Empty inbox text."
+  },
+  "app.notifications.list": {
+    "message": "Notification list",
+    "comment": "Accessible name of the inbox list."
+  },
+  "app.notifications.markSeen": {
+    "message": "Mark all seen",
+    "comment": "Inbox action."
+  },
+  "app.notifications.title": {
+    "message": "Notifications",
+    "comment": "Rail label, tooltip and inbox accessible name and heading."
+  },
+  "app.notifications.unseen": {
+    "message": "Notifications, {count} unseen",
+    "comment": "Bell accessible name when there are unseen notifications."
+  },
+  "app.projects.addFolder": {
+    "message": "Add folder",
+    "comment": "Selector menu action."
+  },
+  "app.projects.empty": {
+    "message": "Create a project to get started.",
+    "comment": "Project list empty state."
+  },
+  "app.projects.list": {
+    "message": "Project list",
+    "comment": "Accessible name of the project list when shown in the sidebar."
+  },
+  "app.projects.loadFailed": {
+    "message": "Projects could not be loaded.",
+    "comment": "App-owned project query failure message; backend prose is not translated."
+  },
+  "app.projects.loading": {
+    "message": "Loading projects...",
+    "comment": "Project list pending status."
+  },
+  "app.projects.manage": {
+    "message": "Manage projects",
+    "comment": "Selector menu action."
+  },
+  "app.projects.new": {
+    "message": "New project",
+    "comment": "Project list button and selector menu action."
+  },
+  "app.projects.repoCount": {
+    "message": "{count, plural, one {# repo} other {# repos}}",
+    "comment": "Repository count beside the project selector."
+  },
+  "app.projects.select": {
+    "message": "Select a project",
+    "comment": "Project selector when none is selected."
+  },
+  "app.projects.selected": {
+    "message": "Project: {name}",
+    "comment": "Project selector accessible name; name is user content and must stay intact."
+  },
+  "app.projects.settings": {
+    "message": "Project settings",
+    "comment": "Selector menu action."
+  },
+  "app.projects.tasks": {
+    "message": "Tasks",
+    "comment": "Selector menu action."
+  },
+  "app.projects.tasksTitle": {
+    "message": "Project tasks",
+    "comment": "Board title for a validated project's tasks."
+  },
+  "app.projects.title": {
+    "message": "Projects",
+    "comment": "Project screen heading and accessible section name."
+  },
+  "app.settings.back": {
+    "message": "Back",
+    "comment": "Settings sidebar return link."
+  },
+  "app.settings.backSessions": {
+    "message": "Back to sessions",
+    "comment": "Settings return link accessible name."
+  },
+  "app.settings.english": {
+    "message": "English",
+    "comment": "Supported production language choice."
+  },
+  "app.settings.language": {
+    "message": "Language",
+    "comment": "App-only language preference label and accessible name."
+  },
+  "app.settings.languageFailed": {
+    "message": "The selected language could not be loaded. English is available.",
+    "comment": "Locale engine failure status with English fallback."
+  },
+  "app.settings.languageHelp": {
+    "message": "Choose the language of this app. System uses your device language when supported, otherwise English.",
+    "comment": "Language preference explanation; does not claim that all app content is translated."
+  },
+  "app.settings.languageLoading": {
+    "message": "Loading language…",
+    "comment": "Locale engine loading status; app stays mounted."
+  },
+  "app.settings.pseudo": {
+    "message": "Pseudo (development only)",
+    "comment": "Explicitly development-only expanded test locale choice."
+  },
+  "app.settings.system": {
+    "message": "System",
+    "comment": "Follow system locale preference choice."
+  },
+  "app.settings.title": {
+    "message": "Settings",
+    "comment": "Settings heading and tablist accessible name."
+  },
+  "app.shell.chats": {
+    "message": "Chats",
+    "comment": "Rail workspace button, accessible name and tooltip."
+  },
+  "app.shell.home": {
+    "message": "Home",
+    "comment": "Rail link, accessible name and tooltip."
+  },
+  "app.shell.iconsOnly": {
+    "message": "Icons only, {pixels} pixels",
+    "comment": "Resize separator value text; pixels is the actual width."
+  },
+  "app.shell.labelsShown": {
+    "message": "Labels shown, {pixels} pixels",
+    "comment": "Resize separator value text; pixels is the actual width."
+  },
+  "app.shell.navigation": {
+    "message": "Shell",
+    "comment": "Accessible name of the global navigation rail."
+  },
+  "app.shell.newSession": {
+    "message": "New session",
+    "comment": "Rail link, accessible name and tooltip."
+  },
+  "app.shell.projects": {
+    "message": "Projects",
+    "comment": "Rail workspace button, accessible name and tooltip."
+  },
+  "app.shell.resize": {
+    "message": "Resize shell navigation",
+    "comment": "Accessible name of the rail resize separator."
+  },
+  "app.shell.settings": {
+    "message": "Settings",
+    "comment": "Rail link, accessible name and tooltip."
+  },
+  "app.sidebar.main": {
+    "message": "Main",
+    "comment": "Accessible name of the sidebar footer navigation."
+  },
+  "app.sidebar.options": {
+    "message": "Options",
+    "comment": "Sidebar footer menu tooltip and accessible name."
+  },
+  "app.sidebar.search": {
+    "message": "Search",
+    "comment": "Session search placeholder."
+  },
+  "app.sidebar.searchSessions": {
+    "message": "Search session list",
+    "comment": "Accessible name of session search."
+  },
+  "app.sidebar.selectProjectHint": {
+    "message": "Select a project, or create one, to see its chats.",
+    "comment": "Empty project chat list hint."
+  },
   "common.actions.cancel": {
     "message": "Cancel",
     "comment": "Cancel the current action."

@@ -1,4 +1,4 @@
-Status: combined implementation and final correction reviewed; native activation pending.
+Status: reviewed, merged into main and activated locally.
 
 # Route-owned workspaces integration
 
@@ -36,4 +36,4 @@ No full Bun suite, native PostgreSQL run or cold-restart draft persistence claim
 
 ## Activation
 
-Pending local main fast-forward and desktop resource/sidecar rebuild. Nothing has been pushed and existing worktrees are retained.
+Main fast-forwarded to `7ee32a4`, including the reviewed implementation and documentation. Frozen dependency synchronization, workspace preparation and the desktop sidecar/resources rebuild succeeded. Native development compilation completed in 56 seconds and the Agent Harness window opened (PID 30836). The checkout-owned backend `/healthz` on port 59392 and frontend port 1420 both returned HTTP 200. The startup watchdog was released after these checks; development processes intentionally remain running for testing. Existing badge-count permission and Vite config/file-watcher warnings remain. No coordinator command went stale. Nothing has been pushed and existing worktrees are retained.

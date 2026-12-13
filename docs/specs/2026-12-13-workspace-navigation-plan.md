@@ -1,4 +1,4 @@
-Status: implemented and verified on combined branch; coordinator documentation/review complete, final correction verified; native activation pending.
+Status: implemented, verified, reviewed and activated on main; evidence in reports/2026-12-13-workspace-navigation-integration.md.
 
 # Workspace routing, session tabs and project Tasks
 

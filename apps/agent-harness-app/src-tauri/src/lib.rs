@@ -1,6 +1,8 @@
 mod browser;
 mod managed_desktop;
 #[cfg(windows)]
+mod desktop_scope;
+#[cfg(windows)]
 mod browser_parent;
 mod supervisor;
 #[cfg(windows)]

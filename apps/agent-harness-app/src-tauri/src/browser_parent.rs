@@ -1,7 +1,7 @@
 //! Browser-only private relay to the retained engine. No endpoint, headers or capability cross IPC.
 use crate::{
     browser::{BrowserControllerReference as Reference, BrowserRelay},
-    managed_desktop::{request_at, NativeDesktopState},
+    managed_desktop::NativeDesktopState,
 };
 use serde_json::{json, Value};
 use std::{
@@ -71,7 +71,25 @@ impl RetainedBrowserRelay {
         else {
             return Ok(None);
         };
-        let reply = request_at(&registration, &["BROWSER_PRIVATE".into()], deadline)?;
+        let (_, offer) = crate::managed_desktop::current_at(&registration, deadline)?;
+        let scope = crate::desktop_scope::RetainedScope {
+            pipe_name: &registration.pipe_name,
+            owner: crate::supervisor::windows_owner::ProcessIdentity {
+                pid: registration.owner.pid,
+                created_at: registration
+                    .owner
+                    .created_at
+                    .parse()
+                    .map_err(|_| failure())?,
+            },
+            source_file_id: &registration.source_file_id,
+            deployment_file_id: &registration.deployment_file_id,
+            source_generation: registration.source_generation,
+            generation: registration.generation,
+        };
+        let reply =
+            crate::desktop_scope::browser_custody(&scope, &offer.engine_binding()?, deadline)
+                .map_err(|_| failure())?;
         let p: Vec<_> = reply.split(' ').collect();
         if p.len() != 7 || p[0] != "BROWSER" {
             return Err(failure());

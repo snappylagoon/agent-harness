@@ -27,3 +27,13 @@ export function browserAcceptanceArguments(input: readonly string[]): { argv: st
   const fixture: BrowserAcceptanceFixture | null = mode === null ? null : mode === BrowserAcceptanceMode.CleanupProbe ? { mode, directory: directory! } : { mode, directory: directory!, configuration: configuration! };
   return { argv, fixture, dataDirectory: data[0] ?? null };
 }
+
+/** Fixed trusted Serve settings, derived only after the external argv gate; never accepted from a model/record override. */
+export function browserAcceptanceServeArguments(parsed: ReturnType<typeof browserAcceptanceArguments>): string[] {
+  if (parsed.fixture === null) return parsed.argv;
+  if (parsed.dataDirectory === null || !isAbsolute(parsed.dataDirectory)) throw new Error("fixed_fixture_data_required");
+  const data = resolve(parsed.dataDirectory);
+  return ["--data", data, "--host", "127.0.0.1", "--port", "0", "--cors-origin", "http://tauri.localhost",
+    ...["workspaces", "projects", "commands", "prompts"].flatMap(name => [`--${name}`, resolve(data, name)]),
+    ...parsed.argv.filter(value => value === "--help" || value === "--check")];
+}

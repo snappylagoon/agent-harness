@@ -44,7 +44,7 @@ test("bounded captured bytes install only existing Catalogue/Openai registry own
   const f = fixture(), detached = await readAcceptanceConfiguration(f.path, f.directory), paths = await materializeAcceptanceConfiguration(f.directory, detached.configuration);
   const parsed = parseModelFiles({ text: readFileSync(paths.labs, "utf8"), source: "captured labs" }, { text: readFileSync(paths.providers, "utf8"), source: "captured providers" });
   expect(parsed.providers).toHaveLength(1); expect(parsed.providers[0]?.credentialRef).toBe(P.reference);
-  const { host } = await startServer();
+  const { host } = await startServer({ agent: { model: P.model } });
   await host.kernel.mount({ id: "capture-real-models", module: "@agent-harness/plugin-models/Catalogue", options: paths });
   await host.kernel.mount({ id: "capture-real-provider", module: "@agent-harness/plugin-providers/Openai" });
   const selected = resolveModel(host.kernel.root, P.model);

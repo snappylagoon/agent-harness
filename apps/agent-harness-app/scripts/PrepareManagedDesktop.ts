@@ -23,7 +23,15 @@ for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry
   mkdirSync(join(stage, role));
   await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify"]);
 }
-for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"]) copyFileSync(join(root, "config", name), join(stage, "engine", name));
+// The engine runs with a cleared environment, so the model files are chosen here, at build time: AGENT_HARNESS_MODEL_LABS and
+// AGENT_HARNESS_MODEL_PROVIDERS (docs/MODELS.md, "Profiles") replace the shipped copies in config/.
+const modelSource = (name: string): string => {
+  const chosen = name === "model_labs.yaml" ? process.env["AGENT_HARNESS_MODEL_LABS"] : name === "model_providers.yaml" ? process.env["AGENT_HARNESS_MODEL_PROVIDERS"] : undefined;
+  if (chosen === undefined || chosen === "") return join(root, "config", name);
+  if (!existsSync(chosen)) throw new Error(`model file not found: ${chosen}`);
+  return chosen;
+};
+for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"]) copyFileSync(modelSource(name), join(stage, "engine", name));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
 await run("compile native owner", join(homedir(), ".cargo/bin/rustc.exe"), ["--edition", "2021", "-O", join(root, "scripts/selfedit/PromotionLease.rs"), "-o", join(stage, "owner.exe")]);

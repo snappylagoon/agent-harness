@@ -18,6 +18,7 @@ import { runDriverRuntimeWorker } from "../../../scripts/selfedit/DriverRuntime"
 import { readSourceWorkerReference } from "../../../scripts/selfedit/SourceWorker";
 import { bindDriverCanonicalRead } from "../../../scripts/selfedit/DriverRead";
 import { createDriverReadEnvelope, DriverReadEnvelopeRefused } from "../../../scripts/selfedit/DriverReadEnvelope";
+import { bindDriverStopped } from "../../../scripts/selfedit/DriverStopped";
 import { runtimeWorkerEnvelopeSchema } from "../../../scripts/selfedit/RuntimeWorker";
 import { sourceWorkerConfigSchema } from "../../../scripts/selfedit/SourceWorker";
 import type { NativeSwapOwnerOptions } from "../../../scripts/selfedit/NativeSwapOwner";
@@ -80,7 +81,40 @@ try {
     } });
   const completed = await readCanonical(config.jobId, AbortSignal.timeout(45000), { sessionId: config.sessionId, attempt: 1 });
   if (swapDigest(completed.reference.path) !== completed.reference.digest || swapDigest(output) !== completed.completion.references.result.digest ||
-    completed.job.jobId !== config.jobId || completed.job.phase !== "requested") throw new Error("fixture_runtime_completion_changed");
+    completed.job.jobId !== config.jobId || completed.job.phase !== (config.mode === "terminal_stop" ? "cancelled" : "requested")) throw new Error("fixture_runtime_completion_changed");
+  if (config.mode === "terminal_stop") {
+    stage = "terminal_stop"; writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage }));
+    const request = { jobId: config.jobId, attempt: 1, deploymentId: config.plan.deploymentId, leaseGeneration: fence.receipt.generation,
+      requestId: "terminal-stop", deadline: Math.min(Date.parse(completed.job.deadline), Date.now() + 30000), artifactDigest: config.plan.candidate.digest, credentialRef: "fixture-secret" };
+    const cleanupRequest = () => ({ ...request, deadline: Math.min(Date.parse(completed.job.deadline), Date.now() + 30000) });
+    const source = { directory, intent, controller }, data = new ManagedDataFence(native, fence, controller, source);
+    const stopped = bindDriverStopped({ context: async () => ({ native, fence, source,
+      sourceIntent: { path: join(directory, `${operationId}.intent.json`), digest: swapDigest(join(directory, `${operationId}.intent.json`)) }, request: cleanupRequest() }) });
+    const proof = await stopped(completed, AbortSignal.timeout(45000));
+    if (swapDigest(proof.evidence.path) !== proof.evidence.digest || proof.fence.revision !== completed.job.revision || proof.runtime.digest !== completed.reference.digest) throw new Error("fixture_terminal_stop_fact_invalid");
+    writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage: "terminal_stop_proof" }));
+    const extra = Bun.spawn([config.extra], { env: {}, stdout: "ignore", stderr: "ignore" });
+    let extraRefused = false;
+    try {
+      if (Date.parse(completed.job.deadline) - Date.now() < 30000) throw new Error("fixture_stop_negative_deadline_insufficient");
+      try { await data.assert(cleanupRequest()); } catch (error) { extraRefused = error instanceof Error && error.message === "managed_data_consumers_unconfirmed"; }
+      if (!extraRefused) throw new Error("fixture_terminal_wrong_extra_refusal");
+      let bindingRefused = false; try { await stopped(completed, AbortSignal.timeout(45000)); } catch { bindingRefused = true; }
+      if (!bindingRefused) throw new Error("fixture_terminal_extra_binding_accepted");
+    }
+    finally { extra.kill(); await extra.exited; }
+    if (!extraRefused) throw new Error("fixture_terminal_extra_consumer_accepted");
+    writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage: "terminal_extra_refused" }));
+    const missingId = randomUUID(), missing = { ...intent, operationId: missingId, jobName: `Local\\selfedit-${missingId}` };
+    publishSwapFile(join(directory, `${missingId}.intent.json`), JSON.stringify(missing));
+    let missingRefused = false;
+    if (Date.parse(completed.job.deadline) - Date.now() < 30000) throw new Error("fixture_stop_negative_deadline_insufficient");
+    try { await data.assert(cleanupRequest()); } catch (error) { missingRefused = error instanceof Error && error.message === "managed_data_prior_source_stop_unconfirmed"; }
+    let bindingRefused = false; try { await stopped(completed, AbortSignal.timeout(45000)); } catch { bindingRefused = true; }
+    if (!bindingRefused) throw new Error("fixture_terminal_missing_binding_accepted");
+    if (!missingRefused) throw new Error("fixture_terminal_missing_completion_accepted");
+    writeFileSync(config.output, JSON.stringify({ terminalStopped: true, extraRefused, missingRefused, sourceActiveProcesses: receipt.activeProcesses }));
+  } else {
   z.object({ terminalUsage: z.strictObject({ state: z.literal("unavailable"), reason: z.literal("descendant_unsettled") }) })
     .parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));
   // Real worker refusal before storage, without a TS substitute for a native desktop ACK.
@@ -161,6 +195,7 @@ try {
   try { await owner.assertDataFence(request); } catch { missingRefused = true; }
   if (!missingRefused) throw new Error("fixture_missing_completion_accepted");
   writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, rollbackWorker: true, sourceActiveProcesses: receipt.activeProcesses }));
+  }
 } catch (error) {
   const members = Bun.spawnSync([config.members, `Local\\self-edit-engine-controller-${config.lease.owner.pid}-${config.lease.owner.createdAt}-${bootstrap.generation}`], { env: {}, timeout: 5000, windowsHide: true });
   writeFileSync(config.output, JSON.stringify({ error: error instanceof Error ? error.message : "fixture_failed", stage,

@@ -1,4 +1,5 @@
 import { useLocalization } from "@agent-harness/i18n/react";
+import { useTypingReporter } from "../notifications/Presence";
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from "react";
@@ -117,6 +118,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const hostBox = useBox(boxId);
   const draft = hostBox.draft;
   const setDraft = useCallback((text: string): void => writeBox(boxId, { draft: text, files: readBox(boxId).files }), [boxId]);
+  const stopTyping = useTypingReporter(sessionId, draft);
   const chips = hostBox.files.map((file) => ({ id: fileKey(file), file }));
   const setChips = (next: readonly Chip[] | ((current: readonly Chip[]) => readonly Chip[])): void => {
     const current = readBox(boxId);
@@ -491,7 +493,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             runner.clearFeedback();
             picker.onChange(event);
           }}
-          onBlur={picker.onBlur}
+          onBlur={() => {
+            stopTyping();
+            picker.onBlur();
+          }}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
           onPaste={(event) => {

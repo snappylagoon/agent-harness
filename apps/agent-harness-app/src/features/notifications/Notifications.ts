@@ -9,6 +9,7 @@ import { keys } from "../../client/Query";
 import { native } from "../../native/Native";
 import { useHashPath } from "../../router/Router";
 import { markServerNotice } from "./AskNotices";
+import { typingSession } from "./Typing";
 
 // The inbox, its badge, the presence this window reports and the OS notice, all fed by the bus (`events.subscribe` of `notification.*`): nothing is
 // polled. The server decides which window shows the OS notice (docs/EVENT_BUS.md): the event names it in `os_client_id`.
@@ -168,7 +169,7 @@ export function usePresence(): void {
     const report = (): void => {
       const focused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
       void client.presence
-        .set({ clientId: clientIdOfWindow(), visible: document.visibilityState === "visible", focusedSessionId: focused ? latest.current : null })
+        .set({ clientId: clientIdOfWindow(), visible: document.visibilityState === "visible", focusedSessionId: focused ? latest.current : null, typing: focused && latest.current !== null && typingSession() === latest.current })
         .catch(() => undefined);
     };
     report();

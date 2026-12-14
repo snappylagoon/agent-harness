@@ -36,6 +36,8 @@ export function createAutomation(context: DemoContext, publish: DemoBus["publish
     "browser.captures.get": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
     "browser.captures.read": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
     "browser.captures.promote": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
+    "automation.runs.list": params => { context.sessionOf(String(params.sessionId)); return { items: [], nextCursor: null }; },
+    "automation.grants.list": params => { context.sessionOf(String(params.sessionId)); return { items: [] }; },
     "automation.scripts.create": async (params) => {
       context.sessionOf(String(params.sessionId));
       const input = params as unknown as Source;

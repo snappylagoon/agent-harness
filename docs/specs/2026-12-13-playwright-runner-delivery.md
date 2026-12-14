@@ -1,4 +1,4 @@
-Status: Implementation in progress on 2026-12-13; catalogue backend and unavailable executor boundary verified; S0 platform acceptance failed and execution remains disabled.
+Status: Partly implemented (2026-12-14), built on dev: S1 catalogue (backend, protocol/SDK, hosted tools automation_script_create/update/get/list, editor UI), the run state union with a fenced lease reducer and table tests (tests/sessions/AutomationRunState.test.ts), grants, durable run admission with explicit runtime_unavailable rejection, artifact manifest services, and a read-only Runs tab in the app. Pending: the S0 Windows isolation gate FAILED, so managed execution stays disabled; S2-S5 and S7 (execution, real artifacts, auth state, recovery, packaging) need a passing S0 gate; automation_run_start/get/cancel/retry hosted tools are a pending gate (new tool descriptions need a benchmark report and a tests/guards/evidence-gate.json row); actual 40px/32px desktop geometry, WebView2 proof, the optional headed viewer and live proofs are pending native gates.
 
 # Playwright runner delivery
 
@@ -36,9 +36,9 @@ Cancel/crash -> stop and confirm owned execution exit -> one terminal result
 
 ## 5. Implementation Steps
 
-- [ ] Start runtime proof and catalogue implementation in isolated worktrees.
-- [ ] Confirm package/browser/runtime baseline from current authoritative sources; install only into task-owned resources during proofs.
-- [ ] Review exact contracts and S0 platform evidence before wiring run execution tools.
+- [x] Start runtime proof and catalogue implementation in isolated worktrees.
+- [x] Confirm package/browser/runtime baseline from current authoritative sources; install only into task-owned resources during proofs.
+- [x] Review exact contracts and S0 platform evidence before wiring run execution tools. (S0 failed on Windows; execution tools stay unwired.)
 - [ ] Implement start/claim/cancel/finalize through the shared session/API/SDK path and verified worker.
 - [ ] Implement artifacts/results, granted auth state, recovery/quotas and shared editor through successive reviewed slices.
 - [ ] Prove packaging/bootstrap and opt-in release per supported platform; report unsupported/unproven capabilities explicitly.

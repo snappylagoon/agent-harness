@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { createClient } from "@agent-harness/client-sdk";
-import { Scope } from "@agent-harness/protocol";
+import { Scope, WireErrorCode } from "@agent-harness/protocol";
 import { createHash } from "node:crypto";
 import { deferred, withTimeout, type ExecutorResult, type ExecutorRequest, type ExecutorHandle, type StopReceipt } from "@agent-harness/core";
 import { AutomationRunDriver } from "../../packages/host/src/automation/Driver";
@@ -89,13 +89,13 @@ test.each(["default", "primary"])("same caller under another tenant cannot cross
   const f = await fixture(false, tenant); await f.approve(); const run = await f.start(null);
   const sdk = createClient({ baseUrl: f.url, token: "agha_other_tenant_secret" });
   try {
-    expect(await code(sdk.automation.scripts.get({ scriptId: f.script.id }))).toBe(AiErrorCode.AutomationResourceNotFound);
-    expect(await code(sdk.automation.grants.get({ grantId: f.grant.id }))).toBe(AiErrorCode.AutomationResourceNotFound);
-    expect(await code(sdk.automation.runs.get({ runId: run.id }))).toBe(AiErrorCode.AutomationResourceNotFound);
+    expect(await code(sdk.automation.scripts.get({ scriptId: f.script.id }))).toBe(WireErrorCode.ForbiddenScope);
+    expect(await code(sdk.automation.grants.get({ grantId: f.grant.id }))).toBe(WireErrorCode.ForbiddenScope);
+    expect(await code(sdk.automation.runs.get({ runId: run.id }))).toBe(WireErrorCode.ForbiddenScope);
     const head = await (await f.host.bus()).head();
     const { caller: _caller, ...grantInput } = f.input;
-    expect(await code(sdk.automation.grants.request({ ...grantInput, requestId: "foreign_request" }))).toBe(AiErrorCode.AutomationResourceNotFound);
-    expect(await code(sdk.automation.runs.start({ sessionId: f.session.id, requestId: "foreign_run", grantId: f.grant.id, inputs: f.input.inputs }))).toBe(AiErrorCode.AutomationResourceNotFound);
+    expect(await code(sdk.automation.grants.request({ ...grantInput, requestId: "foreign_request" }))).toBe(WireErrorCode.ForbiddenScope);
+    expect(await code(sdk.automation.runs.start({ sessionId: f.session.id, requestId: "foreign_run", grantId: f.grant.id, inputs: f.input.inputs }))).toBe(WireErrorCode.ForbiddenScope);
     expect((await (await f.host.bus()).read([EventType.AutomationRunChanged, EventType.AutomationGrantChanged], head, 20)).events).toEqual([]);
   } finally { await sdk.close(); }
 });
@@ -172,7 +172,7 @@ test("rollback hides run and grant facts and committed facts contain no source i
   await expect(f.host.withEnv(async env => { await startAutomationRun(env, { caller: ANN, sessionId: f.session.id, requestId: "rollback", grantId: f.grant.id, inputs: f.input.inputs }, { runtimeBundleSha256: null }); throw new Error("rollback"); })).rejects.toThrow("rollback");
   expect((await bus.read(["**"], head, 200)).events.filter(e => e.type === EventType.AutomationRunChanged)).toEqual([]);
   const run = await f.start(null);
-  expect((await bus.read(["**"], head, 200)).events.filter(e => e.type === EventType.AutomationRunChanged).map(e => e.data)).toEqual([{ session_id: f.session.id, run_id: run.id, revision: 1, phase: "terminal" }]);
+  expect((await bus.read(["**"], head, 200)).events.filter(e => e.type === EventType.AutomationRunChanged).map(e => e.data)).toEqual([{ session_id: f.session.id, run_id: run.id, revision: 1, phase: "terminal", tenant: "default", owner_id: ANN.id }]);
 });
 
 test("fixture executor finalizes hash-verified artifact through storage, REST download and explicit promotion", async () => {

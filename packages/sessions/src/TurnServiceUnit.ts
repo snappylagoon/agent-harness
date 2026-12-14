@@ -6,6 +6,9 @@ type ServiceRepositories = Omit<ISessionUnitOfWork, keyof AsyncDisposable | "com
 const REPOSITORIES = {
   selfEditJobs: { get: true, byRequest: true, add: true, update: true },
   automationScripts: { add: true, get: true, list: true, replace: true },
+  automationRuns: { get: true, byGrant: true, byRequest: true, add: true, replace: true, list: true, active: true, hasActive: true },
+  automationGrants: { get: true, byRequest: true, add: true, replace: true, list: true },
+  automationArtifacts: { get: true, list: true, add: true, reserve: true, write: true, replaceWrite: true, pending: true, blobReferences: true, stagingReferences: true, hasPending: true, stagedUsage: true, deleteForSession: true },
   sessionTypes: { get: true, list: true, add: true, ensure: true, save: true, delete: true, latestSettings: true, latestSettingsOfAll: true, settingsVersions: true, addSettings: true },
   sessionSettings: { latest: true, versions: true, add: true },
   queueLeases: { ofSession: true, add: true, save: true, delete: true, expired: true },

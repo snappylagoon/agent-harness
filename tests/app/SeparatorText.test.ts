@@ -22,7 +22,7 @@ describe("the words of a separator", () => {
 
   test.each([
     [{ kind: "settings_changed", model: { from: "p:a", to: "p:b" }, reasoning: null }, "Model changed: a to b"],
-    [{ kind: "settings_changed", model: null, reasoning: { from: "xhigh", to: null } }, "Reasoning: Extra High to Default"],
+    [{ kind: "settings_changed", model: null, reasoning: { from: "xhigh", to: null } }, "Reasoning: xHigh to Default"],
     [{ kind: "settings_changed", model: { from: "p:a", to: "p:b" }, reasoning: { from: "high", to: "low" } }, "Model changed: a to b · Reasoning: High to Low"],
     [{ kind: "day_gap", fromDay: "2026-12-02", toDay: "2026-12-05", days: 3 }, "Saturday 5 December 2026 (3 days later)"],
   ] as const)("%o reads %s", (separator, text) => {

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { AiErrorCode } from "@agent-harness/core";
+import { BrowserRefusalCode } from "@agent-harness/protocol/BrowserAutomation";
 import { prepareBrowserAction, SessionForbidden } from "@agent-harness/sessions/services";
 import { ANN, cleanup, startServer } from "../api/Support";
 import { AcceptanceStage, AcceptanceFailure, AcceptanceFailureCode, acceptanceFailure, acceptanceReady, assertAcceptanceController, postReleaseFixture } from "../fixtures/browser-acceptance/Setup";
@@ -47,9 +48,19 @@ test("later controller rotation is refused rather than silently rebinding a capt
   expect(() => assertAcceptanceController(host, expected)).toThrow(AcceptanceFailureCode.ControllerChanged);
 });
 
+test("rotation during actual fixture issuance refuses without restoring the retired listener or preparing an action", async () => {
+  const { host, session, relay } = await setup(); const create = relay.createOwnedFixture;
+  Object.defineProperty(relay, "createOwnedFixture", { configurable: true, value: async (input: Parameters<typeof create>[0]) => { const fixture = await create(input); await relay.closeInputs(); relay.bindController(reference(2)); return fixture; } });
+  try { await expect(postReleaseFixture(host, { caller: ANN, sessionId: session.id, html }, async () => {}, () => {})).rejects.toThrow(AcceptanceFailureCode.ControllerChanged); }
+  finally { Object.defineProperty(relay, "createOwnedFixture", { configurable: true, value: create }); }
+  expect(relay.cleanupStatus().retainedListeners).toBe(0);
+  expect(await host.withEnv(env => env.uow.browserAutomation.list("action", session.id, 200))).toHaveLength(0);
+});
+
 test("failure diagnostics allow only fixed codes and never raw/minified names, messages, details or getters", () => {
   const error = new SessionForbidden(AiErrorCode.ForbiddenScope, "synthetic private request", { credential: "synthetic private credential" }); error.name = "gt";
   expect(acceptanceFailure(error)).toEqual({ error_type: "domain_error", error_code: AiErrorCode.ForbiddenScope, fixture_code: null, native_code: null });
   let read = false; expect(acceptanceFailure({ get code() { read = true; return AiErrorCode.ForbiddenScope; }, name: "synthetic private name" })).toEqual({ error_type: "unexpected_error", error_code: null, fixture_code: null, native_code: null }); expect(read).toBe(false);
   expect(acceptanceFailure(new AcceptanceFailure(AcceptanceFailureCode.ControllerChanged))).toEqual({ error_type: "fixture_error", error_code: null, fixture_code: AcceptanceFailureCode.ControllerChanged, native_code: null });
+  expect(acceptanceFailure(new AcceptanceFailure(AcceptanceFailureCode.OpenUnconfirmed, BrowserRefusalCode.LeaseRevoked))).toEqual({ error_type: "fixture_error", error_code: null, fixture_code: AcceptanceFailureCode.OpenUnconfirmed, native_code: BrowserRefusalCode.LeaseRevoked });
 });

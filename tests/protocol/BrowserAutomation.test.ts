@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { BROWSER_CONTROLLER_LIMITS, BrowserControllerRequestWireSchema, BrowserActionReceiptWireSchema, BrowserControllerBootstrapWireSchema, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, type BrowserControllerRequest } from "@agent-harness/protocol/BrowserAutomation";
 import { toWire } from "@agent-harness/protocol";
-const request = (): BrowserControllerRequest => ({ identity: { tenant: "default", sessionId: "s", paneId: "p", instanceId: "surface", controllerInstanceId: "controller", controllerEpoch: 1, leaseEpoch: 1, grantId: "g", expiresAt: 10000 }, actionId: "a", deadlineAt: 9000, authority: { navigation: { kind: "approved_origins", origins: ["https://example.com"] }, screenshots: true }, action: { kind: "open", url: "https://example.com/" } });
+const request = (): BrowserControllerRequest => ({ identity: { tenant: "default", sessionId: "s", paneId: "p", instanceId: "surface", controllerInstanceId: "controller", controllerEpoch: 1, leaseEpoch: 1, grantId: "g", expiresAt: 10000 }, actionId: "a", cleanupOperationId: "cleanup", deadlineAt: 9000, authority: { navigation: { kind: "approved_origins", origins: ["https://example.com"] }, screenshots: true }, action: { kind: "open", url: "https://example.com/" } });
 test("canonical visible-browser request detaches and freezes trusted authority before IO", () => {
   const original = request(); const detached = browserControllerRequest(original);
   expect(detached).toEqual(original);
@@ -25,7 +25,7 @@ test.each(Object.keys(request().identity) as (keyof BrowserControllerRequest["id
   expect(browserControllerIdentityMatches(original, { ...original, [field]: typeof original[field] === "number" ? Number(original[field]) + 1 : `${original[field]}-changed` })).toBe(false);
 });
 test("owned fixture authority is distinct, exact, bounded by its lease and cannot grant arbitrary localhost", () => {
-  const fixture = { ...request(), authority: { navigation: { kind: "owned_local_fixture", fixtureGrantId: "fixture", listenerIdentity: "retained-creation", origin: "http://127.0.0.1:49152", expiresAt: 10000 }, screenshots: false }, action: { kind: "open", url: "http://127.0.0.1:49152/" } };
+  const fixture = { ...request(), authority: { navigation: { kind: "owned_local_fixture", fixtureGrantId: "fixture", listenerIdentity: "retained-creation", listenerGeneration: 1, origin: "http://127.0.0.1:49152", expiresAt: 10000 }, screenshots: false }, action: { kind: "open", url: "http://127.0.0.1:49152/" } };
   expect(browserControllerRequest(fixture).authority.navigation.kind).toBe("owned_local_fixture");
   expect(() => browserControllerRequest({ ...fixture, action: { kind: "open", url: "http://127.0.0.1:49153/" } })).toThrow();
   expect(() => browserControllerRequest({ ...fixture, deadlineAt: 10001 })).toThrow();

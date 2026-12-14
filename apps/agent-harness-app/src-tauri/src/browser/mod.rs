@@ -5,10 +5,14 @@ mod automation_contract;
 mod automation_relay;
 #[cfg(windows)]
 mod automation;
+#[cfg(windows)]
+mod automation_cleanup;
+#[cfg(windows)]
+pub(crate) use automation::{close_automation,BrowserPageDrain};
 pub(crate) use automation_contract::Reference as BrowserControllerReference;
 pub(crate) use automation_relay::{install_relay, BrowserRelay};
 #[cfg(all(windows,debug_assertions))]
-pub(crate) use automation::{fixture_prepare,fixture_perform};
+pub(crate) use automation::{fixture_prepare,fixture_perform,fixture_cleanup};
 #[cfg(windows)]
 mod requests;
 #[cfg(windows)]

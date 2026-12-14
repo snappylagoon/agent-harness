@@ -40,11 +40,11 @@ let browser:ReturnType<typeof privateBrowserLifecycle>|undefined;
 let bridge:ReturnType<typeof createBrowserControllerBridge>|undefined;
 if(process.env[BROWSER_BOOTSTRAP_ENV]){
   const native=await createBrowserNativeAssertion(process.env[NATIVE_OWNER_REF_ENV]!);
-  bridge=createBrowserControllerBridge({relay:host.browserAutomationRelay,onControllerChanged:host.browserAutomationRelay.bindController,assertLive:async(reference)=>browser&&admission.phase==="open"?browser.assertLive(reference):{active:false,...reference}});
+  bridge=createBrowserControllerBridge({relay:host.browserAutomationRelay,onControllerChanged:host.browserAutomationRelay.bindController,onInputsClosed:async()=>{await host.browserAutomationRelay.closeInputs();await host.browserAutomationRelay.waitForCleanup(AbortSignal.timeout(30000));},assertCleanupLive:async(reference)=>browser?browser.assertCleanupLive(reference):{active:false,...reference},assertLive:async(reference)=>browser&&admission.phase==="open"?browser.assertLive(reference):{active:false,...reference}});
   browser=privateBrowserLifecycle(bridge,native);
   await browser.install(fromWire(BrowserControllerBootstrapWireSchema,BrowserControllerBootstrapWireSchema.parse(JSON.parse(process.env[BROWSER_BOOTSTRAP_ENV]!)))as BrowserControllerBootstrap,AbortSignal.timeout(5000));
 }
-const server = await startApiServer({ host, deploymentAdmission: admission,...(bridge?{browserController:bridge}:{}) });
+const server = await startApiServer({ host, deploymentAdmission: admission,...(bridge&&browser?{browserController:{...bridge,closeInputs:browser.closeInputs,prepareStop:browser.prepareStop}}:{}) });
 const remove = installDeploymentControl(createDeploymentControl(host, server, admission, () => readDeploymentWitness(url),browser), (line) => console.log(line));
 console.log(JSON.stringify({ event: "listening", port: new URL(server.url).port ? Number(new URL(server.url).port) : 80 }));
 let closing: Promise<void> | null = null;

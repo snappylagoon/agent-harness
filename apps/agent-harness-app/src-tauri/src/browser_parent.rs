@@ -63,6 +63,9 @@ impl RetainedBrowserRelay {
         Self { app }
     }
     fn custody(&self, deadline: Instant) -> Result<Option<Custody>, String> {
+        self.custody_for(deadline, false)
+    }
+    fn custody_for(&self, deadline: Instant, cleanup: bool) -> Result<Option<Custody>, String> {
         remaining(deadline)?;
         let Some(registration) = self
             .app
@@ -87,9 +90,13 @@ impl RetainedBrowserRelay {
             source_generation: registration.source_generation,
             generation: registration.generation,
         };
-        let reply =
-            crate::desktop_scope::browser_custody(&scope, &offer.engine_binding()?, deadline)
-                .map_err(|_| failure())?;
+        let reply = crate::desktop_scope::browser_custody_for(
+            &scope,
+            &offer.engine_binding()?,
+            deadline,
+            cleanup,
+        )
+        .map_err(|_| failure())?;
         let p: Vec<_> = reply.split(' ').collect();
         if p.len() != 7 || p[0] != "BROWSER" {
             return Err(failure());
@@ -129,7 +136,15 @@ impl RetainedBrowserRelay {
         }))
     }
     fn matching(&self, reference: &Reference, deadline: Instant) -> Result<Custody, String> {
-        let custody = self.custody(deadline)?.ok_or_else(failure)?;
+        self.matching_for(reference, deadline, false)
+    }
+    fn matching_for(
+        &self,
+        reference: &Reference,
+        deadline: Instant,
+        cleanup: bool,
+    ) -> Result<Custody, String> {
+        let custody = self.custody_for(deadline, cleanup)?.ok_or_else(failure)?;
         if custody.reference.controller_instance_id != reference.controller_instance_id
             || custody.reference.controller_epoch != reference.controller_epoch
         {
@@ -149,7 +164,8 @@ impl RetainedBrowserRelay {
         if body.len() > if binary { MAX_PNG } else { 128 * 1024 } {
             return Err(failure());
         }
-        let custody = self.matching(reference, deadline)?;
+        let cleanup = matches!(verb, "release" | "page-release");
+        let custody = self.matching_for(reference, deadline, cleanup)?;
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, custody.port));
         let mut stream =
             TcpStream::connect_timeout(&address, remaining(deadline)?).map_err(|_| failure())?;
@@ -196,7 +212,7 @@ impl RetainedBrowserRelay {
             response.extend_from_slice(&chunk[..count]);
         }
         // Refuse a response from a retired registration, even when the old connection completed.
-        let current = self.matching(reference, deadline)?;
+        let current = self.matching_for(reference, deadline, cleanup)?;
         if current.process != custody.process || current.port != custody.port {
             return Err(failure());
         }
@@ -362,6 +378,17 @@ impl BrowserRelay for RetainedBrowserRelay {
         let body = serde_json::to_vec(value).map_err(|_| failure())?;
         if self
             .post(&reference, "release", "", &body, false, deadline)?
+            .is_some()
+        {
+            return Err(failure());
+        }
+        Ok(())
+    }
+    fn page_release(&self, value: &Value, deadline: Instant) -> Result<(), String> {
+        let reference = Self::reference_of(value)?;
+        let body = serde_json::to_vec(value).map_err(|_| failure())?;
+        if self
+            .post(&reference, "page-release", "", &body, false, deadline)?
             .is_some()
         {
             return Err(failure());

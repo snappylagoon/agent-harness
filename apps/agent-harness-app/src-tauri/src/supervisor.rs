@@ -473,6 +473,9 @@ pub mod windows_owner {
             *caller == self.identity
                 && (unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) }) == 258
         }
+        pub fn identity(&self) -> ProcessIdentity {
+            self.identity.clone()
+        }
         pub fn rebind(&mut self, caller: &ProcessIdentity) -> io::Result<()> {
             if self.accepts(caller) {
                 return Ok(());

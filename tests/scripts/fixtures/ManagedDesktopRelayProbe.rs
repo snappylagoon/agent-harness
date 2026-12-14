@@ -70,6 +70,56 @@ fn main() -> io::Result<()> {
     let roots: Vec<_> = roots.split(' ').collect();
     let source_id = roots[3];
     let deployment_id = roots[4];
+    // This fixture never creates a WebView, page or UDF. Its native owned set is empty.
+    let close_empty = |closed: bool| -> io::Result<String> {
+        let current = request(sg, dg, "CURRENT")?;
+        let p: Vec<_> = current.split(' ').collect();
+        let response = request(
+            p[3].parse().unwrap(),
+            p[4].parse().unwrap(),
+            "BROWSER_DRAIN",
+        )?;
+        if response == "CLEAN" {
+            return Ok("CLEAN".into());
+        }
+        let id = response
+            .strip_prefix("DRAIN ")
+            .ok_or_else(|| io::Error::other("fixture_drain_refused"))?;
+        let event = private_owner_request(
+            &format!("{pipe}-browser-events"),
+            &owner,
+            "WATCH 0",
+            Instant::now() + Duration::from_secs(5),
+        )?;
+        let fields: Vec<_> = event.split(' ').collect();
+        if fields.len() != 8 || fields[0] != "DRAIN" || fields[2] != id {
+            return Err(io::Error::other("fixture_drain_unconfirmed"));
+        }
+        let confirm = format!(
+            "CONFIRM {} {} {} {} {} {} {}",
+            fields[2],
+            fields[3],
+            fields[4],
+            fields[5],
+            fields[6],
+            fields[7],
+            if closed { "closed" } else { "unknown" }
+        );
+        if private_owner_request(
+            &format!("{pipe}-browser-confirm"),
+            &owner,
+            &confirm,
+            Instant::now() + Duration::from_secs(5),
+        )? != "CONFIRMED"
+        {
+            return Err(io::Error::other("fixture_drain_unconfirmed"));
+        }
+        Ok(if closed {
+            "CLEAN".into()
+        } else {
+            "UNKNOWN".into()
+        })
+    };
     println!("{} {pipe}", lease.trim());
     io::stdout().flush()?;
     let result = (|| -> io::Result<()> {
@@ -80,6 +130,8 @@ fn main() -> io::Result<()> {
                 break;
             }
             let reply = match p[0] {
+                "CLOSE_EMPTY" => close_empty(true)?,
+                "CLOSE_UNKNOWN" => close_empty(false)?,
                 "MAIN" if p.len() == 4 => request(
                     p[1].parse().unwrap(),
                     p[2].parse().unwrap(),
@@ -93,7 +145,7 @@ fn main() -> io::Result<()> {
                     Instant::now() + Duration::from_secs(5),
                 )
                 .unwrap_or_else(|_| "REFUSED".into()),
-                "CUSTODY" if p.len() == 6 => {
+                "CUSTODY" | "CLEANUP_CUSTODY" if p.len() == 6 => {
                     let mut measured = owner.clone();
                     if p[5] == "wrong_owner" {
                         measured.created_at += 1;
@@ -118,10 +170,11 @@ fn main() -> io::Result<()> {
                             created_at: p[4].parse().unwrap(),
                         },
                     };
-                    desktop_scope::browser_custody(
+                    desktop_scope::browser_custody_for(
                         &scope,
                         &binding,
                         Instant::now() + Duration::from_secs(5),
+                        p[0] == "CLEANUP_CUSTODY",
                     )
                     .unwrap_or_else(|_| "REFUSED".into())
                 }
@@ -139,6 +192,7 @@ fn main() -> io::Result<()> {
         }
         Ok(())
     })();
+    close_empty(true)?;
     let current = request(sg, dg, "CURRENT")?;
     let current: Vec<_> = current.split(' ').collect();
     if request(

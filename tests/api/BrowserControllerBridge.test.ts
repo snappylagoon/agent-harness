@@ -5,7 +5,7 @@ import { createBrowserControllerBridge, type BrowserControllerRelay } from "@age
 const bootstrap = { controllerInstanceId: "desktop", controllerEpoch: 1, capability: "ab".repeat(32) };
 function fixture() {
   let live = true, assertions = 0, claims = 0;
-  const relay: BrowserControllerRelay = { async claim(_reference, _actionId, operation) { await operation.assertCurrent(); claims++; return null; }, async receipt() {}, async capture() {}, async release() {} };
+  const relay: BrowserControllerRelay = { async claim(_reference, _actionId, operation) { await operation.assertCurrent(); claims++; return null; }, async receipt() {}, async capture() {}, async release() {}, async pageRelease() {} };
   const bridge = createBrowserControllerBridge({ relay, async assertLive(reference) { assertions++; return { active: live, ...reference }; } });
   bridge.install(bootstrap);
   const request = (headers: Record<string, string> = {}, body: object = { controller_instance_id: "desktop", controller_epoch: 1, action_id: "a" }) => new Request(`http://127.0.0.1${BrowserControllerPrivatePath.Claim}`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
@@ -48,4 +48,22 @@ test("private transport is served through a disposable real HTTP listener", asyn
     expect(response.status).toBe(204);
     expect(f.counts().claims).toBe(1);
   } finally { await server.stop(true); }
+});
+test("closing custody admits only separately asserted private cleanup and cannot regain input", async () => {
+  const f = fixture(); let releases = 0;
+  f.relay.pageRelease = async (_receipt, operation) => { await operation.assertCurrent(); releases++; };
+  const bridge = createBrowserControllerBridge({ relay: f.relay, assertLive: async reference => ({ active: true, ...reference }), assertCleanupLive: async reference => ({ active: true, ...reference }) });
+  bridge.install(bootstrap); await bridge.closeInputs();
+  expect((await bridge.assert(bootstrap)).active).toBe(false);
+  expect((await bridge.assertCleanup(bootstrap)).active).toBe(true);
+  expect((await bridge.handle(f.request({ [BROWSER_CONTROLLER_CAPABILITY_HEADER]: bootstrap.capability })))?.status).toBe(403);
+  expect(() => bridge.install({ ...bootstrap, controllerEpoch: 2 })).toThrow();
+  const wire = { kind: "closed", identity: { tenant: "default", session_id: "session", pane_id: "pane", instance_id: "instance", controller_instance_id: "desktop", controller_epoch: 1, lease_epoch: 1, grant_id: "grant", expires_at: 1 }, cleanup_operation_id: "cleanup", fixture: null };
+  const request = new Request(`http://127.0.0.1${BrowserControllerPrivatePath.PageRelease}`, { method: "POST", headers: { "content-type": "application/json", [BROWSER_CONTROLLER_CAPABILITY_HEADER]: bootstrap.capability }, body: JSON.stringify(wire) });
+  expect((await bridge.handle(request))?.status).toBe(204);
+  expect(releases).toBe(1);
+});
+test("closing custody has no cleanup fallback through ordinary active assertion", async () => {
+  const f = fixture(); await f.bridge.closeInputs();
+  expect((await f.bridge.assertCleanup(bootstrap)).active).toBe(false);
 });

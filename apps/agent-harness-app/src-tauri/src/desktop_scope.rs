@@ -29,6 +29,14 @@ pub(crate) fn browser_custody(
     binding: &EngineBinding<'_>,
     deadline: Instant,
 ) -> io::Result<String> {
+    browser_custody_for(scope, binding, deadline, false)
+}
+pub(crate) fn browser_custody_for(
+    scope: &RetainedScope<'_>,
+    binding: &EngineBinding<'_>,
+    deadline: Instant,
+    cleanup: bool,
+) -> io::Result<String> {
     let request = |sg: u64, dg: u64, fields: &str| -> io::Result<String> {
         let remaining = deadline
             .checked_duration_since(Instant::now())
@@ -74,7 +82,12 @@ pub(crate) fn browser_custody(
         sg,
         dg,
         &format!(
-            "BROWSER_PRIVATE\t{}\t{}\t{}\t{}",
+            "{}\t{}\t{}\t{}\t{}",
+            if cleanup {
+                "BROWSER_PRIVATE_CLEANUP"
+            } else {
+                "BROWSER_PRIVATE"
+            },
             hex(binding.connection_ref),
             binding.generation,
             binding.process.pid,

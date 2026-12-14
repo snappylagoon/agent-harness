@@ -212,7 +212,10 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   // a terminal is a shell: only the desktop sidecar (started with the launch token, on loopback) runs them, unless AGENT_HARNESS_TERMINALS says otherwise
   const terminalsFlag = env["AGENT_HARNESS_TERMINALS"];
   const terminals = terminalsFlag === undefined || terminalsFlag === "" ? launch : terminalsFlag === "1";
+  const nativeStartup = (stage: "host_pending"|"host_ready"|"assertion_pending"|"assertion_ready"|"browser_ready"|"listen_pending") => { if (env[NATIVE_OWNER_REF_ENV]) process.stderr.write(`managed_startup_stage:${stage}\n`); };
+  nativeStartup("host_pending");
   const host = await createHost({ ...options, ...(terminals ? { terminals: { enabled: true } } : {}) });
+  nativeStartup("host_ready");
 
   const webDir = one("web-dir", "AGENT_HARNESS_WEB_DIR") ?? (dataDir === undefined ? undefined : join(dataDir, "web"));
   const port = one("port", "AGENT_HARNESS_PORT");
@@ -222,7 +225,9 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   let browser: ReturnType<typeof privateBrowserLifecycle> | undefined;
   let browserBridge: ReturnType<typeof createBrowserControllerBridge> | undefined;
   if (deploymentAdmission && env[NATIVE_OWNER_REF_ENV]) {
+    nativeStartup("assertion_pending");
     const native = await createBrowserNativeAssertion(env[NATIVE_OWNER_REF_ENV]!);
+    nativeStartup("assertion_ready");
     browserBridge = createBrowserControllerBridge({ relay: host.browserAutomationRelay, onControllerChanged: host.browserAutomationRelay.bindController,onInputsClosed:async()=>{await host.browserAutomationRelay.closeInputs();await host.browserAutomationRelay.waitForCleanup(AbortSignal.timeout(30000));},assertCleanupLive:async(reference)=>browser?browser.assertCleanupLive(reference):{active:false,...reference}, assertLive: async (reference) => {
       if (!browser || deploymentAdmission.phase !== "open") return { active: false, ...reference };
       return await browser.assertLive(reference);
@@ -233,6 +238,8 @@ export async function serve(argv: readonly string[], env: Record<string, string 
       catch { await host.dispose(); throw new Error("browser_native_owner_unavailable"); }
     }
   }
+  nativeStartup("browser_ready");
+  nativeStartup("listen_pending");
   const server = await startApiServer({
     host,
     ...(deploymentAdmission ? { deploymentAdmission } : {}),

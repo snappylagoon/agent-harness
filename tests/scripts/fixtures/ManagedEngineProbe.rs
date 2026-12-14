@@ -1,3 +1,5 @@
+#[cfg(windows)]
+#[path="WindowsReparse.rs"]mod windows_reparse;
 #[allow(dead_code)]
 #[path = "../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
@@ -16,6 +18,24 @@ fn main() -> std::io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     if args[1] == "--create-root" {
         return create_restricted_root(&PathBuf::from(&args[2]));
+    }
+    if args[1]=="--delete-access"{
+        use std::os::windows::fs::OpenOptionsExt;
+        let opened=OpenOptions::new().access_mode(0x10000).share_mode(7).custom_flags(0x02200000).open(&args[2]);
+        println!("{}",if opened.is_ok(){"OPENED"}else{"REFUSED"});return Ok(())
+    }
+    if args[1]=="--directory-write-access"{
+        use std::os::windows::fs::OpenOptionsExt;
+        let opened=OpenOptions::new().access_mode(0x40000000).share_mode(7).custom_flags(0x02200000).open(&args[2]);
+        println!("{}",if opened.is_ok(){"OPENED"}else{"REFUSED"});return Ok(())
+    }
+    if args[1]=="--attempt-reparse"{
+        let changed=windows_reparse::set(std::path::Path::new(&args[2]),std::path::Path::new(&args[3]))?;if changed{windows_reparse::clear(std::path::Path::new(&args[2]))?;}println!("{}",if changed{"CHANGED"}else{"REFUSED"});return Ok(())
+    }
+    if args[1]=="--file-identity"{
+        use std::os::windows::fs::OpenOptionsExt;
+        let file=OpenOptions::new().read(true).share_mode(7).custom_flags(0x02200000).open(&args[2])?;
+        println!("{}",native::windows_owner::held_file_identity(&file)?.1);return Ok(())
     }
     if args[1] == "--observe-job" {
         println!(

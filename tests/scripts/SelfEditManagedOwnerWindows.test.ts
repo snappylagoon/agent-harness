@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, mkdirSync, renameSync, unlinkSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { NativeManagedOwner } from "../../scripts/selfedit/ManagedOwner";
@@ -10,7 +10,7 @@ import { ManagedSidecarManager } from "@agent-harness/app/sidecar/Managed";
 import type { ManagedDesktopOffer, ManagedDesktopPort } from "@agent-harness/app/sidecar/Managed";
 
 describe.skipIf(process.platform !== "win32")("retained Windows promotion owner private pipe", () => {
-  let build: string; let binary: string; let controllerProgram: string;
+  let build: string; let binary: string; let controllerProgram: string;let pinProbe:string;
   beforeAll(() => {
     build = mkdtempSync(join(tmpdir(), "managed-owner-build-")); binary = join(build, "owner.exe");
     const result = spawnSync("rustc", ["--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 15000, windowsHide: true, encoding: "utf8" });
@@ -18,6 +18,7 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     controllerProgram = join(build, "controller.exe");
     const controller = spawnSync("rustc", ["--edition", "2021", "tests/scripts/fixtures/ManagedController.rs", "-o", controllerProgram], { timeout: 15000, windowsHide: true, encoding: "utf8" });
     if (controller.status !== 0) throw new Error(controller.stderr);
+    pinProbe=join(build,"pin-probe.exe");const probe=spawnSync("rustc",["--edition","2021","tests/scripts/fixtures/ManagedEngineProbe.rs","-o",pinProbe],{timeout:15000,windowsHide:true,encoding:"utf8"});if(probe.status!==0)throw new Error(probe.stderr);
   });
   afterAll(() => { if (build) rmSync(build, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   async function fixture(run: (f: { owner: NativeManagedOwner; root: string; child: Bun.Subprocess<"pipe", "pipe", "pipe">; stale: NativeManagedOwner }) => Promise<void>) {
@@ -49,6 +50,17 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
       rmSync(container, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   }
+  test("managed file pins permit sibling atomic publish while refusing leaf mutation and ancestor rebinding",()=>fixture(async({owner,root})=>{
+    const ancestor=join(root,"immutable"),leaf=join(ancestor,"config.json");mkdirSync(ancestor);writeFileSync(leaf,'{"fixed":1}');
+    const probe=(operation:string,path:string,extra?:string)=>{const result=spawnSync(pinProbe,[operation,path,...(extra?[extra]:[])],{env:{},timeout:3000,windowsHide:true,encoding:"utf8"});if(result.status!==0)throw new Error("pin_probe_unavailable");return result.stdout.trim();};
+    const identity=probe("--file-identity",leaf),ancestorIdentity=probe("--file-identity",ancestor);await owner.pin(leaf,AbortSignal.timeout(5000));
+    for(const parent of[root,ancestor]){const partial=join(parent,"result.partial"),published=join(parent,"result.json");writeFileSync(partial,"result");renameSync(partial,published);expect(readFileSync(published,"utf8")).toBe("result");}
+    expect(()=>writeFileSync(leaf,"changed")).toThrow();expect(()=>unlinkSync(leaf)).toThrow();expect(()=>renameSync(leaf,join(ancestor,"changed.json"))).toThrow();expect(()=>renameSync(ancestor,join(root,"moved"))).toThrow();
+    expect(probe("--delete-access",ancestor)).toBe("REFUSED");
+    const target=join(root,"outside"),empty=join(root,"empty");mkdirSync(target);mkdirSync(empty);expect(probe("--attempt-reparse",empty,target)).toBe("CHANGED");expect(probe("--directory-write-access",ancestor)).toBe("OPENED");expect(probe("--attempt-reparse",ancestor,target)).toBe("REFUSED");
+    expect(probe("--file-identity",ancestor)).toBe(ancestorIdentity);expect(probe("--file-identity",leaf)).toBe(identity);expect(readFileSync(leaf,"utf8")).toBe('{"fixed":1}');
+    const junction=join(root,"reparse");symlinkSync(ancestor,junction,"junction");try{await expect(owner.pin(join(junction,"config.json"),AbortSignal.timeout(5000))).rejects.toThrow();}finally{unlinkSync(junction);}
+  }),15000);
   test("real API probe and ACK survive controller EOF while writes stay closed until explicit release", () => fixture(async ({ owner, root }) => {
     const signal = AbortSignal.timeout(20000);
     await owner.assert(signal);

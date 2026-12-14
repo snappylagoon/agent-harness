@@ -21,7 +21,9 @@ import {
   type SessionTurn,
   SessionState,
   SessionTurnState,
+  type TurnActionKind,
   type TurnEvent,
+  TurnActionKind as ActionKind,
   TurnEventKind,
   WAITING_TURN_STATES,
   turnSources,
@@ -39,7 +41,7 @@ import {
 import { causeColumns, fillMissingCause } from "@agent-harness/sessions/TurnCause";
 import { EventType, type EventTypeName } from "@agent-harness/event-bus";
 import { decodeJson } from "../../../Json";
-import { SessionApprovalAskEntity, SessionTurnEntity } from "../Entities";
+import { SessionApprovalAskEntity, SessionTurnActionEntity, SessionTurnEntity } from "../Entities";
 import type { Dialect, MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 import { OPEN_TURN_STATES, type Sql, allOf, byIds, effectiveAgent, inList, jsonKey, select, visibilityClause, without } from "./Support";
@@ -123,9 +125,21 @@ function decimalSum(values: Iterable<string | null | undefined>): string {
 export class MikroSessionTurnRepository implements ISessionTurnRepository {
   constructor(private readonly unit: MikroUnit) {}
 
-  /** turn.* of a turn that just changed state: ids and the state only. */
+  /** turn.* of a turn that just changed state: ids and the state only (and, for started and cancelled, who did it). */
   private async announce(turn: Pick<SessionTurn, "id" | "sessionId" | "state">, type: EventTypeName, extra: Record<string, unknown> = {}): Promise<void> {
-    await emitEvent(this.unit, type, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, ...extra });
+    const kind = type === EventType.TurnStarted ? ActionKind.Start : type === EventType.TurnCancelled ? ActionKind.Cancel : null;
+    const actor = kind === null ? {} : await this.actorOf(turn.id, kind);
+    await emitEvent(this.unit, type, turn.sessionId, { session_id: turn.sessionId, turn_id: turn.id, state: turn.state, ...actor, ...extra });
+  }
+
+  /** actor_id and actor_kind from the newest action of this kind on the turn; null and null when there is none (a system action). */
+  private async actorOf(turnId: string, kind: TurnActionKind): Promise<{ actor_id: string | null; actor_kind: string | null }> {
+    const [row] = await this.unit.rows<{ actorId: string | null; actorKind: string | null }>(
+      SessionTurnActionEntity,
+      { turnId, kind },
+      { orderBy: { at: "desc", id: "desc" }, limit: 1 },
+    );
+    return { actor_id: row?.actorId ?? null, actor_kind: row?.actorKind ?? null };
   }
 
   /** The event of a turn an atomic update just changed: read back, so the state is what the database holds. */
@@ -416,6 +430,12 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
       { id: turnId, state: { $in: [...CANCELLABLE_TURN_STATES] }, cancelRequestedAt: null },
       { cancelRequestedAt: at, cancelReason: reason },
     );
+    if (marked === 1) {
+      const turn = await this.row(turnId);
+      if (turn !== null) {
+        await this.announce(turn, EventType.TurnCancelRequested, { reason_code: reason, ...(await this.actorOf(turnId, ActionKind.Cancel)) });
+      }
+    }
     return await this.changed(marked === 1, turnId);
   }
 

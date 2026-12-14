@@ -81,6 +81,16 @@ Notes, each from code:
 - **One home for the classes of a state** (`TurnStateClass`, a `Record<SessionTurnState, TurnStateClass>`: adding a state does not compile until it is classified): `TERMINAL_TURN_STATES`, `OPEN_TURN_STATES`, `HELD_TURN_STATES` (`running`, `awaiting_approval`: a process beats), `SUSPENDED_TURN_STATES` (`awaiting_input`, `awaiting_tool`: resolve and cancel apply), `WAITING_TURN_STATES` (those two and `awaiting_approval`: the waiting report), `CANCELLABLE_TURN_STATES`, with the reason of each in `TURN_STATE_WHY`. A turn "taken up again after it waited" is `sessionTurnResuming(turn)`; a steer "taken by the running turn" is `requestTakenBy` / `requestTakenOptions`.
 - `awaiting_approval` is **held**, not suspended: the process is still alive, waiting on a person (`sessionTurnStateHeld`); the journal flips it in the same transaction as the event.
 - `awaiting_input` is a real suspension: the full `suspension` is stored on the row, the session goes `suspended`, and a resumed run becomes a second trace span (`attempt` 2).
+- **Turn actions: who did it.** `turn_actions` (append-only: `start`, `steer`, `cancel`, `answer`) records the actor of each action on a turn. The **host decides the actor** from the authenticated caller (`actorOfCaller`: a signed-in person is `person`, a service `agent`); no method takes it as a param, and `turns.get` does not show it. The service writes the row in the same unit as the change and before the write that emits the event, so `turn.started`, `turn.cancel_requested`, `turn.cancelled` and `turn.steered` carry `actor_id` and `actor_kind`. A system action (a sweep, a sub-agent's end: `by: "system"`) writes no row and its events carry null. The cancel cause detail also stores `actor_id`.
+
+  | State | Event | Next | Recorded |
+  |---|---|---|---|
+  | `pending` | cancel | `canceled` | `cancel` action, `turn.cancelled` with the actor |
+  | `awaiting_input`, `awaiting_tool` | cancel | `canceled` | same |
+  | `running`, `awaiting_approval` | cancel | mark, then `canceled` at the worker | `turn.cancel_requested` now, `turn.cancelled` later with the same actor |
+  | terminal | cancel | unchanged (`changed: false`) | nothing |
+
+  A cancel on a turn that ended is a stale no-op, and a second cancel of a marked turn finds the `cancel` row and writes none.
 - A cancel of a running turn is `markCancel` (a mark the turn's own process notices at its next check or heartbeat poll); a pending or waiting turn is closed directly.
 - A stale `running` turn (no beat for `idleForSeconds`, default 300) is closed `failed` with cause `WorkerLost` (or `TurnLost` for a coding turn) by `recoverStaleTurns`, which also marks lost jobs and expires approvals.
 - A turn never "re-opens": a job result that arrives later makes a **new** turn (section 3).

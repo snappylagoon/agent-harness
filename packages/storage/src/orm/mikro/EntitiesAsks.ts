@@ -6,7 +6,7 @@
 import type { EntitySchema } from "@mikro-orm/core";
 
 import { AiMessageSchema } from "@agent-harness/core";
-import { newSessionApprovalAsk, newSessionQueueLease, newSessionRequest } from "@agent-harness/sessions";
+import { newSessionApprovalAsk, newSessionQueueLease, newSessionRequest, newSessionTurnAction } from "@agent-harness/sessions";
 import { type RecordEntity, epoch, integer, json, nullableText, partialUnique, reference, table, text, typedJson } from "./Columns";
 import { SessionEntity } from "./EntitiesCore";
 
@@ -62,6 +62,25 @@ export const SessionQueueLeaseEntity: EntitySchema<any> = table(
   },
 );
 
+// A table of its own: the actions on turns and who did them, append-only. Lineage, not integrity: no foreign keys.
+export const SessionTurnActionEntity: EntitySchema<any> = table(
+  "SessionTurnAction",
+  "turn_actions",
+  {
+    id: text("id", { primary: true }),
+    tenant: text("tenant"),
+    sessionId: text("session_id"),
+    turnId: text("turn_id"),
+    requestId: nullableText("request_id"),
+    kind: text("kind"),
+    actorId: nullableText("actor_id"),
+    actorKind: nullableText("actor_kind"),
+    reason: nullableText("reason"),
+    at: epoch("at", { nullable: false }),
+  },
+  { indexes: [{ name: "ix_turn_actions_turn_kind", properties: ["turnId", "kind"] }] },
+);
+
 export const SessionApprovalAskEntity: EntitySchema<any> = table(
   "SessionApprovalAsk",
   "session_approval_asks",
@@ -96,6 +115,7 @@ export const SessionApprovalAskEntity: EntitySchema<any> = table(
 export const ASKS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionRequestEntity,
   SessionQueueLeaseEntity,
+  SessionTurnActionEntity,
   SessionApprovalAskEntity,
 ];
 
@@ -110,6 +130,10 @@ export const ASKS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   SessionQueueLease: {
     entity: SessionQueueLeaseEntity,
     fields: fieldsOf(newSessionQueueLease({ sessionId: "s", requestId: "r", holder: "h", expiresAt: new Date() })),
+  },
+  SessionTurnAction: {
+    entity: SessionTurnActionEntity,
+    fields: fieldsOf(newSessionTurnAction({ sessionId: "s", turnId: "t", kind: "start" })),
   },
   SessionApprovalAsk: {
     entity: SessionApprovalAskEntity,

@@ -9,6 +9,17 @@ import { ANN, call, cleanup, startServer } from "./Support";
 
 const servers: ApiServer[] = [];
 afterEach(async () => { for (const server of servers.splice(0)) await server.stop(); await cleanup(); });
+test.each([
+  {origin:"http://tauri.localhost",verb:"GET",status:204,cors:true},
+  {origin:"http://tauri.localhost",verb:"POST",status:503,cors:false},
+  {origin:"https://foreign.invalid",verb:"GET",status:405,cors:false},
+])("probation browser preflight $origin $verb keeps write admission closed",async({origin,verb,status,cors})=>{
+  const admission=new DeploymentAdmission("browser-preflight",1);let starts=0;
+  const host={tenant:"default",start:async()=>{starts++;},dispose:async()=>undefined}as unknown as IHost;
+  const server=await startApiServer({host,deploymentAdmission:admission,corsOrigins:["http://tauri.localhost"]});servers.push(server);
+  const response=await fetch(`${server.url}/healthz`,{method:"OPTIONS",headers:{Origin:origin,"Access-Control-Request-Method":verb,"Access-Control-Request-Headers":"authorization"}});
+  expect(response.status).toBe(status);expect(response.headers.get("access-control-allow-origin")).toBe(cors?origin:null);expect(starts).toBe(0);expect(admission.acceptedUserWrites).toBe(false);
+});
 test("probation defers background start and refuses writes until the private matching release", async () => {
   let starts = 0;
   const host = { tenant: "default", start: async () => { starts++; }, dispose: async () => undefined,

@@ -40,7 +40,7 @@ describe("chatsOf", () => {
   test("the chats with no project are one request with no_project, not one per project", async () => {
     const calls: Record<string, unknown>[] = [];
     const client = { sessions: { list: async (params: Record<string, unknown>) => (calls.push(params), { items: [{ id: "s1" }], nextCursor: null }) } };
-    expect(await chatsOf(client as never, null)).toEqual([{ id: "s1" }]);
+    expect(await chatsOf(client as never, null)).toEqual([{ id: "s1" }] as never);
     expect(calls).toEqual([{ noProject: true, topLevel: true, limit: 200 }]);
   });
 });

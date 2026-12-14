@@ -46,6 +46,23 @@ pub struct Offer {
     build_id: String,
     context: Context,
 }
+#[cfg(windows)]
+impl Offer {
+    pub(crate) fn engine_binding(&self) -> Result<crate::desktop_scope::EngineBinding<'_>, String> {
+        Ok(crate::desktop_scope::EngineBinding {
+            connection_ref: &self.connection_ref,
+            generation: self.generation,
+            process: crate::supervisor::windows_owner::ProcessIdentity {
+                pid: self.process.pid,
+                created_at: self
+                    .process
+                    .created_at
+                    .parse()
+                    .map_err(|_| "managed_desktop_offer_unconfirmed")?,
+            },
+        })
+    }
+}
 #[derive(Clone)]
 pub(crate) struct Registration {
     pub pipe_name: String,
@@ -61,7 +78,10 @@ enum DesktopState {
     #[default]
     Unavailable,
     #[cfg(windows)]
-    Installed(crate::desktop_bootstrap::DesktopInstall),
+    Installed {
+        installation: crate::desktop_bootstrap::DesktopInstall,
+        _pins: Vec<crate::reviewed_artifact::PinnedArtifact>,
+    },
     Registered {
         registration: Registration,
         #[cfg(windows)]
@@ -72,6 +92,7 @@ enum DesktopState {
 pub struct NativeDesktopState {
     state: Mutex<DesktopState>,
     epoch: Arc<AtomicU64>,
+    browser_watcher: std::sync::atomic::AtomicBool,
 }
 impl NativeDesktopState {
     #[cfg(windows)]
@@ -87,11 +108,19 @@ impl NativeDesktopState {
     }
     /// Called only by reviewed installer/native fixture provisioning; no renderer setter or environment switch.
     #[cfg(windows)]
-    pub(crate) fn reviewed(installation: crate::desktop_bootstrap::DesktopInstall) -> Self {
-        Self {
-            state: Mutex::new(DesktopState::Installed(installation)),
+    pub(crate) fn reviewed(
+        installation: crate::desktop_bootstrap::DesktopInstall,
+    ) -> std::io::Result<Self> {
+        let (_, pins) = installation
+            .pin_artifacts(std::time::Instant::now() + std::time::Duration::from_secs(30))?;
+        Ok(Self {
+            state: Mutex::new(DesktopState::Installed {
+                installation,
+                _pins: pins,
+            }),
             epoch: Arc::new(AtomicU64::new(0)),
-        }
+            browser_watcher: std::sync::atomic::AtomicBool::new(false),
+        })
     }
     fn registration(&self) -> Result<Registration, String> {
         let mut state = self
@@ -104,7 +133,10 @@ impl NativeDesktopState {
             }
             DesktopState::Registered { registration, .. } => return Ok(registration.clone()),
             #[cfg(windows)]
-            DesktopState::Installed(install) => {
+            DesktopState::Installed {
+                installation: install,
+                ..
+            } => {
                 let (registration, pins) = crate::desktop_bootstrap::bootstrap(
                     install,
                     std::time::Instant::now() + std::time::Duration::from_secs(30),
@@ -211,9 +243,19 @@ pub(crate) fn request_at(
     Ok(reply)
 }
 #[cfg(windows)]
-fn current(registration: &Registration) -> Result<(Registration, Offer), String> {
+pub(crate) fn current(registration: &Registration) -> Result<(Registration, Offer), String> {
+    current_at(
+        registration,
+        std::time::Instant::now() + std::time::Duration::from_secs(10),
+    )
+}
+#[cfg(windows)]
+pub(crate) fn current_at(
+    registration: &Registration,
+    deadline: std::time::Instant,
+) -> Result<(Registration, Offer), String> {
     // Both are read-only observations, allowed across a generation rotation under this same OS owner.
-    let roots = request(registration, &["ROOTS".into()])?;
+    let roots = request_at(registration, &["ROOTS".into()], deadline)?;
     let roots: Vec<_> = roots.split(' ').collect();
     if roots.len() != 5
         || roots[0] != "ROOTS"
@@ -222,10 +264,10 @@ fn current(registration: &Registration) -> Result<(Registration, Offer), String>
     {
         return Err("managed_desktop_roots_unconfirmed".into());
     }
-    if request(registration, &["CLIENT_REBIND".into()])? != "CLIENT_BOUND" {
+    if request_at(registration, &["CLIENT_REBIND".into()], deadline)? != "CLIENT_BOUND" {
         return Err("managed_desktop_client_unconfirmed".into());
     }
-    let text = request(registration, &["CLIENT_OFFER".into()])?;
+    let text = request_at(registration, &["CLIENT_OFFER".into()], deadline)?;
     let offer: Offer = serde_json::from_str(&unhex(
         text.strip_prefix("OFFER ")
             .ok_or("managed_desktop_offer_unconfirmed")?,
@@ -270,10 +312,123 @@ async fn blocking<T: Send + 'static>(
     let app = window.app_handle().clone();
     let _ = state;
     tauri::async_runtime::spawn_blocking(move || {
-        run(app.state::<NativeDesktopState>().registration()?)
+        let registration = app.state::<NativeDesktopState>().registration()?;
+        #[cfg(windows)]
+        ensure_browser_watcher(app.clone(), registration.clone());
+        run(registration)
     })
     .await
     .map_err(|_| "managed_desktop_unavailable".to_string())?
+}
+#[cfg(windows)]
+fn wait_browser(
+    registration: &Registration,
+    id: &str,
+    deadline: std::time::Instant,
+) -> Result<(), String> {
+    let reply = crate::supervisor::windows_owner::private_owner_request(
+        &format!("{}-browser-wait", registration.pipe_name),
+        &crate::supervisor::windows_owner::ProcessIdentity {
+            pid: registration.owner.pid,
+            created_at: registration
+                .owner
+                .created_at
+                .parse()
+                .map_err(|_| "browser_cleanup_unconfirmed")?,
+        },
+        &format!("WAIT {id}"),
+        deadline,
+    )
+    .map_err(|_| "browser_cleanup_unconfirmed")?;
+    if reply != format!("CLOSED {id}") {
+        return Err("browser_cleanup_unconfirmed".into());
+    }
+    Ok(())
+}
+#[cfg(windows)]
+fn drain_browser(registration: &Registration, deadline: std::time::Instant) -> Result<(), String> {
+    let (scoped, _) = current_at(registration, deadline)?;
+    let reply = request_at(&scoped, &["BROWSER_DRAIN".into()], deadline)?;
+    if reply == "CLEAN" {
+        return Ok(());
+    }
+    let id = reply
+        .strip_prefix("DRAIN ")
+        .ok_or("browser_cleanup_unconfirmed")?;
+    wait_browser(&scoped, id, deadline)
+}
+#[cfg(windows)]
+fn ensure_browser_watcher(app: tauri::AppHandle, registration: Registration) {
+    use std::{
+        sync::atomic::Ordering,
+        time::{Duration, Instant},
+    };
+    if app
+        .state::<NativeDesktopState>()
+        .browser_watcher
+        .swap(true, Ordering::SeqCst)
+    {
+        return;
+    }
+    std::thread::spawn(move || {
+        let owner = crate::supervisor::windows_owner::ProcessIdentity {
+            pid: registration.owner.pid,
+            created_at: match registration.owner.created_at.parse() {
+                Ok(value) => value,
+                Err(_) => return,
+            },
+        };
+        let mut revision = 0;
+        loop {
+            let reply = crate::supervisor::windows_owner::private_owner_request(
+                &format!("{}-browser-events", registration.pipe_name),
+                &owner,
+                &format!("WATCH {revision}"),
+                Instant::now() + Duration::from_secs(30),
+            );
+            let Ok(reply) = reply else {
+                return;
+            };
+            if reply == "WAIT" {
+                continue;
+            }
+            let p: Vec<_> = reply.split(' ').collect();
+            if p.len() != 8 || p[0] != "DRAIN" {
+                return;
+            }
+            let Ok(next) = p[1].parse::<u64>() else {
+                return;
+            };
+            if next <= revision {
+                return;
+            }
+            revision = next;
+            let outcome = tauri::async_runtime::block_on(crate::browser::close_automation(
+                &app,
+                Instant::now() + Duration::from_secs(25),
+            ));
+            let closed = matches!(outcome, Ok(crate::browser::BrowserPageDrain::Closed { .. }));
+            let frame = format!(
+                "CONFIRM {} {} {} {} {} {} {}",
+                p[2],
+                p[3],
+                p[4],
+                p[5],
+                p[6],
+                p[7],
+                if closed { "closed" } else { "unknown" }
+            );
+            let confirmation = crate::supervisor::windows_owner::private_owner_request(
+                &format!("{}-browser-confirm", registration.pipe_name),
+                &owner,
+                &frame,
+                Instant::now() + Duration::from_secs(3),
+            );
+            if !matches!(confirmation.as_deref(), Ok("CONFIRMED")) {
+                return;
+            }
+        }
+    });
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -294,6 +449,8 @@ pub async fn managed_desktop_connect(
     let generation = epoch.fetch_add(1, Ordering::SeqCst) + 1;
     tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
         let registration = app.state::<NativeDesktopState>().registration()?;
+        #[cfg(windows)]
+        ensure_browser_watcher(app.clone(), registration.clone());
         #[cfg(windows)]
         std::thread::spawn(move || {
             use crate::supervisor::windows_owner::{private_owner_request, ProcessIdentity};
@@ -354,7 +511,10 @@ pub async fn managed_desktop_connect(
                             let mut scoped = registration.clone();
                             scoped.source_generation = offer.source_generation;
                             scoped.generation = offer.lease_generation;
-                            let _ = request(&scoped, &["BROWSER_ROTATE".into()]);
+                            let deadline = Instant::now() + Duration::from_secs(30);
+                            if drain_browser(&scoped, deadline).is_ok() {
+                                let _ = request_at(&scoped, &["BROWSER_ROTATE".into()], deadline);
+                            }
                         }
                         if facts.send(event).is_err() {
                             break;
@@ -391,8 +551,8 @@ pub async fn managed_desktop_disconnect(
         tauri::async_runtime::spawn_blocking(move || {
             request_at(
                 &registration,
-                &["BROWSER_REVOKE".into()],
-                std::time::Instant::now() + std::time::Duration::from_secs(2),
+                &["BROWSER_DRAIN".into()],
+                std::time::Instant::now() + std::time::Duration::from_secs(30),
             )
         })
         .await
@@ -524,6 +684,8 @@ pub async fn managed_desktop_shutdown(
     blocking(window, state, |registration| {
         #[cfg(windows)]
         {
+            let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+            drain_browser(&registration, deadline)?;
             let (scoped, _) = current(&registration)?;
             if request(&scoped, &["SHUTDOWN".into()])? != "CLOSED" {
                 return Err("managed_desktop_exit_unconfirmed".into());

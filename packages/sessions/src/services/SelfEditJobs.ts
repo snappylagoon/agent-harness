@@ -1,4 +1,4 @@
-import { AiErrorCode, newId } from "@agent-harness/core";
+import { AiCallerKind, AiErrorCode, newId, SelfEditParentPolicyState } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { SelfEditCreateSchema, type CreateSelfEditInput } from "@agent-harness/core";
 import { nextSelfEditState, SelfEditEventKind, SelfEditPhase, selfEditTerminal, type SelfEditEvent, type SelfEditJob } from "@agent-harness/core";
@@ -13,6 +13,7 @@ export type SelfEditCommandInput = { readonly jobId: string; readonly commandId:
 export class SelfEditJobsService {
   constructor(private readonly options: SelfEditJobsOptions) {}
   async create(caller: AiCaller, raw: CreateSelfEditInput): Promise<SelfEditJob> {
+    if (!Object.values(AiCallerKind).some(kind => kind === caller.kind)) throw new SessionRefused(AiErrorCode.SelfEditInvalid, "authenticated caller kind is required");
     const parsed = SelfEditCreateSchema.safeParse(raw);
     if (!parsed.success) throw new SessionRefused(AiErrorCode.SelfEditInvalid, "invalid self-edit request");
     const input = parsed.data;
@@ -22,7 +23,7 @@ export class SelfEditJobsService {
     const existing = await this.options.uow.selfEditJobs.byRequest(this.options.tenant, caller.id, input.requestId);
     if (existing) {
       const { requestId, sessionId, issueId, target, authorization, deadline } = existing;
-      if (requestId !== input.requestId || sessionId !== input.sessionId || issueId !== input.issueId || deadline !== input.deadline ||
+      if (existing.callerKind !== caller.kind || requestId !== input.requestId || sessionId !== input.sessionId || issueId !== input.issueId || deadline !== input.deadline ||
         Object.keys(target).some(k => target[k as keyof typeof target] !== input.target[k as keyof typeof target]) ||
         Object.keys(authorization).some(k => k !== "commands" && authorization[k as keyof typeof authorization] !== input.authorization[k as keyof typeof authorization]) ||
         JSON.stringify(authorization.commands) !== JSON.stringify(input.authorization.commands)) {
@@ -36,6 +37,7 @@ export class SelfEditJobsService {
       if (!issue || issue.sessionId !== input.sessionId) throw new SessionRefused(AiErrorCode.SelfEditInvalid, "issue must belong to this session");
     }
     const job: SelfEditJob = { ...input, jobId: newId(), tenant: this.options.tenant, callerId: caller.id,
+      callerKind: caller.kind, parentPolicy: { state: SelfEditParentPolicyState.Uncaptured },
       attempt: 1, revision: 0, leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [], phase: SelfEditPhase.Requested };
     const stored = await this.options.uow.selfEditJobs.add(job);
     if (stored.jobId !== job.jobId) return this.create(caller, input);

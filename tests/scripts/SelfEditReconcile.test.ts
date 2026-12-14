@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
+import { AiCallerKind, SelfEditParentPolicyState as PS, SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
 import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { EventType } from "@agent-harness/event-bus";
 import { commitSelfEditSupervisorResult, commitSelfEditSupervisorRecovery, type SelfEditSupervisorCatchUp } from "../../scripts/selfedit/Reconcile";
@@ -22,6 +22,7 @@ async function fixture(rollback = false, unknown = false) {
   const { session } = await seedSession(uow);
   const binding = { childSessionId: "builder", childTurnId: "turn", parentTurnId: "parent", parentCallId: "call", projectId: "p", workspaceId: "w", issueId: "i" };
   const job: SelfEditJob = { jobId: "job", requestId: "request", tenant: "default", callerId: "ann", sessionId: session.id, issueId: "i",
+    callerKind: AiCallerKind.User, parentPolicy: { state: PS.Captured, parentTurnId: binding.parentTurnId, startAttempt: 1, policyDigest: "f".repeat(64) },
     attempt: 1, revision: 0, leaseGeneration: 3, leaseReceiptId: "kernel-owner", appliedEventIds: [], deadline: new Date(Date.now() + 60000).toISOString(),
     target: { repoIdentity: "private-repo-canary", baseCheckout: "private-base-canary", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "deployment", deployedBuildId: "old" },
     authorization: { executionMode: "trusted_same_user", commands: [{ purpose: "gate", argv: ["bun", "test"], timeoutMs: 10000 }], worktree: true, envCopy: false, localMerge: true, restart: true },

@@ -38,7 +38,12 @@ describe("the policy loader", () => {
 
 const policy: SelfEditPolicy = { protectedPaths: ["extra/"], maxUsd: 5, autoApprove: { enabled: true, maxFiles: 3, maxInsertions: 50, allowedPaths: ["docs/", "tests/"] } };
 
-test.each([...new Glob('scripts/selfedit/Supervisor*.ts').scanSync('.'), `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`])('automatic promotion cannot replace supervisor owner %s', (path) => {
+test.each([...new Glob('scripts/selfedit/Supervisor*.ts').scanSync('.'),
+  ...['supervisor.rs', 'managed_engine.rs', 'lib.rs', 'desktop_bootstrap.rs', 'managed_desktop.rs', 'reviewed_artifact.rs', 'browser_parent.rs'].map(name => `apps/${HARNESS_NAME}-app/src-tauri/src/${name}`),
+  ...['native/Managed.ts', 'connection/Managed.ts', 'sidecar/Managed.ts'].map(name => `apps/${HARNESS_NAME}-app/src/${name}`),
+  `apps/${HARNESS_NAME}-app/src-tauri/capabilities/default.json`,
+  ...['DeploymentAdmission.ts', 'DeploymentControl.ts', 'Serve.ts', 'Server.ts', 'native/BrowserCustody.ts'].map(name => `apps/${HARNESS_NAME}-api/src/${name}`),
+])('automatic promotion cannot replace supervisor owner %s', (path) => {
   const result = evaluate({ ...policy, autoApprove: { ...policy.autoApprove, allowedPaths: ['scripts/', 'apps/'] } }, bundle({}, { paths: [path] }));
   expect(result.decision).toBe(PolicyDecision.NeedsUser);
   expect(result.reasons.some(reason => reason.startsWith('protected files touched:'))).toBe(true);

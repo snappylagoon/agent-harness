@@ -1,5 +1,5 @@
-import { DOCUMENT_KINDS } from "@agent-harness/protocol";
-import type { DocumentKind } from "@agent-harness/protocol";
+import { CONFIG_DOCUMENT_KINDS as DOCUMENT_KINDS } from "@agent-harness/protocol";
+type DocumentKind = (typeof DOCUMENT_KINDS)[number];
 
 import { UsageError } from "../Args";
 import { flag } from "../Command";

@@ -84,6 +84,13 @@ export type VersionSummary = MethodResult<"versions.list">["items"][number];
 export type VersionKey = MethodResult<"versions.keys">["items"][number];
 /** A version with its stored content (`versions.get`). */
 export type VersionDocument = MethodResult<"versions.get">;
+/** An immutable catalogue revision with exact executable source. */
+export type AutomationScriptDocument = MethodResult<"automation.scripts.get">;
+/** One active catalogue entry, without executable source. */
+export type AutomationScriptSummary = MethodResult<"automation.scripts.list">["items"][number];
+export type AutomationRun = MethodResult<"automation.runs.get">;
+export type AutomationGrant = MethodResult<"automation.grants.get">;
+export type AutomationArtifact = MethodResult<"automation.artifacts.list">["items"][number];
 /** What changed between two versions (`versions.diff`): structured changes plus the line hunks of text values. */
 export type VersionDiff = MethodResult<"versions.diff">;
 /** What a subscription pushes, in camelCase. */

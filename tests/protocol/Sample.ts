@@ -27,6 +27,8 @@ const metaOf = (schema: Node): Record<string, unknown> => (z.globalRegistry.get(
 /** A string schema with a regex check needs a value that matches: the default "xxxxxxxx" matches most, the others are listed here. */
 const PATTERN_SAMPLES: Record<string, string> = {
   "^[0-9a-f]{16}$": "0123456789abcdef",
+  "^[a-f0-9]{64}$": "a".repeat(64),
+  "^[a-f0-9]{40}(?:[a-f0-9]{24})?$": "a".repeat(40),
 };
 const patternOf = (schema: Node): string | undefined => {
   const checks = (defOf(schema)["checks"] as { _zod: { def: { check: string; format?: string; pattern?: RegExp } } }[] | undefined) ?? [];
@@ -42,8 +44,8 @@ export function sample(schema: Node, pick = 0, depth = 0): unknown {
   const next = (child: Node): unknown => sample(child, pick, depth + 1);
   switch (def.type) {
     case "string": {
-      const format = metaOf(schema)["format"];
-      if (format === "date-time") {
+      const format = metaOf(schema)["format"] ?? def["format"];
+      if (format === "date-time" || format === "datetime") {
         return "2026-12-02T09:30:00.000Z";
       }
       if (format === "date") {

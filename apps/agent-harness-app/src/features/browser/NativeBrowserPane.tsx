@@ -11,6 +11,7 @@ import {chordOf} from "../layout/Keymap";
 import type { BrowserAdapter, BrowserAction, BrowserState, BrowserPrompt } from "./Contract";
 import { browserTransition } from "./Contract";
 import { registerBrowserSurface } from "./Surface";
+import {browserClip} from "./Geometry";
 import { webAddress,browserTitle,BROWSER_HOME_URL } from "./WebAddress";
 import {automationAllocated} from "./Automation";
 import type {AutomationBinding} from "./Automation";
@@ -81,19 +82,20 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
         else if(fact.action==="address"){address.current?.focus();address.current?.select();} else if(fact.action==="close")current.current.onClose?.(); else current.current.onNewTab(current.current.homeUrl??BROWSER_HOME_URL);
       }
     });
-    const surface=registerBrowserSurface(props.adapter,identity,error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();setRequest({phase:"none"});setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}});
+    const surface=registerBrowserSurface(props.adapter,identity,error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();setRequest({phase:"none"});setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}},error=>{if(lifecycle==="active")setNotice(String(error));});
     allocation.current=surface;
-    const measure=():void=>{ const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown}); };
+    const measure=():void=>{ const element=content.current;if(!element)return;const rect=element.getBoundingClientRect();const shown=element.isConnected&&element.checkVisibility()&&current.current.visible&&document.visibilityState!=="hidden"&&rect.width>0&&rect.height>0;surface.measure({x:rect.x,y:rect.y,width:rect.width,height:rect.height,scale:window.devicePixelRatio,visible:shown,clip:browserClip(element)}); };
     measureCurrent.current=measure;
     let initialUrl=current.current.homeUrl??BROWSER_HOME_URL;
     try { initialUrl=webAddress(current.current.url || initialUrl); } catch(error) { setNotice(String(error)); }
     void props.adapter.command({ ...identity, kind: "create", url: initialUrl, apiOrigin: props.apiOrigin,shellKeys:props.shellKeys,automationActionId:props.automation?.actionId, geometry:{x:0,y:0,width:0,height:0,scale:window.devicePixelRatio,revision:0,visible:false} }).then(()=>{measure();if(props.automation)automationAllocated(props.automation.actionId);}).catch(error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();surface.close();setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}});
-    const observer=new ResizeObserver(measure);if(content.current)observer.observe(content.current);
+    const observer=new ResizeObserver(measure);if(content.current){observer.observe(content.current);const owner=content.current.closest(".main-surface");if(owner)observer.observe(owner);}
+    const styles=new MutationObserver(measure);for(let owner=content.current?.parentElement;owner;owner=owner.parentElement)styles.observe(owner,{attributes:true,attributeFilter:["class","style"]});
     let scaleQuery=window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
     const scaleChanged=():void=>{scaleQuery.removeEventListener("change",scaleChanged);measure();scaleQuery=window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);scaleQuery.addEventListener("change",scaleChanged);};
     scaleQuery.addEventListener("change",scaleChanged);
     window.addEventListener("resize",measure);window.addEventListener("scroll",measure,true);document.addEventListener("visibilitychange",measure);
-    return ()=>{lifecycle="disposed";if(allocation.current===surface)allocation.current=null;shellCommands.stop();measureCurrent.current=()=>undefined;unsubscribe();observer.disconnect();scaleQuery.removeEventListener("change",scaleChanged);window.removeEventListener("resize",measure);window.removeEventListener("scroll",measure,true);document.removeEventListener("visibilitychange",measure);surface.close();};
+    return ()=>{lifecycle="disposed";if(allocation.current===surface)allocation.current=null;shellCommands.stop();measureCurrent.current=()=>undefined;unsubscribe();observer.disconnect();styles.disconnect();scaleQuery.removeEventListener("change",scaleChanged);window.removeEventListener("resize",measure);window.removeEventListener("scroll",measure,true);document.removeEventListener("visibilitychange",measure);surface.close();};
   },[props.adapter,props.scopeKey,props.paneId,props.apiOrigin,generation]);
   useEffect(()=>{if(props.automation||!props.focused||!props.visible||state.phase!=="live"){allocation.current?.cancelFocus();return;}const frame=requestAnimationFrame(()=>allocation.current?.focus());return()=>cancelAnimationFrame(frame);},[props.focused,props.visible,state.phase,generation,props.automation]);
   useEffect(()=>{if(props.shellKeys)command({kind:"keys",shellKeys:props.shellKeys});},[props.shellKeys,generation]);
@@ -125,7 +127,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     </form>
     {notice||snapshot?.error?<p role="status" className="border-b px-2 text-xs">{notice??snapshot?.error}{download.phase==="running"?<Button variant="ghost" onClick={()=>command({kind:"cancel_download",requestId:download.requestId})}>Cancel download</Button>:null}</p>:null}
     {state.phase==="failed"?<p role="alert" className="p-3 text-sm">{state.error} <Button onClick={()=>setGeneration(newId())}>Retry browser</Button>{props.onPreview?<Button variant="outline" onClick={props.onPreview}>Use local preview</Button>:null}</p>:null}
-    <div ref={content} data-native-browser-content className="min-h-0 flex-1" onPointerDown={()=>command({kind:"focus"})}>{state.phase==="live"?<p aria-hidden="true" className="p-3 text-sm text-muted-foreground">Browser content is hidden while an overlay overlaps this pane.</p>:null}</div>
+    <div ref={content} data-native-browser-content className="min-h-0 flex-1" onPointerDown={()=>allocation.current?.focus()}>{state.phase==="live"?<p aria-hidden="true" className="p-3 text-sm text-muted-foreground">Browser content is hidden while an overlay overlaps this pane.</p>:null}</div>
     <Dialog open={request.phase!=="none"} onOpenChange={open=>{if(!open)cancelRequest();}}>
       <DialogContent>
         <DialogTitle>{request.phase!=="none"&&request.prompt.kind==="download"?"Save download?":"Website permission"}</DialogTitle>

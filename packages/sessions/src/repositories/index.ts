@@ -51,3 +51,4 @@ export type { IVectorIndex, Nearest, NearestHit, NearestQuery, VectorWithin } fr
 export type { ISessionUnitOfWork } from "./UnitOfWork";
 export { OperationUsageGroup, usageTotals, usageTotalsComplete } from "./Usage";
 export type { ISessionUsageRepository, UsageTotals } from "./Usage";
+export * from "./AutomationScripts";

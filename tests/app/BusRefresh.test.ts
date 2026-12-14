@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 const ids = (list: readonly (readonly unknown[])[]): string[] => list.map((key) => JSON.stringify(key)).sort();
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all]);
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all]);
 
 /** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
 async function world(options: DemoOptions = {}) {
@@ -84,7 +84,11 @@ describe("what an event invalidates", () => {
     [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
-  ] as const)("%s refreshes project navigation snapshots", async (type, wanted) => {
+    [EventType.AutomationScriptChanged, [keys.automation.all]],
+    [EventType.AutomationRunChanged, [keys.automation.all]],
+    [EventType.AutomationGrantChanged, [keys.automation.all]],
+    [EventType.AutomationArtifactChanged, [keys.automation.all]],
+  ] as const)("%s refreshes its owned snapshots", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();
     await put(type);

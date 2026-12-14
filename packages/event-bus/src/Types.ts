@@ -4,6 +4,12 @@
 
 /** Every event type the host publishes (EVENT_BUS_PLAN section 7). The one home of these strings: import, never retype. */
 export const EventType = {
+  BrowserActionChanged: "browser.action_changed",
+  BrowserGrantChanged: "browser.grant_changed",
+  AutomationScriptChanged: "automation.script_changed",
+  AutomationRunChanged: "automation.run_changed",
+  AutomationGrantChanged: "automation.grant_changed",
+  AutomationArtifactChanged: "automation.artifact_changed",
   /** App-local command only; never publish on the durable host stream. */
   UiWorkspaceNavigationRequested: "ui.workspace_navigation_requested",
   /** Trusted native controller requests an existing app-local action; never a durable host event. */
@@ -43,6 +49,7 @@ export const EventType = {
   /** The host drained and is about to be replaced: `data` is `{ reason, pending_swap? }` (ids and small state only). */
   HostRestarting: "host.restarting",
   SelfEditApprovalRequested: "self_edit.approval_requested",
+  SelfEditJobChanged: "self_edit.job_changed",
   SelfEditApprovalAnswered: "self_edit.approval_answered",
 } as const;
 

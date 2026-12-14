@@ -6,6 +6,9 @@
  */
 
 import type { IClock } from "@agent-harness/core";
+import { MikroAutomationScriptRepository } from "./repositories/AutomationScripts";
+import { MikroAutomationRuns, MikroAutomationGrants, MikroAutomationArtifacts } from "./repositories/AutomationRuns";
+import { MikroBrowserAutomation } from "./repositories/BrowserAutomation";
 import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
@@ -46,6 +49,7 @@ import type { ISessionOperationRunRepository } from "@agent-harness/sessions/rep
 import type { ISessionUsageRepository } from "@agent-harness/sessions/repositories/Usage";
 import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIndex";
 import { MikroApiTokens } from "./repositories/ApiTokens";
+import { MikroSelfEditJobs } from "./repositories/SelfEditJobs";
 import { MikroSessionApprovalAskRepository } from "./repositories/ApprovalAsks";
 import { MikroEventLog } from "./repositories/EventLog";
 import { MikroNotificationRepository } from "./repositories/Notifications";
@@ -87,6 +91,12 @@ const LOST =
   /(use a )?closed database|database (is )?closed|database connection|connection is not open|disk i\/o error|unable to open database|not a database|connection (terminated|closed)|terminating connection|not queryable|connection error|ECONNRESET|57P01/i;
 
 export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
+  readonly selfEditJobs: ISessionUnitOfWork["selfEditJobs"];
+  readonly automationScripts: ISessionUnitOfWork["automationScripts"];
+  readonly automationRuns: ISessionUnitOfWork["automationRuns"];
+  readonly automationGrants: ISessionUnitOfWork["automationGrants"];
+  readonly automationArtifacts: ISessionUnitOfWork["automationArtifacts"];
+  readonly browserAutomation: ISessionUnitOfWork["browserAutomation"];
   readonly sessionTypes: ISessionTypeRepository;
   /** A session's own settings layer, over its type's. */
   readonly sessionSettings: ISessionSettingsRepository;
@@ -165,6 +175,12 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     indexes: { readonly pgvector?: { readonly approximate: boolean } } = {},
   ) {
     this.sessionTypes = new MikroSessionTypeRepository(unit);
+    this.selfEditJobs = new MikroSelfEditJobs(unit);
+    this.automationScripts = new MikroAutomationScriptRepository(unit);
+    this.automationRuns = new MikroAutomationRuns(unit);
+    this.automationGrants = new MikroAutomationGrants(unit);
+    this.browserAutomation = new MikroBrowserAutomation(unit);
+    this.automationArtifacts = new MikroAutomationArtifacts(unit);
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);

@@ -1,7 +1,8 @@
 /** Shell-only adapter boundary. Remote documents never receive this object or a channel. */
 export const BrowserCommandKind = { Create: "create", Navigate: "navigate", Back: "back", Forward: "forward", Reload: "reload", Stop: "stop", Geometry: "geometry", Focus: "focus", FocusShell:"focus_shell",Keys:"keys",ResolveDownload:"resolve_download",ResolvePermission:"resolve_permission",CancelRequest:"cancel_request",CancelDownload:"cancel_download", Close: "close" } as const;
 export type BrowserIdentity = { scopeKey: string; paneId: string; instanceId: string };
-export type BrowserGeometry = { x: number; y: number; width: number; height: number; scale: number; revision: number; visible: boolean };
+export type BrowserClip = { x:number; y:number; width:number; height:number; radii:readonly (readonly [number,number])[] };
+export type BrowserGeometry = { x: number; y: number; width: number; height: number; scale: number; revision: number; visible: boolean; clip?:BrowserClip };
 export type BrowserAction =
   | { kind: "create"; url: string; apiOrigin: string; geometry: BrowserGeometry; shellKeys?:readonly string[]; automationActionId?:string }
   | {kind:"keys";shellKeys:readonly string[]}

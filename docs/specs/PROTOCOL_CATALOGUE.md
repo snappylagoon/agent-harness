@@ -101,10 +101,10 @@ A failed *turn* is not a failed request: `turns.start` answers `202` and the fai
 
 | Status | Class | Codes |
 |---|---|---|
-| 404 | not found | `session_not_found`, `turn_not_found`, `timeline_not_found`, `message_not_found`, `user_message_not_found`, `request_not_found`, `command_not_found`, `ask_not_found`, `feedback_not_found`, `job_not_found`, `memory_not_found`, `memory_label_not_found`, `tombstone_not_found`, `session_type_not_found`, `settings_version_not_found`, `operation_run_not_found`, `file_not_found`, `mcp_server_not_found`, `skill_not_found`, `tool_not_found`, `agent_not_found`, `workspace_folder_not_found`, `prompt_not_found`, `project_not_found`, `project_repo_not_found`, `worktree_not_found`, `issue_not_found`, `webhook_not_found`, `inbound_hook_not_found`, `terminal_not_found` |
+| 404 | not found | `self_edit_not_found`, `session_not_found`, `turn_not_found`, `timeline_not_found`, `message_not_found`, `user_message_not_found`, `request_not_found`, `command_not_found`, `ask_not_found`, `feedback_not_found`, `job_not_found`, `memory_not_found`, `memory_label_not_found`, `tombstone_not_found`, `session_type_not_found`, `settings_version_not_found`, `operation_run_not_found`, `file_not_found`, `mcp_server_not_found`, `skill_not_found`, `tool_not_found`, `agent_not_found`, `workspace_folder_not_found`, `prompt_not_found`, `project_not_found`, `project_repo_not_found`, `worktree_not_found`, `issue_not_found`, `webhook_not_found`, `inbound_hook_not_found`, `terminal_not_found` |
 | 403 | forbidden | `session_forbidden`, `attribution_rejected`, `rater_not_a_person`, `answer_not_by_caller`, `history_search_forbidden`, `memory_search_forbidden`, `read_full_forbidden`, `memory_admin_forbidden`, `memory_remove_forbidden`, `command_forbidden`, `tombstone_lift_forbidden`, `type_settings_forbidden`, `session_settings_forbidden`, `workspace_folder_forbidden`, `project_forbidden`, `agent_read_only` |
-| 409 | conflict | `session_state`, `session_being_made`, `session_type_exists`, `session_type_in_use`, `session_graph_fixed`, `settings_version_conflict`, `turn_in_flight`, `session_busy`, `turn_running`, `turn_not_terminal`, `turn_not_pending`, `turn_not_waiting`, `turn_closed`, `turn_abandoned`, `not_awaiting`, `not_pending`, `already_resolved`, `ambiguous_ask`, `external_ref_taken`, `history_ambiguous`, `history_incomplete`, `memory_busy`, `memory_label_exists`, `memory_label_system`, `memory_label_in_use`, `idempotency_key_taken`, `project_conflict`, `project_repo_duplicate`, `project_slug_taken`, `project_repo_dirty`, `worktree_dirty`, `worktree_in_use`, `worktree_unmerged`; override of a refusal: `file_limit_reached`, `terminal_not_shared`, `mcp_server_exists`, `agent_exists`, `inbound_hook_exists` |
-| 422 | refused | `invalid_input`, `invalid_cursor`, `bad_cursor`, `invalid_limit`, `approval_needs_answer`, `invalid_answer`, `cancel_is_not_a_resolution`, `conflicting_resolutions`, `redirect_is_a_steer`, `resolution_not_outstanding`, `not_due`, `not_a_steer`, `not_a_user_message`, `not_running`, `not_steerable`, `command_disabled`, `command_invalid_arguments`, `command_needs_confirmation`, `command_not_expandable`, `empty_user_message`, `escalation_unbound`, `feedback_not_collected`, `message_not_rateable`, `graph_setting_not_allowed`, `session_graph_required`, `unknown_session_graph`, `unknown_harness`, `unknown_session_type`, `unknown_timeline`, `state_not_settable`, `turn_not_on_timeline`, `not_a_final_answer`, `not_an_assistant_message`, `history_unusable`, `memory_kind_not_allowed`, `memory_label_invalid`, `memory_not_shared`, `not_resolved`, `memory_superseded`, `nothing_to_edit`, `nothing_to_remember_from`, `unknown_operation`, `operation_not_runnable`, `nothing_to_run`, `operation_failed`, `no_workspace`, `invalid_export_name`, `mode_unavailable`, `bad_pattern`, `pattern_too_long`, `search_timeout`, `tenant_required`, `no_live_feed`, `no_agent_spec`, `no_mcp_endpoints`, `no_redactor`, `no_store`, `no_tool_source`, `mcp_not_allowed`, `mcp_auth_unsupported`, `mcp_token_unavailable`, `mcp_server_invalid`, `mcp_server_refused`, `workspace_folder_invalid`, `project_path_invalid`, `project_url_invalid`, `project_clone_failed`, `project_owner_required`, `workspace_name_invalid`, `worktree_hook_refused`, `agent_unresolved`, `agent_invalid`, `prompt_invalid`, `model_invalid`, `inbound_hook_invalid`, `terminal_cwd_invalid`, `terminal_shell_not_found` |
+| 409 | conflict | `self_edit_conflict`, `session_state`, `session_being_made`, `session_type_exists`, `session_type_in_use`, `session_graph_fixed`, `settings_version_conflict`, `turn_in_flight`, `session_busy`, `turn_running`, `turn_not_terminal`, `turn_not_pending`, `turn_not_waiting`, `turn_closed`, `turn_abandoned`, `not_awaiting`, `not_pending`, `already_resolved`, `ambiguous_ask`, `external_ref_taken`, `history_ambiguous`, `history_incomplete`, `memory_busy`, `memory_label_exists`, `memory_label_system`, `memory_label_in_use`, `idempotency_key_taken`, `project_conflict`, `project_repo_duplicate`, `project_slug_taken`, `project_repo_dirty`, `worktree_dirty`, `worktree_in_use`, `worktree_unmerged`; override of a refusal: `file_limit_reached`, `terminal_not_shared`, `mcp_server_exists`, `agent_exists`, `inbound_hook_exists` |
+| 422 | refused | `self_edit_invalid`, `invalid_input`, `invalid_cursor`, `bad_cursor`, `invalid_limit`, `approval_needs_answer`, `invalid_answer`, `cancel_is_not_a_resolution`, `conflicting_resolutions`, `redirect_is_a_steer`, `resolution_not_outstanding`, `not_due`, `not_a_steer`, `not_a_user_message`, `not_running`, `not_steerable`, `command_disabled`, `command_invalid_arguments`, `command_needs_confirmation`, `command_not_expandable`, `empty_user_message`, `escalation_unbound`, `feedback_not_collected`, `message_not_rateable`, `graph_setting_not_allowed`, `session_graph_required`, `unknown_session_graph`, `unknown_harness`, `unknown_session_type`, `unknown_timeline`, `state_not_settable`, `turn_not_on_timeline`, `not_a_final_answer`, `not_an_assistant_message`, `history_unusable`, `memory_kind_not_allowed`, `memory_label_invalid`, `memory_not_shared`, `not_resolved`, `memory_superseded`, `nothing_to_edit`, `nothing_to_remember_from`, `unknown_operation`, `operation_not_runnable`, `nothing_to_run`, `operation_failed`, `no_workspace`, `invalid_export_name`, `mode_unavailable`, `bad_pattern`, `pattern_too_long`, `search_timeout`, `tenant_required`, `no_live_feed`, `no_agent_spec`, `no_mcp_endpoints`, `no_redactor`, `no_store`, `no_tool_source`, `mcp_not_allowed`, `mcp_auth_unsupported`, `mcp_token_unavailable`, `mcp_server_invalid`, `mcp_server_refused`, `workspace_folder_invalid`, `project_path_invalid`, `project_url_invalid`, `project_clone_failed`, `project_owner_required`, `workspace_name_invalid`, `worktree_hook_refused`, `agent_unresolved`, `agent_invalid`, `prompt_invalid`, `model_invalid`, `inbound_hook_invalid`, `terminal_cwd_invalid`, `terminal_shell_not_found` |
 | 413 | override | `file_too_large`, `terminal_input_too_large` |
 | 415 | override | `file_unsupported` |
 | 429 | override | `queue_full`, `limit_reached`, `terminal_limit_reached` |
@@ -537,6 +537,66 @@ Two mechanisms exist and the protocol keeps both visible. A turn's **own** asks 
 
 **Gaps (approvals).** `listPendingApprovals` and `answerApproval` have no host method (`answerApproval` commits itself). `approvals.waiting` needs a repository query. Declining a question needs an `outcome` on `answerTurn` and `answerApproval` inputs. The subscription `approvals.watch` is NEW ([4.14](#414-subscriptions-websocket)).
 
+### 4.5a Automation script catalogue
+
+Source saves never execute. Session access and the token's `automation:read` or `automation:write` scope intersect. The catalogue retains immutable source/metadata revisions through document versions and blobs, with SHA-256 over exact UTF-8 executable bytes (256 KiB maximum). These session documents cannot be read, restored or purged through the host-wide configuration version API; generic pruning preserves them. Deletion tombstones the catalogue row; explicit authorized historical revision reads remain available while the owning session exists. No run, browser or execution grant is exposed by this slice.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `automation.scripts.create` | rest | `POST /api/v1/harness/automation/scripts` | NEW over createAutomationScript | NEW | run |
+| `automation.scripts.update` | rest | `PUT /api/v1/harness/automation/scripts/{script_id}` | NEW over updateAutomationScript | NEW | run |
+| `automation.scripts.list` | rest | `GET /api/v1/harness/automation/scripts` | NEW over listAutomationScripts | NEW | view |
+| `automation.scripts.get` | rest | `GET /api/v1/harness/automation/scripts/{script_id}` | NEW over getAutomationScript | NEW | view |
+| `automation.scripts.delete` | rest | `DELETE /api/v1/harness/automation/scripts/{script_id}` | NEW over deleteAutomationScript | NEW | admin |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `automation.scripts.create` | `session_id`, `name`, `source`, `manifest` required | source document, `201` | `session_not_found`, `session_forbidden`, `invalid_input` | manifest has api_version 1 and language javascript or typescript; invalid syntax may be saved |
+| `automation.scripts.update` | `expected_revision`, `name`, `source`, `manifest` required | source document | `automation_script_not_found`, `session_forbidden`, `version_conflict`, `invalid_input` | exact unchanged saves are no-ops after the revision check; changed metadata appends a revision |
+| `automation.scripts.list` | `session_id` required; `cursor`, `limit` optional | summary page | `session_not_found` | active scripts only; no source in summaries; cursor is last script id |
+| `automation.scripts.get` | `revision` optional | source document | `automation_script_not_found` | revision omitted reads current active source; explicit revision reads retained history |
+| `automation.scripts.delete` | `expected_revision` required | deleted boolean | `automation_script_not_found`, `session_forbidden`, `version_conflict` | repeating the same successful delete is idempotent; stale edits/deletes conflict |
+
+### 4.5b Durable automation requests and artifacts
+
+Internal feature branch contract: production admission explicitly rejects requests with runtime_unavailable until a native executor and attested activated bundle exist. Session access intersects each token scope. A grant authorizes one immutable source/input/target snapshot and one run; retry requires a fresh explicit approval. Sensitive trace capture requires separate person/admin authorization. Saving source still never executes. No operative Run UI or agent execution tool is exposed.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `automation.runs.retry` | rest | `POST /api/v1/harness/automation/runs/{run_id}/retry` | `retryAutomationRun` | EXISTS | automation:run and session access |
+| `automation.artifacts.get` | rest | `GET /api/v1/harness/automation/artifacts/{artifact_id}` | `getAutomationArtifact` | EXISTS | automation:read and session access |
+| `automation.artifacts.list` | rest | `GET /api/v1/harness/automation/runs/{run_id}/artifacts` | `listAutomationArtifacts` | EXISTS | automation:read and session access |
+| `automation.artifacts.read` | rest | `GET /api/v1/harness/automation/artifacts/{artifact_id}/content` | `readAutomationArtifact` | EXISTS | automation:read and session access |
+| `automation.artifacts.promote` | rest | `POST /api/v1/harness/automation/artifacts/{artifact_id}/attachment` | `promoteAutomationArtifact` | EXISTS | files:write and session access |
+| `automation.grants.request` | rest | `POST /api/v1/harness/automation/grants` | `requestAutomationGrant` | EXISTS | automation:run and session access |
+| `automation.grants.get` | rest | `GET /api/v1/harness/automation/grants/{grant_id}` | `getAutomationGrant` | EXISTS | automation:read and session access |
+| `automation.grants.list` | rest | `GET /api/v1/harness/automation/grants` | `listAutomationGrants` | EXISTS | automation:read and session access |
+| `automation.grants.decide` | rest | `POST /api/v1/harness/automation/grants/{grant_id}/decision` | `decideAutomationGrant` | EXISTS | automation:authorize and session access |
+| `automation.grants.revoke` | rest | `POST /api/v1/harness/automation/grants/{grant_id}/revoke` | `revokeAutomationGrant` | EXISTS | automation:authorize and session access |
+| `automation.runs.start` | rest | `POST /api/v1/harness/automation/runs` | `startAutomationRun` | EXISTS | automation:run and session access |
+| `automation.runs.get` | rest | `GET /api/v1/harness/automation/runs/{run_id}` | `getAutomationRun` | EXISTS | automation:read and session access |
+| `automation.runs.list` | rest | `GET /api/v1/harness/automation/runs` | `listAutomationRuns` | EXISTS | automation:read and session access |
+| `automation.runs.cancel` | rest | `POST /api/v1/harness/automation/runs/{run_id}/cancel` | `cancelAutomationRun` | EXISTS | automation:run and session access |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `automation.runs.retry` | `run_id`, `request_id`, `grant_id`, `inputs` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Explicitly request a new run for terminal pinned work using a fresh approval; never replays automatically |
+| `automation.artifacts.get` | `artifact_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Read one visible artifact manifest with its sensitive capture authority checks |
+| `automation.artifacts.list` | `run_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | List visible run artifact manifests without exposing blob keys |
+| `automation.artifacts.read` | `artifact_id` | inert attachment bytes | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict`, `files_not_configured` | Download verified bytes as an inert attachment; sensitive traces require additional trace scope |
+| `automation.artifacts.promote` | `artifact_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict`, `files_not_configured`, `file_unsupported`, `file_too_large`, `file_limit_reached` | Explicitly promote one nonsensitive artifact under the session attachment policy |
+| `automation.grants.request` | `session_id`, `request_id`, `script_id`, `revision`, `inputs`, `target`, `policy`, `sensitive_trace_requested`, `expires_at` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Request one bounded execution approval for exact source, inputs and target |
+| `automation.grants.get` | `grant_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Read a visible session execution approval |
+| `automation.grants.list` | `session_id`, `limit` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | List visible session execution approvals |
+| `automation.grants.decide` | `grant_id`, `expected_revision`, `decision`, `allow_sensitive_capture` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | A person administers exact execution authority, with separate sensitive capture consent |
+| `automation.grants.revoke` | `grant_id`, `expected_revision` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Revoke authority and request cancellation; live work remains stopping until exit |
+| `automation.runs.start` | `session_id`, `request_id`, `grant_id`, `inputs` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Persist an explicitly approved execution request; unavailable runtimes return a rejected run |
+| `automation.runs.get` | `run_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Read durable execution status without source or inputs |
+| `automation.runs.list` | `session_id`, `limit`, `cursor` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | List durable session execution status |
+| `automation.runs.cancel` | `run_id`, `expected_revision` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Request cancellation of the exact current run revision |
+
+Opaque script input objects are verbatim at every depth; transport casing conversion never changes their keys. Lifecycle events are trusted adapter facts only: no wire method accepts a state, worker, lease, result or artifact location. Artifact writes stage bounded verified bytes in a durable ledger before content-addressed FileStore.put; recovery repeats persistence only. Reads verify hashes and use attachment disposition/application/octet-stream; trace archives never execute in an app document and cannot be promoted to model attachments. A sensitive read also needs traces:read, and explicit promotion applies normal files policy.
+
 ### 4.5 Files
 
 Bytes move over REST only ([2.1.5](#215-files-raw-bodies-and-ranges)). A file belongs to a session; its id is global, so the routes after creation do not repeat the session.
@@ -818,7 +878,7 @@ Reading a feed for a UI: `model.delta` for the typing effect (drop it with `incl
 
 ### 4.15 Counts
 
-Current registry (2026-12-13): **226 methods**: **199 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure`. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
+Current registry (2026-12-13): **249 methods**: **222 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure` and the automation script catalogue. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
 
 | Section | Methods | EXISTS | EXTEND | NEW | SERVER | rest | ws | rest+ws |
 |---|---|---|---|---|---|---|---|---|
@@ -1251,6 +1311,29 @@ Outbound webhooks ([EVENT_BUS.md](../EVENT_BUS.md)): a subscription is a URL and
 
 A `WebhookSubscription` is `{ id, url, event_types, secret_ref, enabled, disabled_reason, created_at }`; a `WebhookDelivery` is `{ id, subscription_id, event_seq, event_id, attempt, status (pending, delivered, failed, dead), status_code, duration_ms, error, next_attempt_at, created_at }`.
 
+
+### 4.28 Local self-edit jobs
+
+Built S1 persists requests and verified lifecycle facts. Creating work returns `requested`; it does not verify the repository or start a builder, merge or restart. The later trusted runner must verify capture before `request_validated`, use prepared workspace receipts, reconcile interrupted effects before retry and submit supervisor receipts through the owning service. Clients cannot submit lifecycle facts.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `self_edit.create` | rest | `POST /api/v1/harness/self-edit/jobs` | `createSelfEditJob` | EXISTS | operator and session admin |
+| `self_edit.status` | rest | `GET /api/v1/harness/self-edit/jobs/{job_id}` | `getSelfEditJob` | EXISTS | view (a session) |
+| `self_edit.cancel` | rest | `POST /api/v1/harness/self-edit/jobs/{job_id}/cancel` | `cancelSelfEditJob` | EXISTS | operator and session admin |
+| `self_edit.retry` | rest | `POST /api/v1/harness/self-edit/jobs/{job_id}/retry` | `retrySelfEditJob` | EXISTS | operator and session admin |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `self_edit.create` | `request_id` *req*; `session_id` *req*; `issue_id` (null default); `target` *req*; `authorization` *req*; `deadline` *req* | `SelfEditStatus` | `self_edit_invalid`, `self_edit_not_found`, `self_edit_conflict` | Same caller/tenant/request id replays the original job; changed request conflicts. |
+| `self_edit.status` | none (`job_id` in the path) | `SelfEditStatus` | `self_edit_not_found` | Session privacy applies, including durable event replay. |
+| `self_edit.cancel` | `command_id` *req*; `expected_revision` *req* (`job_id` in the path) | `SelfEditStatus` | `self_edit_invalid`, `self_edit_not_found`, `self_edit_conflict` | Unstarted work cancels with a no-effects receipt; active cancellation waits for verified cleanup or runtime rollback. |
+| `self_edit.retry` | `command_id` *req*; `expected_revision` *req* (`job_id` in the path) | `SelfEditStatus` | `self_edit_invalid`, `self_edit_not_found`, `self_edit_conflict` | S1 safely retries only a blocked requested checkpoint before effects; active-effect checkpoints require later runner reconciliation. Authorization and deadline remain unchanged. |
+
+`target` contains `repo_identity`, `base_checkout`, explicit local `base_ref` (`refs/heads/...`), `captured_base_sha`, `deployment_id` and `deployed_build_id`. These are claimed inputs until verified capture, never proof that effects ran. `authorization` is the once-captured requested scope: `worktree: true`, `env_copy`, `local_merge` and `restart`, required `execution_mode` (`trusted_same_user` or `enforced_loopback`) and a nonempty `commands` manifest of exact `argv` arrays with bounded `timeout_ms`; existing operator/session policy and later effect/promotion policy still apply. It grants no remote push or shell-update capability.
+
+`SelfEditStatus` contains `job_id`, `request_id`, `session_id`, nullable `issue_id`, `phase`, `attempt`, `revision`, `deadline`, `authorization` and `source_merged` (null while promotion effects remain unconfirmed). Its authorization projection omits command argv; it also omits target paths, internal receipts and credentials. An unavailable enforced-loopback boundary must be refused by the trusted runner before validation/launch; it is never silently downgraded. Writes require `admin:operator` token scope and the existing operator policy plus session admin; reads require `sessions:read` and session view. Every persisted revision appends `EventType.SelfEditJobChanged` in the same transaction, carrying a nonempty `session_id`, job id, attempt, revision and phase. A rollback publishes nothing. SDK methods are `client.selfEdit.create/status/cancel/retry`; CLI commands are `agha self-edit create --in request.json`, `status <job-id>` and `cancel|retry <job-id> --command-id <id> --expected-revision <n>`. Request JSON uses wire snake_case and accepts no unknown members.
+
 ## 5. The host gaps summary
 
 Every NEW or EXTEND host method P0 must build, in the order to build it (the order of the plan's screens: sessions and chat first). The types are the real input and output types of the service each is thin over (`packages/sessions/src/services`), with the changes stated. Each method takes the resolved `caller` and, once **G0** is built, the tenant; "thin" means `withEnv(env => service(env, { ...input, caller }))` plus the commit the service leaves to the caller. A method is tested through the host (AGENTS.md "short and focused": one contract test per operation).
@@ -1350,3 +1433,15 @@ For the owner. The first group are judgement calls of this document; the second 
 - "`GET /api/v1/harness/meta` reports ... the doctor summary": kept, behind a token (point 19).
 
 No statement of the plan is false enough to edit it; `SDK_CLI_API_UI_PLAN.md` is unchanged.
+
+### 4.26 Visible browser action reconciliation (internal feature branch)
+
+Typed visible page control is distinct from unavailable arbitrary Playwright source execution. The native controller credential and full command/receipt/capture relay remain private. This authenticated read supplies at most fifty queued IDs for the existing app connection lifecycle; a claimed action is never replayed on reconnect.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `browser.actions.pending` | rest | `GET /api/v1/harness/browser/actions/pending` | `pendingBrowserActions` | EXISTS | browser:read and session view |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `browser.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `browser_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current native controller; no source, input, authority, document refs or capture bytes |

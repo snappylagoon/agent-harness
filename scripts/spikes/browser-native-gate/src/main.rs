@@ -109,6 +109,7 @@ fn fixture_key(
         "Ctrl+L" => vec![0x11, 0x4c],
         "Ctrl+Shift+K" => vec![0x11, 0x10, 0x4b],
         "Ctrl+Alt+N" => vec![0x11, 0x12, 0x4e],
+        "Ctrl+Alt+M" => vec![0x11, 0x12, 0x4d],
         "Ctrl+Alt+W" => vec![0x11, 0x12, 0x57],
         _ => return Err("Unapproved owned key fixture chord".into()),
     };
@@ -270,6 +271,10 @@ fn fixture_resize(window: tauri::WebviewWindow, width: f64, height: f64) -> Resu
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
+fn fixture_maximize(window:tauri::WebviewWindow,maximized:bool)->Result<(),String>{
+    if maximized{window.maximize()}else{window.unmaximize()}.map_err(|error|error.to_string())
+}
+#[tauri::command]
 fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> Result<(), String> {
     let root = PathBuf::from(std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"));
     std::fs::write(
@@ -279,6 +284,7 @@ fn fixture_finish(window: tauri::WebviewWindow, evidence: serde_json::Value) -> 
             Some("behavior") => "g4-evidence.json",
             Some("security") => "g5-evidence.json",
             Some("integrated") => "g6-evidence.json",
+            Some("corners") => "g7-evidence.json",
             _ => "g2-evidence.json",
         }),
         serde_json::to_string_pretty(&evidence).map_err(|e| e.to_string())?,
@@ -456,7 +462,7 @@ fn main() {
     });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, product_browser::browser_control, controller_proof::fixture_controller_prepare, controller_proof::fixture_controller_perform, controller_proof::fixture_controller_finish, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, product_browser::browser_control, controller_proof::fixture_controller_prepare, controller_proof::fixture_controller_perform, controller_proof::fixture_controller_finish, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_maximize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
         .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
             if mode==GateMode::ControllerProof{
@@ -475,7 +481,7 @@ fn main() {
                     let page=tauri::Url::parse(value["pageOrigin"].as_str().expect("site origin"))?;
                     assert_eq!(page.host_str(),Some("127.0.0.1"));assert_eq!(page.scheme(),"http");assert_ne!(page.port(),Some(1420));value
                 }else{config};
-                let entry=if mode==GateMode::ProductProfile{if config["profilePhase"]=="behavior"{"gen/G4.html"}else if config["profilePhase"]=="integrated"{"gen/G6.html"}else if config["profilePhase"]=="security"{"gen/G5.html"}else{"gen/G3.html"}}else{"gen/G2.html"};
+                let entry=if mode==GateMode::ProductProfile{if config["profilePhase"]=="behavior"{"gen/G4.html"}else if config["profilePhase"]=="integrated"||config["profilePhase"]=="corners" {"gen/G6.html"}else if config["profilePhase"]=="security"{"gen/G5.html"}else{"gen/G3.html"}}else{"gen/G2.html"};
                 tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App(entry.into()))
                     .title("Browser native dock - owned fixture").inner_size(1100.,760.)
                     .data_directory(root.join("shell"))

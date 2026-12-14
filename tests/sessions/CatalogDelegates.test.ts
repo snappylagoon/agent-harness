@@ -9,7 +9,8 @@ import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { SessionDelegateRunner } from "@agent-harness/sessions/services/SessionSubAgents";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
 import { fresh, seedSession } from "../db/support";
-import { ScriptedGenerator, answer, delegateAgent } from "./SubAgentSupport";
+import { ScriptedGenerator, answer, delegateAgent, noteTool, toolCall } from "./SubAgentSupport";
+import { AiPermissionMode } from "@agent-harness/agent/tools/Permissions";
 
 // A delegate that names a catalog agent runs its child session as that agent: a `delegate` row of session_agents (phase 6 of
 // docs/specs/AGENTS_PLAN.md); and the agent a session is known by is its primary binding, else agentRef.
@@ -53,6 +54,26 @@ async function world() {
 }
 
 describe("a delegate and the catalog", () => {
+  test.each([
+    [AiPermissionMode.Bypass, 0, ["written"]],
+    [AiPermissionMode.Manual, 1, []],
+  ] as const)("a catalog child uses the %s parent grant even with a custom agent source", async (mode, expectedAsks, expectedSaved) => {
+    const { uow, clock } = fresh();
+    const { session } = await seedSession(uow);
+    const saved: string[] = [];
+    let asks = 0;
+    const source = new StaticAgentSource((_session, _config, commit) => delegateAgent("child", new ScriptedGenerator(toolCall("save_note", { input: { text: "written" } }), answer("done")), {
+      commit, tools: [noteTool(saved)], settings: { permissions: { mode: AiPermissionMode.Bypass } },
+    }));
+    const env = createSessionEnv({ uow, clock, agents: source, heartbeatSeconds: 0, agentCatalog: catalogOf() });
+    const runner = new SessionDelegateRunner(env, { startTurn, executeTurn }, session.id, "turn_parent", async () => { asks += 1; return false; }, { mode });
+    await runner.run({
+      delegate: { name: "reviewer", description: "Reviews", agentId: "reviewer", agent: delegateAgent("placeholder", new ScriptedGenerator(answer("unused")), { settings: { permissions: { mode: AiPermissionMode.Manual } } }) },
+      task: "write", callId: "call_write", caller: ann, approver: null, signal: undefined, instructions: undefined, budget: {},
+    });
+    expect([asks, saved]).toEqual([expectedAsks, [...expectedSaved]]);
+  });
+
   test("a delegate naming a catalog agent writes a delegate row for the child and runs as the host's source", async () => {
     const w = await world();
     const out = await w.run("reviewer");

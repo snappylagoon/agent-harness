@@ -5,11 +5,12 @@
  */
 
 export { type AiCaller, AiCallerKind, AiCallerSchema } from "./Caller";
-export { type Deferred, deferred, withTimeout } from "./Async";
+export { AsyncLock, type Deferred, deferred, withTimeout } from "./Async";
 export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode } from "./ErrorCodes";
+export { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";
 export { AUTOMATION_CEILINGS, AutomationTarget, AutomationArtifactKind, ExecutorRefusalReason, automationOrigin, automationPolicyValid } from "@agent-harness/protocol/AutomationExecution";
 export type { AutomationLimits, AutomationCapturePolicy, AutomationExecutionPolicy, ExecutorRequest, ExecutorIdentity, ExecutorResult, ExecutorHandle, ExecutorResources, ExecutorArtifactCandidate, ManagedExecutor, StopReceipt, StopReason, AssertionRecord } from "@agent-harness/protocol/AutomationExecution";
 export { ForgeId, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "./Projects";
@@ -60,8 +61,8 @@ export { PromptErrorCode } from "./PromptErrors";
 export { CommandFileErrorCode } from "./CommandFileErrors";
 export { InspectErrorCode } from "./Inspect";
 export { jsonCopy } from "./JsonCopy";
-export { BrowserActionKind, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches } from "@agent-harness/protocol/BrowserAutomation";
-export type { BrowserController, BrowserControllerIdentity, BrowserControllerRequest, BrowserAction, BrowserActionReceipt, BrowserSnapshotNode, BrowserCapture, BrowserCaptureRelease, BrowserControllerBootstrap, BrowserControllerReference, BrowserNavigationAuthority } from "@agent-harness/protocol/BrowserAutomation";
+export { BrowserActionKind, BrowserActionPhase, BrowserActionOutcome, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, browserNavigationAuthority, browserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
+export type { BrowserController, BrowserControllerIdentity, BrowserControllerRequest, BrowserAction, BrowserActionReceipt, BrowserSnapshotNode, BrowserCapture, BrowserCaptureRelease, BrowserControllerBootstrap, BrowserControllerReference, BrowserNavigationAuthority, BrowserCurrentPage, BrowserControllerRelay, BrowserControllerOperation } from "@agent-harness/protocol/BrowserAutomation";
 export { type IdFactory, newId, newShortId, sessionIdOfConversation } from "./Ids";
 export { COMMAND_NAME, CommandErrorCode, SKILL_MENTION_LIMITS, SessionActionErrorCode, commandInvocation, commandNameMatches, commandNameMatchesAny, skillMentions, skillMentionsWithArguments } from "./Commands";
 export { assertNever, ignoreUnknown } from "@agent-harness/protocol/Never";
@@ -183,3 +184,5 @@ export * from "./Issues";
 export * from "./Terminals";
 export * from "./Projects";
 export * from "./DelegateTalk";
+export * from "./selfedit/State";
+export * from "./selfedit/Request";

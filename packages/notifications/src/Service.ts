@@ -39,6 +39,8 @@ export type NotificationServiceOptions = {
   /** Injectable clock (ms). */
   now?: () => number;
   consumer?: ConsumerOptions;
+  /** Resolve trusted resource provenance for notifications the service publishes. Unknown authority stays private. */
+  tenant?: (sessionId: string | null) => Promise<string | null>;
 };
 
 export const notificationIdOf = (eventId: string): string => `ntf_${eventId}`;
@@ -54,6 +56,7 @@ export class NotificationService {
   private readonly coalesceMs: number;
   private readonly now: () => number;
   private readonly consumerOptions: ConsumerOptions | undefined;
+  private readonly tenant: NotificationServiceOptions["tenant"];
   private readonly windows = new Map<NotificationKind, number>();
   private readonly handled = new Set<string>();
   private handle: ConsumerHandle | null = null;
@@ -67,6 +70,7 @@ export class NotificationService {
     this.rules = options.rules ?? NOTIFICATION_RULES;
     this.coalesceMs = options.coalesceMs ?? DEFAULT_COALESCE_MS;
     this.consumerOptions = options.consumer;
+    this.tenant = options.tenant;
     this.inbox = new Inbox(this.repository, () => new Date(this.now()));
     this.channels = [...(options.channels ?? [])];
   }
@@ -155,7 +159,7 @@ export class NotificationService {
       type: EventType.NotificationCreated,
       source: NOTIFICATIONS_SOURCE,
       subject: id,
-      data: { notification_id: id, kind: match.kind, session_id: match.sessionId, os_client_id: osOn ? this.presence.osClientFor(match.sessionId) : null },
+      data: { notification_id: id, kind: match.kind, session_id: match.sessionId, os_client_id: osOn ? this.presence.osClientFor(match.sessionId) : null, ...(this.tenant === undefined ? {} : { tenant: await this.tenant(match.sessionId) }) },
     });
   }
 
@@ -172,7 +176,7 @@ export class NotificationService {
         type: EventType.NotificationSeen,
         source: NOTIFICATIONS_SOURCE,
         subject: row.id,
-        data: { notification_id: row.id, kind: row.kind, session_id: row.sessionId },
+        data: { notification_id: row.id, kind: row.kind, session_id: row.sessionId, ...(this.tenant === undefined ? {} : { tenant: await this.tenant(row.sessionId) }) },
       });
     }
   }

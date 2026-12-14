@@ -21,7 +21,7 @@ try {
   const owner = new NativeManagedOwner({ binary: config.helper, pipeName: config.pipe, privateWorkingDirectory: config.root, lease: config.lease, credential: async () => { throw new Error("fixture_no_engine_credentials"); } });
   for (const file of scriptBundleFiles(config.worker + ".manifest.json").files) await owner.pin(file.path, AbortSignal.timeout(10000));
   console.log(`BOOTSTRAPPED ${identity.processId} ${identity.creationTime} ${config.lease.sourceGeneration} ${config.lease.generation}`);
-  for (let index = 0; index < 4; index++) {
+  for (let index = 0; index < (config.steps ?? 4); index++) {
     const request = join(config.root, `fixture-step-${index}.json`);
     await withTimeout(180, async () => { while (!existsSync(request)) await Bun.sleep(25); }, () => new Error(`STALE: fixture step ${index}`));
     noLinks(request); const step = JSON.parse(readFileSync(request, "utf8"));
@@ -29,7 +29,7 @@ try {
     const intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: step.jobId, attempt: step.attempt, sessionId: step.sessionId, owner: identity };
     const intentPath = join(directory, `${operationId}.intent.json`); publishSwapFile(intentPath, JSON.stringify(intent));
     const configuration = join(directory, "config.json"); publishSwapFile(configuration, readFileSync(config.sourceConfig));
-    const envelope = { version: 1, kind: "source_job", jobId: step.jobId, startAttempt: step.attempt, tenant: "default", deploymentId: "fixture", config: { path: configuration, digest: swapDigest(configuration) },
+    const envelope = { version: 1, kind: "source_job", jobId: step.jobId, startAttempt: step.attempt, tenant: "default", deploymentId: "fixture", config: { path: configuration, digest: swapDigest(configuration) }, launch: { manifest: { path: config.worker + ".manifest.json", digest: swapDigest(config.worker + ".manifest.json") } },
       custody: { helper: { program: config.helper, digest: swapDigest(config.helper) }, pipeName: config.pipe, lease: await owner.currentLease(AbortSignal.timeout(10000)), roots: await owner.roots(AbortSignal.timeout(10000)), controller: registration.controller },
       operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, mode: step.mode, outputPath: join(directory, "result.json") };
     const envelopePath = join(directory, "envelope.json"); publishSwapFile(envelopePath, JSON.stringify(envelope));

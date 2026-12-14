@@ -140,6 +140,9 @@ fn main() -> io::Result<()> {
                 break;
             }
             let reply = match p[0] {
+                "CANARY_DATA_ID" if p.len()==1=>{
+                    let path=std::path::Path::new(&args[2]).parent().ok_or_else(||io::Error::other("canary_task_root_absent"))?.join("data/engine");let pins=supervisor::reviewed_artifact::pin_path(&path)?;format!("DATA {}",supervisor::windows_owner::held_file_identity(pins.first().ok_or_else(||io::Error::other("canary_data_identity_absent"))?)?.1)
+                },
                 "CANARY_PUBLISHER" if p.len()==5&&publisher.is_none()=>{
                     let(read,mut write)=canary_input()?;let endpoint=format!("canary-publisher-{}-{}",owner.pid,owner.created_at);
                     let mut process=Command::new(&args[0]).args(["--acceptance-publisher",&endpoint,&client.pid.to_string(),&client.created_at.to_string(),"25000"]).creation_flags(0x08000000).env_clear().stdin(Stdio::from(read)).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;

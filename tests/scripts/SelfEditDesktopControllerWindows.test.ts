@@ -18,7 +18,7 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
   let failed = false;
   try {
-    for (const [source, out] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", nativeClient]]) {
+    for (const [source, out] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", nativeClient], ["tests/scripts/fixtures/ManagedJobMembers.rs",join(root,"members.exe")]]) {
       const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", out!], { timeout: 20000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
@@ -56,7 +56,7 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     const engineProcess = { pid: Number(birth[2]), createdAt: birth[3]! }, endpointGeneration = Number(birth[1]);
     const stage = { kind: "bootstrapped", previous: { launchId, connectionRef, process: engineProcess, generation: endpointGeneration, credentialRef: "private:bootstrap", artifactDigest: engine.scriptDigest, buildId },
       controller: { launchId: controllerId, process: { pid: Number(started[2]), createdAt: started[3] }, generation: Number(started[1]) } };
-    if (tier === "controller_custody") writeFileSync(join(deployment, "controller-custody.json"), JSON.stringify({ binary: helper, pipeName: pipe, lease: { owner: resource.owner, sourceGeneration, generation }, controllerId, launchId, birth: { generation: endpointGeneration, process: engineProcess } }));
+    if (tier === "controller_custody") writeFileSync(join(deployment, "controller-custody.json"), JSON.stringify({ binary: helper, pipeName: pipe, lease: { owner: resource.owner, sourceGeneration, generation }, controllerId, controllerGeneration:Number(started[1]), accountingProbe:join(root,"members.exe"), launchId, birth: { generation: endpointGeneration, process: engineProcess } }));
     expect(await main(["CONTROLLER_BOOTSTRAP", controllerKey, hex(JSON.stringify({ ...common, stage }))])).toStartWith("CONTROLLER ");
     expect(await send(`WAIT ${controllerKey} BOOTSTRAPPED`)).toStartWith("CONTROLLER ");
     expect(await main(["OFFER", key(launchId), "bootstrap", engine.scriptDigest, hex(buildId), "", "", "", "", "", ""])).toBe("OFFERED");
@@ -79,9 +79,9 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     if (tier === "controller_custody") {
       await withTimeout(10, async () => { while (!existsSync(join(deployment, "controller-custody-proof.json"))) await Bun.sleep(20); }, () => new Error("STALE: controller custody proof"));
       const proof = JSON.parse(readFileSync(join(deployment, "controller-custody-proof.json"), "utf8"));
-      expect(proof).toMatchObject({ synchronousFence: true, queryMembers: 1, staleRefused: true, health: true });
-      expect(proof.activeProcesses).toBeGreaterThanOrEqual(2);
+      expect(proof).toMatchObject({ synchronousFence: true, activeProcesses:2, queryMembers: 1, dataFenceClear:true, staleRefused: true, health: true });
       expect(proof.dataFenceClear).toBe(proof.activeProcesses === 1 + proof.queryMembers);
+      console.log("CONTROLLER_NATIVE_MEMBERS",proof.members);
       expect(proof.controller).toEqual(stage.controller.process);
       expect(await main(["DRIVER_ENDPOINT", key(launchId), ...desktopFields.slice(1)])).toBe("REFUSED");
     }

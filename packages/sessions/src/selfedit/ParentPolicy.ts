@@ -7,10 +7,7 @@ import { AiPermissionSettingsSchema, AiToolAccessSchema, aiPermissionSettingsInh
 import { AiCallerKind, jsonCopy, type SelfEditParentPolicyPin } from "@agent-harness/core";
 import { noLinks, trustedSecretFiles } from "./SecretFiles";
 
-export function selfEditParentRef(jobId: string, startAttempt: number): string {
-  if (!jobId.trim() || !Number.isSafeInteger(startAttempt) || startAttempt < 1) throw new Error("Invalid self-edit parent identity");
-  return `selfedit:${jobId}:${startAttempt}`;
-}
+export { selfEditParentRef } from "@agent-harness/core";
 const text = z.string().min(1);
 const scopeSchema = z.strictObject({ jobId: text, callerId: text, callerKind: z.enum(AiCallerKind), sessionId: text, parentTurnId: text, startAttempt: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) });
 const policySchema = z.strictObject({ version: z.literal(1), scope: scopeSchema, permissions: AiPermissionSettingsSchema, autoApprove: AiToolAccessSchema.nullable() });

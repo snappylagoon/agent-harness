@@ -39,6 +39,7 @@ export const SelfEditSourceFailureCode = {
   PromotionAttachRefused: "source_promotion_attach_refused", PromotionRefused: "source_promotion_refused",
   PromotionRootsMismatch: "source_promotion_roots_mismatch", PromotionRootsChanged: "source_promotion_roots_changed", PromotionLeaseChanged: "source_promotion_lease_changed",
   PromotionNativeRefused: "source_promotion_native_refused", PromotionFenceMismatch: "source_promotion_fence_mismatch", PromotionProofRefused: "source_promotion_proof_refused", PromotionGitScopeRefused: "source_promotion_git_scope_refused",
+  PromotionDirtyCheckout: "source_promotion_dirty_checkout",
 } as const;
 /** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
@@ -58,6 +59,7 @@ export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourc
     case "integration_stale_proof":
     case "integration_tampered_proof": return SelfEditSourceFailureCode.PromotionProofRefused;
     case "source_git_scope_invalid": return SelfEditSourceFailureCode.PromotionGitScopeRefused;
+    case "integration_dirty_checkout": return SelfEditSourceFailureCode.PromotionDirtyCheckout;
     case "self_edit_binding_redactor_refused": return SelfEditSourceFailureCode.BindingRedactorRefused;
     case "self_edit_binding_current_refused": return SelfEditSourceFailureCode.BindingCurrentRefused;
     case "self_edit_binding_frame_refused": return SelfEditSourceFailureCode.BindingFrameRefused;

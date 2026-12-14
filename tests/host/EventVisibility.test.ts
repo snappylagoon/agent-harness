@@ -3,7 +3,7 @@ import { EventType } from "@agent-harness/event-bus";
 import type { BusEvent } from "@agent-harness/event-bus";
 import { newProject } from "@agent-harness/sessions";
 import { OWNER_ONLY } from "@agent-harness/sessions/services";
-import { eventInHostTenant, mayReceive } from "@agent-harness/host/methods/Events";
+import { DEPLOYMENT_WIDE, eventInHostTenant, mayReceive } from "@agent-harness/host/methods/Events";
 import type { OpsHost } from "@agent-harness/host/methods/Context";
 
 const event = (type: string, data: Record<string, unknown>): BusEvent => ({ seq: 1, id: "synthetic", type, source: "synthetic", subject: null, time: new Date(0).toISOString(), data });
@@ -25,4 +25,15 @@ test.each([EventType.ProjectCreated, EventType.ProjectUpdated, EventType.Project
   expect(await mayReceive(host, { id: "ann" } as never, fact)).toBe(true);
   expect(await mayReceive(host, { id: "bob" } as never, fact)).toBe(false);
   expect(await mayReceive(host, { id: "ann" } as never, { ...fact, data: { ...fact.data, tenant: "foreign" } })).toBe(false);
+});
+
+test.each(Object.values(EventType).filter(type => type !== EventType.SessionDeleted))("an event with no session or project is not delivered to a non-owner non-operator: %s", async type => {
+  const policy = { ...OWNER_ONLY, canConfigureTypes: (caller: { id: string }) => caller.id === "ops" };
+  const root = { get: (key: string) => (key === "access" ? { policy } : undefined) };
+  const host = { tenant: "default", kernel: { root }, withEnv: async (run: (env: unknown) => unknown) => run({}) } as unknown as OpsHost;
+  const fact = event(type, { tenant: "default", owner_id: "ann" });
+  const wide = DEPLOYMENT_WIDE.has(type);
+  expect(await mayReceive(host, { id: "bob" } as never, fact)).toBe(wide);
+  expect(await mayReceive(host, { id: "ann" } as never, fact)).toBe(true);
+  expect(await mayReceive(host, { id: "ops" } as never, fact)).toBe(true);
 });

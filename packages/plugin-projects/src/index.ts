@@ -1,4 +1,4 @@
-export { GIT_FAILED, GitError, normalizePath, runGit } from "./Git";
+export { GIT_FAILED, GitError, normalizePath, runGit, trustedWorktreeGit } from "./Git";
 export type { GitRunner, IGitOptions } from "./Git";
 export { markerAbove, probeGit } from "./Probe";
 export { GIT_COULD_NOT_RUN, probeOrMarker, readMarker } from "./Marker";

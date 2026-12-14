@@ -91,6 +91,12 @@ export class NativePromotionFence {
     } finally { clearTimeout(deadline); }
   }
 }
+/** Short child-creation reservation; root is the trusted per-job directory, never the source/deployment resource. */
+export async function reserveSelfEditChild(binary: string, jobRoot: string, identity: PromotionLeaseIdentity): Promise<() => Promise<void>> {
+  const root = canonical(jobRoot);
+  const fence = await NativePromotionFence.acquire(binary, root, join(root, "child-binding-owner"), identity);
+  return () => fence.release();
+}
 /** Share the established absolute golden file, but never take over a PID-only stale claim for promotion. */
 export async function withGoldenPromotionFence<T>(baseCheckout: string, action: () => Promise<T>): Promise<T> {
   const path = resolve(baseCheckout, LOCK_FILE); mkdirSync(dirname(path), { recursive: true });

@@ -12,6 +12,7 @@ import explorer from "../../../config/agents/explorer.agent.yaml" with { type: "
 import orchestrator from "../../../config/agents/orchestrator.agent.yaml" with { type: "text" };
 import researcher from "../../../config/agents/researcher.agent.yaml" with { type: "text" };
 import reviewer from "../../../config/agents/reviewer.agent.yaml" with { type: "text" };
+import webResearcher from "../../../config/agents/web-researcher.agent.yaml" with { type: "text" };
 import { AGENT_FILE_SUFFIX, PROJECT_AGENTS_FOLDER, agentEntryOf, agentIdOf, agentKeyOf, agentSnapshot, canEditScope, instructionsFileTextOf, shadowAgents } from "./Resolve";
 import type { IAgentRead, IAgentWarning } from "./Resolve";
 import { takeOwnWrite } from "./Write";
@@ -73,7 +74,7 @@ export interface IAgentsDirectoryOptions {
 }
 
 /** The example agents, as text (so a compiled program carries them). */
-const SHIPPED: Readonly<Record<string, string>> = { builder, "code-reviewer": codeReviewer, explorer, orchestrator, researcher, reviewer };
+const SHIPPED: Readonly<Record<string, string>> = { builder, "code-reviewer": codeReviewer, explorer, orchestrator, researcher, reviewer, "web-researcher": webResearcher };
 
 type Source = { readonly directory: string; readonly scope: AgentScope; readonly bundle?: string };
 

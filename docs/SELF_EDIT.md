@@ -251,7 +251,7 @@ The canonical-read binding in `scripts/selfedit/DriverRead.ts` uses the register
 
 Private Source and short Runtime worker envelopes require separate retained directory identities. Before opening storage, the worker queries the verified native owner's `DIRECTORIES` command and compares the actual source/deployment directory file IDs and canonical paths with the envelope, including its directory-derived deployment ID. Native `ROOTS` generation-file identities continue to fence generations and cannot substitute for directory identities. Missing legacy directory fields or another deployment are refused. Replacing a directory creates a different installed identity; existing jobs are not automatically retargeted. These worker checks do not enable the pending native full-execution registration, engine deployment insertion or private startup scan.
 
-The DB-free Driver has a bounded metadata reconciliation consumer for the pending private scan/stream adapter. Its scan cursor is the committed bus head captured before the first page; replay covers inserts during pagination, including inserts behind the raw repository cursor. Empty filtered pages retain that raw cursor. Duplicate and stale revisions are ignored; contradictory hints, unavailable transport or incomplete enumeration fail closed. Retention gaps trigger a fresh bounded scan through the same adapter. Limits are 100 rows per page, 100 pages, 4,096 cached revision hints and four gap rescans per connection. Startup and rescan hints are buffered until enumeration completes, and disposal aborts the subscription. Closing becomes Closed only after the actual iterator settles successfully; cleanup rejection remains a screened failure. A timed-out close can be acknowledged afresh after actual settlement, while duplicate calls share the pending receipt. Hints only invalidate the existing Driver owner: every effect still requires a canonical Runtime reread, original grants and native fencing. The consumer does not expose a normal launch-token bypass or enable an installed scan endpoint.
+The DB-free Driver has a bounded metadata reconciliation consumer for the private scan/stream transport (`DriverTransport.ts`, below), which is written but not bound to a native registration. Its scan cursor is the committed bus head captured before the first page; replay covers inserts during pagination, including inserts behind the raw repository cursor. Empty filtered pages retain that raw cursor. Duplicate and stale revisions are ignored; contradictory hints, unavailable transport or incomplete enumeration fail closed. Retention gaps trigger a fresh bounded scan through the same adapter. Limits are 100 rows per page, 100 pages, 4,096 cached revision hints and four gap rescans per connection. Startup and rescan hints are buffered until enumeration completes, and disposal aborts the subscription. Closing becomes Closed only after the actual iterator settles successfully; cleanup rejection remains a screened failure. A timed-out close can be acknowledged afresh after actual settlement, while duplicate calls share the pending receipt. Hints only invalidate the existing Driver owner: every effect still requires a canonical Runtime reread, original grants and native fencing. The consumer does not expose a normal launch-token bypass or enable an installed scan endpoint (the Host side `apps/agent-harness-api/src/native/SelfEditDiscovery.ts` is still not installed by `Serve`).
 
 The trusted preparation adapter is available through the exact server-only `@agent-harness/sessions/selfedit` entry. It captures the authorized project repository, canonical local base and SHA; prepares a job-owned worktree; copies an explicitly selected environment file through trusted opaque I/O; and retains a private receipt for retry and cleanup. Real Windows fixtures verified protected NTFS ACLs, source/reparse checks, cancellation/helper exit and exact byte preservation. Cleanup waits for consumers to stop and removes only owned secret/partial files, retaining the worktree and branch. No real environment file is copied by merely importing the adapter.
 
@@ -272,5 +272,51 @@ Source completion records use private version 2. After actual child exit, the pr
 Serializable installation contracts live in `scripts/selfedit/ArtifactContract.ts`, `scripts/selfedit/WorkerConfiguration.ts` and `scripts/selfedit/DriverRegistration.ts`. The existing artifact and Source entrypoints reexport those same schema objects. Native registration can import these metadata contracts without booting Source or Host modules; schema validation alone grants no native authority. The retained Driver role remains separate from the three Source, Runtime and storage-worker manifests.
 
 `scripts/selfedit/DriverSwapIo.ts` constructs swap I/O from the fixed registered storage-worker manifest and an already held native fence. It pins and rechecks the manifest, runtime, entry and every companion before returning the existing swap I/O owner. Storage operations recheck that complete closure before native dispatch, use both Bun isolation flags and a `SystemRoot`-only environment, and require the existing native operation-stop checks. Actual retained-controller tests cover a companion canary, production storage-worker placement and a disposable SQLite snapshot. This does not supply the pending installed registration or complete swap orchestration.
+
+### Per-job policy copy
+
+The registered Source configuration (`WorkerConfiguration.ts`, `config.source.policy {path,digest}`) holds one absolute global policy path and stays immutable, so one installed configuration can serve many jobs. The Source envelope (`SourceWorker.ts`) therefore has a required field `policy: {path, digest}`: a private per-job byte copy of that policy. Rules:
+
+- `scripts/selfedit/DriverPolicyCopy.ts` (`copyDriverPolicy`) reads the pinned registered policy, checks its SHA-256, and writes the bytes into the job root (temp file, `fsync`, link, never overwrites an existing file). Any digest, scope or existing-destination difference throws `driver_policy_copy_refused`; there is no fallback and the registered configuration and digests are never rewritten.
+- The Worker reads and pins only `envelope.policy`. It requires `envelope.policy.digest` to equal `config.source.policy.digest` (`source_worker_policy_digest_invalid`) and the path to be below the job root. It never opens the registered global path.
+- `assertDriverSourceScope` in `DriverSourcePort.ts` repeats the check on the Driver side: the digest must equal the registered policy digest and the path must lie below `<deploymentRoot>/jobs/<jobId>`, otherwise `driver_source_scope_unconfirmed`.
+
+Tests: `tests/scripts/SelfEditDriverPolicyCopy.test.ts`, `SelfEditDriverSourcePort.test.ts`, `SelfEditSourceWorker.test.ts` (the Windows preflight test is only kept in sync by reading).
+
+### Driver discovery transport and capability
+
+`scripts/selfedit/DriverTransport.ts` (`bindDriverDiscoveryTransport`) implements the `scan()` and `subscribe()` ports of `DriverDiscovery.ts` over the fixed private Host routes (`SelfEditDiscoveryPrivatePath.Scan` and `.Events`, POST, wire snake_case):
+
+| Rule | Behavior |
+|---|---|
+| Endpoint | `http` on `127.0.0.1` or `[::1]` only, no credentials, path, query or fragment (`driver_transport_endpoint_refused`) |
+| Capability | 64 hex characters, sent only in `SELF_EDIT_DISCOVERY_CAPABILITY_HEADER`, never put in an error message or echoed |
+| Requests | no redirects, no cache, status 200 only; scan has a 10 s timeout |
+| Bounds | scan body at most 128 KiB, each event frame at most 4096 bytes, strict UTF-8, strict zod wire schemas; breaches fail with fixed `driver_transport_*` codes |
+| Gaps | a bus gap frame is passed through so `DriverDiscovery` runs its bounded rescan |
+| Abort | the caller signal and the lifetime signal abort the request and cancel the body reader; an aborted stream ends quietly |
+
+`DriverEntry.ts` exports `discoveryPortsFromTransport`, which only wraps this binder: the endpoint and capability come from the trusted native insertion, never from argv or env. `DriverCapability.ts` is the pure currentness contract: a capability receipt (`scopeId`, `capabilityRef`, `registrationDigest`, `generation`, `expiresAt`) carries only a hash of the secret; `capabilityCurrency` returns Current, Missing, Mismatch, Expired or Revoked by comparing it with what the Host bridge reports through `installed()` (revocation wins; the bridge, not the receipt, is the authority). `createCapabilityRevocation` is one owner that aborts every pending request and stream. Tests: `tests/scripts/SelfEditDriverTransport.test.ts`, `tests/api/SelfEditDiscovery.test.ts`. The real issuance of the capability by the desktop and the registration of the bridge are native authority and remain pending.
+
+### Prior-engine ports
+
+`PriorContract.ts` is now consumed by `Driver.ts`: `SelfEditDriverPorts.prior` has `capturePrior(scope)` and `assertPriorUnchanged(request)`, and replies are parsed with `managedPriorCaptureSchema` and `managedPriorAssertionSchema`. `runSwapWithPrior` runs one swap effect as Idle, Captured, then Done (the swap settled) or Swapped (the swap was cancelled), and Done only when the assertion is `unchanged` for the same job, attempt, deployment and snapshot. An unavailable, changed, mismatched, malformed or thrown reply refuses: a cancelled unchanged admission stays closed and the fence is retained without proof. These are ports and a pure step function only; the actual pre-BEGIN capture and post-BEGIN assertion in the native engine owner are not built.
+
+### Supervisor startup recovery
+
+`scripts/selfedit/SupervisorRecovery.ts` (`recoverSupervisorOnStart`) runs before any engine start. It opens the checksummed journal; a torn or corrupt tail is never truncated: the journal is preserved through an injected `quarantine`, the result is `Quarantined` and the fence stays closed. A pending effect goes through `supervisor.recover()`, which reconciles through its ports by the recorded process identity (pid plus OS creation time, `SupervisorContract.ts`) and never respawns; a recovery-required receipt is returned as is; a settled receipt with a cancel request runs a bounded rollback; terminal receipts are left alone. Tests in `tests/scripts/SelfEditSupervisorRecovery.test.ts` use injected ports, not a real crash.
+
+### Driver composition
+
+`scripts/selfedit/DriverComposition.ts` (`composeSelfEditDriverPorts`) is the single assembly point: every port named in `SELF_EDIT_DRIVER_PORT_NAMES` (including `prior`) must be supplied, otherwise it throws `self_edit_driver_native_adapter_unavailable`; the execution must be the self-edit kind (`self_edit_driver_execution_disabled`) and equal to the registration the binders were built from (`self_edit_driver_registration_mismatch`). Nothing is built by default. Test: `tests/scripts/SelfEditDriverComposition.test.ts`.
+
+### Still disabled or pending
+
+- Managed supervisor execution (`MANAGED_SUPERVISOR_ENABLED=false`); the normal desktop stays bootstrap-only and no effect is executed automatically by default.
+- Native registration and pinning of the Driver, configuration and closures; native issuance of the discovery capability; installing the Host bridge in `Serve`.
+- Rust and Tauri compilation, and the actual native BEGIN prior capture.
+- Real Windows crash, restart and rollback proofs, and an installed feature acceptance.
+- The Playwright managed runner S0 platform gate failed on Windows; it stays unavailable.
+- No system prompt, agent instruction or tool description is changed (evidence gate); a step needing that is a pending gate.
 
 Managed supervisor activation is explicitly disabled. Installed trusted dispatch, hardened Swap/storage snapshot and rollback adapters, actual native engine ownership, endpoint acknowledgement and full application restart continuity remain later milestones. No session-owned process tool is presented as a surviving supervisor. The [delivery plan](specs/2026-12-13-self-edit-delivery.md) tracks the remaining integration.

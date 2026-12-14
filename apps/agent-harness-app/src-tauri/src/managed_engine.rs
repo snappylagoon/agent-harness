@@ -23,7 +23,7 @@ fn startup_failure_code(text:&str)->Option<&'static str>{
     if text.contains("browser_native_owner_unavailable"){Some("browser_native_owner_unavailable")}
     else if text.contains("UnauthorizedAccessException")||text.contains("EACCES")||text.contains("EPERM"){Some("startup_access_refused")}
     else if text.contains("Cannot find module")||text.contains("ModuleNotFound"){Some("startup_module_unavailable")}
-    else{None}
+    else{["listen_pending","browser_ready","assertion_ready","assertion_pending","host_ready","host_pending"].into_iter().find(|stage|text.contains(&format!("managed_startup_stage:{stage}")))}
 }
 #[cfg(test)]mod startup_diagnostic_tests{
     #[test]fn diagnostic_persists_only_fixed_codes(){

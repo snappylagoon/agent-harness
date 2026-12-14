@@ -32,6 +32,14 @@ A renderer failure disposes its surface and offers **Retry browser**. Scope chan
 
 ## Verification and limits
 
+### Agent control of a visible page
+
+The typed browser automation slice lets an authorized session agent open a fresh visible automation-owned pane, navigate, read bounded role/name snapshots, use fresh element references for basic text insertion/clicks, capture a viewport PNG and close the page. It uses a fresh profile instead of attaching to your ordinary workspace browser or login state. A person-issued session origin/capture grant and a live retained native controller are required. The model cannot select controller identities, profiles, native endpoints, arbitrary selectors or JavaScript. Page text is untrusted data; uncertain input is not automatically replayed.
+
+The [actual DeepSeek v2 verification](specs/reports/2026-12-14-visible-deepseek-v2-verification.md) records 19 configured model calls and 20 tool calls through the same served Host and actual selected Chat. Fifteen native actions include a distinct same-URL navigation from page epoch 1 to 2, actual FAIL-to-PASS correction, a real PNG and close. The Host's final post-drain evidence has all four custody counts zero; the retained parent confirms exact browser collection/profile cleanup and both stopped jobs. The earlier v1 failed the separate-navigation criterion and stays failed.
+
+This is measured Windows debug-selector integration, not a released default feature: default `NativeDesktopState` remains unavailable without its reviewed installed driver/closure. These controls use synthetic DOM events, do not provide trusted user activation, refuse password/file input, and insert text at the field's selection instead of clearing it. The model inspected the capture manifest; no model pixel-vision claim is made. Managed arbitrary Playwright source execution remains unavailable. See [AUTOMATION.md](AUTOMATION.md) for SDK/capture access, authority and cleanup contracts. No user-facing production-enabling procedure is available from this acceptance fixture.
+
 Native fixtures verified authority isolation, real geometry and occlusion, scope persistence, basic navigation/transfers/permissions, TLS/crash/expiry handling and real App/dock/fallback integration. The [implementation report](specs/reports/2026-12-13-full-browser-native-implementation.md) records commands, artifacts and boundaries.
 
 Packaged clean install/update and missing-runtime bootstrap, physical multi-monitor/tray testing, real-account/opener-preserving OAuth, advanced media/DRM, extensions, release devtools UI and cross-platform parity remain unverified or deferred. Downloads have no background/resume/history manager. No full-browser parity claim is made.

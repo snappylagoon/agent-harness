@@ -1,6 +1,6 @@
 import { AiCallerKind, AiErrorCode, newId, type AiCaller } from "@agent-harness/core";
-import { browserNavigationAuthority, browserControllerReference, BrowserRefusalCode, BrowserUncertainCode, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches } from "@agent-harness/core";
-import type { BrowserAction, BrowserActionReceipt, BrowserControllerReference, BrowserNavigationAuthority } from "@agent-harness/core";
+import { browserNavigationAuthority, browserControllerReference, browserPageRelease, BrowserRefusalCode, BrowserUncertainCode, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches } from "@agent-harness/core";
+import type { BrowserAction, BrowserActionReceipt, BrowserControllerReference, BrowserNavigationAuthority, BrowserPageRelease } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused, SessionConflict, SessionForbidden } from "../Errors";
 import { nextBrowserAction, type BrowserGrant, type BrowserPage, type BrowserActionRecord, type BrowserAutomationRecord, type BrowserReadyPage } from "../browser/State";
@@ -10,6 +10,7 @@ import { loadSession, type SessionEnv } from "./Support";
 export interface BrowserServiceAuthority {
   readonly tenant: string;
   readonly controller: BrowserControllerReference | null;
+  readonly cleanupController?: BrowserControllerReference | null;
   /** Host-owned retained listener/session lease check; never a model callback or supplied destination. */
   fixtureLive(authority: Extract<BrowserNavigationAuthority, { kind: "owned_local_fixture" }>, sessionId: string): boolean;
 }
@@ -84,7 +85,7 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
     const pages = await env.uow.browserAutomation.list("page", input.sessionId, 200);
     if (pages.some(record => record.kind === "page" && record.identity.grantId === grant.id && record.state.phase !== "closed")) return conflict();
     const created = base(env, input.caller, input.sessionId, input.requestId, scope);
-    page = { ...created, kind: "page", identity: { tenant: scope.tenant, sessionId: input.sessionId, paneId: newId(), instanceId: newId(), controllerInstanceId: scope.controller!.controllerInstanceId, controllerEpoch: scope.controller!.controllerEpoch, leaseEpoch: 1, grantId: grant.id, expiresAt: grant.expiresAt }, state: { phase: "busy", actionId, prior: null } };
+    page = { ...created, kind: "page", identity: { tenant: scope.tenant, sessionId: input.sessionId, paneId: newId(), instanceId: newId(), controllerInstanceId: scope.controller!.controllerInstanceId, controllerEpoch: scope.controller!.controllerEpoch, leaseEpoch: 1, grantId: grant.id, expiresAt: grant.expiresAt }, cleanup: { operationId: newId(), fixture: grant.navigation.kind === "owned_local_fixture" ? { fixtureGrantId: grant.navigation.fixtureGrantId, listenerIdentity: grant.navigation.listenerIdentity, listenerGeneration: grant.navigation.listenerGeneration } : null, phase: "retained" }, state: { phase: "busy", actionId, prior: null } };
     const stored = await env.uow.browserAutomation.add(page);
     if (stored.kind !== "page" || stored.id !== page.id) return conflict();
   } else {
@@ -106,7 +107,7 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
     }
     page = await save(env, { ...page, state: { phase: "busy", actionId, prior: page.state.phase === "ready" ? page.state.observation : observed === null ? null : { page: observed, snapshot: null } } });
   }
-  const request = browserControllerRequest({ identity: page.identity, actionId, deadlineAt: Math.min(at(env) + BROWSER_CONTROLLER_LIMITS.actionDurationMs, grant.expiresAt), authority: { navigation: grant.navigation, screenshots: grant.screenshots }, action: input.action });
+  const request = browserControllerRequest({ identity: page.identity, actionId, cleanupOperationId: page.cleanup.operationId, deadlineAt: Math.min(at(env) + BROWSER_CONTROLLER_LIMITS.actionDurationMs, grant.expiresAt), authority: { navigation: grant.navigation, screenshots: grant.screenshots }, action: input.action });
   const action: BrowserActionRecord = { ...base(env, input.caller, input.sessionId, input.requestId, scope), id: actionId, kind: "action", pageId: page.id, requestHash, request, state: { phase: "queued" } };
   const stored = await env.uow.browserAutomation.add(action);
   return stored.kind === "action" && stored.id === action.id ? stored : conflict();
@@ -208,4 +209,22 @@ export async function reconcileBrowserActions(env: SessionEnv, sessionId: string
     if (grant?.kind !== "grant" || !live(grant, scope, at(env)) || scope.controller?.controllerInstanceId !== record.request.identity.controllerInstanceId || scope.controller.controllerEpoch !== record.request.identity.controllerEpoch) await stopAction(env, record, "revoked");
     else if (record.request.deadlineAt <= at(env)) await stopAction(env, record, "expired");
   }
+}
+/** Native cleanup fact, independently fenced from input admission, action deadlines and PNG release. */
+export async function acceptBrowserPageRelease(env: SessionEnv, value: BrowserPageRelease, scope: BrowserServiceAuthority): Promise<BrowserPage | null> {
+  const receipt = browserPageRelease(value);
+  const controller = scope.cleanupController ?? scope.controller;
+  if (receipt.identity.tenant !== scope.tenant || receipt.identity.controllerInstanceId !== controller?.controllerInstanceId || receipt.identity.controllerEpoch !== controller.controllerEpoch) return null;
+  const records = await env.uow.browserAutomation.list("page", receipt.identity.sessionId, 200);
+  let page = records.find((record): record is BrowserPage => record.kind === "page" && record.tenant === scope.tenant && browserControllerIdentityMatches(record.identity, receipt.identity));
+  if (!page || page.cleanup.operationId !== receipt.cleanupOperationId || defaultContentHash(page.cleanup.fixture === null ? null : { ...page.cleanup.fixture }) !== defaultContentHash(receipt.fixture === null ? null : { ...receipt.fixture })) return null;
+  if (page.cleanup.phase === "confirmed") return page;
+  if (page.state.phase === "busy") {
+    const action = await env.uow.browserAutomation.get(page.state.actionId);
+    if (action?.kind === "action") await stopAction(env, action, "revoked");
+    const current = await env.uow.browserAutomation.get(page.id);
+    if (current?.kind !== "page") return null;
+    page = current;
+  }
+  return save(env, { ...page, cleanup: { ...page.cleanup, phase: receipt.kind === "closed" ? "confirmed" : "unconfirmed" }, state: { phase: "closed", reason: receipt.kind } });
 }

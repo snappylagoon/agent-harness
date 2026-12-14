@@ -1,4 +1,4 @@
-import type { BrowserControllerRequest, BrowserControllerIdentity, BrowserCurrentPage, BrowserActionReceipt, BrowserNavigationAuthority, BrowserCapture } from "@agent-harness/core";
+import type { BrowserControllerRequest, BrowserControllerIdentity, BrowserCurrentPage, BrowserActionReceipt, BrowserNavigationAuthority, BrowserCapture, BrowserFixtureCleanupReference } from "@agent-harness/core";
 import { BrowserActionPhase } from "@agent-harness/core";
 export { BrowserActionPhase } from "@agent-harness/core";
 
@@ -14,6 +14,7 @@ export interface BrowserGrant extends BrowserRecordBase {
 export interface BrowserReadyPage { page: BrowserCurrentPage; snapshot: Extract<BrowserActionReceipt, { kind: "snapshot" }> | null }
 export interface BrowserPage extends BrowserRecordBase {
   kind: "page"; identity: BrowserControllerIdentity;
+  cleanup: { operationId: string; fixture: BrowserFixtureCleanupReference | null; phase: "retained" | "confirmed" | "unconfirmed" };
   state: { phase: "ready"; observation: BrowserReadyPage }
     | { phase: "busy"; actionId: string; prior: BrowserReadyPage | null }
     | { phase: "uncertain"; page: BrowserCurrentPage | null }

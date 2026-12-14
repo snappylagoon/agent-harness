@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./ToolAuthorization": "./src/ToolAuthorization.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

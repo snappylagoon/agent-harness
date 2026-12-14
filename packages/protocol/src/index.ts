@@ -1,5 +1,6 @@
 export * from "./Diff";
 export * from "./AutomationExecution";
+export * from "./BrowserAutomation";
 export * from "./HostLoop";
 export * from "./Method";
 export * from "./Scopes";

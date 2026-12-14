@@ -119,6 +119,19 @@ const costUsd = priced.unpriced ? null : priced.usd;          // SessionMessageU
   message records `costUsd: null`, and so does its turn. There is no tenant price list (it was removed), so a budget by cost (`maxCostUsd`)
   needs priced offerings. The historical Bedrock fixture offerings are priced (next section), except the two named there. The current DeepSeek/OpenRouter defaults have no configured price; unverified costs stay null.
 
+## The `pc-aws-sso` Haiku prices
+
+`config/profiles/pc-aws-sso/model_providers.yaml` prices four Haiku offerings of `bedrock-eu`, verified on 2026-12-14 against the AWS Price List API (`AmazonBedrockFoundationModels`, eu-west-1, on-demand standard, effective 2026-11-01; `aws pricing get-products` with the `apex-dev` login). USD per 1M tokens (prompt / completion / cache read / 5-minute write / 1-hour write):
+
+| Offering | Prompt | Completion | Cache read | Write 5 min | Write 1 h |
+|---|---|---|---|---|---|
+| `eu.anthropic.claude-haiku-5-5` | 0.11 | 0.55 | 0.011 | 0.1375 | 0.22 |
+| `global.anthropic.claude-haiku-5-5` | 0.10 | 0.50 | 0.01 | 0.125 | 0.20 |
+| `eu.anthropic.claude-haiku-4-5-20251001-v1:0` | 1.10 | 5.50 | 0.11 | 1.375 | 2.20 |
+| `global.anthropic.claude-haiku-4-5-20251001-v1:0` | 1.00 | 5.00 | 0.10 | 1.25 | 2.00 |
+
+Haiku 5.5 also has a long-context override from 100,000 prompt tokens: `eu.` 0.55 / 2.75 / 0.055 / 0.6875 / 1.10 and `global.` 0.50 / 2.50 / 0.05 / 0.625 / 1.00. Haiku 4.5 has none. Batch, provisioned throughput and the other tiers are not modelled.
+
 ## The shipped Bedrock price list
 
 Historical USD per 1M tokens, preserved in `tests/fixtures/model-catalogue/bedrock-model_providers.yaml` (per token there). These are not the current enabled offerings. Source: the AWS Price List API (`AmazonBedrockFoundationModels` for Claude and Cohere Embed, `AmazonBedrock` for the rest; on-demand, standard tier), read 2026-12-12; effective 2026-11-01 (Claude), 2026-07-01 (Cohere Embed), 2026-12-01 (the rest). Claude's global rates match Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing) and its note that regional endpoints carry a 10 percent premium. The `eu.` / `us.` (geo) profile is priced at the regional rate and `global.` at the global rate; that mapping of a profile to a rate is AWS's naming (`..._global_...` against plain usage types), not checked against a billed line. Batch, flex, priority and provisioned throughput are not modelled.

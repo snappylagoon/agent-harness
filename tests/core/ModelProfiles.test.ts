@@ -16,4 +16,20 @@ describe("pc-aws-sso profile", () => {
     const provider = files.providers.find((row) => row.id === id);
     expect(provider?.connection["profile"]).toBe("apex-dev");
   });
+
+  test.each([
+    ["eu.anthropic.claude-haiku-5-5", "0.00000011", "0.00000055"],
+    ["global.anthropic.claude-haiku-5-5", "0.0000001", "0.0000005"],
+    ["eu.anthropic.claude-haiku-4-5-20251001-v1:0", "0.0000011", "0.0000055"],
+    ["global.anthropic.claude-haiku-4-5-20251001-v1:0", "0.000001", "0.000005"],
+  ])("Haiku offering %s is priced per token (AWS Price List, 2026-12-14)", (id, prompt, completion) => {
+    const model = files.providerModels.find((row) => row.providerId === "bedrock-eu" && row.id === id);
+    expect(model?.pricing?.prompt).toBe(prompt);
+    expect(model?.pricing?.completion).toBe(completion);
+  });
+
+  test("Haiku 5.5 is the first Haiku of bedrock-eu", () => {
+    const haiku = files.providerModels.filter((row) => row.providerId === "bedrock-eu" && row.id.includes("haiku"));
+    expect(haiku[0]?.id).toBe("eu.anthropic.claude-haiku-5-5");
+  });
 });

@@ -14,7 +14,7 @@ import { SelfEditRuns, SelfEditRunRole } from "@agent-harness/sessions/selfedit/
 import type { SelfEditChildRunReceipt } from "@agent-harness/sessions/selfedit/Runs";
 import { SelfEditBindings, selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
 import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
-import type { CapturedPreparation, SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
+import type { CapturedPreparation, SelfEditPreparationAdapter, SelfEditPreparationRecovery } from "@agent-harness/sessions/selfedit";
 import type { IHost } from "@agent-harness/host";
 import type { IStorage } from "@agent-harness/storage";
 import { SelfEditIntegrationAdapter } from "./Integrate";
@@ -30,6 +30,7 @@ import { SelfEditArtifactKind } from "./Artifacts";
 export type SelfEditSourceOptions = {
   readonly host: IHost; readonly jobId: string; readonly startAttempt: number;
   readonly preparation: SelfEditPreparationAdapter; readonly capture: CapturedPreparation;
+  readonly recovery?: SelfEditPreparationRecovery;
   readonly validationStorage: IStorage;
   readonly watch: (jobId: string, changed: () => void) => () => void;
   readonly nativeBinary: string; readonly deploymentRoot: string; readonly proofRoot: string;
@@ -117,12 +118,13 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
             read: work => options.host.withEnv(scope => work(scope.uow)),
             confirmConsumersStopped: (child, operations) => { if (!binding) throw new Error("self_edit_child_binding_unavailable"); return binding.confirmConsumersStopped(child, operations); } });
           let job = await read();
-          const receipt = await prepared.prepare(job, options.capture);
+          const receipt = options.recovery?.receipt ?? await prepared.prepare(job, options.capture);
           jobRoot = canonicalSelfEditPath(dirname(receipt.rootPath));
           binding = await SelfEditBindings.open({ env, caller: currentCaller, tenant: options.host.tenant,
             parent: { sessionId: job.sessionId, turnId: parentTurnId, startAttempt: options.startAttempt, agent, pending: frame, acceptContext: value => { context = value; } },
             capture: options.capture, receipt, processIdentity: identity, credentialNames: options.credentialNames, reservePolicy: reserve,
-            unitOfWork: () => options.validationStorage.unitOfWork(), watch: options.watch, errorCount: text => reviewCandidateLog(text.split(/\r?\n/)).errors.length });
+            unitOfWork: () => options.validationStorage.unitOfWork(), watch: options.watch, errorCount: text => reviewCandidateLog(text.split(/\r?\n/)).errors.length,
+            ...(options.recovery ? { recovery: options.recovery } : {}) });
           const owner = binding, runs = owner.runs({ preparation: options.preparation, turns: { startTurn, executeTurn }, reserveChild: reserve });
           const delegate = async (name: string, task: string, role: SelfEditRunRole): Promise<SelfEditChildRunReceipt> => {
             const configured = agent.configuredDelegates.find(one => one.name === name);

@@ -29,13 +29,20 @@ export function staleOf(running: readonly Running[], root: string, self: number 
     if (path !== null && path.startsWith(target) && exes.some((exe) => path.endsWith(`\\${exe}`))) {
       return true;
     }
+    // Windows may hide ExecutablePath on a surviving sidecar. Verify its executable token, not an arbitrary mention in arguments.
+    const executable = one.command?.match(/^\s*(?:"([^"]+)"|(\S+))/);
+    const commandPath = executable?.[1] ?? executable?.[2];
+    if (path === null && exes.includes(one.name.toLowerCase()) && commandPath !== undefined) {
+      const exact = norm(commandPath);
+      if (exact.startsWith(target) && exes.some((exe) => exact.endsWith(`\\${exe}`))) return true;
+    }
     return one.command !== null && norm(one.command).includes(vite);
   });
 }
 
 function listRunning(): Running[] {
   const script = "Get-CimInstance Win32_Process | Select-Object @{n='id';e={[int]$_.ProcessId}},@{n='name';e={$_.Name}},@{n='path';e={$_.ExecutablePath}},@{n='command';e={$_.CommandLine}} | ConvertTo-Json -Compress";
-  const out = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const out = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, timeout: 5000 });
   if (out.status !== 0 || out.stdout.trim() === "") {
     throw new Error(`could not list the running processes: ${out.stderr.trim() || `exit ${out.status}`}`);
   }
@@ -43,22 +50,35 @@ function listRunning(): Running[] {
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
-/** Stop them. Returns what was stopped, and what could not be (with why). */
-export function stopStaleDesktop(root: string = ROOT): { stopped: Running[]; failed: { process: Running; why: string }[] } {
-  const stopped: Running[] = [];
-  const failed: { process: Running; why: string }[] = [];
-  if (process.platform !== "win32") {
-    return { stopped, failed };
-  }
-  for (const one of staleOf(listRunning(), root)) {
-    const killed = spawnSync("taskkill.exe", ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8" });
-    if (killed.status === 0) {
-      stopped.push(one);
-    } else {
-      failed.push({ process: one, why: (killed.stderr || killed.stdout).trim() });
+export type DesktopStopPorts = { list(): Running[]; stop(process: Running, timeoutMs: number): string | null };
+
+/** Inspect -> stop -> inspect again: include late children, and refuse a build while a matching process remains. */
+export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts): { stopped: Running[]; failed: { process: Running; why: string }[] } {
+  if (process.platform !== "win32" && ports === undefined) return { stopped: [], failed: [] };
+  const native: DesktopStopPorts = ports ?? { list: listRunning, stop(one, timeoutMs) {
+    const killed = spawnSync("taskkill.exe", ["/PID", String(one.id), "/T", "/F"], { encoding: "utf8", timeout: timeoutMs });
+    return killed.status === 0 ? null : (killed.stderr || killed.stdout || "stop timed out").trim();
+  } };
+  const attempted = new Map<number, Running>();
+  const reasons = new Map<number, string>();
+  const deadline = Date.now() + 20000;
+  for (let pass = 0; pass < 3; pass++) {
+    const remaining = staleOf(native.list(), root);
+    if (remaining.length === 0) break;
+    for (const one of remaining) {
+      if (Date.now() >= deadline) break;
+      attempted.set(one.id, one);
+      const why = native.stop(one, Math.max(1, Math.min(5000, deadline - Date.now())));
+      if (why !== null) reasons.set(one.id, why);
     }
+    if (Date.now() >= deadline) break;
   }
-  return { stopped, failed };
+  const remaining = staleOf(native.list(), root);
+  const pending = new Set(remaining.map((one) => one.id));
+  return {
+    stopped: [...attempted.values()].filter((one) => !pending.has(one.id)),
+    failed: remaining.map((one) => ({ process: one, why: reasons.get(one.id) ?? "process remained after bounded shutdown" })),
+  };
 }
 
 if (import.meta.main) {
@@ -68,8 +88,9 @@ if (import.meta.main) {
     for (const one of failed) {
       console.warn(`desktop: could not stop ${one.process.name} (${one.process.id}): ${one.why}`);
     }
+    if (failed.length > 0) process.exitCode = 1;
   } catch (error) {
-    // never the reason a start fails: the build then says what it cannot replace
     console.warn(`desktop: ${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
   }
 }

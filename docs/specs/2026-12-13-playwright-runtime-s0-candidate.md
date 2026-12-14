@@ -4,6 +4,8 @@ Status: S0 feasibility completed with a negative release gate on 2026-12-13; dep
 
 This candidate implements only the safe boundary that can be verified before the platform gate. The [runner plan](2026-12-13-playwright-runner-plan.md) requires stopping at S0 when Windows isolation does not pass. The [evidence report](reports/2026-12-13-playwright-runtime-s0.md) records the positive Node containment/termination probes and the browser/Linux blockers. This is not a supported managed browser runner.
 
+The [startup diagnostic follow-up](reports/2026-12-13-playwright-runtime-startup-diagnostics.md) identifies the first stall as AppContainer-denied libuv stdio pipe creation, tests a LOCAL-namespace correction, and records the browser exception exposed afterward. Admission remains unchanged.
+
 ## Artifact index
 
 | Artifact | Owner / implemented behavior |
@@ -17,6 +19,9 @@ This candidate implements only the safe boundary that can be verified before the
 | [Windows probe controls](../../scripts/spikes/playwright-runtime/ProbeWindows.py) | Synthetic loopback positive control, external cancellation, unrelated owned process survival |
 | [Windows probe](../../scripts/spikes/playwright-runtime/ProbeWindows.ps1) / [native harness](../../scripts/spikes/playwright-runtime/AppContainer.cs) | Disposable AppContainer/JobObject startup, filesystem denial and native process-tree stop |
 | [Linux probe](../../scripts/spikes/playwright-runtime/ProbeLinux.sh) | Namespace negative control and resource prerequisites; no runner launch |
+| [Process diagnostics](../../scripts/spikes/playwright-runtime/ProcessDiagnostics.cs) | Bounded read-only metadata for processes proved to belong to the probe job |
+| [Native pipe comparison](../../scripts/spikes/playwright-runtime/NamedPipeProbe.cs) / [LOCAL stdio fixture](../../scripts/spikes/playwright-runtime/LocalStdio.cjs) | Raw namespace denial/local success and narrowly scoped transport experiment |
+| [Crash identity](../../scripts/spikes/playwright-runtime/CrashIdentity.py) | Known browser binary digest and bounded PE/PDB identity extraction |
 
 ## Adapter ownership
 

@@ -1,0 +1,76 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, writeFileSync, rmSync, chmodSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createHash } from "node:crypto";
+import { sourceWorkerEnvelopeSchema, sourceWorkerConfigSchema, sourceWorkerHostOptions, readSourceWorkerReference, sourceWorkerResultSchema } from "../../scripts/selfedit/SourceWorker";
+import { AiPermissionMode } from "@agent-harness/agent";
+import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
+
+const roots: string[] = [];
+afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+const hash = (bytes: string) => createHash("sha256").update(bytes).digest("hex");
+function scope() {
+  const root = mkdtempSync(join(tmpdir(), "source-worker-contract-")); roots.push(root);
+  const ref = { path: join(root, "config.json"), digest: "a".repeat(64) }, identity = { pid: process.pid, createdAt: "123" };
+  const envelope = sourceWorkerEnvelopeSchema.parse({ version: 1, kind: "source_job", jobId: "synthetic", startAttempt: 1, tenant: "synthetic", deploymentId: "synthetic", config: ref,
+    custody: { helper: { program: join(root, "owner.exe"), digest: ref.digest }, pipeName: "synthetic", lease: { sourceGeneration: 1, generation: 1, owner: identity },
+      roots: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceFileId: "a".repeat(48), deploymentFileId: "b".repeat(48) }, controller: { launchId: "fixture", generation: 1, process: identity } },
+    operation: { directory: root, intent: ref }, mode: { kind: "initial" }, outputPath: join(root, "result.json") });
+  const storageUrl = `libsql:${join(root, "data", "engine.db")}`;
+  const config = sourceWorkerConfigSchema.parse({ version: 1, storageUrl, hostOptions: { tenant: "synthetic", plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: storageUrl } }],
+    agent: { model: "fake:scripted", settings: { permissions: { mode: AiPermissionMode.Bypass, denyCommands: ["git push*"] } } } }, git: { program: join(root, "git.exe"), digest: ref.digest },
+    source: { repoName: "repo", builder: "agent_builder", reviewer: "agent_reviewer", artifactKind: "bun_script_bundle", artifactRelativePath: "artifact.js.manifest.json", permittedCredentialNames: ["BUILD_CREDENTIAL"], credentialNames: {},
+      sameUserExposureAccepted: true, syncedExposureAccepted: false, policy: ref } });
+  return { root, envelope, config };
+}
+test("worker preserves explicit captured agent grants/denials and required script artifact kind", () => {
+  const { envelope, config } = scope(), original = structuredClone(config.hostOptions.agent);
+  const options = sourceWorkerHostOptions(config, envelope);
+  expect(options.agent).toEqual(original as typeof options.agent);
+  expect(config.source.artifactKind).toBe("bun_script_bundle");
+  expect(Object.hasOwn(options.modules, "@agent-harness/plugin-providers/Fake")).toBe(true);
+  expect(sourceWorkerConfigSchema.safeParse({ ...config, source: { ...config.source, artifactKind: undefined } }).success).toBe(false);
+});
+test.each(["unknown_envelope", "resume_without_prior", "unknown_custody", "module", "raw_env", "raw_token", "storage_mismatch", "network_storage", "outside_data", "host_override"])("private source configuration refuses %s", kind => {
+  const { envelope, config } = scope();
+  if (kind === "unknown_envelope") { expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, allow: true }).success).toBe(false); return; }
+  if (kind === "resume_without_prior") { expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, mode: { kind: "resume" } }).success).toBe(false); return; }
+  if (kind === "unknown_custody") { expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, custody: { ...envelope.custody, stopped: true } }).success).toBe(false); return; }
+  const host = config.hostOptions;
+  if (kind === "module") host.plugins = [{ id: "storage", module: "file:///untrusted.ts" }];
+  if (kind === "raw_env") host.secrets = { providers: ["env"], env: { BUILD_CREDENTIAL: "synthetic_canary" } };
+  if (kind === "raw_token") host.agent = { model: "fake:scripted", token: "synthetic_canary" };
+  if (kind === "storage_mismatch") config.storageUrl += "-different";
+  if (kind === "network_storage") { config.storageUrl = "postgres://synthetic.invalid/unused"; host.plugins = [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: config.storageUrl } }]; }
+  if (kind === "outside_data") { config.storageUrl = `libsql:${join(envelope.custody.roots.deploymentRoot, "outside.db")}`; host.plugins = [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: config.storageUrl } }]; }
+  if (kind === "host_override") host.approver = true;
+  expect(() => sourceWorkerHostOptions(config, envelope)).toThrow("source_worker_");
+});
+test.each(["valid", "digest", "malformed", "missing", "broad_mode"])("existing secret-file owner verifies bounded private metadata: %s", async kind => {
+  const { root } = scope(); await trustedSecretFiles.restrictDirectory(root);
+  const path = join(root, "private.json"), bytes = kind === "malformed" ? '{"BUILD_CREDENTIAL":"synthetic_canary"' : '{"version":1}';
+  if (kind !== "missing") writeFileSync(path, bytes, { mode: 0o600 });
+  if (kind === "broad_mode") {
+    if (process.platform === "win32") {
+      const tools = join(process.env["SystemRoot"]!, "System32", "icacls.exe");
+      expect(Bun.spawnSync([tools, path, "/grant", "*S-1-1-0:(R)"], { timeout: 5000, windowsHide: true }).exitCode).toBe(0);
+    } else chmodSync(path, 0o644);
+  }
+  const ref = { path, digest: kind === "digest" ? "b".repeat(64) : hash(bytes) };
+  if (kind === "valid") expect(await readSourceWorkerReference(ref)).toEqual({ version: 1 });
+  else await expect(readSourceWorkerReference(ref)).rejects.toThrow("source_worker_private_reference_invalid");
+}, 10000);
+test("private reference detaches caller mutation while native ACL verification is pending", async () => {
+  const { root } = scope(); await trustedSecretFiles.restrictDirectory(root);
+  const path = join(root, "first.json"), replacement = join(root, "replacement.json"), bytes = '{"version":1}';
+  writeFileSync(path, bytes, { mode: 0o600 }); writeFileSync(replacement, '{"version":2}', { mode: 0o600 });
+  const reference = { path, digest: hash(bytes) }, pending = readSourceWorkerReference(reference);
+  reference.path = replacement; reference.digest = hash('{"version":2}');
+  expect(await pending).toEqual({ version: 1 });
+}, 10000);
+test("source results contain only sanitized canonical identity and outcome references", () => {
+  const result = { version: 1, kind: "source_result", jobId: "fixture", attempt: 1, revision: 3, phase: "blocked", sourceMerged: false, process: { pid: 123, createdAt: "123" } } as const;
+  expect(sourceWorkerResultSchema.parse(result)).toEqual(result);
+  expect(sourceWorkerResultSchema.safeParse({ ...result, credential: "synthetic_canary" }).success).toBe(false);
+});

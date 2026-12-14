@@ -2,7 +2,7 @@
 
 import type { IProjectPersonRepository, IProjectRepository, ISessionProjectRepository, Project, ProjectPerson, ProjectRepo, SessionProject } from "@agent-harness/sessions";
 import { EventType } from "@agent-harness/event-bus";
-import type { ProjectFactData, SessionProjectChangedData } from "@agent-harness/event-bus";
+import type { SessionProjectChangedData } from "@agent-harness/event-bus";
 import { ProjectEntity, ProjectPersonEntity, ProjectRepoEntity, SessionProjectEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 import { MikroIssueRepository } from "./Issues";
@@ -22,7 +22,7 @@ export class MikroProjectRepository implements IProjectRepository {
 
   async create(project: Project): Promise<void> {
     await this.unit.insert(ProjectEntity, project);
-    await emitEvent(this.unit, EventType.ProjectCreated, project.id, { project_id: project.id } satisfies ProjectFactData);
+    await emitEvent(this.unit, EventType.ProjectCreated, project.id, { project_id: project.id, tenant: project.tenant, owner_id: project.ownerId });
   }
 
   async get(tenant: string, id: string, options?: { readonly lock?: boolean }): Promise<Project | null> {
@@ -41,12 +41,13 @@ export class MikroProjectRepository implements IProjectRepository {
   async update(project: Project, expectedUpdatedAt: Date): Promise<boolean> {
     const { id, tenant, ...data } = project;
     const changed = (await this.unit.race(ProjectEntity, { id, tenant, updatedAt: expectedUpdatedAt }, data)) > 0;
-    if (changed) await emitEvent(this.unit, EventType.ProjectUpdated, id, { project_id: id } satisfies ProjectFactData);
+    if (changed) await emitEvent(this.unit, EventType.ProjectUpdated, id, { project_id: id, tenant, owner_id: project.ownerId });
     return changed;
   }
 
   async remove(tenant: string, id: string): Promise<void> {
-    if ((await this.get(tenant, id, { lock: true })) === null) {
+    const deleted = await this.get(tenant, id, { lock: true });
+    if (deleted === null) {
       return;
     }
     await this.unit.delete(ProjectRepoEntity, { projectId: id });
@@ -57,7 +58,7 @@ export class MikroProjectRepository implements IProjectRepository {
     await this.unit.delete(ProjectPersonEntity, { projectId: id });
     await new MikroIssueRepository(this.unit).removeByProject(tenant, id);
     if ((await this.unit.delete(ProjectEntity, { tenant, id })) > 0) {
-      await emitEvent(this.unit, EventType.ProjectDeleted, id, { project_id: id } satisfies ProjectFactData);
+      await emitEvent(this.unit, EventType.ProjectDeleted, id, { project_id: id, tenant, owner_id: deleted.ownerId });
     }
   }
 

@@ -3,7 +3,7 @@ import type { AiCaller } from "@agent-harness/core";
 import { META_PATH, SHUTDOWN_PATH, Scope, WS_PATH, WireErrorCode } from "@agent-harness/protocol";
 import type { IHost } from "@agent-harness/host";
 
-import { authenticate, bearerToken, scopeAllows } from "./Auth";
+import { admitHostTenant, authenticate, bearerToken, scopeAllows } from "./Auth";
 import { createDispatcher } from "./Dispatcher";
 import type { Dispatcher, DispatcherOptions } from "./Dispatcher";
 import { ApiError } from "./Errors";
@@ -96,6 +96,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     const requestId = request.headers.get("x-request-id") ?? newId();
     try {
       const caller = await authenticate(host, bearerToken(request.headers.get("authorization")), peer(request));
+      admitHostTenant(host, caller);
       if (!scopeAllows(caller.scopes, Scope.AdminOperator)) {
         throw new ApiError(WireErrorCode.ForbiddenScope, `this token lacks the scope ${Scope.AdminOperator}`, { required: Scope.AdminOperator });
       }

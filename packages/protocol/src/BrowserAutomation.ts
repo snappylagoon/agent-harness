@@ -5,6 +5,8 @@ import { HARNESS_PREFIX } from "./wire/Prefixes";
 import { automationOrigin } from "./AutomationExecution";
 
 export const BrowserActionKind = { Open: "open", Navigate: "navigate", Snapshot: "snapshot", Click: "click", Type: "type", Screenshot: "screenshot", Close: "close" } as const;
+export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;
+export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
@@ -96,6 +98,14 @@ export interface BrowserControllerReference { readonly controllerInstanceId: str
 export const BrowserControllerClaimWireSchema = z.strictObject({ ...BrowserControllerReferenceWireSchema.shape, action_id: id });
 export const BrowserControllerCaptureReferenceWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, artifact_id: artifactId });
 export type BrowserCaptureRelease = { readonly kind: "released" | "cleanup_unconfirmed"; readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly artifactId: string };
+/** Trusted private relay port. All durable effects recheck the captured operation before committing. */
+export interface BrowserControllerOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
+export interface BrowserControllerRelay {
+  claim(reference: BrowserControllerReference, actionId: string, operation: BrowserControllerOperation): Promise<BrowserControllerRequest | null>;
+  receipt(receipt: BrowserActionReceipt, operation: BrowserControllerOperation): Promise<void>;
+  capture(reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void>;
+  release(receipt: BrowserCaptureRelease, operation: BrowserControllerOperation): Promise<void>;
+}
 export interface BrowserController {
   perform(request: BrowserControllerRequest, signal: AbortSignal): Promise<BrowserActionReceipt>;
   /** Only a completed capture receipt grants access; fixed private bytes port, no paths/URLs or EventBus bytes. */
@@ -112,6 +122,12 @@ export function browserControllerRequest(value: unknown): BrowserControllerReque
 }
 export function browserActionReceipt(value: unknown): BrowserActionReceipt {
   return fromWire(BrowserActionReceiptWireSchema, BrowserActionReceiptWireSchema.parse(toWire(BrowserActionReceiptWireSchema, value))) as BrowserActionReceipt;
+}
+export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
+  return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;
+}
+export function browserControllerReference(value: unknown): BrowserControllerReference {
+  return Object.freeze(fromWire(BrowserControllerReferenceWireSchema, BrowserControllerReferenceWireSchema.parse(toWire(BrowserControllerReferenceWireSchema, value))) as BrowserControllerReference);
 }
 export function browserControllerIdentityMatches(a: BrowserControllerIdentity, b: BrowserControllerIdentity): boolean {
   return a.tenant === b.tenant && a.sessionId === b.sessionId && a.paneId === b.paneId && a.instanceId === b.instanceId && a.controllerInstanceId === b.controllerInstanceId && a.controllerEpoch === b.controllerEpoch && a.leaseEpoch === b.leaseEpoch && a.grantId === b.grantId && a.expiresAt === b.expiresAt;

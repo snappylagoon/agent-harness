@@ -67,3 +67,6 @@ export { SessionEventKind } from "./Events";
 export { describeSeparator, type TurnSeparator } from "./Separators";
 
 export type { ISelfEditJobs } from "./repositories/SelfEditJobs";
+export { BrowserRecordKind, BrowserActionPhase, nextBrowserAction } from "./browser/State";
+export type { BrowserAutomationRecord, BrowserGrant, BrowserPage, BrowserActionRecord, BrowserActionState, BrowserCaptureRecord, BrowserActionEvent, BrowserReadyPage } from "./browser/State";
+export type { IBrowserAutomationRepository } from "./repositories/BrowserAutomation";

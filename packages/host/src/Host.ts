@@ -3,6 +3,7 @@ import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
 import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
+import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { AiToolUnion } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
@@ -570,6 +571,9 @@ export interface IHostDescription {
 }
 
 export interface IHost {
+  /** Private native relay injection; no credential and no ordinary catalogue lifecycle setter. */
+  readonly browserAutomationRelay: HostBrowserAutomationRelay;
+  pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
   readonly kernel: IKernel;
   readonly worker: string;
   /** The tenant of what names none, as it is now. */
@@ -1326,6 +1330,8 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 }
 
 class Host implements IHost {
+  readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
+  async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }
   private automationDriver: AutomationRunDriver | undefined;
   private automationConsumer: ConsumerHandle | undefined;
   private async openAutomation(): Promise<void> {

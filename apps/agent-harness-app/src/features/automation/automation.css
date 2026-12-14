@@ -26,3 +26,9 @@
 .automation-metadata { display: flex; gap: .75rem; justify-content: space-between; color: var(--muted-foreground); font-size: .75rem; }
 .automation-hash { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .automation-footer { border-top: 1px solid var(--border); justify-content: safe flex-end; }
+.automation-tabs { border-bottom: 1px solid var(--border); }
+.automation-capture-detail { min-width: 0; min-height: 0; overflow: auto; padding: .75rem; display: flex; flex-direction: column; gap: .75rem; }
+.automation-capture-detail img { max-width: 100%; height: auto; object-fit: contain; flex-shrink: 0; border: 1px solid var(--border); border-radius: .375rem; }
+.automation-capture-hash { font-family: var(--font-mono, monospace); font-size: .75rem; overflow-wrap: anywhere; }
+.automation-capture-detail .automation-chrome { padding: 0; }
+.automation-capture-detail a[download] { text-decoration: underline; }

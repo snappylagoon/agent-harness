@@ -53,7 +53,7 @@ export type OwnedObservation =
 /** S7 supplies the installed native owner. An HTTP timeout is never a stopped observation. */
 export type SwapOwner = {
   assertLease(identity: SupervisorIdentity): void;
-  assertDataFence(request: SupervisorRequest): void;
+  assertDataFence(request: SupervisorRequest): void | Promise<void>;
   assertRestricted(): void;
   freeze(credentialRef: string, operationId: string, signal: AbortSignal): Promise<FreezeProof>;
   frozen(operationId: string, signal: AbortSignal): Promise<FreezeProof | null>;
@@ -161,7 +161,7 @@ export class SwapEffects {
     const frozen = this.requiredFreeze();
     const observed = await this.owner.observe("previous", signal);
     if (observed.kind !== "stopped" || !sameProcess(observed.process, frozen.process)) throw new Error("swap_old_exit_unproven");
-    this.owner.assertDataFence(request);
+    await this.owner.assertDataFence(request);
   }
   private activePointer(): z.infer<typeof pointerSchema> | null {
     if (!existsSync(this.pointer)) return null;
@@ -282,7 +282,7 @@ export class SwapEffects {
       // Private owner proves no admitted writes and every writer stopped before replacing DB or removing WAL.
       await this.io.place(this.snapshot, `${this.plan.database.path}.restore`, proof.digest, signal);
       this.authorize(request, effect, signal);
-      this.owner.assertDataFence(request);
+      await this.owner.assertDataFence(request);
       const { renameSync } = await import("node:fs");
       const { removeStoppedSqliteSidecars } = await import("./SwapFiles");
       removeStoppedSqliteSidecars(this.plan.database.path);

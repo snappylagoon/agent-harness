@@ -46,7 +46,7 @@ test("actual worker membership and pinned launch precede every captured storage 
       const intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId, attempt: 1, sessionId, owner: { processId: controller.process.pid, creationTime: controller.process.createdAt } };
       const intentPath = join(directory, `${operationId}.intent.json`), config = join(directory, "config.json"), outputPath = join(directory, "result.json"); publishSwapFile(intentPath, JSON.stringify(intent)); publishSwapFile(config, readFileSync(configuration));
       const manifest = kind === "wrong_entry" ? join(root, "controller.js.manifest.json") : worker + ".manifest.json";
-      const envelope = { version: 1, kind: "source_job", jobId, startAttempt: 1, tenant: "default", deploymentId: custody.directories.deploymentId, config: { path: config, digest: swapDigest(config) }, launch: { manifest: { path: manifest, digest: swapDigest(manifest) } },
+      const envelope = { version: 1, kind: "source_job", jobId, startAttempt: 1, tenant: "default", deploymentId: custody.directories.deploymentId, config: { path: config, digest: swapDigest(config) }, policy: { path: policy, digest: swapDigest(policy) }, launch: { manifest: { path: manifest, digest: swapDigest(manifest) } },
         custody: kind === "missing_native" ? { ...custody, pipeName: "missing-preflight-owner" } : kind === "foreign_directory" || kind === "generation_file_as_directory" ?
           { ...custody, directories: { ...custody.directories, sourceDirectoryFileId: kind === "foreign_directory" ? "0".repeat(48) : custody.roots.sourceFileId } } : custody,
         operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } },

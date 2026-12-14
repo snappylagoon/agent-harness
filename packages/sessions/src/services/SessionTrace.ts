@@ -76,12 +76,19 @@ export type StreamTurnTraceInput = {
 
 /** The lines of the turn's trace in `seq` order: `{ v: 1, c: "commit" | "observe" | "marker", e: event }`. */
 export async function* streamTurnTrace(env: SessionEnv, input: StreamTurnTraceInput): AsyncGenerator<TraceLine, void, undefined> {
+  yield* await openTurnTrace(env, input);
+}
+
+/** Resolve access and span rows now; the returned iterator reads only blobs, so its caller can settle the database first. */
+export async function openTurnTrace(env: SessionEnv, input: StreamTurnTraceInput): Promise<AsyncGenerator<TraceLine, void, undefined>> {
   const trace = await turnIn(env, input.sessionId, input.turnId, input.caller);
   const attempt = input.attempt ?? null;
   const spans = (await env.uow.traces.ofTurn(input.turnId)).filter((span) => attempt === null || span.attempt === attempt);
-  for (const span of spans) {
-    for await (const line of readTrace(trace.store, span.blobRef, { includeDeltas: input.includeDeltas ?? true })) {
-      yield summarizeFeedLine(line, input.detail ?? "full");
+  return (async function* () {
+    for (const span of spans) {
+      for await (const line of readTrace(trace.store, span.blobRef, { includeDeltas: input.includeDeltas ?? true })) {
+        yield summarizeFeedLine(line, input.detail ?? "full");
+      }
     }
-  }
+  })();
 }

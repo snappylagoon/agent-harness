@@ -2,8 +2,8 @@
  * `MikroUnit`: the one transaction every repository of a `MikroSessionUnitOfWork` shares, over one MikroORM entity manager.
  *
  * The contract: a transaction begins lazily at the first statement, ends at `commit` or `rollback`, and a statement after it
- * begins the next. Over SQLite and libSQL every caller shares one unit (one connection); over PostgreSQL each unit is a fork of
- * the entity manager with a connection of its own, leased by `begin` and returned by `commit` / `rollback`.
+ * begins the next. SQLite and libSQL units lease their shared connection until settlement; PostgreSQL units lease a pooled
+ * connection. Each logical unit owns its transaction, remembered records and commit hooks.
  *
  * What differs is what MikroORM brings, and what this class takes away on purpose:
  *
@@ -20,7 +20,7 @@
 import { LockMode, type EntitySchema } from "@mikro-orm/core";
 import type { SqlEntityManager } from "@mikro-orm/sql";
 
-import { type IClock, SystemClock } from "@agent-harness/core";
+import { AsyncLock, deferred, type IClock, SystemClock } from "@agent-harness/core";
 import { CONSTRAINT_PREFIX } from "./Columns";
 
 export type MikroEntity = EntitySchema<any>;
@@ -39,10 +39,36 @@ export type ReadOptions = { readonly orderBy?: object; readonly limit?: number; 
 
 type SettledEventLogStep<T> = { kind: "waiting"; settled: Promise<void> } | { kind: "complete"; value: T };
 
-export class MikroUnit {
-  private active = false;
+/** A physical connection has one transaction owner, even when it serves many logical units. */
+export class ConnectionTransactions {
+  private readonly lock = new AsyncLock();
+  private state: { readonly kind: "ready" } | { readonly kind: "failed"; readonly error: unknown } = { kind: "ready" };
 
-  /** Weakly held and kept across a commit (a rollback drops them): flows that share this unit interleave, and a statement's write must still show on the record its flow loaded. */
+  fail(error: unknown): void { this.state = { kind: "failed", error }; }
+
+  async acquire(signal?: AbortSignal): Promise<() => void> {
+    signal?.throwIfAborted();
+    const ended = deferred();
+    return await new Promise<() => void>((resolve, reject) => {
+      const cancel = (): void => reject(signal?.reason);
+      signal?.addEventListener("abort", cancel, { once: true });
+      void this.lock.run(async () => {
+        signal?.throwIfAborted();
+        if (this.state.kind === "failed") throw this.state.error;
+        signal?.removeEventListener("abort", cancel);
+        resolve(() => ended.resolve());
+        await ended.promise;
+      }).catch(reject).finally(() => signal?.removeEventListener("abort", cancel));
+    });
+  }
+}
+
+type Transaction = { readonly kind: "idle" } | { readonly kind: "active"; readonly release: () => void };
+
+export class MikroUnit {
+  private transaction: Transaction = { kind: "idle" };
+
+  /** Weakly held across commits (a rollback drops them): an atomic write refreshes records loaded by this unit. */
   private readonly remembered = new Map<string, WeakRef<object>[]>();
 
   private sweepAt = 1000;
@@ -59,6 +85,7 @@ export class MikroUnit {
     private readonly schema: string | null = null,
     /** A new entity manager, for when the connection of the transaction is gone and the old one cannot be rolled back. */
     private readonly replacement: (() => SqlEntityManager) | null = null,
+    private readonly connectionTransactions: ConnectionTransactions | null = null,
   ) {}
 
   /** Whether row locks mean anything here: PostgreSQL has many writers, SQLite one. */
@@ -75,7 +102,7 @@ export class MikroUnit {
     return lock === "update" ? ` for update${target}` : lock === "skip" ? ` for update${target} skip locked` : ` for key share${target} skip locked`;
   }
 
-  /** Statements, commits and rollbacks run one at a time, in order: the connection is shared by flows that interleave. */
+  /** Statements and settlement of this logical unit run one at a time. */
   private tail: Promise<unknown> = Promise.resolve();
 
   private exclusive<T>(work: () => Promise<T>): Promise<T> {
@@ -86,9 +113,15 @@ export class MikroUnit {
 
   /** The entity manager, inside the unit's transaction (begun now if it is not yet). Call only with the turn held. */
   private async begun(): Promise<SqlEntityManager> {
-    if (!this.active) {
-      await this.manager.begin();
-      this.active = true;
+    if (!this.open) {
+      const release = await this.connectionTransactions?.acquire() ?? (() => undefined);
+      try {
+        await this.manager.begin();
+      } catch (error) {
+        release();
+        throw error;
+      }
+      this.transaction = { kind: "active", release };
       if (this.schema !== null) {
         // for this transaction only, so it cannot leak into the pool
         await this.manager.execute(`set local search_path to "${this.schema.replaceAll('"', '""')}"`, [], "run");
@@ -121,12 +154,13 @@ export class MikroUnit {
    * ("cannot commit transaction - SQL statements in progress"). The next statement begins a transaction on a fresh snapshot.
    */
   private async abandon(): Promise<void> {
-    if (this.active) {
-      this.active = false;
+    if (this.open) {
       try {
         await this.manager.rollback();
       } catch {
         // the engine may have ended it already
+      } finally {
+        this.settled();
       }
     }
     this.manager.clear();
@@ -136,7 +170,13 @@ export class MikroUnit {
 
   /** Whether statements have run since the last commit or rollback. */
   get open(): boolean {
-    return this.active;
+    return this.transaction.kind === "active";
+  }
+
+  private settled(): void {
+    const transaction = this.transaction;
+    this.transaction = { kind: "idle" };
+    if (transaction.kind === "active") transaction.release();
   }
 
   /** Mikro's identity map: always empty here, which a scenario checks. */
@@ -158,7 +198,7 @@ export class MikroUnit {
     while (true) {
       const step = await this.exclusive(async (): Promise<SettledEventLogStep<T>> => {
         signal?.throwIfAborted();
-        if (this.active) {
+        if (this.open) {
           const settled = new Promise<void>((resolve, reject) => {
             const cleanup = (): void => {
               this.settlementWaiters.delete(done);
@@ -172,8 +212,20 @@ export class MikroUnit {
           return { kind: "waiting", settled };
         }
         // The parent's queue stays held, but the operation's own statements use its own queue. No nested acquisition.
-        const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement);
+        const operation = new MikroUnit(this.manager, this.clock, this.dialect, this.schema, this.replacement, this.connectionTransactions);
         try {
+          // A canceled reader must leave the connection queue without beginning a transaction later.
+          if (this.connectionTransactions !== null) {
+            const release = await this.connectionTransactions.acquire(signal);
+            try {
+              signal?.throwIfAborted();
+              await operation.manager.begin();
+              operation.transaction = { kind: "active", release };
+            } catch (error) {
+              release();
+              throw error;
+            }
+          }
           const value = await work(operation);
           signal?.throwIfAborted();
           await operation.commit();
@@ -198,9 +250,9 @@ export class MikroUnit {
   async commit(): Promise<void> {
     let hooks: (() => void)[] = [];
     await this.exclusive(async () => {
-      if (this.active) {
+      if (this.open) {
         await this.manager.commit();
-        this.active = false;
+        this.settled();
       }
       this.manager.clear();
       hooks = this.afterCommitQueue;
@@ -218,18 +270,24 @@ export class MikroUnit {
 
   async rollback(): Promise<void> {
     await this.exclusive(async () => {
-      if (this.active) {
+      if (this.open) {
         try {
           await this.manager.rollback();
         } catch (error) {
           // the connection that held the transaction is gone (the server ended it): the transaction died with it, and the
           // entity manager still thinks it has one, so the unit goes on with a new one
           if (this.replacement === null) {
+            // A failed rollback leaves the physical connection uncertain. Refuse later owners instead of reusing it.
+            this.connectionTransactions?.fail(error);
+            this.settled();
+            this.afterCommitQueue = [];
+            this.remembered.clear();
+            this.releaseSettlementWaiters();
             throw error;
           }
           this.manager = this.replacement();
         }
-        this.active = false;
+        this.settled();
       }
       this.afterCommitQueue = [];
       this.manager.clear();

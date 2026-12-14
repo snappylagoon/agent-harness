@@ -15,7 +15,7 @@ try {
     "NewChat" {
       Wait-Ui "New session" Hyperlink | Out-Null; Click-Ui "New session" Hyperlink; Start-Sleep 2
       Wait-Ui "Choose model" Button | Out-Null; Click-Ui "Choose model" Button; Start-Sleep 1.5
-      Wait-Ui $Model Button | Out-Null; Click-Ui $Model Button; Start-Sleep 1
+      Wait-Ui $Model Button -Seconds 45 | Out-Null; Click-Ui $Model Button; Start-Sleep 1
       Click-Ui "Permissions: *" Button -Like; Start-Sleep 1; Wait-Ui "Full access" RadioButton | Out-Null; Click-Ui "Full access" RadioButton; Start-Sleep 1
       Set-Ui "Message" $Text; Start-Sleep 0.5; Click-Ui "Send" Button
     }

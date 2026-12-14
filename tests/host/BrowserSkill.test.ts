@@ -89,7 +89,7 @@ describe("the browser-requests skill", () => {
     expect(text).toContain(tool);
   });
 
-  test.each(["Browser consent", "own permission", "Never guess credentials", "stale", "irreversible", "explicit yes", "cite"])("teaches %s", (phrase) => {
+  test.each(["tool call is the consent", "no extra permission", "Never guess credentials", "stale", "irreversible", "explicit yes", "cite"])("teaches %s", (phrase) => {
     expect(text.toLowerCase()).toContain(phrase.toLowerCase());
   });
 

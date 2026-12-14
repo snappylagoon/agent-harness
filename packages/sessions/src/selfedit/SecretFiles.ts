@@ -25,7 +25,7 @@ async function windows(action: string, path: string, destination = "", signal?: 
   if (signal?.aborted) throw new Error("Preparation cancelled");
   // Embed the helper in Bun bundles/compiled hosts; no runtime source-tree asset lookup.
   const command = Buffer.from(`& {\n${nativeScript}\n} $env:SELF_EDIT_ACTION $env:SELF_EDIT_SOURCE $env:SELF_EDIT_DESTINATION`, "utf16le").toString("base64");
-  const tools = selfEditWindowsTools();
+  const tools = selfEditWindowsTools(action === "restrict" ? path : dirname(destination));
   const child = Bun.spawn([tools.executable, "-NoProfile", "-NonInteractive", "-EncodedCommand", command], {
     stdout: "pipe", stderr: "pipe", timeout: 20_000,
     // No application env/credentials are inherited by the trusted helper.

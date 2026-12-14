@@ -2,29 +2,19 @@ import { expect, test } from "bun:test";
 import { driverCatchUpOffer, bindDriverCatchUp } from "../../scripts/selfedit/DriverCatchUp";
 import { advance, initial } from "../core/SelfEdit.test";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
-import type { DriverCanonicalRead } from "../../scripts/selfedit/Driver";
-import { driverRuntimeCompletionSchema } from "../../scripts/selfedit/DriverRuntime";
+import { driverReadFixture as readOf } from "./fixtures/DriverRead";
 import { selfEditDeploymentId } from "@agent-harness/core";
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, rmSync, linkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 import { swapDigest } from "../../scripts/selfedit/SwapFiles";
-import type { SelfEditJob } from "@agent-harness/core";
 
 const job = advance(9), process = { pid: 7, createdAt: "12345" }, ref = { path: "C:/private/manifest.json", digest: "a".repeat(64) };
 // Metadata validation only: these are not native desktop ACKs or native process attestations.
 const offer: ManagedDesktopOffer = { version: 1, clientTier: "desktop", owner: process, sourceGeneration: 1, leaseGeneration: 1,
   connectionRef: "connection", generation: 1, process, artifactDigest: "a".repeat(64), buildId: "build",
   context: { kind: "job", jobId: job.jobId, attempt: job.attempt, sessionId: job.sessionId, supervisorReceiptId: "supervisor", cursor: 1, turnIds: [], approvalIds: [] } };
-function readOf(job: SelfEditJob): DriverCanonicalRead {
-  return { job, reference: ref, terminalUsage: { state: "unavailable", reason: "descendant_unsettled" },
-    completion: driverRuntimeCompletionSchema.parse({ version: 1, kind: "job_read", snapshot: { jobId: job.jobId, sessionId: job.sessionId, tenant: job.tenant, attempt: job.attempt,
-      revision: job.revision, leaseGeneration: job.leaseGeneration, phase: job.phase, target: { deploymentId: job.target.deploymentId } }, process,
-      operation: { jobId: job.jobId, sessionId: job.sessionId, attempt: job.attempt, operationId: "operation", jobName: "Local\\selfedit-operation", processId: process.pid,
-        creationTime: process.createdAt, exitCode: 0, activeProcesses: 0, timedOut: false, durationMs: 1 },
-      references: { manifest: ref, envelope: ref, intent: ref, nativeReceipt: ref, result: ref } }) };
-}
 
 test("catch-up offer metadata is detached and scoped to the canonical runtime transition", () => {
   const parsed = driverCatchUpOffer(job, offer); expect(parsed).toEqual(offer); expect(parsed).not.toBe(offer);

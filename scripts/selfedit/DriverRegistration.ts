@@ -9,6 +9,7 @@ export const selfEditDriverExecutionSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(SelfEditDriverExecutionKind.SelfEdit),
     configuration: sourceWorkerFileReferenceSchema,
     sourceWorker: sourceWorkerFileReferenceSchema,
-    runtimeWorker: sourceWorkerFileReferenceSchema }),
+    runtimeWorker: sourceWorkerFileReferenceSchema,
+    storageWorker: sourceWorkerFileReferenceSchema }),
 ]);
 export type SelfEditDriverExecution = z.infer<typeof selfEditDriverExecutionSchema>;

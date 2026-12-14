@@ -40,7 +40,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
 
-The issue, project people, turn queue and steer, and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
+The project people, turn queue and steer, and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. The issue types are published by the issue repository (see [ISSUES.md](ISSUES.md#events)). `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
 
 `data` carries ids and small state only: never message text, tool output or a secret. A subscriber that needs the content reads it by id.
 

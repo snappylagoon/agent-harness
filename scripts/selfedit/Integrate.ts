@@ -72,10 +72,12 @@ export class SelfEditIntegrationAdapter {
   async verifyCandidate(signal?: AbortSignal): Promise<SelfEditJob> {
     const job = await this.ports.read();
     if (job.phase !== P.Verifying) throw new IntegrationRefused("integration_wrong_phase");
-    this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
-    await this.commands(job, job.candidate.workspace.rootPath, signal);
-    this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
-    return this.fact(job, { kind: E.GatesPassed, payload: {} });
+    try {
+      this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
+      await this.commands(job, job.candidate.workspace.rootPath, signal);
+      this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
+      return this.fact(job, { kind: E.GatesPassed, payload: {} });
+    } catch (error) { return this.failOwned(job, error); }
   }
   async acceptCandidateReview(review: { candidateSha: string; reviewerSessionId: string; accepted: boolean; unresolvedFindings: number }): Promise<SelfEditJob> {
     const job = await this.ports.read();
@@ -147,14 +149,7 @@ export class SelfEditIntegrationAdapter {
       writeReceipt(join(canonical(this.ports.proofRoot), `${proof.proofId}.json`), proof);
       await this.fact(job, { kind: E.FinalProofAccepted, payload: { proofId: proof.proofId, reviewId: review.receiptId, artifactDigest: proof.artifactDigest, expiresAt: proof.expiresAt } });
       return proof;
-    } catch (error) {
-      const code = error instanceof IntegrationRefused ? error.code : "integration_effect_failed";
-      const current = await this.ports.read();
-      if (current.jobId === job.jobId && current.attempt === job.attempt && current.revision === job.revision && (current.phase === P.Integrating || current.phase === P.Proving)) {
-        await this.fact(current, { kind: E.StepFailed, payload: { failureCode: code } });
-      }
-      throw new IntegrationRefused(code);
-    }
+    } catch (error) { return this.failOwned(job, error); }
   }
   /** Durable Promoting is the intent. Never repeat a Promoting effect; call reconcileSource after interruption. */
   async promote(fence: NativePromotionFence, signal?: AbortSignal): Promise<SelfEditJob> {
@@ -289,5 +284,14 @@ export class SelfEditIntegrationAdapter {
   private async fact(job: SelfEditJob, fact: SelfEditFact): Promise<SelfEditJob> {
     return this.ports.apply({ ...fact, eventId: randomUUID(), jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision,
       leaseGeneration: job.leaseGeneration, occurredAt: new Date(this.now()).toISOString() });
+  }
+  private async failOwned(job: SelfEditJob, error: unknown): Promise<never> {
+    const code = error instanceof IntegrationRefused ? error.code : "integration_effect_failed";
+    const current = await this.ports.read();
+    const ownedBinding = current.phase === P.Proving && job.phase === P.Proving && current.revision === job.revision + 1 &&
+      current.finalReviewer.state === SelfEditChildState.Bound && isDeepStrictEqual(current.integration, job.integration);
+    if (current.jobId === job.jobId && current.attempt === job.attempt && (current.revision === job.revision || ownedBinding) &&
+      (current.phase === P.Verifying || current.phase === P.Integrating || current.phase === P.Proving)) await this.fact(current, { kind: E.StepFailed, payload: { failureCode: code } });
+    throw new IntegrationRefused(code);
   }
 }

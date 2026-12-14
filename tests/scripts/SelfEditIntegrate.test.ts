@@ -10,7 +10,7 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { SelfEditIntegrationAdapter, integrationCommandDigest, type IntegrationPorts } from "../../scripts/selfedit/Integrate";
-import { NativePromotionFence } from "../../scripts/selfedit/Lock";
+import { NativePromotionFence, reserveSelfEditChild } from "../../scripts/selfedit/Lock";
 import { seedSession } from "../db/support";
 import { openTestStore } from "../event-bus/StoreSupport";
 
@@ -59,7 +59,7 @@ async function fixture() {
   };
   async function read() { const value = await service.get(ann, jobId); await uow.commit(); return value; }
   let gateRuns = 0, reviews = 0;
-  const behavior = { failGate: false, rejectReview: false, corruptReview: false, policyChanged: false, interrupt: "" as string, now: Date.now() };
+  const behavior = { failGate: false, rejectReview: false, corruptReview: false, throwReview: false, policyChanged: false, interrupt: "" as string, now: Date.now() };
   const ports: IntegrationPorts = { read, trialRoot: trials, proofRoot: proofs, deploymentRoot: deployment, now: () => behavior.now,
     apply: async event => {
       if (behavior.interrupt === "after_ff" && event.kind === E.BaseFastForwarded) throw new Error("fixture crash after FF");
@@ -81,6 +81,7 @@ async function fixture() {
       reviews++; const current = await read(); if (current.phase !== P.Proving) throw new Error("fixture phase");
       await ports.apply({ eventId: randomUUID(), jobId, attempt: current.attempt, expectedRevision: current.revision, leaseGeneration: current.leaseGeneration,
         occurredAt: new Date(behavior.now).toISOString(), kind: E.ReviewerBound, payload: { ...binding, childSessionId: "final-reviewer", workspaceId: current.integration.trialWorkspace.workspaceId } });
+      if (behavior.throwReview) throw new Error("fixture failed after durable child bind");
       return { ...pins, mergeSha: behavior.corruptReview ? capturedBaseSha : pins.mergeSha, receiptId: randomUUID(), reviewerSessionId: "final-reviewer", accepted: !behavior.rejectReview, unresolvedFindings: 0 };
     },
     approval: { publish: async () => { throw new Error("unexpected extra approval"); }, wait: async () => null },
@@ -129,7 +130,7 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     await expect(f.adapter.promote(f.fence)).rejects.toThrow();
     expect(git(["rev-parse", "HEAD"], f.base)).toBe(before);
   }, 60000);
-  test.each(["failGate", "rejectReview", "corruptReview"] as const)("%s blocks final proof and keeps the base unchanged", async flag => {
+  test.each(["failGate", "rejectReview", "corruptReview", "throwReview"] as const)("%s blocks final proof and keeps the base unchanged", async flag => {
     const f = await fixture(); f.behavior[flag] = true; const before = git(["rev-parse", "HEAD"], f.base);
     await expect(f.adapter.prove()).rejects.toThrow();
     expect((await f.read()).phase).toBe(P.Blocked); expect(git(["rev-parse", "HEAD"], f.base)).toBe(before);
@@ -175,5 +176,21 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     runGit(["config", "merge.fixture.driver", `"${process.execPath.replaceAll("\\", "/")}" --no-env-file -e "require('node:fs').writeFileSync('driver-ran','bad')"`], f.base);
     await expect(f.adapter.prove()).rejects.toMatchObject({ code: "integration_external_merge_driver" });
     expect(existsSync(sentinel)).toBe(false); expect(git(["rev-parse", "HEAD"], f.base)).toBe(f.job.target.capturedBaseSha);
+  }, 60000);
+  test("short child reservation uses the real private kernel owner without taking the deployment lease", async () => {
+    const f = await fixture(); const root = join(f.root, "job-state"); mkdirSync(root);
+    const identity = { jobId: f.job.jobId, attempt: 1, deploymentId: f.job.target.deploymentId };
+    const release = await reserveSelfEditChild(binary, root, identity);
+    try { await expect(reserveSelfEditChild(binary, root, identity)).rejects.toThrow(); await f.fence.assert(identity); }
+    finally { await release(); }
+    const next = await reserveSelfEditChild(binary, root, identity); await next();
+  }, 60000);
+  test("candidate gate failure records the owning blocked checkpoint", async () => {
+    const f = await fixture(); const job = await f.read(); if (job.phase !== P.Integrating) throw Error();
+    const { candidate, ...identity } = job;
+    await f.uow.selfEditJobs.update({ ...identity, phase: P.Verifying, revision: job.revision + 1, candidate: { workspace: candidate.workspace, candidateSha: candidate.candidateSha, builder: candidate.builder } }, job.revision);
+    await f.uow.commit(); f.behavior.failGate = true;
+    await expect(f.adapter.verifyCandidate()).rejects.toMatchObject({ code: "integration_gate_failed" });
+    expect(await f.read()).toMatchObject({ phase: P.Blocked, checkpoint: { phase: P.Verifying }, retry: { kind: "reconciliation_required" } });
   }, 60000);
 });

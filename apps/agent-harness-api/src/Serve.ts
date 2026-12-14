@@ -14,7 +14,6 @@ import type { ApiServer } from "./Server";
 import { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentPurpose } from "./DeploymentAdmission";
 import { createDeploymentControl, installDeploymentControl } from "./DeploymentControl";
 import { createBrowserControllerBridge } from "./native/BrowserController";
-import type { BrowserControllerRelay } from "./native/BrowserController";
 import { BROWSER_BOOTSTRAP_ENV, NATIVE_OWNER_REF_ENV, createBrowserNativeAssertion, privateBrowserLifecycle } from "./native/BrowserCustody";
 import { BrowserControllerBootstrapWireSchema } from "@agent-harness/protocol/BrowserAutomation";
 import { fromWire } from "@agent-harness/protocol";
@@ -135,8 +134,6 @@ export type ServeExtras = {
   /** The agent model when the program's own rows are used and none is named. */
   readonly defaultAgentModel?: string;
   readonly defaultPlugins?: (dataDir: string | undefined) => HostOptions["plugins"];
-  /** Trusted embedding seam until the host's session-owned relay is composed. No public install route. */
-  readonly browserControllerRelay?: (host: IHost) => BrowserControllerRelay;
 };
 
 export type ServeResult = { readonly server: ApiServer; readonly host: IHost } | null;
@@ -224,9 +221,9 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const deploymentAdmission = env[DEPLOYMENT_RECEIPT_ENV] ? new DeploymentAdmission(env[DEPLOYMENT_RECEIPT_ENV], Number(env[DEPLOYMENT_GENERATION_ENV]), env[DEPLOYMENT_BOOTSTRAP_ENV] === "1" ? DeploymentPurpose.Bootstrap : DeploymentPurpose.Job) : undefined;
   let browser: ReturnType<typeof privateBrowserLifecycle> | undefined;
   let browserBridge: ReturnType<typeof createBrowserControllerBridge> | undefined;
-  if (deploymentAdmission && extras.browserControllerRelay && env[NATIVE_OWNER_REF_ENV]) {
+  if (deploymentAdmission && env[NATIVE_OWNER_REF_ENV]) {
     const native = await createBrowserNativeAssertion(env[NATIVE_OWNER_REF_ENV]!);
-    browserBridge = createBrowserControllerBridge({ relay: extras.browserControllerRelay(host), assertLive: async (reference) => {
+    browserBridge = createBrowserControllerBridge({ relay: host.browserAutomationRelay, onControllerChanged: host.browserAutomationRelay.bindController,onInputsClosed:async()=>{await host.browserAutomationRelay.closeInputs();await host.browserAutomationRelay.waitForCleanup(AbortSignal.timeout(30000));},assertCleanupLive:async(reference)=>browser?browser.assertCleanupLive(reference):{active:false,...reference}, assertLive: async (reference) => {
       if (!browser || deploymentAdmission.phase !== "open") return { active: false, ...reference };
       return await browser.assertLive(reference);
     } });
@@ -239,7 +236,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const server = await startApiServer({
     host,
     ...(deploymentAdmission ? { deploymentAdmission } : {}),
-    ...(browserBridge ? { browserController: browserBridge } : {}),
+    ...(browserBridge&&browser ? { browserController: {...browserBridge,closeInputs:browser.closeInputs,prepareStop:browser.prepareStop} } : {}),
     ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
     ...(port === undefined ? {} : { port: Number(port) }),
     ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AiCallerKind, AiCallerSchema, type AiCaller } from "../Caller";
 import type { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
 export { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
 /** Durable lifecycle facts. Only a trusted effect owner calls the reducer; public commands cannot submit facts. */
@@ -20,6 +21,7 @@ export const SelfEditEventKind = {
   HealthAndRebindAccepted: "health_and_rebind_accepted", OldHealthAndRebindAccepted: "old_health_and_rebind_accepted",
   StepFailed: "step_failed", CancelRequested: "cancel_requested", CancellationVerified: "cancellation_verified",
   BuilderBound: "builder_bound", ReviewerBound: "reviewer_bound",
+  ParentPolicyCaptured: "parent_policy_captured",
   EffectsReconciled: "effects_reconciled", SourceReconciled: "source_reconciled",
   RetryRequested: "retry_requested", RollbackFailed: "rollback_failed",
 } as const;
@@ -34,8 +36,13 @@ export type SelfEditTarget = {
   readonly repoIdentity: string; readonly baseCheckout: string; readonly baseRef: string;
   readonly capturedBaseSha: string; readonly deploymentId: string; readonly deployedBuildId: string;
 };
+export const SelfEditParentPolicyState = { Uncaptured: "uncaptured", Captured: "captured" } as const;
+export type SelfEditParentPolicyPin = { readonly parentTurnId: string; readonly startAttempt: number; readonly policyDigest: string };
+export type SelfEditParentPolicyRef = { readonly state: typeof SelfEditParentPolicyState.Uncaptured }
+  | ({ readonly state: typeof SelfEditParentPolicyState.Captured } & SelfEditParentPolicyPin);
 export type SelfEditIdentity = {
   readonly jobId: string; readonly requestId: string; readonly tenant: string; readonly callerId: string;
+  readonly callerKind: AiCaller["kind"]; readonly parentPolicy: SelfEditParentPolicyRef;
   readonly sessionId: string; readonly issueId: string | null; readonly target: SelfEditTarget;
   readonly authorization: SelfEditAuthorization; readonly deadline: string;
   readonly attempt: number; readonly revision: number; readonly leaseGeneration: number;
@@ -79,10 +86,16 @@ export type SelfEditCheckpoint = Exclude<SelfEditState, { phase: "blocked" | "ca
 export type SelfEditRetryCheckpoint = Extract<SelfEditCheckpoint, { phase: "requested" | "preparing" | "editing" | "verifying" | "integrating" }>;
 export type SelfEditRetry = { readonly kind: "reconciliation_required" } | { readonly kind: "ready"; readonly receiptId: string; readonly checkpoint: SelfEditRetryCheckpoint };
 export type SelfEditJob = SelfEditIdentity & SelfEditState;
+/** Restore authenticated requester authority without defaulting an ambiguous legacy identity to a person. */
+export function selfEditCallerOf(job: Pick<SelfEditIdentity, "callerId" | "callerKind">): AiCaller {
+  if (!Object.values(AiCallerKind).some(kind => kind === job.callerKind) || !receipt.safeParse(job.callerId).success || job.callerId !== job.callerId.trim()) throw new Error("self_edit_caller_provenance_unavailable");
+  return AiCallerSchema.parse({ id: job.callerId, kind: job.callerKind, name: null });
+}
 type Fact<K extends SelfEditEventKind, P = Record<never, never>> = { readonly kind: K; readonly payload: P };
 export type SelfEditFact =
   | Fact<"request_validated", { readonly reservationId: string }>
   | Fact<"workspace_ready", { readonly workspace: SelfEditWorkspace }>
+  | Fact<"parent_policy_captured", SelfEditParentPolicyPin>
   | Fact<"builder_bound" | "reviewer_bound", SelfEditChildBinding>
   | Fact<"candidate_committed", { readonly candidateSha: string }>
   | Fact<"gates_passed"> | Fact<"review_accepted"> | Fact<"changes_requested">
@@ -108,6 +121,8 @@ export type SelfEditReduction = { readonly accepted: true; readonly job: SelfEdi
   | { readonly accepted: false; readonly reason: "stale" | "invalid_transition" | "invalid_payload" | "expired" };
 const receipt = z.string().trim().min(1).max(2048).regex(/^[^\x00-\x1f\x7f]+$/);
 const sha = z.string().regex(/^[a-f0-9]{40}(?:[a-f0-9]{24})?$/);
+const policyPinSchema = z.strictObject({ parentTurnId: receipt, startAttempt: z.number().int().positive().safe(), policyDigest: z.string().regex(/^[a-f0-9]{64}$/) });
+const policyRefSchema = z.discriminatedUnion("state", [z.strictObject({ state: z.literal(SelfEditParentPolicyState.Uncaptured) }), policyPinSchema.extend({ state: z.literal(SelfEditParentPolicyState.Captured) })]);
 const workspaceSchema = z.strictObject({ workspaceId: receipt, rootPath: receipt, branch: receipt, receiptId: receipt });
 const bindingSchema = z.strictObject({ childSessionId: receipt, childTurnId: receipt, parentTurnId: receipt, parentCallId: receipt,
   projectId: receipt, workspaceId: receipt, issueId: receipt });
@@ -118,6 +133,7 @@ const envelopeSchema = z.object({ jobId: receipt, eventId: receipt.max(256), att
 const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
   [SelfEditEventKind.RequestValidated]: z.strictObject({ reservationId: receipt }),
   [SelfEditEventKind.WorkspaceReady]: z.strictObject({ workspace: workspaceSchema }),
+  [SelfEditEventKind.ParentPolicyCaptured]: policyPinSchema,
   [SelfEditEventKind.BuilderBound]: bindingSchema, [SelfEditEventKind.ReviewerBound]: bindingSchema,
   [SelfEditEventKind.CandidateCommitted]: z.strictObject({ candidateSha: sha }),
   [SelfEditEventKind.GatesPassed]: empty, [SelfEditEventKind.ReviewAccepted]: empty, [SelfEditEventKind.ChangesRequested]: empty,
@@ -158,11 +174,14 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   if (!event.eventId.trim() || event.attempt !== job.attempt || event.expectedRevision !== job.revision || event.leaseGeneration !== job.leaseGeneration) return { accepted: false, reason: "stale" };
   const recovery = [SelfEditEventKind.StepFailed, SelfEditEventKind.CancelRequested, SelfEditEventKind.CancellationVerified,
     SelfEditEventKind.RollbackFailed, SelfEditEventKind.OldHealthAndRebindAccepted, SelfEditEventKind.EffectsReconciled, SelfEditEventKind.SourceReconciled, SelfEditEventKind.SupervisorRecoveryRequired];
+  // Legacy ambiguous identities remain readable/cancellable; they cannot acquire new privileged effects.
+  if ((!Object.values(AiCallerKind).some(kind => kind === job.callerKind) || !policyRefSchema.safeParse(job.parentPolicy).success) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "invalid_payload" };
   if (Date.parse(event.occurredAt) >= Date.parse(job.deadline) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "expired" };
   let state: SelfEditState | undefined;
   let attempt = job.attempt;
   let leaseGeneration = job.leaseGeneration;
   let leaseReceiptId = job.leaseReceiptId;
+  let parentPolicy = job.parentPolicy;
   switch (event.kind) {
     case SelfEditEventKind.RequestValidated:
       if (job.phase === SelfEditPhase.Requested) state = { phase: SelfEditPhase.Preparing, ...event.payload };
@@ -170,19 +189,25 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
     case SelfEditEventKind.WorkspaceReady:
       if (job.phase === SelfEditPhase.Preparing) state = { phase: SelfEditPhase.Editing, ...event.payload, builder: { state: SelfEditChildState.Unbound } };
       break;
+    case SelfEditEventKind.ParentPolicyCaptured:
+      if (job.phase === SelfEditPhase.Editing && job.builder.state === SelfEditChildState.Unbound && parentPolicy.state === SelfEditParentPolicyState.Uncaptured && event.payload.startAttempt <= job.attempt) {
+        parentPolicy = { state: SelfEditParentPolicyState.Captured, ...event.payload };
+        state = { phase: SelfEditPhase.Editing, workspace: job.workspace, builder: job.builder };
+      }
+      break;
     case SelfEditEventKind.BuilderBound:
-      if (job.phase === SelfEditPhase.Editing && job.builder.state === SelfEditChildState.Unbound &&
+      if (parentPolicy.state === SelfEditParentPolicyState.Captured && job.phase === SelfEditPhase.Editing && job.builder.state === SelfEditChildState.Unbound &&
         bindingMatches(job, job.workspace, event.payload)) {
         state = { phase: SelfEditPhase.Editing, workspace: job.workspace, builder: { state: SelfEditChildState.Bound, binding: event.payload } };
       }
       break;
     case SelfEditEventKind.ReviewerBound:
-      if (job.phase === SelfEditPhase.Reviewing && job.reviewer.state === SelfEditChildState.Unbound &&
+      if (parentPolicy.state === SelfEditParentPolicyState.Captured && job.phase === SelfEditPhase.Reviewing && job.reviewer.state === SelfEditChildState.Unbound &&
         bindingMatches(job, job.candidate.workspace, event.payload) && event.payload.childSessionId !== job.candidate.builder.childSessionId &&
         event.payload.projectId === job.candidate.builder.projectId) {
         state = { phase: SelfEditPhase.Reviewing, candidate: job.candidate, reviewer: { state: SelfEditChildState.Bound, binding: event.payload } };
       }
-      else if (job.phase === SelfEditPhase.Proving && job.finalReviewer.state === SelfEditChildState.Unbound &&
+      else if (parentPolicy.state === SelfEditParentPolicyState.Captured && job.phase === SelfEditPhase.Proving && job.finalReviewer.state === SelfEditChildState.Unbound &&
         bindingMatches(job, job.integration.trialWorkspace, event.payload) && event.payload.childSessionId !== job.integration.builder.childSessionId &&
         event.payload.projectId === job.integration.builder.projectId && (event.payload.childSessionId !== job.integration.reviewer.childSessionId || event.payload.childTurnId !== job.integration.reviewer.childTurnId)) {
         state = { phase: SelfEditPhase.Proving, integration: job.integration, finalReviewer: { state: SelfEditChildState.Bound, binding: event.payload } };
@@ -287,7 +312,7 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   }
   if (!state) return { accepted: false, reason: "invalid_transition" };
   const { phase: _phase, ...identity } = identityOf(job);
-  return { accepted: true, duplicate: false, job: { ...identity, ...state, attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
+  return { accepted: true, duplicate: false, job: { ...identity, ...state, parentPolicy, attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
 }
 function reviewedCandidateOf(value: SelfEditReviewedCandidate): SelfEditReviewedCandidate {
   const { workspace, candidateSha, builder, reviewer } = value; return { workspace, candidateSha, builder, reviewer };
@@ -307,8 +332,8 @@ function bindingMatches(job: SelfEditJob, workspace: Pick<SelfEditWorkspace, "wo
   return binding.workspaceId === workspace.workspaceId && binding.issueId === job.issueId && binding.childSessionId !== job.sessionId;
 }
 function identityOf(job: SelfEditJob): SelfEditIdentity & { phase: SelfEditPhase } {
-  const { jobId, requestId, tenant, callerId, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase } = job;
-  return { jobId, requestId, tenant, callerId, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase };
+  const { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase } = job;
+  return { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase };
 }
 function checkpointOf(job: SelfEditJob): SelfEditCheckpoint {
   // Called only for a live checkpoint; discard common identity to avoid persisting a second identity in state.

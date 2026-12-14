@@ -1,6 +1,7 @@
 /// <reference path="./SecretFilesAssets.d.ts" />
 import { chmodSync, closeSync, constants, fstatSync, fsyncSync, linkSync, lstatSync, openSync, readSync, realpathSync, unlinkSync, writeSync } from "node:fs";
 import { dirname, parse, resolve } from "node:path";
+import { selfEditWindowsTools } from "./Windows";
 import nativeScript from "./SecretFiles.ps1" with { type: "text" };
 
 /** Fail closed on links, including any ancestor. Called again by the Windows handle owner. */
@@ -24,10 +25,11 @@ async function windows(action: string, path: string, destination = "", signal?: 
   if (signal?.aborted) throw new Error("Preparation cancelled");
   // Embed the helper in Bun bundles/compiled hosts; no runtime source-tree asset lookup.
   const command = Buffer.from(`& {\n${nativeScript}\n} $env:SELF_EDIT_ACTION $env:SELF_EDIT_SOURCE $env:SELF_EDIT_DESTINATION`, "utf16le").toString("base64");
-  const child = Bun.spawn(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", command], {
+  const tools = selfEditWindowsTools();
+  const child = Bun.spawn([tools.executable, "-NoProfile", "-NonInteractive", "-EncodedCommand", command], {
     stdout: "pipe", stderr: "pipe", timeout: 20_000,
     // No application env/credentials are inherited by the trusted helper.
-    env: { SystemRoot: process.env.SystemRoot ?? "C:\\Windows", TEMP: process.env.TEMP ?? "C:\\Windows\\Temp", SELF_EDIT_ACTION: action, SELF_EDIT_SOURCE: path, SELF_EDIT_DESTINATION: destination },
+    env: { ...tools.environment, SELF_EDIT_ACTION: action, SELF_EDIT_SOURCE: path, SELF_EDIT_DESTINATION: destination },
   });
   const cancel = () => child.kill();
   signal?.addEventListener("abort", cancel, { once: true });

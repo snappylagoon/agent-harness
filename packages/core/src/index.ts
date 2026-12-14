@@ -188,3 +188,5 @@ export * from "./Projects";
 export * from "./DelegateTalk";
 export * from "./selfedit/State";
 export * from "./selfedit/Request";
+
+export { aiMessagesOpenToolUseIds } from "./generation/index";

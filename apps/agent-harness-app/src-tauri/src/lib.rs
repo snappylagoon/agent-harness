@@ -1,5 +1,8 @@
 mod browser;
 mod managed_desktop;
+mod native_fixture;
+#[cfg(windows)]
+mod desktop_scope;
 #[cfg(windows)]
 mod browser_parent;
 mod supervisor;
@@ -270,15 +273,16 @@ async fn frame_headers(url: String) -> Result<Vec<(String, String)>, String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .manage(managed_desktop::NativeDesktopState::default())
+    let selection=match native_fixture::select(){Ok(value)=>value,Err(_)=>{eprintln!("Managed desktop fixture provisioning refused");std::process::exit(2);}};
+    let builder=tauri::Builder::default()
+        .manage(selection.state)
         .register_uri_scheme_protocol(UI_SCHEME, serve_ui_file)
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+        .plugin(tauri_plugin_opener::init());
+    let builder=if selection.fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
+    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
         .on_page_load(|view,payload|{
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}

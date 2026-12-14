@@ -473,6 +473,9 @@ pub mod windows_owner {
             *caller == self.identity
                 && (unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) }) == 258
         }
+        pub fn identity(&self) -> ProcessIdentity {
+            self.identity.clone()
+        }
         pub fn rebind(&mut self, caller: &ProcessIdentity) -> io::Result<()> {
             if self.accepts(caller) {
                 return Ok(());
@@ -504,6 +507,30 @@ pub mod windows_owner {
     }
     pub fn self_identity() -> io::Result<ProcessIdentity> {
         process_identity(std::process::id(), unsafe { GetCurrentProcess() })
+    }
+    /// Cancellation observation of an exact retained client birth; never authorizes a writer or cleanup.
+    pub fn wait_process_exit(
+        expected: &ProcessIdentity,
+        deadline: std::time::Instant,
+    ) -> io::Result<bool> {
+        let raw = unsafe { OpenProcess(0x1000 | 0x00100000, 0, expected.pid) };
+        if raw.is_null() {
+            return Err(last());
+        }
+        let process = unsafe { File::from_raw_handle(raw) };
+        if process_identity(expected.pid, process.as_raw_handle())? != *expected {
+            return Err(io::Error::other("client_birth_changed"));
+        }
+        let timeout = deadline
+            .checked_duration_since(std::time::Instant::now())
+            .ok_or_else(|| io::Error::other("client_wait_deadline"))?
+            .as_millis()
+            .min(u32::MAX as u128) as u32;
+        match unsafe { WaitForSingleObject(process.as_raw_handle(), timeout) } {
+            0 => Ok(true),
+            258 => Ok(false),
+            _ => Err(last()),
+        }
     }
     /// Winsock's provider paths require SystemRoot. Resolve the OS-owned path, never inherit caller env.
     pub(crate) fn trusted_system_root() -> io::Result<std::ffi::OsString> {

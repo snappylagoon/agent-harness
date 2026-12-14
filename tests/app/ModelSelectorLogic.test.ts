@@ -125,9 +125,18 @@ describe("startChip", () => {
   });
 
   test("with no storage the last chip reads as none and saving does not throw", () => {
-    expect(globalThis.localStorage).toBeUndefined();
-    expect(() => saveChip("provider:northwind")).not.toThrow();
-    expect(loadChip()).toBeNull();
+    // Another test file in the same run may have installed a DOM: remove its storage for this test, then put it back.
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+    Reflect.deleteProperty(globalThis, "localStorage");
+    try {
+      expect(globalThis.localStorage).toBeUndefined();
+      expect(() => saveChip("provider:northwind")).not.toThrow();
+      expect(loadChip()).toBeNull();
+    } finally {
+      if (descriptor) {
+        Object.defineProperty(globalThis, "localStorage", descriptor);
+      }
+    }
   });
 });
 

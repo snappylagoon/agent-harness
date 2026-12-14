@@ -6,6 +6,7 @@ import {
   AiAskSubjectSchema,
   AiAskTooLarge,
   AiQuestionAskSchema,
+  AiQuestionKind,
   AiQuestionSchema,
   checkAskLimits,
   type AiAnswer,
@@ -142,6 +143,12 @@ export function answerResult(ask: AiQuestionAsk, answer: AiAnswer): string {
     const replies = new Map(answer.replies.map((reply) => [reply.questionId, reply]));
     shape.answers = ask.questions.map((question) => {
       const reply = replies.get(question.id);
+      if (question.kind === AiQuestionKind.Path) {
+        // a place on disk: the path is the person's own text; no reply is a decline the model must respect, not a gap to fill by guessing
+        return reply === undefined || reply.custom === null
+          ? { question_id: question.id, question: question.title, kind: question.kind, declined: true, note: "the person did not give a path: do not guess one" }
+          : { question_id: question.id, question: question.title, kind: question.kind, path: reply.custom };
+      }
       if (reply === undefined) {
         return { question_id: question.id, question: question.title, skipped: true };
       }

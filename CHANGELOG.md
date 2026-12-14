@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the agent tool `terminal_run(id, command, timeout_seconds)` and OSC 633 command marks for agent shells (D7.4 of docs/specs/DOCK_WORKSPACE_PLAN.md, docs/PLUGINS.md, "The terminal tools"): `BuiltinTool.TerminalRun` in `TERMINAL_TOOLS`, `AgentTerminalPort.run`, `TerminalRunReason`; a shell-style tool for the permission layer (`HIGH_RISK_TOOLS.shell`). No wire method changed.
+
 - Added server-only `@agent-harness/sessions/selfedit` preparation entry: canonical worktree capture, restricted opaque environment copy, owned receipts/cleanup and callback-disabled trusted Git. Automatic lifecycle execution remains separate.
 
 - Added server-only `@agent-harness/playwright-runner` entry for immutable executor request/result/cancel contracts and hard-gated admission. Managed execution is unavailable pending S0 isolation proof; no production browser runtime dependency is installed.

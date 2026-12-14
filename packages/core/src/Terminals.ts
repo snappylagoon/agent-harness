@@ -73,6 +73,15 @@ export const TerminalWaitUntil = { Idle: "idle", Text: "text", Exit: "exit" } as
 export type TerminalWaitUntil = (typeof TerminalWaitUntil)[keyof typeof TerminalWaitUntil];
 export const TERMINAL_WAIT_UNTILS = Object.values(TerminalWaitUntil) as [TerminalWaitUntil, ...TerminalWaitUntil[]];
 
+/** How a `terminal_run` ended: the command finished (its mark came), or, with no marks, the output went quiet; else the timeout or the shell's exit. */
+export const TerminalRunReason = { Finished: "finished", Idle: "idle", Timeout: "timeout", Exit: "exit" } as const;
+export type TerminalRunReason = (typeof TerminalRunReason)[keyof typeof TerminalRunReason];
+export const TERMINAL_RUN_REASONS = Object.values(TerminalRunReason) as [TerminalRunReason, ...TerminalRunReason[]];
+/** The output of a `terminal_run` is cut to its last this many characters. */
+export const TERMINAL_RUN_OUTPUT_CHARS = 20_000;
+/** A run in a shell started with marks waits this long for its first mark (the first prompt) before it falls back to waiting for quiet output. */
+export const TERMINAL_RUN_MARKS_GRACE_MS = 3000;
+
 /** The most a wait lasts, in milliseconds (a longer ask is clamped). */
 export const TERMINAL_WAIT_MAX_MS = 120_000;
 /** A wait for `idle` ends after this many milliseconds without output unless asked otherwise. */
@@ -120,6 +129,19 @@ export type AgentTerminalWait = {
   readonly waitedMs: number;
 };
 
+export type AgentTerminalRun = {
+  readonly reason: TerminalRunReason;
+  /** The exit code of the command; null when the shell sends no marks, the command did not finish, or the shell does not say. */
+  readonly exitCode: number | null;
+  /** The command's output (escapes removed), cut to its last `TERMINAL_RUN_OUTPUT_CHARS` characters. */
+  readonly output: string;
+  readonly truncated: boolean;
+  /** Whether the shell's marks bounded the command; false: the end was found by quiet output. */
+  readonly marks: boolean;
+  readonly status: TerminalStatus;
+  readonly waitedMs: number;
+};
+
 /**
  * What the agent's terminal tools call (types only, so `packages/agent` imports it without the host). The host makes one per session
  * (`host.agentTerminals`). A terminal the session may not see (another session's agent terminal) or that does not exist answers
@@ -133,5 +155,7 @@ export interface AgentTerminalPort {
   readScreen(id: string): Promise<AgentTerminalScreen>;
   send(id: string, input: { readonly text?: string; readonly enter?: boolean; readonly interrupt?: boolean }): { readonly bytes: number };
   wait(id: string, input: { readonly until: TerminalWaitUntil; readonly text?: string; readonly idleMs?: number; readonly timeoutMs?: number; readonly signal?: AbortSignal }): Promise<AgentTerminalWait>;
+  /** Type one command line and wait for it to finish (its end mark), at most `timeoutMs`; without marks, wait for quiet output and say `marks: false`. */
+  run(id: string, input: { readonly command: string; readonly timeoutMs?: number; readonly signal?: AbortSignal }): Promise<AgentTerminalRun>;
   close(id: string): Promise<{ readonly closed: boolean }>;
 }

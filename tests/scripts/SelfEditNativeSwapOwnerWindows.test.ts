@@ -6,6 +6,8 @@ import { withTimeout } from "@agent-harness/core/Async";
 import { NativeManagedOwner } from "../../scripts/selfedit/ManagedOwner";
 import { scriptBundleFiles } from "../../scripts/selfedit/Artifacts";
 import { placeSwapArtifact, swapDigest } from "../../scripts/selfedit/SwapFiles";
+import { createClient } from "@agent-harness/client-sdk";
+import { SCHEMA_VERSION } from "@agent-harness/storage";
 
 test("native S6 adapter requires actual source exit and controller accounting and preserves probation across rehydration", async () => {
   if (process.platform !== "win32") return;
@@ -23,6 +25,9 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const engine = join(container, "engine.js");
     const bundled = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", "tests/scripts/fixtures/ManagedApiEngine.ts", engine, "--script", "--minify"], { timeout: 30000, windowsHide: true });
     if (bundled.exitCode !== 0) throw new Error(bundled.stderr.toString());
+    const worker = join(container, "RuntimeWorker.js");
+    const workerBuild = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", "scripts/selfedit/RuntimeWorker.ts", worker, "--script", "--minify"], { timeout: 30000, windowsHide: true });
+    if (workerBuild.exitCode !== 0) throw new Error(workerBuild.stderr.toString());
     console.info("native S6 adapter: helper and script closure built");
     child = Bun.spawn([binary, join(common, "self-edit-source-owner"), root], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader(); let pending = "";
@@ -31,17 +36,30 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const lease = { owner: { pid: Number(fields[1]), createdAt: fields[2]! }, sourceGeneration: Number(fields[3]), generation: Number(fields[4]) }, pipeName = `native-swap-${lease.owner.pid}`;
     child.stdin.write(`MANAGED ${pipeName}\n`); await child.stdin.flush(); expect(await line()).toBe("MANAGED"); child.stdin.end(); reader.releaseLock();
     owner = new NativeManagedOwner({ binary, pipeName, privateWorkingDirectory: root, lease, credential: async () => "synthetic-native-swap-token" });
-    const signal = AbortSignal.timeout(60000), initial = await owner.launch({ launchId: "previous", program: process.execPath, args: ["--no-env-file", engine, root], workingDirectory: root, connectionRef: "previous-ref", credentialRef: "fixture-secret" }, signal);
+    const data = join(root, "data"); mkdirSync(data);
+    const signal = AbortSignal.timeout(60000), initial = await owner.launch({ launchId: "previous", program: process.execPath, args: ["--no-install", "--no-env-file", engine, data], workingDirectory: root, connectionRef: "previous-ref", credentialRef: "fixture-secret" }, signal);
     console.info("native S6 adapter: real API engine listening");
-    const bundle = scriptBundleFiles(`${engine}.manifest.json`), swapRoot = join(root, "jobs", "job", "swap"); mkdirSync(swapRoot, { recursive: true });
-    const artifact = { kind: "trusted_bun_script" as const, path: `${engine}.manifest.json`, digest: swapDigest(`${engine}.manifest.json`), buildId: bundle.manifest.buildId, runtime: bundle.manifest.runtime, args: [root] };
+    const retained = JSON.parse(readFileSync(join(data, "session.json"), "utf8"));
+    const header = { receipt_id: "previous-ref", generation: initial.generation, deadline: Date.now() + 5000 };
+    for (const command of [{ ...header, request_id: "fixture-probe", kind: "probe" as const, caller: { id: "fixture", kind: "user" as const, name: null }, session_id: retained.sessionId, cursor: retained.cursor },
+      { ...header, request_id: "fixture-ack", kind: "ack" as const, session_id: retained.sessionId, cursor: retained.cursor }, { ...header, request_id: "fixture-release", kind: "release" as const }]) {
+      expect((await owner.control("previous", command, signal)).ok).toBe(true);
+    }
+    const client = createClient({ baseUrl: `http://127.0.0.1:${initial.port}`, token: "synthetic-native-swap-token" });
+    let jobId: string;
+    try { jobId = (await client.selfEdit.create({ requestId: "native-runtime-read", sessionId: retained.sessionId, issueId: null,
+      target: { repoIdentity: common, baseCheckout: common, baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "fixture", deployedBuildId: retained.buildId },
+      authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] }, deadline: new Date(Date.now() + 60000).toISOString() })).jobId; }
+    finally { await client.close(); }
+    const bundle = scriptBundleFiles(`${engine}.manifest.json`), swapRoot = join(root, "jobs", jobId, "swap"); mkdirSync(swapRoot, { recursive: true });
+    const artifact = { kind: "trusted_bun_script" as const, path: `${engine}.manifest.json`, digest: swapDigest(`${engine}.manifest.json`), buildId: bundle.manifest.buildId, runtime: bundle.manifest.runtime, args: [data] };
     const activated = join(swapRoot, "artifacts", artifact.digest, basename(artifact.path));
     for (const file of bundle.files.filter(file => file.path !== process.execPath)) { const target = join(dirname(activated), relative(container, file.path)); mkdirSync(dirname(target), { recursive: true }); placeSwapArtifact(file.path, target, file.digest); }
     const output = join(root, "result.json"), controllerId = "adapter-controller";
-    const config = { binary, members, extra, pipeName, lease, root, common, controllerId, output, activated,
+    const config = { binary, members, extra, pipeName, lease, root, common, controllerId, output, activated, jobId, sessionId: retained.sessionId, worker,
       previous: { launchId: "previous", connectionRef: "previous-ref", credentialRef: "fixture-secret", birth: { generation: initial.generation, process: initial.process } },
-      plan: { deploymentId: "fixture", jobId: "job", attempt: 1, leaseGeneration: lease.generation, sourceMerged: true, sourceSha: "a".repeat(40), root: swapRoot,
-        database: { provider: "libsql", path: join(root, "engine.db"), expectedSchemaVersion: 1 }, previous: artifact, candidate: artifact } };
+      plan: { deploymentId: "fixture", jobId, attempt: 1, leaseGeneration: lease.generation, sourceMerged: true, sourceSha: "a".repeat(40), root: swapRoot,
+        database: { provider: "libsql", path: join(data, "engine.db"), expectedSchemaVersion: SCHEMA_VERSION }, previous: artifact, candidate: artifact } };
     const controller = await owner.startController({ launchId: controllerId, program: process.execPath, args: ["--no-env-file", resolve("tests/scripts/fixtures/NativeSwapController.ts")], workingDirectory: root }, JSON.stringify(config), signal);
     await owner.bootstrapController(controllerId, JSON.stringify({ generation: controller.generation }), signal);
     console.info("native S6 adapter: retained controller bootstrapped");
@@ -49,7 +67,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const result = JSON.parse(readFileSync(output, "utf8"));
     if (result.error) console.info(JSON.stringify(result));
     expect(result).not.toHaveProperty("error");
-    expect(result).toMatchObject({ privateHealth: true, oldStopped: true, extraRefused: true, missingRefused: true, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, sourceActiveProcesses: 0 });
+    expect(result).toMatchObject({ privateHealth: true, oldStopped: true, extraRefused: true, missingRefused: true, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, sourceActiveProcesses: 0 });
     expect(result.witness.eventSeq).toBeGreaterThan(0);
     expect(JSON.stringify(result)).not.toContain("synthetic-native-swap-token");
   } finally {

@@ -13,6 +13,8 @@ use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, Webv
 mod product_browser;
 mod raw;
 mod control_proof;
+#[cfg(test)]
+mod automation_state;
 fn data_dir(_: &tauri::AppHandle) -> tauri::Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"),

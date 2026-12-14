@@ -1,6 +1,6 @@
-import { ArchiveIcon, ArrowLeftIcon, ShieldQuestionIcon } from "lucide-react";
+import { ArchiveIcon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton";
 import { assertNever } from "@agent-harness/client-sdk";
@@ -19,6 +19,7 @@ import { useRootScope } from "../sessions/RootSession";
 import type { SessionMenuRow } from "../sessions/SessionMenu";
 import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
+import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import type { SessionRow } from "./Grouping";
 import { groupSessions, modelOf, sessionTitle } from "./Grouping";
 import { NestedChildren } from "./NestedChildren";
@@ -30,8 +31,8 @@ import { Tip } from "./Tip";
 
 // The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
 // own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (hover, focus, always on touch) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
-// sessions (the engine's `closed`) are not in the list: the "Archived" button under it switches to them (Restore, Delete). It shares the
-// sessions list query, so what refreshes the chat refreshes it.
+// sessions (the engine's `closed`) are not in the list: the "Archived" button under it opens Settings > Sessions > Archived, where they are restored or
+// deleted. It shares the sessions list query, so what refreshes the chat refreshes it.
 
 function Time({ iso }: { iso: string }) {
   const display = useDisplayFormat();
@@ -98,17 +99,16 @@ export function PlainItem({ row, current }: { row: SessionRow; current: boolean 
 }
 
 export function SessionList({ query, currentId, projectId }: { query: string; currentId: string | null; projectId: string | null }) {
-  const [view, setView] = useState<"live" | "archived">("live");
   const sessions = useScopedSessions(projectId);
   const dock = useFlag("dockEnabled");
   const waiting = useWaiting();
   const needsApproval = useMemo(() => new Set((waiting.data ?? []).map((item) => item.sessionId)), [waiting.data]);
-  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, view), [sessions.data, needsApproval, query, view]);
+  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query), [sessions.data, needsApproval, query]);
   const archivedCount = (sessions.data ?? []).filter(isArchived).length;
   // Deleting the open session leaves its chat: it is gone.
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent): one read, for that row only.
-  const { rootId } = useRootScope(view === "live" ? currentId : null);
+  const { rootId } = useRootScope(currentId);
   const isCurrent = (id: string): boolean => id === currentId;
   const run = useRowActionRunner();
   const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => (
@@ -116,7 +116,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
       <RowContextMenu
         className="group/row relative"
         label={`Actions for ${sessionTitle(row)}`}
-        actions={rowActions(rowKind({ archived: view === "archived", subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false })}
+        actions={rowActions(rowKind({ subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false })}
         run={(action) => run(action, { id: row.id, rootId: null, dialogs: handlers(row) })}
       >
         {item}
@@ -146,26 +146,20 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
       return assertNever(state, "load state");
   }
   const empty = groups.attention.length === 0 && groups.rest.length === 0;
-  const none = view === "archived" ? "No archived sessions." : query.trim() === "" ? "No sessions yet." : "No session matches.";
+  const none = query.trim() === "" ? "No sessions yet." : "No session matches.";
   return (
     <div className="flex flex-col gap-2 px-2 pb-2">
-      {view === "live" && dock ? <NeedsYou /> : null}
-      {view === "archived" ? (
-        <button type="button" onClick={() => setView("live")} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50">
-          <ArrowLeftIcon className="size-4" aria-hidden="true" />
-          <span>Back to sessions</span>
-        </button>
-      ) : null}
+      {dock ? <NeedsYou /> : null}
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
-        <ul aria-label={view === "archived" ? "Archived sessions" : "Sessions"} className="flex flex-col gap-0.5">
+        <ul aria-label="Sessions" className="flex flex-col gap-0.5">
           {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} />))}
           {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} />))}
         </ul>
       )}
-      {view === "live" && archivedCount > 0 ? (
-        <button type="button" onClick={() => setView("archived")} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50">
+      {archivedCount > 0 ? (
+        <button type="button" aria-label={`Archived sessions (${archivedCount}), open in Settings`} onClick={() => navigate(ARCHIVED_SESSIONS_ADDRESS)} className="flex w-full items-center gap-2 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50">
           <ArchiveIcon className="size-4" aria-hidden="true" />
           <span>Archived</span>
           <span className="ml-auto tabular-nums">{archivedCount}</span>

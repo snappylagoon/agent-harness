@@ -11,6 +11,7 @@ import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
 
 import { agentTests } from "./AgentUi";
 import { agentsSettingsTests } from "./AgentsSettingsUi";
+import { archivedSessionsTests } from "./ArchivedSessionsUi";
 import { attachmentsDialogTests } from "./AttachmentsDialogUi";
 import { axeTests } from "./AxeUi";
 import { boardTests } from "./BoardUi";
@@ -201,6 +202,7 @@ subAgentTests();
 busRestTests();
 agentTests();
 agentsSettingsTests();
+archivedSessionsTests();
 webhooksTests();
 promptsTests();
 promptLibraryTests();

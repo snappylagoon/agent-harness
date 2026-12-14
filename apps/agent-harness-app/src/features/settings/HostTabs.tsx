@@ -27,7 +27,8 @@ import { LAYER_LABEL, showSetting, splitWarnings } from "./Settings";
 import type { QueryFacts } from "../../client/LoadState";
 import { SessionsViewToggle } from "./OperationsView";
 import { TypeHistory, TypeSettingsEditor } from "./TypeSettingsEditor";
-import { viewFromAddress } from "../operations/View";
+import { SessionsView, viewFromAddress } from "../operations/View";
+import { ArchivedSessionsTab } from "./ArchivedSessionsTab";
 import { messageOf } from "../../lib/Errors";
 import { show } from "../../lib/Json";
 import { useHashPath } from "../../router/Router";
@@ -258,6 +259,14 @@ export function SessionTypes() {
   const selected = code ?? types.data?.[0]?.code ?? null;
   const stored = useQuery({ queryKey: keys.config.typeSettings(selected ?? ""), queryFn: async () => (await client.sessionTypes.settings.get({ code: selected! })).settings, enabled: selected !== null });
   const hasStored = selected !== null && stored.data !== undefined && stored.data !== null;
+  if (view === SessionsView.Archived) {
+    return (
+      <div className="flex flex-col gap-4" aria-label="Sessions" role="region">
+        <SessionsViewToggle address={address} />
+        <ArchivedSessionsTab />
+      </div>
+    );
+  }
   return (
     <div className="flex flex-col gap-8" aria-label="Sessions" role="region">
       {types.isError ? <Problem error={types.error} /> : null}

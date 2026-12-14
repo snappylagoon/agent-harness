@@ -83,14 +83,14 @@ export function realPorts(options: RealSwapOptions): SwapIo {
     storage: async (operation, source, destination, expected, signal) => {
       await processes.pin(worker, workerDigest);
       const request = await processes.requestFile({ operation, source, destination, expected });
-      const result = await run(options.bunProgram, ["--no-env-file", worker, "--request-file", request], signal);
+      const result = await run(options.bunProgram, ["--no-install", "--no-env-file", worker, "--request-file", request], signal);
       if (result.exitCode !== 0) throw new Error("swap_storage_failed");
       return snapshotProofSchema.parse(JSON.parse(result.stdout));
     },
     place: async (source, destination, expectedDigest, signal) => {
       await processes.pin(worker, workerDigest);
       const request = await processes.requestFile({ operation: "place", source, destination, expectedDigest });
-      const result = await run(options.bunProgram, ["--no-env-file", worker, "--request-file", request], signal);
+      const result = await run(options.bunProgram, ["--no-install", "--no-env-file", worker, "--request-file", request], signal);
       if (result.exitCode !== 0) throw new Error("swap_placement_failed");
     },
     preflight: async (program, args, snapshot, signal) => {

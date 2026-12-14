@@ -1,8 +1,8 @@
 import { afterAll, afterEach, describe, expect, test, setDefaultTimeout } from "bun:test";
 import { Database } from "bun:sqlite";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { main, parsePreflight, realPorts, runSwapProcess } from "../../scripts/SelfEditSwap";
 import { SwapEffects, SwapArtifactKind, swapArtifactInvocation, swapArtifactSchema } from "../../scripts/selfedit/Swap";
 import { PREFLIGHT_EVENT } from "@agent-harness/api/PreflightContract";
@@ -30,9 +30,16 @@ async function fixture(tier: "compiled" | "trusted_bun_script" = SwapArtifactKin
   const script = `import { Database } from "bun:sqlite";const args=process.argv.slice(2);if(!args.includes("--check"))throw Error("expected application check flag");const db=new Database(args[args.indexOf("--check-database")+1],{readonly:true});const stored=db.query("SELECT MAX(version) AS version FROM schema_version").get().version;db.close();console.log(JSON.stringify({event:${JSON.stringify(PREFLIGHT_EVENT)},old_build_tolerates:stored===1,downgrade_refused:false,stored_version:stored,build_version:1,dropped_columns:[]}));`;
   writeFileSync(previous, tier === SwapArtifactKind.Compiled ? "old immutable executable" : `${script}\n// previous`);
   writeFileSync(candidate, tier === SwapArtifactKind.Compiled ? "new immutable executable" : `${script}\n// candidate`);
-  const artifact = (path: string, buildId: string): SwapPlan["candidate"] => tier === SwapArtifactKind.Compiled
-    ? { kind: tier, path, digest: swapDigest(path), buildId, args: [] }
-    : { kind: tier, path, digest: swapDigest(path), buildId, args: [], runtime: { program: process.execPath, digest: swapDigest(process.execPath) } };
+  const artifact = (path: string, buildId: string): SwapPlan["candidate"] => {
+    if (tier === SwapArtifactKind.Compiled) return { kind: tier, path, digest: swapDigest(path), buildId, args: [] };
+    const runtime = { program: process.execPath, digest: swapDigest(process.execPath) }, companion = `${path}.asset`;
+    writeFileSync(companion, `owned companion of ${buildId}`);
+    const manifestPath = `${path}.manifest.json`;
+    writeFileSync(manifestPath, JSON.stringify({ version: 1, tier, buildId, runtime,
+      entry: { path: basename(path), digest: swapDigest(path), bytes: statSync(path).size },
+      assets: [{ path: basename(companion), digest: swapDigest(companion), bytes: statSync(companion).size }] }));
+    return { kind: tier, path: manifestPath, digest: swapDigest(manifestPath), buildId, args: [], runtime };
+  };
   const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: artifact(previous, "old-build"), candidate: artifact(candidate, "new-build") };
   const request: SupervisorRequest = { ...identity, requestId: "request", deadline: Date.now() + 30000, artifactDigest: plan.candidate.digest, credentialRef: "credential:fixture" };
   const runtime: { previous: OwnedObservation; candidate: OwnedObservation; spawns: number; stops: number; frozen: boolean; health: boolean; compatible: boolean; fence: boolean } = {
@@ -79,13 +86,16 @@ describe("lease-bound Swap effects", () => {
   test("trusted Bun script uses real SQLite preflight, script placement and the exact runtime for candidate and rollback", async () => {
     const f = await fixture(SwapArtifactKind.TrustedBunScript);
     await f.through(SupervisorEffectKind.StartNew);
-    const activated = join(f.root, "artifacts", `${f.plan.candidate.digest}.js`);
+    const activated = join(f.root, "artifacts", f.plan.candidate.digest, basename(f.plan.candidate.path));
     expect(swapDigest(activated)).toBe(f.plan.candidate.digest);
     expect(existsSync(join(f.root, "artifacts", `${f.plan.candidate.digest}.exe`))).toBe(false);
-    expect(f.invocations[0]).toEqual({ role: "candidate", program: process.execPath, args: ["--no-env-file", activated] });
+    const manifest = JSON.parse(readFileSync(activated, "utf8"));
+    expect(readFileSync(join(dirname(activated), manifest.assets[0].path), "utf8")).toBe("owned companion of new-build");
+    expect(f.invocations[0]).toEqual({ role: "candidate", program: process.execPath, args: ["--no-env-file", join(dirname(activated), manifest.entry.path)] });
     f.runtime.health = false; expect((await f.run(SupervisorEffectKind.Check)).kind).toBe(SupervisorResultKind.Absent);
     f.runtime.health = true; expect((await f.run(SupervisorEffectKind.Rollback)).kind).toBe(SupervisorResultKind.Applied);
-    expect(f.invocations[1]).toEqual({ role: "previous", program: process.execPath, args: ["--no-env-file", f.plan.previous.path] });
+    const old = JSON.parse(readFileSync(f.plan.previous.path, "utf8"));
+    expect(f.invocations[1]).toEqual({ role: "previous", program: process.execPath, args: ["--no-env-file", join(dirname(f.plan.previous.path), old.entry.path)] });
     expect(swapDigest(f.database)).toBe(swapDigest(join(f.root, "final-snapshot.sqlite")));
   });
   test("script runtime digest and explicit tier are mandatory before any launch", async () => {
@@ -96,6 +106,23 @@ describe("lease-bound Swap effects", () => {
     expect(() => swapArtifactInvocation(artifact)).toThrow("swap_runtime_digest_mismatch");
     const { kind: _kind, ...untyped } = artifact;
     expect(swapArtifactSchema.safeParse(untyped).success).toBe(false);
+    expect(f.runtime.spawns).toBe(0);
+  });
+  test("changed script companion refuses before draining the previous engine", async () => {
+    const f = await fixture(SwapArtifactKind.TrustedBunScript);
+    const manifest = JSON.parse(readFileSync(f.plan.candidate.path, "utf8"));
+    writeFileSync(join(dirname(f.plan.candidate.path), manifest.assets[0].path), "tampered companion");
+    expect((await f.run(SupervisorEffectKind.Drain)).kind).toBe(SupervisorResultKind.Unknown);
+    expect(f.runtime).toMatchObject({ frozen: false, spawns: 0, stops: 0 });
+  });
+  test("a consistently hashed manifest cannot substitute an unregistered script runtime", async () => {
+    const f = await fixture(SwapArtifactKind.TrustedBunScript), artifact = structuredClone(f.plan.candidate);
+    if (artifact.kind !== SwapArtifactKind.TrustedBunScript) throw new Error("fixture tier");
+    const runtime = join(f.root, "foreign-runtime.exe"); writeFileSync(runtime, "synthetic file, never executed");
+    const manifest = JSON.parse(readFileSync(artifact.path, "utf8"));
+    artifact.runtime = manifest.runtime = { program: runtime, digest: swapDigest(runtime) };
+    writeFileSync(artifact.path, JSON.stringify(manifest)); artifact.digest = swapDigest(artifact.path);
+    expect(() => swapArtifactInvocation(artifact)).toThrow("script_runtime_not_registered_controller");
     expect(f.runtime.spawns).toBe(0);
   });
   test("supervisor executes the vertical slice in order and preserves the last acknowledged content", async () => {

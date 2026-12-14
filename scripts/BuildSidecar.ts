@@ -9,6 +9,7 @@ import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { gitBuildId } from "../apps/agent-harness-api/src/Version";
 import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
+import { SwapArtifactKind, scriptBundleManifestSchema } from "./selfedit/Artifacts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -92,8 +93,8 @@ if (scripted) {
   const entry = files.find(file => file.path === basename(outfile));
   const assets = files.filter(file => file !== entry);
   if (!entry || assets.length > 32 || assets.some(file => file.bytes > 64 * 1024 * 1024)) throw new Error("script asset closure exceeds supported bounds");
-  publishSwapFile(`${resolve(outfile)}.manifest.json`, JSON.stringify({ version: 1, tier: "trusted_bun_script", buildId,
-    runtime: { program: process.execPath, digest: swapDigest(process.execPath) }, entry, assets }));
+  publishSwapFile(`${resolve(outfile)}.manifest.json`, JSON.stringify(scriptBundleManifestSchema.parse({ version: 1, tier: SwapArtifactKind.TrustedBunScript, buildId,
+    runtime: { program: process.execPath, digest: swapDigest(process.execPath) }, entry, assets })));
   console.log(`script closure ${files.length} files, ${files.reduce((sum, file) => sum + file.bytes, 0)} bytes`);
 }
 console.log(`built ${outfile} ${Math.round(Bun.file(resolve(outfile)).size / 1048576)} MB in ${Math.round((performance.now() - started) / 1000)} s`);

@@ -1,20 +1,21 @@
 /** Lease-bound S6 effects. The supervisor owns intents/results and canonical jobs own their lifecycle. */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 import { SupervisorEffectKind, SupervisorResultKind, sameSupervisorIdentity, supervisorResultSchema } from "./SupervisorContract";
 import type { SupervisorEffect, SupervisorEffectResult, SupervisorIdentity, SupervisorProcessIdentity, SupervisorRequest } from "./SupervisorContract";
 import type { SupervisorPorts } from "./Supervisor";
 import { SwapFacts, assertSwapFile, publishSwapFile, swapDigest } from "./SwapFiles";
 import type { SnapshotProof, StorageWitness } from "./SwapStorageWorker";
+import { SwapArtifactKind, scriptBundleFiles } from "./Artifacts";
+export { SwapArtifactKind } from "./Artifacts";
 
 const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/);
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const processIdentity = z.object({ pid: z.number().int().positive(), createdAt: z.string().regex(/^[0-9]+$/) }).strict();
 export const storageWitnessSchema = z.object({ eventSeq: z.number().int().nonnegative(), eventId: id, schemaVersion: z.number().int().nonnegative() }).strict();
 export const snapshotProofSchema = storageWitnessSchema.extend({ digest, bytes: z.number().int().positive() }).strict();
-export const SwapArtifactKind = { Compiled: "compiled", TrustedBunScript: "trusted_bun_script" } as const;
 const artifactFields = { path: z.string(), digest, buildId: id, args: z.array(z.string()).max(64) };
 const runtimeSchema = z.object({ program: z.string(), digest }).strict();
 export const swapArtifactSchema = z.discriminatedUnion("kind", [
@@ -28,7 +29,9 @@ export function swapArtifactInvocation(artifact: SwapArtifact, path = artifact.p
   if (swapDigest(path) !== saved.digest) throw new Error("swap_artifact_digest_mismatch");
   if (saved.kind === SwapArtifactKind.Compiled) return { program: path, args: ["--no-env-file", ...saved.args] };
   if (swapDigest(saved.runtime.program) !== saved.runtime.digest) throw new Error("swap_runtime_digest_mismatch");
-  return { program: saved.runtime.program, args: ["--no-env-file", path, ...saved.args] };
+  const bundle = scriptBundleFiles(path);
+  if (bundle.manifest.runtime.program !== saved.runtime.program || bundle.manifest.runtime.digest !== saved.runtime.digest || bundle.manifest.buildId !== saved.buildId) throw new Error("swap_script_manifest_mismatch");
+  return { program: saved.runtime.program, args: ["--no-env-file", bundle.entryPath, ...saved.args] };
 }
 export const swapPlanSchema = z.object({
   deploymentId: id, jobId: id, attempt: z.number().int().positive(), leaseGeneration: z.number().int().positive(),
@@ -97,7 +100,8 @@ export class SwapEffects {
     mkdirSync(join(this.plan.root, "artifacts"), { recursive: true });
     this.facts = new SwapFacts(this.plan.root, createHash("sha256").update(JSON.stringify(this.plan)).digest("hex"), () => owner.assertRestricted());
     this.snapshot = join(this.plan.root, "final-snapshot.sqlite");
-    this.immutable = join(this.plan.root, "artifacts", `${this.plan.candidate.digest}.${this.plan.candidate.kind === SwapArtifactKind.Compiled ? "exe" : "js"}`);
+    this.immutable = this.plan.candidate.kind === SwapArtifactKind.Compiled ? join(this.plan.root, "artifacts", `${this.plan.candidate.digest}.exe`)
+      : join(this.plan.root, "artifacts", this.plan.candidate.digest, basename(this.plan.candidate.path));
     this.pointer = join(this.plan.root, "deployment-active.json");
   }
   ports(): SupervisorPorts {
@@ -203,6 +207,14 @@ export class SwapEffects {
         await this.stopped(request, signal);
         if (!this.facts.read("preflight", "result", completed)) return absent();
         await this.verifySnapshot(signal);
+        if (this.plan.candidate.kind === SwapArtifactKind.TrustedBunScript) {
+          const bundle = scriptBundleFiles(this.plan.candidate.path);
+          for (const asset of [bundle.manifest.entry, ...bundle.manifest.assets]) {
+            const destination = join(dirname(this.immutable), asset.path);
+            assertSwapFile(destination); mkdirSync(dirname(destination), { recursive: true }); assertSwapFile(destination);
+            await this.io.place(join(dirname(this.plan.candidate.path), asset.path), destination, asset.digest, signal);
+          }
+        }
         await this.io.place(this.plan.candidate.path, this.immutable, this.plan.candidate.digest, signal);
         await this.io.pinArtifact(this.plan.candidate, this.immutable);
         this.authorize(request, effect, signal);

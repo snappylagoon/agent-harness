@@ -24,6 +24,7 @@ import { NativeManagedOwner } from "./ManagedOwner";
 import { reviewCandidateLog } from "./LogReview";
 import type { ApprovalChannel } from "./Approval";
 import type { SelfEditPolicy } from "./Policy";
+import { SelfEditArtifactKind } from "./Artifacts";
 
 /** Private installed configuration. None of these execution owners is accepted by the public job API. */
 export type SelfEditSourceOptions = {
@@ -33,6 +34,7 @@ export type SelfEditSourceOptions = {
   readonly watch: (jobId: string, changed: () => void) => () => void;
   readonly nativeBinary: string; readonly deploymentRoot: string; readonly proofRoot: string;
   readonly builder: string; readonly reviewer: string; readonly artifactRelativePath: string;
+  readonly artifactKind: (typeof SelfEditArtifactKind)[keyof typeof SelfEditArtifactKind];
   readonly credentialNames: Readonly<Record<string, readonly string[]>>;
   readonly policy: SelfEditPolicy; readonly approval: ApprovalChannel;
   readonly resources: { readonly kind: "managed"; readonly owner: NativeManagedOwner } | { readonly kind: "disposable_direct" };
@@ -148,7 +150,7 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
             policy: () => structuredClone(options.policy), approval: options.approval,
             artifact: scope => {
               const path = resolve(scope.rootPath, options.artifactRelativePath);
-              if (relative(scope.rootPath, path).startsWith("..") || isAbsolute(relative(scope.rootPath, path))) throw new Error("self_edit_artifact_scope_invalid"); return path;
+              if (relative(scope.rootPath, path).startsWith("..") || isAbsolute(relative(scope.rootPath, path))) throw new Error("self_edit_artifact_scope_invalid"); return { kind: options.artifactKind, path };
             },
             run: async (command, scope) => { await stage(BuiltinTool.Bash, { command: command.argv.join(" "), workdir: scope.rootPath }); return owner.runGate(command, scope); },
             review: async (pins) => finalReviewReport(await delegate(options.reviewer, JSON.stringify({ role: SelfEditRunRole.Reviewer,

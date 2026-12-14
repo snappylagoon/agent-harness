@@ -9,6 +9,7 @@ import { SwapArtifactKind, swapArtifactSchema } from "./selfedit/Swap";
 import type { PrivateEndpoint, SwapIo } from "./selfedit/Swap";
 import { PREFLIGHT_EVENT } from "../apps/agent-harness-api/src/PreflightContract";
 import { SelfEditSwapIoProcess } from "./selfedit/SwapIoProcess";
+import { scriptBundleFiles } from "./selfedit/Artifacts";
 import type { NativePromotionFence } from "./selfedit/Lock";
 
 export type SwapProcessOptions = { program: string; args: readonly string[]; workingDirectory: string; input?: string; env: Readonly<Record<string, string>>; signal: AbortSignal; timeoutMs: number };
@@ -77,7 +78,7 @@ export function realPorts(options: RealSwapOptions): SwapIo {
     pinArtifact: async (artifact, path) => {
       const saved = swapArtifactSchema.parse(artifact);
       await processes.pin(path ?? saved.path, saved.digest);
-      if (saved.kind === SwapArtifactKind.TrustedBunScript) await processes.pin(saved.runtime.program, saved.runtime.digest);
+      if (saved.kind === SwapArtifactKind.TrustedBunScript) for (const asset of scriptBundleFiles(path ?? saved.path).files) await processes.pin(asset.path, asset.digest);
     },
     storage: async (operation, source, destination, expected, signal) => {
       await processes.pin(worker, workerDigest);

@@ -14,6 +14,7 @@
     "./LocalUrl": "./src/LocalUrl.ts",
     "./PanePlacement": "./src/PanePlacement.ts",
     "./AutomationExecution": "./src/AutomationExecution.ts",
+    "./BrowserAutomation": "./src/BrowserAutomation.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

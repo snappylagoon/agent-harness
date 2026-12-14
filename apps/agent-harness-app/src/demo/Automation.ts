@@ -28,6 +28,11 @@ export function createAutomation(context: DemoContext, publish: DemoBus["publish
     publish(EventType.AutomationScriptChanged, document.id, { session_id: document.sessionId, script_id: document.id, revision: entry.head, state: entry.state });
   };
   return {
+    "browser.actions.pending": params => { context.sessionOf(String(params.sessionId)); return { items: [] }; },
+    "browser.captures.list": params => { context.sessionOf(String(params.sessionId)); return { items: [] }; },
+    "browser.captures.get": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
+    "browser.captures.read": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
+    "browser.captures.promote": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
     "automation.scripts.create": async (params) => {
       context.sessionOf(String(params.sessionId));
       const input = params as unknown as Source;

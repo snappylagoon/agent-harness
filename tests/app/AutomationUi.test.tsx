@@ -1,12 +1,14 @@
 import { cleanup, fireEvent, render, releaseDom, waitFor, within } from "./Dom";
 import { afterEach, expect, test } from "bun:test";
 import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
-import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
+import { createQueryClient, QueryClientProvider, keys } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { AutomationDialog } from "@agent-harness/app/features/automation/AutomationDialog";
 import { AutomationProvider, useOpenAutomation } from "@agent-harness/app/features/automation/AutomationProvider";
 import { useBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { createLocalClient, type AgentClient } from "@agent-harness/client-sdk";
+import { createHash } from "node:crypto";
+import { METHODS, toWire } from "@agent-harness/protocol";
 
 releaseDom();
 const clients: AgentClient[] = [];
@@ -14,7 +16,8 @@ afterEach(async () => { cleanup(); await Promise.all(clients.splice(0).map((clie
 function Refresh() { useBusInvalidation(); return null; }
 function mount(client: AgentClient, sessionId: string) {
   clients.push(client);
-  return render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><Refresh /><AutomationDialog sessionId={sessionId} onClose={() => {}} /></QueryClientProvider></ClientProvider>);
+  const queries = createQueryClient();
+  return Object.assign(render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={queries}><Refresh /><AutomationDialog sessionId={sessionId} onClose={() => {}} /></QueryClientProvider></ClientProvider>), { queries });
 }
 const body = () => within(document.body);
 const editor = () => within(body().getByRole("region", { name: "Script editor" }));
@@ -90,4 +93,64 @@ test("a forbidden delete stays visible as a refusal and preserves source", async
   await body().findByText("Session Admin permission required");
   expect((await demo.client.automation.scripts.get({ scriptId: script.id })).source).toBe("// exact\r\n");
   expect(source().readOnly).toBe(false);
+});
+test("browser captures tab preserves exact dirty source when returning to the editor", async () => {
+  const demo = createDemoBackend({ validate: true }); const { session } = await demo.client.sessions.create({ title: "Capture tabs" });
+  const script = await demo.client.automation.scripts.create({ sessionId: session.id, name: "Retained draft", source: "// exact\r\n", manifest });
+  mount(demo.client, session.id); fireEvent.click(await body().findByRole("button", { name: /Retained draft/ }));
+  const input = await body().findByLabelText("Script source"); fireEvent.change(input, { target: { value: "// exact\n// unsaved" } });
+  fireEvent.click(body().getByRole("tab", { name: "Browser captures" })); await body().findByText("No browser captures yet.");
+  fireEvent.click(body().getByRole("tab", { name: /Scripts/ })); expect(source().value.replace(/\r\n/g, "\n")).toBe("// exact\n// unsaved");
+  fireEvent.click(body().getByRole("button", { name: "Save source" })); await waitFor(() => editor().getByText("Revision 2"));
+  expect((await demo.client.automation.scripts.get({ scriptId: script.id })).source).toBe("// exact\r\n// unsaved");
+});
+const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=", "base64");
+async function captureFixture(boundary: "valid" | "foreign" | "corrupt" = "valid") {
+  const demo = createDemoBackend({ validate: true }); clients.push(demo.client);
+  const { session } = await demo.client.sessions.create({ title: "Synthetic PNG UI fixture" }); let reads = 0, promotions = 0; let currentBoundary = boundary;
+  const row = { id: "capture_fixture", session_id: session.id, page_id: "page_fixture", action_id: "action_fixture", artifact_id: "png_fixture", sha256: createHash("sha256").update(png).digest("hex"), bytes: png.length, width: 1, height: 1, media_type: "image/png", created_at: Date.now() };
+  const client = createLocalClient(async request => {
+    if (request.method === "browser.captures.list") return { items: [row] };
+    if (request.method === "browser.captures.get") return { ...row, ...(currentBoundary === "foreign" ? { session_id: "foreign_session" } : {}) };
+    if (request.method === "browser.captures.read") { reads++; const data = Buffer.from(png); if (currentBoundary === "corrupt") data[data.length - 1] = 0; return { status: 200, contentType: "application/octet-stream", contentLength: data.length, body: new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(data); controller.close(); } }) }; }
+    if (request.method === "browser.captures.promote") { promotions++; return toWire(METHODS["files.attach"].result, await demo.client.files.attach({ sessionId: session.id, name: "explicit-capture.png" }, png, { contentType: "image/png" })); }
+    return demo.dispatch(request);
+  });
+  return { client, demo, session, reads: () => reads, promotions: () => promotions, setBoundary: (next: typeof boundary) => { currentBoundary = next; } };
+}
+test("verified PNG preview owns/revokes its URLs and attachment promotion requires the explicit button", async () => {
+  const f = await captureFixture(); const create = URL.createObjectURL, revoke = URL.revokeObjectURL; const created: string[] = [], revoked: string[] = [], types: string[] = [];
+  URL.createObjectURL = blob => { const url = `blob:owned-capture-${created.length}`; created.push(url); types.push(blob instanceof Blob ? blob.type : "media-source"); return url; }; URL.revokeObjectURL = url => { revoked.push(url); };
+  try {
+    mount(f.client, f.session.id); fireEvent.click(body().getByRole("tab", { name: "Browser captures" })); fireEvent.click(await body().findByRole("button", { name: /PNG 1 \u00d7 1/ }));
+    await body().findByRole("img", { name: "Saved browser viewport capture" }); expect(types.slice(-2)).toEqual(["image/png", "application/octet-stream"]); expect(f.promotions()).toBe(0);
+    fireEvent.click(body().getByRole("button", { name: "Attach to session" })); await body().findByText(/Attached to this session/); expect(f.promotions()).toBe(1);
+    expect((await f.demo.client.files.list({ sessionId: f.session.id })).items).toHaveLength(1);
+    fireEvent.click(body().getByRole("tab", { name: /Scripts/ })); await waitFor(() => { if (!created.every(url => revoked.includes(url))) throw new Error("object URL retained"); });
+  } finally { cleanup(); URL.createObjectURL = create; URL.revokeObjectURL = revoke; }
+});
+test.each(["foreign", "corrupt"] as const)("capture preview refuses %s response before showing a raster", async boundary => {
+  const f = await captureFixture(boundary); mount(f.client, f.session.id);
+  fireEvent.click(body().getByRole("tab", { name: "Browser captures" })); fireEvent.click(await body().findByRole("button", { name: /PNG 1 \u00d7 1/ }));
+  await body().findByText(boundary === "foreign" ? "Capture is unavailable in this session." : "Capture PNG bytes do not match the stored manifest.");
+  expect(body().queryByRole("img")).toBeNull(); expect(f.reads()).toBe(boundary === "foreign" ? 0 : 1); expect(f.promotions()).toBe(0);
+});
+test("preview releases its first object URL if allocating the download URL fails", async () => {
+  const f = await captureFixture(); const create = URL.createObjectURL, revoke = URL.revokeObjectURL; let allocations = 0; const revoked: string[] = [];
+  URL.createObjectURL = () => { if (allocations++ === 0) return "blob:partial-preview"; throw new Error("Download URL allocation refused"); }; URL.revokeObjectURL = url => { revoked.push(url); };
+  try {
+    mount(f.client, f.session.id); fireEvent.click(body().getByRole("tab", { name: "Browser captures" })); fireEvent.click(await body().findByRole("button", { name: /PNG 1 \u00d7 1/ }));
+    await body().findByText("Download URL allocation refused"); expect(revoked).toEqual(["blob:partial-preview"]); expect(body().queryByRole("img")).toBeNull();
+  } finally { cleanup(); URL.createObjectURL = create; URL.revokeObjectURL = revoke; }
+});
+test("refreshed foreign capture metadata revokes the existing PNG preview before displaying the refusal", async () => {
+  const f = await captureFixture(); const create = URL.createObjectURL, revoke = URL.revokeObjectURL; const created: string[] = [], revoked: string[] = [];
+  URL.createObjectURL = () => { const url = `blob:refresh-${created.length}`; created.push(url); return url; }; URL.revokeObjectURL = url => { revoked.push(url); };
+  try {
+    const view = mount(f.client, f.session.id); fireEvent.click(body().getByRole("tab", { name: "Browser captures" })); fireEvent.click(await body().findByRole("button", { name: /PNG 1 \u00d7 1/ }));
+    await body().findByRole("img", { name: "Saved browser viewport capture" }); f.setBoundary("foreign");
+    await view.queries.invalidateQueries({ queryKey: keys.browser.capture(f.session.id, "capture_fixture") });
+    await body().findByText("Capture is unavailable in this session.");
+    expect(body().queryByRole("img")).toBeNull(); expect(created.every(url => revoked.includes(url))).toBe(true); expect(f.reads()).toBe(1);
+  } finally { cleanup(); URL.createObjectURL = create; URL.revokeObjectURL = revoke; }
 });

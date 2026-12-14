@@ -255,6 +255,7 @@
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/notifications": "workspace:*",
         "@agent-harness/openrouter": "workspace:*",
+        "@agent-harness/playwright-runner": "workspace:*",
         "@agent-harness/plugin-agent": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
@@ -341,6 +342,9 @@
     "packages/playwright-runner": {
       "name": "@agent-harness/playwright-runner",
       "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/protocol": "workspace:*",
+      },
     },
     "packages/plugin-agent": {
       "name": "@agent-harness/plugin-agent",

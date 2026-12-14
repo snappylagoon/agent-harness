@@ -57,7 +57,7 @@ test("grant revocation denies every real fixture request while claimed native cu
     expect(relay.cleanupStatus().retainedListeners).toBe(1);
     await relay.pageRelease(receipt, operation);
     await relay.waitForCleanup(AbortSignal.timeout(1000));
-    expect(relay.cleanupStatus()).toEqual({ retainedListeners: 0, retainedPages: 0, retainedNativePages: 0 });
+    expect(relay.cleanupStatus()).toEqual({ retainedListeners: 0, retainedPages: 0, retainedNativePages: 0, retainedNativeCaptures: 0 });
   } finally { await relay.pageRelease(receipt, operation); }
 });
 test("deleted session cannot serve retained fixture content or create replacement authority", async () => {

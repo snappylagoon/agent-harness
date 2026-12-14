@@ -41,6 +41,9 @@ test.skipIf(process.platform!=="win32")("actual controller BEGIN and desktop reb
   expect(await main(sg,dg,["BROWSER_ROTATE"])).toBe("BROWSER_ROTATED");
   const binding=[hex(connection),started[1]!,started[2]!,started[3]!];expect(await main(oldSg,oldDg,["BROWSER_PRIVATE",...binding])).toBe("REFUSED");
   expect(await send(`CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("PRIVATE");
+  expect(await send("CLEANUP_CHANNEL valid")).toBe("PRIVATE");
+  for(const stale of ["stale_resource","stale_endpoint","stale_engine","stale_controller"])expect(await send(`CLEANUP_CHANNEL ${stale}`)).toBe("REFUSED");
+  const foreign=spawnSync(ownerBinary,["--owner-request",`${pipe}-browser-cleanup`,receipt[1]!,receipt[2]!,"3000"],{env:{},timeout:4000,windowsHide:true,encoding:"utf8",input:"OBSERVE"});expect(foreign.stdout.trim()).toBe("REFUSED");
   for(const flag of["wrong_owner","wrong_root"])expect(await send(`CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} ${flag}`)).toBe("REFUSED");
   expect(await send(`CUSTODY stale-reference ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
   expect(await send(`CUSTODY ${connection} ${Number(started[1])+1} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
@@ -48,8 +51,10 @@ test.skipIf(process.platform!=="win32")("actual controller BEGIN and desktop reb
   expect(await send("CLOSE_UNKNOWN")).toBe("UNKNOWN");
   expect(await send(`CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
   expect(await send(`CLEANUP_CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("PRIVATE");
+  expect(await send("CLEANUP_CHANNEL valid")).toBe("PRIVATE");
   expect(await main(sg,dg,["BROWSER_ROTATE"])).toBe("REFUSED");
   expect(await send("CLOSE_EMPTY")).toBe("CLEAN");
   expect(await send(`CLEANUP_CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
+  expect(await send("CLEANUP_CHANNEL valid")).toBe("REFUSED");
  }finally{child.stdin.write("QUIT\n");await child.stdin.flush();child.stdin.end();await Promise.race([child.exited,Bun.sleep(10000).then(()=>{throw new Error("STALE: desktop scope shutdown");})]);expect(child.exitCode).toBe(0);reader.releaseLock();rmSync(container,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 },30000);

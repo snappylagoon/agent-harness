@@ -15,6 +15,7 @@ export interface BrowserAutomationPort {
   perform(actionId:string):Promise<BrowserActionReceipt>;
   cancel(actionId:string):Promise<void>;
   revokeGrant(grantId:string):Promise<void>;
+  takeover(instanceId:string):Promise<void>;
   reset():Promise<void>;
 }
 export interface AutomationBinding { readonly instanceId:string; readonly scopeKey:string; readonly actionId:string }

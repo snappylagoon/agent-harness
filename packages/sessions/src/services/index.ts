@@ -19,6 +19,8 @@
  */
 
 export * from "./Support";
+export * from "./BrowserCaptures";
+export { browserCaptureId } from "../browser/State";
 export * from "./Sessions";
 export * from "./SessionTypes";
 export * from "./DocumentVersions";

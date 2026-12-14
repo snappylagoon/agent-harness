@@ -46,6 +46,23 @@ pub struct Offer {
     build_id: String,
     context: Context,
 }
+#[cfg(windows)]
+impl Offer {
+    pub(crate) fn engine_binding(&self) -> Result<crate::desktop_scope::EngineBinding<'_>, String> {
+        Ok(crate::desktop_scope::EngineBinding {
+            connection_ref: &self.connection_ref,
+            generation: self.generation,
+            process: crate::supervisor::windows_owner::ProcessIdentity {
+                pid: self.process.pid,
+                created_at: self
+                    .process
+                    .created_at
+                    .parse()
+                    .map_err(|_| "managed_desktop_offer_unconfirmed")?,
+            },
+        })
+    }
+}
 #[derive(Clone)]
 pub(crate) struct Registration {
     pub pipe_name: String,
@@ -211,9 +228,19 @@ pub(crate) fn request_at(
     Ok(reply)
 }
 #[cfg(windows)]
-fn current(registration: &Registration) -> Result<(Registration, Offer), String> {
+pub(crate) fn current(registration: &Registration) -> Result<(Registration, Offer), String> {
+    current_at(
+        registration,
+        std::time::Instant::now() + std::time::Duration::from_secs(10),
+    )
+}
+#[cfg(windows)]
+pub(crate) fn current_at(
+    registration: &Registration,
+    deadline: std::time::Instant,
+) -> Result<(Registration, Offer), String> {
     // Both are read-only observations, allowed across a generation rotation under this same OS owner.
-    let roots = request(registration, &["ROOTS".into()])?;
+    let roots = request_at(registration, &["ROOTS".into()], deadline)?;
     let roots: Vec<_> = roots.split(' ').collect();
     if roots.len() != 5
         || roots[0] != "ROOTS"
@@ -222,10 +249,10 @@ fn current(registration: &Registration) -> Result<(Registration, Offer), String>
     {
         return Err("managed_desktop_roots_unconfirmed".into());
     }
-    if request(registration, &["CLIENT_REBIND".into()])? != "CLIENT_BOUND" {
+    if request_at(registration, &["CLIENT_REBIND".into()], deadline)? != "CLIENT_BOUND" {
         return Err("managed_desktop_client_unconfirmed".into());
     }
-    let text = request(registration, &["CLIENT_OFFER".into()])?;
+    let text = request_at(registration, &["CLIENT_OFFER".into()], deadline)?;
     let offer: Offer = serde_json::from_str(&unhex(
         text.strip_prefix("OFFER ")
             .ok_or("managed_desktop_offer_unconfirmed")?,

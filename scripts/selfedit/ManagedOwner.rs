@@ -379,7 +379,7 @@ impl Owner<'_> {
                 }
                 Ok("BROWSER_ROTATED".into())
             }
-            "BROWSER_PRIVATE" if p.len() == 5 => {
+            "BROWSER_PRIVATE" if p.len() == 9 => {
                 let (bootstrap, birth) = self.browser.private(caller)?;
                 let live = self
                     .live
@@ -392,6 +392,13 @@ impl Owner<'_> {
                                 .is_some_and(|offer| offer.release_fact)
                     })
                     .ok_or_else(refused)?;
+                if unhex(p[5])? != live.connection_ref
+                    || number(p[6])? != live.generation
+                    || number(p[7])? != u64::from(birth.pid)
+                    || birth_number(p[8])? != birth.created_at
+                {
+                    return Err(refused());
+                }
                 Ok(format!(
                     "BROWSER {} {} {} {}",
                     bootstrap.private_frame(),

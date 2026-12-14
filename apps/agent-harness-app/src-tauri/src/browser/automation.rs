@@ -43,6 +43,7 @@ enum Control {
     Prepare { action_id: String },
     Perform { action_id: String },
     Cancel { action_id: String },
+    RevokeGrant { grant_id: String },
     Reset,
 }
 enum Page {
@@ -102,6 +103,7 @@ fn epoch(p: &Pane) -> Option<u64> {
     }
 }
 fn store(request: Request) -> Result<Value, String> {
+    request.validate(now()).map_err(|e|format!("Stale private claim: {e:?}"))?;
     CLAIMS.with(|c| -> Result<(), String> {
         if c.borrow().len() >= 256 || c.borrow().contains_key(&request.action_id) {
             return Err("Action already consumed or controller capacity exhausted".into());
@@ -158,12 +160,13 @@ pub(super) fn profile(
     base: PathBuf,
 ) -> Result<PathBuf, String> {
     let p = pane(instance).ok_or("Automation claim missing")?;
-    let valid=CLAIMS.with(|c|matches!(c.borrow().get(action_id),Some(Claim::Prepared(r)) if r.identity==p.identity && matches!(&r.action,Action::Open{url:target} if target==url)));
+    let valid=CLAIMS.with(|c|matches!(c.borrow().get(action_id),Some(Claim::Prepared(r)) if r.identity==p.identity && r.deadline_at>now() && matches!(&r.action,Action::Open{url:target} if target==url)));
     if !valid
         || p.scope != scope
         || p.identity.pane_id != pane_id
         || now() >= p.identity.expires_at
         || p.root.borrow().is_some()
+        || matches!(*p.page.borrow(), Page::Revoked)
     {
         return Err("Fresh automation allocation refused".into());
     }
@@ -968,6 +971,22 @@ async fn ui<T: Send + 'static>(
 pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value, String> {
     let operation: Control =
         serde_json::from_value(value).map_err(|_| "Invalid native browser operation")?;
+    if let Control::RevokeGrant { grant_id } = operation {
+        return ui(&window, move || {
+            let all = PANES.with(|p| {
+                p.borrow()
+                    .values()
+                    .filter(|p| p.identity.grant_id == grant_id)
+                    .cloned()
+                    .collect::<Vec<_>>()
+            });
+            for p in all {
+                revoke_pane(&p);
+            }
+            Ok(Value::Null)
+        })
+        .await;
+    }
     if let Control::Cancel { action_id } = operation {
         return ui(&window, move || {
             cancel(&action_id);

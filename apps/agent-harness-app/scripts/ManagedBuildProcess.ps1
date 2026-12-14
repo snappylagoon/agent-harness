@@ -14,9 +14,11 @@ try {
   $info.Arguments=($items | ForEach-Object {'"'+$_+'"'}) -join ' '
   $info.UseShellExecute=$false
   $info.CreateNoWindow=$true
+  $info.RedirectStandardInput=$true
   $child=New-Object Diagnostics.Process
   $child.StartInfo=$info
   if(!$child.Start()){throw 'build_start_refused'}
+  $child.StandardInput.Close()
   # Process.Start supplies the original native handle. Retain it through any external tree targeting.
   $stage='retain'
   $held=$child.Handle

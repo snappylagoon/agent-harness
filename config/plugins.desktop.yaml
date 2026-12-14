@@ -102,7 +102,7 @@ plugins:
     module: "@agent-harness/plugin-mcp/Servers"
     options: { stateDir: ./mcp }
 
-  # --- the skills that explain how to configure the harness itself (agha-add-skill, agha-add-mcp, agha-edit-ui, agha-edit-core, agha-edit-models, agha-edit-prompts, agha-ui-plugin), built in: no folder to ship ---
+  # --- the skills that explain how to configure the harness itself (agha-add-skill, agha-add-mcp, agha-edit-ui, agha-edit-core, agha-edit-models, agha-edit-prompts, agha-ui-plugin, plus browser-requests for the visible browser), built in: no folder to ship ---
   - id: skills-internal
     module: "@agent-harness/plugin-skills/Internal"
 

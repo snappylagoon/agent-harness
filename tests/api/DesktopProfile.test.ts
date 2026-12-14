@@ -16,7 +16,7 @@ test.each([[],["--data","relative"],["--data",resolve("data"),"--plugins","forei
 });
 test("normal engine internally chooses exact loopback origin and private directories",()=>{
   const data=resolve("work/data"),resources=resolve("work/resources"),input=desktopArguments(["--data",data],resources);
-  expect(input.args).toEqual(["--data",data,"--host","127.0.0.1","--port","0","--cors-origin","http://tauri.localhost","--system-prompt",join(resources,"system_prompt.md"),"--system-prompt-dir",data,...["workspaces","projects","commands","prompts"].flatMap(name=>[`--${name}`,join(data,name)])]);
+  expect(input.args).toEqual(["--data",data,"--host","127.0.0.1","--port","0","--cors-origin","http://tauri.localhost","--cors-origin","http://localhost:1420","--system-prompt",join(resources,"system_prompt.md"),"--system-prompt-dir",data,...["workspaces","projects","commands","prompts"].flatMap(name=>[`--${name}`,join(data,name)])]);
 });
 test("normal profile mounts one existing env-only resolver and redactor without an environment map",()=>{
   const rows=desktopRows(resolve("work/profile-data"),resolve("work/profile-resources")).filter(row=>row.module==="@agent-harness/plugin-secrets");

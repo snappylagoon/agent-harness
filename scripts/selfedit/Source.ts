@@ -34,12 +34,21 @@ export const SelfEditSourceFailureCode = {
   ToolUnavailable: "source_tool_unavailable", ToolDenied: "source_tool_denied", ToolNotLoaded: "source_tool_not_loaded", ToolUnserved: "source_tool_unserved", ToolNeedsApproval: "source_tool_needs_approval",
   ParentCaptureUnavailable: "source_parent_capture_unavailable", PreparationAuthorityRefused: "source_preparation_authority_refused", ParentTurnRefused: "source_parent_turn_refused",
   ParentHolderRefused: "source_parent_holder_refused", ParentProvenanceRefused: "source_parent_provenance_refused", CredentialRefused: "source_credential_refused", ParentPolicyRefused: "source_parent_policy_refused",
+  BindingRedactorRefused: "source_binding_redactor_refused", BindingCurrentRefused: "source_binding_current_refused", BindingFrameRefused: "source_binding_frame_refused",
+  BindingCredentialsRefused: "source_binding_credentials_refused", BindingPolicyRefused: "source_binding_policy_refused", BindingRecoveryRefused: "source_binding_recovery_refused", BindingGrantRefused: "source_binding_grant_refused",
 } as const;
 /** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
   if (error instanceof AiToolAuthorizationRefused) return SelfEditSourceFailureCode.ParentApprovalRefused;
   if (!(error instanceof Error)) return SelfEditSourceFailureCode.DriverRefused;
   switch (error.message) {
+    case "self_edit_binding_redactor_refused": return SelfEditSourceFailureCode.BindingRedactorRefused;
+    case "self_edit_binding_current_refused": return SelfEditSourceFailureCode.BindingCurrentRefused;
+    case "self_edit_binding_frame_refused": return SelfEditSourceFailureCode.BindingFrameRefused;
+    case "self_edit_binding_credentials_refused": return SelfEditSourceFailureCode.BindingCredentialsRefused;
+    case "self_edit_binding_policy_refused": return SelfEditSourceFailureCode.BindingPolicyRefused;
+    case "self_edit_binding_recovery_refused": return SelfEditSourceFailureCode.BindingRecoveryRefused;
+    case "self_edit_binding_grant_refused": return SelfEditSourceFailureCode.BindingGrantRefused;
     case "self_edit_original_delegate_unavailable": return SelfEditSourceFailureCode.DelegateUnavailable;
     case "self_edit_original_tool_unavailable": return SelfEditSourceFailureCode.ToolUnavailable;
     case "self_edit_original_tool_denied": return SelfEditSourceFailureCode.ToolDenied;

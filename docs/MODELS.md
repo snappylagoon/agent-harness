@@ -188,6 +188,8 @@ replace the connection of the provider called `ollama`.
 
 `config/profiles/<name>/` holds a pair of these files for one machine; point the two variables above at them to use it. `pc-aws-sso` is this PC's: the DeepSeek and OpenRouter providers of `config/`, plus the three Bedrock providers (`bedrock-eu`, `bedrock-us`, `bedrock-eu-north`) with the AWS SSO login named in `connection.profile` (`root-dev`; run `aws sso login --profile root-dev` first). The shipped files in `config/` are unchanged.
 
+In `pc-aws-sso` Claude Haiku 5.5 is the first Haiku of `bedrock-eu`; pick it as `bedrock-eu:eu.anthropic.claude-haiku-5-5` (regional rate) or `bedrock-eu:global.anthropic.claude-haiku-5-5` (global rate, 10 percent cheaper). Haiku 4.5 is `bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0` and the `global.` twin. All four are priced from the AWS Price List API as read on 2026-12-14 (the profile's YAML comment names the source); a prompt over 100,000 tokens pays Haiku 5.5's long-context override.
+
 
 ### Edit it from the app, the host or the agent
 

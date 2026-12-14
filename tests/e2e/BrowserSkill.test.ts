@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { MAX_COST_USD, SCENARIOS, missingInOrder, problems, totalCost, visitedUrls } from "./BrowserSkill";
+import { MAX_COST_USD, SCENARIOS, isLocal, pickerPattern, missingInOrder, problems, totalCost, visitedUrls } from "./BrowserSkill";
 import type { ToolCall } from "./BrowserSkill";
 
 const call = (name: string, input: unknown = {}, output?: unknown): ToolCall => ({ name, state: "succeeded", input, output });
@@ -48,5 +48,15 @@ describe("what makes a run fail", () => {
     for (const one of SCENARIOS) {
       expect(["chat", "project"]).toContain(one.where);
     }
+  });
+});
+
+describe("the model of a run", () => {
+  test.each([
+    ["bedrock-eu:eu.anthropic.claude-haiku-5-5", false, "Claude Haiku 5.5"],
+    ["ollama:qwen3.5:9b", true, "*qwen3.5*"],
+  ])("%s is local %s and is picked as %s", (model, local, pattern) => {
+    expect(isLocal(model)).toBe(local);
+    expect(pickerPattern(model)).toBe(pattern);
   });
 });

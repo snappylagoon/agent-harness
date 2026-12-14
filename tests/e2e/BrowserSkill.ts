@@ -10,6 +10,10 @@ const BROWSER_TOOLS = new Set<string>(Object.keys(browserToolDescriptions));
 export const HAIKU = "bedrock-eu:eu.anthropic.claude-haiku-5-5";
 /** The most a scenario may cost, in USD; the spec fails above it and prints the cost either way. */
 export const MAX_COST_USD = 1;
+/** A model of the local Ollama server: no AWS login, no cost. */
+export const isLocal = (model: string): boolean => model.startsWith("ollama:");
+/** The model picker's button name for `model` (wildcards): the card name of the hosted model, or the model name of a local one. */
+export const pickerPattern = (model: string): string => (isLocal(model) ? `*${model.slice("ollama:".length).split(":")[0]}*` : "Claude Haiku 5.5");
 
 export type Where = "chat" | "project";
 export type Scenario = {

@@ -1,6 +1,7 @@
 // `bun run test:browser-live`: the browser-requests skill with a real Haiku agent in the real desktop app (native Wry/WebView2 pane), from /chat and /projects.
 //
-//   bun scripts/BrowserLive.ts [--fake] [scenario-filter]
+//   bun scripts/BrowserLive.ts [--fake] [--model=<provider:offering>] [scenario-filter]
+//   --model: default bedrock-eu:eu.anthropic.claude-haiku-5-5 (AWS profile apex-dev); ollama:qwen3.5:9b runs on the local Ollama server: no AWS, no cost.
 //
 // Live (default): checks the AWS login of the profile `apex-dev` first (never another profile; it never runs `aws sso login`: it stops and says so), starts the
 // built managed desktop app (apps/agent-harness-app/src-tauri/target/debug, `bun run app:desktop:local:build`) on a disposable data folder, and acts as the
@@ -14,7 +15,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { HAIKU, MAX_COST_USD, SCENARIOS, browserCalls, names, problems, totalCost, visitedUrls } from "../tests/e2e/BrowserSkill";
+import { HAIKU, MAX_COST_USD, pickerPattern, isLocal, SCENARIOS, browserCalls, names, problems, totalCost, visitedUrls } from "../tests/e2e/BrowserSkill";
 import type { Scenario, ToolCall } from "../tests/e2e/BrowserSkill";
 import { killTree } from "../tests/e2e/support/Process";
 
@@ -101,33 +102,44 @@ async function turnsEnded(data: string, count: number, label: string, limitMs = 
   throw new Error(`STALE: ${label}`);
 }
 
-async function runScenario(pid: number, data: string, scenario: Scenario, evidence: string): Promise<{ ok: boolean; cost: number }> {
+async function runScenario(pid: number, data: string, scenario: Scenario, evidence: string, model: string): Promise<{ ok: boolean; cost: number }> {
   log(`== ${scenario.name} (${scenario.where})`);
   const me = person(pid);
-  await me.drive("NewChat", { Text: "Reply with the single word ready.", Model: "Claude Haiku 5.5" });
-  let seen = await turnsEnded(data, 1, "first turn");
+  await me.drive("NewChat", { Text: "Reply with the single word ready.", Model: pickerPattern(model) });
+  let seen = await turnsEnded(data, 1, "first turn", turnLimit(model));
   await me.drive("Send", { Text: scenario.ask });
-  seen = await turnsEnded(data, 2, "question");
+  seen = await turnsEnded(data, 2, "question", turnLimit(model));
   if (browserCalls(seen.calls).length === 0) {
     log("the agent made no browser call on its own: the person names the skill");
     await me.drive("Send", { Text: scenario.nudge });
-    seen = await turnsEnded(data, 3, "after the skill was named");
+    seen = await turnsEnded(data, 3, "after the skill was named", turnLimit(model));
   }
-  const cost = totalCost(seen.turns.map((turn) => (turn["cost_usd"] === null ? null : Number(turn["cost_usd"]))));
+  const cost = isLocal(model) ? 0 : totalCost(seen.turns.map((turn) => (turn["cost_usd"] === null ? null : Number(turn["cost_usd"]))));
+  const timing = seen.turns.map((turn) => `${turn["steps_count"]} steps`).join(", ");
+  if (!seen.labels.includes(model)) log(`WARNING: the session's model label is ${seen.labels}, not ${model}`);
   const answer = finalAnswer(seen.messages);
   writeFileSync(join(evidence, `${scenario.name.replaceAll(" ", "-")}.json`), JSON.stringify({ scenario: scenario.name, labels: seen.labels, calls: seen.calls, records: seen.records, cost, answer }, null, 2));
-  log(`steps: ${names(seen.calls).join(" > ")}\n  urls: ${visitedUrls(seen.calls).join(" ")}\n  cost_usd: ${cost}\n  answer: ${answer.slice(0, 600)}`);
+  log(`turns: ${timing}; session labels ${seen.labels}\n  steps: ${names(seen.calls).join(" > ")}\n  urls: ${visitedUrls(seen.calls).join(" ")}\n  cost_usd: ${cost}\n  answer: ${answer.slice(0, 600)}`);
   const wrong = problems(scenario, seen.calls, answer, cost);
   log(wrong.length === 0 ? `PASS ${scenario.name}` : `FAIL ${scenario.name}: ${wrong.join("; ")}`);
   return { ok: wrong.length === 0, cost: cost ?? 0 };
 }
 
-async function live(filter: string): Promise<boolean> {
-  if (!(await awsLoginValid())) {
-    console.error(`STOP: the AWS login of the profile ${PROFILE} is not valid. Run: aws sso login --profile ${PROFILE}`);
-    process.exit(2);
+/** Wait limit of one turn: a hosted model answers in seconds, a local one may need many minutes. */
+const turnLimit = (model: string): number => (isLocal(model) ? 20 * 60_000 : 5 * 60_000);
+
+async function live(filter: string, model: string): Promise<boolean> {
+  if (isLocal(model)) {
+    const tags = await fetch("http://localhost:11434/api/tags").then((r) => r.text(), () => "");
+    if (!tags.includes(model.slice("ollama:".length))) { console.error(`STOP: the local Ollama server has no ${model}. Run: ollama pull ${model.slice("ollama:".length)}`); process.exit(2); }
+    log(`local model ${model}: no AWS, no cost`);
+  } else {
+    if (!(await awsLoginValid())) {
+      console.error(`STOP: the AWS login of the profile ${PROFILE} is not valid. Run: aws sso login --profile ${PROFILE}`);
+      process.exit(2);
+    }
+    log(`AWS login of ${PROFILE}: valid; model ${model}; cost limit ${MAX_COST_USD} USD per scenario`);
   }
-  log(`AWS login of ${PROFILE}: valid; model ${HAIKU}; cost limit ${MAX_COST_USD} USD per scenario`);
   if (!existsSync(APP)) throw new Error("the desktop app is not built: bun run app:desktop:local:build (AGENT_HARNESS_MODEL_LABS, AGENT_HARNESS_MODEL_PROVIDERS and AGENT_HARNESS_DEV_AWS_PROFILE=apex-dev set, see docs/BROWSER.md)");
   const run = join(tmpdir(), "agh-browser-live", `run-${Date.now()}`);
   const data = join(run, "data");
@@ -149,7 +161,7 @@ async function live(filter: string): Promise<boolean> {
     }
     await sleep(Number(process.env["AGH_BROWSER_LIVE_SETTLE_S"] ?? "45") * 1000);
     for (const scenario of SCENARIOS.filter((one) => one.name.includes(filter) && one.where === "chat")) {
-      const result = await runScenario(app.pid, data, scenario, evidence);
+      const result = await runScenario(app.pid, data, scenario, evidence, model);
       total += result.cost;
       failed += result.ok ? 0 : 1;
     }
@@ -168,6 +180,6 @@ const args = process.argv.slice(2);
 const filter = args.find((one) => !one.startsWith("--")) ?? "";
 const ok = args.includes("--fake")
   ? (await exec(["bun", "test", "tests/e2e/BrowserSkill.test.ts", "tests/host/BrowserSkill.test.ts"], 5 * 60_000)).code === 0
-  : await live(filter);
+  : await live(filter, args.find((one) => one.startsWith("--model="))?.slice("--model=".length) ?? HAIKU);
 console.log(ok ? "PASS" : "FAIL");
 process.exit(ok ? 0 : 1);

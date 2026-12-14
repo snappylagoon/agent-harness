@@ -11,6 +11,8 @@ import type { SelfEditJob } from "@agent-harness/core";
 import { managedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
+import { readSelfEditTerminalUsage, SelfEditUsageState, SelfEditUsageUnavailable } from "@agent-harness/sessions/selfedit/Usage";
+import type { SelfEditTerminalUsageResult } from "@agent-harness/sessions/selfedit/Usage";
 import { sourceWorkerCustodySchema, sourceWorkerFileReferenceSchema, sourceWorkerOperationSchema, sourceWorkerProcessSchema,
   sourceWorkerConfigSchema, sourceWorkerHostOptions, readSourceWorkerReference, readSourceWorkerOperation, sourceWorkerOwnedPath, verifySourceWorkerCustody } from "./SourceWorker";
 import { SELF_EDIT_CONFIGURATION_DIGEST_METADATA } from "./Source";
@@ -37,7 +39,8 @@ export const runtimeWorkerEnvelopeSchema = z.discriminatedUnion("kind", [
   base.extend({ kind: z.literal("commit_runtime"), journal: sourceWorkerFileReferenceSchema, offer: offerSchema }).strict(),
 ]).refine(value => value.deploymentId === value.custody.directories.deploymentId);
 export type RuntimeWorkerEnvelope = z.infer<typeof runtimeWorkerEnvelopeSchema>;
-export type RuntimeWorkerResult = { version: 1; kind: "job_read" | "runtime_committed"; job: SelfEditJob; process: { pid: number; createdAt: string } };
+export type RuntimeWorkerResult = { version: 1; kind: "job_read" | "runtime_committed"; job: SelfEditJob;
+  terminalUsage: SelfEditTerminalUsageResult; process: { pid: number; createdAt: string } };
 
 export async function runRuntimeWorker(reference: { path: string; digest: string }): Promise<void> {
   if (!process.execArgv.includes("--no-install") || !process.execArgv.includes("--no-env-file")) throw new Error("runtime_worker_launch_flags_required");
@@ -79,7 +82,7 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
   native.assertLeaseSync(envelope.custody.lease);
   // Use only the captured installed driver. No createHost, migrations, dynamic install or background loop runs here.
   const storage = await openStorage(config.storageUrl, { modules: options.modules });
-  let job: SelfEditJob;
+  let job: SelfEditJob, terminalUsage: SelfEditTerminalUsageResult;
   try {
     {
       await using unit = await storage.unitOfWork();
@@ -116,11 +119,20 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
       };
       job = await commitSelfEditSupervisorResult({ tenant: envelope.tenant, jobId: envelope.jobId, journal: journal!, unitOfWork: () => storage.unitOfWork(), acceptance, assertAcceptance });
     }
+    {
+      await using unit = await storage.unitOfWork();
+      // This is ledger metadata only. Unavailable cost never substitutes for native stop,
+      // nor prevents the existing storage-close barrier and canonical result from returning.
+      terminalUsage = await readSelfEditTerminalUsage(unit, job); await unit.commit();
+    }
   } finally { await storage.close(); }
   native.assertLeaseSync(envelope.custody.lease);
   const actual = selfEditProcessIdentity();
   const result: RuntimeWorkerResult = { version: 1, kind: envelope.kind === "read_job" ? "job_read" : "runtime_committed", job,
-    process: { pid: actual.processId, createdAt: actual.creationTime } };
+    terminalUsage, process: { pid: actual.processId, createdAt: actual.creationTime } };
+  if (Buffer.byteLength(JSON.stringify(result)) > 1024 * 1024 && result.terminalUsage.state === SelfEditUsageState.Priced) {
+    result.terminalUsage = { state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Bounds };
+  }
   if (Buffer.byteLength(JSON.stringify(result)) > 1024 * 1024) throw new Error("runtime_worker_result_bound");
   publishSwapFile(envelope.outputPath, JSON.stringify(result));
 }

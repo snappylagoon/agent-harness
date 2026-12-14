@@ -57,8 +57,7 @@ export class SelfEditJobsService {
     const eventId = `retry:${input.commandId}`;
     if (job.appliedEventIds.includes(eventId)) return job;
     if (Date.parse(job.deadline) <= this.now().getTime()) throw new SessionConflict(AiErrorCode.SelfEditConflict, "job deadline expired");
-    // Until the runner supplies reconciliation, only a checkpoint with no started effects is safely retriable.
-    if (job.phase !== SelfEditPhase.Blocked || job.checkpoint.phase !== SelfEditPhase.Requested) throw new SessionConflict(AiErrorCode.SelfEditConflict, "retry requires a reconciled checkpoint without an active effect owner");
+    if (job.phase !== SelfEditPhase.Blocked || job.retry.kind !== "ready") throw new SessionConflict(AiErrorCode.SelfEditConflict, "retry requires a reconciled checkpoint without an active effect owner");
     return this.apply({ ...this.envelope(job, input.expectedRevision, eventId), kind: SelfEditEventKind.RetryRequested, payload: {} });
   }
   /** Trusted adapter entrypoint, deliberately absent from IHost and protocol. Never accept event payloads from clients. */

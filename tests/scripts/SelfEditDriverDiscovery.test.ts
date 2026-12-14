@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { MemoryBus, EventType, isBusGap } from "@agent-harness/event-bus";
+import { MemoryBus, EventType, isBusGap, abortableSleep } from "@agent-harness/event-bus";
 import type { MemoryBusOptions } from "@agent-harness/event-bus";
 import { AiCallerSchema, SelfEditPhase as P, selfEditDiscoveryHintSchema, selfEditDiscoveryHintOf, selfEditDiscoveryPageSchema } from "@agent-harness/core";
 import type { SelfEditDiscoveryHint } from "@agent-harness/core";
@@ -11,8 +11,8 @@ import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { createStoredBus } from "@agent-harness/storage";
 
-const observations: SelfEditDriverDiscovery[] = [];
-afterEach(async () => { for (const owner of observations.splice(0)) await owner.close(); });
+const observations = new Set<SelfEditDriverDiscovery>();
+afterEach(async () => { for (const owner of observations) await owner.close(); observations.clear(); });
 const hint = (jobId: string, revision = 0, phase: SelfEditDiscoveryHint["phase"] = P.Requested): SelfEditDiscoveryHint => ({ jobId, sessionId: `session-${jobId}`, attempt: 1, revision, phase });
 function fixture(options: MemoryBusOptions = {}) {
   const bus = new MemoryBus(options), rows = new Map<string, SelfEditDiscoveryHint>(), changed: SelfEditDiscoveryHint[] = [], failures: Error[] = [], pages: (string | null)[] = [];
@@ -31,7 +31,7 @@ function fixture(options: MemoryBusOptions = {}) {
     },
     changed: value => { changed.push(value); }, failed: error => { failures.push(error); },
   };
-  const start = async (over: Partial<SelfEditDriverDiscoveryPorts> = {}) => { const owner = await discoverSelfEditJobs({ ...ports, ...over }); observations.push(owner); return owner; };
+  const start = async (over: Partial<SelfEditDriverDiscoveryPorts> = {}) => { const owner = await discoverSelfEditJobs({ ...ports, ...over }); observations.add(owner); return owner; };
   return { bus, rows, put, ports, changed, failures, pages, start };
 }
 
@@ -120,13 +120,57 @@ test("gap rescan refuses a bus cursor older than the gap it must reconcile", asy
   expect(f.changed).toEqual([]); expect(f.failures[0]!.message).toBe("driver_discovery_cursor_invalid");
 });
 
-test("unconfirmed subscription exit remains failed until its actual iterator settles", async () => {
-  const f = fixture(); let release!: () => void;
+test("timed-out close remains failed until a fresh acknowledgement after actual iterator settlement", async () => {
+  const f = fixture(); let release!: () => void, finished = false;
   const blocked = new Promise<void>(resolve => { release = resolve; });
-  const owner = await f.start({ async *subscribe() { await blocked; } });
-  try { await expect(owner.close()).rejects.toThrow("driver_discovery_close_unconfirmed"); expect(owner.state).toBe(S.Failed); }
-  finally { release(); }
+  const owner = await f.start({ async *subscribe() { try { await blocked; } finally { finished = true; } } });
+  try {
+    const receipt = owner.close(); await expect(receipt).rejects.toThrow("driver_discovery_close_unconfirmed");
+    expect(owner.state).toBe(S.Failed); expect(owner.close()).toBe(receipt);
+  } finally { release(); await until(() => finished); }
+  await owner.close(); expect(owner.state).toBe(S.Closed);
 }, 10000);
+
+test("late scan completion after startup abort cannot create a new subscription", async () => {
+  const f = fixture(), signal = new AbortController(); let release!: () => void, subscribed = 0;
+  const delayed = new Promise<void>(resolve => { release = resolve; });
+  const starting = f.start({ signal: signal.signal,
+    async scan() { await delayed; return { jobs: [hint("job")], cursor: 0, complete: true, nextJobId: null }; },
+    async *subscribe() { subscribed++; },
+  });
+  signal.abort(); release();
+  await expect(starting).rejects.toThrow("driver_discovery_unavailable");
+  expect(subscribed).toBe(0); expect(f.changed).toEqual([]);
+});
+
+test("normal abort settles once before duplicate close reports Closed", async () => {
+  const f = fixture(), owner = await f.start(), first = owner.close(), duplicate = owner.close();
+  expect(first).toBe(duplicate); expect(owner.state).toBe(S.Closing);
+  await first; expect(owner.state).toBe(S.Closed); expect(f.failures).toEqual([]);
+});
+
+test.each(["finally_explicit", "finally_signal", "return_explicit", "return_signal"])("iterator %s cleanup rejection never acknowledges closure", async mode => {
+  const f = fixture(), external = new AbortController(), unhandled: unknown[] = []; let cleaned = false;
+  const onUnhandled = (error: unknown) => { unhandled.push(error); }; process.on("unhandledRejection", onUnhandled);
+  const owner = await f.start({ signal: external.signal, subscribe({ signal }) {
+    if (mode.startsWith("finally")) return (async function* () {
+      try { await abortableSleep(10000, signal); }
+      finally { cleaned = true; throw new Error("private_iterator_cleanup_canary"); }
+    })();
+    return { [Symbol.asyncIterator]() { return {
+      async next() { await abortableSleep(10000, signal); return { done: false as const, value: null }; },
+      async return(): Promise<IteratorResult<unknown>> { cleaned = true; throw new Error("private_iterator_return_canary"); },
+    }; } };
+  } });
+  try {
+    if (mode.endsWith("signal")) external.abort();
+    const closing = owner.close(); expect(owner.close()).toBe(closing);
+    await expect(closing).rejects.toThrow("driver_discovery_close_unconfirmed");
+    expect(cleaned).toBe(true); expect(owner.state).toBe(S.Failed); expect(f.changed).toEqual([]);
+    expect(f.failures).toHaveLength(1); expect(f.failures[0]!.message).not.toContain("canary");
+    await Bun.sleep(0); expect(unhandled).toEqual([]);
+  } finally { observations.delete(owner); process.off("unhandledRejection", onUnhandled); }
+});
 
 test("Driver reconciliation consumes real committed job facts and never a rolled-back request", async () => {
   const store = await openTestStore(), reader = await store.another(), writer = await store.storage.unitOfWork();

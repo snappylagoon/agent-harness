@@ -7,6 +7,7 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
+import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { LocalFileStore, S3FileStore } from "@agent-harness/sessions/FileStores";
 import type { IFileStore } from "@agent-harness/sessions/FileStores";
 import { minioServer } from "../db/MinIO";
@@ -38,6 +39,8 @@ async function open(files: IFileStore | undefined, options: { readonly loop?: { 
       { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
     ] as never,
     agent: { model: "fake:scripted" },
+    // sessions of several tenants in one host: the default policy is bound to the host's own tenant
+    access: new OwnerOnly(),
     polling: { heartbeatSeconds: 5 },
     ...(files === undefined ? {} : { files }),
     loops: { files: options.loop ?? false, recovery: false },

@@ -3,10 +3,10 @@
 #[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
 mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
-#[repr(u8)]enum StartupStage{Installation,Data,Publisher,Desktop,Arm,Consume,Observed}
+#[repr(u8)]enum StartupStage{Installation,Data,Publisher,Desktop,Arm,Consume,ConsumeFrame,ConsumeImage,ConsumeObserve,Observed}
 static STAGE:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
 fn stage(value:StartupStage){STAGE.store(value as u8,std::sync::atomic::Ordering::Relaxed);}
-fn stage_name()->&'static str{match STAGE.load(std::sync::atomic::Ordering::Relaxed){0=>"installation",1=>"data",2=>"publisher",3=>"desktop",4=>"arm",5=>"consume",6=>"observed",_=>"unknown"}}
+fn stage_name()->&'static str{match STAGE.load(std::sync::atomic::Ordering::Relaxed){0=>"installation",1=>"data",2=>"publisher",3=>"desktop",4=>"arm",5=>"consume",6=>"consume_frame",7=>"consume_image",8=>"consume_observe",9=>"observed",_=>"unknown"}}
 #[cfg(windows)]
 fn run()->std::io::Result<()> {
     use native::{normal_provider::{FixedReferences,NormalClosure,NormalFile},reviewed_artifact::{digest,pin_path,random_reference,ReviewedArtifact},windows_owner::{create_restricted_root,held_file_identity,private_owner_request,process_identity,self_identity,verify_restricted_root,DesktopClient,Descriptor,ProcessIdentity}};
@@ -106,11 +106,15 @@ fn run()->std::io::Result<()> {
     writeln!(input,"NORMAL_ARM1\t{}\t{}\t{source_id}\t{deployment_id}\t{data_id}\t{sg}\t{dg}\t{}\nNORMAL_FINISH1",owner.pid,owner.created_at,p[6])?;input.flush()?;drop(input);
     stage(StartupStage::Consume);
     let consumed=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let c:Vec<_>=consumed.trim_end_matches('\n').split(' ').collect();
+    stage(StartupStage::ConsumeFrame);
     if c.len()!=7||c[0]!="NORMAL_CONSUMED"||c[1]!=nonce||c[2]!=closure.manifest.digest||c[6]!=p[6]||!desktop_client.is_running(){return Err(refused())}
     // Endpoint generations advance for controller and engine launches independently of the held directory generation.
     let endpoint_generation=positive(c[5])?;if endpoint_generation>9007199254740991{return Err(refused())}
     let engine=ProcessIdentity{pid:u32::try_from(positive(c[3])?).map_err(|_|refused())?,created_at:positive(c[4])?};let engine_client=DesktopClient::open(&engine)?;
-    if !engine_client.same_image_file(&File::open(root.join("runtime/bun.exe"))?)?||!query(&format!("OBSERVE {}",p[6]))?.starts_with(&format!("RUNNING {endpoint_generation} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
+    stage(StartupStage::ConsumeImage);
+    if !engine_client.same_image_file(&File::open(root.join("runtime/bun.exe"))?)?{return Err(refused())}
+    stage(StartupStage::ConsumeObserve);
+    if !query(&format!("OBSERVE {}",p[6]))?.starts_with(&format!("RUNNING {endpoint_generation} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
     stage(StartupStage::Observed);
     drop(publisher);
     // Native owner now owns the exact engine and desktop. No raw value, length or secret-derived digest is reported.

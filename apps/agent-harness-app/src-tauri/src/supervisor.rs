@@ -2,6 +2,9 @@
 //! Compile the disposable harness with `rustc --edition 2021 --cfg supervisor_fixture supervisor.rs`.
 //! No endpoint credentials, user data or app process are read by this harness.
 #[cfg(windows)]
+#[path = "acceptance_credential.rs"]
+pub mod acceptance_credential;
+#[cfg(windows)]
 #[path = "managed_engine.rs"]
 pub mod managed_engine;
 #[cfg(windows)]
@@ -40,6 +43,24 @@ pub mod windows_owner {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentProcess() -> Handle;
+        fn GetStdHandle(kind: u32) -> Handle;
+        fn DuplicateHandle(
+            source_process: Handle,
+            source: Handle,
+            target_process: Handle,
+            target: *mut Handle,
+            access: u32,
+            inherit: i32,
+            options: u32,
+        ) -> i32;
+        fn PeekNamedPipe(
+            pipe: Handle,
+            buffer: Handle,
+            size: u32,
+            read: *mut u32,
+            available: *mut u32,
+            remaining: *mut u32,
+        ) -> i32;
         fn GetWindowsDirectoryW(buffer: *mut u16, size: u32) -> u32;
         fn CloseHandle(handle: Handle) -> i32;
         fn LocalFree(handle: Handle) -> Handle;
@@ -476,6 +497,9 @@ pub mod windows_owner {
         pub fn identity(&self) -> ProcessIdentity {
             self.identity.clone()
         }
+        pub fn same_image(&self, other: &Self) -> bool {
+            self.image_id == other.image_id
+        }
         pub fn rebind(&mut self, caller: &ProcessIdentity) -> io::Result<()> {
             if self.accepts(caller) {
                 return Ok(());
@@ -507,6 +531,84 @@ pub mod windows_owner {
     }
     pub fn self_identity() -> io::Result<ProcessIdentity> {
         process_identity(std::process::id(), unsafe { GetCurrentProcess() })
+    }
+    /// Only the anonymous input pipe created by the retained outer process is accepted.
+    pub fn acceptance_stdin(outer: &DesktopClient) -> io::Result<File> {
+        let current = unsafe { GetCurrentProcess() };
+        let source = unsafe { GetStdHandle((-10i32) as u32) };
+        let mut duplicate = ptr::null_mut();
+        if source.is_null()
+            || source == INVALID
+            || unsafe { DuplicateHandle(current, source, current, &mut duplicate, 0, 0, 2) } == 0
+        {
+            return Err(io::Error::other("acceptance_input_refused"));
+        }
+        let input = unsafe { File::from_raw_handle(duplicate) };
+        verify_acl(&input, true)?;
+        let mut pid = 0;
+        if unsafe { GetNamedPipeServerProcessId(input.as_raw_handle(), &mut pid) } == 0
+            || pid != outer.identity.pid
+            || !outer.is_running()
+        {
+            return Err(io::Error::other("acceptance_input_refused"));
+        }
+        Ok(input)
+    }
+    pub fn acceptance_read_byte(input: &mut File, deadline: Instant) -> io::Result<u8> {
+        loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::other("acceptance_input_deadline"));
+            }
+            let mut available = 0;
+            if unsafe {
+                PeekNamedPipe(
+                    input.as_raw_handle(),
+                    ptr::null_mut(),
+                    0,
+                    ptr::null_mut(),
+                    &mut available,
+                    ptr::null_mut(),
+                )
+            } == 0
+            {
+                return Err(io::Error::other("acceptance_input_closed"));
+            }
+            if available > 0 {
+                let mut byte = [0u8; 1];
+                input.read_exact(&mut byte)?;
+                return Ok(byte[0]);
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
+    }
+    pub fn acceptance_input_finished(input: &File, deadline: Instant) -> io::Result<()> {
+        loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::other("acceptance_input_deadline"));
+            }
+            let mut available = 0;
+            if unsafe {
+                PeekNamedPipe(
+                    input.as_raw_handle(),
+                    ptr::null_mut(),
+                    0,
+                    ptr::null_mut(),
+                    &mut available,
+                    ptr::null_mut(),
+                )
+            } == 0
+            {
+                return if last().raw_os_error() == Some(109) {
+                    Ok(())
+                } else {
+                    Err(io::Error::other("acceptance_input_closed"))
+                };
+            }
+            if available != 0 {
+                return Err(io::Error::other("acceptance_input_trailing"));
+            }
+            thread::sleep(Duration::from_millis(5));
+        }
     }
     /// Cancellation observation of an exact retained client birth; never authorizes a writer or cleanup.
     pub fn wait_process_exit(
@@ -678,6 +780,26 @@ pub mod windows_owner {
     pub struct RestrictedPipe {
         file: File,
     }
+    struct PrivateFrame([u8; 32768]);
+    impl std::ops::Deref for PrivateFrame {
+        type Target = [u8];
+        fn deref(&self) -> &[u8] {
+            &self.0
+        }
+    }
+    impl std::ops::DerefMut for PrivateFrame {
+        fn deref_mut(&mut self) -> &mut [u8] {
+            &mut self.0
+        }
+    }
+    impl Drop for PrivateFrame {
+        fn drop(&mut self) {
+            for byte in &mut self.0 {
+                unsafe { std::ptr::write_volatile(byte, 0) }
+            }
+            std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+        }
+    }
     /// Validate the OS server birth and its actual DACL before any private request is written.
     pub fn private_owner_request(
         name: &str,
@@ -741,7 +863,7 @@ pub mod windows_owner {
         }
         file.write_all(frame.as_bytes())
             .map_err(|_| io::Error::other("private_owner_write"))?;
-        let mut bytes = [0u8; 32768];
+        let mut bytes = PrivateFrame([0u8; 32768]);
         loop {
             if Instant::now() >= deadline {
                 return Err(io::Error::new(
@@ -751,10 +873,17 @@ pub mod windows_owner {
             }
             match file.read(&mut bytes) {
                 Ok(count) if count > 0 => {
-                    let reply = String::from_utf8(bytes[..count].to_vec())
-                        .map_err(|_| io::Error::other("private_owner_frame"))?;
-                    file.write_all(b"ACK")
-                        .map_err(|_| io::Error::other("private_owner_ack"))?;
+                    let mut reply = std::str::from_utf8(&bytes[..count])
+                        .map_err(|_| io::Error::other("private_owner_frame"))?
+                        .to_owned();
+                    if file.write_all(b"ACK").is_err() {
+                        unsafe {
+                            for byte in reply.as_bytes_mut() {
+                                std::ptr::write_volatile(byte, 0)
+                            }
+                        }
+                        return Err(io::Error::other("private_owner_ack"));
+                    }
                     return Ok(reply);
                 }
                 Ok(_) => thread::sleep(Duration::from_millis(5)),
@@ -840,7 +969,7 @@ pub mod windows_owner {
                 }
                 thread::sleep(Duration::from_millis(5));
             }
-            let mut bytes = [0u8; 32768];
+            let mut bytes = PrivateFrame([0u8; 32768]);
             // A client that rejects our identity/ACL must not monopolize the only pipe instance.
             let input_deadline = std::cmp::min(deadline, Instant::now() + Duration::from_secs(1));
             let result = loop {
@@ -869,8 +998,16 @@ pub mod windows_owner {
                         unsafe {
                             CloseHandle(process);
                         }
-                        let response = reply(input.trim_end_matches(['\r', '\n']), caller?);
+                        let mut response = reply(input.trim_end_matches(['\r', '\n']), caller?);
                         let result = self.file.write_all(response.as_bytes());
+                        // Private responses may contain a one-shot engine credential. Never retain
+                        // its response allocation after the bounded transport write.
+                        unsafe {
+                            for byte in response.as_bytes_mut() {
+                                std::ptr::write_volatile(byte, 0)
+                            }
+                        }
+                        std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
                         break result;
                     }
                     Err(error) if error.raw_os_error() == Some(232) => {

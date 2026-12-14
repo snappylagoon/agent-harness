@@ -1,0 +1,388 @@
+//! Task-only, std-only one-shot transport. No production installer or launch path activates it.
+//! The caller must bind the returned scope to the current held native registration and complete
+//! immutable engine closure before launch. This module never accepts a credential name or env map.
+use super::windows_owner::{
+    acceptance_input_finished, acceptance_read_byte, acceptance_stdin, self_identity,
+    DesktopClient, ProcessIdentity, RestrictedPipe,
+};
+use std::{
+    fs::File,
+    io::{self, Write},
+    time::{Duration, Instant},
+};
+
+fn refused() -> io::Error {
+    io::Error::other("acceptance_credential_refused")
+}
+fn hex_id(value: &str, size: usize) -> bool {
+    value.len() == size
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+fn positive(value: &str) -> io::Result<u64> {
+    let number = value.parse::<u64>().map_err(|_| refused())?;
+    if number == 0 || number > 9_007_199_254_740_991 || number.to_string() != value {
+        return Err(refused());
+    }
+    Ok(number)
+}
+fn birth(value: &str) -> io::Result<u64> {
+    let number = value.parse::<u64>().map_err(|_| refused())?;
+    if number == 0 || number.to_string() != value {
+        return Err(refused());
+    }
+    Ok(number)
+}
+fn wipe(bytes: &mut [u8]) {
+    for byte in bytes {
+        unsafe { std::ptr::write_volatile(byte, 0) }
+    }
+    std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+/// No Debug/Clone/Display: values must never enter diagnostics or general metadata.
+pub struct EngineCredential(Vec<u8>);
+impl Drop for EngineCredential {
+    fn drop(&mut self) {
+        wipe(&mut self.0)
+    }
+}
+impl EngineCredential {
+    fn new(bytes: Vec<u8>) -> io::Result<Self> {
+        let secret = Self(bytes);
+        if secret.0.is_empty()
+            || secret.0.len() > 4096
+            || !secret.0.iter().all(|b| (33..=126).contains(b))
+        {
+            return Err(refused());
+        }
+        Ok(secret)
+    }
+    /// Only the fixed engine environment builder may use the bytes; they are not a generic getter.
+    pub(crate) fn engine_bytes(&self) -> &[u8] {
+        &self.0
+    }
+    fn response(&self) -> String {
+        let mut output = String::with_capacity(8 + self.0.len() * 2);
+        output.push_str("SECRET1 ");
+        for byte in &self.0 {
+            use std::fmt::Write;
+            let _ = write!(output, "{byte:02x}");
+        }
+        output
+    }
+    pub fn from_response(mut response: String) -> io::Result<Self> {
+        let result = (|| {
+            let value = response.strip_prefix("SECRET1 ").ok_or_else(refused)?;
+            if value.len() > 8192 || value.len() % 2 != 0 || !hex_id(value, value.len()) {
+                return Err(refused());
+            }
+            let bytes = value
+                .as_bytes()
+                .chunks_exact(2)
+                .map(|p| {
+                    u8::from_str_radix(std::str::from_utf8(p).map_err(|_| refused())?, 16)
+                        .map_err(|_| refused())
+                })
+                .collect::<io::Result<Vec<_>>>()?;
+            Self::new(bytes)
+        })();
+        unsafe { wipe(response.as_bytes_mut()) }
+        result
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct AcceptanceScope {
+    pub task_id: String,
+    pub engine_manifest_digest: String,
+    pub configuration_digest: String,
+    pub source_directory_file_id: String,
+    pub deployment_directory_file_id: String,
+    pub source_generation: u64,
+    pub deployment_generation: u64,
+    pub launch_key: String,
+}
+impl AcceptanceScope {
+    pub fn validate(&self) -> io::Result<()> {
+        if ![
+            &self.task_id,
+            &self.engine_manifest_digest,
+            &self.configuration_digest,
+            &self.launch_key,
+        ]
+        .iter()
+        .all(|v| hex_id(v, 64))
+            || ![
+                &self.source_directory_file_id,
+                &self.deployment_directory_file_id,
+            ]
+            .iter()
+            .all(|v| hex_id(v, 48))
+            || self.source_directory_file_id == self.deployment_directory_file_id
+            || self.source_generation == 0
+            || self.deployment_generation == 0
+            || self.source_generation > 9_007_199_254_740_991
+            || self.deployment_generation > 9_007_199_254_740_991
+        {
+            return Err(refused());
+        }
+        Ok(())
+    }
+    pub fn fetch_frame(&self) -> io::Result<String> {
+        self.validate()?;
+        Ok(format!(
+            "FETCH1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            self.task_id,
+            self.engine_manifest_digest,
+            self.configuration_digest,
+            self.source_directory_file_id,
+            self.deployment_directory_file_id,
+            self.source_generation,
+            self.deployment_generation,
+            self.launch_key
+        ))
+    }
+}
+
+enum Slot {
+    Armed(EngineCredential),
+    Consumed,
+    Revoked,
+}
+pub struct Publisher {
+    owner: DesktopClient,
+    outer: Option<DesktopClient>,
+    scope: AcceptanceScope,
+    slot: Slot,
+    deadline: Instant,
+}
+impl Publisher {
+    fn new(
+        owner: DesktopClient,
+        scope: AcceptanceScope,
+        secret: EngineCredential,
+        deadline: Instant,
+    ) -> io::Result<Self> {
+        scope.validate()?;
+        let current = DesktopClient::open(&self_identity()?)?;
+        if !owner.is_running() || !owner.same_image(&current) || Instant::now() >= deadline {
+            return Err(refused());
+        }
+        Ok(Self {
+            owner,
+            outer: None,
+            scope,
+            slot: Slot::Armed(secret),
+            deadline,
+        })
+    }
+    pub fn revoke(&mut self) {
+        self.slot = Slot::Revoked;
+    }
+    fn request(&mut self, input: &str, caller: &ProcessIdentity) -> String {
+        if Instant::now() >= self.deadline
+            || !self.owner.is_running()
+            || self.outer.as_ref().is_some_and(|outer| !outer.is_running())
+        {
+            self.revoke();
+            return "REFUSED".into();
+        }
+        // A foreign process or stale scope cannot consume or cancel the legitimate owner's slot.
+        if !self.owner.accepts(caller) || self.scope.fetch_frame().ok().as_deref() != Some(input) {
+            return "REFUSED".into();
+        }
+        match std::mem::replace(&mut self.slot, Slot::Consumed) {
+            Slot::Armed(secret) => secret.response(),
+            previous => {
+                self.slot = previous;
+                "REFUSED".into()
+            }
+        }
+    }
+    pub fn serve(&mut self, pipe: &mut RestrictedPipe) -> io::Result<()> {
+        while Instant::now() < self.deadline
+            && self.owner.is_running()
+            && self.outer.as_ref().is_none_or(|outer| outer.is_running())
+        {
+            pipe.exchange_from(self.deadline, |frame, caller| self.request(frame, &caller))?;
+            // Keep the consumed slot until its bounded deadline so exact duplicates receive a
+            // refusal rather than being mistaken for a publisher startup race.
+        }
+        self.revoke();
+        Ok(())
+    }
+}
+fn line(input: &mut File, maximum: usize, deadline: Instant) -> io::Result<String> {
+    let mut bytes = Vec::new();
+    loop {
+        let byte = acceptance_read_byte(input, deadline)?;
+        if byte == b'\n' {
+            break;
+        }
+        if bytes.len() >= maximum || byte == b'\r' || byte != b'\t' && !(32..=126).contains(&byte) {
+            return Err(refused());
+        }
+        bytes.push(byte)
+    }
+    String::from_utf8(bytes).map_err(|_| refused())
+}
+/// DEEPSEEK1 + ARM1 are read only from the OS-verified anonymous input channel. No key
+/// bytes are accepted from arguments, environment, records, named-pipe requests or files.
+pub fn publisher_from_stdin(outer: &DesktopClient, deadline: Instant) -> io::Result<Publisher> {
+    let mut input = acceptance_stdin(outer)?;
+    let header = line(&mut input, 256, deadline)?;
+    let h: Vec<_> = header.split('\t').collect();
+    if h.len() != 5 || h[0] != "DEEPSEEK1" || !h[1..4].iter().all(|v| hex_id(v, 64)) {
+        return Err(refused());
+    }
+    let count = usize::try_from(positive(h[4])?).map_err(|_| refused())?;
+    if count > 4096 {
+        return Err(refused());
+    }
+    let mut secret = EngineCredential(Vec::with_capacity(count));
+    for _ in 0..count {
+        secret.0.push(acceptance_read_byte(&mut input, deadline)?)
+    }
+    if acceptance_read_byte(&mut input, deadline)? != b'\n'
+        || !secret.0.iter().all(|b| (33..=126).contains(b))
+    {
+        return Err(refused());
+    }
+    let arm = line(&mut input, 512, deadline)?;
+    let a: Vec<_> = arm.split('\t').collect();
+    if a.len() != 8 || a[0] != "ARM1" {
+        return Err(refused());
+    }
+    let owner = DesktopClient::open(&ProcessIdentity {
+        pid: u32::try_from(positive(a[1])?).map_err(|_| refused())?,
+        created_at: birth(a[2])?,
+    })?;
+    let scope = AcceptanceScope {
+        task_id: h[1].into(),
+        engine_manifest_digest: h[2].into(),
+        configuration_digest: h[3].into(),
+        source_directory_file_id: a[3].into(),
+        deployment_directory_file_id: a[4].into(),
+        source_generation: positive(a[5])?,
+        deployment_generation: positive(a[6])?,
+        launch_key: a[7].into(),
+    };
+    acceptance_input_finished(&input, deadline)?;
+    if !outer.is_running() {
+        return Err(refused());
+    }
+    let mut publisher = Publisher::new(owner, scope, secret, deadline)?;
+    publisher.outer = Some(DesktopClient::open(&outer.identity())?);
+    Ok(publisher)
+}
+pub fn run_publisher(arguments: &[String]) -> io::Result<()> {
+    if arguments.len() != 5 || arguments[0] != "--acceptance-publisher" {
+        return Err(refused());
+    }
+    let outer = DesktopClient::open(&ProcessIdentity {
+        pid: u32::try_from(positive(&arguments[2])?).map_err(|_| refused())?,
+        created_at: birth(&arguments[3])?,
+    })?;
+    let milliseconds = positive(&arguments[4])?;
+    if milliseconds > 30000 {
+        return Err(refused());
+    }
+    let deadline = Instant::now() + Duration::from_millis(milliseconds);
+    let mut pipe = RestrictedPipe::create(&arguments[1])?;
+    let own = self_identity()?;
+    println!("PUBLISHER {} {}", own.pid, own.created_at);
+    io::stdout().flush()?;
+    let mut publisher = publisher_from_stdin(&outer, deadline)?;
+    publisher.serve(&mut pipe)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn scope() -> AcceptanceScope {
+        AcceptanceScope {
+            task_id: "1".repeat(64),
+            engine_manifest_digest: "2".repeat(64),
+            configuration_digest: "3".repeat(64),
+            source_directory_file_id: "4".repeat(48),
+            deployment_directory_file_id: "5".repeat(48),
+            source_generation: 1,
+            deployment_generation: 2,
+            launch_key: "6".repeat(64),
+        }
+    }
+    #[test]
+    fn scope_refuses_ambiguous_or_unbounded_authority() {
+        for kind in 0..7 {
+            let mut s = scope();
+            match kind {
+                0 => s.task_id = "secret:env:OTHER".into(),
+                1 => s.engine_manifest_digest = "A".repeat(64),
+                2 => s.configuration_digest.clear(),
+                3 => s.deployment_directory_file_id = s.source_directory_file_id.clone(),
+                4 => s.source_generation = 0,
+                5 => s.deployment_generation = u64::MAX,
+                _ => s.launch_key = "arbitrary".into(),
+            }
+            assert!(s.fetch_frame().is_err())
+        }
+    }
+    #[test]
+    fn one_shot_preserves_legitimate_slot_after_wrong_role_and_scope() {
+        let owner = DesktopClient::open(&self_identity().unwrap()).unwrap();
+        let own = owner.identity();
+        let mut publisher = Publisher::new(
+            owner,
+            scope(),
+            EngineCredential::new(b"SYNTHETIC-only-Canary".to_vec()).unwrap(),
+            Instant::now() + std::time::Duration::from_secs(2),
+        )
+        .unwrap();
+        let frame = scope().fetch_frame().unwrap();
+        let mut foreign = own.clone();
+        foreign.created_at += 1;
+        assert_eq!(publisher.request(&frame, &foreign), "REFUSED");
+        assert_eq!(publisher.request("FETCH1\tstale", &own), "REFUSED");
+        let secret = EngineCredential::from_response(publisher.request(&frame, &own)).unwrap();
+        assert_eq!(secret.engine_bytes(), b"SYNTHETIC-only-Canary");
+        assert_eq!(publisher.request(&frame, &own), "REFUSED");
+    }
+    #[test]
+    fn revoke_and_deadline_drop_credential_without_replay() {
+        for expired in [false, true] {
+            let owner = DesktopClient::open(&self_identity().unwrap()).unwrap();
+            let own = owner.identity();
+            let mut publisher = Publisher::new(
+                owner,
+                scope(),
+                EngineCredential::new(b"synthetic".to_vec()).unwrap(),
+                Instant::now() + std::time::Duration::from_secs(1),
+            )
+            .unwrap();
+            if expired {
+                publisher.deadline = Instant::now()
+            } else {
+                publisher.revoke()
+            }
+            assert_eq!(
+                publisher.request(&scope().fetch_frame().unwrap(), &own),
+                "REFUSED"
+            )
+        }
+    }
+    #[test]
+    fn credential_framing_has_closed_limits() {
+        for value in [
+            "SECRET1 ",
+            "SECRET1 00",
+            "SECRET1 0a",
+            "SECRET1 ff",
+            "SECRET1 A1",
+            "REFUSED",
+        ] {
+            assert!(EngineCredential::from_response(value.into()).is_err())
+        }
+    }
+}

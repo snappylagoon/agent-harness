@@ -64,13 +64,16 @@ export interface BrowserSnapshotNode { readonly elementRef: string; readonly rol
 export interface BrowserCapture { readonly artifactId: string; readonly sha256: string; readonly bytes: number; readonly width: number; readonly height: number; readonly mediaType: "image/png" }
 export const BrowserCaptureWireSchema = z.strictObject({ artifact_id: artifactId, sha256: hash, bytes: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureBytes), width: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureWidth), height: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureHeight), media_type: z.literal("image/png") }).refine(capture => capture.width * capture.height <= BROWSER_CONTROLLER_LIMITS.capturePixels, "capture pixel ceiling exceeded");
 type ReceiptIdentity = { readonly identity: BrowserControllerIdentity; readonly actionId: string };
+/** Observed ready-document identity, never an instruction to replay an input action. Omitted while loading. */
+export interface BrowserCurrentPage { readonly pageEpoch: number; readonly documentId: string }
 export type BrowserActionReceipt = ReceiptIdentity & (
   | { readonly kind: "opened"; readonly pageEpoch: number; readonly documentId: string; readonly url: string; readonly title: string }
   | { readonly kind: "snapshot"; readonly pageEpoch: number; readonly documentId: string; readonly snapshotId: string; readonly nodes: readonly BrowserSnapshotNode[]; readonly truncated: boolean }
   | { readonly kind: "acted"; readonly pageEpoch: number; readonly documentId: string }
   | { readonly kind: "screenshot"; readonly pageEpoch: number; readonly documentId: string; readonly capture: BrowserCapture }
   | { readonly kind: "closed" }
-  | { readonly kind: "refused"; readonly code: typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode] }
+  | { readonly kind: "refused"; readonly code: typeof BrowserRefusalCode.StalePage; readonly currentPage?: BrowserCurrentPage }
+  | { readonly kind: "refused"; readonly code: Exclude<typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode], typeof BrowserRefusalCode.StalePage>; readonly currentPage?: never }
   | { readonly kind: "uncertain"; readonly code: typeof BrowserUncertainCode[keyof typeof BrowserUncertainCode] }
 );
 const receipt = { identity: BrowserControllerIdentityWireSchema, action_id: id };
@@ -82,7 +85,7 @@ export const BrowserActionReceiptWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Acted), ...document }),
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Screenshot), ...document, capture: BrowserCaptureWireSchema }),
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Closed) }),
-  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Refused), code: z.enum(BrowserRefusalCode) }),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Refused), code: z.enum(BrowserRefusalCode), current_page: z.strictObject(document).optional() }).refine(value => value.current_page === undefined || value.code === BrowserRefusalCode.StalePage, "only stale_page may report a fresh ready document"),
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Uncertain), code: z.enum(BrowserUncertainCode) }),
 ]);
 /** Host/native-only issuance, never a catalogue method, model argument, event or ordinary user token. Hex encodes 32 CSPRNG bytes. */

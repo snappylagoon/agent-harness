@@ -2,7 +2,7 @@ import { join, resolve } from "node:path";
 
 import { definePlugin, liveClock } from "@agent-harness/kernel";
 
-import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, sessionWorkspaces, toolCallContext, workspaceFolderStore } from "@agent-harness/agent";
+import { BuiltinTool, DEFAULT_BUILTIN_TOOLS, FOLDER_TOOLS, WORKSPACES_ENV, bashUnasked, terminalRunUnasked, terminalSendUnasked, builtinTools, chooseShell, describeShell, inFullFolder, sessionWorkspaces, toolCallContext, workspaceFolderStore } from "@agent-harness/agent";
 import type { AgentTerminalPort, TaskCheckout, ToolCallContext, WorkspaceFolder } from "@agent-harness/agent";
 import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
 
@@ -51,7 +51,7 @@ export interface IBuiltinToolsOptions {
    * http_get and current_time are served only when listed, and so are the process tools (process_start, process_stop, process_list,
    * process_status), log_read, the candidate tools (candidate_start, candidate_stop, candidate_status,
    * candidate_logs, candidate_call, candidate_view) and the terminal tools (terminal_open, terminal_list, terminal_read, terminal_send,
-   * terminal_wait; they need `terminals`, which the host gives when terminals are on).
+   * terminal_wait, terminal_run; they need `terminals`, which the host gives when terminals are on).
    */
   readonly tools?: readonly BuiltinTool[];
   /** Hosts `http_get` may reach. */
@@ -105,6 +105,7 @@ export default definePlugin<IBuiltinToolsOptions>({
     await registerRuntime(ctx, runtime, options.prefix, (tool) => ({
       ...(shell !== null && tool === BuiltinTool.Bash ? { shell: describeShell(shell), unasked: (input: Readonly<Record<string, unknown>>, session?: { readonly allow: readonly string[]; readonly conversationId: string | null }) => bashUnasked(input, store?.list() ?? [], session === undefined ? undefined : { allow: session.allow, root: folder(session), shell: shell.kind }) } : {}),
       ...(tool === BuiltinTool.TerminalSend ? { unasked: terminalSendUnasked } : {}),
+      ...(tool === BuiltinTool.TerminalRun ? { unasked: terminalRunUnasked } : {}),
       ...(FOLDER_TOOLS.includes(tool as BuiltinTool) ? { workspace: folder, ...(withFolders ? { folders: (where?: { readonly conversationId: string | null }) => foldersOf(where === undefined ? undefined : toolCallContext(where.conversationId)) } : {}) } : {}),
       ...(store !== null && writes.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>) => inFullFolder(store.list(), input["path"]) } : {}),
       ...(store !== null && moves.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>) => inFullFolder(store.list(), input["from"]) && inFullFolder(store.list(), input["to"]) } : {}),

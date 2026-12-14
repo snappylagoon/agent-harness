@@ -1,6 +1,30 @@
 param([string]$Action, [string]$Source, [string]$Destination)
 $ErrorActionPreference = 'Stop'
 try {
+  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+  $system = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
+  function Assert-Private([string]$Path) {
+    $acl = Get-Acl -LiteralPath $Path
+    if (!$acl.AreAccessRulesProtected -and (Test-Path -LiteralPath $Path -PathType Container)) { throw 'inherited directory' }
+    $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
+    $userAllowed = $false
+    foreach ($rule in $rules) {
+      if ($rule.AccessControlType -ne 'Allow' -or ($rule.IdentityReference -ne $sid -and $rule.IdentityReference -ne $system)) { throw 'unexpected ACL' }
+      if ($rule.IdentityReference -eq $sid -and ($rule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::FullControl) -eq [System.Security.AccessControl.FileSystemRights]::FullControl) { $userAllowed = $true }
+    }
+    if (!$userAllowed) { throw 'missing owner rights' }
+  }
+  if ($Action -eq 'restrict') {
+    # Bootstrap the existing private destination DACL before CodeDom can write its first compiler temporary.
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetOwner($sid)
+    $acl.SetAccessRuleProtection($true, $false)
+    foreach ($identity in @($sid, $system)) {
+      $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
+    }
+    [IO.Directory]::SetAccessControl($Source, $acl)
+    Assert-Private $Source
+  } else { Assert-Private ([IO.Path]::GetDirectoryName($Destination)) }
   Add-Type -TypeDefinition @'
 using System;
 using System.IO;
@@ -33,30 +57,9 @@ public static class SelfEditFiles {
   }
 }
 '@
-  $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
-  $system = New-Object System.Security.Principal.SecurityIdentifier('S-1-5-18')
-  function Assert-Private([string]$Path) {
-    $acl = Get-Acl -LiteralPath $Path
-    if (!$acl.AreAccessRulesProtected -and (Test-Path -LiteralPath $Path -PathType Container)) { throw 'inherited directory' }
-    $rules = $acl.GetAccessRules($true, $true, [System.Security.Principal.SecurityIdentifier])
-    $userAllowed = $false
-    foreach ($rule in $rules) {
-      if ($rule.AccessControlType -ne 'Allow' -or ($rule.IdentityReference -ne $sid -and $rule.IdentityReference -ne $system)) { throw 'unexpected ACL' }
-      if ($rule.IdentityReference -eq $sid -and ($rule.FileSystemRights -band [System.Security.AccessControl.FileSystemRights]::FullControl) -eq [System.Security.AccessControl.FileSystemRights]::FullControl) { $userAllowed = $true }
-    }
-    if (!$userAllowed) { throw 'missing owner rights' }
-  }
   $pins = [SelfEditFiles]::Pin($(if ($Action -eq 'restrict') { $Source } else { [IO.Path]::GetDirectoryName($Source) }))
   try {
     if ($Action -eq 'restrict') {
-      $acl = New-Object System.Security.AccessControl.DirectorySecurity
-      $acl.SetOwner($sid)
-      $acl.SetAccessRuleProtection($true, $false)
-      foreach ($identity in @($sid, $system)) {
-        $acl.AddAccessRule((New-Object System.Security.AccessControl.FileSystemAccessRule($identity, 'FullControl', 'ContainerInherit,ObjectInherit', 'None', 'Allow')))
-      }
-      # Persist only modified DACL/owner sections; Set-Acl may also request SACL privilege.
-      [IO.Directory]::SetAccessControl($Source, $acl)
       Assert-Private $Source
     } elseif ($Action -eq 'copy' -or $Action -eq 'verify') {
       $destPins = [SelfEditFiles]::Pin([IO.Path]::GetDirectoryName($Destination))

@@ -2,8 +2,8 @@
 import { spawn, spawnSync } from "node:child_process";
 import { selfEditWindowsTools } from "./Windows";
 import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
-import { noLinks } from "./SecretFiles";
+import { dirname, join } from "node:path";
+import { noLinks, trustedSecretFiles } from "./SecretFiles";
 import nativeScript from "./NativeProcess.ps1" with { type: "text" };
 
 export interface SelfEditOperationReceipt {
@@ -45,7 +45,7 @@ export function observeSelfEditOperation(intent: SelfEditOperationIntent, direct
       if (receipt.operationId !== intent.operationId || receipt.jobName !== intent.jobName || receipt.jobId !== intent.jobId || receipt.attempt !== intent.attempt || receipt.sessionId !== intent.sessionId || receipt.activeProcesses !== 0 || !Number.isSafeInteger(receipt.processId) || !/^\d+$/.test(receipt.creationTime) || !Number.isSafeInteger(receipt.exitCode) || typeof receipt.timedOut !== "boolean" || !Number.isSafeInteger(receipt.durationMs) || receipt.durationMs < 0) return unconfirmed;
       return { state: "stopped", evidence: "completion" };
     }
-    const tools = selfEditWindowsTools();
+    const tools = selfEditWindowsTools(directory);
     const query = spawnSync(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(nativeScript, "utf16le").toString("base64")], { env: tools.environment, windowsHide: true, timeout: 20_000, encoding: "utf8", maxBuffer: 64 * 1024, input: `${JSON.stringify({ mode: "query", jobName: intent.jobName, ownerProcessId: intent.owner.processId, ownerCreationTime: intent.owner.creationTime })}\n` });
     if (query.status !== 0 || query.error) return unconfirmed;
     const observation = JSON.parse(query.stdout) as { owner: string; activeProcesses: number };
@@ -54,13 +54,16 @@ export function observeSelfEditOperation(intent: SelfEditOperationIntent, direct
 }
 
 /** Real Windows descendant ownership, independent of the trusted-same-user filesystem/network policy. */
-export function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput): Promise<SelfEditOperationReceipt> {
+export async function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput): Promise<SelfEditOperationReceipt> {
+  input = { ...input, owner: { ...input.owner }, arguments: [...input.arguments], environment: { ...input.environment } };
   if (process.platform !== "win32") throw new Error("Native descendant ownership is unavailable on this platform");
   if (input.owner.processId !== process.pid || !/^\d+$/.test(input.owner.creationTime)) throw new Error("Operation owner identity differs from this process");
+  noLinks(dirname(input.receiptPath));
+  await trustedSecretFiles.restrictDirectory(dirname(input.receiptPath));
   const command = Buffer.from(nativeScript, "utf16le").toString("base64");
   return new Promise((done, fail) => {
-    const tools = selfEditWindowsTools();
-    const child = spawn(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", command], { env: { ...tools.environment, ...input.environment }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const tools = selfEditWindowsTools(dirname(input.receiptPath));
+    const child = spawn(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", command], { env: tools.environment, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     const jobName = `Local\\selfedit-${input.operationId}`;
     let outputRefused = false;
     child.stdin.on("error", () => undefined);
@@ -69,7 +72,8 @@ export function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput): Promi
     input.signal.addEventListener("abort", cancel, { once: true });
     const receive = (chunk: Buffer, stream: "stdout" | "stderr") => { try { input.receive(chunk, stream); } catch { outputRefused = true; cancel(); } };
     child.stdout.on("data", (chunk: Buffer) => receive(chunk, "stdout")); child.stderr.on("data", (chunk: Buffer) => receive(chunk, "stderr"));
-    child.stdin.write(`${JSON.stringify({ executable: input.executable, arguments: input.arguments, cwd: input.cwd, environmentNames: Object.keys(input.environment), timeoutMs: input.timeoutMs, operationId: input.operationId, jobName, receiptPath: input.receiptPath, jobId: input.jobId, attempt: input.attempt, sessionId: input.sessionId, ownerProcessId: input.owner.processId, ownerCreationTime: input.owner.creationTime })}\n`);
+    // Values cross only this private anonymous pipe after compilation; they are never persisted or logged.
+    child.stdin.write(`${JSON.stringify({ executable: input.executable, arguments: input.arguments, cwd: input.cwd, environmentNames: Object.keys(input.environment), environmentValues: input.environment, timeoutMs: input.timeoutMs, operationId: input.operationId, jobName, receiptPath: input.receiptPath, jobId: input.jobId, attempt: input.attempt, sessionId: input.sessionId, ownerProcessId: input.owner.processId, ownerCreationTime: input.owner.creationTime })}\n`);
     if (input.signal.aborted) cancel();
     const close = () => { clearTimeout(timer); input.signal.removeEventListener("abort", cancel); };
     child.once("error", () => { close(); fail(new Error("Native operation owner unavailable")); });

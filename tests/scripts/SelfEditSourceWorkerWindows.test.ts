@@ -135,6 +135,7 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     expect(existsSync(join(project.rootPath, "workspaces", `selfedit-${made.jobId}`, "repo", ".env"))).toBe(false); expect(JSON.stringify([first, missing, unknown, final])).not.toContain(canary); expect(requests).toBeGreaterThan(4);
     expect(final.result).toMatchObject({ phase: SelfEditPhase.Handoff, sourceMerged: true, attempt: 2 });
     writeFileSync(join(deployment, "fixture-finish"), "done");
+    await owner.currentLease(AbortSignal.timeout(5000));
     await withTimeout(10, async () => { for (;;) { const current = await owner!.observeController(launchId, AbortSignal.timeout(3000)); if (current.kind === "stopped") break; await Bun.sleep(50); } }, () => new Error("STALE: controller stop"));
     progress("real Source proof, original policy and all owned source trees stopped");
   } finally {

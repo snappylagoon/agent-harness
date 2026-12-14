@@ -179,6 +179,10 @@ export class SelfEditExecution implements IAiToolRuntime {
   }
 
   private async spawn(executable: string, args: readonly string[], environment: Record<string, string>, timeoutMs: number, signal?: AbortSignal): Promise<{ output: string; receipt: SelfEditOperationReceipt }> {
+    // Bun's implicit lookup can retain the process-start PATH. The installed worker
+    // sets its reviewed Git-only resolver after boot; never fall back to a bare name.
+    const actual = executable === process.execPath ? executable : Bun.which(executable, { PATH: process.env["PATH"] ?? "" });
+    if (!actual) throw new Error("Trusted candidate executable is unavailable");
     const operationId = newId(), folder = join(dirname(this.options.receipt.execution.storagePath), "operations");
     mkdirSync(folder, { recursive: true, mode: 0o700 }); noLinks(folder);
     const intent: SelfEditOperationIntent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: this.options.jobId, attempt: this.options.attempt, sessionId: this.childSessionId!, owner: this.options.owner };
@@ -190,7 +194,6 @@ export class SelfEditExecution implements IAiToolRuntime {
     for (const one of signals) { one.addEventListener("abort", abort, { once: true }); if (one.aborted) abort(); }
     let output = Buffer.alloc(0), receipt: SelfEditOperationReceipt | undefined;
     try {
-      const actual = Bun.which(executable) ?? executable;
       receipt = await runSelfEditOwnedProcess({ owner: this.options.owner, jobId: this.options.jobId, attempt: this.options.attempt, sessionId: this.childSessionId!, operationId, executable: actual, arguments: args, cwd: this.options.receipt.rootPath, environment, timeoutMs, receiptPath: join(folder, `${operationId}.json`), signal: controller.signal,
         receive: chunk => {
           if (controller.signal.aborted) return;

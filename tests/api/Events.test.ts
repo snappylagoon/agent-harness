@@ -184,3 +184,30 @@ describe("a token revoked mid-stream", () => {
     expect(await frames.closedWith()).toBe(4401);
   });
 });
+
+describe("the scope of an event type", () => {
+  const scoped = (scopes: string[]) => ({ caller: ANN, tenant: "default", scopes });
+  const cases = [
+    ["issue.*", ["events:read"], "issues:read"],
+    ["session.created", ["events:read", "issues:read"], "sessions:read"],
+    ["session.project_changed", ["events:read", "sessions:read"], "projects:read"],
+    ["approval.asked", ["events:read", "sessions:read"], "approvals:read"],
+    ["host.restarting", ["events:read"], null],
+    ["self_edit.*", ["events:read"], "admin:operator"],
+    ["**", ["events:read"], "browser:read"],
+    ["**", ["*"], null],
+    ["issue.*", ["events:read", "issues:read"], null],
+  ] as const;
+
+  test.each(cases)("a token without issues:read cannot subscribe to issue.*: %s with %j needs %s", async (pattern, scopes, missing) => {
+    const refused = (): Promise<unknown> => (async () => { const items = HOST_STREAMS["events.subscribe"]!({ host: running.host, caller: scoped([...scopes]), signal: AbortSignal.abort() } as unknown as CallContext, { types: [pattern] }); return items.next(); })();
+    const output = await running.server.dispatch({ method: "events.read", params: { types: [pattern], limit: 1 }, caller: scoped([...scopes]) });
+    if (missing === null) {
+      expect(output.ok).toBe(true);
+      await expect(refused()).resolves.toBeDefined();
+    } else {
+      expect(output).toMatchObject({ ok: false, error: { code: "forbidden_scope", details: { required: missing } } });
+      await expect(refused()).rejects.toMatchObject({ code: "forbidden_scope" });
+    }
+  });
+});

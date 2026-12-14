@@ -1,5 +1,8 @@
 //! Narrow stdio bridge over the existing protected Windows kernel lease and process-birth owner.
 #[cfg(windows)]
+#[path = "ManagedBrowser.rs"]
+mod managed_browser;
+#[cfg(windows)]
 #[path = "ManagedOwner.rs"]
 mod managed_owner;
 #[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
@@ -13,7 +16,24 @@ fn main() -> std::io::Result<()> {
         os::windows::fs::{MetadataExt, OpenOptionsExt},
         path::Path,
     };
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    let desktop_client = if args.first().map(String::as_str) == Some("--desktop-client") {
+        if args.len() != 5 {
+            return Err(io::Error::other("invalid_desktop_client"));
+        }
+        let client = native::windows_owner::ProcessIdentity {
+            pid: args[1]
+                .parse()
+                .map_err(|_| io::Error::other("invalid_desktop_client"))?,
+            created_at: args[2]
+                .parse()
+                .map_err(|_| io::Error::other("invalid_desktop_client"))?,
+        };
+        args.drain(..3);
+        Some(native::windows_owner::DesktopClient::open(&client)?)
+    } else {
+        None
+    };
     if args.first().map(String::as_str) == Some("--owner-request") {
         use native::windows_owner::{private_owner_request, ProcessIdentity};
         use std::time::{Duration, Instant};
@@ -111,6 +131,7 @@ fn main() -> std::io::Result<()> {
                     &mut deployment_generation,
                     sg,
                     dg,
+                    desktop_client,
                 );
             }
             value if value.starts_with("PIN ") => {

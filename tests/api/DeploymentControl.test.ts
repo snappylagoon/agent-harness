@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { DeploymentAdmission, createDeploymentControl, readDeploymentWitness } from "@agent-harness/api";
+import { DeploymentAdmission, DeploymentPurpose, createDeploymentControl, readDeploymentWitness } from "@agent-harness/api";
 import { ANN, cleanup, startServer } from "./Support";
 import { join } from "node:path";
 afterEach(cleanup);
@@ -14,6 +14,8 @@ test("private continuity ACK leaves writes closed until explicit release and exa
   expect(proof.ok).toBe(true);
   if (!proof.ok || proof.kind !== "probe") throw new Error("fixture_probe_failed");
   expect(await control(request)).toEqual(proof);
+  const expected=structuredClone(proof);const mutable=await control(request);if(mutable.ok&&mutable.kind==="probe")mutable.data.cursor+=99;
+  expect(await control(request)).toEqual(expected);
   expect(await control({ ...request, cursor: 1 })).toMatchObject({ ok: false, code: "refused" });
   expect(await control({ ...base, request_id: "ack-fixture", kind: "ack", session_id: session.id, cursor: proof.data.cursor })).toMatchObject({ ok: true, kind: "ack" });
   expect(admission.acceptedUserWrites).toBe(false);
@@ -51,4 +53,15 @@ test("private request capacity refuses new commands without evicting an accepted
   for (let i = 1; i < 64; i++) await control({ ...first, request_id: `observe-${i}` });
   expect(await control({ ...first, request_id: "overflow", kind: "release" })).toMatchObject({ ok: false, code: "refused" });
   expect(await control(first)).toEqual(result); expect(admission.phase).toBe("probation");
+});
+test.each([DeploymentPurpose.Job,DeploymentPurpose.Bootstrap])("%s purpose cannot substitute bootstrap ACK for accepted-job continuity",async(purpose)=>{
+  const admission=new DeploymentAdmission("fixture",1,purpose);const running=await startServer({},{deploymentAdmission:admission});
+  const control=createDeploymentControl(running.host,running.server,admission,()=>{throw new Error("not_reached");});
+  const reply=await control({request_id:"bootstrap-ack",receipt_id:"fixture",generation:1,deadline:Date.now()+1000,kind:"bootstrap_ack"});
+  expect(reply.ok).toBe(purpose===DeploymentPurpose.Bootstrap);
+  expect(admission.acceptedUserWrites).toBe(false);
+  if(purpose===DeploymentPurpose.Bootstrap){
+    expect(()=>admission.recordContinuity("fixture",{generation:1,sessionId:"invented-session",cursor:0})).toThrow("deployment_continuity_stale");
+    expect(await control({request_id:"bootstrap-release",receipt_id:"fixture",generation:1,deadline:Date.now()+1000,kind:"release"})).toMatchObject({ok:true});
+  }else await expect(running.server.releaseDeployment("fixture")).rejects.toThrow("deployment_ack_required");
 });

@@ -3,6 +3,8 @@
 // Pure: no Tauri, no file system. The caller runs the plan's steps. The triple is an argument (src cannot import scripts/).
 
 export const SIDECAR_BASE_NAME = "agent-harness-api";
+/** Legacy packed-artifact filename metadata, independent from permission to execute a managed installation. */
+export const BUNDLED_SIDECAR_PROGRAM = `binaries/${SIDECAR_BASE_NAME}`;
 export const SIDECAR_BINARIES_DIR = "binaries";
 export const ACTIVE_SIDECAR_FILE = "sidecar-active.json";
 export const PREV_SUFFIX = ".prev";

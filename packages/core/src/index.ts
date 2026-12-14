@@ -5,7 +5,7 @@
  */
 
 export { type AiCaller, AiCallerKind, AiCallerSchema } from "./Caller";
-export { type Deferred, deferred, withTimeout } from "./Async";
+export { AsyncLock, type Deferred, deferred, withTimeout } from "./Async";
 export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";

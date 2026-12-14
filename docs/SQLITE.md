@@ -48,11 +48,11 @@ is without contention. Two OS processes, 150 read-wait-write transactions each (
    the same as the default, kept as a name for code that wants to say so.
 2. **A unit still holds the write lock from its first write to its commit.** Do not `await` slow work (a model call, a network call) between a
    write and the commit: every other connection waits for it, up to `busyMs`, and then fails with `SQLITE_BUSY`. Within one storage the units
-   are shared (one connection), so this is about the other connection or process.
+   lease one connection in turn, so another logical unit also waits until settlement.
 3. **`busyMs`** (default 5000) is how long a `begin` waits; `busyMs: 0` fails at once. **`immediate: false`** (`DEFERRED`) is the old behaviour:
    the loser of a race gets the port's `false` from the conditional updates that decide it (`claim`, `finish`, `close` ...) and an error from any other write
    that finds the file changed under it. Only a test that wants to see those failures should choose it.
-4. **One connection per process** is still what a host should open (`concurrentUnits` is false: the units are shared, `SessionEnv.openUnit` left `null`);
+4. **One connection per store** is still what a host should open (`concurrentUnits` is false: distinct logical units lease that connection, `SessionEnv.openUnit` left `null`);
    a second connection to the same file in one process is now safe, just not useful. A connection per unit needs a database with an asynchronous
    driver: PostgreSQL (`storage-mikro-postgres`: a unit per call, each on its own pooled connection). It is one more reason the database question
    (docs/specs/SELF_EDITING_AND_TRACES.md, section 5) is a real decision and not a detail.

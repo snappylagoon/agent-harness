@@ -152,6 +152,15 @@ type ControllerPublisher = Arc<(Mutex<Option<ControllerStatus>>, Condvar)>;
 struct DesktopEvents {
     revision: u64,
     event: Option<String>,
+    acknowledged: Option<DesktopAck>,
+}
+struct DesktopAck {
+    sg: u64,
+    dg: u64,
+    connection: String,
+    generation: u64,
+    birth: ProcessIdentity,
+    metadata: String,
 }
 type DesktopPublisher = Arc<(Mutex<DesktopEvents>, Condvar)>;
 fn publish_desktop(publisher: &DesktopPublisher, kind: &str, metadata: &str) -> io::Result<()> {
@@ -165,6 +174,7 @@ fn publish_desktop(publisher: &DesktopPublisher, kind: &str, metadata: &str) -> 
         "{{\"kind\":\"{kind}\",\"revision\":{},\"offer\":{metadata}}}",
         state.revision
     ));
+    state.acknowledged = None;
     publisher.1.notify_all();
     Ok(())
 }
@@ -417,6 +427,7 @@ impl Owner<'_> {
                 };
                 if changed {
                     self.browser.revoke()?;
+                    self.desktop.0.lock().map_err(|_| refused())?.acknowledged = None;
                 }
                 if changed {
                     if let Some(live) = &mut self.live {
@@ -895,6 +906,16 @@ impl Owner<'_> {
                             }
                         }
                         offer.acknowledged = true;
+                        self.desktop.0.lock().map_err(|_| refused())?.acknowledged =
+                            Some(DesktopAck {
+                                sg: self.sg,
+                                dg: self.dg,
+                                connection: live.connection_ref.clone(),
+                                generation: live.generation,
+                                birth: live.engine.identity(),
+                                metadata: offer.metadata.clone(),
+                            });
+                        self.desktop.1.notify_all();
                         Ok(format!("ACK {}", hex(&offer.metadata)))
                     }
                     _ if offer.acknowledged
@@ -1250,6 +1271,74 @@ pub fn serve(
     let desktop: DesktopPublisher =
         Arc::new((Mutex::new(DesktopEvents::default()), Condvar::new()));
     let subscriber = desktop.clone();
+    let mut ack_pipe = RestrictedPipe::create(&format!("{name}-desktop-ack"))?;
+    let ack = desktop.clone();
+    thread::spawn(move || loop {
+        let _ =
+            ack_pipe.exchange_from(Instant::now() + Duration::from_secs(31), |frame, caller| {
+                let p: Vec<_> = frame.split(' ').collect();
+                if p.len() != 7 || p[0] != "WAIT" {
+                    return "REFUSED".into();
+                }
+                let parsed = (|| -> io::Result<_> {
+                    Ok((
+                        number(p[1])?,
+                        number(p[2])?,
+                        unhex(p[3])?,
+                        number(p[4])?,
+                        number(p[5])?,
+                        birth_number(p[6])?,
+                    ))
+                })();
+                let Ok((sg, dg, connection, generation, pid, birth)) = parsed else {
+                    return "REFUSED".into();
+                };
+                let matches = |state: &DesktopEvents| {
+                    state.acknowledged.as_ref().is_some_and(|a| {
+                        a.sg == sg
+                            && a.dg == dg
+                            && a.connection == connection
+                            && a.generation == generation
+                            && u64::from(a.birth.pid) == pid
+                            && a.birth.created_at == birth
+                    })
+                };
+                let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let monitor = cancelled.clone();
+                let notify = ack.clone();
+                thread::spawn(move || {
+                    if super::native::windows_owner::wait_process_exit(
+                        &caller,
+                        Instant::now() + Duration::from_secs(26),
+                    )
+                    .unwrap_or(true)
+                    {
+                        if let Ok(_state) = notify.0.lock() {
+                            monitor.store(true, std::sync::atomic::Ordering::SeqCst);
+                            notify.1.notify_all();
+                        }
+                    }
+                });
+                let Ok(state) = ack.0.lock() else {
+                    return "REFUSED".into();
+                };
+                let Ok((state, _)) =
+                    ack.1
+                        .wait_timeout_while(state, Duration::from_secs(25), |state| {
+                            !cancelled.load(std::sync::atomic::Ordering::SeqCst) && !matches(state)
+                        })
+                else {
+                    return "REFUSED".into();
+                };
+                if cancelled.load(std::sync::atomic::Ordering::SeqCst) || !matches(&state) {
+                    return "REFUSED".into();
+                }
+                format!(
+                    "ACK {}",
+                    hex(&state.acknowledged.as_ref().unwrap().metadata)
+                )
+            });
+    });
     thread::spawn(move || loop {
         let _ = desktop_pipe.exchange(Instant::now() + Duration::from_secs(31), |frame| {
             let Some(after) = frame

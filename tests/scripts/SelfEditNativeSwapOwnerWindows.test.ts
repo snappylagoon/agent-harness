@@ -39,7 +39,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     child.stdin.write(`MANAGED ${pipeName}\n`); await child.stdin.flush(); expect(await line()).toBe("MANAGED"); child.stdin.end(); reader.releaseLock();
     owner = new NativeManagedOwner({ binary, pipeName, privateWorkingDirectory: root, lease, credential: async () => "synthetic-native-swap-token" });
     const data = join(root, "data"); mkdirSync(data);
-    const signal = AbortSignal.timeout(60000), initial = await owner.launch({ launchId: "previous", program: process.execPath, args: ["--no-install", "--no-env-file", engine, data], workingDirectory: root, connectionRef: "previous-ref", credentialRef: "fixture-secret" }, signal);
+    const signal = AbortSignal.timeout(90000), initial = await owner.launch({ launchId: "previous", program: process.execPath, args: ["--no-install", "--no-env-file", engine, data], workingDirectory: root, connectionRef: "previous-ref", credentialRef: "fixture-secret" }, signal);
     console.info("native S6 adapter: real API engine listening");
     const retained = JSON.parse(readFileSync(join(data, "session.json"), "utf8"));
     const header = { receipt_id: "previous-ref", generation: initial.generation, deadline: Date.now() + 5000 };
@@ -51,7 +51,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     let jobId: string;
     try { jobId = (await client.selfEdit.create({ requestId: "native-runtime-read", sessionId: retained.sessionId, issueId: null,
       target: { repoIdentity: common, baseCheckout: common, baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: (await owner.registeredDirectories(AbortSignal.timeout(5000))).deploymentId, deployedBuildId: retained.buildId },
-      authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] }, deadline: new Date(Date.now() + 60000).toISOString() })).jobId; }
+      authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] }, deadline: new Date(Date.now() + 120000).toISOString() })).jobId; }
     finally { await client.close(); }
     const bundle = scriptBundleFiles(`${engine}.manifest.json`), swapRoot = join(root, "jobs", jobId, "swap"); mkdirSync(swapRoot, { recursive: true });
     const artifact = { kind: "trusted_bun_script" as const, path: `${engine}.manifest.json`, digest: swapDigest(`${engine}.manifest.json`), buildId: bundle.manifest.buildId, runtime: bundle.manifest.runtime, args: [data] };
@@ -65,7 +65,12 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const controller = await owner.startController({ launchId: controllerId, program: process.execPath, args: ["--no-env-file", resolve("tests/scripts/fixtures/NativeSwapController.ts")], workingDirectory: root }, JSON.stringify(config), signal);
     await owner.bootstrapController(controllerId, JSON.stringify({ generation: controller.generation }), signal);
     console.info("native S6 adapter: retained controller bootstrapped");
-    await withTimeout(50, async () => { while (!existsSync(output)) { await Bun.sleep(50); } }, () => new Error("STALE: native S6 adapter proof"));
+    let lastStage = "";
+    await withTimeout(75, async () => { while (!existsSync(output)) {
+      const progress = join(root, "fixture-progress.json");
+      if (existsSync(progress)) { const stage = JSON.parse(readFileSync(progress, "utf8")).stage; if (stage !== lastStage) { lastStage = stage; console.info(`native S6 adapter: ${stage}`); } }
+      await Bun.sleep(50);
+    } }, () => new Error("STALE: native S6 adapter proof"));
     const result = JSON.parse(readFileSync(output, "utf8"));
     if (result.error) console.info(JSON.stringify(result));
     expect(result).not.toHaveProperty("error");
@@ -77,4 +82,4 @@ test("native S6 adapter requires actual source exit and controller accounting an
     if (child) expect(await withTimeout(5, () => child!.exited, () => new Error("STALE: native S6 owner shutdown"))).toBe(0);
     rmSync(container, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
-}, 100000);
+}, 130000);

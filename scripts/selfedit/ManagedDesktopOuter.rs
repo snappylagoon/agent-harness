@@ -3,6 +3,10 @@
 #[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
 mod native;
 mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
+#[repr(u8)]enum StartupStage{Installation,Data,Publisher,Desktop,Arm,Consume,Observed}
+static STAGE:std::sync::atomic::AtomicU8=std::sync::atomic::AtomicU8::new(0);
+fn stage(value:StartupStage){STAGE.store(value as u8,std::sync::atomic::Ordering::Relaxed);}
+fn stage_name()->&'static str{match STAGE.load(std::sync::atomic::Ordering::Relaxed){0=>"installation",1=>"data",2=>"publisher",3=>"desktop",4=>"arm",5=>"consume",6=>"observed",_=>"unknown"}}
 #[cfg(windows)]
 fn run()->std::io::Result<()> {
     use native::{normal_provider::{FixedReferences,NormalClosure,NormalFile},reviewed_artifact::{digest,pin_path,random_reference,ReviewedArtifact},windows_owner::{create_restricted_root,held_file_identity,private_owner_request,process_identity,self_identity,verify_restricted_root,DesktopClient,Descriptor,ProcessIdentity}};
@@ -28,6 +32,7 @@ fn run()->std::io::Result<()> {
         for name in ["APPDATA","LOCALAPPDATA","TEMP","TMP"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}command
     }
     if std::env::args_os().count()!=1{return Err(refused())}
+    stage(StartupStage::Installation);
     let deadline=Instant::now()+Duration::from_secs(30);let own=self_identity()?;
     let executable=std::env::current_exe()?.canonicalize()?;let root=executable.parent().ok_or_else(refused)?;
     if executable.file_name()!=Some(std::ffi::OsStr::new("normal-outer.exe"))||root.parent().and_then(Path::file_name)!=Some(std::ffi::OsStr::new("managed")){return Err(refused())}
@@ -42,6 +47,7 @@ fn run()->std::io::Result<()> {
     let app_path=root.parent().and_then(Path::parent).ok_or_else(refused)?.join("agent-harness-app.exe");
     let app=ReviewedArtifact{path:app_path.clone(),digest:digest(&mut File::open(&app_path)?,deadline)?};let _app_pin=app.pin(deadline)?;
     let system=native::windows_owner::trusted_system_root()?;
+    stage(StartupStage::Data);
     let data=match std::env::var_os("AGENT_HARNESS_DATA_DIR"){Some(value)if !value.is_empty()=>PathBuf::from(value),_=>{
         // The same RoamingAppData owner used by Tauri app_data_dir; no fallback to cwd or a profile file.
         #[repr(C)]struct Guid(u32,u16,u16,[u8;8]);
@@ -62,6 +68,7 @@ fn run()->std::io::Result<()> {
         let identity=process_identity(child.id(),child.as_raw_handle())?;println!("NORMAL_DESKTOP_RECONNECTED {} {}",identity.pid,identity.created_at);return Ok(())
     }
     let nonce=random_reference()?;let publisher_name=format!("normal-provider-{nonce}");
+    stage(StartupStage::Publisher);
     // These are the only two environment lookups in the outer credential owner. No dotenv, user-layer refs or map enumeration.
     let deepseek=Secret(if matches!(references,FixedReferences::Deepseek|FixedReferences::Both){match std::env::var("DEEPSEEK_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
     let openrouter=Secret(if matches!(references,FixedReferences::Openrouter|FixedReferences::Both){match std::env::var("OPENROUTER_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
@@ -77,6 +84,7 @@ fn run()->std::io::Result<()> {
     writeln!(input,"NORMAL_PROVIDER1\t{nonce}\t{}\t{}\t{}\t{}",closure.manifest.digest,references.wire(),deepseek.0.len(),openrouter.0.len())?;input.write_all(&deepseek.0)?;input.write_all(b"\n")?;input.write_all(&openrouter.0)?;input.write_all(b"\n")?;input.flush()?;
     drop(deepseek);drop(openrouter);
     let (read,mut parent_input)=input_pair()?;
+    stage(StartupStage::Desktop);
     let mut desktop=PendingApp(Some(app_command(&app_path,&data,&system).stdin(Stdio::from(read)).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn()?));
     let desktop_identity=process_identity(desktop.0.as_ref().unwrap().id(),desktop.0.as_ref().unwrap().as_raw_handle())?;let desktop_client=DesktopClient::open(&desktop_identity)?;
     if !desktop_client.same_image_file(&File::open(&app_path)?)?{return Err(refused())}
@@ -84,6 +92,7 @@ fn run()->std::io::Result<()> {
     let output=desktop.0.as_mut().unwrap().stdout.take().ok_or_else(refused)?;let(send,receive)=mpsc::sync_channel(1);
     std::thread::spawn(move||{let mut input=io::BufReader::new(output);loop{let mut bytes=Vec::new();let result=(&mut input).take(2049).read_until(b'\n',&mut bytes);if !matches!(result,Ok(1..=2048))||bytes.last()!=Some(&b'\n'){let _=send.send(Err(refused()));break}let result=String::from_utf8(bytes).map_err(|_|refused());if send.send(result).is_err(){break}}});
     let frame=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let p:Vec<_>=frame.trim_end_matches('\n').split(' ').collect();
+    stage(StartupStage::Arm);
     if p.len()!=12||p[0]!="NORMAL_ARM1"||p[10]!=nonce||p[11]!=closure.manifest.digest||p[9]!=data_id||!desktop_client.is_running(){return Err(refused())}
     let owner=ProcessIdentity{pid:u32::try_from(positive(p[2])?).map_err(|_|refused())?,created_at:positive(p[3])?};let owner_client=DesktopClient::open(&owner)?;
     if !owner_client.same_image(&publisher_client)||!owner_client.is_running(){return Err(refused())}
@@ -95,12 +104,16 @@ fn run()->std::io::Result<()> {
     if query("CURRENT")?!=format!("LEASE {} {} {sg} {dg}",owner.pid,owner.created_at){return Err(refused())}
     let directories=query("DIRECTORIES")?;let dirs:Vec<_>=directories.split(' ').collect();if dirs.len()!=6||dirs[0]!="DIRECTORIES"||dirs[3]!=source_id||dirs[4]!=deployment_id||dirs[5]!=format!("deployment:{deployment_id}"){return Err(refused())}
     writeln!(input,"NORMAL_ARM1\t{}\t{}\t{source_id}\t{deployment_id}\t{data_id}\t{sg}\t{dg}\t{}\nNORMAL_FINISH1",owner.pid,owner.created_at,p[6])?;input.flush()?;drop(input);
+    stage(StartupStage::Consume);
     let consumed=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let c:Vec<_>=consumed.trim_end_matches('\n').split(' ').collect();
-    if c.len()!=7||c[0]!="NORMAL_CONSUMED"||c[1]!=nonce||c[2]!=closure.manifest.digest||c[5]!=dg.to_string()||c[6]!=p[6]||!desktop_client.is_running(){return Err(refused())}
+    if c.len()!=7||c[0]!="NORMAL_CONSUMED"||c[1]!=nonce||c[2]!=closure.manifest.digest||c[6]!=p[6]||!desktop_client.is_running(){return Err(refused())}
+    // Endpoint generations advance for controller and engine launches independently of the held directory generation.
+    let endpoint_generation=positive(c[5])?;if endpoint_generation>9007199254740991{return Err(refused())}
     let engine=ProcessIdentity{pid:u32::try_from(positive(c[3])?).map_err(|_|refused())?,created_at:positive(c[4])?};let engine_client=DesktopClient::open(&engine)?;
-    if !engine_client.same_image_file(&File::open(root.join("runtime/bun.exe"))?)?||!query(&format!("OBSERVE {}",p[6]))?.starts_with(&format!("RUNNING {dg} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
+    if !engine_client.same_image_file(&File::open(root.join("runtime/bun.exe"))?)?||!query(&format!("OBSERVE {}",p[6]))?.starts_with(&format!("RUNNING {endpoint_generation} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
+    stage(StartupStage::Observed);
     drop(publisher);
     // Native owner now owns the exact engine and desktop. No raw value, length or secret-derived digest is reported.
     desktop.0.take();println!("NORMAL_DESKTOP_STARTED {} {}",desktop_identity.pid,desktop_identity.created_at);Ok(())
 }
-fn main(){#[cfg(windows)]if run().is_ok(){return}eprintln!("normal_desktop_outer_refused");std::process::exit(1);}
+fn main(){#[cfg(windows)]if run().is_ok(){return}eprintln!("normal_desktop_outer_refused:{}",stage_name());std::process::exit(1);}

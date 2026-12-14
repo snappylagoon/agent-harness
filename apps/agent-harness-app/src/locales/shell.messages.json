@@ -2,6 +2,8 @@
   { "id": "app.shell.navigation", "message": "Shell", "comment": "Accessible name of the global navigation rail." },
   { "id": "app.shell.home", "message": "Home", "comment": "Rail link, accessible name and tooltip." },
   { "id": "app.shell.newSession", "message": "New session", "comment": "Rail link, accessible name and tooltip." },
+  { "id": "app.shell.newOrchestratorSession", "message": "New orchestrator session", "comment": "Rail link in the Projects segment with a project selected, accessible name and tooltip." },
+  { "id": "app.shell.newOrchestratorPickProject", "message": "Choose a project to start an orchestrator session", "comment": "Rail link in the Projects segment with no project selected, accessible name and tooltip; it opens the project list." },
   { "id": "app.shell.chats", "message": "Chats", "comment": "Rail workspace button, accessible name and tooltip." },
   { "id": "app.shell.projects", "message": "Projects", "comment": "Rail workspace button, accessible name and tooltip." },
   { "id": "app.shell.settings", "message": "Settings", "comment": "Rail link, accessible name and tooltip." },

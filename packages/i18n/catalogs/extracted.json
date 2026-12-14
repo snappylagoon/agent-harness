@@ -387,6 +387,14 @@
     "message": "Shell",
     "comment": "Accessible name of the global navigation rail."
   },
+  "app.shell.newOrchestratorPickProject": {
+    "message": "Choose a project to start an orchestrator session",
+    "comment": "Rail link in the Projects segment with no project selected, accessible name and tooltip; it opens the project list."
+  },
+  "app.shell.newOrchestratorSession": {
+    "message": "New orchestrator session",
+    "comment": "Rail link in the Projects segment with a project selected, accessible name and tooltip."
+  },
   "app.shell.newSession": {
     "message": "New session",
     "comment": "Rail link, accessible name and tooltip."

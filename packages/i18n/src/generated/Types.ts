@@ -97,6 +97,8 @@ export interface MessageValues {
   "app.shell.iconsOnly": { "pixels": string | number };
   "app.shell.labelsShown": { "pixels": string | number };
   "app.shell.navigation": {  };
+  "app.shell.newOrchestratorPickProject": {  };
+  "app.shell.newOrchestratorSession": {  };
   "app.shell.newSession": {  };
   "app.shell.projects": {  };
   "app.shell.resize": {  };

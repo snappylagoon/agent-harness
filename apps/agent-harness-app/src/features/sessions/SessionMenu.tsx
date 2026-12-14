@@ -20,25 +20,23 @@ import { useOpenAutomation } from "../automation/AutomationProvider";
 
 export type SessionMenuRow = SessionRef & { readonly state: string };
 
-export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, className?: string) => ReactNode; dialogs: ReactNode } {
+export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, className?: string) => ReactNode; /** The same actions as plain handlers, for the row's context menu. */ handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
   const actions = useSessionActions();
   const openAutomation = useOpenAutomation();
   const [dialog, send] = useReducer(reduceSessionDialog, CLOSED_SESSION_DIALOG);
   const close = (kind: Kind) => (): void => send({ type: SessionDialogEventType.Close, kind });
   const open = (kind: typeof SessionDialogKind.Rename | typeof SessionDialogKind.Archive | typeof SessionDialogKind.Delete, session: SessionRef): void => send({ type: SessionDialogEventType.Open, dialog: { kind, session } });
+  const handlers = (row: SessionMenuRow): SessionMenuHandlers => ({
+    onRename: () => open(SessionDialogKind.Rename, row),
+    onSettings: () => send({ type: SessionDialogEventType.Open, dialog: { kind: SessionDialogKind.Settings, sessionId: row.id } }),
+    onAutomation: () => openAutomation(row.id),
+    onArchive: () => open(SessionDialogKind.Archive, row),
+    onRestore: () => actions.restore.mutate(row.id),
+    onDelete: () => open(SessionDialogKind.Delete, row),
+  });
   return {
-    menu: (row, className) => (
-      <SessionMenu
-        row={row}
-        {...(className === undefined ? {} : { className })}
-        onRename={() => open(SessionDialogKind.Rename, row)}
-        onSettings={() => send({ type: SessionDialogEventType.Open, dialog: { kind: SessionDialogKind.Settings, sessionId: row.id } })}
-        onAutomation={() => openAutomation(row.id)}
-        onArchive={() => open(SessionDialogKind.Archive, row)}
-        onRestore={() => actions.restore.mutate(row.id)}
-        onDelete={() => open(SessionDialogKind.Delete, row)}
-      />
-    ),
+    handlers,
+    menu: (row, className) => <SessionMenu row={row} {...(className === undefined ? {} : { className })} {...handlers(row)} />,
     dialogs: (
       <>
         <RenameSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Rename)} onClose={close(SessionDialogKind.Rename)} />
@@ -54,13 +52,13 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
   };
 }
 
-type Handlers = { onRename: () => void; onSettings: () => void; onAutomation: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
+export type SessionMenuHandlers = { onRename: () => void; onSettings: () => void; onAutomation: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
 
 /**
  * The ellipsis button. It sits over the right end of a row (`group/row` on the row): shown while the pointer is on the row, while focus is in
  * it, while its menu is open, and always where there is no hover (touch). A sibling of the row's link, so opening it never navigates.
  */
-function SessionMenu({ row, className, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string } & Handlers) {
+function SessionMenu({ row, className, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string } & SessionMenuHandlers) {
   const archived = isArchived(row);
   const name = sessionName(row.title);
   return (

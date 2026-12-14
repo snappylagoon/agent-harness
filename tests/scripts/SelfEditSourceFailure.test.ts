@@ -15,6 +15,7 @@ test.each([
   [new Error("integration_stale_proof"), C.PromotionProofRefused],
   [new Error("integration_tampered_proof"), C.PromotionProofRefused],
   [new Error("source_git_scope_invalid"), C.PromotionGitScopeRefused],
+  [new Error("integration_dirty_checkout"), C.PromotionDirtyCheckout],
   [new Error("promotion_lease_roots_mismatch synthetic_private_canary"), C.DriverRefused],
   [new Error("self_edit_binding_redactor_refused"), C.BindingRedactorRefused],
   [new Error("self_edit_binding_current_refused"), C.BindingCurrentRefused],

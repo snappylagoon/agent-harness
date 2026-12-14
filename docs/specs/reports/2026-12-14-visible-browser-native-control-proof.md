@@ -45,6 +45,12 @@ Verification: offline locked native build and actual execution passed, fixture P
 
 Ignored evidence root: `.tmp/browser-gate-run-control-proof-1nhgej22/`, containing native log, fixed AX assertion snapshot, JSON receipt, viewport PNG and owned HWND PNG. The evidence says `modelDriven:false`. It is **not** a real DeepSeek run, production controller receipt, hostile network/renderer proof, source executor receipt or complete browser delivery. Fresh fixture shell/content profiles were removed after exit; compiled task-local build cache and sanitized synthetic evidence remain. No command went stale.
 
+### Same-document replacement follow-up
+
+The fixed page now deliberately clones/replaces the original textbox, preserving the same role/name/HTML ID while remaining on the same document. Native input `replace-me` triggers that page-owned mutation. Private `DOMSnapshot.captureSnapshot` checks the current document URL and connected backend-node identities; the original ref must be absent before any further input. Only a fresh AX snapshot can resolve the replacement, and its backend identity must differ. No Runtime evaluator, selector lookup or mutation replay is used. This is operation-level stale-ref feasibility evidence, not the complete production opaque-ref map implementation.
+
+Run `playwright-runtime-control-native-replaced` passed with page epoch still 1, original element ref rejected, new identity resolved, then text/click/result/capture passed. Native exit 0 in 10.6 seconds; all fresh profile data removed by 12.2 seconds. Evidence root `.tmp/browser-gate-run-control-proof-s_cf0pzx/` contains the bounded JSON receipt and owned page/window captures. The preceding offline locked rebuild took 14.9 seconds. This new private method is confirmed on installed WebView2 159.0.4402.55; unsupported runtimes must refuse rather than exposing a generic fallback. No command went stale.
+
 ## Reviewed production boundary and pending integration
 
 Coordinator approved the typed `BrowserController.perform` direction after this mechanism proof, with canonical pure protocol `BrowserAutomation` types owned by the backend lead. Trusted identity includes tenant/session/pane/instance/lease/grant; each action has identity, action ID and deadline. Safe-integer page/lease epochs and opaque document/snapshot identifiers fence stale work. Model actions are only open, navigate, snapshot, click, type, screenshot and close; element references are native-owned, not model CSS selectors, coordinates, code, paths or debugger methods.

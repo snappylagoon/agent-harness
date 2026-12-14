@@ -21,11 +21,17 @@ struct Proof {
     epoch: Cell<u64>,
     expected: Cell<u64>,
     input: Cell<i64>,
+    original_input: Cell<i64>,
+    target: String,
     button: Cell<i64>,
     terminal: Cell<bool>,
 }
 #[derive(Clone, Copy, Debug)]
 enum Step {
+    SnapshotInitial,
+    FocusInitial,
+    InsertReplacement,
+    ValidateReplaced,
     Snapshot,
     Focus,
     Insert,
@@ -59,8 +65,12 @@ fn dispatch(p: Rc<Proof>, step: Step) -> Result<(), String> {
         return Err("Stale native page epoch".into());
     }
     let (method, params) = match step {
-        Step::Snapshot | Step::Assert => ("Accessibility.getFullAXTree", json!({"depth":6})),
-        Step::Focus => ("DOM.focus", json!({"backendNodeId":p.input.get()})),
+        Step::SnapshotInitial | Step::Snapshot | Step::Assert => {
+            ("Accessibility.getFullAXTree", json!({"depth":6}))
+        }
+        Step::FocusInitial | Step::Focus => ("DOM.focus", json!({"backendNodeId":p.input.get()})),
+        Step::InsertReplacement => ("Input.insertText", json!({"text":"replace-me"})),
+        Step::ValidateReplaced => ("DOMSnapshot.captureSnapshot", json!({"computedStyles":[]})),
         Step::Insert => ("Input.insertText", json!({"text":"native typed proof"})),
         Step::Box => ("DOM.getBoxModel", json!({"backendNodeId":p.button.get()})),
         Step::Move(x, y) => (
@@ -90,12 +100,25 @@ fn dispatch(p: Rc<Proof>, step: Step) -> Result<(), String> {
             if output.len() > if matches!(step,Step::Capture) {2*1024*1024} else {128*1024} { return Err("Native result byte ceiling".into()); }
             let value: Value = serde_json::from_str(&output).map_err(|e|e.to_string())?;
             let next = match step {
-                Step::Snapshot => {
+                Step::SnapshotInitial | Step::Snapshot => {
                     let nodes = value["nodes"].as_array().ok_or("Missing accessibility nodes")?;
                     if nodes.len()>200 { return Err("Accessibility node ceiling".into()); }
                     let find = |role:&str,name:&str| nodes.iter().find(|n|n["role"]["value"]==role&&n["name"]["value"]==name).and_then(|n|n["backendDOMNodeId"].as_i64()).ok_or("Fixed fixture element missing");
                     owner.input.set(find("textbox","Owned input")?); owner.button.set(find("button","Apply")?);
+                    if matches!(step,Step::SnapshotInitial) {owner.original_input.set(owner.input.get());return dispatch(owner.clone(),Step::FocusInitial);}
+                    if owner.input.get()==owner.original_input.get(){return Err("Replacement unexpectedly rebound the original ref".into());}
                     Step::Focus
+                },
+                Step::FocusInitial=>Step::InsertReplacement,
+                Step::InsertReplacement=>Step::ValidateReplaced,
+                Step::ValidateReplaced=> {
+                    let document=value["documents"].as_array().and_then(|d|d.first()).ok_or("Missing current document snapshot")?;
+                    let url_index=document["documentURL"].as_u64().ok_or("Missing current document URL")? as usize;
+                    if value["strings"].get(url_index).and_then(Value::as_str)!=Some(owner.target.as_str()){return Err("Unexpected document identity".into());}
+                    let connected=document["nodes"]["backendNodeId"].as_array().ok_or("Missing native connected node identities")?;
+                    if connected.iter().any(|id|id.as_i64()==Some(owner.original_input.get())){return Err("Removed original node still connected; stale action must refuse".into());}
+                    println!("CONTROL_PROOF same-document original element ref rejected before any further input; fresh snapshot required");
+                    Step::Snapshot
                 },
                 Step::Focus => Step::Insert,
                 Step::Insert => Step::Box,
@@ -121,7 +144,7 @@ fn dispatch(p: Rc<Proof>, step: Step) -> Result<(), String> {
                     let png=base64::engine::general_purpose::STANDARD.decode(value["data"].as_str().ok_or("Missing screenshot")?).map_err(|e|e.to_string())?;
                     if png.len()>1024*1024||png.len()<24||&png[..8]!=b"\x89PNG\r\n\x1a\n" {return Err("Screenshot ceiling or invalid PNG".into());}
                     std::fs::write(owner.root.join("native-control-viewport.png"),&png).map_err(|e|e.to_string())?;
-                    owner.finish(json!({"pageEpoch":owner.expected.get(),"snapshot":"bounded AX role/name and native backend IDs private to owner","typedInput":true,"clickedElement":true,"visibleAssertion":true,"bridgeAbsent":true,"nativeWindowAndControllerVisible":true,"pngBytes":png.len(),"pngWidth":u32::from_be_bytes(png[16..20].try_into().unwrap()),"pngHeight":u32::from_be_bytes(png[20..24].try_into().unwrap()),"genericEvaluator":false,"remoteDebuggingPort":false,"modelDriven":false}));
+                    owner.finish(json!({"pageEpoch":owner.expected.get(),"sameDocumentOriginalRefRejected":true,"freshSnapshotResolvedNewIdentity":true,"snapshot":"bounded AX role/name and native backend IDs private to owner","typedInput":true,"clickedElement":true,"visibleAssertion":true,"bridgeAbsent":true,"nativeWindowAndControllerVisible":true,"pngBytes":png.len(),"pngWidth":u32::from_be_bytes(png[16..20].try_into().unwrap()),"pngHeight":u32::from_be_bytes(png[20..24].try_into().unwrap()),"genericEvaluator":false,"remoteDebuggingPort":false,"modelDriven":false}));
                     return Ok(());
                 }
             };
@@ -173,6 +196,8 @@ pub fn create(
         epoch: Cell::new(0),
         expected: Cell::new(0),
         input: Cell::new(0),
+        original_input: Cell::new(0),
+        target: target.clone(),
         button: Cell::new(0),
         terminal: Cell::new(false),
     });
@@ -208,7 +233,7 @@ pub fn create(
                     }
                 }
                 completed.expected.set(completed.epoch.get());
-                if let Err(error) = dispatch(completed.clone(), Step::Snapshot) {
+                if let Err(error) = dispatch(completed.clone(), Step::SnapshotInitial) {
                     completed.finish(json!({"error":error}));
                 }
                 Ok(())
@@ -221,5 +246,5 @@ pub fn create(
     Ok(())
 }
 pub fn page() -> String {
-    r#"<!doctype html><meta charset="utf-8"><title>Owned visible native control proof</title><style>body{font:20px system-ui;padding:24px}input,button{font:20px system-ui;padding:10px}</style><h1>Owned native browser control</h1><label>Owned input <input aria-label="Owned input" id="owned-input"></label><button id="apply">Apply</button><h2 id="status">Waiting</h2><p id="bridge"></p><script>document.getElementById('bridge').textContent=typeof window.__TAURI_INTERNALS__==='undefined'?'Bridge absent':'Bridge unexpectedly present';document.getElementById('apply').onclick=()=>document.getElementById('status').textContent='Applied: '+document.getElementById('owned-input').value;</script>"#.into()
+    r#"<!doctype html><meta charset="utf-8"><title>Owned visible native control proof</title><style>body{font:20px system-ui;padding:24px}input,button{font:20px system-ui;padding:10px}</style><h1>Owned native browser control</h1><label>Owned input <input aria-label="Owned input" id="owned-input"></label><button id="apply">Apply</button><h2 id="status">Waiting</h2><p id="bridge"></p><script>document.getElementById('bridge').textContent=typeof window.__TAURI_INTERNALS__==='undefined'?'Bridge absent':'Bridge unexpectedly present';document.getElementById('owned-input').addEventListener('input',event=>{if(event.target.value==='replace-me'){const replacement=event.target.cloneNode(true);replacement.value='';event.target.replaceWith(replacement);}});document.getElementById('apply').onclick=()=>document.getElementById('status').textContent='Applied: '+document.getElementById('owned-input').value;</script>"#.into()
 }

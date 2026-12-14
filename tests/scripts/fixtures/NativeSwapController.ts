@@ -62,6 +62,7 @@ try {
   if (readReceipt.exitCode !== 0 || readReceipt.activeProcesses !== 0) throw new Error("fixture_runtime_read_failed");
   const read = JSON.parse(readFileSync(output, "utf8"));
   if (read.kind !== "job_read" || read.job.jobId !== config.jobId || read.job.phase !== "requested" || read.process.pid !== readReceipt.processId || read.process.createdAt !== readReceipt.creationTime) throw new Error("fixture_runtime_read_identity_changed");
+  if (read.terminalUsage?.state !== "unavailable" || read.terminalUsage.reason !== "descendant_unsettled") throw new Error("fixture_runtime_cost_became_final_before_terminal_job");
   const source: ManagedSourceOperation = { directory, intent, controller };
   const plan = { ...config.plan, leaseGeneration: fence.receipt.generation };
   const options: NativeSwapOwnerOptions = { native, fence, plan, caller: AiCallerSchema.parse({ id: "fixture" }), controller, source,

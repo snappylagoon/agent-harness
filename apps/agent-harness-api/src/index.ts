@@ -29,3 +29,6 @@ export type { V1Deps, V1Options } from "./v1/Router";
 export { HEADER_GENERATION_ID, V1Path, V1RouteId } from "./v1/Paths";
 export { WEB_ACTIVE_FILE, parseWebPointer, resolveWebBundle, serveWebBundle } from "./WebBundle";
 export type { WebBundle, WebIo, WebPointer } from "./WebBundle";
+export { createDeploymentControl, installDeploymentControl, deploymentControlRequestSchema, deploymentControlReplySchema, DeploymentControlKind, DEPLOYMENT_CONTROL_EVENT } from "./DeploymentControl";
+export type { DeploymentControlRequest, DeploymentControlReply } from "./DeploymentControl";
+export { readDeploymentWitness } from "./Preflight";

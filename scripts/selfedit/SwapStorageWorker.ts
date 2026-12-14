@@ -3,8 +3,8 @@ import { Database } from "bun:sqlite";
 import { closeSync, existsSync, fsyncSync, openSync, statSync } from "node:fs";
 import { placeSwapArtifact, swapDigest } from "./SwapFiles";
 
-export type StorageWitness = { eventSeq: number; eventId: string; schemaVersion: number };
-export type SnapshotProof = StorageWitness & { digest: string; bytes: number };
+import type { SnapshotProof, StorageWitness } from "../../apps/agent-harness-api/src/PreflightContract";
+export type { SnapshotProof, StorageWitness } from "../../apps/agent-harness-api/src/PreflightContract";
 
 function witness(db: Database): StorageWitness {
   if ((db.query("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check !== "ok") throw new Error("integrity_failed");

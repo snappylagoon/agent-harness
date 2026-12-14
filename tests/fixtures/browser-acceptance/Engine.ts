@@ -10,7 +10,7 @@ import { bundledOptions } from "@agent-harness/api/Modules";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
-import { browserAcceptanceArguments } from "./Arguments";
+import { browserAcceptanceArguments, browserAcceptanceServeArguments } from "./Arguments";
 import { AcceptanceStage, AcceptanceFailure, AcceptanceFailureCode, acceptanceFailure, acceptanceReady, assertAcceptanceController, postReleaseFixture } from "./Setup";
 import { ACCEPTANCE_PROFILE } from "./Profile";
 import { materializeAcceptanceConfiguration, readAcceptanceConfiguration } from "./ModelConfiguration";
@@ -30,7 +30,7 @@ try {
   const fixed = (() => { try { return browserAcceptanceArguments(process.argv.slice(2)); } catch { throw new AcceptanceFailure(AcceptanceFailureCode.ActivationRefused); } })(), argv = fixed.argv;
   if (argv.includes("--check") || argv.includes("--help")) {
     // Preserve the actual managed engine preflight contract without seeding a fixture or reading provider secrets.
-    await serve(argv, process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
+    await serve(browserAcceptanceServeArguments(fixed), process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
     clearInterval(heartbeat); process.exit(0);
   }
   if (fixed.fixture === null || ["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE", "AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR", "AGENT_HARNESS_BROWSER_ACCEPTANCE_CONFIG_DIR"].some(name => process.env[name] !== undefined)) throw new AcceptanceFailure(AcceptanceFailureCode.ActivationRefused);
@@ -45,7 +45,7 @@ try {
   process.env["AGENT_HARNESS_EXIT_ON_STDIN_CLOSE"] ??= "1";
   if (argv.some(value => value === "--agent-model" || value.startsWith("--agent-model="))) throw new Error("fixture_model_selected_by_fixed_entry_only");
   progress(AcceptanceStage.Serving);
-  running = await serve(argv, { ...process.env, AGENT_HARNESS_AGENT_MODEL: mode === "model" ? model : "fake:scripted" }, line => console.log(line), { ...bundledOptions(), defaultAgentModel: mode === "model" ? model : "fake:scripted", defaultPlugins: dir => consumerRows(dir) as never });
+  running = await serve(browserAcceptanceServeArguments(fixed), { ...process.env, AGENT_HARNESS_AGENT_MODEL: mode === "model" ? model : "fake:scripted" }, line => console.log(line), { ...bundledOptions(), defaultAgentModel: mode === "model" ? model : "fake:scripted", defaultPlugins: dir => consumerRows(dir) as never });
   if (running === null) throw new Error("acceptance_requires_listening_engine");
   const { host } = running;
   const launchToken = process.env[LAUNCH_TOKEN_ENV];

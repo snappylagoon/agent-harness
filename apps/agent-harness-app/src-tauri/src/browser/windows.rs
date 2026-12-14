@@ -82,6 +82,7 @@ struct Surface {
     revision: Cell<u64>,
     facts: Rc<Facts>,
     close_status:Cell<ControllerClosure>,
+    input_bounds:Cell<Option<[f64;4]>>,
 }
 #[derive(Clone,Copy)]
 enum ControllerClosure { Open, Closed, Unconfirmed }
@@ -343,6 +344,16 @@ fn geometry(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
     }
     Ok(())
 }
+fn input_bounds(g:&Geometry)->Option<[f64;4]>{
+    if !g.visible||g.width<=0.||g.height<=0.{return None;}
+    let bounds=if let Some(c)=&g.clip{
+        // A conservative interior excludes clipped/rounded corners. Native DOM
+        // input never targets a point outside the actually owned HWND region.
+        let rx=c.radii.iter().map(|r|r[0]).fold(0.,f64::max);let ry=c.radii.iter().map(|r|r[1]).fold(0.,f64::max);
+        [((c.x+rx-g.x)/g.width).clamp(0.,1.),((c.y+ry-g.y)/g.height).clamp(0.,1.),((c.x+c.width-rx-g.x)/g.width).clamp(0.,1.),((c.y+c.height-ry-g.y)/g.height).clamp(0.,1.)]
+    }else{[0.,0.,1.,1.]};
+    (bounds[0]<bounds[2]&&bounds[1]<bounds[3]).then_some(bounds)
+}
 fn create(
     window: &tauri::Window,
     command: Command,
@@ -569,6 +580,7 @@ fn create(
                 COREWEBVIEW2_WEB_RESOURCE_REQUEST_SOURCE_KINDS_ALL,
             )
             .map_err(|e| e.to_string())?;
+        let resource_facts=facts.clone();
         core.add_WebResourceRequested(
             &WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
                 let args = args.ok_or_else(windows::core::Error::from_thread)?;
@@ -577,7 +589,9 @@ fn create(
                 req.Uri(&mut uri)?;
                 let mut context = COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL;
                 args.ResourceContext(&mut context)?;
-                if !resource_allowed(&take_pwstr(uri), &api, context) {
+                let uri=take_pwstr(uri);
+                let document_allowed=context!=COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT||super::automation::allows(resource_facts.instance_id(),&uri);
+                if !resource_allowed(&uri, &api, context)||!document_allowed {
                     args.SetResponse(&env.CreateWebResourceResponse(
                         None,
                         403,
@@ -594,6 +608,11 @@ fn create(
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |core, args| {
                 if let (Some(core), Some(args)) = (core, args) {
+                    // Wry's earlier NavigationStarting handler already applied
+                    // the sealed origin policy. Never turn its denial into an
+                    // attested loading/new-document transition.
+                    let mut cancelled=Default::default();args.Cancel(&mut cancelled)?;
+                    if cancelled.as_bool(){super::automation::navigation_blocked(f.instance_id());return Ok(());}
                     let mut id = 0;
                     args.NavigationId(&mut id)?;
                     super::automation::navigating(f.instance_id());
@@ -695,6 +714,7 @@ fn create(
         revision: Cell::new(initial_geometry.revision),
         facts,
         close_status:Cell::new(ControllerClosure::Open),
+        input_bounds:Cell::new(input_bounds(initial_geometry)),
     })
 }
 /// Wry construction and COM calls pump the Windows message loop. Never hold a registry borrow across one.
@@ -805,7 +825,10 @@ pub fn command(
         Action::CancelDownload { request_id } => slot.facts.requests.cancel_download(&request_id),
         Action::Geometry { geometry: g } => {
             if g.revision > slot.revision.get() {
+                slot.input_bounds.set(None);
+                if !g.visible||g.width<=0.||g.height<=0.{super::automation::visibility(&command.instance_id,false);}
                 geometry(&slot.view, &g)?;
+                slot.input_bounds.set(input_bounds(&g));
                 super::automation::visibility(&command.instance_id,g.visible&&g.width>0.&&g.height>0.);
                 slot.revision.set(g.revision);
             }
@@ -924,13 +947,11 @@ pub(super) fn automation_location(instance:&str)->Result<(String,String),String>
     let core=automation_core(instance)?;let mut url=PWSTR::null();core.Source(&mut url).map_err(|e|e.to_string())?;
     let url=take_pwstr(url);let mut title=PWSTR::null();core.DocumentTitle(&mut title).map_err(|e|e.to_string())?;Ok((url,take_pwstr(title)))
 }}
-pub(super) fn automation_viewport(instance:&str)->Result<(f64,f64),String>{
+pub(super) fn automation_input_bounds(instance:&str)->Result<[f64;4],String>{
     let s=automation_surface(instance)?;unsafe{
         let mut visible=Default::default();s.view.controller().IsVisible(&mut visible).map_err(|e|e.to_string())?;if !visible.as_bool(){return Err("Hidden owned browser".into());}
-        let mut bounds=::windows::Win32::Foundation::RECT::default();s.view.controller().Bounds(&mut bounds).map_err(|e|e.to_string())?;
-        // CDP input uses CSS pixels; WebView2 bounds are physical pixels.
-        let mut scale=1.;s.view.controller().cast::<ICoreWebView2Controller3>().and_then(|c|c.RasterizationScale(&mut scale)).map_err(|e|e.to_string())?;
-        Ok(((bounds.right-bounds.left) as f64/scale,(bounds.bottom-bounds.top) as f64/scale))
+        if !::windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(s.view.hwnd()).as_bool(){return Err("Hidden native browser parent".into());}
+        s.input_bounds.get().ok_or_else(||"No visible native input interior".into())
     }
 }
 pub(super) fn automation_close(instance:&str)->Result<(),String>{

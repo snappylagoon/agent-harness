@@ -9,6 +9,8 @@ export { createAutomationScript, updateAutomationScript, getAutomationScript, li
 export * from "./services/AutomationRuns";
 export * from "./services/AutomationArtifacts";
 export { authorizeBrowser, getBrowserRecord, pendingBrowserActions, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, cancelBrowserAction, revokeBrowserGrant, reconcileBrowserActions, browserFixtureSession, browserActionAuthorized, type BrowserServiceAuthority } from "./services/BrowserAutomation";
+export { BrowserCaptureService, BROWSER_CAPTURE_LIMITS, browserCaptureView, getBrowserCapture, listBrowserCaptures, readBrowserCapture, promoteBrowserCapture } from "./services/BrowserCaptures";
+export { browserCaptureId } from "./browser/State";
 export { SessionForbidden, SessionNotFound, SessionRefused } from "./Errors";
 export { followTurn, type FollowTurnInput } from "./services/SessionFeed";
 export { createSession, getSession, listSessions, updateSession, deleteSession } from "./services/Sessions";

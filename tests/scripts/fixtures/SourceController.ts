@@ -12,7 +12,7 @@ import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
 import { openStorage, createStoredBus } from "@agent-harness/storage";
 import { NativePromotionFence, reserveSelfEditChild } from "../../../scripts/selfedit/Lock";
 import { observeSelfEditJobs } from "../../../scripts/selfedit/Observe";
-import { runSelfEditSource } from "../../../scripts/selfedit/Source";
+import { runSelfEditSource, SELF_EDIT_CONFIGURATION_DIGEST_METADATA, type SelfEditSourceOptions } from "../../../scripts/selfedit/Source";
 import { SelfEditArtifactKind } from "../../../scripts/selfedit/Artifacts";
 import { ScriptedGenerator, answer, toolCall } from "../../agent/EngineSupport";
 
@@ -79,12 +79,18 @@ try {
       const capture = preparation.capture({ jobId: job.jobId, projectId: config.projectId, repoName: "repo", baseCheckout: config.base, baseRef: job.target.baseRef,
         workspacesRoot: join(config.projectRoot, "workspaces"), envSource: join(config.base, ".env"), permittedCredentialNames: ["BUILD_CREDENTIAL"], sameUserExposureAccepted: true,
         syncedExposureAccepted: false, executionMode: job.authorization.executionMode });
-      const result = await runSelfEditSource({ host, jobId: job.jobId, startAttempt: 1, preparation, capture, validationStorage: validation, watch: observer!.watch,
+      const sourceOptions: SelfEditSourceOptions = { host, jobId: job.jobId, startAttempt: 1, configurationDigest: "c".repeat(64), preparation, capture, validationStorage: validation, watch: observer!.watch,
         nativeBinary: config.nativeBinary, deploymentRoot, proofRoot, builder: "builder", reviewer: "reviewer", artifactRelativePath: "artifact.js", artifactKind: SelfEditArtifactKind.File, credentialNames: {},
         resources: { kind: "disposable_direct" }, policy: { protectedPaths: [], maxUsd: 0, autoApprove: { enabled: true, maxFiles: 10, maxInsertions: 100, allowedPaths: ["feature.txt"] } },
-        approval: { publish: async () => { throw new Error("fixture_auto_scope_required"); }, wait: async () => null } });
+        approval: { publish: async () => { throw new Error("fixture_auto_scope_required"); }, wait: async () => null } };
+      const result = await runSelfEditSource(sourceOptions);
+      let configurationCollisionRefused = false;
+      try { await runSelfEditSource({ ...sourceOptions, configurationDigest: "d".repeat(64) }); }
+      catch (error) { configurationCollisionRefused = error instanceof Error && error.message === "self_edit_parent_request_collision"; }
+      if (!configurationCollisionRefused) throw new Error("fixture_configuration_collision_accepted");
       const rows = await host.withEnv(async env => ({ parent: await env.uow.turns.byExternalRef(host.tenant, `selfedit:${job.jobId}:1`), children: await env.uow.sessions.childrenOf(job.sessionId) }));
       writeFileSync(config.result, JSON.stringify({ phase: result.phase, callerKind: result.callerKind, parentPolicy: result.parentPolicy, asks, parentState: rows.parent?.state,
+        configurationDigest: rows.parent?.metadata[SELF_EDIT_CONFIGURATION_DIGEST_METADATA], configurationCollisionRefused,
         parentCaller: rows.parent?.request["caller"], children: rows.children.map(child => ({ id: child.id, parentTurnId: child.parentTurnId, parentCallId: child.parentCallId })), failure: "failureCode" in result ? result.failureCode : null }));
       if (result.phase !== (config.failGate ? SelfEditPhase.Blocked : SelfEditPhase.Handoff)) throw new Error("fixture_source_outcome_differs");
     }).then(() => completion.resolve({}), error => completion.resolve({ error }));

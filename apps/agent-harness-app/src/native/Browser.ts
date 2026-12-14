@@ -32,6 +32,7 @@ export function nativeBrowser(): BrowserAdapter {
       },
       async cancel(actionId){await invoke("browser_control",{operation:{kind:"cancel",action_id:actionId}});},
       async revokeGrant(grantId){await invoke("browser_control",{operation:{kind:"revoke_grant",grant_id:grantId}});},
+      async takeover(instanceId){await invoke("browser_control",{operation:{kind:"takeover",instance_id:instanceId}});},
       async reset(){await invoke("browser_control",{operation:{kind:"reset"}});},
     },
     command(command) {

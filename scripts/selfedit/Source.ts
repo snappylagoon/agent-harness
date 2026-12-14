@@ -26,11 +26,13 @@ import type { ApprovalChannel } from "./Approval";
 import type { SelfEditPolicy } from "./Policy";
 import { SelfEditArtifactKind } from "./Artifacts";
 
+export const SELF_EDIT_CONFIGURATION_DIGEST_METADATA = "self_edit_config_digest";
 /** Private installed configuration. None of these execution owners is accepted by the public job API. */
 export type SelfEditSourceOptions = {
   readonly host: IHost; readonly jobId: string; readonly startAttempt: number;
   readonly preparation: SelfEditPreparationAdapter; readonly capture: CapturedPreparation;
   readonly recovery?: SelfEditPreparationRecovery;
+  readonly configurationDigest?: string;
   readonly validationStorage: IStorage;
   readonly watch: (jobId: string, changed: () => void) => () => void;
   readonly nativeBinary: string; readonly deploymentRoot: string; readonly proofRoot: string;
@@ -45,6 +47,7 @@ export type SelfEditSourceOptions = {
 export async function runSelfEditSource(options: SelfEditSourceOptions): Promise<SelfEditJob> {
   const saved = { ...options, capture: structuredClone(options.capture), policy: structuredClone(options.policy),
     credentialNames: Object.fromEntries(Object.entries(options.credentialNames).map(([key, names]) => [key, [...names]])), resources: { ...options.resources } };
+  if (saved.configurationDigest !== undefined && !/^[a-f0-9]{64}$/.test(saved.configurationDigest)) throw new Error("self_edit_configuration_digest_invalid");
   const host = saved.host;
   const read = () => host.withEnv(async env => {
     const job = await env.uow.selfEditJobs.get(host.tenant, saved.jobId);
@@ -72,11 +75,13 @@ export async function runSelfEditSource(options: SelfEditSourceOptions): Promise
     } };
     const env = Object.create(parentEnv, { agents: { value: agents, enumerable: true } }) as SessionEnv;
     const started = await startTurn(env, { caller, sessionId: first.sessionId, externalRef: selfEditParentRef(first.jobId, saved.startAttempt), message: issue.body || issue.title,
-      metadata: { self_edit_job_id: first.jobId, self_edit_start_attempt: String(saved.startAttempt) } });
+      metadata: { self_edit_job_id: first.jobId, self_edit_start_attempt: String(saved.startAttempt),
+        ...(saved.configurationDigest === undefined ? {} : { [SELF_EDIT_CONFIGURATION_DIGEST_METADATA]: saved.configurationDigest }) } });
     parentTurnId = started.turn.id;
     const requestCaller = started.turn.request["caller"];
     if (typeof requestCaller !== "object" || requestCaller === null || !("id" in requestCaller) || requestCaller.id !== caller.id || !("kind" in requestCaller) || requestCaller.kind !== caller.kind ||
-      started.turn.metadata["self_edit_job_id"] !== first.jobId || started.turn.metadata["self_edit_start_attempt"] !== String(saved.startAttempt) || typeof started.turn.request["message"] !== "string") throw new Error("self_edit_parent_request_collision");
+      started.turn.metadata["self_edit_job_id"] !== first.jobId || started.turn.metadata["self_edit_start_attempt"] !== String(saved.startAttempt) ||
+      started.turn.metadata[SELF_EDIT_CONFIGURATION_DIGEST_METADATA] !== saved.configurationDigest || typeof started.turn.request["message"] !== "string") throw new Error("self_edit_parent_request_collision");
     task = started.turn.request["message"];
     // startTurn does not commit: executeTurn claims this same transaction before publishing it.
     // An ordinary pending-turn worker can never race an exposed unclaimed orchestration turn.

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { join } from "node:path";
+import { join, parse } from "node:path";
 
 test.each(["system_root_only", "hostile_path"] as const)("Windows birth identity uses the actual OS process with %s", async mode => {
   if (process.platform !== "win32") return;
@@ -14,7 +14,7 @@ test.each(["system_root_only", "hostile_path"] as const)("Windows birth identity
     while (!output.includes("\n")) { const chunk = await reader.read(); if (chunk.done) throw new Error("Identity worker exited before OS metadata"); output += new TextDecoder().decode(chunk.value); }
     const identity = JSON.parse(output.trim()) as { processId: number; creationTime: string };
     const powershell = join(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
-    const observed = Bun.spawnSync([powershell, "-NoProfile", "-NonInteractive", "-Command", "[Console]::Write([Diagnostics.Process]::GetProcessById(" + child.pid + ").StartTime.ToFileTimeUtc())"], { env: { SystemRoot: systemRoot }, stdout: "pipe", stderr: "pipe", timeout: 10000, windowsHide: true });
+    const observed = Bun.spawnSync([powershell, "-NoProfile", "-NonInteractive", "-Command", "[Console]::Write([Diagnostics.Process]::GetProcessById(" + child.pid + ").StartTime.ToFileTimeUtc())"], { env: { SystemRoot: systemRoot, SystemDrive: parse(systemRoot).root.slice(0, -1) }, stdout: "pipe", stderr: "pipe", timeout: 10000, windowsHide: true });
     expect(observed.exitCode).toBe(0);
     expect(identity).toEqual({ processId: child.pid, creationTime: observed.stdout.toString().trim() });
     expect(identity.creationTime).toMatch(/^\d+$/);

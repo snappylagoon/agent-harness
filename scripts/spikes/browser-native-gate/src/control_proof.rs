@@ -8,8 +8,9 @@ use std::{
 };
 use tauri::Manager;
 use webview2_com::{
-    take_pwstr, CallDevToolsProtocolMethodCompletedHandler, Microsoft::Web::WebView2::Win32::*,
-    NavigationCompletedEventHandler, NavigationStartingEventHandler,
+    take_pwstr, CallDevToolsProtocolMethodCompletedHandler, FocusChangedEventHandler,
+    Microsoft::Web::WebView2::Win32::*, NavigationCompletedEventHandler,
+    NavigationStartingEventHandler,
 };
 use windows::core::{HSTRING, PWSTR};
 use wry::{WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows};
@@ -25,6 +26,7 @@ struct Proof {
     target: String,
     button: Cell<i64>,
     terminal: Cell<bool>,
+    native_focus_events: Cell<u32>,
 }
 #[derive(Clone, Copy, Debug)]
 enum Step {
@@ -144,7 +146,7 @@ fn dispatch(p: Rc<Proof>, step: Step) -> Result<(), String> {
                     let png=base64::engine::general_purpose::STANDARD.decode(value["data"].as_str().ok_or("Missing screenshot")?).map_err(|e|e.to_string())?;
                     if png.len()>1024*1024||png.len()<24||&png[..8]!=b"\x89PNG\r\n\x1a\n" {return Err("Screenshot ceiling or invalid PNG".into());}
                     std::fs::write(owner.root.join("native-control-viewport.png"),&png).map_err(|e|e.to_string())?;
-                    owner.finish(json!({"pageEpoch":owner.expected.get(),"sameDocumentOriginalRefRejected":true,"freshSnapshotResolvedNewIdentity":true,"snapshot":"bounded AX role/name and native backend IDs private to owner","typedInput":true,"clickedElement":true,"visibleAssertion":true,"bridgeAbsent":true,"nativeWindowAndControllerVisible":true,"pngBytes":png.len(),"pngWidth":u32::from_be_bytes(png[16..20].try_into().unwrap()),"pngHeight":u32::from_be_bytes(png[20..24].try_into().unwrap()),"genericEvaluator":false,"remoteDebuggingPort":false,"modelDriven":false}));
+                    owner.finish(json!({"pageEpoch":owner.expected.get(),"sameDocumentOriginalRefRejected":true,"freshSnapshotResolvedNewIdentity":true,"snapshot":"bounded AX role/name and native backend IDs private to owner","typedInput":true,"clickedElement":true,"visibleAssertion":true,"bridgeAbsent":true,"nativeWindowAndControllerVisible":true,"nativeControllerFocusEventsDuringPrivateInput":owner.native_focus_events.get(),"pngBytes":png.len(),"pngWidth":u32::from_be_bytes(png[16..20].try_into().unwrap()),"pngHeight":u32::from_be_bytes(png[20..24].try_into().unwrap()),"genericEvaluator":false,"remoteDebuggingPort":false,"modelDriven":false}));
                     return Ok(());
                 }
             };
@@ -165,6 +167,7 @@ pub fn create(
     let allowed = target.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
         .with_additional_browser_args("")
+        .with_focused(false)
         .with_bounds(wry::Rect {
             position: wry::dpi::LogicalPosition::new(0., 80.).into(),
             size: wry::dpi::LogicalSize::new(900., 570.).into(),
@@ -200,11 +203,26 @@ pub fn create(
         target: target.clone(),
         button: Cell::new(0),
         terminal: Cell::new(false),
+        native_focus_events: Cell::new(0),
     });
     let navigation = p.clone();
     let completed = p.clone();
     let mut token = 0;
     unsafe {
+        let focused = p.clone();
+        view.controller().add_GotFocus(
+            &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                focused
+                    .native_focus_events
+                    .set(focused.native_focus_events.get() + 1);
+                println!(
+                    "CONTROL_PROOF native_controller_focus_observed={}",
+                    focused.native_focus_events.get()
+                );
+                Ok(())
+            })),
+            &mut token,
+        )?;
         core.add_NavigationStarting(
             &NavigationStartingEventHandler::create(Box::new(move |_, args| {
                 if let Some(args) = args {

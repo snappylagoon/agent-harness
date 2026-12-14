@@ -8,7 +8,8 @@ import { flipSplit, joinPane, movePaneToNewGroup, rotateGroups, swapPanes } from
 
 // Pane moves (pure): swap, rotate, break out, join, flip. All panes kept, same doc object when nothing changes, sizes sum to 1, focus kept.
 
-const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
+// Global scope: no project Tasks tab is reconciled into the fixtures (the dockview round trip would add it).
+const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const group = (id: string, tabs: string[], active: string | null = tabs[0] ?? null): DockTree => ({ type: "group", id, tabs, active });
 const split = (direction: Axis, sizes: number[], ...children: DockTree[]): DockTree => ({ type: "split", direction, sizes, children });
 const row = (sizes: number[], ...children: DockTree[]): DockTree => split(Axis.Row, sizes, ...children);
@@ -25,14 +26,15 @@ const sizesOk = (tree: DockTree): boolean =>
 const alternates = (tree: DockTree): boolean => tree.type === "group" || tree.children.every((child) => (child.type === "group" || child.direction !== tree.direction) && alternates(child));
 
 // Whatever a move does: same panes, valid sizes, alternating axes, an active pane that exists, a round trip through the dock adapter.
-function expectSound(before: LayoutDoc, after: LayoutDoc): void {
+// `roundTrip` is off for legacy session Tasks tabs: the project Tasks policy drops them when a layout is read back.
+function expectSound(before: LayoutDoc, after: LayoutDoc, roundTrip = true): void {
   expect(allPanes(after)).toEqual(allPanes(before));
   expect(after.panes).toEqual(before.panes);
   expect(after.active).toBe(before.active);
   expect(sizesOk(after.dock)).toBe(true);
   expect(alternates(after.dock)).toBe(true);
   expect(normalize(after)).toEqual(after);
-  expect(fromDockview(toDockview(after), after)).toEqual(after);
+  if (roundTrip) expect(fromDockview(toDockview(after), after)).toEqual(after);
 }
 
 const three = doc(row([0.5, 0.25, 0.25], group("g1", ["a"]), group("g2", ["b"]), group("g3", ["c"])), "a");
@@ -263,14 +265,14 @@ describe("a chat with its Tasks tab", () => {
     const start = withTasks();
     const after = joinPane(start, "a", Direction.Right);
     expect(tabs(after)).toEqual([["tb", "b", "ta", "a"]]);
-    expectSound(start, after);
+    expectSound(start, after, false);
   });
 
   test("break out takes the Tasks tab along, and a chat that is its group's only tabs stays", () => {
     const joined = joinPane(withTasks(), "a", Direction.Right);
     const after = movePaneToNewGroup(joined, "a", Direction.Right);
     expect(tabs(after)).toEqual([["tb", "b"], ["ta", "a"]]);
-    expectSound(joined, after);
+    expectSound(joined, after, false);
     expect(movePaneToNewGroup(withTasks(), "a", Direction.Right)).toEqual(withTasks());
   });
 });

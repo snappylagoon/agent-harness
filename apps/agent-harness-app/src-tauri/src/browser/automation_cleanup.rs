@@ -255,6 +255,10 @@ impl PageCleanup {
                     .is_ok()
             });
             eprintln!("BROWSER_PAGE_CLEANUP native_closed={native_closed} parent_acknowledged={published}; retained process birth checked");
+            #[cfg(debug_assertions)]
+            super::automation_evidence::observe(super::automation_evidence::AutomationEvidence::CleanupFinished {
+                instance_id:instance.clone(),process:identity,native_closed,parent_acknowledged:published,
+            });
             drop(process);
             let _ = app.run_on_main_thread(move || {
                 super::automation::cleanup_completed(

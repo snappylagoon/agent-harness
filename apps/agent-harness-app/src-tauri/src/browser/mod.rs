@@ -11,6 +11,10 @@ mod automation_cleanup;
 mod automation_capture;
 #[cfg(windows)]
 mod automation_profile;
+#[cfg(all(windows,debug_assertions))]
+mod automation_evidence;
+#[cfg(all(windows,debug_assertions))]
+pub(crate) use automation_evidence::{install_automation_observer,AutomationEvidence};
 #[cfg(windows)]
 pub(crate) use automation_profile::{attest_browser_view,BrowserViewAttestation,preflight as preflight_browser_environment};
 #[cfg(windows)]

@@ -47,6 +47,9 @@ const approvalChange = z.union([
   z.object({ change: z.literal("settled"), turn_id: Id, ask_id: str }),
 ]);
 
+/** One client that looks at a session: `focused` it has the session open, `typing` it is typing there. */
+const PresenceViewer = z.object({ person_id: str, client_id: Id, focused: z.boolean(), typing: z.boolean() });
+
 const jobChange = z.object({ change: z.enum(["started", "settled"]), job: Job });
 
 /** A `MemoryChangedEvent`. */
@@ -71,6 +74,23 @@ const hostEvent = z.object({
 });
 
 export const subscriptions = methodsOf([
+  defineMethod({
+    method: "presence.watch",
+    transport: "ws",
+    summary: "Who looks at or types in one session: the viewers now, then the whole list after each change (in memory on one server process; not stored)",
+    params: z.strictObject({ session_id: Id }),
+    result: SubscriptionResult,
+    errors: ["session_not_found"],
+    scope: Scope.SessionsRead,
+    stream: {
+      event: z.object({ kind: z.enum(["snapshot", "changed"]), viewers: z.array(PresenceViewer) }),
+      cursor: "a local counter of the events of this subscription, not a log position",
+      replay: "none: a reconnect gets a new snapshot",
+    },
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
   defineMethod({
     method: "sessions.watch",
     transport: "ws",

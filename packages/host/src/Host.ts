@@ -349,8 +349,8 @@ import type { HostDoor, HostEvent as HostPhaseEvent, HostPhase } from "./HostPha
 import { changesView, publishHostEvent } from "./methods/Changes";
 import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
 import { eventsView, readEventsOf } from "./methods/Events";
-import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService } from "./methods/Notifications";
-import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput } from "./methods/Notifications";
+import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService, watchPresenceFor } from "./methods/Notifications";
+import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput, PresenceWatchItem, WatchPresenceInput } from "./methods/Notifications";
 import { Presence } from "@agent-harness/notifications";
 import type { NotificationPreferences, NotificationService, PreferencesStore } from "@agent-harness/notifications";
 import type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods/Events";
@@ -988,6 +988,8 @@ export interface IHost {
   setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
   /** A client reports what it shows (in memory, forgotten after 45 s). */
   setPresence(report: PresenceInput): void;
+  /** Who looks at or types in a session the caller may view: a snapshot, then the list after each change (in memory, one process). `session_not_found` when hidden. */
+  watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined>;
   /** Forgets a client (its socket closed). */
   removePresence(clientId: string): void;
   // --- outbound webhooks (methods/Webhooks.ts; docs/WEBHOOKS.md): records in the wire's spelling; `webhook_not_found`, `webhook_url_invalid`
@@ -2615,8 +2617,14 @@ class Host implements IHost {
     return await service.setPreferences(mergePreferences(await service.getPreferences(), change));
   }
 
-  setPresence(report: PresenceInput): void {
-    this.presence.set(report);
+  setPresence({ caller, ...report }: PresenceInput): void {
+    this.presence.set(caller.id, report);
+  }
+
+  watchPresence(input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined> {
+    this.assertOpen("subscribe");
+    const signal = AbortSignal.any([this.closing.signal, ...(input.signal === undefined ? [] : [input.signal])]);
+    return watchPresenceFor(this, this.presence, { ...input, signal });
   }
 
   removePresence(clientId: string): void {

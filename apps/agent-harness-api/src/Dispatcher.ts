@@ -4,7 +4,7 @@ import { Scope } from "@agent-harness/protocol";
 import type { IHost } from "@agent-harness/host";
 import { AiCallerKind, AiCallerSchema, withTimeout } from "@agent-harness/core";
 
-import { scopeAllows } from "./Auth";
+import { admitHostTenant, scopeAllows } from "./Auth";
 import type { ApiCaller } from "./Auth";
 import { HEAD_STREAMS, HOST_BINDINGS, HOST_STREAMS } from "./Bindings";
 import type { Binding, StreamBinding } from "./Bindings";
@@ -73,13 +73,14 @@ function methodOf(name: string): MethodDef {
 }
 
 /** The caller of a call, after the scope the method declares has been checked against the token's. */
-function admit(method: MethodDef, caller: ApiCaller | null): ApiCaller {
+function admit(host: IHost, method: MethodDef, caller: ApiCaller | null): ApiCaller {
   if (method.scope === Scope.Public) {
     return caller ?? ANONYMOUS;
   }
   if (caller === null) {
     throw new ApiError(WireErrorCode.Unauthenticated, "a token is required");
   }
+  admitHostTenant(host, caller);
   if (!scopeAllows(caller.scopes, method.scope)) {
     throw new ApiError(WireErrorCode.ForbiddenScope, `this token lacks the scope ${method.scope}`, { required: method.scope });
   }
@@ -128,7 +129,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
     if (method.stream !== undefined) {
       throw new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is a subscription: subscribe to it`, { method: method.method });
     }
-    const caller = admit(method, input.caller);
+    const caller = admit(host, method, input.caller);
     const binding: Binding | undefined = HOST_BINDINGS[method.method];
     if (binding === undefined) {
       throw new ApiError(WireErrorCode.NotImplemented, `${method.method} is not implemented yet: the host has no ${method.host === "NEW" ? "method for it" : method.host}`, { method: method.method, host: method.host });
@@ -160,7 +161,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       if (method.stream === undefined) {
         throw new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is not a subscription`, { method: method.method });
       }
-      const caller = admit(method, input.caller);
+      const caller = admit(host, method, input.caller);
       const binding: StreamBinding | undefined = HOST_STREAMS[method.method];
       if (binding === undefined) {
         throw new ApiError(WireErrorCode.NotImplemented, `${method.method} is not implemented yet: the host has no event source for it`, { method: method.method, host: method.host });
@@ -172,7 +173,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       const params = head > 0 ? { ...parsed, after: String(head) } : parsed;
       const events = binding(call, params);
       const after = typeof params["after"] === "string" && params["after"] !== "" ? params["after"] : "0";
-      return { cursor: after, events: await primed(events, prime) };
+      return { cursor: after, events: await primed(events, prime, () => admitHostTenant(host, caller)) };
     } catch (error) {
       const { status: _status, error: body } = describeError(error);
       throw ApiError.fromBody(body);
@@ -192,7 +193,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
  * Read a subscription's first event for up to `ms`, so a refusal that comes before it (no such session) is an error of the request and
  * not a first notification; a feed with nothing yet is answered anyway and read on.
  */
-async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: number): Promise<AsyncGenerator<StreamItem, void, undefined>> {
+async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: number, admitDelivery: () => void): Promise<AsyncGenerator<StreamItem, void, undefined>> {
   const first = events.next();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const outcome = await Promise.race([
@@ -214,8 +215,13 @@ async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: n
       if (head.done === true) {
         return;
       }
+      // Priming may have buffered this item before a tenant remount. Admission belongs at delivery, including the cached head.
+      admitDelivery();
       yield head.value;
-      yield* events;
+      for await (const item of events) {
+        admitDelivery();
+        yield item;
+      }
     } finally {
       await events.return(undefined).catch(() => undefined);
     }

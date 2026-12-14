@@ -74,6 +74,7 @@ test.each(changes.flatMap(change => [true, false].map(commit => ({ ...change, co
         expect(events[0]!.data).toEqual({
           session_id: sessionId, project_id: current?.projectId ?? null,
           previous_project_id: sessionId === w.unbound.id ? null : w.p.id, workspace: current?.workspace ?? null,
+          tenant: "default", owner_id: "ann",
         });
         await w.uow.commit();
       }
@@ -108,8 +109,8 @@ test.each([true, false])("project deletion commit=%s removes memberships/issues 
   if (commit) await w.uow.commit(); else await w.uow.rollback();
   const events = await factsAfter(w.head);
   expect(events.map(event => ({ type: event.type, data: event.data }))).toEqual(commit ? [
-    { type: EventType.SessionProjectChanged, data: { session_id: w.binding.sessionId, project_id: null, previous_project_id: w.p.id, workspace: null } },
-    { type: EventType.ProjectDeleted, data: { project_id: w.p.id } },
+    { type: EventType.SessionProjectChanged, data: { session_id: w.binding.sessionId, project_id: null, previous_project_id: w.p.id, workspace: null, tenant: "default", owner_id: "ann" } },
+    { type: EventType.ProjectDeleted, data: { project_id: w.p.id, tenant: "default", owner_id: w.p.ownerId } },
   ] : []);
   expect((await w.uow.projects.get("default", w.p.id)) === null).toBe(commit);
   expect((await w.uow.sessionProjects.get(w.binding.sessionId)) === null).toBe(commit);

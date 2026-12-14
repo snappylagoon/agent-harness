@@ -105,7 +105,7 @@ describe("session automation catalogue", () => {
     const head = await bus.head();
     const script = await host.createAutomationScript({ caller: ANN, sessionId: session.id, ...body });
     const events = (await bus.read(["**"], head, 200)).events.filter((event) => event.type === EventType.AutomationScriptChanged);
-    expect(events.map((event) => event.data)).toEqual([{ session_id: session.id, script_id: script.id, revision: 1, state: "active" }]);
+    expect(events.map((event) => event.data)).toEqual([{ session_id: session.id, tenant: session.tenant, owner_id: session.ownerId, script_id: script.id, revision: 1, state: "active" }]);
   });
 
   test.each([AUTOMATION_SOURCE_MAX_BYTES, AUTOMATION_SOURCE_MAX_BYTES + 1])("UTF-8 source limit at %s bytes", async (bytes) => {

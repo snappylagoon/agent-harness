@@ -56,11 +56,11 @@ const sessionOf = async (caller = ANN): Promise<string> => (await running.host.c
 
 describe("events.read", () => {
   test("pages in seq order with the floor and head, and `after` continues", async () => {
-    const start = (await bus()).head();
+    const start = await (await bus()).head();
     await sessionOf();
     await sessionOf();
     await sessionOf();
-    const first = await read({ types: ["session.created"], after: await start, limit: 2 });
+    const first = await read({ types: ["session.created"], after: start, limit: 2 });
     expect(first.events.map((e) => e.type)).toEqual([EventType.SessionCreated, EventType.SessionCreated]);
     expect(first.head).toBeGreaterThanOrEqual(first.events[1]!.seq);
     const rest = await read({ types: ["session.created"], after: first.events[1]!.seq, limit: 2 });

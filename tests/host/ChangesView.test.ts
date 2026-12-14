@@ -102,7 +102,7 @@ describe("turn changes", () => {
   test("the end-of-turn snapshot is one turn_changes change with the number of files", async () => {
     const host = await open();
     const { session } = await host.createSession({ caller: ann });
-    await (await host.bus()).publish({ type: EventType.TurnChangesRecorded, source: "host", subject: session.id, data: { session_id: session.id, turn_id: "t1", files: 3 } });
+    await (await host.bus()).publish({ type: EventType.TurnChangesRecorded, source: "host", subject: session.id, data: { session_id: session.id, tenant: host.tenant, turn_id: "t1", files: 3 } });
     const heard = await collect(host, (all) => all.some((item) => item.kind === "turn_changes"));
     expect(heard.find((item) => item.kind === "turn_changes")).toMatchObject({ kind: "turn_changes", sessionId: session.id, turnId: "t1", files: 3 });
   });

@@ -232,8 +232,8 @@ describe("a token only narrows: one scope family at a time", () => {
   }
 });
 
-describe("tenants and people: another caller, and a token of another tenant, see nothing of ann's", () => {
-  const others: readonly Who[] = ["bob", "carol"];
+describe("another caller sees nothing of ann's", () => {
+  const others: readonly Who[] = ["bob"];
   for (const who of others) {
     test(`${who}: lists, reads and searches find nothing`, async () => {
       const client = world.rest(who);
@@ -253,11 +253,15 @@ describe("tenants and people: another caller, and a token of another tenant, see
 });
 
 describe("a token of another tenant", () => {
-  test("makes a session in its own tenant, which the host's policy shows to nobody: not to ann, and not to carol", async () => {
+  test("is refused before reading or creating resources on the fixed Host", async () => {
     const carol = world.rest("carol");
-    const { session } = await carol.sessions.create({ title: "elsewhere" });
-    expect(await world.rest("ann").sessions.list({}).then((list) => list.items.map((item) => item.id))).not.toContain(session.id);
-    await expect(carol.sessions.get({ sessionId: session.id })).rejects.toMatchObject({ code: "session_not_found" });
+    for (const attempt of [
+      () => carol.sessions.create({ title: "elsewhere" }),
+      () => carol.sessions.list({}),
+      () => carol.sessions.get({ sessionId: world.ids.session }),
+      () => carol.history.search({ pattern: "Hello", mode: "grep" }),
+      () => carol.memory.search({ text: "pelicans", mode: "keyword" }),
+    ]) await expect(attempt()).rejects.toMatchObject({ code: "forbidden_scope", status: 403 });
   });
 });
 

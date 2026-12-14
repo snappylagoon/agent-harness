@@ -230,12 +230,12 @@ export class WebhookService {
     };
   }
 
-  private async publishFailed(subscriptionId: string, seq: number, attempts: number): Promise<void> {
+  private async publishFailed(subscription: WebhookSubscriptionRecord, seq: number, attempts: number): Promise<void> {
     await this.options.bus.publish({
       type: EventType.WebhookDeliveryFailed,
       source: WEBHOOK_SOURCE,
-      subject: subscriptionId,
-      data: { subscription_id: subscriptionId, seq, attempts },
+      subject: subscription.id,
+      data: { subscription_id: subscription.id, tenant: subscription.tenant, seq, attempts },
     });
   }
 
@@ -286,7 +286,7 @@ export class WebhookService {
     } else if (this.now() - Date.parse(subscription.firstFailureAt) > AUTO_DISABLE_AFTER_MS) {
       await store.updateSubscription(id, { enabled: false, disabledReason: DISABLED_AFTER_FAILURES });
       attempts.delete(event.id);
-      await this.publishFailed(id, event.seq, attempt);
+      await this.publishFailed(subscription, event.seq, attempt);
       // not awaited: stop() waits for the running handler, which is this one
       const handle = this.consumers.get(id);
       this.consumers.delete(id);
@@ -295,7 +295,7 @@ export class WebhookService {
     }
     if (last) {
       attempts.delete(event.id);
-      await this.publishFailed(id, event.seq, attempt);
+      await this.publishFailed(subscription, event.seq, attempt);
     }
     throw new Error(result.error ?? "delivery failed");
   }

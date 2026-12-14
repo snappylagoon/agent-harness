@@ -19,6 +19,8 @@ fn main() -> std::io::Result<()> {
             PathBuf::from(&args[1]).join("controller-descendant.ready"),
             "ready",
         )?;
+        println!("DESCENDANT_READY");
+        io::stdout().flush()?;
         loop {
             std::thread::park_timeout(Duration::from_secs(60));
         }
@@ -104,14 +106,31 @@ fn main() -> std::io::Result<()> {
             "fixture_duplicate_begin_changed_generation",
         ));
     }
-    let _child = Command::new(std::env::current_exe()?)
+    let mut child = Command::new(std::env::current_exe()?)
         .args(["descendant", &args[7]])
         .env_clear()
         .stdin(Stdio::null())
-        .stdout(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .creation_flags(0x08000000)
         .spawn()?;
+    let output = child.stdout.take().unwrap();
+    let (send, receive) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        let mut line = String::new();
+        let result = std::io::BufReader::new(output)
+            .read_line(&mut line)
+            .map(|_| line);
+        let _ = send.send(result);
+    });
+    if receive
+        .recv_timeout(Duration::from_secs(5))
+        .map_err(|_| io::Error::other("fixture_descendant_ready_deadline"))??
+        .trim()
+        != "DESCENDANT_READY"
+    {
+        return Err(io::Error::other("fixture_descendant_ready_refused"));
+    }
     std::thread::sleep(Duration::from_millis(300));
     // Main exits without stopping its descendant; the independently retained owner's monitor must stop it.
     Ok(())

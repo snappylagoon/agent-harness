@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { AiErrorCode, AiMessageSchema, AiRole, SelfEditCommandPurpose, SelfEditEventKind as E, SelfEditPhase as P, selfEditTerminal, selfEditCallerOf } from "@agent-harness/core";
+import { AiErrorCode, AiMessageSchema, AiRole, SelfEditCommandPurpose, SelfEditEventKind as E, SelfEditPhase as P, selfEditTerminal, selfEditCallerOf, SelfEditParentMetadata, SELF_EDIT_CONFIGURATION_DIGEST_METADATA } from "@agent-harness/core";
 import type { SelfEditEvent, SelfEditJob } from "@agent-harness/core";
 import { AiTurnOutcome, BuiltinTool, aiHarnessCapabilities, aiHarnessEnd, aiToolCompleted, aiToolFailedWith, AiToolErrorKind } from "@agent-harness/agent";
 import type { AiAgent, AiHarnessEnd, IAiHarness } from "@agent-harness/agent";
@@ -26,7 +26,7 @@ import type { ApprovalChannel } from "./Approval";
 import type { SelfEditPolicy } from "./Policy";
 import { SelfEditArtifactKind } from "./Artifacts";
 
-export const SELF_EDIT_CONFIGURATION_DIGEST_METADATA = "self_edit_config_digest";
+export { SELF_EDIT_CONFIGURATION_DIGEST_METADATA } from "@agent-harness/core";
 export const SelfEditSourceFailureCode = {
   DriverRefused: "source_driver_refused", ParentApprovalRefused: "source_parent_approval_refused", DelegateUnavailable: "source_delegate_unavailable",
   ParentInvocationUnavailable: "source_parent_invocation_unavailable", DelegateBindingRefused: "source_delegate_binding_refused", ParentCallUncommitted: "source_parent_call_uncommitted",
@@ -153,12 +153,12 @@ export async function runSelfEditSource(options: SelfEditSourceOptions): Promise
     } };
     const env = Object.create(parentEnv, { agents: { value: agents, enumerable: true } }) as SessionEnv;
     const started = await startTurn(env, { caller, sessionId: first.sessionId, externalRef: selfEditParentRef(first.jobId, saved.startAttempt), message: issue.body || issue.title,
-      metadata: { self_edit_job_id: first.jobId, self_edit_start_attempt: String(saved.startAttempt),
+      metadata: { [SelfEditParentMetadata.JobId]: first.jobId, [SelfEditParentMetadata.StartAttempt]: String(saved.startAttempt),
         ...(saved.configurationDigest === undefined ? {} : { [SELF_EDIT_CONFIGURATION_DIGEST_METADATA]: saved.configurationDigest }) } });
     parentTurnId = started.turn.id;
     const requestCaller = started.turn.request["caller"];
     if (typeof requestCaller !== "object" || requestCaller === null || !("id" in requestCaller) || requestCaller.id !== caller.id || !("kind" in requestCaller) || requestCaller.kind !== caller.kind ||
-      started.turn.metadata["self_edit_job_id"] !== first.jobId || started.turn.metadata["self_edit_start_attempt"] !== String(saved.startAttempt) ||
+      started.turn.metadata[SelfEditParentMetadata.JobId] !== first.jobId || started.turn.metadata[SelfEditParentMetadata.StartAttempt] !== String(saved.startAttempt) ||
       started.turn.metadata[SELF_EDIT_CONFIGURATION_DIGEST_METADATA] !== saved.configurationDigest || typeof started.turn.request["message"] !== "string") throw new Error("self_edit_parent_request_collision");
     task = started.turn.request["message"];
     // startTurn does not commit: executeTurn claims this same transaction before publishing it.

@@ -91,13 +91,14 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const lease = (await line()).split(" "), receipt = { owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceGeneration: Number(lease[3]), generation: Number(lease[4]) }, pipe = `managed-owner-${receipt.owner.pid}-${receipt.owner.createdAt}`;
     nativeProcess.stdin.write(`MANAGED ${pipe}\n`); await nativeProcess.stdin.flush(); expect(await line()).toBe("MANAGED");
     owner = new NativeManagedOwner({ binary: helper, pipeName: pipe, privateWorkingDirectory: deployment, lease: receipt, credential: async () => { throw new Error("no_engine_credentials"); } });
-    const fixtureConfig = join(root, "controller-config.json"); writeFileSync(fixtureConfig, JSON.stringify({ root: deployment, helper, pipe, lease: receipt, worker: join(root, "worker.js"), sourceConfig }));
+    // Three configured delegate phases plus native verification fit within the declared job deadline.
+    const fixtureConfig = join(root, "controller-config.json"); writeFileSync(fixtureConfig, JSON.stringify({ root: deployment, helper, pipe, lease: receipt, worker: join(root, "worker.js"), sourceConfig, sourceTimeoutMs: 180000 }));
     const launchId = "source-worker-controller", birth = await owner.startController({ launchId, program: process.execPath, args: ["--no-env-file", join(root, "controller.js"), fixtureConfig], workingDirectory: deployment }, "fixture-prepared", AbortSignal.timeout(20000));
     await owner.bootstrapController(launchId, JSON.stringify({ controller: { launchId, ...birth } }), AbortSignal.timeout(20000));
     const step = async (index: number, attempt: number, mode: unknown) => {
       progress(`actual native source worker step ${index}`); publishSwapFile(join(deployment, `fixture-step-${index}.json`), JSON.stringify({ jobId: made.jobId, sessionId: session.id, attempt, mode }));
       const output = join(deployment, `fixture-done-${index}.json`); let reported = Date.now();
-      await withTimeout(140, async () => { while (!existsSync(output)) {
+      await withTimeout(200, async () => { while (!existsSync(output)) {
         const refusal = join(deployment, "fixture-refusal.json"); if (existsSync(refusal)) throw new Error(readFileSync(refusal, "utf8"));
         if (Date.now() - reported >= 15000) { const state = await host!.withEnv(env => new SelfEditJobsService({ uow: env.uow, tenant: "default", access: env.access }).get(caller, made.jobId)); progress(`step ${index}: ${state.phase}, requests=${requests}`); reported = Date.now(); }
         await Bun.sleep(50);

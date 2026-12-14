@@ -152,6 +152,13 @@
       "result": "terminals.watch.result",
       "event": "terminals.watch.event"
     },
+    "presence.watch": {
+      "transport": "ws",
+      "scope": "sessions:read",
+      "params": "presence.watch.params",
+      "result": "presence.watch.result",
+      "event": "presence.watch.event"
+    },
     "sessions.watch": {
       "transport": "ws",
       "scope": "sessions:read",
@@ -4599,6 +4606,85 @@
         }
       ]
     },
+    "presence.watch.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "additionalProperties": false
+    },
+    "presence.watch.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "presence.watch.event": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "snapshot",
+            "changed"
+          ]
+        },
+        "viewers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "person_id": {
+                "type": "string"
+              },
+              "client_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "focused": {
+                "type": "boolean"
+              },
+              "typing": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "person_id",
+              "client_id",
+              "focused",
+              "typing"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "viewers"
+      ],
+      "additionalProperties": false
+    },
     "sessions.watch.params": {
       "type": "object",
       "properties": {
@@ -5742,6 +5828,10 @@
               "type": "null"
             }
           ]
+        },
+        "typing": {
+          "default": false,
+          "type": "boolean"
         }
       },
       "required": [

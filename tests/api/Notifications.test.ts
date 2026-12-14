@@ -93,6 +93,12 @@ describe("seen, dismiss and settings", () => {
     expect((await list({ include_seen: true })).items.some((item) => item.id === row!.id)).toBe(false);
   });
 
+  test("a client id bound to another person is refused", async () => {
+    await present("bound-client", true);
+    expect(await running.server.dispatch({ method: "presence.set", params: { client_id: "bound-client", visible: true }, caller: who(BOB) })).toMatchObject({ ok: false, error: { code: "presence_client_bound" } });
+    running.host.removePresence("bound-client");
+  });
+
   test.each([["neither ids nor all", {}], ["both", { ids: ["x"], all: true }]])("mark_seen with %s is invalid_params", async (_name, params) => {
     expect(await running.server.dispatch({ method: "notifications.mark_seen", params, caller: who(ANN) })).toMatchObject({ ok: false, error: { code: "invalid_params" } });
   });

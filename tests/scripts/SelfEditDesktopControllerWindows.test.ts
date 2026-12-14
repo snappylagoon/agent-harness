@@ -9,11 +9,13 @@ import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { runSwapProcess } from "../../scripts/SelfEditSwap";
 import { withTimeout } from "@agent-harness/core/Async";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { selfEditDeploymentId } from "@agent-harness/core";
+import { parseManagedDirectories } from "../../scripts/selfedit/ManagedOwner";
 
 const hex = (text: string): string => Buffer.from(text).toString("hex");
 const unhex = (text: string): string => Buffer.from(text, "hex").toString("utf8");
 const key = (text: string): string => createHash("sha256").update(text).digest("hex");
-test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody", "damaged_companion"] as const)("%s: actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async tier => {
+test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody", "damaged_companion", "generation_file_as_directory"] as const)("%s: actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async tier => {
   const root = mkdtempSync(join(tmpdir(), "desktop-controller-")), deployment = join(root, "deployment"), helper = join(root, "owner.exe"), nativeClient = join(root, "client.exe");
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
   let failed = false;
@@ -43,17 +45,20 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     expect(lease[0]).toBe("LEASE");
     const main = (fields: string[]) => send(`MAIN ${sourceGeneration} ${generation} ${hex(fields.join("\t"))}`);
     const roots = (await main(["ROOTS"])).split(" ");
-    const resource = { pipeName: pipe, owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceRoot: unhex(roots[1]!), deploymentRoot: unhex(roots[2]!), sourceFileId: roots[3], deploymentFileId: roots[4], sourceGeneration, generation };
+    const directories = parseManagedDirectories(await main(["DIRECTORIES"]));
+    const directoryFileId = tier === "generation_file_as_directory" ? roots[4]! : directories.deploymentDirectoryFileId;
+    const resource = { pipeName: pipe, owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceRoot: unhex(roots[1]!), deploymentRoot: unhex(roots[2]!), sourceFileId: roots[3], deploymentFileId: roots[4], sourceGeneration, generation,
+      sourceDirectoryFileId: directories.sourceDirectoryFileId, deploymentDirectoryFileId: directoryFileId, deploymentId: selfEditDeploymentId(directoryFileId) };
     const common = { version: 1, tier: "trusted_bun_script", clientTier: "desktop", helper: { program: helper, digest: swapDigest(helper) }, driver, engine, resource };
     const controllerId = "actual-script-controller", controllerKey = key(controllerId);
     const args = ["--no-install", "--no-env-file", driver.script];
     const started = (await main(["CONTROLLER_START", controllerKey, hex(driver.program), hex(deployment), String(args.length), ...args.map(hex), hex(JSON.stringify({ ...common, stage: { kind: "prepared" } }))])).split(" ");
     expect(started[0]).toBe("CONTROLLER");
     const ready = await send(`WAIT ${controllerKey} READY`);
-    if (tier === "damaged_companion") {
+    if (tier === "damaged_companion" || tier === "generation_file_as_directory") {
       expect(ready).toBe("REFUSED");
       const failures = readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => JSON.parse(readFileSync(join(deployment,name),"utf8")));
-      expect(failures).toEqual([{ event: "desktop_controller_refused", code: "desktop_artifact_digest_invalid" }]);
+      expect(failures).toEqual([{ event: "desktop_controller_refused", code: tier === "damaged_companion" ? "desktop_artifact_digest_invalid" : "desktop_directory_identity_invalid" }]);
       const stopped = await withTimeout(3, async () => {
         for (;;) { const observation = await main(["CONTROLLER_OBSERVE", controllerKey]); if (!observation.startsWith("RUNNING ")) return observation; await Bun.sleep(10); }
       }, () => new Error("STALE: refused controller stop"));

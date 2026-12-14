@@ -163,3 +163,16 @@ test.each(["queued", "claimed"] as const)("current session access fences %s work
   if (phase === "queued") expect(await f.claim(f.open.id)).toBeNull();
   else expect(await f.receipt(f.open.id, { kind: "opened", pageEpoch: 1, documentId: "d", url: "https://example.com/", title: "candidate" })).toBeNull();
 });
+test.each(["queued", "claimed"] as const)("existing Host recovery reconciliation expires %s actions without replay or invented cleanup", async phase => {
+  const f = await fixture(); const relay = f.host.browserAutomationRelay;
+  const operation = { signal: AbortSignal.timeout(10_000), async assertCurrent() {} };
+  if (phase === "claimed") await relay.claim(f.scope.controller!, f.open.id, operation);
+  try {
+    await f.host.kernel.replace("clock", { module: "@agent-harness/plugin-clock/Manual", options: { start: new Date(f.open.request.deadlineAt + 1).toISOString() } });
+    await relay.reconcileFixtures();
+    expect((await f.host.withEnv(env => getBrowserRecord(env, { caller: ANN, id: f.open.id }, f.scope))).state).toMatchObject({ phase: "terminal", receipt: { kind: phase === "queued" ? "refused" : "uncertain" } });
+    expect(await relay.claim(f.scope.controller!, f.open.id, operation)).toBeNull();
+    expect(await f.host.withEnv(env => env.uow.browserAutomation.pendingActions("foreign", 100))).toEqual([]);
+    expect(relay.cleanupStatus().retainedNativePages).toBe(phase === "claimed" ? 1 : 0);
+  } finally { if (phase === "claimed") await relay.pageRelease({ kind: "closed", identity: f.open.request.identity, cleanupOperationId: f.open.request.cleanupOperationId, fixture: null }, operation); }
+});

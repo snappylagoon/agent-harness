@@ -7,6 +7,7 @@ test.each([
   ["https://EXAMPLE.com:443/", "https://example.com"], ["https://example.com", "https://example.com"],
   ["file:///tmp/source", null], ["http://127.1", null], ["http://2130706433", null], ["http://[::1]", null],
   ["http://localhost", null], ["http://host.internal", null], ["https://u:p@example.com", null],
+  ["http://localhost.", null], ["http://host.local.", null],
   ["https://example.com/path", null], ["https://example.com/?token=x", null], ["not an origin", null],
 ] as const)("origin %s normalizes or rejects", (value, expected) => expect(automationOrigin(value)).toBe(expected));
 

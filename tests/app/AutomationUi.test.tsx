@@ -4,6 +4,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { AutomationDialog } from "@agent-harness/app/features/automation/AutomationDialog";
+import { AutomationProvider, useOpenAutomation } from "@agent-harness/app/features/automation/AutomationProvider";
 import { useBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { createLocalClient, type AgentClient } from "@agent-harness/client-sdk";
 
@@ -19,6 +20,24 @@ const body = () => within(document.body);
 const editor = () => within(body().getByRole("region", { name: "Script editor" }));
 const source = (): HTMLTextAreaElement => body().getByLabelText("Script source");
 const manifest = { apiVersion: 1, language: "typescript" } as const;
+
+test("responsive menu unmount keeps the open editor and its dirty draft", async () => {
+  const demo = createDemoBackend({ validate: true });
+  clients.push(demo.client);
+  const { session } = await demo.client.sessions.create({ title: "Resize" });
+  await demo.client.automation.scripts.create({ sessionId: session.id, name: "Resize source", source: "// base\r\n", manifest });
+  const queries = createQueryClient();
+  function Opener() { const open = useOpenAutomation(); return <button onClick={() => open(session.id)}>Open scripts</button>; }
+  const tree = (showMenu: boolean) => <ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={queries}><AutomationProvider>{showMenu ? <Opener /> : null}</AutomationProvider></QueryClientProvider></ClientProvider>;
+  const view = render(tree(true));
+  fireEvent.click(body().getByRole("button", { name: "Open scripts" }));
+  fireEvent.click(await body().findByRole("button", { name: /Resize source/ }));
+  await waitFor(() => body().getByLabelText("Script source"));
+  fireEvent.change(source(), { target: { value: "// dirty resize draft\n" } });
+  view.rerender(tree(false));
+  expect(source().value.replace(/\r\n/g, "\n")).toBe("// dirty resize draft\n");
+  expect((body().getByRole("button", { name: "Save source" }) as HTMLButtonElement).disabled).toBe(false);
+});
 
 test("source authoring preserves CRLF and history without a Run action", async () => {
   const demo = createDemoBackend({ validate: true });

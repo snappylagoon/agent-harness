@@ -31,6 +31,7 @@ export const SelfEditSourceFailureCode = {
   DriverRefused: "source_driver_refused", ParentApprovalRefused: "source_parent_approval_refused", DelegateUnavailable: "source_delegate_unavailable",
   ParentInvocationUnavailable: "source_parent_invocation_unavailable", DelegateBindingRefused: "source_delegate_binding_refused", ParentCallUncommitted: "source_parent_call_uncommitted",
   ChildFenceStale: "source_child_fence_stale", ChildWorkspaceRefused: "source_child_workspace_refused", ChildProvenanceRefused: "source_child_provenance_refused",
+  ToolUnavailable: "source_tool_unavailable", ToolDenied: "source_tool_denied", ToolNotLoaded: "source_tool_not_loaded", ToolUnserved: "source_tool_unserved", ToolNeedsApproval: "source_tool_needs_approval",
 } as const;
 /** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
@@ -38,6 +39,11 @@ export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourc
   if (!(error instanceof Error)) return SelfEditSourceFailureCode.DriverRefused;
   switch (error.message) {
     case "self_edit_original_delegate_unavailable": return SelfEditSourceFailureCode.DelegateUnavailable;
+    case "self_edit_original_tool_unavailable": return SelfEditSourceFailureCode.ToolUnavailable;
+    case "self_edit_original_tool_denied": return SelfEditSourceFailureCode.ToolDenied;
+    case "self_edit_original_tool_not_loaded": return SelfEditSourceFailureCode.ToolNotLoaded;
+    case "self_edit_original_tool_unserved": return SelfEditSourceFailureCode.ToolUnserved;
+    case "self_edit_original_tool_needs_approval": return SelfEditSourceFailureCode.ToolNeedsApproval;
     case "Actual parent invocation is unavailable for delegation": return SelfEditSourceFailureCode.ParentInvocationUnavailable;
     case "Configured parent delegate differs": return SelfEditSourceFailureCode.DelegateBindingRefused;
     case "Delegation must name its committed running parent call": return SelfEditSourceFailureCode.ParentCallUncommitted;
@@ -120,7 +126,13 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
       if (!(approval instanceof Approval)) throw new Error("self_edit_original_approval_unavailable");
       const frame = (): AiPendingToolAuthorization => ({ step, context, toolUseId: pendingId, approval });
       const stage = async (name: string, input: Readonly<Record<string, unknown>>) => {
-        if (!step.toolset.specs.has(name)) throw new Error("self_edit_original_tool_unavailable");
+        if (!step.toolset.specs.has(name)) {
+          if (step.toolset.withheld[name] === "denied") throw new Error("self_edit_original_tool_denied");
+          if (step.toolset.withheld[name] !== undefined) throw new Error("self_edit_original_tool_needs_approval");
+          if (step.toolset.catalog.has(name)) throw new Error("self_edit_original_tool_not_loaded");
+          if (step.toolset.unserved.includes(name)) throw new Error("self_edit_original_tool_unserved");
+          throw new Error("self_edit_original_tool_unavailable");
+        }
         pendingId = randomUUID();
         context = await appendMessages(context, [AiMessageSchema.parse({ role: AiRole.ASSISTANT, content: [{ kind: "tool_use", toolUseId: pendingId, name, input }] })], step);
       };

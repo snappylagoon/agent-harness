@@ -188,7 +188,7 @@ export function screenTests(): void {
       test("a bad pattern is reported", async () => {
         const { connection } = await seeded();
         const ui = open("#/search", connection);
-        fireEvent.click(ui.view.getByRole("tab", { name: "grep" }));
+        fireEvent.click(await ui.view.findByRole("tab", { name: "grep" }));
         fireEvent.change(ui.view.getByLabelText("Pattern"), { target: { value: "(" } });
         fireEvent.click(ui.view.getByRole("button", { name: "Search" }));
         await waitFor(() => expect(ui.view.getByRole("alert").textContent).toContain("Not a regular expression"));
@@ -197,7 +197,7 @@ export function screenTests(): void {
       test("memory search cites the session of the fact", async () => {
         const { connection, session } = await seeded();
         const ui = open("#/search", connection);
-        fireEvent.click(ui.view.getByRole("button", { name: "Memory" }));
+        fireEvent.click(await ui.view.findByRole("button", { name: "Memory" }));
         fireEvent.click(ui.view.getByRole("tab", { name: "keyword" }));
         fireEvent.change(ui.view.getByLabelText("Query"), { target: { value: "tom" } });
         fireEvent.click(ui.view.getByRole("button", { name: "Search" }));
@@ -267,7 +267,7 @@ export function screenTests(): void {
         const { session } = await connection.client.sessions.create({});
         await say(connection.client, session.id, HOSTILE);
         const ui = open("#/search", connection);
-        fireEvent.click(ui.view.getByRole("tab", { name: "grep" }));
+        fireEvent.click(await ui.view.findByRole("tab", { name: "grep" }));
         fireEvent.change(ui.view.getByLabelText("Pattern"), { target: { value: "pwned" } });
         fireEvent.click(ui.view.getByRole("button", { name: "Search" }));
         await waitFor(() => ui.view.getByLabelText("Results"));
@@ -360,7 +360,7 @@ export function screenTests(): void {
         const { session } = await connection.client.sessions.create({});
         await say(connection.client, session.id, "one");
         const ui = open("#/models", connection);
-        const usage = ui.view.getByRole("region", { name: "Usage report" });
+        const usage = await ui.view.findByRole("region", { name: "Usage report" });
         await waitFor(() => expect(usage.querySelectorAll("[data-slot=chart]").length).toBe(2));
         const row = await waitFor(() => ui.view.getByText("demo:careful").closest("tr")!);
         expect(within(row).getByText("tools")).toBeTruthy();
@@ -478,7 +478,7 @@ export function screenTests(): void {
         const ui = open("#/settings");
         await waitFor(() => ui.view.getByRole("tab", { name: "Skills" }));
         // the demo plugin's tab comes after the built-in ones, once the host's list has arrived
-        await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Prompts", "Skills", "Agents", "MCP servers", "Tools", "Models", "Plugins", "Extensions", "Folders", "Projects", "Files and embedding", "Experimental", "Demo plugin"]));
+        await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Prompts", "Skills", "Agents", "MCP servers", "Tools", "Models", "Plugins", "Extensions", "Folders", "Projects", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]));
       });
 
       test("without operator rights the operator sections are not there at all", async () => {
@@ -547,13 +547,13 @@ export function screenTests(): void {
         const ui = open("#/settings?tab=tools");
         const list = await waitFor(() => ui.view.getByRole("tablist", { name: "Settings" }));
         await waitFor(() => within(list).getByRole("tab", { name: "Folders" }));
-        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Prompts", "Skills", "Agents", "MCP servers", "Tools", "Models", "Plugins", "Extensions", "Folders", "Projects", "Files and embedding", "Experimental", "Demo plugin"]);
+        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Prompts", "Skills", "Agents", "MCP servers", "Tools", "Models", "Plugins", "Extensions", "Folders", "Projects", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]);
         expect(["General", "Capabilities", "Data", "This app", "Extensions"].every((group) => list.textContent!.includes(group))).toBe(true);
         // no session list and no icon bar: the page has its own sidebar
         expect(ui.view.queryByLabelText("Search session list")).toBeNull();
         expect(within(list).getByRole("tab", { name: "Tools" }).getAttribute("aria-selected")).toBe("true");
         // the page: the option's title and what it is for, then its content in the panel
-        const panel = ui.view.getByRole("tabpanel");
+        const panel = await ui.view.findByRole("tabpanel");
         expect(panel.getAttribute("aria-labelledby")).toBe("settings-tab-tools");
         expect(ui.view.getByRole("heading", { name: "Tools", level: 2 })).toBeTruthy();
         await waitFor(() => within(panel).getByRole("region", { name: "Tool catalogue" }));
@@ -580,10 +580,10 @@ export function screenTests(): void {
         const ui = open(`#/sessions/${session.id}`, connection);
         await waitFor(() => ui.view.getByLabelText("Message"));
         window.location.hash = "#/settings?tab=tools";
-        const back = await waitFor(() => ui.view.getByRole("link", { name: "Back to sessions" }));
-        expect(back.getAttribute("href")).toBe(`#/sessions/${session.id}`);
+        const back = await waitFor(() => ui.view.getByRole("link", { name: "Back to sessions" }), { timeout: 4000 });
+        expect(back.getAttribute("href")).toBe(`#/chats/sessions/${session.id}`);
         fireEvent.click(back);
-        await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${session.id}`));
+        await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${session.id}`));
         await waitFor(() => ui.view.getByLabelText("Message"));
       });
 

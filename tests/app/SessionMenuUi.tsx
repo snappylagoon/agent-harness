@@ -250,8 +250,8 @@ export function sessionMenuTests(): void {
       await waitFor(() => expect(listed()).toEqual(["Old"]));
       fireEvent.click(await moreOptions("Old"));
       const items = await waitFor(() => body().getAllByRole("menuitem"));
-      expect(items.map((item) => item.textContent)).toEqual(["Restore", "Delete"]);
-      fireEvent.click(items[0]!);
+      expect(items.map((item) => item.textContent)).toEqual(["Automation scripts", "Restore", "Delete"]);
+      fireEvent.click(items[1]!);
       await waitFor(() => within(sidebar()).getByText("No archived sessions."));
       expect(await sessionOf(connection, ids["Old"]!)).toMatchObject({ state: "active" });
       fireEvent.click(within(sidebar()).getByRole("button", { name: "Back to sessions" }));

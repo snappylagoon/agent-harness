@@ -12,7 +12,8 @@ import { runGit } from "@agent-harness/plugin-projects";
 import { ANN, cleanup as stopServer, startServer } from "../api/Support";
 import type { Running } from "../api/Support";
 import { setFlag, resetFlags } from "@agent-harness/app/features/settings/Flags";
-import { resetLayouts } from "@agent-harness/app/features/layout/LayoutStore";
+import { resetLayouts, updateLayout } from "@agent-harness/app/features/layout/LayoutStore";
+import { LayoutScopeKind } from "@agent-harness/app/features/layout/Constants";
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
 // The whole path, with nothing scripted: the app mounted on the real host (an in-process client over the API's own dispatcher), a plugin
@@ -127,7 +128,7 @@ export function liveUiTests(): void {
       fireEvent.click(within(dialog).getByText("Split right"));
       await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(2), WAIT);
       fireEvent.click(await view.findByRole("link", { name: /Dock two/ }, WAIT));
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${two.id}`), WAIT);
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${two.id}`), WAIT);
       expect(view.container.querySelector(`[data-pane-session="${two.id}"]`)).toBeTruthy();
     });
   });
@@ -149,10 +150,6 @@ export function liveUiTests(): void {
     afterAll(() => {
       rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     });
-    afterEach(() => {
-
-
-    });
 
     /** The app open on a project, with a sidebar panel whose list reads one level of `path`. */
     const openExplorer = async (path: string) => {
@@ -167,7 +164,9 @@ export function liveUiTests(): void {
 
       const block = { kind: "list", title_field: "name", source: { method: "files.tree", params: { project_id: "${project.id}", path } } };
       await tree.host.kernel.mount({ id: "explorer", module: FIXTURE, options: { entries: { files: { slot: "app.sidebar.right", order: 1, kind: "panel", title: "Files", blocks: [block] } } } } as never);
-      window.location.hash = "#/models";
+      // the project setup (its orchestrator chat) is a host call this fixture does not serve: the project is marked as set up
+      updateLayout({ kind: LayoutScopeKind.Project, id: projectId }, (doc) => ({ ...doc, projectSetup: { sessionId: "set-up" } }));
+      window.location.hash = `#/projects/${projectId}`; // the project is in the address: the right sidebar reads it from the workspace
       return render(<App connection={connection} />);
     };
 

@@ -29,7 +29,7 @@ try {
       Click-Ui "10 minutes" ListItem; Start-Sleep 0.8
       Wait-Ui "Review consent" Button | Out-Null; Click-Ui "Review consent" Button; Start-Sleep 1
       Wait-Ui "Approve browser access" Button | Out-Null; Click-Ui "Approve browser access" Button; Start-Sleep 2.5
-      Wait-Ui "Revoke consent" Button | Out-Null
+      $end = (Get-Date).AddSeconds(20); $ok = $false; while ((Get-Date) -lt $end -and -not $ok) { foreach ($e in Get-Ui) { if ($e.Current.Name -eq "Revoke consent") { $ok = $true } }; if (-not $ok) { Start-Sleep -Milliseconds 500 } }; if (-not $ok) { throw "STALE: consent was not approved (no Revoke consent control)" }
       Click-Ui "Close" Button
     }
     default { throw "unknown action $Action" }

@@ -8,9 +8,9 @@
 // It asserts from places the agent does not write: the app's SQLite file (read only) with the tool-call records and the browser action records, the turns'
 // cost and the final answer. The managed app keeps its engine address and token private, so there is no SDK or CDP route into it.
 // Every step prints progress; a wait that does not end prints `STALE: <step>`; the app it started is stopped by pid at the end, in every case.
-// --fake (CI, no AWS, no desktop, no cost): the table tests of the scenarios, the skill and the scripted fake-browser flow.
+// --fake (CI, no AWS, no desktop, no cost): the table tests of the scenarios and the skill (tests/e2e/BrowserSkill.test.ts, tests/host/BrowserSkill.test.ts).
 import { Database } from "bun:sqlite";
-import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -41,8 +41,8 @@ async function awsLoginValid(): Promise<boolean> {
 /** The shipped orchestrator (the agent every /chat and /projects session starts as) with the browser tools and the skill added: a person's own agents-folder copy. */
 function orchestratorWithBrowser(): string {
   const text = readFileSync(join(ROOT, "config/agents/orchestrator.agent.yaml"), "utf8");
-  if (!text.includes("enabled: [bash,")) throw new Error("the shipped orchestrator tool list changed: update orchestratorWithBrowser");
-  return `${text.replace("enabled: [bash,", `enabled: [bash, ${BROWSER_TOOLS.join(", ")},`).trimEnd()}\nskills: [browser-requests]\n`;
+  if (!text.includes("enabled: [bash,") || !text.includes("access: read")) throw new Error("the shipped orchestrator tool list changed: update orchestratorWithBrowser");
+  return `${text.replace("enabled: [bash,", `enabled: [bash, ${BROWSER_TOOLS.join(", ")},`).replace("access: read", "access: write").trimEnd()}\nskills: [browser-requests]\n`;
 }
 
 type Person = { drive(action: string, args?: Record<string, string>): Promise<void> };
@@ -137,7 +137,6 @@ async function live(filter: string): Promise<boolean> {
   mkdirSync(join(data, "agents"), { recursive: true });
   mkdirSync(evidence, { recursive: true });
   writeFileSync(join(data, "agents", "orchestrator.agent.yaml"), orchestratorWithBrowser());
-  cpSync(join(ROOT, "config/agents"), join(data, "agents"), { recursive: true, filter: (from) => !from.endsWith("orchestrator.agent.yaml") && !from.endsWith("web-researcher.agent.yaml") && !from.endsWith("agents") ? false : true });
   const env: Record<string, string> = { ...(process.env as Record<string, string>), AGENT_HARNESS_DATA_DIR: data };
   for (const name of Object.keys(env)) if (name.startsWith("WEBVIEW2_")) delete env[name];
   const app = Bun.spawn([APP], { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });
@@ -150,7 +149,7 @@ async function live(filter: string): Promise<boolean> {
       if (Date.now() - begin > 90_000) throw new Error("STALE: the engine did not create its database in 90 s");
       await sleep(1_000);
     }
-    await sleep(10_000);
+    await sleep(Number(process.env["AGH_BROWSER_LIVE_SETTLE_S"] ?? "60") * 1000);
     for (const scenario of SCENARIOS.filter((one) => one.name.includes(filter) && one.where === "chat")) {
       const result = await runScenario(app.pid, data, scenario, evidence);
       total += result.cost;

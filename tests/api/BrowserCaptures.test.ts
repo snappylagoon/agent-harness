@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { createClient } from "@agent-harness/client-sdk";
 import { BrowserControllerPrivatePath, BROWSER_CONTROLLER_CAPABILITY_HEADER } from "@agent-harness/protocol/BrowserAutomation";
 import { createBrowserControllerBridge } from "@agent-harness/api/native/BrowserController";
-import { authorizeBrowser, prepareBrowserAction, BrowserCaptureService, getBrowserCapture, readBrowserCapture, cancelBrowserAction, revokeBrowserGrant } from "@agent-harness/sessions/services";
+import { prepareBrowserAction, BrowserCaptureService, getBrowserCapture, readBrowserCapture, cancelBrowserAction, revokeBrowserGrant } from "@agent-harness/sessions/services";
 import { ANN, BOB, cleanup, startServer } from "./Support";
 afterEach(cleanup);
 // Fixed synthetic1x1 PNG; transport/storage fixture, never presented as native browser evidence.
@@ -13,7 +13,7 @@ async function fixture(candidateBytes = png) {
   const { host, url } = await startServer({}, { ownHost: false }); const { session } = await host.createSession({ caller: ANN });
   const relay = host.browserAutomationRelay; const controller = { controllerInstanceId: "capture_fixture", controllerEpoch: 1 };
   relay.bindController(controller); const scope = relay.authority();
-  await host.withEnv(env => authorizeBrowser(env, { caller: ANN, sessionId: session.id, requestId: "grant", navigation: { kind: "approved_origins", origins: ["https://example.com"] }, screenshots: true, expiresAt: Date.now() + 60_000 }, scope));
+  await host.createBrowserGrant({ caller: ANN, sessionId: session.id, requestId: "grant", origins: ["https://example.com"], screenshots: true, expiresAt: Date.now() + 60_000 });
   const operation = { signal: AbortSignal.timeout(20_000), async assertCurrent() {} };
   const open = await host.withEnv(env => prepareBrowserAction(env, { caller: ANN, sessionId: session.id, requestId: "open", action: { kind: "open", url: "https://example.com/" } }, scope));
   await relay.claim(controller, open.id, operation);

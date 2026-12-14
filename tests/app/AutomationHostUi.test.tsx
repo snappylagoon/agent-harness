@@ -12,6 +12,31 @@ import { createHash } from "node:crypto";
 releaseDom();
 Object.assign(globalThis, nativeApiGlobals);
 afterEach(async () => { cleanupDom(); await cleanup(); });
+
+test.each([true, false])("ordinary person consent UI uses real REST and respects server Admin=%s", async admin => {
+  const access = new OwnerOnly(); access.canAdmin = () => admin;
+  const running = await startServer({ access }); const { session } = await running.host.createSession({ caller: ANN });
+  // Only a controller-reference fixture; no native page/browser/model is launched by this UI test.
+  running.host.browserAutomationRelay.bindController({ controllerInstanceId: "ordinary_ui_fixture", controllerEpoch: 1 });
+  const client = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
+  try {
+    render(<ClientProvider value={{ client, mode: "browser", label: "Disposable consent API" }}><QueryClientProvider client={createQueryClient()}><AutomationDialog sessionId={session.id} onClose={() => {}} /></QueryClientProvider></ClientProvider>);
+    const body = within(document.body); fireEvent.click(body.getByRole("tab", { name: "Browser consent" }));
+    const origins = await body.findByLabelText("Approved origins"); fireEvent.change(origins, { target: { value: "https://example.com" } });
+    await waitFor(() => expect((body.getByRole("button", { name: "Review consent" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.submit(body.getByRole("button", { name: "Review consent" }).closest("form")!);
+    fireEvent.click(body.getByRole("button", { name: "Approve browser access" }));
+    if (!admin) {
+      await body.findByText(/you may view this session but not admin it/);
+      expect((await running.host.listBrowserGrants({ caller: ANN, sessionId: session.id })).items).toEqual([]);
+    } else {
+      const revoke = await body.findByRole("button", { name: "Revoke consent" });
+      expect((await running.host.listBrowserGrants({ caller: ANN, sessionId: session.id })).items[0]).toMatchObject({ origins: ["https://example.com"], screenshots: false, state: "approved" });
+      fireEvent.click(revoke);
+      await waitFor(async () => expect((await running.host.listBrowserGrants({ caller: ANN, sessionId: session.id })).items[0]?.state).toBe("revoked"));
+    }
+  } finally { cleanupDom(); await client.close(); }
+}, 20000);
 test("the editor saves exact source over real REST and shows the server's Admin delete refusal", async () => {
   const access = new OwnerOnly();
   access.canAdmin = () => false;

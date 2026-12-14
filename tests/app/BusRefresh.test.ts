@@ -97,6 +97,7 @@ describe("what an event invalidates", () => {
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.BrowserActionChanged, [keys.browser.all]],
+    [EventType.BrowserGrantChanged, [keys.browser.all]],
     [EventType.AutomationScriptChanged, [keys.automation.all]],
     [EventType.AutomationRunChanged, [keys.automation.all]],
     [EventType.AutomationGrantChanged, [keys.automation.all]],

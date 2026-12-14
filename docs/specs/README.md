@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [SpacetimeDB evaluation for tasks and multi-user](2026-12-14-spacetimedb-evaluation.md) | Investigation: no SpacetimeDB as system of record; add issue events and project-role session access first; optional read-only projection spike after licence clearance |
 | [Sub-agent lifetime and archive](SUBAGENT_LIFETIME_PLAN.md) | Built: finished sub-agents archived under their lead after a ttl (default 120 s), restorable; sidebar archived group and session-ladder setting pending |
 | [Main/dev checkpoint and missing proof](reports/2026-12-14-main-dev-proof-status.md) | Pending: complete committed dev inventory, accepted main baseline and explicit build/runtime/self-edit promotion gates |
 | [Native Windows runner architecture investigation](reports/2026-12-14-playwright-native-architecture-e6dcc44835d0.md) | Historical investigation: capability and station boundaries; retained for dev provenance |

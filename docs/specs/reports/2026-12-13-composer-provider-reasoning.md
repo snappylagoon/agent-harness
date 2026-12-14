@@ -1,4 +1,4 @@
-Status: Built and verified locally on 2026-12-13 against main 3fd3861; coordinator review and activation pending.
+Status: Built and verified locally on 2026-12-13 against main 3fd3861; the code is on dev (`packages/core/src/reasoning/Choices.ts` and the reasoning registry beside it, checked by reading on 2026-12-14). Native desktop activation and live provider runs stay pending gates (the swarm made no live model call).
 
 # Composer provider identity and reasoning
 

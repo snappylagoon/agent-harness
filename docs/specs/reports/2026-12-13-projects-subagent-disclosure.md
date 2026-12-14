@@ -1,4 +1,4 @@
-Status: Built and verified locally on 2026-12-13; shell rail integration pending.
+Status: Built and verified locally on 2026-12-13. Shell rail integration: verified on dev by reading code and tests on 2026-12-14 (no Agents pane, splitter or persisted pane size remains; `SidebarFrame` keeps one scrolling `SessionList` with `NestedChildren`; New session, Chats and Projects live in `layout/ShellNavigation.tsx` and `tests/app/SidebarUi.tsx` locates them there; `docs/APP.md` describes the nested disclosure and no bottom Agents pane). Native desktop check pending.
 
 # Projects sub-agent disclosure verification
 

@@ -2,6 +2,20 @@ import { expect, test } from "bun:test";
 import { selfEditSourceFailureCode, SelfEditSourceFailureCode as C } from "../../scripts/selfedit/Source";
 
 test.each([
+  [new Error("self_edit_promotion_attach_refused"), C.PromotionAttachRefused],
+  [new Error("self_edit_promotion_refused"), C.PromotionRefused],
+  [new Error("promotion_lease_roots_mismatch"), C.PromotionRootsMismatch],
+  [new Error("promotion_lease_roots_changed"), C.PromotionRootsChanged],
+  [new Error("promotion_lease_changed"), C.PromotionLeaseChanged],
+  [new Error("promotion_lease_lost"), C.PromotionLeaseChanged],
+  [new Error("managed_owner_lease_stale"), C.PromotionLeaseChanged],
+  [new Error("managed_owner_request_refused"), C.PromotionNativeRefused],
+  [new Error("integration_fence_mismatch"), C.PromotionFenceMismatch],
+  [new Error("integration_proof_missing"), C.PromotionProofRefused],
+  [new Error("integration_stale_proof"), C.PromotionProofRefused],
+  [new Error("integration_tampered_proof"), C.PromotionProofRefused],
+  [new Error("source_git_scope_invalid"), C.PromotionGitScopeRefused],
+  [new Error("promotion_lease_roots_mismatch synthetic_private_canary"), C.DriverRefused],
   [new Error("self_edit_binding_redactor_refused"), C.BindingRedactorRefused],
   [new Error("self_edit_binding_current_refused"), C.BindingCurrentRefused],
   [new Error("self_edit_binding_frame_refused"), C.BindingFrameRefused],

@@ -1,0 +1,30 @@
+﻿{
+    "editionId":  "Core",
+    "build":  "26300",
+    "revision":  10251,
+    "installationType":  "Client",
+    "hypervisorPresent":  true,
+    "processorIndicators":  [
+                                {
+                                    "slat":  false,
+                                    "firmwareVirtualization":  false,
+                                    "vmMonitorMode":  false
+                                }
+                            ],
+    "elevated":  false,
+    "optionalFeatureState":  "not_queried_requires_elevation; no enable/install action attempted",
+    "binaries":  {
+                     "WindowsSandbox.exe":  false,
+                     "vmms.exe":  false,
+                     "vmcompute.exe":  true
+                 },
+    "services":  [
+                     {
+                         "name":  "vmcompute",
+                         "status":  "Running"
+                     }
+                 ],
+    "instantiatedIsolation":  false,
+    "startedBrowser":  false,
+    "changedOsFeatures":  false
+}

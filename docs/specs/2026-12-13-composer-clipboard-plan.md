@@ -1,4 +1,4 @@
-Status: Built and verified with synthetic clipboard fixtures, fake resolver/SDK integration, types, production build and guards; native OS paste/undo/platform verification remains open.
+Status: Built and verified with synthetic clipboard fixtures, fake resolver/SDK integration, types, production build and guards; native OS paste/undo/platform verification remains open. On dev (read 2026-12-14): `features/chat/ComposerPaste.ts` (paste decision, limits, staging) and `PastedTextPreview.tsx` exist with `tests/app/ComposerPaste.test.ts`; the ui-clipboard-checkpoint report records the merge and local activation. Native OS paste/undo proof and native desktop activation stay pending gates.
 
 # Adaptive composer clipboard implementation plan
 

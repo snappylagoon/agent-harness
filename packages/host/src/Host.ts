@@ -278,6 +278,8 @@ import {
 } from "@agent-harness/sessions/services";
 import type { FileExtractors } from "@agent-harness/sessions/files/Extractor";
 import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
+import { DEFAULT_SUBAGENT_TTL_SECONDS } from "@agent-harness/sessions";
+import { archiveExpiredSubAgents } from "@agent-harness/sessions/services";
 import { agentBindingHistory, bindAgent, getAgentBinding, unbindAgent } from "./methods/SessionAgents";
 import type { BindSessionAgentInput, BindSessionAgentOutput, GetSessionAgentInput, GetSessionAgentOutput, UnbindSessionAgentOutput } from "./methods/SessionAgents";
 import type { GenerateInput, GenerateOutput } from "@agent-harness/sessions/services/SessionGeneration";
@@ -391,8 +393,8 @@ type ProjectGitRunner = NonNullable<ProjectServiceOptions["runGit"]>;
 export type HostLoops = {
   /** Extract attached documents and embed what the journal and the extractions queued (turn edges, summaries, facts, file units). Never started while the embedding is `none` and no extractors are mounted. Default: every 30 s, and after each `withEnv`. */
   readonly embedding?: false | { readonly everySeconds?: number };
-  /** Close turns that went quiet, and mark the jobs of a worker that is gone lost and deliver them (`recoverStaleTurns`). Default: every 60 s, quiet for 300 s. */
-  readonly recovery?: false | { readonly everySeconds?: number; readonly idleSeconds?: number; readonly workerGone?: (workerId: string) => boolean | Promise<boolean> };
+  /** Close turns that went quiet, and mark the jobs of a worker that is gone lost and deliver them (`recoverStaleTurns`), and archive the sub-agents finished for `subAgentTtlSeconds` (`archiveExpiredSubAgents`; 0 keeps them). Default: every 60 s, quiet for 300 s, sub-agents archived after 120 s. */
+  readonly recovery?: false | { readonly everySeconds?: number; readonly idleSeconds?: number; readonly subAgentTtlSeconds?: number; readonly workerGone?: (workerId: string) => boolean | Promise<boolean> };
   /** Delete the blobs no live file references (`collectFileBlobs`). Never started while no file store is mounted. Default: every 600 s, 100 blobs a tick. */
   readonly files?: false | { readonly everySeconds?: number; readonly batch?: number };
   /** Claim and run the pending turns (`executeNextTurn`) under the host's worker name. Default: off (a request runs its own turn). */
@@ -1877,6 +1879,7 @@ class Host implements IHost {
     }
     if (loops.recovery !== false) {
       const given = loops.recovery?.workerGone ?? null;
+      const subAgentTtl = loops.recovery?.subAgentTtlSeconds ?? DEFAULT_SUBAGENT_TTL_SECONDS;
       const workerGone = previous === undefined ? given : async (workerId: string) => workerId === previous || (given !== null && (await given(workerId)));
       this.runner.start({
         name: HostLoop.Recovery,
@@ -1886,6 +1889,9 @@ class Host implements IHost {
           const result = await this.withEnv(async (env) => {
             const recovered = await recoverStaleTurns(env, { idleForSeconds: idle, workerGone });
             await releaseExpiredLeases(env);
+            if (subAgentTtl > 0) {
+              await archiveExpiredSubAgents(env, { ttlSeconds: subAgentTtl });
+            }
             return recovered;
           });
           await this.automationDriver?.reconcile();

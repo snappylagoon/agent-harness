@@ -9,6 +9,7 @@ import { messageOf } from "../../lib/Errors";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
 import { Link, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
+import { ArchivedGroup } from "./ArchivedGroup";
 import { MarkIcon, StateBadge } from "./StateBadge";
 import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } from "./States";
 import type { SubAgent } from "./States";
@@ -33,15 +34,20 @@ function Rows({ sessionId, depth, onNavigate }: Required<Pick<Props, "depth">> &
   if (found.error !== null && found.error !== undefined) {
     return <ProblemAlert message={messageOf(found.error)} />;
   }
-  if (found.children.length === 0) {
+  if (found.children.length === 0 && found.archived.length === 0) {
     return found.loaded ? null : <p className="px-2 py-1 text-xs text-muted-foreground">Loading...</p>;
   }
   return (
-    <ul className={depth === 0 ? "flex list-none flex-col gap-0.5" : "flex list-none flex-col gap-0.5 border-l pl-2"}>
-      {found.children.map((child) => (
-        <Row key={child.id} child={child} depth={depth} {...(onNavigate === undefined ? {} : { onNavigate })} />
-      ))}
-    </ul>
+    <>
+      {found.children.length === 0 ? null : (
+        <ul className={depth === 0 ? "flex list-none flex-col gap-0.5" : "flex list-none flex-col gap-0.5 border-l pl-2"}>
+          {found.children.map((child) => (
+            <Row key={child.id} child={child} depth={depth} {...(onNavigate === undefined ? {} : { onNavigate })} />
+          ))}
+        </ul>
+      )}
+      <ArchivedGroup archived={found.archived} {...(onNavigate === undefined ? {} : { onNavigate })} />
+    </>
   );
 }
 

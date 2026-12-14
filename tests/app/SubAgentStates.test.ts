@@ -13,6 +13,7 @@ import {
   labelOf,
   markOf,
   orderSubAgents,
+  partitionArchived,
   rollup,
   stateOf,
   summaryLine,
@@ -117,6 +118,15 @@ describe("the order of sub-agents", () => {
     const input = [at("c", "2026-01-02T00:00:00Z"), at("b", "2026-01-01T00:00:00Z"), at("a", "2026-01-01T00:00:00Z")];
     expect(orderSubAgents(input).map((one) => one.id)).toEqual(["a", "b", "c"]);
     expect(input.map((one) => one.id)).toEqual(["c", "b", "a"]);
+  });
+});
+
+describe("archived sub-agents", () => {
+  const child = (id: string, createdAt: string, state: string) => ({ id, createdAt, state }) as Parameters<typeof partitionArchived>[0][number];
+  test("a closed one leaves the live list and is listed newest first in the archive", () => {
+    const { live, archived } = partitionArchived([child("a", "2026-01-01T00:00:00Z", "active"), child("b", "2026-01-02T00:00:00Z", "closed"), child("c", "2026-01-03T00:00:00Z", "closed"), child("d", "2026-01-04T00:00:00Z", "active")]);
+    expect(live.map((one) => one.id)).toEqual(["a", "d"]);
+    expect(archived.map((one) => one.id)).toEqual(["c", "b"]);
   });
 });
 

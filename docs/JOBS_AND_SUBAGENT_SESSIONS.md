@@ -151,3 +151,38 @@ Turn cause for a job delivery: the new turn's request metadata carries `trigger:
   its record.
 - No job survives a process restart.
 - No progress stream from a running job; only its end is delivered. (A job may write to its own record's `output` later.)
+
+## 5. Lifetime and archive of finished sub-agents
+
+A finished sub-agent stays in its lead's Sub-agents list and in the sidebar's nested rows for a short time (default **120 s**), then it
+is **archived under that lead**: it leaves the live list and appears in a collapsed "Archived (n)" group of the same lead. The conversation
+is kept and readable (it opens read-only), and it can be restored. Plan and decisions: [specs/SUBAGENT_LIFETIME_PLAN.md](specs/SUBAGENT_LIFETIME_PLAN.md).
+
+**Where the archive lives.** No new column. Archived is the session's existing `closed` state (the one "Archive" in the sidebar sets,
+`sessions.update` `state`); "archived under the orchestrator" is the session's existing `parent_session_id`, which never changes. So a child
+is only ever listed under the lead it belonged to (`sessions.children` and `sessions.delegates` list closed children as well; the app
+splits them by `state`).
+
+**Life (pure, in `records/SubAgentLife.ts`; derived from persisted facts, never from a timer).**
+
+| from \ event | `turn_started` | `turn_ended` | `expired` (ttl elapsed) | `restored` |
+|---|---|---|---|---|
+| active (no ended turn, or it holds an ask) | active | completed(at) | none | none |
+| completed(at) | active | completed(new at) | archived (when `now - at >= ttl`) | none |
+| archived (`closed`) | active (a lead's message restores it) | none (stale) | none | active |
+
+- `completed` is the latest turn on the active timeline in any terminal state (`final_answer`, `exhausted`, `failed`, `canceled`,
+  `timed_out`) with no pending ask. Failed and canceled ones get the same lifetime: the lead already received the result (or the stop),
+  and the conversation stays readable in the archive.
+- **One owner.** `archiveExpiredSubAgents` (`services/SessionSubAgentArchive.ts`) moves each expired session with the session's own
+  `Close` move (one conditional `UPDATE ... WHERE state = 'active'`, which publishes `session.updated` through the unit's bus path). The
+  host runs it on the existing `recovery` loop, so the lifetime is applied within one tick after it elapses (60 s by default). It skips a
+  sub-agent that still has a running job.
+- **Restart and duplicates.** The clock is the ended time of the latest turn, which is stored. A host that restarts, or two sweepers,
+  neither lose an archive nor make a second one (the move refuses a session that is not `active`).
+- **Opening does not extend the lifetime** (the sweeper has no caller; an archived conversation is still one click away). **A new turn
+  does:** `send_message` to a sub-agent starts a turn, so it is active again and its lifetime starts over when that turn ends. A message to
+  an already archived sub-agent first restores it (`reopenArchivedSubAgent`), then resumes it.
+- **Restore** is `sessions.update` `state: "active"` (Restore in the app). The conversation keeps its lead.
+- **Setting.** `loops.recovery.subAgentTtlSeconds` of the host options (default `DEFAULT_SUBAGENT_TTL_SECONDS` = 120; 0 keeps every
+  sub-agent active). See [HOST.md](HOST.md).

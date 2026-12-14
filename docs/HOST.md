@@ -87,7 +87,7 @@ reported through `host.onEvent` (`{ kind: "ran" | "failed", loop, ... }`, never 
 | Loop (`loops.<name>`) | Does | Default |
 |---|---|---|
 | `embedding` | `drainBackground`: the extraction job (attached documents into text units), then `drainEmbeddings` (facts, turn edges, summaries, file units), every 30 s and after each `withEnv` | on, and only when there is an embedding or extractors |
-| `recovery` | `recoverStaleTurns` (closes turns quiet for `idleSeconds`, marks the jobs of a gone worker lost and delivers them) every 60 s | on; needs `polling.heartbeatSeconds` between 0 and `idleSeconds` (300), or `start()` refuses |
+| `recovery` | `recoverStaleTurns` (closes turns quiet for `idleSeconds`, marks the jobs of a gone worker lost and delivers them) every 60 s, then `archiveExpiredSubAgents` (a sub-agent finished for `subAgentTtlSeconds`, default 120, is closed under its lead; 0 keeps them: [JOBS_AND_SUBAGENT_SESSIONS.md](JOBS_AND_SUBAGENT_SESSIONS.md#5-lifetime-and-archive-of-finished-sub-agents)) | on; needs `polling.heartbeatSeconds` between 0 and `idleSeconds` (300), or `start()` refuses |
 | `files` | `collectFileBlobs`: deletes the blobs no live file references (`batch`, default 100 a tick), every 600 s | on, and only when a file store is mounted |
 | `turns` | `executeNextTurn` under the host's `worker`, up to `perTick` turns | off: `generate` runs its own turn. The API server (`serve`, so the desktop sidecar) turns it on: a delegate's result is delivered as a `pending` turn nobody waits on |
 

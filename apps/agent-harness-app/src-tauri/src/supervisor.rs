@@ -61,6 +61,8 @@ pub mod windows_owner {
         ) -> i32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
         fn GetNamedPipeServerProcessId(pipe: Handle, pid: *mut u32) -> i32;
+        fn GetFinalPathNameByHandleW(file: Handle, path: *mut u16, size: u32, flags: u32) -> u32;
+        fn GetFileInformationByHandleEx(file: Handle, class: u32, data: Handle, size: u32) -> i32;
         fn SetNamedPipeHandleState(
             pipe: Handle,
             mode: *const u32,
@@ -249,6 +251,55 @@ pub mod windows_owner {
     }
     pub fn verify_private_file(file: &File) -> io::Result<()> {
         verify_acl(file, false)
+    }
+    /// Path and file identity come from the retained kernel handle, never from supplied registration text.
+    pub fn held_file_identity(file: &File) -> io::Result<(std::path::PathBuf, String)> {
+        use std::os::windows::ffi::OsStringExt;
+        let mut path = vec![0u16; 32768];
+        let count = unsafe {
+            GetFinalPathNameByHandleW(
+                file.as_raw_handle(),
+                path.as_mut_ptr(),
+                path.len() as u32,
+                0,
+            )
+        };
+        if count == 0 || count as usize >= path.len() {
+            return Err(io::Error::other("held_path_unavailable"));
+        }
+        #[repr(C)]
+        struct FileId {
+            volume: u64,
+            id: [u8; 16],
+        }
+        let mut value = FileId {
+            volume: 0,
+            id: [0; 16],
+        };
+        if unsafe {
+            GetFileInformationByHandleEx(
+                file.as_raw_handle(),
+                18,
+                (&mut value as *mut FileId).cast(),
+                std::mem::size_of::<FileId>() as u32,
+            )
+        } == 0
+        {
+            return Err(io::Error::other("held_identity_unavailable"));
+        }
+        let identity = format!(
+            "{:016x}{}",
+            value.volume,
+            value
+                .id
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        );
+        Ok((
+            std::path::PathBuf::from(std::ffi::OsString::from_wide(&path[..count as usize])),
+            identity,
+        ))
     }
     pub fn verify_restricted_root(path: &Path) -> io::Result<()> {
         if !path.is_absolute() {

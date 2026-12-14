@@ -1,7 +1,10 @@
 //! Private, same-process extension of PromotionLease. Not an installed production launcher.
 use super::native::{
     managed_engine::{observe_recorded_job, JobObservation, ManagedEngine, ManagedLaunch},
-    windows_owner::{verify_private_file, verify_restricted_root, ProcessIdentity, RestrictedPipe},
+    windows_owner::{
+        held_file_identity, verify_private_file, verify_restricted_root, ProcessIdentity,
+        RestrictedPipe,
+    },
 };
 use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 use std::{
@@ -229,6 +232,25 @@ impl Owner<'_> {
         }
         let deadline = Instant::now() + Duration::from_millis(timeout);
         match p[4] {
+            "ROOTS" if p.len() == 5 => {
+                let (source, source_id) = held_file_identity(self.source)?;
+                let (deployment, deployment_id) = held_file_identity(self.deployment)?;
+                let source = source
+                    .parent()
+                    .ok_or_else(refused)?
+                    .to_str()
+                    .ok_or_else(refused)?;
+                let deployment = deployment
+                    .parent()
+                    .ok_or_else(refused)?
+                    .to_str()
+                    .ok_or_else(refused)?;
+                Ok(format!(
+                    "ROOTS {} {} {source_id} {deployment_id}",
+                    hex(source),
+                    hex(deployment)
+                ))
+            }
             "ASSERT" if p.len() == 5 => Ok(format!(
                 "LEASE {} {} {} {}",
                 self.identity.pid, self.identity.created_at, self.sg, self.dg

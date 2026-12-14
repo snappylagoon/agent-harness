@@ -29,6 +29,9 @@ export function createAutomation(context: DemoContext, publish: DemoBus["publish
   };
   return {
     "browser.actions.pending": params => { context.sessionOf(String(params.sessionId)); return { items: [] }; },
+    "browser.grants.list": params => { context.sessionOf(String(params.sessionId)); return { available: false, items: [] }; },
+    "browser.grants.create": () => { throw fail(AiErrorCode.InvalidInput, "Native browser control is unavailable in this demo"); },
+    "browser.grants.revoke": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser consent in this demo"); },
     "browser.captures.list": params => { context.sessionOf(String(params.sessionId)); return { items: [] }; },
     "browser.captures.get": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },
     "browser.captures.read": () => { throw fail(AiErrorCode.BrowserResourceNotFound, "No browser capture in this demo"); },

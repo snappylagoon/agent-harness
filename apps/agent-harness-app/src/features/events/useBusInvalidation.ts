@@ -32,6 +32,7 @@ const DELEGATE = [keys.sessions.all, keys.tree.all, keys.agents.all];
 /** What each event type makes stale. The queue and the transcript are under `sessions`; a turn may start delegates, so the agents follow it. */
 export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.BrowserActionChanged]: [keys.browser.all],
+  [EventType.BrowserGrantChanged]: [keys.browser.all],
   [EventType.AutomationScriptChanged]: [keys.automation.all],
   [EventType.AutomationRunChanged]: [keys.automation.all],
   [EventType.AutomationGrantChanged]: [keys.automation.all],
@@ -59,7 +60,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
 };
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
-const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting,EventType.BrowserGrantChanged];
+const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 

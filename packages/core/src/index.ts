@@ -64,6 +64,7 @@ export { jsonCopy } from "./JsonCopy";
 export { BrowserActionKind, BrowserActionPhase, BrowserActionOutcome, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, browserNavigationAuthority, browserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
 export type { BrowserController, BrowserControllerIdentity, BrowserControllerRequest, BrowserAction, BrowserActionReceipt, BrowserSnapshotNode, BrowserCapture, BrowserCaptureRelease, BrowserControllerBootstrap, BrowserControllerReference, BrowserNavigationAuthority, BrowserCurrentPage, BrowserControllerRelay, BrowserControllerOperation } from "@agent-harness/protocol/BrowserAutomation";
 export { BrowserPageReleaseKind, browserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
+export { BrowserConsentState } from "@agent-harness/protocol/BrowserAutomation";
 export type { BrowserPageRelease, BrowserFixtureCleanupReference } from "@agent-harness/protocol/BrowserAutomation";
 export { type IdFactory, newId, newShortId, sessionIdOfConversation } from "./Ids";
 export { COMMAND_NAME, CommandErrorCode, SKILL_MENTION_LIMITS, SessionActionErrorCode, commandInvocation, commandNameMatches, commandNameMatchesAny, skillMentions, skillMentionsWithArguments } from "./Commands";

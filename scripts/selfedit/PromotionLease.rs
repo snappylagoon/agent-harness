@@ -18,6 +18,17 @@ fn main() -> std::io::Result<()> {
         path::Path,
     };
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str)==Some("--normal-provider-publisher"){
+        if native::normal_provider::run_publisher(&args).is_err(){eprintln!("normal_provider_publisher_refused");std::process::exit(1)}return Ok(());
+    }
+    if args.first().map(String::as_str)==Some("--acceptance-publisher"){
+        // The task publisher has a closed anonymous-input/private-output ABI. Refusals
+        // never include parser input, OS error text or credential bytes on stderr.
+        if native::acceptance_credential::run_publisher(&args).is_err(){
+            eprintln!("acceptance_publisher_refused");std::process::exit(1);
+        }
+        return Ok(());
+    }
     let desktop_client = if args.first().map(String::as_str) == Some("--desktop-client") {
         if args.len() != 5 {
             return Err(io::Error::other("invalid_desktop_client"));

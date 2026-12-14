@@ -12,12 +12,15 @@ import { messageOf } from "../../lib/Errors";
 import { busy, dirty, EditorEvent, EditorPhase, editorTransition, type EditorState } from "./Editor";
 import { editSource } from "./Source";
 import { Captures } from "./Captures";
+import { Consent } from "./Consent";
+import { useLocalization } from "@agent-harness/i18n/react";
 import "./automation.css";
-const AutomationView = { Scripts: "scripts", Captures: "captures" } as const;
+const AutomationView = { Scripts: "scripts", Captures: "captures", Consent: "consent" } as const;
 type AutomationView = (typeof AutomationView)[keyof typeof AutomationView];
 
 export function AutomationDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const client = useClient();
+  const { engine } = useLocalization();
   const queries = useQueryClient();
   const [state, send] = useReducer(editorTransition, { phase: EditorPhase.Catalogue } as EditorState);
   const [revision, setRevision] = useState("1");
@@ -79,9 +82,9 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent className="automation-dialog" showCloseButton={false} aria-describedby="automation-help">
         <header className="automation-chrome automation-heading"><DialogTitle>Automation scripts</DialogTitle><Button variant="ghost" onClick={close} disabled={state.phase === EditorPhase.Saving || state.phase === EditorPhase.Deleting}>Close</Button></header>
-        <div className="automation-chrome automation-tabs" role="tablist" aria-label="Session automation views"><Button variant={view === "scripts" ? "secondary" : "ghost"} role="tab" aria-selected={view === "scripts"} disabled={working} onClick={() => setView("scripts")}>Scripts{changed ? " · Unsaved" : ""}</Button><Button variant={view === "captures" ? "secondary" : "ghost"} role="tab" aria-selected={view === "captures"} disabled={working} onClick={() => setView("captures")}>Browser captures</Button></div>
-        <DialogDescription id="automation-help" className="automation-notice">{view === "scripts" ? "Author source for this session. Execution is unavailable. Saving never runs a script. Keep credentials outside source." : "Saved browser viewport PNGs for this session. Attaching an image for future model turns requires an explicit action."}</DialogDescription>
-        {view === "captures" ? <Captures key={sessionId} sessionId={sessionId} /> : <div className="automation-layout">
+        <div className="automation-chrome automation-tabs" role="tablist" aria-label="Session automation views"><Button variant={view === "scripts" ? "secondary" : "ghost"} role="tab" aria-selected={view === "scripts"} disabled={working} onClick={() => setView("scripts")}>Scripts{changed ? " · Unsaved" : ""}</Button><Button variant={view === "captures" ? "secondary" : "ghost"} role="tab" aria-selected={view === "captures"} disabled={working} onClick={() => setView("captures")}>Browser captures</Button><Button variant={view === "consent" ? "secondary" : "ghost"} role="tab" aria-selected={view === "consent"} disabled={working} onClick={() => setView("consent")}>{engine.t("app.browserConsent.tab")}</Button></div>
+        <DialogDescription id="automation-help" className="automation-notice">{view === "consent" ? engine.t("app.browserConsent.help") : view === "scripts" ? "Author source for this session. Execution is unavailable. Saving never runs a script. Keep credentials outside source." : "Saved browser viewport PNGs for this session. Attaching an image for future model turns requires an explicit action."}</DialogDescription>
+        {view === "consent" ? <Consent key={sessionId} sessionId={sessionId} /> : view === "captures" ? <Captures key={sessionId} sessionId={sessionId} /> : <div className="automation-layout">
           <aside className="automation-catalogue" aria-label="Session scripts">
             <div className="automation-chrome"><Button variant="outline" disabled={working || changed} onClick={() => send({ type: EditorEvent.New })}>New script</Button></div>
             <div className="automation-script-list">
@@ -115,7 +118,7 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
           </section>
         </div>}
         <footer className="automation-chrome automation-footer">
-          {view === "captures" && changed ? <span>Source draft preserved</span> : null}
+          {view !== "scripts" && changed ? <span>Source draft preserved</span> : null}
           {view === "scripts" ? <>
           {working ? <span role="status">{state.phase === EditorPhase.Loading ? "Loading…" : state.phase === EditorPhase.Deleting ? "Deleting…" : "Saving…"}</span> : null}
           {state.phase === EditorPhase.Conflict && state.base ? <Button variant="outline" onClick={() => void load(state.base!.id, undefined, true)}>Reload current and discard draft</Button> : null}

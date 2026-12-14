@@ -48,6 +48,8 @@ export type ApiServerOptions = {
   readonly deploymentAdmission?: DeploymentAdmission;
   /** Private native capability bridge, checked inside the same admission/drain barrier. */
   readonly browserController?: { handle(request: Request): Promise<Response | null>;closeInputs(operationId?:string):Promise<void>;prepareStop():Promise<void> };
+  /** Installed self_edit controller metadata only. Bootstrap-only launchers do not provide this port. */
+  readonly selfEditDiscovery?: { handle(request: Request): Promise<Response | null>; revoke(): void };
 };
 
 export interface ApiServer {
@@ -123,6 +125,8 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     }
     const privateBrowser = await options.browserController?.handle(request);
     if (privateBrowser) return privateBrowser;
+    const privateDiscovery = await options.selfEditDiscovery?.handle(request);
+    if (privateDiscovery) return privateDiscovery;
     if (path === WS_PATH) {
       if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return errorResponse(new ApiError(WireErrorCode.MethodNotAllowed, `${WS_PATH} is a WebSocket: upgrade the connection`), newId());
@@ -181,6 +185,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     stopping ??= (async () => {
       closingNow = true;
       admission?.freeze();
+      options.selfEditDiscovery?.revoke();
       await options.browserController?.prepareStop();
       await options.browserController?.closeInputs();
       sockets.goodbye();
@@ -208,6 +213,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     freezeDeployment: async (timeoutMs,cleanupOperationId) => {
       if (!admission || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error("deployment_freeze_unavailable");
       admission.freeze();
+      options.selfEditDiscovery?.revoke();
       await options.browserController?.closeInputs(cleanupOperationId);
       const deadline = Date.now() + timeoutMs;
       while (inFlight > 0) {

@@ -10,6 +10,8 @@ mod supervisor;
 pub(crate) use supervisor::reviewed_artifact;
 #[cfg(windows)]
 mod desktop_bootstrap;
+#[cfg(windows)]
+mod desktop_installation;
 // Native custody owns reviewed startup, engine stdin, process birth and resource handles. The page consumes only guarded connection offers.
 // This entry also:
 //   - registers dialog, notification, opener and the retained managed transport,
@@ -36,8 +38,6 @@ use tauri::{
 
 /// The page's event for "stop the sidecar, then call `quit`". Spelled the same in `src/native/Tauri.ts`.
 const QUIT_EVENT: &str = "quit-requested";
-/// How long the page gets to stop the sidecar before the shell exits anyway (the sidecar also stops when its stdin closes).
-const QUIT_GRACE: Duration = Duration::from_secs(10);
 
 /// The custom scheme of the plugin module files. Spelled the same in `src/modules/UiOrigin.ts`.
 const UI_SCHEME: &str = "agh-ui";
@@ -165,10 +165,12 @@ fn parse_active_sidecar(text: &str) -> Option<String> {
 }
 
 #[tauri::command]
-fn quit(app: AppHandle) {
+async fn quit(window:tauri::WebviewWindow,app: AppHandle,state:tauri::State<'_,managed_desktop::NativeDesktopState>)->Result<(),String> {
+    managed_desktop::managed_desktop_shutdown(window,state).await?;
     #[cfg(windows)]
     browser::windows::close_all();
     app.exit(0);
+    Ok(())
 }
 
 // UNVERIFIED: not compiled or run (no Rust toolchain here), written from the Tauri v2 updater documentation.
@@ -275,7 +277,15 @@ async fn frame_headers(url: String) -> Result<Vec<(String, String)>, String> {
 pub fn run() {
     let selection=match native_fixture::select(){Ok(value)=>value,Err(_)=>{eprintln!("Managed desktop fixture provisioning refused");std::process::exit(2);}};
     let fixture=selection.window.is_some();
+    #[cfg(windows)]
+    if !fixture&&browser::preflight_browser_environment().is_err(){eprintln!("Managed desktop browser environment refused");std::process::exit(2);}
     let mut context=tauri::generate_context!();
+    #[cfg(windows)]
+    let normal_main=if !fixture{
+        let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
+        if main.len()!=1{eprintln!("Managed desktop main window refused");std::process::exit(2)}
+        let main=main.into_iter().next().unwrap();main.create=false;Some(main.clone())
+    }else{None};
     let fixture_main=if let Some(window)=&selection.window{
         let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
         if main.len()!=1{eprintln!("Managed desktop fixture window refused");std::process::exit(2);}
@@ -300,9 +310,20 @@ pub fn run() {
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}
             #[cfg(windows)]
-            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}}
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}else{desktop_installation::attest_main(view,payload.url().origin().ascii_serialization());}}
         })
         .setup(move |app| {
+            #[cfg(windows)]
+            if !fixture{
+                supervisor::normal_provider::reject_inherited_provider_environment()?;
+                let resources=app.path().resource_dir()?;
+                let data=data_dir(app.handle())?;
+                // Preserve the usual main profile; an explicit disposable data override isolates its profile too.
+                let profile=if std::env::var_os("AGENT_HARNESS_DATA_DIR").is_some_and(|v|!v.is_empty()){data.join("webview")}else{app.path().app_local_data_dir()?};
+                let installation=desktop_installation::load(&resources,&data,&profile)?;
+                app.state::<managed_desktop::NativeDesktopState>().install_default(installation).map_err(std::io::Error::other)?;
+                tauri::WebviewWindowBuilder::from_config(app.handle(),normal_main.as_ref().ok_or_else(||std::io::Error::other("managed_desktop_main_unavailable"))?)?.data_directory(profile).build()?;
+            }
             #[cfg(windows)]
             browser::install_relay(std::sync::Arc::new(browser_parent::RetainedBrowserRelay::new(app.handle().clone())))?;
             if let Some((config,profile))=fixture_main{
@@ -314,6 +335,13 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "show", "Show Agent Harness", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            #[cfg(windows)]
+            if !fixture{
+                let local_quit=MenuItem::with_id(app,"local-quit","Quit",true,None::<&str>)?;
+                let file=tauri::menu::Submenu::with_items(app,"File",true,&[&local_quit])?;
+                app.set_menu(Menu::with_items(app,&[&file])?)?;
+                app.on_menu_event(|app,event|{if event.id().as_ref()=="local-quit"{let _=app.emit(QUIT_EVENT,());}});
+            }
             #[cfg(all(windows,debug_assertions))]
             if fixture{
                 let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;
@@ -354,11 +382,6 @@ pub fn run() {
                     "show" => show_main_window(app),
                     "quit" => {
                         let _ = app.emit(QUIT_EVENT, ());
-                        let handle = app.clone();
-                        std::thread::spawn(move || {
-                            std::thread::sleep(QUIT_GRACE);
-                            handle.exit(0);
-                        });
                     }
                     _ => {}
                 })

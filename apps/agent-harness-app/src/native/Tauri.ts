@@ -9,6 +9,7 @@ import { connectManagedDesktop } from "../connection/Managed";
 import { flushLayouts } from "../features/layout/LayoutStore";
 import { nativeManagedDesktop } from "./Managed";
 import { nativeBrowser } from "./Browser";
+import { connectWithManagedQuit } from "./ManagedQuit";
 import { pickFilesWithInput, setNative } from "./Native";
 
 const QUIT_EVENT = "quit-requested";
@@ -17,7 +18,12 @@ const FRAME_HEADERS_COMMAND = "frame_headers";
 
 /** Managed desktop has one external native owner; missing reviewed installation never adopts/spawns an unmanaged engine. */
 export async function startSidecarConnection(progress: ConnectProgress): Promise<Connection> {
-  const connection = await connectManagedDesktop(nativeManagedDesktop(), progress);
+  const connection = await connectWithManagedQuit({
+    connect: () => connectManagedDesktop(nativeManagedDesktop(), progress),
+    listen: request => listen(QUIT_EVENT, () => { void request().catch(() => console.error("managed_desktop_quit_unconfirmed")); }),
+    quit: () => invoke<void>(QUIT_COMMAND),
+    beforeDispose: flushLayouts,
+  });
   setNative({
     browser: nativeBrowser(),
     async notify(title, body, onClick) {
@@ -59,12 +65,7 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
       return typeof chosen === "string" ? chosen : null;
     },
   });
-  const dispose = async (): Promise<void> => {
-    flushLayouts();
-    await connection.dispose();
-  };
   // Closing the page/parent only detaches its SDK and private event channel. Explicit native shutdown owns process exit.
-  await listen(QUIT_EVENT, () => void dispose().finally(() => invoke(QUIT_COMMAND)));
-  window.addEventListener("pagehide", () => void dispose());
-  return { ...connection, dispose };
+  window.addEventListener("pagehide", () => void connection.dispose());
+  return connection;
 }

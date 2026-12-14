@@ -9,6 +9,14 @@ use std::{
     time::{Duration, Instant},
 };
 use supervisor::windows_owner::{private_owner_request, self_identity, ProcessIdentity};
+use std::{fs::File,ffi::c_void,os::windows::{io::FromRawHandle,process::CommandExt}};
+struct CanaryPublisher{child:std::process::Child,input:Option<File>}
+impl Drop for CanaryPublisher{fn drop(&mut self){let _=self.child.kill();let _=self.child.wait();}}
+fn canary_input()->io::Result<(File,File)>{
+    #[link(name="kernel32")]unsafe extern "system"{fn CreatePipe(read:*mut *mut c_void,write:*mut *mut c_void,attributes:*const supervisor::windows_owner::SecurityAttributes,size:u32)->i32;}
+    let descriptor=supervisor::windows_owner::Descriptor::new(false)?;let mut read=std::ptr::null_mut();let mut write=std::ptr::null_mut();
+    if unsafe{CreatePipe(&mut read,&mut write,&descriptor.attributes(),4096)}==0{return Err(io::Error::last_os_error())}Ok(unsafe{(File::from_raw_handle(read),File::from_raw_handle(write))})
+}
 fn hex_decode(value: &str) -> io::Result<String> {
     String::from_utf8(
         value
@@ -122,6 +130,8 @@ fn main() -> io::Result<()> {
     };
     println!("{} {pipe}", lease.trim());
     io::stdout().flush()?;
+    let mut publisher:Option<CanaryPublisher>=None;
+    let mut key_wait:Option<std::sync::mpsc::Receiver<String>>=None;
     let result = (|| -> io::Result<()> {
         for line in io::stdin().lock().lines() {
             let line = line?;
@@ -130,6 +140,35 @@ fn main() -> io::Result<()> {
                 break;
             }
             let reply = match p[0] {
+                "CANARY_DATA_ID" if p.len()==1=>{
+                    let path=std::path::Path::new(&args[2]).parent().ok_or_else(||io::Error::other("canary_task_root_absent"))?.join("data/engine");let pins=supervisor::reviewed_artifact::pin_path(&path)?;format!("DATA {}",supervisor::windows_owner::held_file_identity(pins.first().ok_or_else(||io::Error::other("canary_data_identity_absent"))?)?.1)
+                },
+                "CANARY_PUBLISHER" if p.len()==5&&publisher.is_none()=>{
+                    let(read,mut write)=canary_input()?;let endpoint=format!("canary-publisher-{}-{}",owner.pid,owner.created_at);
+                    let mut process=Command::new(&args[0]).args(["--acceptance-publisher",&endpoint,&client.pid.to_string(),&client.created_at.to_string(),"25000"]).creation_flags(0x08000000).env_clear().stdin(Stdio::from(read)).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?;
+                    let mut metadata=String::new();io::BufReader::new(process.stdout.take().unwrap()).read_line(&mut metadata)?;
+                    let fields:Vec<_>=metadata.split_whitespace().collect();if fields.len()!=3||fields[0]!="PUBLISHER"{return Err(io::Error::other("canary_publisher_refused"))}
+                    let current=request(sg,dg,"CURRENT")?;let current:Vec<_>=current.split(' ').collect();
+                    let directories=request(sg,dg,"DIRECTORIES")?;let directories:Vec<_>=directories.split(' ').collect();
+                    let data=std::path::Path::new(&args[2]).parent().ok_or_else(||io::Error::other("canary_task_root_absent"))?.join("data/engine");
+                    let data_pins=supervisor::reviewed_artifact::pin_path(&data)?;let data_id=supervisor::windows_owner::held_file_identity(data_pins.first().ok_or_else(||io::Error::other("canary_data_identity_absent"))?)?.1;
+                    let canary="SYNTHETIC-only-Canary";
+                    write.write_all(format!("DEEPSEEK1\t{}\t{}\t{}\t{}\n{}\n",p[1],p[2],p[3],canary.len(),canary).as_bytes())?;
+                    // The actual owner begins fetching before ARM_CANARY closes this native input.
+                    write.write_all(format!("ARM1\t{}\t{}\t{}\t{}\t{data_id}\t{}\t{}\t{}\n",owner.pid,owner.created_at,directories[3],directories[4],current[3],current[4],p[4]).as_bytes())?;
+                    publisher=Some(CanaryPublisher{child:process,input:Some(write)});
+                    format!("PUBLISHER {endpoint} {} {}",fields[1],fields[2])
+                },
+                "ARM_CANARY" if p.len()==1=>{drop(publisher.as_mut().ok_or_else(||io::Error::other("canary_publisher_absent"))?.input.take());"ARMED".into()},
+                "KEY_WAIT_START" if p.len()==5&&key_wait.is_none()=>{
+                    let endpoint=format!("{pipe}-acceptance-key");let owner=owner.clone();let frame=format!("KEY_WAIT {} {} {} {}",p[1],p[2],p[3],p[4]);
+                    let(send,receive)=std::sync::mpsc::sync_channel(1);std::thread::spawn(move||{let result=private_owner_request(&endpoint,&owner,&frame,Instant::now()+Duration::from_secs(10)).unwrap_or_else(|_|"KEY_REFUSED".into());let _=send.send(result);});key_wait=Some(receive);"WAITING".into()
+                },
+                "NORMAL_WAIT_START" if p.len()==5&&key_wait.is_none()=>{
+                    let endpoint=format!("{pipe}-normal-key");let owner=owner.clone();let frame=format!("NORMAL_KEY_WAIT {} {} {} {}",p[1],p[2],p[3],p[4]);
+                    let(send,receive)=std::sync::mpsc::sync_channel(1);std::thread::spawn(move||{let result=private_owner_request(&endpoint,&owner,&frame,Instant::now()+Duration::from_secs(10)).unwrap_or_else(|_|"NORMAL_KEY_REFUSED".into());let _=send.send(result);});key_wait=Some(receive);"WAITING".into()
+                },
+                "KEY_WAIT_RESULT" if p.len()==1=>key_wait.take().ok_or_else(||io::Error::other("canary_wait_absent"))?.recv_timeout(Duration::from_secs(11)).map_err(|_|io::Error::other("canary_wait_deadline"))?,
                 "CLOSE_EMPTY" => close_empty(true)?,
                 "CLOSE_UNKNOWN" => close_empty(false)?,
                 "CLEANUP_CHANNEL" if p.len()==2=>{
@@ -154,6 +193,11 @@ fn main() -> io::Result<()> {
                     Instant::now() + Duration::from_secs(5),
                 )
                 .unwrap_or_else(|_| "REFUSED".into()),
+                // A newly copied measured runtime can still be attaching during the short legacy probe wait.
+                // Match the existing controller's bounded 25-second wait; no owner deadline or authority changes.
+                "NORMAL_CONTROLLER_WAIT" if p.len()==3=>private_owner_request(
+                    &format!("{pipe}-controller"),&owner,&format!("WAIT {} {}",p[1],p[2]),Instant::now()+Duration::from_secs(25)
+                ).unwrap_or_else(|_|"REFUSED".into()),
                 "CUSTODY" | "CLEANUP_CUSTODY" if p.len() == 6 => {
                     let mut measured = owner.clone();
                     if p[5] == "wrong_owner" {

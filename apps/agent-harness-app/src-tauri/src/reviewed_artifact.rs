@@ -113,6 +113,23 @@ pub struct PinnedArtifact {
     pub path: PathBuf,
     _files: Vec<File>,
 }
+impl PinnedArtifact {
+    /// Read the actual immutable leaf handle, rather than reopening a supplied path.
+    /// Used for the task-only reference configuration and complete closure manifest.
+    pub fn private_bytes(&mut self, maximum:usize)->io::Result<Vec<u8>>{
+        super::windows_owner::verify_private_file(self._files.first().ok_or_else(refused)?)?;
+        self.verified_bytes(maximum)
+    }
+    /// Bounded public artifact metadata from the already digest-verified immutable leaf.
+    /// Unlike task credential configuration, compiled installation manifests contain no secret.
+    pub(crate) fn verified_bytes(&mut self,maximum:usize)->io::Result<Vec<u8>>{
+        use std::io::{Seek,SeekFrom};
+        let file=self._files.first_mut().ok_or_else(refused)?;
+        if maximum>65536||!file.metadata()?.is_file()||file.metadata()?.len()>maximum as u64{return Err(refused())}
+        file.seek(SeekFrom::Start(0))?;let mut bytes=Vec::new();file.take(maximum as u64+1).read_to_end(&mut bytes)?;
+        if bytes.len()>maximum{return Err(refused())}Ok(bytes)
+    }
+}
 impl ReviewedArtifact {
     pub fn pin(&self, deadline: Instant) -> io::Result<PinnedArtifact> {
         if !self.path.is_absolute()

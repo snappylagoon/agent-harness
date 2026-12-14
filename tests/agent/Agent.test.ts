@@ -69,6 +69,19 @@ describe("AiAgent: one request", () => {
     expect(new AiAgent({ id: "a", name: "Triage" }, { model: "p:m", client: generator }).identity.name).toBe("Triage");
   });
 
+  test("configured delegates expose frozen descriptors retaining their original owners", () => {
+    const child = agentWith(new ScriptedGenerator(answer("unused")));
+    const descriptor = { name: "reviewer", description: "Synthetic configured reviewer", agent: child, maxSteps: 3 };
+    const parent = agentWith(new ScriptedGenerator(answer("unused")), { delegates: [descriptor] });
+    const configured = parent.configuredDelegates;
+    expect(Object.isFrozen(configured)).toBe(true);
+    expect(Object.isFrozen(configured[0])).toBe(true);
+    expect(configured[0]).not.toBe(descriptor);
+    expect(configured[0]).toEqual(descriptor);
+    expect(configured[0]!.agent).toBe(child);
+    expect(() => Object.assign(configured[0]!, { name: "foreign_delegate" })).toThrow();
+    expect(parent.configuredDelegates[0]!.name).toBe("reviewer");
+  });
   test("the instructions are the system message, and a conversation continues from the response before it", async () => {
     const generator = new ScriptedGenerator(answer("first"), answer("second"));
     const agent = agentWith(generator, { instructions: "be brief" });

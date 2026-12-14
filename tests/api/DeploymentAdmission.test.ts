@@ -11,7 +11,7 @@ const servers: ApiServer[] = [];
 afterEach(async () => { for (const server of servers.splice(0)) await server.stop(); await cleanup(); });
 test("probation defers background start and refuses writes until the private matching release", async () => {
   let starts = 0;
-  const host = { start: async () => { starts++; }, dispose: async () => undefined,
+  const host = { tenant: "default", start: async () => { starts++; }, dispose: async () => undefined,
     getSession: async () => ({ session: { id: "fixture-session" } }), listTurns: async () => ({ items: [] }), listPendingApprovals: async () => [], bus: async () => ({ head: async () => 7 }),
   } as unknown as IHost;
   const admission = new DeploymentAdmission("receipt:fixture", 1);

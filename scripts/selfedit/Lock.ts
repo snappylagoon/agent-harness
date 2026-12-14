@@ -16,11 +16,14 @@ export type PromotionLeaseReceipt = PromotionLeaseIdentity & {
   readonly sourceFileId?: string; readonly deploymentFileId?: string;
 };
 export function canonicalSelfEditPath(path: string): string {
-  for (let p = resolve(path);;) {
+  const absolute = resolve(path).replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, "");
+  // Refuse remote/UNC roots before any filesystem access; S4 fences cover local volumes only.
+  if (process.platform === "win32" && !/^[A-Za-z]:[\\/]/.test(absolute)) throw new Error("promotion_nonlocal_path");
+  for (let p = absolute;;) {
     if (lstatSync(p).isSymbolicLink()) throw new Error("promotion_lease_link");
     const parent = dirname(p); if (parent === p) break; p = parent;
   }
-  return realpathSync(path);
+  return realpathSync(absolute).replace(/^\\\\\?\\(?=[A-Za-z]:\\)/, "");
 }
 const canonical = canonicalSelfEditPath;
 type PromotionCustody = { kind: "direct"; child: Bun.Subprocess<"pipe", "pipe", "ignore">; reader: { read(): Promise<{ done: boolean; value?: Uint8Array }> } }

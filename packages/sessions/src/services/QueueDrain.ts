@@ -51,6 +51,7 @@ import { AgentSpecSchema } from "../Spec";
 import { LeaseKind, leaseState, releaseLease } from "./QueueLeases";
 import type { SessionEnv } from "./Support";
 import { createTurn, loadRunSettings, newTurnRequest } from "./TurnRunner";
+import { actorOfCaller } from "./TurnStart";
 
 /** One message for consecutive requests of one author: the blocks of each, in order. A single request is its own message. */
 export function merged(group: readonly SessionRequest[]): AiMessage {
@@ -160,6 +161,8 @@ export async function drainQueue(
   try {
     turn = await createTurn(env, session, timeline, asked, {
       externalRef: (given["external_ref"] as string | null | undefined) ?? null,
+      // the message's author started it: `turn.started` says who
+      starter: actorOfCaller(caller),
     });
   } catch (error) {
     if (!(error instanceof SessionRefused)) {

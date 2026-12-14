@@ -23,9 +23,12 @@ import {
   SessionRequestKind,
   SessionRequestState,
   SessionTurnState,
+  TurnActionKind,
   newSessionRequest,
+  newSessionTurnAction,
 } from "../records";
 import { resolveTurn } from "./SessionResolution";
+import { actorOfCaller } from "./TurnStart";
 import { type SessionEnv, loadSession } from "./Support";
 
 /** An answer nobody takes is swept after this (15 minutes); a hold is long over by then. */
@@ -82,6 +85,7 @@ export async function answerTurn(env: SessionEnv, input: AnswerTurnInput): Promi
     replies: input.replies ?? [],
   });
   if (turn.state === SessionTurnState.AwaitingInput) {
+    await recordAnswer(env, input, turn.id, null);
     await resolveTurn(env, { caller: input.caller, sessionId: session.id, turnId: turn.id, resolutions: [answer] });
     return { held: false, requestId: null };
   }
@@ -108,5 +112,14 @@ export async function answerTurn(env: SessionEnv, input: AnswerTurnInput): Promi
     expiresAt: new Date(now.getTime() + ANSWER_TTL_MS),
   });
   await uow.requests.add(request);
+  await recordAnswer(env, input, turn.id, request.id);
   return { held: true, requestId: request.id };
+}
+
+/** The `answer` action of the turn: who answered, from the authenticated caller. */
+async function recordAnswer(env: SessionEnv, input: AnswerTurnInput, turnId: string, requestId: string | null): Promise<void> {
+  const actor = actorOfCaller(input.caller);
+  await env.uow.turnActions.append(
+    newSessionTurnAction({ sessionId: input.sessionId, turnId, requestId, kind: TurnActionKind.Answer, actorId: actor.id, actorKind: actor.kind }),
+  );
 }

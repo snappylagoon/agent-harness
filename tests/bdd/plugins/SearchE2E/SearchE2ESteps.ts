@@ -1,4 +1,3 @@
-import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { expect } from "bun:test";
 
 import { AiAgentConfigSchema } from "@agent-harness/agent/records/AgentConfig";

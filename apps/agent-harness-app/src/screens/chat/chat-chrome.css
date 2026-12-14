@@ -25,11 +25,16 @@
    switch is the pane's width (the `chat` size container of ChatScreen), not the window's: a window-wide media query put it on a narrow split pane of a wide
    window and left it off a wide pane of a narrow one. The measured dock and transcript padding stay unchanged. */
 @container chat (min-width: 36rem) {
-  .chat-transcript-column > [data-slot="composer-dock"]::before {
+  /* The dock is padded by the chat gutters, so the fade hangs on its inner box, which is exactly the composer's width. The box has a pt-2 strip above the
+     composer card: the fade's bottom edge sits that far below the box's top, so it touches the card's top edge. */
+  .chat-transcript-column > [data-slot="composer-dock"] > div {
+    position: relative;
+  }
+  .chat-transcript-column > [data-slot="composer-dock"] > div::before {
     content: "";
     position: absolute;
     inset-inline: 0;
-    bottom: 100%;
+    bottom: calc(100% - var(--spacing) * 2);
     height: calc(var(--spacing) * 4);
     background: linear-gradient(to bottom, transparent, var(--background));
     pointer-events: none;

@@ -5,7 +5,7 @@ import { runManagedBuildStage } from "./BuildStage";
 
 if (process.platform!=="win32"||process.argv.length!==2) throw new Error("managed_desktop_build_refused");
 const app=resolve(import.meta.dir,".."),root=resolve(app,"../.."),started=Date.now();
-const env={SystemRoot:process.env.SystemRoot??"C:/Windows",PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),"C:/Windows/system32","C:/Program Files/Git/cmd"].join(delimiter),PATHEXT:".COM;.EXE;.BAT;.CMD",CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup"),...Object.fromEntries(["AGENT_HARNESS_MODEL_LABS","AGENT_HARNESS_MODEL_PROVIDERS","AGENT_HARNESS_DEV_AWS_PROFILE"].flatMap(name=>process.env[name]?[[name,process.env[name]]]:[]))}; // the three opt-in dev variables of docs/MODELS.md "Profiles" pass through the scrubbed build environment
+const env={SystemRoot:process.env.SystemRoot??"C:/Windows",PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),"C:/Windows/system32","C:/Program Files/Git/cmd"].join(delimiter),PATHEXT:".COM;.EXE;.BAT;.CMD",CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup"),...Object.fromEntries(["AGENT_HARNESS_MODEL_LABS","AGENT_HARNESS_MODEL_PROVIDERS","AGENT_HARNESS_DEV_AWS_PROFILE","AGENT_HARNESS_MODEL_PROFILE"].flatMap(name=>process.env[name]?[[name,process.env[name]]]:[]))}; // the four opt-in dev variables of docs/MODELS.md "Profiles" pass through the scrubbed build environment
 for(const [step,args] of [
   ["prepare",["--no-install","--no-env-file",join(import.meta.dir,"PrepareManagedDesktop.ts")]],
   ["embedded build",["--no-install","--no-env-file",join(dirname(Bun.resolveSync("@tauri-apps/cli/package.json",import.meta.dir)),"tauri.js"),"build","--debug","--no-bundle","--ci"]],

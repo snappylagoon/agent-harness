@@ -12,6 +12,7 @@ import { SelfEditJobsService, startTurn, executeTurn } from "@agent-harness/sess
 import type { SessionEnv } from "@agent-harness/sessions/services";
 import { SelfEditRuns, SelfEditRunRole } from "@agent-harness/sessions/selfedit/Runs";
 import type { SelfEditChildRunReceipt } from "@agent-harness/sessions/selfedit/Runs";
+import { readSelfEditUsage } from "@agent-harness/sessions/selfedit/Usage";
 import { SelfEditBindings, selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
 import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import type { CapturedPreparation, SelfEditPreparationAdapter, SelfEditPreparationRecovery } from "@agent-harness/sessions/selfedit";
@@ -244,6 +245,7 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
             }
           };
           const integration = new SelfEditIntegrationAdapter({ read, apply, trialRoot: options.capture.workspacesRoot, proofRoot: options.proofRoot, deploymentRoot: options.deploymentRoot,
+            usage: expected => owner.read(unit => readSelfEditUsage(unit, expected, { parentTurnId, startAttempt: options.startAttempt, worker: env.worker })),
             policy: () => structuredClone(options.policy), approval: options.approval,
             artifact: scope => {
               const path = resolve(scope.rootPath, options.artifactRelativePath);

@@ -64,6 +64,7 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     for (const name of ["orchestrator", "builder", "reviewer"]) writeFileSync(join(agents, `${name}.agent.yaml`), JSON.stringify({ version: 1, agent: name, description: `Synthetic ${name}`, instructions: "Disposable local source-worker fixture.", tools: { enabled: name === "reviewer" ? [BuiltinTool.ReadFile] : tools }, ...(name === "orchestrator" ? { delegates: ["builder", "reviewer"] } : {}) }));
     const labs = join(root, "labs.json"), providers = join(root, "providers.json"); writeFileSync(labs, '{"labs":[]}');
     writeFileSync(providers, JSON.stringify({ providers: [{ id: "synthetic", protocol: "openai", connection: { base_url: `http://127.0.0.1:${model.port}/v1`, attempts: 1, read_timeout: 30 }, models: [{ id: "m", context_length: 100000, max_completion_tokens: 2048,
+      pricing: { prompt: "0.000001", completion: "0.000002" },
       overrides: { input: { modalities: ["text"], parameters: ["tools"] }, output: { modalities: ["text"], streaming: true } } }] }] }));
     const database = join(data, "engine.db"), plugins = [
       { id: "clock", module: "@agent-harness/plugin-clock/System" }, { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${database}` } },
@@ -83,7 +84,7 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
       target: { repoIdentity: common, baseCheckout: base, baseRef: "refs/heads/main", capturedBaseSha: before, deploymentId: "fixture", deployedBuildId: "old" },
       authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: true, localMerge: true, restart: true, commands: [{ purpose: "candidate", argv: ["git", "add", "feature.txt"], timeoutMs: 10000 }, { purpose: "candidate", argv: ["git", "commit", "-qm", "candidate"], timeoutMs: 10000 }, { purpose: "gate", argv: [process.execPath, "--no-env-file", gate], timeoutMs: 10000 }] }, deadline: new Date(Date.now() + 480000).toISOString() });
     const jobRoot = join(deployment, "jobs", made.jobId); mkdirSync(jobRoot, { recursive: true }); await trustedSecretFiles.restrictDirectory(jobRoot);
-    const policy = join(jobRoot, "policy.json"); writeFileSync(policy, JSON.stringify({ protected_paths: [], max_usd: 0, auto_approve: { enabled: true, max_files: 10, max_insertions: 100, allowed_paths: ["feature.txt"] } }));
+    const policy = join(jobRoot, "policy.json"); writeFileSync(policy, JSON.stringify({ protected_paths: [], max_usd: 1, auto_approve: { enabled: true, max_files: 10, max_insertions: 100, allowed_paths: ["feature.txt"] } }));
     const program = Bun.which("git")!, sourceConfig = join(root, "source-config.json");
     writeFileSync(sourceConfig, JSON.stringify({ version: 1, hostOptions, storageUrl: `libsql:${database}`, git: { program, digest: swapDigest(program) }, source: { repoName: "repo", builder: "agent_builder", reviewer: "agent_reviewer", artifactKind: "file", artifactRelativePath: "artifact.js", permittedCredentialNames: ["BUILD_CREDENTIAL"], credentialNames: {}, sameUserExposureAccepted: true, syncedExposureAccepted: false, policy: { path: policy, digest: swapDigest(policy) } } }));
     nativeProcess = Bun.spawn([helper, sourceOwner, deployment], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe" }); reader = nativeProcess.stdout.getReader(); let pending = "";
@@ -138,6 +139,11 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     expect(finalJob.usageProvenance?.parents.map(parent => parent.attempt)).toEqual([1, 2]);
     expect(finalJob.usageProvenance?.children.map(child => child.role)).toEqual(["builder", "reviewer", "final_reviewer"]);
     expect(new Set(finalJob.usageProvenance?.children.map(child => child.binding.childTurnId)).size).toBe(3);
+    if (finalJob.phase !== SelfEditPhase.Handoff) throw new Error("strict_handoff_required");
+    const proof = JSON.parse(readFileSync(join(jobRoot, "proofs", `${finalJob.source.proofId}.json`), "utf8"));
+    expect(proof.usage).toMatchObject({ state: "priced", costUsd: "0.000024", totals: { messages: 8, unpricedMessages: 0 },
+      asOfParentTurnId: finalJob.usageProvenance!.parents[1]!.parentTurnId });
+    expect([...proof.usage.turnIds].sort()).toEqual([...finalJob.usageProvenance!.parents.map(parent => parent.parentTurnId), ...finalJob.usageProvenance!.children.map(child => child.binding.childTurnId)].sort());
     writeFileSync(join(deployment, "fixture-finish"), "done");
     await owner.currentLease(AbortSignal.timeout(5000));
     await withTimeout(10, async () => { for (;;) { const current = await owner!.observeController(launchId, AbortSignal.timeout(3000)); if (current.kind === "stopped") break; await Bun.sleep(50); } }, () => new Error("STALE: controller stop"));

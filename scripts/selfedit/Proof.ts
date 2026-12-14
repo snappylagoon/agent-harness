@@ -31,7 +31,8 @@ export type ProofBundle = {
   golden: { reportMd: string | null; status: string };
   webview2: Webview2Result | null;
   candidateLog: { errorCount: number; warnCount: number; lines: string[]; problems: string[] };
-  costUsd: number;
+  costUsd: number | string;
+  costAsOf?: { parentTurnId: string; parentSeq: number; turnCount: number };
   diffStat: DiffStat;
   protectedTouched: string[];
   /** Filled by the approval step (scripts/selfedit/Approval.ts, S3.5). */
@@ -111,7 +112,8 @@ export function renderProofMarkdown(bundle: ProofBundle): string {
     `- worktree: ${bundle.worktree}`,
     `- created: ${bundle.createdAt}`,
     `- result: ${proofOk(bundle) ? "PASS" : "FAIL"}${bundle.protectedTouched.length > 0 ? " (needs the user: protected files touched)" : ""}`,
-    `- cost: $${bundle.costUsd.toFixed(4)}`,
+    `- cost: $${typeof bundle.costUsd === "string" ? bundle.costUsd : bundle.costUsd.toFixed(4)}`,
+    ...(bundle.costAsOf ? [`- cost snapshot: parent ${bundle.costAsOf.parentTurnId}, sequence ${bundle.costAsOf.parentSeq}, ${bundle.costAsOf.turnCount} owned turns (parent still active)`] : []),
     `- candidate log: ${bundle.candidateLog.errorCount} error(s), ${bundle.candidateLog.warnCount} warning(s)`,
     `- diff: ${bundle.diffStat.files} file(s), +${bundle.diffStat.insertions} -${bundle.diffStat.deletions}`,
     `- golden: ${bundle.golden.status}`,
@@ -160,6 +162,6 @@ export function parseProof(text: string): ProofBundle | undefined {
   }
   if (!isRecord(value) || !isRecord(value.candidateLog) || !isRecord(value.diffStat) || !isRecord(value.golden)) return undefined;
   const strings = ["sha", "base", "worktree", "createdAt"].every((k) => typeof value[k] === "string");
-  const ok = strings && Array.isArray(value.gates) && Array.isArray(value.protectedTouched) && typeof value.costUsd === "number" && typeof value.candidateLog.errorCount === "number" && Array.isArray(value.candidateLog.problems) && Array.isArray(value.diffStat.paths);
+  const ok = strings && Array.isArray(value.gates) && Array.isArray(value.protectedTouched) && (typeof value.costUsd === "number" || typeof value.costUsd === "string") && typeof value.candidateLog.errorCount === "number" && Array.isArray(value.candidateLog.problems) && Array.isArray(value.diffStat.paths);
   return ok ? (value as unknown as ProofBundle) : undefined;
 }

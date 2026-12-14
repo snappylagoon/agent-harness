@@ -80,7 +80,7 @@ export { aiMessageExtensions, aiMessageToolResults, aiMessageToolUses, defineExt
 export { TurnTrigger } from "./TurnTrigger";
 export { AI_CACHE_TTLS, AiCacheTtl } from "./Messages";
 export { roughContextShares, roughTextTokens, roughTokenCounter } from "./Tokens";
-export { sumUsd } from "./models/Pricing";
+export { sumUsd, compareUsd, isDecimalUsd } from "./models/Pricing";
 export type { AiContextShares } from "./Tokens";
 export { ContextKind, apportion, roughContextComponents } from "./ContextComposition";
 export type { AiContextComponent, AiSystemPart, AiSystemPartKind } from "./ContextComposition";

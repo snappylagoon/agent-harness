@@ -5,6 +5,8 @@ import { isDeepStrictEqual } from "node:util";
 import { SelfEditEventKind as E, SelfEditPhase as P, SelfEditChildState, SelfEditCommandPurpose, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditCommandScope, type SelfEditTarget, type SelfEditTrialWorkspace, type SelfEditChildBinding } from "@agent-harness/core";
 import { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
 import type { SelfEditChildRunReceipt } from "@agent-harness/sessions/selfedit/Runs";
+import { SelfEditUsageState, type SelfEditUsageResult } from "@agent-harness/sessions/selfedit/Usage";
+import { isDecimalUsd } from "@agent-harness/core";
 export { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
 import { trustedWorktreeGit, normalizePath, listWorktrees, type GitRunner } from "@agent-harness/plugin-projects";
 import { requestApproval, type ApprovalChannel } from "./Approval";
@@ -38,6 +40,7 @@ export type FinalCommitProof = IntegrationPins & {
   readonly trialWorkspace: SelfEditTrialWorkspace; readonly finalReviewer: SelfEditChildBinding;
   readonly expiresAt: string; readonly commandDigest: string; readonly authorizationDigest: string; readonly policyDigest: string;
   readonly gates: readonly IntegrationCommandResult[]; readonly review: IntegrationReview; readonly approval: Approval;
+  readonly usage: Extract<SelfEditUsageResult, { state: typeof SelfEditUsageState.Priced }>;
 };
 export type IntegrationPorts = {
   /** Existing canonical service/UoW owner. apply must COMMIT before returning; read returns committed current state. */
@@ -47,6 +50,7 @@ export type IntegrationPorts = {
   readonly proofRoot: string;
   readonly deploymentRoot: string;
   readonly policy: () => SelfEditPolicy;
+  readonly usage: (job: SelfEditJob) => Promise<SelfEditUsageResult>;
   /** Existing scoped execution owner: exact authorized argv, isolated env/storage, bounded and screened output. */
   readonly run: (command: SelfEditCommandScope, context: IntegrationContext) => Promise<IntegrationCommandResult>;
   /** Artifact must have been produced by the authorized command manifest, inside the detached trial. */
@@ -148,10 +152,14 @@ export class SelfEditIntegrationAdapter {
       diffStat.paths = this.git(["diff", "--name-only", "-z", baseSha, mergeSha], trialPath).split("\0").filter(Boolean);
       if (diffStat.paths.some(path => /[\x00-\x1f\x7f]/.test(path))) throw new IntegrationRefused("integration_invalid_diff_path");
       diffStat.files = diffStat.paths.length;
+      const usage = structuredClone(await this.ports.usage(job));
+      if (usage.state !== SelfEditUsageState.Priced || !isDecimalUsd(usage.costUsd)) throw new IntegrationRefused("integration_usage_unavailable");
+      await this.current(job, signal);
       const bundle: ProofBundle = { sha: mergeSha, base: baseSha, worktree: trialPath, createdAt: new Date(this.now()).toISOString(),
         gates: gates.map((g, i) => ({ id: `command_${i}`, status: g.exitCode === 0 ? "PASS" : "FAIL", seconds: g.durationMs / 1000 })),
         golden: { reportMd: null, status: "NOT RUN" }, webview2: null, candidateLog: { errorCount: 0, warnCount: 0, lines: [], problems: [] },
-        costUsd: 0, diffStat, protectedTouched: protectedTouched(diffStat.paths), approval: null };
+        costUsd: usage.costUsd, costAsOf: { parentTurnId: usage.asOfParentTurnId, parentSeq: usage.asOfParentSeq, turnCount: usage.turnIds.length },
+        diffStat, protectedTouched: protectedTouched(diffStat.paths), approval: null };
       const approved = await requestApproval({ bundle, policy, channel: this.ports.approval, now: () => new Date(this.now()), newId: randomUUID,
         context: { ...pins, sessionId: job.sessionId, policyDigest: digest(policy) },
         timeoutMs: Math.max(1, Math.min(600000, Date.parse(job.deadline) - this.now())) });
@@ -159,7 +167,7 @@ export class SelfEditIntegrationAdapter {
       await this.current(job, signal);
       const body = { ...pins, target: job.target, trialPath, trialWorkspace, finalReviewer: reviewedJob.finalReviewer.binding, artifact, deploymentRoot: canonical(this.ports.deploymentRoot),
         expiresAt: new Date(Math.min(Date.parse(job.deadline), this.now() + 15 * 60_000)).toISOString(), commandDigest: digest(job.authorization.commands),
-        authorizationDigest: digest(job.authorization), policyDigest: digest(policy), gates, review, approval: approved.approval };
+        authorizationDigest: digest(job.authorization), policyDigest: digest(policy), gates, review, usage, approval: approved.approval };
       const proof: FinalCommitProof = { ...body, proofId: digest(body) };
       writeReceipt(join(canonical(this.ports.proofRoot), `${proof.proofId}.json`), proof);
       await this.fact(job, { kind: E.FinalProofAccepted, payload: { proofId: proof.proofId, reviewId: review.receiptId, artifactDigest: proof.artifactDigest, expiresAt: proof.expiresAt } });
@@ -236,7 +244,9 @@ export class SelfEditIntegrationAdapter {
     try {
       const value = JSON.parse(readFileSync(inside(this.ports.proofRoot, join(this.ports.proofRoot, `${id}.json`)), "utf8")) as FinalCommitProof;
       const { proofId, ...body } = value;
-      if (proofId !== id || digest(body) !== id) throw new Error("changed_proof");
+      if (proofId !== id || digest(body) !== id || value.usage?.state !== SelfEditUsageState.Priced || !isDecimalUsd(value.usage.costUsd) ||
+        value.usage.totals?.costUsd !== value.usage.costUsd || value.usage.totals.unpricedMessages !== 0 || !value.usage.turnIds?.includes(value.usage.asOfParentTurnId) ||
+        !Number.isSafeInteger(value.usage.asOfParentSeq) || value.usage.asOfParentSeq < 0) throw new Error("changed_proof");
       return value;
     }
     catch { throw new IntegrationRefused("integration_proof_missing"); }

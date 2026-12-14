@@ -34,7 +34,7 @@ These proofs belong to specific source and artifact versions. They do not prove 
 
 ## Missing before full self-edit release
 
-1. Fix existing native-discovery test type errors and the missing local workspace link for `@agent-harness/playwright-runner`, then obtain final integrated checks. Current dev root types fail; its documentation check passes.
+1. Fixed: the type errors in `tests/api/SelfEditDiscovery.test.ts` (null `redactor` passed to `SelfEditJobsService`, untyped `json()` results) and the missing local workspace link (`bun install` links `@agent-harness/playwright-runner` under `packages/host/node_modules`; `bun.lock` already lists it). Root `bun run typecheck` was clean afterwards; obtaining the final integrated checks (full tests, guards) is still pending.
 2. Implement actual native registration/pinning for the retained Driver, immutable configuration and Source/Runtime/storage closures, with real directory/data and deployment scope. Normal desktop remains bootstrap-only.
 3. Complete native issuance/revocation/currentness of the private metadata capability and the Driver scan/replay transport. The optional Host bridge is unverified WIP and is not installed by default.
 4. Correct the global registered-policy versus job-local Worker-path contradiction using an exact same-digest per-job policy copy; do not rewrite registered configuration or weaken path checks.

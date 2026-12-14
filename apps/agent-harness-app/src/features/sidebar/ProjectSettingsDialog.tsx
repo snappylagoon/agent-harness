@@ -148,7 +148,7 @@ function Body({ projectId, onClose }: { projectId: string; onClose: () => void }
     <>
       <DialogHeader className="border-b px-6 pt-6 pb-4">
         <DialogTitle>{detail.data === undefined ? "Project settings" : `Project settings: ${detail.data.name}`}</DialogTitle>
-        <DialogDescription id="project-settings-help">The settings of this project only. Linked folders stay where they are: removing a repo only unlinks it.</DialogDescription>
+        <DialogDescription id="project-settings-help">Linked folders stay where they are: removing a repo only unlinks it.</DialogDescription>
       </DialogHeader>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 py-4" data-slot="project-settings-body">
         {detail.isError ? <ProblemAlert message={messageOf(detail.error)} /> : null}

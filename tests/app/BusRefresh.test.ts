@@ -38,7 +38,7 @@ test("visible browser facts use the existing single app subscription",async()=>{
  }finally{stop();}
  expect(stopped).toBe(1);expect(disconnects).toBe(0);
 });
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all]);
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
 
 /** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
 async function world(options: DemoOptions = {}) {
@@ -96,6 +96,7 @@ describe("what an event invalidates", () => {
     [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
+    [EventType.BrowserActionChanged, [keys.browser.all]],
     [EventType.AutomationScriptChanged, [keys.automation.all]],
     [EventType.AutomationRunChanged, [keys.automation.all]],
     [EventType.AutomationGrantChanged, [keys.automation.all]],

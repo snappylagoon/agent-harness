@@ -344,9 +344,15 @@ pub(super) fn reset() {
         revoke_pane(&p);
     }
 }
-pub(super) fn retain(instance: &str, view: &wry::WebView) -> Result<(), String> {
+pub(super) fn retain(instance: &str, view: &wry::WebView,proof:super::automation_profile::BrowserViewAttestation) -> Result<(), String> {
     if let Some(p) = pane(instance) {
-        *p.cleanup.borrow_mut() = Some(PageCleanup::retain(view)?);
+        #[cfg(debug_assertions)]
+        let evidence=super::automation_evidence::AutomationEvidence::ProfileVerified {
+            instance_id:instance.to_owned(),user_data_folder:proof.user_data_folder.clone(),process:proof.process.clone(),
+        };
+        *p.cleanup.borrow_mut() = Some(PageCleanup::retain(view,proof)?);
+        #[cfg(debug_assertions)]
+        super::automation_evidence::observe(evidence);
     }
     Ok(())
 }

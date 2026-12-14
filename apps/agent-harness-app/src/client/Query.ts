@@ -24,6 +24,11 @@ export function createQueryClient(): QueryClient {
 }
 
 export const keys = {
+  browser: {
+    all: ["browser"] as const,
+    captures: (sessionId: string) => ["browser", "captures", sessionId] as const,
+    capture: (sessionId: string, captureId: string) => ["browser", "capture", sessionId, captureId] as const,
+  },
   automation: {
     all: ["automation"] as const,
     list: (sessionId: string) => ["automation", "scripts", sessionId] as const,

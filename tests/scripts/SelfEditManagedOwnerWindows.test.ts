@@ -61,6 +61,23 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     expect(probe("--file-identity",ancestor)).toBe(ancestorIdentity);expect(probe("--file-identity",leaf)).toBe(identity);expect(readFileSync(leaf,"utf8")).toBe('{"fixed":1}');
     const junction=join(root,"reparse");symlinkSync(ancestor,junction,"junction");try{await expect(owner.pin(join(junction,"config.json"),AbortSignal.timeout(5000))).rejects.toThrow();}finally{unlinkSync(junction);}
   }),15000);
+  test("registered directory identities are held separately from generation files and permit sibling publication",()=>fixture(async({owner,root})=>{
+    const signal=AbortSignal.timeout(15000),before=owner.receipt,files=await owner.roots(signal),directories=await owner.registeredDirectories(signal);
+    const identity=(path:string)=>{const probe=spawnSync(pinProbe,["--file-identity",path],{env:{},timeout:3000,windowsHide:true,encoding:"utf8"});if(probe.status!==0)throw new Error("directory_identity_unconfirmed");return probe.stdout.trim();};
+    expect(directories.sourceRoot.toLowerCase()).toBe(files.sourceRoot.toLowerCase());expect(directories.deploymentRoot.toLowerCase()).toBe(files.deploymentRoot.toLowerCase());
+    expect(directories.sourceDirectoryFileId).toBe(identity(directories.sourceRoot));expect(directories.deploymentDirectoryFileId).toBe(identity(root));
+    expect(directories.sourceDirectoryFileId).not.toBe(files.sourceFileId);expect(directories.deploymentDirectoryFileId).not.toBe(files.deploymentFileId);expect(directories.deploymentId).toBe(`deployment:${directories.deploymentDirectoryFileId}`);
+    expect(await owner.currentLease(signal)).toEqual(before);
+    expect(await owner.registeredDirectories(signal)).toEqual(directories);expect(await owner.currentLease(signal)).toEqual(before);
+    for(const parent of[root,directories.sourceRoot]){const partial=join(parent,"directory-proof.partial"),published=join(parent,"directory-proof.json");writeFileSync(partial,"owned");renameSync(partial,published);expect(readFileSync(published,"utf8")).toBe("owned");expect(()=>renameSync(parent,`${parent}-moved`)).toThrow();}
+  }),20000);
+  test("a replacement deployment directory at the same path cannot retain the old installed identity",()=>fixture(async({owner,root,child})=>{
+    const directories=await owner.registeredDirectories(AbortSignal.timeout(3000));
+    await owner.shutdown(AbortSignal.timeout(5000));await child.exited;
+    const moved=`${root}-retired`;renameSync(root,moved);mkdirSync(root);
+    const identity=(path:string)=>{const probe=spawnSync(pinProbe,["--file-identity",path],{env:{},timeout:3000,windowsHide:true,encoding:"utf8"});if(probe.status!==0)throw new Error("directory_identity_unconfirmed");return probe.stdout.trim();};
+    expect(identity(moved)).toBe(directories.deploymentDirectoryFileId);expect(identity(root)).not.toBe(directories.deploymentDirectoryFileId);
+  }),15000);
   test("real API probe and ACK survive controller EOF while writes stay closed until explicit release", () => fixture(async ({ owner, root }) => {
     const signal = AbortSignal.timeout(20000);
     await owner.assert(signal);
@@ -93,6 +110,7 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
   test("job rotation persists held generations and rejects stale scope and forged server birth", () => fixture(async ({ owner, stale, root, child }) => {
     const signal = AbortSignal.timeout(10000);
     const before = owner.receipt;
+    const directories=await owner.registeredDirectories(signal);
     let provideDelayed!:(value:string)=>void;
     const delayed=new NativeManagedOwner({binary,pipeName:`managed-owner-${before.owner.pid}-${before.owner.createdAt}`,privateWorkingDirectory:root,lease:before,credential:()=>new Promise<string>((resolve)=>{provideDelayed=resolve;})});
     const lateLaunch=delayed.launch({launchId:"late-old-fence",program:process.execPath,args:[resolve("tests/scripts/fixtures/ManagedEngineChild.ts"),root],workingDirectory:root,connectionRef:"late-connection",credentialRef:"fixture-secret"},signal);
@@ -107,6 +125,7 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     const end = Date.now() + 3000; let receipt;
     while (!receipt && Date.now() < end) { try { receipt = await owner.queryJob("next-job", 1, "deployment", signal); } catch { await Bun.sleep(10); } }
     if (!receipt) throw new Error("STALE: actual controller BEGIN");
+    expect(await owner.registeredDirectories(signal)).toEqual(directories);expect(await stale.registeredDirectories(signal)).toEqual(directories);
     await delayed.currentLease(signal);provideDelayed("synthetic-delayed-token");
     await expect(lateLaunch).rejects.toThrow("managed_owner_request_refused");expect(readdirSync(root).some((file)=>file.startsWith("engine-"))).toBe(false);
     console.info("managed rotation: persisted");
@@ -126,6 +145,7 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     const higher=Date.now()+3000;
     while(Date.now()<higher){const current=await owner.currentLease(signal);if(current.generation>receipt.generation)break;await Bun.sleep(10);}
     const replacementReceipt=await owner.queryJob("next-job",1,"deployment",signal);
+    expect(await owner.registeredDirectories(signal)).toEqual(directories);
     expect(replacementReceipt.sourceGeneration).toBe(receipt.sourceGeneration+1);expect(replacementReceipt.generation).toBe(receipt.generation+1);
     receipt=replacementReceipt;
     console.info("managed rotation: replay and stale scope verified");

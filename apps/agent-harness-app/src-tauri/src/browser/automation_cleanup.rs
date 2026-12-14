@@ -7,8 +7,7 @@ use ::windows::{
     Win32::{
         Foundation::{HANDLE, WAIT_OBJECT_0},
         System::Threading::{
-            OpenProcess, WaitForSingleObject, PROCESS_QUERY_LIMITED_INFORMATION,
-            PROCESS_SYNCHRONIZE,
+            WaitForSingleObject,
         },
     },
 };
@@ -16,7 +15,7 @@ use serde_json::Value;
 use std::{
     cell::Cell,
     fs::File,
-    os::windows::io::{AsRawHandle, FromRawHandle},
+    os::windows::io::AsRawHandle,
     path::PathBuf,
     sync::{Arc, Condvar, Mutex},
     time::{Duration, Instant},
@@ -113,7 +112,7 @@ impl Drop for PageCleanup {
     }
 }
 impl PageCleanup {
-    pub(super) fn retain(view: &wry::WebView) -> Result<Self, String> {
+    pub(super) fn retain(view: &wry::WebView,proof:super::automation_profile::BrowserViewAttestation) -> Result<Self, String> {
         use wry::WebViewExtWindows;
         unsafe {
             let mut version = ::windows::core::PWSTR::null();
@@ -128,19 +127,9 @@ impl PageCleanup {
             {
                 eprintln!("BROWSER_PAGE_CLEANUP runtime={version}");
             }
-            let mut pid = 0;
-            view.webview()
-                .BrowserProcessId(&mut pid)
-                .map_err(|e| e.to_string())?;
-            let handle = OpenProcess(
-                PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_SYNCHRONIZE,
-                false,
-                pid,
-            )
-            .map_err(|e| e.to_string())?;
-            let process = File::from_raw_handle(handle.0);
-            let identity =
-                process_identity(pid, process.as_raw_handle()).map_err(|e| e.to_string())?;
+            let pid=proof.process.pid;
+            let process=proof.process_handle;
+            let identity=proof.process;
             let environment = view
                 .environment()
                 .cast::<ICoreWebView2Environment5>()
@@ -167,7 +156,7 @@ impl PageCleanup {
                 )
                 .map_err(|e| e.to_string())?;
             Ok(Self {
-                process: Arc::new(process),
+                process,
                 identity,
                 collection,
                 _environment: environment,
@@ -266,6 +255,10 @@ impl PageCleanup {
                     .is_ok()
             });
             eprintln!("BROWSER_PAGE_CLEANUP native_closed={native_closed} parent_acknowledged={published}; retained process birth checked");
+            #[cfg(debug_assertions)]
+            super::automation_evidence::observe(super::automation_evidence::AutomationEvidence::CleanupFinished {
+                instance_id:instance.clone(),process:identity,native_closed,parent_acknowledged:published,
+            });
             drop(process);
             let _ = app.run_on_main_thread(move || {
                 super::automation::cleanup_completed(

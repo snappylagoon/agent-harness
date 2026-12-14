@@ -6,7 +6,7 @@ export const inspectAutomationBounds = `async () => {
   const rect = element => { const r = element.getBoundingClientRect(); return { x:r.x, y:r.y, width:r.width, height:r.height, right:r.right, bottom:r.bottom }; };
   const bounds = rect(popup), problems = [], actions = [];
   if (bounds.x < -1 || bounds.y < -1 || bounds.right > innerWidth + 1 || bounds.bottom > innerHeight + 1) problems.push('popup outside viewport');
-  for (const element of popup.querySelectorAll('button,input,select,textarea')) {
+  for (const element of popup.querySelectorAll('button,input,select,textarea,a[download]')) {
     element.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     await new Promise(resolve => requestAnimationFrame(resolve));
     const r = rect(element), name = element.getAttribute('aria-label') || element.textContent || element.id;

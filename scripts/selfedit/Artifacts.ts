@@ -1,22 +1,12 @@
 /** Exact private build closure shared by proof, activation and the explicit trusted-script builder. */
-import { z } from "zod";
 import { readFileSync, realpathSync, statSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { assertSwapFile, swapDigest } from "./SwapFiles";
 
-const digest = z.string().regex(/^[a-f0-9]{64}$/);
-export const SwapArtifactKind = { Compiled: "compiled", TrustedBunScript: "trusted_bun_script" } as const;
-const path = z.string().min(1).max(2048).regex(/^[^\x00-\x1f\x7f]+$/);
-export const scriptBundleFileSchema = z.strictObject({ path, digest, bytes: z.number().int().nonnegative().max(64 * 1024 * 1024) });
-export const scriptBundleManifestSchema = z.strictObject({ version: z.literal(1), tier: z.literal(SwapArtifactKind.TrustedBunScript), buildId: z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/),
-  runtime: z.strictObject({ program: path, digest }), entry: scriptBundleFileSchema, assets: z.array(scriptBundleFileSchema).max(32) });
-export type ScriptBundleManifest = z.infer<typeof scriptBundleManifestSchema>;
-export const SelfEditArtifactKind = { File: "file", BunScriptBundle: "bun_script_bundle" } as const;
-export const selfEditArtifactSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal(SelfEditArtifactKind.File), path }),
-  z.strictObject({ kind: z.literal(SelfEditArtifactKind.BunScriptBundle), path }),
-]);
-export type SelfEditArtifact = z.infer<typeof selfEditArtifactSchema>;
+import { SelfEditArtifactKind, scriptBundleManifestSchema, selfEditArtifactSchema } from "./ArtifactContract";
+import type { ScriptBundleManifest, SelfEditArtifact } from "./ArtifactContract";
+export { SwapArtifactKind, SelfEditArtifactKind, scriptBundleFileSchema, scriptBundleManifestSchema, selfEditArtifactSchema } from "./ArtifactContract";
+export type { ScriptBundleManifest, SelfEditArtifact } from "./ArtifactContract";
 /** Relative names remain intact when the whole immutable directory is placed under a manifest digest. */
 export function scriptBundleFiles(manifestPath: string): { manifest: ScriptBundleManifest; entryPath: string; files: readonly { path: string; digest: string }[] } {
   assertSwapFile(manifestPath);

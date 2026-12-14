@@ -1,0 +1,40 @@
+.automation-dialog { display: flex; flex-direction: column; gap: 0; padding: 0; width: min(64rem, calc(100% - 2rem)); max-width: min(64rem, calc(100% - 2rem)); height: min(48rem, calc(100dvh - 2rem)); overflow: auto; }
+.automation-chrome { height: var(--chrome-height); min-height: var(--chrome-height); flex-shrink: 0; display: flex; align-items: center; gap: .5rem; padding: 0 .75rem; white-space: nowrap; overflow-x: auto; scrollbar-width: none; }
+.automation-chrome::-webkit-scrollbar { display: none; }
+.automation-chrome button, .automation-chrome input, .automation-chrome select { height: var(--chrome-control-height); min-height: var(--chrome-control-height); flex-shrink: 0; }
+.automation-heading { justify-content: space-between; border-bottom: 1px solid var(--border); }
+.automation-notice { padding: .75rem; border-bottom: 1px solid var(--border); }
+/* Below this workspace height, scroll the popup instead of shrinking away its controls. */
+.automation-layout { display: grid; grid-template-columns: minmax(7rem, min(30%, 14rem)) minmax(0, 1fr); min-height: 16rem; flex: 1 0 16rem; }
+.automation-catalogue { min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.automation-script-list { overflow: auto; padding: .5rem; }
+.automation-script { display: flex; flex-direction: column; text-align: left; padding: .5rem; width: 100%; border-radius: .375rem; }
+.automation-script[aria-pressed="true"] { background: var(--accent); }
+.automation-script span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.automation-script small { color: var(--muted-foreground); }
+.automation-editor { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: auto; padding: .75rem; gap: .5rem; }
+.automation-editor .automation-chrome { padding: 0; }
+.automation-fields label { display: flex; align-items: center; gap: .5rem; min-width: 0; }
+.automation-fields label:first-child { flex: 1; min-width: 9rem; }
+.automation-fields label:last-child { flex-shrink: 0; }
+.automation-fields input { min-width: 5rem; width: 0; flex: 1; }
+.automation-fields select { border: 1px solid var(--border); border-radius: .375rem; background: var(--background); padding: 0 .5rem; }
+.automation-history span { flex: 1; min-width: max-content; }
+.automation-history input { width: 4.5rem; }
+.automation-source-label { font-weight: 500; }
+.automation-editor textarea { flex: 1; min-height: 8rem; width: 100%; resize: none; overflow: auto; white-space: pre; tab-size: 2; border: 1px solid var(--border); border-radius: .375rem; padding: .75rem; font-family: var(--font-mono, monospace); background: var(--background); }
+.automation-metadata { display: flex; gap: .75rem; justify-content: space-between; color: var(--muted-foreground); font-size: .75rem; }
+.automation-hash { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.automation-footer { border-top: 1px solid var(--border); justify-content: safe flex-end; }
+.automation-tabs { border-bottom: 1px solid var(--border); }
+.automation-capture-detail { min-width: 0; min-height: 0; overflow: auto; padding: .75rem; display: flex; flex-direction: column; gap: .75rem; }
+.automation-capture-detail img { max-width: 100%; height: auto; object-fit: contain; flex-shrink: 0; border: 1px solid var(--border); border-radius: .375rem; }
+.automation-capture-hash { font-family: var(--font-mono, monospace); font-size: .75rem; overflow-wrap: anywhere; }
+.automation-capture-detail .automation-chrome { padding: 0; }
+.automation-capture-detail a[download] { text-decoration: underline; }
+.automation-consent { min-width: 0; min-height: 16rem; flex: 1 0 16rem; overflow: auto; padding: .75rem; display: flex; flex-direction: column; gap: .75rem; }
+.automation-consent form { display: flex; flex-direction: column; gap: .5rem; }
+.automation-consent textarea { min-height: 5rem; width: 100%; padding: .5rem; border: 1px solid var(--border); border-radius: .375rem; }
+.automation-consent select { height: var(--chrome-control-height); border: 1px solid var(--border); border-radius: .375rem; background: var(--background); }
+.automation-consent code { overflow-wrap: anywhere; }
+.automation-consent-grant { border-top: 1px solid var(--border); padding-block: .75rem; }

@@ -7,6 +7,7 @@ import type { MikroUnit } from "../Unit";
 
 export class MikroEventLog implements IEventLog {
   constructor(private readonly unit: MikroUnit) {}
+  async get(id: string): Promise<BusEvent | null> { return this.unit.one<BusEvent>(EventLogEntity, { id }); }
 
   async append(event: EventAppend): Promise<BusEvent> {
     // not `unit.insert`: the new seq is wanted back, and an event is not a store change the watchers hear of

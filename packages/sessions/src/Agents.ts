@@ -18,6 +18,7 @@ import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
 import type { Session } from "./records/Session";
 import type { SessionAgent } from "./records/SessionAgent";
 import type { SessionConfig, SessionRuntime } from "./records/Settings";
+import type { TurnServices } from "./TurnServices";
 
 /**
  * An agent, and what the source knows of where it came from: the client's revision of it (opaque) and a snapshot of the
@@ -44,6 +45,8 @@ export function isBuiltAgent(value: AiAgent | BuiltAgent): value is BuiltAgent {
 }
 
 export type AgentForOptions = {
+  /** Short current-turn service callbacks, serialized with the journal; absent outside generation. */
+  readonly services?: TurnServices;
   readonly runtime: SessionRuntime | null;
   readonly commit: AiEventSink;
   /** The session's active primary binding to an agent of the catalog (docs/AGENTS.md); null or absent: it runs as the host's one agent. */

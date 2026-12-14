@@ -1,0 +1,282 @@
+{
+  "source": "86fa94cf490d41fd44a6135ee72a10e0ba3a798a",
+  "parent_postdrain_exact": true,
+  "readonly_database_correlation": true,
+  "actual_png_bytes_verified": true,
+  "source_revisions": [
+    {
+      "revision": 1,
+      "sha256": "1bff3465cd4b51c3baa2fb393d1c3082c998b879070d18c3a0577674eb112296"
+    },
+    {
+      "revision": 2,
+      "sha256": "a211fe64a0959a922517d920bf082b8cb92addba1289abaa2a83a148773c47e4"
+    }
+  ],
+  "action_count": 15,
+  "tool_count": 20,
+  "model_count": 19,
+  "elapsed_ms": 43725,
+  "navigation": {
+    "action_id": "62474a88-8515-44c3-a6a1-3e892d2ea2b7",
+    "from_epoch": 1,
+    "to_epoch": 2,
+    "distinct_document": true,
+    "same_authorized_url": true
+  },
+  "failed_tool_count": 2,
+  "all_four_host_custody_zero": true,
+  "parent_profile_cleanup": [
+    {
+      "instanceId": "0a652c15-434f-425c-8842-e5fc01ce538f",
+      "kind": "cleanup_finished",
+      "nativeClosed": true,
+      "parentAcknowledged": true,
+      "process": {
+        "createdAt": "134417177133148862",
+        "pid": 17564
+      },
+      "version": 1
+    }
+  ],
+  "profile_separation": true,
+  "ack": 1,
+  "release": 1,
+  "stopped_jobs": 2,
+  "shutdown": true,
+  "capture": {
+    "id": "bc_1b0f7679-c754-4d82-869f-fb9324f58b97",
+    "sessionId": "ad05f0c7-fabf-4ebb-8b77-fae87cb220eb",
+    "pageId": "7f72aa39-1fe8-4305-b2a6-dcea8a34b868",
+    "actionId": "1b0f7679-c754-4d82-869f-fb9324f58b97",
+    "artifactId": "browser-34188-16",
+    "sha256": "1ccfbe52060da9a0f1eda37c7bcd2ecd40a263f8866681119428f37fbb6c94ae",
+    "bytes": 28042,
+    "width": 636,
+    "height": 760,
+    "mediaType": "image/png",
+    "createdAt": 1797244141395
+  },
+  "hashes": {
+    "publication": "6715e4719fc8f4b35a83238dc4b646b7f0fe8f25e9dc64a4e5199e3dd6b4854e",
+    "parent": "ee7e3ac304e073c437a57454ca1c60559a59dfbd8daad4fa5a67aac49b36a630",
+    "postdrain": "7f85b10bbddbc2e21fb04896ac43f83a6d6aeb48cca6946274a845df407d03c5",
+    "model_done": "448a78a01cc33bb1ba6719f4fb895c93580b14c26a1bc6aeeda97a88931b0902"
+  },
+  "done_predrain": {
+    "retainedListeners": 1,
+    "retainedPages": 0,
+    "retainedNativePages": 0,
+    "retainedNativeCaptures": 0
+  },
+  "proof": {
+    "action_tool_correlation": true,
+    "orphan_action_count": 0,
+    "observed_failure": true,
+    "observed_pass_after_failure": true,
+    "capture_manifest_inspected_after_pass": true,
+    "tool_decision_count": 13,
+    "tool_receipts": [
+      {
+        "call_request_id": "0733168944ebe86d902c03252562ef4be6abc49f7346cdd4c401bd0ac6306de7",
+        "tool_use_id_sha256": "13c14f512d72ac2eed8bcc119894af100cc1946081b99a294108e55858c31025",
+        "step": 1,
+        "name": "automation_script_create",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": null,
+        "outcome": null
+      },
+      {
+        "call_request_id": "d61f386a750e9f4081aa8f8341b6e435c84890f2983f3da624e2ff986843afe5",
+        "tool_use_id_sha256": "970d5e849dfc2bd5cd3766fbfbbda5c2ea16bc01537f169d8cfb470f6ef855e3",
+        "step": 1,
+        "name": "browser_open",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "99bf44a8-f50f-4338-a023-797f7ddc6dba",
+        "outcome": "opened"
+      },
+      {
+        "call_request_id": "7d8277eddee70a4840172d16150ec329be41757280c5d182e5b9103a93eb0c6e",
+        "tool_use_id_sha256": "5f7a5588fa836c6a114c4bff877dce5b77b797cdc9e346bd99d8470e5d9da0ef",
+        "step": 2,
+        "name": "browser_navigate",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "62474a88-8515-44c3-a6a1-3e892d2ea2b7",
+        "outcome": "opened"
+      },
+      {
+        "call_request_id": "e4560becb43b64ad5f905b39b0e73a308f63ac95e333362979aefb74c00bbed2",
+        "tool_use_id_sha256": "4a8a2ea61753fc385ebb7ccb708b23342135bcb4a2486cb3ed8e0b5af2f33075",
+        "step": 3,
+        "name": "browser_snapshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "b02e1365-3efa-4f87-becd-ae2cdeaec3f1",
+        "outcome": "snapshot"
+      },
+      {
+        "call_request_id": "5822d2fcc3c80820f240f3a3144be4dfd6f9713014c8569fe35e0cc2bf65085e",
+        "tool_use_id_sha256": "7a4042482a0fe34f526ccff9ae6e2e5050fe27c8b5d255a979a29340c11b0c07",
+        "step": 4,
+        "name": "browser_type",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "1f2d7b07-f93b-4b8f-9ab6-9f3a3007a99f",
+        "outcome": "acted"
+      },
+      {
+        "call_request_id": "63cab6197c52da803af6f2c8fca1c18977e0fff82525c9f281d506443c47d807",
+        "tool_use_id_sha256": "3067c9521724da6b3f0f97233ec5c7609edf3a3d8c2fad38943bb80d1ef831b3",
+        "step": 5,
+        "name": "browser_click",
+        "state": "failed",
+        "attempt": 1,
+        "action_id": null,
+        "outcome": null
+      },
+      {
+        "call_request_id": "74e9cb5cb8434b4ab4e4c68b385b1994d3956b5ca73ac7a8802aa5af7f7f2d49",
+        "tool_use_id_sha256": "5126c56194f2060a32cf2a364db13f9e9b58baede443dc8f91cfc7b4a3f7b64b",
+        "step": 6,
+        "name": "browser_snapshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "41e476ac-fdff-4304-b32a-6470a6d44d97",
+        "outcome": "snapshot"
+      },
+      {
+        "call_request_id": "68c1897f13d204acf75019f01a56c0e6d7c8d63465d654ab7f2a263721e60fcc",
+        "tool_use_id_sha256": "b6944095af0db0f7a2b7bb04041a88b04df53462a0f038c629c3b6b977d58815",
+        "step": 7,
+        "name": "browser_click",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "a614e8b1-bdf4-4c9e-b26c-8a5a9c29413c",
+        "outcome": "acted"
+      },
+      {
+        "call_request_id": "5c4ad3f6b0336d70343f6481a096b43854b2606bb09a135894590120cf1ca195",
+        "tool_use_id_sha256": "4f522ab264d0325917b4bc0c26e276f2ad093d4d6319afc39dd79f303c2a7cba",
+        "step": 8,
+        "name": "browser_snapshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "ebdfd9f7-544b-43ca-afab-e3b11f383e53",
+        "outcome": "snapshot"
+      },
+      {
+        "call_request_id": "34ec0a219c7f547df66f5f4182865848d4e6bb8b3b6219f1d54265f486b65317",
+        "tool_use_id_sha256": "fb9118c0ae8a683a6353ae8333d4e6c1ff6e953137d6dfffe6efc26b79db12c7",
+        "step": 9,
+        "name": "browser_click",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "d17d4268-fb57-493c-884c-e177937133ae",
+        "outcome": "acted"
+      },
+      {
+        "call_request_id": "640b92d1b436f56bd24dae82d3a3b529462ca2faa3d9a133a680ea7ba679ff6f",
+        "tool_use_id_sha256": "0291bfb2ae9b59250a77859701cf62cf53d6244972b56ae29074842cddb1d3a4",
+        "step": 10,
+        "name": "browser_snapshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "84d351ce-a42f-4c0f-bda4-7fc7db95dbf8",
+        "outcome": "snapshot"
+      },
+      {
+        "call_request_id": "b410149dc8b0b7574bb2f1135a7ab605ced19a93d39b0ec71859e7a329ef4f76",
+        "tool_use_id_sha256": "8512aef38094d75fc3876dd03c573caf49caa71615d61f39bb0a3822905bff8c",
+        "step": 11,
+        "name": "browser_type",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "1980fea8-6a6b-484a-9ef2-3820abc89112",
+        "outcome": "acted"
+      },
+      {
+        "call_request_id": "7f62615e50fe82b95854412db7822f4cce0970bd0ddd179784ba1561794dd878",
+        "tool_use_id_sha256": "fb6583a9cab39c7c56f75c04a6a1cc0d1ddc0063789b767562b5328a435c9577",
+        "step": 12,
+        "name": "browser_click",
+        "state": "failed",
+        "attempt": 1,
+        "action_id": null,
+        "outcome": null
+      },
+      {
+        "call_request_id": "b6b589de03cde46e6af28f3fc850436013f1c162d62aef998b3e9b062c30c476",
+        "tool_use_id_sha256": "8e59545a45348009ea75816b5707224e94e0ed7eea330434d8dada01497fd1cd",
+        "step": 13,
+        "name": "browser_snapshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "933d0026-b8ce-4396-b818-f4462eb1c9c8",
+        "outcome": "snapshot"
+      },
+      {
+        "call_request_id": "86f5d6f5e33e28a97faf30c267c3810020bda15c57ca08607149ec6671617d75",
+        "tool_use_id_sha256": "b20892ba85661c1e4fb5d5ba03cbe1e8fb4d537b7982a85ebdf8ccccc76ebb45",
+        "step": 14,
+        "name": "browser_click",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "0ba1ca67-4c9b-44c5-8c6e-fc4992dc9f52",
+        "outcome": "acted"
+      },
+      {
+        "call_request_id": "0e0099f55fa13556aef6b6b804b34e7541be96c364634ba3d2fbaa9f0cdc0503",
+        "tool_use_id_sha256": "850f5783b306dfdc5c739a906cf9c8aff3d8554e75868f82fcb181d51f5788ae",
+        "step": 15,
+        "name": "browser_snapshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "f33b0aef-206a-4104-8327-dc568764b846",
+        "outcome": "snapshot"
+      },
+      {
+        "call_request_id": "165d64ec76788645d82513e9fffa2e600c8674caa893460cbba5e0a826c64d57",
+        "tool_use_id_sha256": "330f9229e28425b95220f1e4be6d6b09a3731e49c21056f79b0da4c85796dc85",
+        "step": 16,
+        "name": "automation_script_update",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": null,
+        "outcome": null
+      },
+      {
+        "call_request_id": "9674527851f7626fffdf07eab005b4090e408c327324ff97173b020630dfd98b",
+        "tool_use_id_sha256": "18fec56e229345a4aac1dacbc6ce4a389d76060dd13f95e48dd96a74ea6a90f2",
+        "step": 16,
+        "name": "browser_screenshot",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "1b0f7679-c754-4d82-869f-fb9324f58b97",
+        "outcome": "screenshot"
+      },
+      {
+        "call_request_id": "51a212baabf6aac2489f99b8121daff53d06499d1028f371da07f68bc21ad2f5",
+        "tool_use_id_sha256": "01a225f841239f4d504e48265d4f62e381e0cb3856ee5d83000af2c93ef896d4",
+        "step": 17,
+        "name": "browser_capture_get",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": null,
+        "outcome": null
+      },
+      {
+        "call_request_id": "ba35d1a9a660e754653815e93921dc104f5f28a7eff53dd8c90c46e04a2cd919",
+        "tool_use_id_sha256": "74887a3b9d884563fe38cbdde5019498f74de1c6da5e92495a0949395d99c944",
+        "step": 18,
+        "name": "browser_close",
+        "state": "succeeded",
+        "attempt": 1,
+        "action_id": "2bef2630-2c19-4e62-bdb6-c9660dc0ad40",
+        "outcome": "closed"
+      }
+    ]
+  }
+}

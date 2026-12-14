@@ -54,7 +54,7 @@ export type DrainTiming = { now(): number; sleep(ms: number): Promise<void> };
 
 export const realTiming: DrainTiming = { now: () => Date.now(), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)) };
 
-export type DrainHost = Pick<IHost, "kernel" | "withEnv" | "cancelTurn" | "cancelJob" | "bus" | "closeAllTerminals">;
+export type DrainHost = Pick<IHost, "tenant" | "kernel" | "withEnv" | "cancelTurn" | "cancelJob" | "bus" | "closeAllTerminals">;
 
 export class DrainGate {
   private run: Promise<HostDrainOutput> | null = null;

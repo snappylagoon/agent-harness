@@ -14,7 +14,8 @@
     "./secrets/SecretStore": "./src/secrets/SecretStore.ts",
     "./*": {
       "repo": "./src/*.ts"
-    }
+    },
+    "./selfedit/Process": "./src/selfedit/Process.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit"

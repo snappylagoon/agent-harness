@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { SIDECAR_PROGRAM } from "@agent-harness/app/sidecar/TauriSpawner";
+import { BUNDLED_SIDECAR_PROGRAM as SIDECAR_PROGRAM } from "@agent-harness/app/sidecar/Binaries";
 
 import { ico, png } from "@agent-harness/app-scripts/MakeIcons";
 import { sidecarFileName, targetTriple } from "@agent-harness/app-scripts/Triple";
@@ -18,11 +18,13 @@ const config = json("tauri.conf.json");
 const capability = json("capabilities/default.json");
 
 describe("the sidecar is spelled the same everywhere", () => {
-  test("externalBin, the capability and the page's Command.sidecar name one program", () => {
+  test("packed artifact metadata grants no renderer permission to bypass native engine custody", () => {
     expect(config["bundle"].externalBin).toEqual([SIDECAR_PROGRAM]);
-    const spawn = capability["permissions"].find((permission: { identifier?: string }) => permission.identifier === "shell:allow-spawn");
-    expect(spawn.allow).toEqual([{ name: SIDECAR_PROGRAM, sidecar: true, args: false }]); // no arguments at all: the token is in the environment, never on a command line
-    expect(capability["permissions"]).toContain("shell:allow-kill");
+    const windows = json("tauri.windows.conf.json");
+    expect(windows["bundle"].externalBin).toEqual([]);
+    expect(windows["bundle"].resources).toEqual({"resources/managed/":"managed/"});
+    expect(capability["permissions"].some((permission: string | {identifier?:string}) => (typeof permission==="string"?permission:permission.identifier)==="shell:allow-spawn")).toBe(false);
+    expect(capability["permissions"]).not.toContain("shell:allow-kill");
   });
 
   test.each([

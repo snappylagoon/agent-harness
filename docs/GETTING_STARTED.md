@@ -51,3 +51,5 @@ await host.doctor();                                  // seams, embedding, stora
 
 From a terminal: `bun run doctor`. The layers and their order are in [CONFIGURATION.md](CONFIGURATION.md); the host's options, seams
 and loops are in [HOST.md](HOST.md).
+
+Workspace link checks resolve each `workspace:` dependency from the directory of its declaring consumer, including consumer-local `node_modules` entries. The resolved package entry and installed link must both belong to the declared package in the current worktree. Root consumers retain normal root resolution; missing packages, incorrect identities and links into another worktree fail the check. No root hoist is required.

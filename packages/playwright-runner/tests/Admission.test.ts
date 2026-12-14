@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
-import { createManagedExecutor, executorLimits, type ExecutorRequest } from "../src/index.ts";
+import { AUTOMATION_CEILINGS, createManagedExecutor, executorLimits, type ExecutorRequest } from "../src/index.ts";
 
 const source = "export default async ({ page, expect }) => { await expect(page).toHaveTitle('fixture'); };";
 function request(): ExecutorRequest {
@@ -10,6 +10,7 @@ function request(): ExecutorRequest {
     sourceSha256: createHash("sha256").update(source).digest("hex"),
     inputs: {}, grantHash: "a".repeat(64), runtimeBundleSha256: "b".repeat(64),
     deadlineAt: Date.now() + 60_000, target: "windows_local",
+    policy: { network: { kind: "public_origins", origins: ["https://example.com"] }, uploadFileIds: [], capture: { kind: "standard", screenshots: true, downloads: false, logs: false }, limits: { ...AUTOMATION_CEILINGS } },
   };
 }
 

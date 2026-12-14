@@ -2,7 +2,7 @@ import { AuthHello, ClosedReasonCode, GoodbyeReason, METHODS, PROTOCOL_VERSION, 
 import type { MethodDef } from "@agent-harness/protocol";
 import type { ServerWebSocket } from "bun";
 
-import { authenticate } from "./Auth";
+import { admitHostTenant, authenticate } from "./Auth";
 import type { ApiCaller } from "./Auth";
 import type { Dispatcher } from "./Dispatcher";
 import type { StreamItem } from "./Streams";
@@ -122,6 +122,7 @@ export function createWebSocketHandlers(deps: WsDeps) {
     let caller: ApiCaller;
     try {
       caller = await authenticate(deps.host, parsed.data.token, ws.remoteAddress);
+      admitHostTenant(deps.host, caller);
     } catch (error) {
       if (ws.data.conn.kind !== "authenticating") {
         return;
@@ -261,7 +262,16 @@ export function createWebSocketHandlers(deps: WsDeps) {
       return;
     }
     try {
-      await authenticate(deps.host, conn.token, ws.remoteAddress);
+      const current = await authenticate(deps.host, conn.token, ws.remoteAddress);
+      admitHostTenant(deps.host, current);
+      // Streams retain their admitted identity. Any authority change requires a fresh hello and fresh subscriptions.
+      if (JSON.stringify(current.caller) !== JSON.stringify(conn.caller.caller)
+        || current.tenant !== conn.caller.tenant
+        || current.tokenId !== conn.caller.tokenId
+        || JSON.stringify([...current.scopes].sort()) !== JSON.stringify([...conn.caller.scopes].sort())
+        || JSON.stringify(current.limits) !== JSON.stringify(conn.caller.limits)) {
+        throw new ApiError(WireErrorCode.Unauthenticated, "the token authority changed");
+      }
     } catch {
       if (ws.data.conn !== conn) {
         return;

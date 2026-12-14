@@ -19,6 +19,19 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(cleanup);
 
+test("committed automation source changes refresh the catalogue through the real host stream", async () => {
+  const mine = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
+  const { session } = await running.host.createSession({ caller: ANN });
+  const calls: string[][] = [];
+  const stop = startBusInvalidation(mine, (list) => calls.push(list.map((key) => JSON.stringify(key))));
+  try {
+    await until(() => calls.length === 1, "the first catalogue snapshot");
+    await running.host.createAutomationScript({ caller: ANN, sessionId: session.id, name: "Bus fixture", source: "// never execute", manifest: { apiVersion: 1, language: "typescript" } });
+    await until(() => calls.length === 2, "the committed source fact");
+    expect(calls[1]).toEqual([JSON.stringify(keys.automation.all)]);
+  } finally { stop(); await mine.close(); }
+}, 20000);
+
 test("a session made through another client invalidates the sessions", async () => {
   const mine = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
   const other = createClient({ baseUrl: running.url, token: "agha_ann_secret" });

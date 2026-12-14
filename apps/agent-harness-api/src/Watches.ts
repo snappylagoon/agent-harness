@@ -44,8 +44,7 @@ export function watchSessions(c: CallContext, p: Params): AsyncGenerator<StreamI
         return null;
       }
       if (change.change === "deleted") {
-        // a deleted session cannot be checked and its id is all the event says: every matching subscriber is told
-        return changeItem("sessions.watch", { change: "deleted", session: { id: change.sessionId } }, change);
+        return change.tenant === c.host.tenant && change.ownerId === caller.id ? changeItem("sessions.watch", { change: "deleted", session: { id: change.sessionId } }, change) : null;
       }
       return (await canViewSession(c.host, caller, change.session)) ? changeItem("sessions.watch", { change: change.change, session: change.session }, change) : null;
     },

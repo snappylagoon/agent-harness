@@ -109,7 +109,7 @@ describe("WebhookService", () => {
     const letters = await bus.consumerStore.listDeadLetters(`webhook:${subscription.id}`);
     expect(letters).toHaveLength(1);
     const [failed] = await failedEvents();
-    expect(failed).toMatchObject({ source: "plugin:webhooks", subject: subscription.id, data: { subscription_id: subscription.id, attempts: 7 } });
+    expect(failed).toMatchObject({ source: "plugin:webhooks", subject: subscription.id, data: { subscription_id: subscription.id, tenant: subscription.tenant, attempts: 7 } });
     await service.stop();
   });
 

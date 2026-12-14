@@ -9,17 +9,22 @@ import { type EventTypeName } from "@agent-harness/event-bus";
 import { eventsCommitted } from "../../../EventWake";
 import type { MikroUnit } from "../Unit";
 import { MikroEventLog } from "./EventLog";
+import { SessionEntity } from "../Entities";
 
 export const EVENT_SOURCE = "host";
 
 export async function emitEvent(unit: MikroUnit, type: EventTypeName, subject: string | null, data: Record<string, unknown>): Promise<void> {
+  // Capture authority in the same transaction as the fact. Deletes supply the pre-delete identity themselves.
+  const session = typeof data["session_id"] === "string"
+    ? await unit.one<{ tenant: string; ownerId: string }>(SessionEntity, { id: data["session_id"] }) : null;
+  const provenance = session === null ? {} : { tenant: session.tenant, owner_id: session.ownerId };
   await new MikroEventLog(unit).append({
     id: newId(),
     type,
     source: EVENT_SOURCE,
     subject,
     time: unit.now().toISOString(),
-    data,
+    data: { ...data, ...provenance },
   });
   unit.afterCommit(eventsCommitted);
 }

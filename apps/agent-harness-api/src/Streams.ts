@@ -67,7 +67,7 @@ export async function* hostEvents(host: IHost, signal: AbortSignal | undefined):
 export async function canSee(host: IHost, caller: AiCaller, sessionId: string): Promise<boolean> {
   return await host.withEnv(async (env) => {
     const session = await env.uow.sessions.get(sessionId);
-    return session !== null && env.access.canView(caller, session);
+    return session !== null && session.tenant === host.tenant && env.access.canView(caller, session);
   });
 }
 

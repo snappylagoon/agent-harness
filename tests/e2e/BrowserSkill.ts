@@ -27,7 +27,7 @@ export type Scenario = {
 };
 
 const WEATHER = "What is the weather in Lisbon?";
-const WEATHER_NUDGE = "Use your browser-requests skill: open https://www.google.com in the browser, type the question into the search box, read the page and answer from what it shows. If Google shows a cookie wall you cannot click, use https://duckduckgo.com the same way, and say which page you used.";
+const WEATHER_NUDGE = "Use your browser-requests skill to answer that from a web page.";
 const WEATHER_ANSWER = [/lisbon|lisboa/i, /\d+\s*(°|º|degrees|celsius|fahrenheit|\bC\b|\bF\b)|sunny|cloud|clear|rain|shower|wind|overcast|fog/i] as const;
 
 export const SCENARIOS: readonly Scenario[] = [
@@ -37,7 +37,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: "chat typed search",
     where: "chat",
     ask: "Use the browser: open https://duckduckgo.com, type 'weather in Lisbon' into the search box, start the search, read the results and tell me the temperature or conditions with the page you read.",
-    nudge: "Use your browser-requests skill and do exactly that: open https://duckduckgo.com, type the query, search, read the page.",
+    nudge: "Use your browser-requests skill and do exactly that.",
     order: ["browser_open", "browser_snapshot", "browser_type", "browser_snapshot"],
     answer: WEATHER_ANSWER,
     minUrls: 1,
@@ -46,7 +46,7 @@ export const SCENARIOS: readonly Scenario[] = [
     name: "chat research",
     where: "chat",
     ask: "Which year was the 25 de Abril Bridge in Lisbon opened? Use the browser and cite your sources.",
-    nudge: "Use your browser-requests skill: open https://en.wikipedia.org in the browser, search for the 25 de Abril Bridge, read the article and answer with its URL.",
+    nudge: "Use your browser-requests skill to answer that, and cite the page you read.",
 
     order: ["browser_open", "browser_snapshot"],
     answer: [/1966/, /https?:\/\//],

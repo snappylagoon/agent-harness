@@ -43,6 +43,10 @@ describe("dock theme", () => {
     expect(appCss).toContain("tab-look.css");
   });
 
+  test("the library's popover level is set, or the overflow list of the tab strip paints under the strip and is invisible", () => {
+    expect(declarations(dockCss).find(([name]) => name === "--dv-overlay-z-index")?.[1]).toMatch(/^\d+$/);
+  });
+
   test("the tokens exist for both themes", () => {
     expect(appCss).toContain('@import "./theme/tokens.css"');
     for (const token of ["--background", "--foreground", "--card", "--muted", "--muted-foreground", "--accent", "--border", "--ring", "--primary"]) {

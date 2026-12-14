@@ -24,7 +24,8 @@ async function diagnostics() {
     const present = [false], dacl = [null], defaulted = [false];
     if (!getDacl(relative, present, dacl, defaulted) || !init(absolute, 1) || !setDacl(absolute, present[0], dacl[0], defaulted[0])) throw new Error('Task station security descriptor construction failed=' + error());
     const attributes = { nLength: ffi.sizeof(attributesType), lpSecurityDescriptor: absolute, bInheritHandle: false };
-    // Empty disposable stations only; never changes an existing station ACL or desktop.
+    // NULL may reopen a logon-session station; a returned handle does not prove
+    // exclusive creation. Never changes an existing station ACL or desktop.
     for (const access of [0x80000008, 0x0000000a]) {
       const handle = create(null, 0, access, attributes);
       console.log(JSON.stringify({ operation: 'CreateWindowStationW', access, error: handle ? 0 : error() }));

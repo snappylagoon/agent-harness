@@ -1,5 +1,6 @@
 //! Fixed visible-browser controller. Only the private parent's immutable claim
-//! supplies authority. No page bridge, evaluator, selector or debugger endpoint.
+//! supplies authority. No page bridge, arbitrary evaluator, selector or debugger endpoint.
+//! Input uses one fixed isolated-world DOM function; synthetic events grant no user activation.
 //!
 //! Page: absent -> loading(epoch) -> ready(epoch) -> revoked (terminal).
 //! Action: claimed -> reserved -> dispatched -> completed OR uncertain.
@@ -46,6 +47,7 @@ enum Control {
     Perform { action_id: String },
     Cancel { action_id: String },
     RevokeGrant { grant_id: String },
+    Takeover { instance_id: String },
     Reset,
 }
 enum Page {
@@ -58,7 +60,6 @@ struct Element {
     backend: i64,
     document: i64,
     frame: String,
-    role: String,
 }
 struct Snapshot {
     id: String,
@@ -84,6 +85,7 @@ struct Pane {
     completion: Arc<Completion>,
     disposal: Cell<Disposal>,
     app: Option<tauri::AppHandle>,
+    denied_navigation: Cell<u64>,
 }
 #[derive(Clone, Copy)]
 enum Disposal {
@@ -100,6 +102,8 @@ thread_local! {
     static PANES:RefCell<BTreeMap<String,Rc<Pane>>>=const{RefCell::new(BTreeMap::new())};
 }
 static NONCE: AtomicU64 = AtomicU64::new(1);
+#[cfg(debug_assertions)]
+thread_local! {static FIXTURE_ATOMIC_DELAY:Cell<u64>=const{Cell::new(0)};}
 fn pane(id: &str) -> Option<Rc<Pane>> {
     PANES.with(|p| p.borrow().get(id).cloned())
 }
@@ -153,6 +157,7 @@ fn store(request: Request, app: Option<tauri::AppHandle>) -> Result<Value, Strin
                     completion: Completion::new(),
                     disposal: Cell::new(Disposal::Open),
                     app,
+                    denied_navigation: Cell::new(0),
                 }),
             )
         });
@@ -202,9 +207,14 @@ pub(super) fn profile(
 }
 pub(super) fn allows(instance: &str, url: &str) -> bool {
     pane(instance).is_none_or(|p| {
-        !matches!(*p.page.borrow(), Page::Revoked)
+        let allowed = !matches!(*p.page.borrow(), Page::Revoked)
             && now() < p.identity.expires_at
-            && p.authority.navigation.allows(url, now())
+            && p.authority.navigation.allows(url, now());
+        if !allowed {
+            p.denied_navigation
+                .set(p.denied_navigation.get().saturating_add(1));
+        }
+        allowed
     })
 }
 pub(super) fn visibility(instance: &str, shown: bool) {
@@ -264,6 +274,15 @@ pub(super) fn ready(instance: &str, success: bool) {
         maybe_ready(&p);
     }
 }
+pub(super) fn navigation_blocked(instance: &str) {
+    if let Some(p) = pane(instance) {
+        *p.snapshot.borrow_mut() = None;
+        let active = p.active.borrow().clone();
+        if let Some(op) = active {
+            op.fail("unsupported_target");
+        }
+    }
+}
 fn maybe_ready(p: &Rc<Pane>) {
     let op = p.active.borrow().clone();
     if let Some(op) = op {
@@ -279,11 +298,7 @@ fn maybe_ready(p: &Rc<Pane>) {
             }
             if let Ok((url, title)) = windows::automation_location(&p.identity.instance_id) {
                 if p.authority.navigation.allows(&url, now()) {
-                    let mut receipt = json!({"kind":if matches!(op.request.action,Action::Open{..}){"opened"}else{"acted"},"page_epoch":epoch(p).unwrap(),"document_id":document(&p.identity,epoch(p).unwrap())});
-                    if matches!(op.request.action, Action::Open { .. }) {
-                        receipt["url"] = json!(url);
-                        receipt["title"] = json!(bounded(&title, 2000));
-                    }
+                    let receipt = json!({"kind":"opened","page_epoch":epoch(p).unwrap(),"document_id":document(&p.identity,epoch(p).unwrap()),"url":url,"title":bounded(&title,2000)});
                     op.finish(receipt, None);
                 } else {
                     op.fail("unsupported_target");
@@ -297,6 +312,7 @@ fn revoke_pane(p: &Rc<Pane>) {
     *p.snapshot.borrow_mut() = None;
     let op = p.active.borrow_mut().take();
     if let Some(op) = op {
+        op.interrupt();
         op.fail("lease_revoked");
     }
 }
@@ -419,7 +435,7 @@ pub(super) fn disposed(instance: &str) {
 
 struct Completed {
     receipt: Value,
-    png: Option<Vec<u8>>,
+    png: Option<super::automation_capture::CaptureBytes>,
 }
 enum Phase {
     Reserved,
@@ -444,6 +460,9 @@ struct Operation {
     ax: RefCell<Vec<Value>>,
     app: tauri::AppHandle,
     source: AuthoritySource,
+    object_group: String,
+    context: Cell<i64>,
+    object: RefCell<Option<String>>,
 }
 impl Operation {
     fn check(&self) -> Result<(), &'static str> {
@@ -465,7 +484,7 @@ impl Operation {
         }
         Ok(())
     }
-    fn finish(&self, mut body: Value, png: Option<Vec<u8>>) {
+    fn finish(&self, mut body: Value, png: Option<super::automation_capture::CaptureBytes>) {
         if matches!(*self.phase.borrow(), Phase::Done) {
             return;
         }
@@ -473,8 +492,31 @@ impl Operation {
         body["identity"] = json!(self.request.identity);
         body["action_id"] = json!(self.request.action_id);
         self.pane.active.borrow_mut().take();
+        self.release_objects();
         if let Some(tx) = self.tx.borrow_mut().take() {
             let _ = tx.send(Completed { receipt: body, png });
+        }
+    }
+    fn release_objects(&self) {
+        unsafe {
+            let _ = self.core.CallDevToolsProtocolMethod(
+                &HSTRING::from("Runtime.releaseObjectGroup"),
+                &HSTRING::from(json!({"objectGroup":self.object_group}).to_string()),
+                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+            );
+        }
+    }
+    fn interrupt(&self) {
+        if matches!(*self.phase.borrow(), Phase::Dispatched) && self.object.borrow().is_some() {
+            // Cancel only the already-dispatched operation in this exclusive
+            // page. This cannot undo prior effects and never produces success.
+            unsafe {
+                let _ = self.core.CallDevToolsProtocolMethod(
+                    &HSTRING::from("Runtime.terminateExecution"),
+                    &HSTRING::from("{}"),
+                    &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
+                );
+            }
         }
     }
     fn fail(&self, code: &str) {
@@ -511,32 +553,40 @@ enum Step {
     Ax,
     SnapshotDocument,
     InputDocument,
-    Describe,
-    Focus,
-    Focused,
-    Insert,
-    Box,
-    Hit(f64, f64),
-    Move(f64, f64),
-    Press(f64, f64),
-    Release(f64, f64),
+    World,
+    Resolve,
+    Atomic,
     Capture,
 }
 fn call(op: Rc<Operation>, step: Step) -> Result<(), String> {
-    if matches!(
-        step,
-        Step::Focus | Step::Move(..) | Step::Press(..) | Step::Release(..) | Step::Insert
-    ) && matches!(op.source, AuthoritySource::RetainedParent)
+    let delay = 0;
+    #[cfg(debug_assertions)]
+    let delay =
+        if matches!(step, Step::Atomic) && matches!(op.source, AuthoritySource::OwnedFixture) {
+            FIXTURE_ATOMIC_DELAY.with(|n| n.replace(0))
+        } else {
+            delay
+        };
+    if matches!(step, Step::Atomic)
+        && (matches!(op.source, AuthoritySource::RetainedParent) || delay > 0)
     {
         op.check().map_err(str::to_string)?;
-        let relay = automation_relay::relay()?;
+        let relay = match op.source {
+            AuthoritySource::RetainedParent => Some(automation_relay::relay()?),
+            #[cfg(debug_assertions)]
+            AuthoritySource::OwnedFixture => None,
+        };
         let app = op.app.clone();
         let reference = op.request.reference();
         let instance = op.request.identity.instance_id.clone();
         let action = op.request.action_id.clone();
         let deadline = op.deadline;
         std::thread::spawn(move || {
-            let live = relay.assert(&reference, deadline).unwrap_or(false);
+            if delay > 0 {
+                std::thread::sleep(Duration::from_millis(delay));
+            }
+            let live =
+                relay.is_none_or(|relay| relay.assert(&reference, deadline).unwrap_or(false));
             let _ = app.run_on_main_thread(move || {
                 if let Some(p) = pane(&instance) {
                     let active = p.active.borrow().clone();
@@ -572,45 +622,47 @@ fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
         Step::SnapshotDocument | Step::InputDocument => {
             ("DOMSnapshot.captureSnapshot", json!({"computedStyles":[]}))
         }
-        Step::Describe => (
-            "DOM.describeNode",
-            json!({"backendNodeId":backend,"depth":0}),
-        ),
-        Step::Focus => ("DOM.focus", json!({"backendNodeId":backend})),
-        Step::Focused => (
-            "Accessibility.getPartialAXTree",
-            json!({"backendNodeId":backend,"fetchRelatives":false}),
-        ),
-        Step::Insert => {
-            let Action::Type { text, .. } = &op.request.action else {
-                unreachable!()
-            };
-            ("Input.insertText", json!({"text":text}))
+        Step::World => {
+            let selected = selected.as_ref().ok_or("stale_element")?;
+            (
+                "Page.createIsolatedWorld",
+                json!({"frameId":selected.frame,"worldName":format!("browser-native-{}",op.pane.scope),"grantUniveralAccess":false}),
+            )
         }
-        Step::Box => ("DOM.getBoxModel", json!({"backendNodeId":backend})),
-        Step::Hit(x, y) => (
-            "DOM.getNodeForLocation",
-            json!({"x":x.round() as i32,"y":y.round() as i32,"includeUserAgentShadowDOM":false}),
+        Step::Resolve => (
+            "DOM.resolveNode",
+            json!({"backendNodeId":backend,"executionContextId":op.context.get(),"objectGroup":op.object_group}),
         ),
-        Step::Move(x, y) => (
-            "Input.dispatchMouseEvent",
-            json!({"type":"mouseMoved","x":x,"y":y,"button":"none","buttons":0,"clickCount":0}),
-        ),
-        Step::Press(x, y) => (
-            "Input.dispatchMouseEvent",
-            json!({"type":"mousePressed","x":x,"y":y,"button":"left","buttons":1,"clickCount":1}),
-        ),
-        Step::Release(x, y) => (
-            "Input.dispatchMouseEvent",
-            json!({"type":"mouseReleased","x":x,"y":y,"button":"left","buttons":0,"clickCount":1}),
-        ),
+        Step::Atomic => {
+            let native_interior =
+                windows::automation_input_bounds(&op.request.identity.instance_id)?;
+            let object = op.object.borrow().clone().ok_or("stale_element")?;
+            let (kind, text) = match &op.request.action {
+                Action::Type { text, .. } => ("type", text.as_str()),
+                Action::Click { .. } => ("click", ""),
+                _ => return Err("unsupported_target".into()),
+            };
+            let origins = match &op.pane.authority.navigation {
+                super::automation_contract::Navigation::ApprovedOrigins { origins } => {
+                    origins.clone()
+                }
+                super::automation_contract::Navigation::OwnedLocalFixture { origin, .. } => {
+                    vec![origin.clone()]
+                }
+            };
+            (
+                "Runtime.callFunctionOn",
+                json!({"objectId":object,"functionDeclaration":include_str!("automation_dom.js"),"arguments":[{"value":kind},{"value":text},{"value":origins},{"value":op.request.deadline_at},{"value":native_interior}],"returnByValue":true,"awaitPromise":false,"userGesture":false,"objectGroup":op.object_group}),
+            )
+        }
         Step::Capture => (
             "Page.captureScreenshot",
             json!({"format":"png","captureBeyondViewport":false}),
         ),
     };
-    // Focus and hover can run page handlers; uncertainty starts before either.
-    if matches!(step, Step::Focus | Step::Move(..)) {
+    // One fixed node-bound synchronous DOM operation may run reentrant handlers.
+    op.check().map_err(str::to_string)?;
+    if matches!(step, Step::Atomic) {
         *op.phase.borrow_mut() = Phase::Dispatched;
         *op.pane.snapshot.borrow_mut() = None;
     }
@@ -638,6 +690,7 @@ fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
                             advance(owner.clone(), step, value)
                         })();
                         if let Err(code) = result {
+                            owner.release_objects();
                             owner.fail(
                                 if matches!(
                                     code.as_str(),
@@ -718,7 +771,7 @@ fn advance(op: Rc<Operation>, step: Step, value: Value) -> Result<(), String> {
                 {
                     return Err("stale_element".into());
                 }
-                return call(op, Step::Describe);
+                return call(op, Step::World);
             }
             let Action::Snapshot {
                 max_nodes,
@@ -765,7 +818,6 @@ fn advance(op: Rc<Operation>, step: Step, value: Value) -> Result<(), String> {
                         backend,
                         document: root,
                         frame: frame.clone(),
-                        role: role.clone(),
                     },
                 );
                 nodes.push(json!({"element_ref":element_ref,"role":role,"name":name}));
@@ -778,88 +830,40 @@ fn advance(op: Rc<Operation>, step: Step, value: Value) -> Result<(), String> {
             op.finish(json!({"kind":"snapshot","page_epoch":op.page_epoch.get(),"document_id":document(&op.pane.identity,op.page_epoch.get()),"snapshot_id":id,"nodes":nodes,"truncated":truncated}),None);
             Ok(())
         }
-        Step::Describe => {
-            let node = &value["node"];
-            let attrs = node["attributes"].as_array().ok_or_else(bad)?;
-            let attr = |name: &str| {
-                attrs
-                    .chunks_exact(2)
-                    .find(|a| a[0].as_str() == Some(name))
-                    .and_then(|a| a[1].as_str())
-            };
-            if attr("type").is_some_and(|t| {
-                t.eq_ignore_ascii_case("file") || t.eq_ignore_ascii_case("password")
-            }) || attr("disabled").is_some()
-            {
-                return Err(bad());
+        Step::World => {
+            let context = value["executionContextId"]
+                .as_i64()
+                .filter(|n| *n > 0)
+                .ok_or_else(bad)?;
+            op.context.set(context);
+            call(op, Step::Resolve)
+        }
+        Step::Resolve => {
+            let object = value["object"]["objectId"]
+                .as_str()
+                .filter(|id| !id.is_empty() && id.len() <= 4096)
+                .ok_or_else(bad)?;
+            *op.object.borrow_mut() = Some(object.into());
+            call(op, Step::Atomic)
+        }
+        Step::Atomic => {
+            if value.get("exceptionDetails").is_some() {
+                op.fail("unsupported_target");
+                return Ok(());
             }
-            let selected = op.selected.borrow().clone().ok_or_else(bad)?;
-            if node["backendNodeId"].as_i64() != Some(selected.backend) {
-                return Err("stale_element".into());
-            }
-            if matches!(op.request.action, Action::Type { .. }) {
-                if !["textbox", "searchbox", "combobox"].contains(&selected.role.as_str())
-                    || !matches!(node["nodeName"].as_str(), Some("INPUT" | "TEXTAREA"))
-                {
-                    return Err(bad());
+            let outcome = &value["result"]["value"];
+            match outcome["status"].as_str() {
+                Some("acted") if outcome["mutated"] == true => op.acted(),
+                Some("refused") if outcome["mutated"] == false => {
+                    let code = match outcome["code"].as_str() {
+                        Some("stale_element") => "stale_element",
+                        Some("expired") => "expired",
+                        _ => "unsupported_target",
+                    };
+                    op.finish(json!({"kind":"refused","code":code}), None);
                 }
-                if attr("readonly").is_some() {
-                    return Err(bad());
-                }
-                if matches!(*op.phase.borrow(), Phase::Dispatched) {
-                    call(op.clone(), Step::Focused)
-                } else {
-                    call(op.clone(), Step::Focus)
-                }
-            } else {
-                call(op, Step::Box)
+                _ => op.fail("unsupported_target"),
             }
-        }
-        Step::Focus => call(op, Step::InputDocument),
-        Step::Focused => {
-            let backend = op.selected.borrow().as_ref().map(|e| e.backend);
-            let focused = value["nodes"].as_array().is_some_and(|nodes| {
-                nodes.iter().any(|n| {
-                    n["backendDOMNodeId"].as_i64() == backend
-                        && n["properties"].as_array().is_some_and(|props| {
-                            props
-                                .iter()
-                                .any(|p| p["name"] == "focused" && p["value"]["value"] == true)
-                        })
-                })
-            });
-            if !focused {
-                return Err("stale_element".into());
-            }
-            call(op, Step::Insert)
-        }
-        Step::Insert => {
-            op.acted();
-            Ok(())
-        }
-        Step::Box => {
-            let quad = value["model"]["content"].as_array().ok_or_else(bad)?;
-            if quad.len() != 8 {
-                return Err(bad());
-            }
-            let x = (quad[0].as_f64().ok_or_else(bad)? + quad[4].as_f64().ok_or_else(bad)?) / 2.;
-            let y = (quad[1].as_f64().ok_or_else(bad)? + quad[5].as_f64().ok_or_else(bad)?) / 2.;
-            let (width, height) = windows::automation_viewport(&op.request.identity.instance_id)?;
-            if !x.is_finite() || !y.is_finite() || x < 0. || y < 0. || x >= width || y >= height {
-                return Err(bad());
-            }
-            call(op, Step::Hit(x, y))
-        }
-        Step::Hit(x, y) => {
-            if value["backendNodeId"].as_i64() != op.selected.borrow().as_ref().map(|e| e.backend) {
-                return Err("stale_element".into());
-            }
-            call(op, Step::Move(x, y))
-        }
-        Step::Move(x, y) => call(op, Step::Press(x, y)),
-        Step::Press(x, y) => call(op, Step::Release(x, y)),
-        Step::Release(..) => {
-            op.acted();
             Ok(())
         }
         Step::Capture => {
@@ -891,7 +895,8 @@ fn advance(op: Rc<Operation>, step: Step, value: Value) -> Result<(), String> {
                 std::process::id(),
                 NONCE.fetch_add(1, Ordering::Relaxed)
             );
-            op.finish(json!({"kind":"screenshot","page_epoch":op.page_epoch.get(),"document_id":document(&op.pane.identity,op.page_epoch.get()),"capture":{"artifact_id":artifact_id,"sha256":"pending","bytes":png.len(),"width":width,"height":height,"media_type":"image/png"}}),Some(png));
+            let capture=super::automation_capture::CaptureBytes::retain(&op.request,&artifact_id,png)?;
+            op.finish(json!({"kind":"screenshot","page_epoch":op.page_epoch.get(),"document_id":document(&op.pane.identity,op.page_epoch.get()),"capture":{"artifact_id":artifact_id,"sha256":"pending","bytes":capture.bytes().len(),"width":width,"height":height,"media_type":"image/png"}}),Some(capture));
             Ok(())
         }
     }
@@ -927,6 +932,13 @@ fn begin(
         ax: RefCell::new(Vec::new()),
         app,
         source,
+        object_group: format!(
+            "browser-native-{}-{}",
+            std::process::id(),
+            NONCE.fetch_add(1, Ordering::Relaxed)
+        ),
+        context: Cell::new(0),
+        object: RefCell::new(None),
     });
     let prior = p.active.borrow().clone();
     if prior.is_some_and(|old| !matches!(*old.phase.borrow(), Phase::Done)) {
@@ -1107,6 +1119,8 @@ pub(crate) async fn close_automation(
                 )
             })
             .count();
+        let remaining_captures=super::automation_capture::drain(deadline);
+        let remaining=remaining+remaining_captures;
         Ok(if remaining == 0 {
             BrowserPageDrain::Closed { pages }
         } else {
@@ -1148,6 +1162,13 @@ pub(crate) async fn fixture_cleanup(
 pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value, String> {
     let operation: Control =
         serde_json::from_value(value).map_err(|_| "Invalid native browser operation")?;
+    if let Control::Takeover { instance_id } = operation {
+        return ui(&window, move || {
+            revoke(&instance_id);
+            Ok(Value::Null)
+        })
+        .await;
+    }
     if let Control::RevokeGrant { grant_id } = operation {
         return ui(&window, move || {
             let all = PANES.with(|p| {
@@ -1273,12 +1294,12 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
             let r = relay.clone();
             tauri::async_runtime::spawn_blocking(move||{
                 if let Some(png)=completed.png.take(){
-                    completed.receipt["capture"]["sha256"]=json!(r.digest_png(&png,deadline)?);
+                    completed.receipt["capture"]["sha256"]=json!(r.digest_png(png.bytes(),deadline)?);
                     let artifact=completed.receipt["capture"]["artifact_id"].as_str().ok_or("Missing native capture ID")?.to_string();
+                    png.publishing()?;
                     r.receipt(&completed.receipt,deadline)?;
-                    let upload=r.capture(&reference,&action_id,&artifact,&png,deadline);drop(png);
-                    let release=json!({"identity":request.identity,"action_id":action_id,"artifact_id":artifact,"kind":"released"});
-                    let released=r.release(&release,deadline);upload?;released?;
+                    let upload=r.capture(&reference,&action_id,&artifact,png.bytes(),deadline);
+                    let released=png.release(r.as_ref(),deadline);upload?;released?;
                 }else{r.receipt(&completed.receipt,deadline)?;}
                 Ok::<Value,String>(completed.receipt)
             }).await.map_err(|e|e.to_string())?
@@ -1295,6 +1316,29 @@ pub(crate) async fn fixture_prepare(window: &WebviewWindow, value: Value) -> Res
     let request = Request::parse(value, now()).map_err(|e| format!("Fixture request: {e:?}"))?;
     let app = window.app_handle().clone();
     ui(window, move || store(request, Some(app))).await
+}
+#[cfg(debug_assertions)]
+pub(crate) async fn fixture_atomic_delay(window: &WebviewWindow, ms: u64) -> Result<(), String> {
+    if ms > 1000 {
+        return Err("Owned fixture delay ceiling".into());
+    }
+    ui(window, move || {
+        FIXTURE_ATOMIC_DELAY.with(|n| n.set(ms));
+        Ok(())
+    })
+    .await
+}
+#[cfg(debug_assertions)]
+pub(crate) async fn fixture_denied(
+    window: &WebviewWindow,
+    instance: String,
+) -> Result<u64, String> {
+    ui(window, move || {
+        pane(&instance)
+            .map(|p| p.denied_navigation.get())
+            .ok_or("Owned fixture pane unavailable".into())
+    })
+    .await
 }
 #[cfg(debug_assertions)]
 pub(crate) async fn fixture_perform(
@@ -1314,7 +1358,7 @@ pub(crate) async fn fixture_perform(
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
-    Ok((c.receipt, c.png))
+    Ok((c.receipt, c.png.map(|png|png.fixture_bytes())))
 }
 
 #[cfg(test)]

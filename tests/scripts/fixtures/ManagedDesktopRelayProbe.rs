@@ -62,8 +62,8 @@ fn main() -> io::Result<()> {
         private_owner_request(
             &pipe,
             &owner,
-            &format!("OWNER1\t{sg}\t{dg}\t5000\t{fields}"),
-            Instant::now() + Duration::from_secs(5),
+            &format!("OWNER1\t{sg}\t{dg}\t15000\t{fields}"),
+            Instant::now() + Duration::from_secs(15),
         )
     };
     let roots = request(sg, dg, "ROOTS")?;
@@ -132,6 +132,15 @@ fn main() -> io::Result<()> {
             let reply = match p[0] {
                 "CLOSE_EMPTY" => close_empty(true)?,
                 "CLOSE_UNKNOWN" => close_empty(false)?,
+                "CLEANUP_CHANNEL" if p.len()==2=>{
+                    let endpoint=format!("{pipe}-browser-cleanup");
+                    let scope=private_owner_request(&endpoint,&owner,"OBSERVE",Instant::now()+Duration::from_secs(5))?;
+                    if let Some(scope)=scope.strip_prefix("SCOPE "){
+                        let mut parts:Vec<String>=scope.split(' ').map(str::to_string).collect();
+                        match p[1]{"stale_resource"=>parts[1]="0".into(),"stale_endpoint"=>parts[3]="0".into(),"stale_engine"=>parts[5]="0".into(),"stale_controller"=>parts[7]="0".into(),"valid"=>{},_=>return Err(io::Error::other("fixture_mode_invalid"))}
+                        private_owner_request(&endpoint,&owner,&format!("PRIVATE {}",parts.join(" ")),Instant::now()+Duration::from_secs(5))?
+                    }else{"REFUSED".into()}
+                },
                 "MAIN" if p.len() == 4 => request(
                     p[1].parse().unwrap(),
                     p[2].parse().unwrap(),

@@ -20,6 +20,7 @@ import { bundledOptions } from "@agent-harness/api/Modules";
 test("installed SourceWorker uses catalogue grants and real native stop for candidate restart/reproof", async () => {
   if (process.platform !== "win32") return;
   const root = mkdtempSync(join(tmpdir(), "sw-")), base = join(root, "repo"), deployment = join(root, "deployment"), helper = join(root, "owner.exe");
+  await trustedSecretFiles.restrictDirectory(root);
   mkdirSync(base); mkdirSync(deployment); mkdirSync(join(deployment, "data"));
   await trustedSecretFiles.restrictDirectory(deployment);
   const git = trustedWorktreeGit(), caller = AiCallerSchema.parse({ id: "source-worker-fixture", kind: AiCallerKind.User });

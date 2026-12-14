@@ -29,7 +29,10 @@ type State =
   | { phase: "detached" | "closed" }
   | { phase: "binding"; offer: ManagedDesktopOffer; operation: Promise<ManagedDesktopAck> }
   | { phase: "verified" | "ready"; offer: ManagedDesktopOffer; ack: ManagedDesktopAck }
-  | { phase: "failed"; offer: ManagedDesktopOffer };
+  | { phase: "failed"; offer: ManagedDesktopOffer; step: ManagedDesktopBindStep };
+const ManagedDesktopBindStep = { Resolve:"resolve", Admission:"admission", Health:"health", Metadata:"metadata", Context:"context", Recheck:"recheck", Acknowledge:"acknowledge" } as const;
+type ManagedDesktopBindStep = typeof ManagedDesktopBindStep[keyof typeof ManagedDesktopBindStep];
+class BindFailure extends Error { constructor(readonly step:ManagedDesktopBindStep){super("managed_desktop_continuity_unconfirmed");} }
 const identifier = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(value);
 const positive = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) > 0;
 function identity(value: ManagedProcess): boolean { return value && positive(value.pid) && typeof value.createdAt === "string" && /^[0-9]{1,24}$/.test(value.createdAt); }
@@ -61,6 +64,7 @@ export class ManagedSidecarManager {
   }
   private readonly timeoutMs: number;
   get phase(): State["phase"] { return this.state.phase; }
+  get failureStep():ManagedDesktopBindStep|null {return this.state.phase==="failed"?this.state.step:null;}
   get offer(): ManagedDesktopOffer | null { return "offer" in this.state ? structuredClone(this.state.offer) : null; }
   private signal(signal?: AbortSignal): AbortSignal { return AbortSignal.any([this.lifetime.signal, AbortSignal.timeout(this.timeoutMs), ...(signal ? [signal] : [])]); }
   private async bounded<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
@@ -81,24 +85,27 @@ export class ManagedSidecarManager {
     const binding: Extract<State, { phase: "binding" }> = { phase: "binding", offer, operation: Promise.resolve().then(() => this.bounded(this.bind(offer, scoped), scoped)).then((ack) => {
       if (this.state !== binding) throw new Error("managed_desktop_binding_stale");
       this.state = { phase: "verified", offer, ack }; return structuredClone(ack);
-    }).catch(() => {
-      if (this.state === binding) this.state = { phase: "failed", offer };
+    }).catch((error:unknown) => {
+      if (this.state === binding) this.state = { phase: "failed", offer, step:error instanceof BindFailure?error.step:ManagedDesktopBindStep.Resolve };
       throw new Error("managed_desktop_continuity_unconfirmed");
     }) };
     this.state = binding;
     return binding.operation;
   }
   private async bind(offer: ManagedDesktopOffer, signal: AbortSignal): Promise<ManagedDesktopAck> {
+    let step:ManagedDesktopBindStep=ManagedDesktopBindStep.Resolve;
+    try{
     const endpoint = await this.native.resolve(offer, signal);
     if (!/^http:\/\/127\.0\.0\.1:[0-9]{1,5}$/.test(endpoint.baseUrl) || !endpoint.token || endpoint.token.length > 4096) throw new Error("managed_desktop_endpoint_refused");
     this.ref.set(endpoint); // Existing SDK requests and subscriptions follow the same reference.
-    const admission=await this.native.observe(offer,signal);
+    step=ManagedDesktopBindStep.Admission;const admission=await this.native.observe(offer,signal);
     const probation=admission.phase==="probation"&&!admission.acceptedUserWrites;
     if(!probation&&!(admission.phase==="open"&&admission.acceptedUserWrites&&admission.releaseConfirmed))throw new Error("managed_desktop_admission_unconfirmed");
-    const health = await this.client.meta.health({}, { signal });
-    const meta = await this.client.meta.info({}, { signal });
+    step=ManagedDesktopBindStep.Health;const health = await this.client.meta.health({}, { signal });
+    step=ManagedDesktopBindStep.Metadata;const meta = await this.client.meta.info({}, { signal });
     if (health.buildId !== offer.buildId || meta.buildId !== offer.buildId) throw new Error("managed_desktop_build_stale");
     const context = offer.context;
+    step=ManagedDesktopBindStep.Context;
     if (probation && context.kind === "job") {
       const session = await this.client.sessions.get({ sessionId: context.sessionId }, { signal });
       const turns = await this.client.turns.list({ sessionId: context.sessionId }, { signal });
@@ -110,12 +117,13 @@ export class ManagedSidecarManager {
         if (turn.turn.id !== turnId || turn.turn.sessionId !== context.sessionId) throw new Error("managed_desktop_turn_stale");
       }
     }
-    const observed = await this.native.observe(offer, signal);
+    step=ManagedDesktopBindStep.Recheck;const observed = await this.native.observe(offer, signal);
     signal.throwIfAborted();
     if(probation?(observed.phase!=="probation"||observed.acceptedUserWrites):(observed.phase!=="open"||!observed.acceptedUserWrites||!observed.releaseConfirmed))throw new Error("managed_desktop_admission_changed");
-    const ack = await this.native.acknowledge(offer, signal);
+    step=ManagedDesktopBindStep.Acknowledge;const ack = await this.native.acknowledge(offer, signal);
     if (ack.connectionRef !== offer.connectionRef || ack.generation !== offer.generation || !sameProcess(ack.process, offer.process) || JSON.stringify(ack.context) !== JSON.stringify(offer.context)) throw new Error("managed_desktop_ack_stale");
     return { connectionRef: offer.connectionRef, generation: offer.generation, process: { ...offer.process }, context: structuredClone(context) };
+    }catch{throw new BindFailure(step);}
   }
   /** Called after the driver committed canonical completion and explicitly released admission. Never releases it here. */
   async acceptReleased(input: ManagedDesktopOffer, signal?: AbortSignal): Promise<void> {

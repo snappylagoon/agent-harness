@@ -1,15 +1,17 @@
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, Columns2Icon, MoreHorizontalIcon, PanelTopIcon, SquareIcon } from "lucide-react";
 import { useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { formatShort } from "../../lib/Format";
 import { messageOf } from "../../lib/Errors";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
-import { Link, pathFor } from "../../router/Router";
+import { Link, navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { ArchivedGroup } from "./ArchivedGroup";
+import { DEFAULT_SUB_AGENT_OPEN, SubAgentOpen, subAgentOpenPath } from "./OpenPlacement";
 import { MarkIcon, StateBadge } from "./StateBadge";
 import { Expand, Load, bodyOf, markOf, stateOf, taskOf, toggled, usageLine } from "./States";
 import type { SubAgent } from "./States";
@@ -18,7 +20,8 @@ import { useSubAgents } from "./useSubAgents";
 // The tree of the sub-agents of a session (shared by the composer's menu and the session settings): an indented row per sub-agent with its
 // state, agent, task (two lines), turns, tokens, cost and age. A row opens that child's session; a child that started sub-agents of its own
 // has a chevron that reads them when first opened (`sessions.children` of that child), so a deep tree costs a call per opened node.
-// A child waiting on a person says "Approval needed" and the badge opens its chat, which shows the ask inline.
+// A child waiting on a person says "Approval needed" and the badge opens its chat, which shows the ask inline. A click on a row splits the dock to the right and
+// opens the child there; the row's "More options" menu offers Open here, Split right and Split down (OpenPlacement.ts). A divider line tells the rows apart.
 
 const MAX_DEPTH = 6;
 
@@ -40,7 +43,7 @@ function Rows({ sessionId, depth, onNavigate }: Required<Pick<Props, "depth">> &
   return (
     <>
       {found.children.length === 0 ? null : (
-        <ul className={depth === 0 ? "flex list-none flex-col gap-0.5" : "flex list-none flex-col gap-0.5 border-l pl-2"}>
+        <ul className={depth === 0 ? "flex list-none flex-col divide-y divide-border" : "flex list-none flex-col divide-y divide-border border-l pl-2"}>
           {found.children.map((child) => (
             <Row key={child.id} child={child} depth={depth} {...(onNavigate === undefined ? {} : { onNavigate })} />
           ))}
@@ -62,8 +65,8 @@ function Row({ child, depth, onNavigate }: { child: SubAgent; depth: number; onN
   const task = taskOf(child);
   const since = child.startedAt ?? child.createdAt;
   return (
-    <li data-slot="sub-agent" data-session={child.id} data-state={view.state}>
-      <div className="flex items-start gap-1">
+    <li data-slot="sub-agent" data-session={child.id} data-state={view.state} className="py-0.5">
+      <div className="group/row flex items-start gap-1">
         {body.kind === "leaf" ? (
           <span aria-hidden className="size-6 shrink-0" />
         ) : (
@@ -80,7 +83,7 @@ function Row({ child, depth, onNavigate }: { child: SubAgent; depth: number; onN
           </Button>
         )}
         <Link
-          to={pathFor(SESSION_ROUTE, { id: child.id })}
+          to={subAgentOpenPath(child.id, DEFAULT_SUB_AGENT_OPEN)}
           className="flex min-w-0 flex-1 flex-col gap-0.5 rounded-md px-1.5 py-1 hover:bg-muted focus-visible:bg-muted"
           onClick={onNavigate}
         >
@@ -108,9 +111,33 @@ function Row({ child, depth, onNavigate }: { child: SubAgent; depth: number; onN
             </Badge>
           </Link>
         ) : null}
+        <RowMenu sessionId={child.id} name={child.agentRef} {...(onNavigate === undefined ? {} : { onNavigate })} />
       </div>
       <SubTree body={body} childId={child.id} depth={depth} {...(onNavigate === undefined ? {} : { onNavigate })} />
     </li>
+  );
+}
+
+/** The "More options" button of a row: where its session opens. Shown on hover and focus, always where there is no hover (as in the sidebar's rows). */
+function RowMenu({ sessionId, name, onNavigate }: { sessionId: string; name: string; onNavigate?: () => void }) {
+  const open = (placement: SubAgentOpen): void => {
+    navigate(subAgentOpenPath(sessionId, placement));
+    onNavigate?.();
+  };
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`More options for ${name}`}
+        className="mt-1 inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-ring/50 aria-expanded:bg-muted aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100"
+      >
+        <MoreHorizontalIcon className="size-4" aria-hidden="true" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="bottom" align="end" className="w-40">
+        <DropdownMenuItem onClick={() => open(SubAgentOpen.Here)}><SquareIcon />Open here</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => open(SubAgentOpen.Right)}><Columns2Icon />Split right</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => open(SubAgentOpen.Below)}><PanelTopIcon />Split down</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

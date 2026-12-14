@@ -3,6 +3,9 @@ import type { BrowserAdapter } from "../features/browser/Contract";
 // connection (native/Tauri.ts) replaces it with notifications, the opener and file dialogs of the shell plugins. Screens import
 // these functions and never a Tauri package, so they run and are tested in a browser and in demo mode.
 
+/** What a path dialog is told: folder or file (the engine's `path` question kinds), the dialog's title and where it starts. */
+export type PickPathOptions = { readonly kind: "folder" | "file"; readonly title?: string; readonly defaultPath?: string };
+
 export type Native = {
   /** Bridge-free desktop content adapter, absent in a plain web build. */
   browser?: BrowserAdapter;
@@ -19,6 +22,11 @@ export type Native = {
    * caller asks for the path to be typed, and the path is the engine's machine's, not the page's).
    */
   pickFolder?(): Promise<string | null>;
+  /**
+   * A folder or file picker for a question of the model (`path`): the chosen absolute path, null when the person cancelled. Left out where the build has no such dialog
+   * (a plain page): the person types the path.
+   */
+  pickPath?(options: PickPathOptions): Promise<string | null>;
   /** The count on the app icon (sessions that wait on a person). Left out where the build has none (a plain page): nothing happens. */
   setBadge?(count: number): Promise<void>;
   /**
@@ -92,6 +100,10 @@ export const native = {
   },
   /** Whether this build has a folder dialog (a plain page has none: the path is typed). */
   canPickFolder: (): boolean => current.pickFolder !== undefined,
+  /** Whether this build has a dialog that picks a folder or a file path (a plain page has none: the path is typed). */
+  canPickPath: (): boolean => current.pickPath !== undefined,
+  /** The chosen path, null when the person cancelled; null too where there is no dialog (see `canPickPath`). */
+  pickPath: async (options: PickPathOptions): Promise<string | null> => (await current.pickPath?.(options)) ?? null,
   /** The chosen folder's path, null when the person cancelled; null too where there is no dialog (see `canPickFolder`). */
   pickFolder: async (): Promise<string | null> => (await current.pickFolder?.()) ?? null,
 };

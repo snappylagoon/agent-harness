@@ -418,10 +418,10 @@ export async function listSubAgents(env: SessionEnv, input: ListSubAgentSessions
   return (await withState(env, await listSubAgentSessions(env, input))).map((row) => row.session);
 }
 
-type StatedChild = { readonly session: SubAgentSession; readonly firstTurnId: string | null; readonly lastEventAt: Date | null };
+export type StatedChild = { readonly session: SubAgentSession; readonly firstTurnId: string | null; readonly lastEventAt: Date | null };
 
 /** The state of each child (`SubAgentSession`), read in a fixed number of queries whatever their count. */
-async function withState(env: SessionEnv, children: readonly Session[]): Promise<readonly StatedChild[]> {
+export async function withState(env: SessionEnv, children: readonly Session[]): Promise<readonly StatedChild[]> {
   const ids = children.map((child) => child.id);
   const timelines = [...new Set(children.flatMap((child) => (child.activeTimelineId === null ? [] : [child.activeTimelineId])))];
   const usages = await env.uow.turns.usageOfSessions(ids);

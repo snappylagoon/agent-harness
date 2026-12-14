@@ -36,12 +36,28 @@ export const SelfEditSourceFailureCode = {
   ParentHolderRefused: "source_parent_holder_refused", ParentProvenanceRefused: "source_parent_provenance_refused", CredentialRefused: "source_credential_refused", ParentPolicyRefused: "source_parent_policy_refused",
   BindingRedactorRefused: "source_binding_redactor_refused", BindingCurrentRefused: "source_binding_current_refused", BindingFrameRefused: "source_binding_frame_refused",
   BindingCredentialsRefused: "source_binding_credentials_refused", BindingPolicyRefused: "source_binding_policy_refused", BindingRecoveryRefused: "source_binding_recovery_refused", BindingGrantRefused: "source_binding_grant_refused",
+  PromotionAttachRefused: "source_promotion_attach_refused", PromotionRefused: "source_promotion_refused",
+  PromotionRootsMismatch: "source_promotion_roots_mismatch", PromotionRootsChanged: "source_promotion_roots_changed", PromotionLeaseChanged: "source_promotion_lease_changed",
+  PromotionNativeRefused: "source_promotion_native_refused", PromotionFenceMismatch: "source_promotion_fence_mismatch", PromotionProofRefused: "source_promotion_proof_refused", PromotionGitScopeRefused: "source_promotion_git_scope_refused",
 } as const;
 /** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
   if (error instanceof AiToolAuthorizationRefused) return SelfEditSourceFailureCode.ParentApprovalRefused;
   if (!(error instanceof Error)) return SelfEditSourceFailureCode.DriverRefused;
   switch (error.message) {
+    case "self_edit_promotion_attach_refused": return SelfEditSourceFailureCode.PromotionAttachRefused;
+    case "self_edit_promotion_refused": return SelfEditSourceFailureCode.PromotionRefused;
+    case "promotion_lease_roots_mismatch": return SelfEditSourceFailureCode.PromotionRootsMismatch;
+    case "promotion_lease_roots_changed": return SelfEditSourceFailureCode.PromotionRootsChanged;
+    case "promotion_lease_changed":
+    case "promotion_lease_lost":
+    case "managed_owner_lease_stale": return SelfEditSourceFailureCode.PromotionLeaseChanged;
+    case "managed_owner_request_refused": return SelfEditSourceFailureCode.PromotionNativeRefused;
+    case "integration_fence_mismatch": return SelfEditSourceFailureCode.PromotionFenceMismatch;
+    case "integration_proof_missing":
+    case "integration_stale_proof":
+    case "integration_tampered_proof": return SelfEditSourceFailureCode.PromotionProofRefused;
+    case "source_git_scope_invalid": return SelfEditSourceFailureCode.PromotionGitScopeRefused;
     case "self_edit_binding_redactor_refused": return SelfEditSourceFailureCode.BindingRedactorRefused;
     case "self_edit_binding_current_refused": return SelfEditSourceFailureCode.BindingCurrentRefused;
     case "self_edit_binding_frame_refused": return SelfEditSourceFailureCode.BindingFrameRefused;
@@ -232,10 +248,22 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
                 case P.Integrating: await integration.prove(); break;
                 case P.AwaitingPromotion: {
                   const key = { jobId: job.jobId, attempt: job.attempt, deploymentId: job.target.deploymentId };
-                  const fence = options.resources.kind === "managed"
-                    ? await NativePromotionFence.attachManaged(options.resources.owner, job.target.repoIdentity, options.deploymentRoot, key, AbortSignal.timeout(10000))
-                    : await NativePromotionFence.acquire(options.nativeBinary, job.target.repoIdentity, options.deploymentRoot, key);
-                  fences.push(fence); await integration.promote(fence); break;
+                  let fence: NativePromotionFence;
+                  try {
+                    fence = options.resources.kind === "managed"
+                      ? await NativePromotionFence.attachManaged(options.resources.owner, job.target.repoIdentity, options.deploymentRoot, key, AbortSignal.timeout(10000))
+                      : await NativePromotionFence.acquire(options.nativeBinary, job.target.repoIdentity, options.deploymentRoot, key);
+                  } catch (error) {
+                    if (selfEditSourceFailureCode(error) !== SelfEditSourceFailureCode.DriverRefused) throw error;
+                    throw new Error("self_edit_promotion_attach_refused");
+                  }
+                  fences.push(fence);
+                  try { await integration.promote(fence); }
+                  catch (error) {
+                    if (selfEditSourceFailureCode(error) !== SelfEditSourceFailureCode.DriverRefused) throw error;
+                    throw new Error("self_edit_promotion_refused");
+                  }
+                  break;
                 }
                 case P.Handoff: return;
                 default: throw new Error("self_edit_source_requires_reconciliation");

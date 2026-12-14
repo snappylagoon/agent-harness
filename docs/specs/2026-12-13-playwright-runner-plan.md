@@ -1,4 +1,4 @@
-Status: Implementation in progress on 2026-12-13; session catalogue backend built, editor/tools pending; S0 platform acceptance failed, so managed execution remains unavailable; packaging and runtime gates required.
+Status: Partly implemented (2026-12-14), built on dev: S1 catalogue (backend, protocol/SDK, hosted tools automation_script_create/update/get/list, editor UI), the run state union with a fenced lease reducer and table tests (tests/sessions/AutomationRunState.test.ts), grants, durable run admission with explicit runtime_unavailable rejection, artifact manifest services, and a read-only Runs tab in the app. Pending: the S0 Windows isolation gate FAILED, so managed execution stays disabled; S2-S5 and S7 (execution, real artifacts, auth state, recovery, packaging) need a passing S0 gate; automation_run_start/get/cancel/retry hosted tools are a pending gate (new tool descriptions need a benchmark report and a tests/guards/evidence-gate.json row); actual 40px/32px desktop geometry, WebView2 proof, the optional headed viewer and live proofs are pending native gates.
 
 # Shared managed Playwright runner
 

@@ -313,6 +313,13 @@
         "terminals": {
           "type": "boolean",
           "description": "Whether the host runs terminals (`terminals.enabled`); a client hides the terminal kind when false"
+        },
+        "event_types": {
+          "description": "The `EventType` values the host publishes; absent on an old host (unknown: a client keeps its poll)",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
         }
       },
       "required": [

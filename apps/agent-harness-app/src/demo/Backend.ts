@@ -59,6 +59,8 @@ export type DemoOptions = {
   readonly timeZone?: string;
   /** Whether the demo host runs terminals (default true): with false the terminal methods are not scripted and `meta.info` says so. */
   readonly terminals?: boolean;
+  /** The event types `meta.info` lists in `features.event_types` (default: all of `EventType`); null omits the field, like an old host. */
+  readonly eventTypes?: readonly string[] | null;
   /** How much of the event log the demo's bus keeps (default: all of it): a test sets a small one to force a gap. */
   readonly retention?: Retention;
 };
@@ -921,7 +923,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       protocol: { min: 1, max: 1 },
       serverVersion: "demo",
       buildId: "demo",
-      features: { embedding: "none", files: "none", extractors: "none", searchModes: [], trace: false, feed: false, terminals: options.terminals !== false },
+      features: { embedding: "none", files: "none", extractors: "none", searchModes: [], trace: false, feed: false, terminals: options.terminals !== false, ...(options.eventTypes === null ? {} : { eventTypes: options.eventTypes ?? Object.values(EventType) }) },
       describe: { storage: "memory", concurrentUnits: false, embedding: "none", tenant: "demo", files: "none", extractors: "none", loops: [] },
       doctor: { warnings: [], missing: [] },
     },

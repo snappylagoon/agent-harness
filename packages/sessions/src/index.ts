@@ -35,6 +35,8 @@ export * from "./records";
 export { canAdminTenant } from "./Access";
 export { StaticAgentSource, builtAgent } from "./Agents";
 export type { AgentForOptions, IAgentSource } from "./Agents";
+export type { TurnServices } from "./TurnServices";
+export type { ReadingSink } from "./Spec";
 export { agentLayerOf, effectiveConfig, narrowedAgentLayer } from "./SettingsLadder";
 export { withLayerPermissions, withTypeLimits } from "./Runtime";
 export { type FileToolsInit, fileTools } from "./FileTools";

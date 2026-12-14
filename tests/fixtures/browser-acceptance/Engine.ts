@@ -10,6 +10,7 @@ import { bundledOptions } from "@agent-harness/api/Modules";
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
 import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
+import { browserAcceptanceArguments } from "./Arguments";
 
 const model = "deepseek:deepseek-flash";
 const names = [...Object.keys(browserToolDescriptions), ...Object.keys(automationCatalogueDescriptions)];
@@ -21,15 +22,17 @@ const heartbeat = setInterval(() => console.log(JSON.stringify({ event: "browser
 let running: Awaited<ReturnType<typeof serve>> = null;
 let directory: string | null = null;
 try {
-  const argv = process.argv.slice(2);
+  const fixed = browserAcceptanceArguments(process.argv.slice(2)), argv = fixed.argv;
   if (argv.includes("--check") || argv.includes("--help")) {
     // Preserve the actual managed engine preflight contract without seeding a fixture or reading provider secrets.
     await serve(argv, process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
     clearInterval(heartbeat); process.exit(0);
   }
-  const mode = process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] ?? "model";
+  if (fixed.probeDirectory !== null && process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] !== undefined && process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] !== "cleanup_probe") throw new Error("ambiguous_browser_acceptance_mode");
+  const mode = fixed.probeDirectory === null ? process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] ?? "model" : "cleanup_probe";
   if (mode !== "model" && mode !== "cleanup_probe") throw new Error("unknown_fixed_acceptance_mode");
-  const taskData = process.env["AGENT_HARNESS_DATA_DIR"], taskAcceptance = process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"], config = process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_CONFIG_DIR"];
+  const taskData = fixed.dataDirectory ?? process.env["AGENT_HARNESS_DATA_DIR"], taskAcceptance = fixed.probeDirectory ?? process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"], config = process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_CONFIG_DIR"];
+  if (fixed.probeDirectory !== null && process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"] !== undefined && resolve(process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"]!) !== resolve(fixed.probeDirectory)) throw new Error("ambiguous_browser_acceptance_directory");
   if (!taskData || !taskAcceptance || !isAbsolute(taskData) || !isAbsolute(taskAcceptance) || mode === "model" && (!config || !isAbsolute(config))) throw new Error("task_owned_acceptance_paths_required");
   const within = relative(resolve(taskData), resolve(taskAcceptance));
   if (!within || within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) throw new Error("acceptance_directory_must_be_inside_task_data");

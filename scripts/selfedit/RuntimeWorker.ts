@@ -6,12 +6,12 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { openStorage, databaseOf, PACKAGES } from "@agent-harness/storage";
 import { bundledOptions } from "@agent-harness/api/Modules";
-import { SelfEditParentPolicyState, selfEditCallerOf } from "@agent-harness/core";
+import { SelfEditParentPolicyState, selfEditCallerOf, selfEditJobSchema, isDecimalUsd } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import { managedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
-import { readSelfEditTerminalUsage, SelfEditUsageState, SelfEditUsageUnavailable } from "@agent-harness/sessions/selfedit/Usage";
+import { readSelfEditTerminalUsage, SelfEditUsageState, SelfEditUsageUnavailable, SelfEditUsageScope } from "@agent-harness/sessions/selfedit/Usage";
 import type { SelfEditTerminalUsageResult } from "@agent-harness/sessions/selfedit/Usage";
 import { sourceWorkerCustodySchema, sourceWorkerFileReferenceSchema, sourceWorkerOperationSchema, sourceWorkerProcessSchema,
   sourceWorkerConfigSchema, sourceWorkerHostOptions, readSourceWorkerReference, readSourceWorkerOperation, sourceWorkerOwnedPath, verifySourceWorkerCustody } from "./SourceWorker";
@@ -41,6 +41,18 @@ export const runtimeWorkerEnvelopeSchema = z.discriminatedUnion("kind", [
 export type RuntimeWorkerEnvelope = z.infer<typeof runtimeWorkerEnvelopeSchema>;
 export type RuntimeWorkerResult = { version: 1; kind: "job_read" | "runtime_committed"; job: SelfEditJob;
   terminalUsage: SelfEditTerminalUsageResult; process: { pid: number; createdAt: string } };
+const count = z.number().int().nonnegative().safe(), money = z.string().refine(isDecimalUsd);
+const terminalUsageSchema: z.ZodType<SelfEditTerminalUsageResult> = z.discriminatedUnion("state", [
+  z.strictObject({ state: z.literal(SelfEditUsageState.Unavailable), reason: z.enum(SelfEditUsageUnavailable) }),
+  z.strictObject({ state: z.literal(SelfEditUsageState.Priced), scope: z.literal(SelfEditUsageScope.Terminal), costUsd: money,
+    totals: z.strictObject({ messages: count, inputTokens: count, outputTokens: count, cacheReadTokens: count, cacheWriteTokens: count, costUsd: money, unpricedMessages: z.literal(0) }),
+    turnIds: z.array(id).min(1).max(16384), turnSequences: z.array(z.strictObject({ turnId: id, seq: count })).min(1).max(16384) })
+    .refine(value => value.costUsd === value.totals.costUsd && value.turnIds.length === value.turnSequences.length &&
+      value.turnIds.every((turnId, index) => turnId === value.turnSequences[index]!.turnId && (index === 0 || value.turnIds[index - 1]! < turnId))),
+]);
+/** Structure only: actual canonical/ledger provenance comes from this measured worker and its native receipt. */
+export const runtimeWorkerResultSchema: z.ZodType<RuntimeWorkerResult> = z.strictObject({ version: z.literal(1), kind: z.enum(["job_read", "runtime_committed"]),
+  job: selfEditJobSchema, terminalUsage: terminalUsageSchema, process: sourceWorkerProcessSchema });
 
 export async function runRuntimeWorker(reference: { path: string; digest: string }): Promise<void> {
   if (!process.execArgv.includes("--no-install") || !process.execArgv.includes("--no-env-file")) throw new Error("runtime_worker_launch_flags_required");
@@ -128,8 +140,8 @@ export async function runRuntimeWorker(reference: { path: string; digest: string
   } finally { await storage.close(); }
   native.assertLeaseSync(envelope.custody.lease);
   const actual = selfEditProcessIdentity();
-  const result: RuntimeWorkerResult = { version: 1, kind: envelope.kind === "read_job" ? "job_read" : "runtime_committed", job,
-    terminalUsage, process: { pid: actual.processId, createdAt: actual.creationTime } };
+  const result = runtimeWorkerResultSchema.parse({ version: 1, kind: envelope.kind === "read_job" ? "job_read" : "runtime_committed", job,
+    terminalUsage, process: { pid: actual.processId, createdAt: actual.creationTime } });
   if (Buffer.byteLength(JSON.stringify(result)) > 1024 * 1024 && result.terminalUsage.state === SelfEditUsageState.Priced) {
     result.terminalUsage = { state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Bounds };
   }

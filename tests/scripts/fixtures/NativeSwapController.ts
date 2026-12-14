@@ -16,6 +16,7 @@ import { swapArtifactInvocation } from "../../../scripts/selfedit/Swap";
 import { swapDigest } from "../../../scripts/selfedit/SwapFiles";
 import { runDriverRuntimeWorker } from "../../../scripts/selfedit/DriverRuntime";
 import { readSourceWorkerReference } from "../../../scripts/selfedit/SourceWorker";
+import { bindDriverCanonicalRead } from "../../../scripts/selfedit/DriverRead";
 import type { NativeSwapOwnerOptions } from "../../../scripts/selfedit/NativeSwapOwner";
 import type { ManagedSourceOperation } from "../../../scripts/selfedit/ManagedDataFence";
 
@@ -67,10 +68,14 @@ try {
   }
   if (!manifestRefused) throw new Error("fixture_runtime_unreviewed_manifest_accepted");
   if ([output, join(readDirectory, `${readId}.json`), join(readDirectory, `${readId}.runtime.json`)].some(existsSync)) throw new Error("fixture_runtime_refusal_published_completion");
-  const completed = await runDriverRuntimeWorker({ manifest: { path: `${config.worker}.manifest.json`, digest: swapDigest(`${config.worker}.manifest.json`) },
-    envelope: { path: envelope, digest: swapDigest(envelope) }, signal: AbortSignal.timeout(45000) });
+  const readCanonical = bindDriverCanonicalRead({ execution: { configuration: { path: configuration, digest: swapDigest(configuration) },
+    runtimeWorker: { path: `${config.worker}.manifest.json`, digest: swapDigest(`${config.worker}.manifest.json`) } },
+    scope: { tenant: "default", deploymentId: config.plan.deploymentId }, envelope: async jobId => {
+      if (jobId !== config.jobId) throw new Error("fixture_runtime_job_changed"); return { path: envelope, digest: swapDigest(envelope) };
+    } });
+  const completed = await readCanonical(config.jobId, AbortSignal.timeout(45000));
   if (swapDigest(completed.reference.path) !== completed.reference.digest || swapDigest(output) !== completed.completion.references.result.digest ||
-    completed.completion.snapshot.jobId !== config.jobId || completed.completion.snapshot.phase !== "requested") throw new Error("fixture_runtime_completion_changed");
+    completed.job.jobId !== config.jobId || completed.job.phase !== "requested") throw new Error("fixture_runtime_completion_changed");
   z.object({ terminalUsage: z.strictObject({ state: z.literal("unavailable"), reason: z.literal("descendant_unsettled") }) })
     .parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));
   const source: ManagedSourceOperation = { directory, intent, controller };

@@ -3,6 +3,7 @@
 import { FileIngestError, FileIngestState, IngestEventKind, ingestSources, ingestTarget } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, SessionFile, SessionFileBlob } from "@agent-harness/sessions";
 import { SessionFileEntity } from "../Entities";
+import { AutomationArtifactEntity, AutomationArtifactWriteEntity } from "../EntitiesAutomation";
 import type { MikroUnit } from "../Unit";
 import { MikroSessionFileUnits } from "./FileUnits";
 import { run, select } from "./Support";
@@ -46,7 +47,10 @@ export class MikroSessionFiles implements ISessionFiles {
   }
 
   async countRefs(tenant: string, sha256: string): Promise<number> {
-    return await this.unit.count(SessionFileEntity, { tenant, sha256, deletedAt: null });
+    const files = await this.unit.count(SessionFileEntity, { tenant, sha256, deletedAt: null });
+    const artifacts = await this.unit.count(AutomationArtifactEntity, { tenant, sha256 });
+    const staged = await this.unit.count(AutomationArtifactWriteEntity, { tenant, sha256, phase: { $nin: ["attached", "cleaned"] } });
+    return files + artifacts + staged;
   }
 
   async deleteForSession(sessionId: string): Promise<SessionFileBlob[]> {

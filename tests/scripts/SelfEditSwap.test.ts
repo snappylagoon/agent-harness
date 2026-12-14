@@ -156,6 +156,23 @@ describe("lease-bound Swap effects", () => {
     expect(result.kind).not.toBe(SupervisorResultKind.Applied);
     expect(f.runtime.spawns).toBe(0);
   });
+  test.each(["snapshot", "restore"] as const)("%s waits for the native data fence and refuses an asynchronous stop failure", async (operation) => {
+    const f = await fixture();
+    await f.through(operation === "snapshot" ? SupervisorEffectKind.StopOld : SupervisorEffectKind.StartNew);
+    const before = swapDigest(f.database);
+    let refuse!: () => void;
+    f.owner.assertDataFence = () => new Promise<void>((_resolve, reject) => { refuse = () => reject(new Error("native_stop_unconfirmed")); });
+    const pending = f.run(operation === "snapshot" ? SupervisorEffectKind.Snapshot : SupervisorEffectKind.Rollback);
+    // Let the effect reach the actual fence, without releasing it or admitting filesystem IO.
+    const deadline = Date.now() + 2000;
+    while (!refuse && Date.now() < deadline) await Bun.sleep(5);
+    if (!refuse) throw new Error("STALE: asynchronous data fence");
+    expect(existsSync(join(f.root, operation === "snapshot" ? "final-snapshot.sqlite" : "data.sqlite.restore"))).toBe(false);
+    refuse();
+    expect((await pending).kind).toBe(SupervisorResultKind.Unknown);
+    expect(swapDigest(f.database)).toBe(before);
+    expect(f.runtime.spawns).toBe(operation === "snapshot" ? 0 : 1);
+  });
   test("failed candidate health rolls back only after proven stop and checks the old build", async () => {
     const f = await fixture(); await f.through(SupervisorEffectKind.StartNew);
     const altered = new Database(f.database); altered.exec("INSERT INTO events VALUES(2, 'probation-internal', 'discardable')"); altered.close();

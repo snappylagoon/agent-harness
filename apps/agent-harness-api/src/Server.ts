@@ -17,6 +17,7 @@ import type { RequestLog, RestOptions } from "./Rest";
 import { DEFAULT_WS_OPTIONS, createWebSocketHandlers, wsUpgradeHeaders } from "./Ws";
 import type { WsData, WsOptions } from "./Ws";
 import type { DeploymentAdmission, DeploymentContinuity } from "./DeploymentAdmission";
+import { BrowserControllerPrivatePath } from "@agent-harness/protocol/BrowserAutomation";
 
 export { SHUTDOWN_PATH };
 
@@ -46,7 +47,7 @@ export type ApiServerOptions = {
   /** Private launch seam: probation refuses user calls and defers host background loops. */
   readonly deploymentAdmission?: DeploymentAdmission;
   /** Private native capability bridge, checked inside the same admission/drain barrier. */
-  readonly browserController?: { handle(request: Request): Promise<Response | null> };
+  readonly browserController?: { handle(request: Request): Promise<Response | null>;closeInputs(operationId?:string):Promise<void>;prepareStop():Promise<void> };
 };
 
 export interface ApiServer {
@@ -59,7 +60,7 @@ export interface ApiServer {
   /** Resolves when a stop has finished, whoever asked for it (`stop()`, `POST /api/v1/harness/shutdown`). */
   readonly closed: Promise<void>;
   releaseDeployment(receiptId: string): Promise<void>;
-  freezeDeployment(timeoutMs: number): Promise<void>;
+  freezeDeployment(timeoutMs: number,cleanupOperationId?:string): Promise<void>;
   probeDeployment(receiptId: string, input: DeploymentContinuity & { caller: AiCaller }): Promise<DeploymentContinuity>;
   acknowledgeDeployment(receiptId: string, proof: DeploymentContinuity): DeploymentContinuity;
   acknowledgeBootstrapDeployment(receiptId: string, generation: number): void;
@@ -113,7 +114,8 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
 
   async function handle(request: Request): Promise<Response | undefined> {
     const path = new URL(request.url).pathname;
-    if (admission && !admission.permits("") && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
+    const cleanup=path===BrowserControllerPrivatePath.Release||path===BrowserControllerPrivatePath.PageRelease;
+    if (admission && !admission.permits("") && !cleanup && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
       return errorResponse(new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed"), newId());
     }
     const privateBrowser = await options.browserController?.handle(request);
@@ -176,23 +178,20 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     stopping ??= (async () => {
       closingNow = true;
       admission?.freeze();
+      await options.browserController?.prepareStop();
+      await options.browserController?.closeInputs();
       sockets.goodbye();
       const drain = Date.now() + (options.drainSeconds ?? 10) * 1000;
-      const stopped = server.stop();
       while (inFlight > 0 && Date.now() < drain) {
         await new Promise((resolve) => setTimeout(resolve, 20));
       }
+      // Retiring cleanup stays reachable until Host confirms its owned resources settled.
+      if (ownHost) await host.dispose();
+      const stopped = server.stop();
       await server.stop(true);
       await stopped.catch(() => undefined);
-      try {
-        if (ownHost) {
-          await host.dispose();
-        }
-      } finally {
-        options.onStopped?.();
-        finished();
-      }
-    })();
+      options.onStopped?.();finished();
+    })().catch(error=>{stopping=null;throw error;});
     return stopping;
   }
 
@@ -203,9 +202,10 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
       if (!admission || closingNow) throw new Error("deployment_release_unavailable");
       await admission.release(receiptId, async () => { if (ownHost) await host.start(); if (closingNow) throw new Error("deployment_server_closed"); });
     },
-    freezeDeployment: async (timeoutMs) => {
+    freezeDeployment: async (timeoutMs,cleanupOperationId) => {
       if (!admission || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error("deployment_freeze_unavailable");
       admission.freeze();
+      await options.browserController?.closeInputs(cleanupOperationId);
       const deadline = Date.now() + timeoutMs;
       while (inFlight > 0) {
         if (Date.now() >= deadline) throw new Error("STALE: deployment_request_barrier");

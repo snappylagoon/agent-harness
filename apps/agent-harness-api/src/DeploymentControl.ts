@@ -17,13 +17,15 @@ const base = z.object({ request_id: id, receipt_id: id, generation: z.number().i
 export const deploymentControlRequestSchema = z.discriminatedUnion("kind", [
   base.extend({ kind: z.literal(DeploymentControlKind.Observe) }).strict(),
   base.extend({ kind: z.literal(DeploymentControlKind.BootstrapAck) }).strict(),
-  base.extend({ kind: z.literal(DeploymentControlKind.Freeze), caller: AiCallerSchema, artifact_digest: z.string().regex(/^[a-f0-9]{64}$/) }).strict(),
+  base.extend({ kind: z.literal(DeploymentControlKind.Freeze), caller: AiCallerSchema, artifact_digest: z.string().regex(/^[a-f0-9]{64}$/),browser_cleanup_id:id.optional() }).strict(),
   base.extend({ kind: z.literal(DeploymentControlKind.Probe), caller: AiCallerSchema, session_id: id, cursor: z.number().int().nonnegative().safe() }).strict(),
   base.extend({ kind: z.literal(DeploymentControlKind.Ack), session_id: id, cursor: z.number().int().nonnegative().safe() }).strict(),
   base.extend({ kind: z.literal(DeploymentControlKind.Release) }).strict(),
   base.extend({ kind: z.literal(BrowserControllerPrivateKind.Install), bootstrap: BrowserControllerBootstrapWireSchema }).strict(),
   base.extend({ kind: z.literal(BrowserControllerPrivateKind.Revoke), reference: BrowserControllerReferenceWireSchema }).strict(),
   base.extend({ kind: z.literal(BrowserControllerPrivateKind.Assert), reference: BrowserControllerReferenceWireSchema }).strict(),
+  base.extend({ kind: z.literal(BrowserControllerPrivateKind.CloseInputs), reference: BrowserControllerReferenceWireSchema,native_drain_id:id.optional() }).strict(),
+  base.extend({ kind: z.literal(BrowserControllerPrivateKind.AssertCleanup), reference: BrowserControllerReferenceWireSchema }).strict(),
 ]);
 export type DeploymentControlRequest = z.infer<typeof deploymentControlRequestSchema>;
 const observation = z.object({ phase: z.enum(["probation", "opening", "open", "frozen"]), accepted_user_writes: z.boolean(), verification: z.enum(["pending", "proved", "acknowledged", "unmanaged"]), worker_id: id, build_id: z.string().min(1).max(128) }).strict();
@@ -43,6 +45,8 @@ export interface DeploymentBrowserControl {
   install(bootstrap: BrowserControllerBootstrap, signal: AbortSignal): Promise<void>;
   revoke(reference: BrowserControllerReference): void;
   assert(reference: BrowserControllerReference): Promise<{active: boolean; controllerInstanceId: string; controllerEpoch: number}>;
+  assertCleanup(reference: BrowserControllerReference): Promise<{active: boolean; controllerInstanceId: string; controllerEpoch: number}>;
+  closeInputs(operationId?:string):Promise<void>;
 }
 export function createDeploymentControl(host: IHost, server: ApiServer, admission: DeploymentAdmission, witness: () => StorageWitness, browser?: DeploymentBrowserControl): (request: DeploymentControlRequest) => Promise<DeploymentControlReply> {
   const requests = new Map<string, { encoded: string; reply: Promise<DeploymentControlReply> }>();
@@ -66,6 +70,7 @@ export function createDeploymentControl(host: IHost, server: ApiServer, admissio
             case BrowserControllerPrivateKind.Install:
             case BrowserControllerPrivateKind.Revoke:
             case BrowserControllerPrivateKind.Assert: {
+              // Canonical cleanup kinds share only reference metadata; no input authority is restored.
               if (!browser) return refused("refused");
               const reference = fromWire(BrowserControllerReferenceWireSchema, request.kind === BrowserControllerPrivateKind.Install ? { controller_instance_id: request.bootstrap.controller_instance_id, controller_epoch: request.bootstrap.controller_epoch } : request.reference) as BrowserControllerReference;
               if (request.kind === BrowserControllerPrivateKind.Install) await browser.install(fromWire(BrowserControllerBootstrapWireSchema, request.bootstrap) as BrowserControllerBootstrap, AbortSignal.timeout(Math.min(remaining, 30000)));
@@ -73,13 +78,19 @@ export function createDeploymentControl(host: IHost, server: ApiServer, admissio
               const result = await browser.assert(reference);
               return { ...header, ok: true, kind: request.kind, data: { controller_instance_id: result.controllerInstanceId, controller_epoch: result.controllerEpoch, active: result.active } };
             }
+            case BrowserControllerPrivateKind.CloseInputs:
+            case BrowserControllerPrivateKind.AssertCleanup:{
+              if(!browser)return refused("refused");const reference=fromWire(BrowserControllerReferenceWireSchema,request.reference)as BrowserControllerReference;
+              if(request.kind===BrowserControllerPrivateKind.CloseInputs)await browser.closeInputs(request.native_drain_id);
+              const result=await browser.assertCleanup(reference);return{...header,ok:true,kind:request.kind,data:{controller_instance_id:result.controllerInstanceId,controller_epoch:result.controllerEpoch,active:result.active}};
+            }
             case DeploymentControlKind.BootstrapAck:
               server.acknowledgeBootstrapDeployment(request.receipt_id, request.generation);
               return { ...header, ok: true, kind: request.kind, data: { generation: request.generation } };
             case DeploymentControlKind.Observe:
               return { ...header, ok: true, kind: request.kind, data: { phase: admission.phase, accepted_user_writes: admission.acceptedUserWrites, verification: admission.verification, worker_id: host.worker, build_id: buildId() } };
             case DeploymentControlKind.Freeze: {
-              await server.freezeDeployment(Math.min(remaining, 30000));
+              await server.freezeDeployment(Math.min(remaining, 30000),request.browser_cleanup_id);
               const drained = await host.hostDrain({ caller: request.caller, timeoutSeconds: Math.min(30, Math.max(0, remaining / 1000)), cancelAfterTimeout: true, restart: true, pendingSwap: request.artifact_digest });
               if (drained.turnsRunning > 0 || drained.errors.length > 0) return refused(AiErrorCode.Failed);
               const value = witness();

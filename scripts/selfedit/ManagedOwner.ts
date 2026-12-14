@@ -1,5 +1,6 @@
 /** Private native owner client. Production registration/activation remains separately gated. */
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { z } from "zod";
 import { runSwapProcess } from "../SelfEditSwap";
 import { deploymentControlReplySchema, deploymentControlRequestSchema } from "@agent-harness/api";
@@ -12,7 +13,8 @@ const processSchema = z.object({ pid: z.number().int().positive().safe(), create
 const leaseSchema = z.object({ sourceGeneration: z.number().int().positive().safe(), generation: z.number().int().positive().safe(), owner: processSchema }).strict();
 export type ManagedOwnerLease = z.infer<typeof leaseSchema>;
 export type ManagedEngineBirth = { generation: number; process: SupervisorProcessIdentity };
-export type ManagedEngineObservation = (ManagedEngineBirth & { kind: "stopped" | "running" }) | { kind: "unknown" };
+export type ManagedEngineObservation = (ManagedEngineBirth & { kind: "stopped" }) | (ManagedEngineBirth & {kind:"running";activeProcesses:number}) | { kind: "unknown" };
+export type ManagedControllerObservation=Exclude<ManagedEngineObservation,{kind:"running"}>|(Extract<ManagedEngineObservation,{kind:"running"}>&{queryMembers:0|1;queryProcess:SupervisorProcessIdentity});
 export type ManagedOwnerLaunch = { launchId: string; program: string; args: readonly string[]; workingDirectory: string; connectionRef: string; credentialRef: string; previousWorker?: string; purpose?: "job" | "bootstrap" };
 export type ManagedControllerLaunch = { launchId: string; program: string; args: readonly string[]; workingDirectory: string };
 const hex = (value: string): string => Buffer.from(value, "utf8").toString("hex");
@@ -28,6 +30,12 @@ export class NativeManagedOwner {
     if (!/^[A-Za-z0-9-]{1,100}$/.test(options.pipeName)) throw new Error("managed_owner_reference_invalid");
   }
   get receipt(): ManagedOwnerLease { return structuredClone(this.lease); }
+  assertLeaseSync(input:ManagedOwnerLease):void{
+    const expected=leaseSchema.parse(input);if(expected.owner.pid!==this.lease.owner.pid||expected.owner.createdAt!==this.lease.owner.createdAt)throw new Error("managed_owner_lease_stale");
+    const frame=`OWNER1\t${expected.sourceGeneration}\t${expected.generation}\t4000\tASSERT`;
+    const result=spawnSync(this.options.binary,["--owner-request",this.options.pipeName,String(expected.owner.pid),expected.owner.createdAt,"4000"],{cwd:this.options.privateWorkingDirectory,env:{},input:frame,timeout:5000,windowsHide:true,encoding:"utf8",maxBuffer:4096});
+    if(result.status!==0||result.error||result.stdout.trim()!==`LEASE ${expected.owner.pid} ${expected.owner.createdAt} ${expected.sourceGeneration} ${expected.generation}`)throw new Error("managed_owner_lease_stale");
+  }
   private async credential(reference:string,signal:AbortSignal):Promise<string>{
     const scoped=AbortSignal.any([signal,AbortSignal.timeout(10000)]);let aborted!:()=>void;
     try{
@@ -60,8 +68,10 @@ export class NativeManagedOwner {
     if (reply.length !== 4 || reply[0] !== "CONTROLLER") throw new Error("managed_controller_bootstrap_unconfirmed");
     const ready=await this.waitController(launchId,"BOOTSTRAPPED",signal);if(JSON.stringify(ready)!==JSON.stringify(this.birth(reply)))throw new Error("managed_controller_bootstrap_unconfirmed");return ready;
   }
-  async observeController(launchId: string, signal: AbortSignal): Promise<ManagedEngineObservation> {
-    return this.observation(await this.request(["CONTROLLER_OBSERVE", key(launchId)], signal));
+  async observeController(launchId: string, signal: AbortSignal): Promise<ManagedControllerObservation> {
+    const frame=await this.request(["CONTROLLER_ACCOUNTING",key(launchId)],signal);const parts=frame.split(" ");if(parts[0]!=="RUNNING")return this.observation(frame)as Exclude<ManagedEngineObservation,{kind:"running"}>;
+    if(parts.length!==8)throw new Error("managed_controller_observation_unknown");const observed=this.observation(parts.slice(0,5).join(" "));if(observed.kind!=="running")throw new Error("managed_controller_observation_unknown");
+    return{...observed,queryMembers:z.union([z.literal(0),z.literal(1)]).parse(Number(parts[5])),queryProcess:processSchema.parse({pid:Number(parts[6]),createdAt:parts[7]})};
   }
   async offerDesktop(launchId: string, input: ManagedDesktopOffer, signal: AbortSignal): Promise<void> {
     const offer = managedDesktopOffer(input); const context = offer.context;
@@ -180,11 +190,22 @@ export class NativeManagedOwner {
     const reply = frame.split(" ");
     if (reply[0] === "UNKNOWN") return { kind: "unknown" };
     if ((reply[0] !== "RUNNING" || reply.length !== 5) && (reply[0] !== "STOPPED" || reply.length !== 4)) throw new Error("managed_owner_observation_unknown");
-    return { kind: reply[0] === "RUNNING" ? "running" : "stopped", ...this.birth(reply) };
+    return reply[0]==="RUNNING"?{kind:"running",...this.birth(reply),activeProcesses:z.number().int().positive().safe().parse(Number(reply[4]))}:{kind:"stopped",...this.birth(reply)};
+  }
+  private async waitCleanup(frame:string,signal:AbortSignal):Promise<void>{
+    const id=frame.startsWith("DRAIN ")?frame.slice(6):"";if(!/^drain-[a-f0-9]{64}$/.test(id))throw new Error("managed_browser_cleanup_unconfirmed");const scope=this.receipt;
+    const result=await runSwapProcess({program:this.options.binary,args:["--owner-request",`${this.options.pipeName}-browser-wait`,String(scope.owner.pid),scope.owner.createdAt,"30000"],workingDirectory:this.options.privateWorkingDirectory,env:{},input:`WAIT ${id}`,signal,timeoutMs:31000});
+    if(result.exitCode!==0||result.stdout.trim()!==`CLOSED ${id}`)throw new Error("managed_browser_cleanup_unconfirmed");
+  }
+  async drainBrowser(signal:AbortSignal):Promise<void>{const reply=await this.request(["BROWSER_DRAIN"],signal,30000);if(reply!=="CLEAN")await this.waitCleanup(reply,signal);}
+  async driverEndpoint(launchId:string,expected:ManagedEngineBirth,signal:AbortSignal):Promise<{baseUrl:string;token:string}>{
+    const birth={generation:z.number().int().positive().safe().parse(expected.generation),process:processSchema.parse(expected.process)};
+    const reply=(await this.request(["DRIVER_ENDPOINT",key(launchId),String(birth.generation),String(birth.process.pid),birth.process.createdAt],signal)).split(" ");
+    try{if(reply.length!==3||reply[0]!=="CONNECTION")throw new Error();const metadata=listening.parse(JSON.parse(Buffer.from(reply[1]!,"hex").toString("utf8")));const token=Buffer.from(reply[2]!,"hex").toString("utf8");if(!token||token.length>4096)throw new Error();return{baseUrl:`http://127.0.0.1:${metadata.port}`,token};}catch{throw new Error("managed_driver_endpoint_unconfirmed");}
   }
   async stop(launchId: string, expected: SupervisorProcessIdentity, signal: AbortSignal): Promise<void> {
     const birth = processSchema.parse(expected);
-    const reply = (await this.request(["STOP", key(launchId), String(birth.pid), birth.createdAt], signal)).split(" ");
+    const command=["STOP",key(launchId),String(birth.pid),birth.createdAt];const scope=this.receipt;let frame=await this.request(command,signal,10000,scope);if(frame.startsWith("DRAIN ")){await this.waitCleanup(frame,signal);frame=await this.request(command,signal,10000,scope);}const reply=frame.split(" ");
     if (reply.length !== 4 || reply[0] !== "STOPPED" || reply[2] !== String(birth.pid) || reply[3] !== birth.createdAt) throw new Error("managed_owner_stop_unknown");
   }
   async control(launchId: string, input: DeploymentControlRequest, signal: AbortSignal): Promise<DeploymentControlReply> {
@@ -194,8 +215,9 @@ export class NativeManagedOwner {
     try {
       const result = deploymentControlReplySchema.parse(JSON.parse(Buffer.from(reply.slice(8), "hex").toString("utf8")));
       if (result.request_id !== request.request_id || result.receipt_id !== request.receipt_id || result.generation !== request.generation || (result.ok && result.kind !== request.kind)) throw new Error();
+      if(result.ok&&request.kind==="freeze")await this.drainBrowser(signal);
       return result;
     } catch { throw new Error("managed_owner_control_unknown"); }
   }
-  async shutdown(signal: AbortSignal): Promise<void> { if (await this.request(["SHUTDOWN"], signal) !== "CLOSED") throw new Error("managed_owner_shutdown_unknown"); }
+  async shutdown(signal: AbortSignal): Promise<void> {let frame=await this.request(["SHUTDOWN"],signal);if(frame.startsWith("DRAIN ")){await this.waitCleanup(frame,signal);frame=await this.request(["SHUTDOWN"],signal);}if(frame!=="CLOSED")throw new Error("managed_owner_shutdown_unknown");}
 }

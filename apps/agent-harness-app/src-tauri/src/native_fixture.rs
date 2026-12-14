@@ -33,9 +33,48 @@ pub(crate) struct Selection {
     pub state: NativeDesktopState,
     pub window: Option<FixtureWindow>,
 }
-pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>}
-fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool)->io::Result<FixtureWindow>{
-    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port})
+#[derive(Clone)]
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>}
+enum MainProof{Pending,#[cfg(windows)]Verified(crate::browser::BrowserViewAttestation),Refused(#[cfg(windows)]Option<crate::browser::BrowserViewAttestation>)}
+fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool,root:PathBuf)->io::Result<FixtureWindow>{
+    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending))})
+}
+impl FixtureWindow{
+    #[cfg(windows)]
+    fn refuse(root:&Path,reason:&str){
+        use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
+        if let Ok(mut file)=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(root.join("main-profile.refused")){
+            let code=if reason=="fixture_main_origin_refused"{"main_origin_refused"}else if reason.starts_with("Automation WebView loader"){"main_loader_override_refused"}else if reason.starts_with("Automation "){"main_profile_unconfirmed"}else if reason.starts_with("Browser process"){"main_browser_identity_unconfirmed"}else{"main_proof_unconfirmed"};
+            if crate::supervisor::windows_owner::verify_private_file(&file).is_ok(){let _=file.write_all(code.as_bytes());let _=file.sync_all();}
+        }
+    }
+    #[cfg(windows)]
+    pub(crate) fn attest(&self,view:&tauri::Webview,origin:String){
+        use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
+        let expected=self.data_directory.clone();let root=self.root.clone();let retained=self.proof.clone();
+        let result=view.with_webview(move|platform|{
+            let result=(||->Result<(),String>{
+                if !matches!(origin.as_str(),"http://tauri.localhost"|"tauri://localhost"){return Err("fixture_main_origin_refused".into())}
+                crate::browser::preflight_browser_environment()?;
+                let proof=crate::browser::attest_browser_view(&platform.environment(),&platform.controller(),&expected)?;
+                let app=crate::supervisor::windows_owner::self_identity().map_err(|_|"fixture_main_identity_unavailable")?;
+                let mut slot=retained.lock().map_err(|_|"fixture_main_proof_unavailable")?;
+                if let MainProof::Verified(prior)=&*slot{
+                    return if prior.process==proof.process&&prior.user_data_folder==proof.user_data_folder{Ok(())}else{Err("fixture_main_process_changed".into())}
+                }
+                if matches!(*slot,MainProof::Refused(..)){return Err("fixture_main_proof_refused".into())}
+                let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"kind":"main_profile_verified","origin":origin,"app":{"pid":app.pid,"createdAt":app.created_at.to_string()},"browser":{"pid":proof.process.pid,"createdAt":proof.process.created_at.to_string()},"userDataFolder":proof.user_data_folder})).map_err(|_|"fixture_main_proof_unavailable")?;
+                if bytes.len()>65536{return Err("fixture_main_proof_oversize".into())}
+                let path=root.join(format!("main-profile-{}-{}.json",app.pid,app.created_at));
+                let mut file=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(path).map_err(|_|"fixture_main_proof_unavailable")?;
+                crate::supervisor::windows_owner::verify_private_file(&file).map_err(|_|"fixture_main_proof_unavailable")?;
+                file.write_all(&bytes).and_then(|_|file.sync_all()).map_err(|_|"fixture_main_proof_unavailable")?;
+                *slot=MainProof::Verified(proof);Ok(())
+            })();
+            if let Err(error)=result{if let Ok(mut slot)=retained.lock(){let previous=std::mem::replace(&mut*slot,MainProof::Pending);*slot=match previous{MainProof::Verified(proof)=>MainProof::Refused(Some(proof)),MainProof::Refused(prior)=>MainProof::Refused(prior),MainProof::Pending=>MainProof::Refused(None)};}Self::refuse(&root,&error);}
+        });
+        if result.is_err(){Self::refuse(&self.root,"callback_unconfirmed");}
+    }
 }
 pub(crate) fn select() -> io::Result<Selection> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -154,6 +193,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
     let record: record::Install = serde_json::from_slice(&bytes).map_err(|_| failure())?;
     let overridden=std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some()||std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some();
     if overridden{return Err(failure())}
+    crate::browser::preflight_browser_environment().map_err(|_|failure())?;
     if record.version != 1 || record.build_id.is_empty() || record.build_id.len() > 128 {
         return Err(failure());
     }
@@ -177,13 +217,17 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
     }
     let engine_data = scoped(&record.root.join("data/engine"))?;
     let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
+    for (flag,name) in [("--workspaces","workspaces"),("--projects","projects"),("--commands","commands"),("--prompts","prompts")] {
+        let directory=scoped(&record.root.join("data/engine").join(name))?;
+        engine_args.extend([flag.into(),script_directory(&directory)?]);
+    }
     if let Some(record::Acceptance::CleanupProbe{directory})=record.acceptance{
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
         engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
     }
-    let window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden)?;
+    let window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden,root.clone())?;
     let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
         helper: ReviewedArtifact {
             path: record.helper.program,
@@ -210,9 +254,9 @@ mod tests {
         assert!(requested(&[FLAG.into(), "relative.json".into()], true).is_err());
     }
     #[test]fn main_window_profile_and_debugging_refuse_global_overrides(){
-        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),false).is_ok());
-        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),true).is_err());
-        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(0),false).is_err());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),false,PathBuf::from("C:/task")).is_ok());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),true,PathBuf::from("C:/task")).is_err());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(0),false,PathBuf::from("C:/task")).is_err());
     }
     #[test]
     fn scoped_paths_refuse_escape_before_creating_any_directory() {

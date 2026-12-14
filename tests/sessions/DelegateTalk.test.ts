@@ -7,7 +7,7 @@ import type { AiToolOutcome } from "@agent-harness/agent/tools/Contract";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { AiRole, aiMessageFromText, aiMessageText } from "@agent-harness/core/Messages";
 import { delegateTalkTools } from "@agent-harness/sessions/DelegateTalkTools";
-import { type Session, type SessionTurn, SessionTurnState, newSessionJob, sessionMessageOf } from "@agent-harness/sessions/records/index";
+import { type Session, SessionMoveKind, SessionState, type SessionTurn, SessionTurnState, newSessionJob, sessionMessageOf } from "@agent-harness/sessions/records/index";
 import { newTurnRequest, turnRequestStored } from "@agent-harness/sessions/services/TurnRunner";
 import { ScriptedGenerator, answer } from "../agent/EngineSupport";
 import { sourceOf } from "./ServicesCSupport";
@@ -117,6 +117,17 @@ describe("send_message", () => {
     expect(current).not.toBeNull();
     expect(w.started).toEqual([current!.id]);
     expect((await w.made.uow.turns.onTimeline(w.child.timeline.id)).length).toBe(2);
+  });
+});
+
+describe("send_message to an archived child", () => {
+  test("brings it back to active and starts a turn", async () => {
+    const w = await world();
+    await w.turnOn(w.child, 1, { state: SessionTurnState.FinalAnswer, endedAt: START });
+    expect(await w.made.uow.sessions.move(w.child.session, SessionMoveKind.Close)).toBe(true);
+    await w.made.uow.commit();
+    expect(w.text(await w.call(SEND_MESSAGE, { to: w.child.session.id, text: "one more thing" }))).toContain("new turn started");
+    expect((await w.made.uow.sessions.get(w.child.session.id))?.state).toBe(SessionState.Active);
   });
 });
 

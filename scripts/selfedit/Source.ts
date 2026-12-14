@@ -4,7 +4,7 @@ import { AiErrorCode, AiMessageSchema, AiRole, SelfEditCommandPurpose, SelfEditE
 import type { SelfEditEvent, SelfEditJob } from "@agent-harness/core";
 import { AiTurnOutcome, BuiltinTool, aiHarnessCapabilities, aiHarnessEnd, aiToolCompleted, aiToolFailedWith, AiToolErrorKind } from "@agent-harness/agent";
 import type { AiAgent, AiHarnessEnd, IAiHarness } from "@agent-harness/agent";
-import { Approval, appendMessages, authorizePendingTool, startAuthorizedTool, finishAuthorizedTool, finishHarness } from "@agent-harness/agent/ToolAuthorization";
+import { Approval, AiToolAuthorizationRefused, appendMessages, authorizePendingTool, startAuthorizedTool, finishAuthorizedTool, finishHarness } from "@agent-harness/agent/ToolAuthorization";
 import type { AiPendingToolAuthorization } from "@agent-harness/agent/ToolAuthorization";
 import { isBuiltAgent } from "@agent-harness/sessions";
 import type { IAgentSource } from "@agent-harness/sessions";
@@ -27,6 +27,26 @@ import type { SelfEditPolicy } from "./Policy";
 import { SelfEditArtifactKind } from "./Artifacts";
 
 export const SELF_EDIT_CONFIGURATION_DIGEST_METADATA = "self_edit_config_digest";
+export const SelfEditSourceFailureCode = {
+  DriverRefused: "source_driver_refused", ParentApprovalRefused: "source_parent_approval_refused", DelegateUnavailable: "source_delegate_unavailable",
+  ParentInvocationUnavailable: "source_parent_invocation_unavailable", DelegateBindingRefused: "source_delegate_binding_refused", ParentCallUncommitted: "source_parent_call_uncommitted",
+  ChildFenceStale: "source_child_fence_stale", ChildWorkspaceRefused: "source_child_workspace_refused", ChildProvenanceRefused: "source_child_provenance_refused",
+} as const;
+/** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
+export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
+  if (error instanceof AiToolAuthorizationRefused) return SelfEditSourceFailureCode.ParentApprovalRefused;
+  if (!(error instanceof Error)) return SelfEditSourceFailureCode.DriverRefused;
+  switch (error.message) {
+    case "self_edit_original_delegate_unavailable": return SelfEditSourceFailureCode.DelegateUnavailable;
+    case "Actual parent invocation is unavailable for delegation": return SelfEditSourceFailureCode.ParentInvocationUnavailable;
+    case "Configured parent delegate differs": return SelfEditSourceFailureCode.DelegateBindingRefused;
+    case "Delegation must name its committed running parent call": return SelfEditSourceFailureCode.ParentCallUncommitted;
+    case "Stale or unauthorized self-edit run": return SelfEditSourceFailureCode.ChildFenceStale;
+    case "Job workspace receipt differs": return SelfEditSourceFailureCode.ChildWorkspaceRefused;
+    case "Job parent/project/issue identity is unresolved": return SelfEditSourceFailureCode.ChildProvenanceRefused;
+    default: return SelfEditSourceFailureCode.DriverRefused;
+  }
+}
 /** Private installed configuration. None of these execution owners is accepted by the public job API. */
 export type SelfEditSourceOptions = {
   readonly host: IHost; readonly jobId: string; readonly startAttempt: number;
@@ -200,12 +220,14 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
           }
         });
       } catch (error) {
+        // The original Approval may already have appended denial/suspension records. Close that same updated transcript.
+        if (error instanceof AiToolAuthorizationRefused) context = error.context;
         ending = step.cancellation.requested === null ? aiHarnessEnd(AiTurnOutcome.Failed) : aiHarnessEnd(AiTurnOutcome.Canceled);
         await options.host.withEnv(async env => {
           const job = await env.uow.selfEditJobs.get(options.host.tenant, options.jobId);
           if (!job || selfEditTerminal(job.phase) || [P.Blocked, P.Cancelling, P.Promoting, P.Handoff].some(phase => phase === job.phase)) return;
           await new SelfEditJobsService({ uow: env.uow, tenant: options.host.tenant, access: env.access }).apply({ jobId: job.jobId, eventId: randomUUID(), attempt: job.attempt,
-            expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: env.clock.now().toISOString(), kind: E.StepFailed, payload: { failureCode: "source_driver_refused" } });
+            expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: env.clock.now().toISOString(), kind: E.StepFailed, payload: { failureCode: selfEditSourceFailureCode(error) } });
         });
       }
       return finishHarness(context, step, "self_edit_source", ending, end.closer);

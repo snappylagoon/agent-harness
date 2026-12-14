@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { createClient } from "@agent-harness/client-sdk";
 import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { withTimeout } from "@agent-harness/core/Async";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 test("relocated trusted script closure opens real SQLite and SDK without workspace imports", async () => {
   if (process.platform !== "win32") return;
@@ -12,7 +13,7 @@ test("relocated trusted script closure opens real SQLite and SDK without workspa
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined;
   let client: ReturnType<typeof createClient> | undefined;
   try {
-    const built = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", "apps/agent-harness-api/src/Sidecar.ts", entry, "--script", "--minify"], { timeout: 30000, windowsHide: true });
+    const built = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", `apps/${HARNESS_NAME}-api/src/Sidecar.ts`, entry, "--script", "--minify"], { timeout: 30000, windowsHide: true });
     if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     const manifest = JSON.parse(readFileSync(`${entry}.manifest.json`, "utf8")) as { runtime: { program: string; digest: string }; entry: { path: string; digest: string }; assets: { path: string; digest: string; bytes: number }[] };
     expect(manifest.assets).toHaveLength(1);

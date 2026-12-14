@@ -65,6 +65,10 @@ Only Windows x64 was run. The addon is chosen per target from `node_modules/.bun
 
 This mode supports one local entry. Compiled worker entries and cross-target script builds are refused. It does not enable managed installation or self-edit promotion. A disposable relocated sidecar test proves real local database and SDK operations without workspace imports; native custody, desktop acknowledgment and full swap acceptance have separate gates. Script bundles do not count as packed executable acceptance.
 
+The private `scripts/selfedit/DesktopControllerEntry.ts` entry is the baseline native desktop bootstrap controller. It accepts only the native installer's strict prepared/bootstrapped records on stdin, measures its actual process birth, checks retained roots and generations, and pins the exact helper/runtime/script/companion closure. It never begins a job during bootstrap. The real desktop client must complete its SDK reads and native ACK before this controller observes probation and releases initial admission. Native custody retains the controller and engine after page transport closes; explicit native shutdown stops both. Sanitized startup refusals are written under the private working directory without input values or credentials.
+
+`SelfEditDesktopControllerWindows.test.ts` exercises that actual bundled entry and sidecar with the native retained desktop client, SDK ACK, release notification and zero-process shutdown. This is native/module integration evidence, not full Tauri shell, installer or self-edit swap acceptance. The baseline controller performs no job dispatch; full source/recovery/promotion wiring remains a separate feature gate.
+
 ## Check
 
 `COMPILED_BUILD=1 bun test tests/host/CompiledBuild.test.ts` builds `tests/host/compiled/Hello.ts` and runs it (a turn that ends `final_answer`, and a docx extracted in the compiled worker). It is skipped without the flag: it writes a 120 MB file and takes 10 to 60 s.

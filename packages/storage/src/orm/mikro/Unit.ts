@@ -154,18 +154,7 @@ export class MikroUnit {
    * ("cannot commit transaction - SQL statements in progress"). The next statement begins a transaction on a fresh snapshot.
    */
   private async abandon(): Promise<void> {
-    if (this.open) {
-      try {
-        await this.manager.rollback();
-      } catch {
-        // the engine may have ended it already
-      } finally {
-        this.settled();
-      }
-    }
-    this.manager.clear();
-    this.afterCommitQueue = [];
-    this.releaseSettlementWaiters();
+    await this.rollbackNow();
   }
 
   /** Whether statements have run since the last commit or rollback. */
@@ -269,7 +258,12 @@ export class MikroUnit {
   }
 
   async rollback(): Promise<void> {
-    await this.exclusive(async () => {
+    await this.exclusive(async () => await this.rollbackNow());
+  }
+
+  /** Called with the unit queue held, including busy-error recovery: one owner for every rollback boundary. */
+  private async rollbackNow(): Promise<void> {
+    try {
       if (this.open) {
         try {
           await this.manager.rollback();
@@ -279,21 +273,18 @@ export class MikroUnit {
           if (this.replacement === null) {
             // A failed rollback leaves the physical connection uncertain. Refuse later owners instead of reusing it.
             this.connectionTransactions?.fail(error);
-            this.settled();
-            this.afterCommitQueue = [];
-            this.remembered.clear();
-            this.releaseSettlementWaiters();
             throw error;
           }
           this.manager = this.replacement();
         }
-        this.settled();
       }
+    } finally {
+      this.settled();
       this.afterCommitQueue = [];
       this.manager.clear();
       this.remembered.clear();
       this.releaseSettlementWaiters();
-    });
+    }
   }
 
   /**

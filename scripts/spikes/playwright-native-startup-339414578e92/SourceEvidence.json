@@ -1,0 +1,44 @@
+[
+  {
+    "name": "sandbox.cc",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/sandbox/policy/sandbox.cc?format=TEXT",
+    "bytes": 5440,
+    "sha256": "092dbd6b6d3ecb144309ef7606d46375df9e242e7f0cf46df0df1e9fc43e2269"
+  },
+  {
+    "name": "broker_services.cc",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/sandbox/win/src/broker_services.cc?format=TEXT",
+    "bytes": 29532,
+    "sha256": "790c824b1e5bbbeb30b146e6b2282393fb086c4f5ca9cb242ccdb157f2878ba0"
+  },
+  {
+    "name": "alternate_desktop.cc",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/sandbox/win/src/alternate_desktop.cc?format=TEXT",
+    "bytes": 2403,
+    "sha256": "bb2369a328c81d437f87512f88dd64c0d2c4f0fa876aad9928fb5b9ce32f5949"
+  },
+  {
+    "name": "window.cc",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/sandbox/win/src/window.cc?format=TEXT",
+    "bytes": 5362,
+    "sha256": "92a16b3abac4145111d18a5946dfe36977492238d2e4c021455025ccda09e78a"
+  },
+  {
+    "name": "ui_policy.rs",
+    "url": "https://raw.githubusercontent.com/microsoft/mxc/v1.2.0/src/mxc-sdk/src/core/mxc_common/ui_policy.rs",
+    "bytes": 12909,
+    "sha256": "d1632d7ecbdcccd46ed6d98e28c06ef82d948491a37a5b4f6681c54c9477079b"
+  },
+  {
+    "name": "base_container_runner.rs",
+    "url": "https://raw.githubusercontent.com/microsoft/mxc/v1.2.0/src/mxc-sdk/src/backends/process_container/common/base_container_runner.rs",
+    "bytes": 172167,
+    "sha256": "84ceb6ec66c357275595cedb301b83e725f071c11f4ef35b031c18aa93666187"
+  },
+  {
+    "name": "UIPolicy_Schema.md",
+    "url": "https://raw.githubusercontent.com/microsoft/mxc/v1.2.0/docs/backends/process-container/UIPolicy_Schema.md",
+    "bytes": 17063,
+    "sha256": "f0701036e770b5875994fbe9ec95e4adab05b635693c7a0bf9d80dc3c92ecfdd"
+  }
+]

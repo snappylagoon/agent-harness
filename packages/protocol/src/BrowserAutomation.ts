@@ -12,7 +12,7 @@ export const BrowserPageReleaseKind = { Closed: "closed", CleanupUnconfirmed: "c
 export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
-export const BrowserNavigationAuthorityKind = { ApprovedOrigins: "approved_origins", OwnedLocalFixture: "owned_local_fixture" } as const;
+export const BrowserNavigationAuthorityKind = { ApprovedOrigins: "approved_origins", AnyPublic: "any_public", OwnedLocalFixture: "owned_local_fixture" } as const;
 export const BROWSER_CONTROLLER_LIMITS = { visiblePages: 8, snapshotNodes: 500, snapshotTextChars: 20_000, nameChars: 2000, typeChars: 4096, captureBytes: 16 * 1024 * 1024, captureWidth: 8192, captureHeight: 8192, capturePixels: 16_777_216, actionDurationMs: 30_000, leaseDurationMs: 600_000 } as const;
 export const BROWSER_CONTROLLER_BOOTSTRAP_ENV = "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP";
 export const BROWSER_CONTROLLER_CAPABILITY_HEADER = "x-agent-harness-browser-controller-capability";
@@ -27,11 +27,13 @@ const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const url = z.string().max(4096).refine(value => { try { const parsed = new URL(value); return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password && parsed.href === value; } catch { return false; } }, "canonical HTTP(S) URL required");
 export interface BrowserControllerIdentity { readonly tenant: string; readonly sessionId: string; readonly paneId: string; readonly instanceId: string; readonly controllerInstanceId: string; readonly controllerEpoch: number; readonly leaseEpoch: number; readonly grantId: string; readonly expiresAt: number }
 export const BrowserControllerIdentityWireSchema = z.strictObject({ tenant: id, session_id: id, pane_id: id, instance_id: id, controller_instance_id: id, controller_epoch: epoch, lease_epoch: epoch, grant_id: id, expires_at: epoch });
-export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
+/** `any_public`: any public http(s) origin (never loopback, private, IP or non-http schemes), the authority of a tool call the person approved or bypassed; `approved_origins` is a person's exact list. */
+export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "any_public" } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
 const origin = z.string().max(2048).refine(value => automationOrigin(value) === value && !value.includes("*"), "canonical public origin required");
 const localOrigin = z.string().refine(value => { try { const parsed = new URL(value); return parsed.origin === value && parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && Number(parsed.port) >= 1024 && Number(parsed.port) <= 65535; } catch { return false; } }, "exact ephemeral loopback origin required");
 export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(16).refine(origins => new Set(origins).size === origins.length) }),
+  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.AnyPublic) }),
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, listener_generation: epoch, origin: localOrigin, expires_at: epoch }),
 ]);
 export type BrowserAction =
@@ -60,7 +62,7 @@ export const BrowserControllerRequestWireSchema = z.strictObject({ identity: Bro
   if ("url" in request.action) {
     let wanted: string;
     try { wanted = new URL(request.action.url).origin; } catch { return; }
-    if (navigation.kind === BrowserNavigationAuthorityKind.ApprovedOrigins ? !navigation.origins.includes(wanted) : navigation.origin !== wanted) context.addIssue({ code: "custom", message: "navigation is outside issued authority" });
+    if (!navigationAllows(navigation, wanted)) context.addIssue({ code: "custom", message: "navigation is outside issued authority" });
   }
   if (request.action.kind === BrowserActionKind.Screenshot && !request.authority.screenshots) context.addIssue({ code: "custom", message: "screenshot capture is not authorized" });
 });
@@ -128,6 +130,14 @@ export function browserControllerRequest(value: unknown): BrowserControllerReque
 }
 export function browserActionReceipt(value: unknown): BrowserActionReceipt {
   return fromWire(BrowserActionReceiptWireSchema, BrowserActionReceiptWireSchema.parse(toWire(BrowserActionReceiptWireSchema, value))) as BrowserActionReceipt;
+}
+/** Whether the authority lets a page be at `origin` (an already canonical origin). `any_public` accepts the public http(s) origin the wire schema accepts. */
+export function navigationAllows(navigation: { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "any_public" } | { readonly kind: "owned_local_fixture"; readonly origin: string }, origin: string): boolean {
+  switch (navigation.kind) {
+    case BrowserNavigationAuthorityKind.ApprovedOrigins: return navigation.origins.includes(origin);
+    case BrowserNavigationAuthorityKind.AnyPublic: return automationOrigin(origin) === origin;
+    case BrowserNavigationAuthorityKind.OwnedLocalFixture: return navigation.origin === origin;
+  }
 }
 export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
   return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;

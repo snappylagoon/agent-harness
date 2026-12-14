@@ -52,17 +52,25 @@ export function packageFolders(): string[] {
   return [...new Bun.Glob("*/package.json").scanSync({ cwd: join(ROOT, "packages") })].map((path) => dirname(path)).sort();
 }
 
+/** Manifests do not change during a test run; `isPublic` asks once per import reference. */
+const publicEntriesCache = new Map<string, ReadonlySet<string>>();
+
 /**
  * The paths inside a package that anyone may import: `""` for the root and every exact key of the `exports` map whose target is a
  * plain file. A pattern (`./*`) and a conditional target (`{ "repo": ... }`) are not public: they reach the repo's own code only.
  */
 export function publicEntries(pkg: string): ReadonlySet<string> {
+  const cached = publicEntriesCache.get(pkg);
+  if (cached !== undefined) {
+    return cached;
+  }
   const entries = new Set<string>();
   for (const [key, target] of Object.entries(readPackageJson(pkg).exports ?? {})) {
     if (typeof target === "string" && !key.includes("*")) {
       entries.add(key === "." ? "" : key.replace(/^\.\//, ""));
     }
   }
+  publicEntriesCache.set(pkg, entries);
   return entries;
 }
 

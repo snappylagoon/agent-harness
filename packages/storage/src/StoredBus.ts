@@ -59,6 +59,11 @@ export type StoredBusOptions = {
   /** Injectable timer for the retention: returns the function that cancels it. */
   schedule?: (fn: () => void, ms: number) => () => void;
   now?: () => number;
+  /**
+   * How long a gap in the seq numbers holds a reader back (ms). A lower seq can commit after a higher one (PostgreSQL);
+   * once the event after the gap is older than this, the gap is a rolled-back seq and readers pass it. Default 3000.
+   */
+  holeWaitMs?: number;
   /** Consumer lease (ms) and renewal period; defaults 30 s and 10 s. A consumer's own options win. */
   leaseMs?: number;
   renewMs?: number;
@@ -73,6 +78,10 @@ const DEFAULT_TRIM_EVERY_MS = 3_600_000;
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_MS = 10_000;
 const PAGE = 200;
+/** A seq gap younger than this may still be filled by a transaction that commits late. */
+export const HOLE_WAIT_MS = 3000;
+/** A reader held back by a gap reads again after this long when nothing wakes it. */
+const HOLE_RETRY_MS = 100;
 
 type LogRun = <T>(body: (log: IEventLog) => Promise<T>, write?: boolean, signal?: AbortSignal) => Promise<T>;
 
@@ -81,6 +90,7 @@ export class StoredBus implements Bus {
   private readonly owner: string;
   private readonly now: () => number;
   private readonly pollMs: number;
+  private readonly holeWaitMs: number;
   private readonly changed = new Set<() => void>();
   private readonly consumers = new Set<ConsumerHandle>();
   private version = 0;
@@ -101,6 +111,7 @@ export class StoredBus implements Bus {
     this.owner = options.owner ?? newId();
     this.now = options.now ?? Date.now;
     this.pollMs = Math.max(1, options.pollMs ?? DEFAULT_POLL_MS);
+    this.holeWaitMs = Math.max(0, options.holeWaitMs ?? HOLE_WAIT_MS);
   }
 
   /** Opens the bus: applies the retention once and schedules it every `trimEveryMs`. */
@@ -159,23 +170,42 @@ export class StoredBus implements Bus {
   }
 
   async read(filter: TopicFilter, after: number, limit: number): Promise<ReadResult> {
-    return await this.readPage(filter, after, limit);
+    const { held: _held, ...result } = await this.readPage(filter, after, limit);
+    return result;
   }
 
-  private async readPage(filter: TopicFilter, after: number, limit: number, signal?: AbortSignal): Promise<ReadResult> {
+  /**
+   * A page of the filter. `held` is true when a seq gap younger than `holeWaitMs` stopped the read: the events returned
+   * and `head` stop before the gap, so no cursor passes a seq that may still commit.
+   */
+  private async readPage(
+    filter: TopicFilter,
+    after: number,
+    limit: number,
+    signal?: AbortSignal,
+  ): Promise<ReadResult & { held: boolean }> {
     return await this.run(async (log) => {
       // head first: a row appended while reading is then never covered by the head returned
-      const head = await log.head();
+      const realHead = await log.head();
       const floor = await log.floor();
       const events: BusEvent[] = [];
+      let head = realHead;
+      let held = false;
       let cursor = Math.max(after, floor - 1);
-      while (filter.length > 0 && events.length < limit && cursor < head) {
+      let previous = cursor;
+      scan: while (filter.length > 0 && events.length < limit && cursor < realHead) {
         const rows = await log.read(cursor, PAGE);
         for (const row of rows) {
+          if (row.seq > previous + 1 && this.now() - Date.parse(row.time) < this.holeWaitMs) {
+            head = previous;
+            held = true;
+            break scan;
+          }
+          previous = row.seq;
           if (matchesAny(filter, row.type)) {
             events.push(row);
             if (events.length >= limit) {
-              break;
+              break scan;
             }
           }
         }
@@ -185,7 +215,7 @@ export class StoredBus implements Bus {
         }
         cursor = last.seq;
       }
-      return { events, floor, head };
+      return { events, floor, head, held };
     }, false, signal);
   }
 
@@ -258,13 +288,15 @@ export class StoredBus implements Bus {
     }
   }
 
-  private waitChange(seen: number, signal?: AbortSignal): Promise<void> {
+  private waitChange(seen: number, signal?: AbortSignal, timeoutMs?: number): Promise<void> {
     return new Promise<void>((resolve) => {
       if (this.version !== seen || this.closed || signal?.aborted) {
         resolve();
         return;
       }
+      const timer = timeoutMs === undefined ? null : setTimeout(() => done(), timeoutMs);
       const done = (): void => {
+        if (timer !== null) clearTimeout(timer);
         this.changed.delete(done);
         signal?.removeEventListener("abort", done);
         resolve();
@@ -339,7 +371,7 @@ export class StoredBus implements Bus {
           continue;
         }
         cursor = Math.max(cursor, page.head);
-        await this.waitChange(seen, signal);
+        await this.waitChange(seen, signal, page.held ? HOLE_RETRY_MS : undefined);
       }
     } catch (error) {
       if (!signal?.aborted && !this.closed) throw error;

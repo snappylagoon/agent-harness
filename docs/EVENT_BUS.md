@@ -103,6 +103,12 @@ A subscriber holds a cursor, not a queue: it is woken on publish and reads at it
 
 Tests: `tests/event-bus/StoredBus.test.ts` runs `busContract` on it (libSQL by default, `STORAGE_URL=sqlite:` or a PostgreSQL URL for the others) and `StoredBusProcess.test.ts` publishes from a second process (`ProcessPublisher.ts`).
 
+### Ordering and delivery guarantees
+
+- Delivery is at least once: a subscriber or durable consumer may see an event again after a reconnect, a crash between the handler and the offset save, or a lease takeover. Handlers de-duplicate by event `id`.
+- Each reader sees events in `seq` order. `seq` is the order of the numbers given, which on PostgreSQL is not always the commit order: a transaction that appended `seq` n can commit after one that appended n + 1.
+- Holes are tolerated for 3 s. When a page has a gap in the seq numbers and the event after the gap is younger than `holeWaitMs` (option of `StoredBusOptions`, default `HOLE_WAIT_MS` = 3000), the reader delivers only the events before the gap, keeps its cursor before it (`read` returns a `head` that stops there) and reads again on the next wake or after 100 ms. If the late transaction commits, its event is delivered in order; once the event after the gap is older than the wait, the gap is a rolled-back seq and the cursor passes it. A rollback with later committed events therefore delays readers by up to `holeWaitMs`; a gap at the end of the log cannot be seen, and the late commit is then read normally. No column or lock is added (tests: `tests/event-bus/StoredBusOrder.test.ts`).
+
 ## Publishing
 
 The host is the publisher (source `host`). Each repository write appends its event **in the same unit of work** (`MikroUnit`, through `unit.eventLog`), so the event exists exactly when the commit does: a rolled-back unit publishes nothing, and local readers are woken after the commit. Event data is snake_case, ids and small state only; the row itself is read by id by whoever needs it.

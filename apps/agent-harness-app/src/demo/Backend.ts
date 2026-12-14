@@ -977,7 +977,8 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       return { session: sessionView(session), timeline: timelineView(session, timelineId), created: true };
     },
     "sessions.list": (params) => ({
-      items: [...sessions.values()].filter((session) => params.projectId === undefined || context.sessionsOfProject?.(params.projectId).has(session.id) === true).filter((session) => params.topLevel !== true || session.parentSessionId === null || session.parentSessionId === undefined).sort((a, b) => b.activity - a.activity).map(sessionView),
+      items: [...sessions.values()].filter((session) => params.projectId === undefined || context.sessionsOfProject?.(params.projectId).has(session.id) === true).filter((session) => params.noProject !== true || context.isProjectBound?.(session.id) !== true)
+      .filter((session) => params.topLevel !== true || session.parentSessionId === null || session.parentSessionId === undefined).sort((a, b) => b.activity - a.activity).map(sessionView),
       nextCursor: null,
     }),
     "sessions.get": (params) => {

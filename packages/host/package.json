@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./selfedit/Preparation": "./src/selfedit/Preparation.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

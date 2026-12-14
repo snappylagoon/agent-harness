@@ -3,8 +3,7 @@ import { closeSync, constants, existsSync, fstatSync, fsyncSync, openSync, readF
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AiPermissionSettingsSchema, AiToolAccessSchema } from "@agent-harness/agent/ToolAuthorization";
-import { aiPermissionSettingsInherited, aiToolAccessRank, type AiPermissionSettings, type AiToolAccess } from "@agent-harness/agent";
+import { AiPermissionSettingsSchema, AiToolAccessSchema, aiPermissionSettingsInherited, aiToolAccessRank, type AiPermissionSettings, type AiToolAccess } from "@agent-harness/agent/Permissions";
 import { AiCallerKind, jsonCopy, type SelfEditParentPolicyPin } from "@agent-harness/core";
 import { noLinks, trustedSecretFiles } from "./SecretFiles";
 
@@ -80,6 +79,16 @@ export class SelfEditParentPolicy {
   assert(): void {
     try { if (SelfEditParentPolicy.read(this.path).sha256 !== this.seal) throw new Error("Policy changed"); }
     catch { throw new Error("Original parent policy receipt is missing, invalid or altered"); }
+  }
+  static async verifyCaptured(directory: string, job: { readonly jobId: string; readonly callerId: string; readonly callerKind: AiCallerKind; readonly sessionId: string }, pin: SelfEditParentPolicyPin): Promise<void> {
+    const path = join(directory, "parent-policy.json"), sealed = SelfEditParentPolicy.read(path);
+    await trustedSecretFiles.verify(path, path);
+    const scope = sealed.policy.scope;
+    if (SelfEditParentPolicy.read(path).sha256 !== sealed.sha256 || sealed.sha256 !== pin.policyDigest || scope.parentTurnId !== pin.parentTurnId || scope.startAttempt !== pin.startAttempt || scope.jobId !== job.jobId || scope.callerId !== job.callerId || scope.callerKind !== job.callerKind || scope.sessionId !== job.sessionId) throw new Error("Canonical parent policy receipt differs");
+  }
+  assertSafe(safe: (text: string) => boolean): void {
+    this.assert();
+    if (!safe(JSON.stringify(this.policy))) throw new Error("Unsafe parent policy");
   }
   grant(current: AiPermissionSettings): AiPermissionSettings {
     this.assert();

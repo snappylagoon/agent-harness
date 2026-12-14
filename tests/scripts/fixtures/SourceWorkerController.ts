@@ -31,8 +31,9 @@ try {
     const intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: step.jobId, attempt: step.attempt, sessionId: step.sessionId, owner: identity };
     const intentPath = join(directory, `${operationId}.intent.json`); publishSwapFile(intentPath, JSON.stringify(intent));
     const configuration = join(directory, "config.json"); publishSwapFile(configuration, readFileSync(config.sourceConfig));
-    const envelope = { version: 1, kind: "source_job", jobId: step.jobId, startAttempt: step.attempt, tenant: "default", deploymentId: "fixture", config: { path: configuration, digest: swapDigest(configuration) }, launch: { manifest: { path: config.worker + ".manifest.json", digest: swapDigest(config.worker + ".manifest.json") } },
-      custody: { helper: { program: config.helper, digest: swapDigest(config.helper) }, pipeName: config.pipe, lease: await owner.currentLease(AbortSignal.timeout(10000)), roots: await owner.roots(AbortSignal.timeout(10000)), controller: registration.controller },
+    const directories = await owner.registeredDirectories(AbortSignal.timeout(10000));
+    const envelope = { version: 1, kind: "source_job", jobId: step.jobId, startAttempt: step.attempt, tenant: "default", deploymentId: directories.deploymentId, config: { path: configuration, digest: swapDigest(configuration) }, launch: { manifest: { path: config.worker + ".manifest.json", digest: swapDigest(config.worker + ".manifest.json") } },
+      custody: { helper: { program: config.helper, digest: swapDigest(config.helper) }, pipeName: config.pipe, lease: await owner.currentLease(AbortSignal.timeout(10000)), roots: await owner.roots(AbortSignal.timeout(10000)), directories, controller: registration.controller },
       operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, mode: step.mode, outputPath: join(directory, "result.json") };
     const envelopePath = join(directory, "envelope.json"); publishSwapFile(envelopePath, JSON.stringify(envelope));
     let diagnostic = "";

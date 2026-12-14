@@ -35,7 +35,7 @@ const offerSchema = z.unknown().transform((input, ctx) => {
 export const runtimeWorkerEnvelopeSchema = z.discriminatedUnion("kind", [
   base.extend({ kind: z.literal("read_job") }).strict(),
   base.extend({ kind: z.literal("commit_runtime"), journal: sourceWorkerFileReferenceSchema, offer: offerSchema }).strict(),
-]);
+]).refine(value => value.deploymentId === value.custody.directories.deploymentId);
 export type RuntimeWorkerEnvelope = z.infer<typeof runtimeWorkerEnvelopeSchema>;
 export type RuntimeWorkerResult = { version: 1; kind: "job_read" | "runtime_committed"; job: SelfEditJob; process: { pid: number; createdAt: string } };
 

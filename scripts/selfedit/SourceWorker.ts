@@ -4,7 +4,7 @@ import { closeSync, constants, existsSync, fstatSync, fsyncSync, lstatSync, mkdi
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
-import { AiCallerKind, SelfEditPhase as P, SelfEditChildState as CS, SelfEditParentPolicyState as PS, selfEditCallerOf, selfEditSourceMerged } from "@agent-harness/core";
+import { AiCallerKind, SelfEditPhase as P, SelfEditChildState as CS, SelfEditParentPolicyState as PS, selfEditCallerOf, selfEditSourceMerged, selfEditDeploymentId } from "@agent-harness/core";
 import type { SelfEditChildBinding, SelfEditJob } from "@agent-harness/core";
 import { HELD_TURN_STATES, sessionTurnStateTerminal } from "@agent-harness/sessions";
 import { noLinks, trustedSecretFiles } from "@agent-harness/sessions/selfedit";
@@ -31,15 +31,19 @@ const file = z.strictObject({ path: text, digest });
 const processIdentity = z.strictObject({ pid: positive, createdAt: z.string().regex(/^[0-9]{1,24}$/) });
 const controller = z.strictObject({ launchId: text, generation: positive, process: processIdentity });
 const sourceOperation = z.strictObject({ directory: text, intent: file });
+const directories = z.strictObject({ sourceRoot: text, deploymentRoot: text, sourceDirectoryFileId: z.string().regex(/^[a-f0-9]{48}$/),
+  deploymentDirectoryFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentId: text })
+  .refine(value => { try { return value.deploymentId === selfEditDeploymentId(value.deploymentDirectoryFileId); } catch { return false; } });
 export const sourceWorkerCustodySchema = z.strictObject({ helper: z.strictObject({ program: text, digest }), pipeName: z.string().regex(/^[A-Za-z0-9-]{1,100}$/),
   lease: z.strictObject({ sourceGeneration: positive, generation: positive, owner: processIdentity }),
-  roots: z.strictObject({ sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/) }), controller });
+  roots: z.strictObject({ sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/) }), directories, controller });
 export { file as sourceWorkerFileReferenceSchema, processIdentity as sourceWorkerProcessSchema, sourceOperation as sourceWorkerOperationSchema };
 export const sourceWorkerEnvelopeSchema = z.strictObject({ version: z.literal(1), kind: z.literal("source_job"), jobId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/), startAttempt: positive,
   tenant: text, deploymentId: text, config: file, launch: z.strictObject({ manifest: file }),
   custody: sourceWorkerCustodySchema,
   operation: sourceOperation,
-  mode: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("initial") }), z.strictObject({ kind: z.literal("resume"), priorSource: sourceOperation.extend({ controller }) })]), outputPath: text });
+  mode: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("initial") }), z.strictObject({ kind: z.literal("resume"), priorSource: sourceOperation.extend({ controller }) })]), outputPath: text })
+  .refine(value => value.deploymentId === value.custody.directories.deploymentId);
 export type SourceWorkerEnvelope = z.infer<typeof sourceWorkerEnvelopeSchema>;
 export const sourceWorkerResultSchema = z.strictObject({ version: z.literal(1), kind: z.literal("source_result"), jobId: text, attempt: positive, revision: z.number().int().nonnegative().safe(), phase: z.enum(P), sourceMerged: z.boolean().nullable(), process: processIdentity });
 export type SourceWorkerResult = z.infer<typeof sourceWorkerResultSchema>;
@@ -136,6 +140,9 @@ export async function verifySourceWorkerCustody(input: { custody: SourceWorkerEn
     credential: async () => { throw new Error("source_worker_engine_credentials_unavailable"); } });
   await native.assert(input.signal);
   if (!isDeepStrictEqual(await native.currentLease(input.signal), custody.lease) || !isDeepStrictEqual(await native.roots(input.signal), custody.roots)) throw new Error("source_worker_custody_scope_invalid");
+  const actual = await native.registeredDirectories(input.signal);
+  if (!isDeepStrictEqual(actual, custody.directories) || canonicalSelfEditPath(actual.sourceRoot) !== canonicalSelfEditPath(custody.roots.sourceRoot) ||
+    canonicalSelfEditPath(actual.deploymentRoot) !== canonicalSelfEditPath(custody.roots.deploymentRoot)) throw new Error("source_worker_directory_scope_invalid");
   expectedController(await native.observeController(custody.controller.launchId, input.signal), custody.controller, "running");
   return native;
 }
@@ -344,7 +351,7 @@ if (import.meta.main) {
     await runSourceWorker({ path: args[1]!, digest: args[3]! });
     process.exit(0);
   } catch (error) {
-    const known = ["source_worker_private_reference_invalid", "source_worker_custody_scope_invalid", "source_worker_controller_unconfirmed", "source_worker_job_scope_invalid", "source_worker_module_not_installed", "source_worker_storage_scope_invalid", "source_worker_host_configuration_invalid", "source_worker_initial_or_retained_authority_unavailable", "source_worker_program_digest_invalid", "source_worker_git_resolution_invalid", "source_worker_runtime_open_unconfirmed", "source_worker_preparation_capture_unconfirmed", "source_worker_launch_flags_required", "source_worker_launch_identity_invalid", "source_worker_membership_unconfirmed", "source_worker_cleanup_unconfirmed"];
+    const known = ["source_worker_directory_scope_invalid", "source_worker_private_reference_invalid", "source_worker_custody_scope_invalid", "source_worker_controller_unconfirmed", "source_worker_job_scope_invalid", "source_worker_module_not_installed", "source_worker_storage_scope_invalid", "source_worker_host_configuration_invalid", "source_worker_initial_or_retained_authority_unavailable", "source_worker_program_digest_invalid", "source_worker_git_resolution_invalid", "source_worker_runtime_open_unconfirmed", "source_worker_preparation_capture_unconfirmed", "source_worker_launch_flags_required", "source_worker_launch_identity_invalid", "source_worker_membership_unconfirmed", "source_worker_cleanup_unconfirmed"];
     console.error(error instanceof Error && known.includes(error.message) ? error.message : "source_worker_refused"); process.exit(1);
   }
 }

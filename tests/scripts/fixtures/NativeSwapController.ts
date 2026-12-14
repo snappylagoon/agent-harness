@@ -32,7 +32,7 @@ let stage = "bootstrap";
 try {
   // The native handshake waiter, rather than a fabricated readiness fact, changes Starting to Bootstrapped.
   await withTimeout(5, async () => { for (;;) { try { await native.assert(AbortSignal.timeout(1000)); return; } catch { await Bun.sleep(10); } } }, () => new Error("STALE: native controller bootstrap"));
-  const fence = await NativePromotionFence.attachManaged(native, config.common, config.root, { jobId: config.jobId, attempt: 1, deploymentId: "fixture" }, AbortSignal.timeout(10000));
+  const fence = await NativePromotionFence.attachManaged(native, config.common, config.root, { jobId: config.jobId, attempt: 1, deploymentId: config.plan.deploymentId }, AbortSignal.timeout(10000));
   const controller = { launchId: config.controllerId, process, generation: bootstrap.generation };
   const directory = join(config.root, "jobs", config.jobId, "source", "1"); mkdirSync(directory, { recursive: true });
   const operationId = randomUUID(), intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: config.jobId, attempt: 1, sessionId: config.sessionId, owner: identity };
@@ -53,8 +53,8 @@ try {
   const workerBundle = scriptBundleFiles(`${config.worker}.manifest.json`);
   for (const file of workerBundle.files) await native.pin(file.path, AbortSignal.timeout(5000));
   const envelope = join(readDirectory, "read.json"), output = join(readDirectory, "result.json");
-  publishSwapFile(envelope, JSON.stringify({ version: 1, kind: "read_job", jobId: config.jobId, tenant: "default", deploymentId: "fixture", config: { path: configuration, digest: swapDigest(configuration) },
-    custody: { helper: { program: config.binary, digest: swapDigest(config.binary) }, pipeName: config.pipeName, lease: native.receipt, roots: await native.roots(AbortSignal.timeout(5000)), controller },
+  publishSwapFile(envelope, JSON.stringify({ version: 1, kind: "read_job", jobId: config.jobId, tenant: "default", deploymentId: config.plan.deploymentId, config: { path: configuration, digest: swapDigest(configuration) },
+    custody: { helper: { program: config.binary, digest: swapDigest(config.binary) }, pipeName: config.pipeName, lease: native.receipt, roots: await native.roots(AbortSignal.timeout(5000)), directories: await native.registeredDirectories(AbortSignal.timeout(5000)), controller },
     operation: { directory: readDirectory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, engine: { launchId: config.previous.launchId, ...config.previous.birth }, outputPath: output }));
   const readReceipt = await runSelfEditOwnedProcess({ owner: identity, jobId: config.jobId, attempt: 1, sessionId: config.sessionId, operationId: readId,
     executable: processExec(), arguments: ["--no-install", "--no-env-file", workerBundle.entryPath, "--envelope", envelope, "--digest", swapDigest(envelope)], cwd: readDirectory,

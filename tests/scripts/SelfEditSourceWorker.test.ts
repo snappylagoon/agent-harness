@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { sourceWorkerEnvelopeSchema, sourceWorkerConfigSchema, sourceWorkerHostOptions, readSourceWorkerReference, sourceWorkerResultSchema, assertSourceWorkerLaunchFlags, closeSourceWorkerResources } from "../../scripts/selfedit/SourceWorker";
 import { AiPermissionMode } from "@agent-harness/agent";
+import { selfEditDeploymentId } from "@agent-harness/core";
 import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 
 const roots: string[] = [];
@@ -13,9 +14,10 @@ const hash = (bytes: string) => createHash("sha256").update(bytes).digest("hex")
 function scope() {
   const root = mkdtempSync(join(tmpdir(), "source-worker-contract-")); roots.push(root);
   const ref = { path: join(root, "config.json"), digest: "a".repeat(64) }, identity = { pid: process.pid, createdAt: "123" };
-  const envelope = sourceWorkerEnvelopeSchema.parse({ version: 1, kind: "source_job", jobId: "synthetic", startAttempt: 1, tenant: "synthetic", deploymentId: "synthetic", config: ref,
+  const envelope = sourceWorkerEnvelopeSchema.parse({ version: 1, kind: "source_job", jobId: "synthetic", startAttempt: 1, tenant: "synthetic", deploymentId: selfEditDeploymentId("d".repeat(48)), config: ref,
     custody: { helper: { program: join(root, "owner.exe"), digest: ref.digest }, pipeName: "synthetic", lease: { sourceGeneration: 1, generation: 1, owner: identity },
-      roots: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceFileId: "a".repeat(48), deploymentFileId: "b".repeat(48) }, controller: { launchId: "fixture", generation: 1, process: identity } },
+      roots: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceFileId: "a".repeat(48), deploymentFileId: "b".repeat(48) },
+      directories: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceDirectoryFileId: "c".repeat(48), deploymentDirectoryFileId: "d".repeat(48), deploymentId: selfEditDeploymentId("d".repeat(48)) }, controller: { launchId: "fixture", generation: 1, process: identity } },
     operation: { directory: root, intent: ref }, launch: { manifest: ref }, mode: { kind: "initial" }, outputPath: join(root, "result.json") });
   const storageUrl = `libsql:${join(root, "data", "engine.db")}`;
   const config = sourceWorkerConfigSchema.parse({ version: 1, storageUrl, hostOptions: { tenant: "synthetic", plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: storageUrl } }],
@@ -24,6 +26,14 @@ function scope() {
       sameUserExposureAccepted: true, syncedExposureAccepted: false, policy: ref } });
   return { root, envelope, config };
 }
+test.each(["missing_directories", "wrong_deployment", "malformed_directory_id", "wrong_directory_deployment"])("worker directory contract refuses %s without a legacy fallback", kind => {
+  const { envelope } = scope();
+  if (kind === "missing_directories") expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, custody: { ...envelope.custody, directories: undefined } }).success).toBe(false);
+  if (kind === "wrong_deployment") expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, deploymentId: "unregistered" }).success).toBe(false);
+  if (kind === "malformed_directory_id") expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, custody: { ...envelope.custody, directories: { ...envelope.custody.directories, deploymentDirectoryFileId: "invalid" } } }).success).toBe(false);
+  if (kind === "wrong_directory_deployment") expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, custody: { ...envelope.custody, directories: { ...envelope.custody.directories, deploymentId: "unregistered" } } }).success).toBe(false);
+});
+
 test("worker preserves explicit captured agent grants/denials and required script artifact kind", () => {
   const { envelope, config } = scope(), original = structuredClone(config.hostOptions.agent);
   const options = sourceWorkerHostOptions(config, envelope);

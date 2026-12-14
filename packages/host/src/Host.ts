@@ -290,6 +290,7 @@ import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelIn
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
 import { lazyUnit } from "@agent-harness/storage/LazyUnit";
+import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
 
@@ -1142,7 +1143,11 @@ export function registryAgentSource(
   return {
     agentFor: async (session, config, options) => {
       // read the session's project binding now, before the file tools resolve its folder (they read the map, they cannot wait on the database)
-      const project = bindings === undefined ? null : await bindings.refresh(session);
+      const reading = (options.commit as Partial<ReadingSink>).reading;
+      const project = bindings === undefined ? null : reading === undefined
+        ? await bindings.refresh(session)
+        : await reading(async (uow) => await loadBinding(uow, session)) as Awaited<ReturnType<typeof loadBinding>>;
+      bindings?.set(session.id, project);
       bindings?.setReferences(session.id, referencePathsOf(config));
       // a session bound to an agent of the catalog: its overlay (`BoundAgent.ts`: instructions, skill and server selection, revision); null runs as before
       const bound = overlay === undefined ? null : await overlay(session, options);
@@ -1330,7 +1335,6 @@ class Host implements IHost {
   private readonly feed: ITurnFeed | null;
 
   /** Flows (requests, detached turns) on the one unit a store without concurrent units shares: a failure rolls the unit back only when it is alone on it. */
-  private sharing = 0;
   // SQLite shares a unit: project setup/savepoints and deletion must finish before
   // the next workspace command starts. PostgreSQL also locks the project row.
   private projectWorkspaceTail: Promise<unknown> = Promise.resolve();
@@ -1523,28 +1527,15 @@ class Host implements IHost {
     this.assertOpen("work");
     const service = this.storage;
     const unit = await service.unitOfWork();
-    const own = service.capabilities.concurrentUnits;
-    // a store without concurrent units has one unit for every flow: a turn running in it, and this request, share its transaction
-    if (!own) {
-      this.sharing += 1;
-    }
     let result: T;
     try {
       result = await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides));
       await unit.commit();
     } catch (error) {
-      // a rollback of the shared unit would also drop what a turn running beside this request has written and not committed: it is
-      // done only by a flow that is alone on the unit (the services refuse before they write, so a failed request leaves little behind)
-      if (own || this.sharing === 1) {
-        await unit.rollback();
-      }
+      await unit.rollback();
       throw error;
     } finally {
-      if (own) {
-        await unit[Symbol.asyncDispose]();
-      } else {
-        this.sharing -= 1;
-      }
+      await unit[Symbol.asyncDispose]();
     }
     // what the work wrote may have queued embeddings: the drain goes now rather than at its next interval
     this.runner.nudge(HostLoop.Embedding);
@@ -2803,16 +2794,16 @@ class Host implements IHost {
     void run.finally(() => this.detached.delete(run));
   }
 
-  /** An env for a stream: a unit of its own where the store has them, else the shared one; `release` ends it. */
+  /** An env for a stream, with its own logical unit; `release` settles and disposes it. */
   private async streamEnv(): Promise<{ readonly env: SessionEnv; release(): Promise<void> }> {
     const service = this.storage;
     const unit = await service.unitOfWork();
-    const own = service.capabilities.concurrentUnits;
     return {
       env: liveSessionEnv(this.kernel.root, unit, this.fixed(), {}),
       release: async () => {
-        await unit.commit();
-        if (own) {
+        try {
+          await unit.commit();
+        } finally {
           await unit[Symbol.asyncDispose]();
         }
       },

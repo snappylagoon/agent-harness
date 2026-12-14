@@ -10,6 +10,7 @@ import { createHost } from "@agent-harness/host";
 import type { HostOptions, IHost } from "@agent-harness/host";
 import { SessionConfigSchema } from "@agent-harness/sessions/records/Settings";
 import { newSessionApprovalAsk } from "@agent-harness/sessions/records/ApprovalAsk";
+import { requestTakenBy } from "@agent-harness/sessions/records/Request";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { updateSessionTypeSettings } from "@agent-harness/sessions/services/SessionTypeSettings";
 import { ScriptedGenerator, answer, toolCall } from "../agent/EngineSupport";
@@ -237,6 +238,27 @@ describe("turns: cancel and steer", () => {
     const out = await host.steer({ caller: ann, sessionId: session.id, message: "by the way" });
     expect(out.turn?.state).toBe("pending");
     await until(async () => (await stateOf(host, session.id, out.turn!.id)) === "final_answer", "the turn ends");
+  });
+
+  test("a steer commits while the model waits and is applied by the active turn", async () => {
+    const model = new GatedModel(toolCall("echo", { input: { text: "x" } }), answer("done"));
+    const host = await open(model, {}, { tools: runtimeWithRuns().runtime });
+    const { sessionId, turnId } = await started(host);
+    await model.reached;
+    try {
+      const steered = await host.steer({ caller: ann, sessionId, message: "current turn steer", whenIdle: "refuse" });
+      expect(steered.request.sessionId).toBe(sessionId);
+      await until(async () => host.withEnv(async env => {
+        const request = await env.uow.requests.get(steered.request.id);
+        return request !== null && requestTakenBy(request) === turnId;
+      }), "the active journal takes the steer while the model waits");
+      model.release();
+      await until(async () => (await stateOf(host, sessionId, turnId)) === "final_answer", "the steered turn ends");
+      const request = await host.withEnv(async env => await env.uow.requests.get(steered.request.id));
+      expect(request?.appliedToTurnId).toBe(turnId);
+    } finally {
+      model.release();
+    }
   });
 });
 

@@ -8,7 +8,7 @@
 import { buildSessionTrace } from "@agent-harness/plugin-trace";
 import type { ISessionTrace, TraceArchive } from "@agent-harness/plugin-trace";
 import type { AiCaller } from "@agent-harness/core";
-import { SessionAction, SessionRefused, getTurnTrace, loadSession, streamTurnTrace } from "@agent-harness/sessions/services";
+import { SessionAction, SessionRefused, getTurnTrace, loadSession, openTurnTrace } from "@agent-harness/sessions/services";
 import type { GetTurnTraceInput, GetTurnTraceOutput, StreamTurnTraceInput, TraceLine } from "@agent-harness/sessions/services";
 import type { OpsHost } from "./Context";
 
@@ -20,10 +20,10 @@ export async function hostGetTurnTrace(host: OpsHost, input: GetTurnTraceInput):
 
 /**
  * The trace lines of a turn in `seq` order. The access and turn checks run when the first line is asked for, so a refusal
- * comes from the first `next()`. Reads on the host's own unit: nothing is written.
+ * comes from the first `next()`. Settle the access/span read before streaming blobs.
  */
 export async function* hostStreamTurnTrace(host: OpsHost, input: StreamTurnTraceInput): AsyncGenerator<TraceLine, void, undefined> {
-  yield* streamTurnTrace(await host.env(), input);
+  yield* await host.withEnv(env => openTurnTrace(env, input));
 }
 
 export async function hostBuildSessionTrace(host: OpsHost, input: BuildSessionTraceInput): Promise<ISessionTrace> {

@@ -128,6 +128,8 @@ export class SelfEditBindings {
     return { prepare: runner.prepare.bind(runner), run: async input => {
       const frame = this.input.parent.pending();
       if (!frame || frame.step.emit.turnId !== this.input.parent.turnId || frame.context.turn.turnId !== this.input.parent.turnId || frame.step.caller?.id !== this.input.caller.id || frame.step.cancellation.requested !== null) throw new Error("Actual parent invocation is unavailable for delegation");
+      const configured = this.input.parent.agent.configuredDelegates.find(delegate => delegate.name === input.delegate.delegate.name);
+      if (!configured || configured.agent !== input.delegate.delegate.agent || !isDeepStrictEqual(configured, input.delegate.delegate)) throw new Error("Configured parent delegate differs");
       frame.step.permissions = this.policy!.grant(frame.step.permissions ?? {});
       frame.step.autoApprove = this.policy!.autoApprove(frame.step.autoApprove);
       const delegation = await this.read(unit => unit.toolCalls.get(this.input.parent.turnId, input.delegate.callId));

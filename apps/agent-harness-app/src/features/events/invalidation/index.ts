@@ -50,6 +50,20 @@ export const NO_UI_EFFECT: readonly string[] = [
 const prefixOf = (type: string): string => type.split(".")[0]!;
 
 /**
+ * The subscribed types the host publishes: an exact entry stays when listed, a `<domain>.*` pattern when the host lists a type of the domain.
+ * An absent host list is unknown: everything stays.
+ */
+export function intersectTypes(types: readonly string[], hostTypes: readonly string[] | undefined): string[] {
+  if (hostTypes === undefined) return [...types];
+  return types.filter((type) => (type.endsWith(".*") ? hostTypes.some((one) => prefixOf(one) === type.slice(0, -2)) : hostTypes.includes(type)));
+}
+
+/** True only when the host list is present and has a type of `domain` (the prefix before the dot, for example `issue`). */
+export function hostPublishes(hostTypes: readonly string[] | undefined, domain: string): boolean {
+  return hostTypes?.some((one) => prefixOf(one) === domain) === true;
+}
+
+/**
  * The topic patterns to subscribe to. The wire allows 32 patterns at most, so the types of a domain whose every EventType member is mapped
  * collapse to `<domain>.*`; a domain with an unmapped member (for example `ui_plugin`) stays exact. The restart notice is added by the caller.
  */

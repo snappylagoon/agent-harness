@@ -29,8 +29,22 @@ export interface BrowserActionRecord extends BrowserRecordBase {
   kind: "action"; pageId: string; caller: AiCaller; requestHash: string; request: BrowserControllerRequest; state: BrowserActionState;
 }
 export interface BrowserCaptureRecord extends BrowserRecordBase {
-  kind: "capture"; pageId: string; actionId: string; candidate: BrowserCapture;
-  state: { phase: "staged"; dataBase64: string } | { phase: "stored" | "ready"; blobKey: string } | { phase: "cleaned" };
+  kind: "capture"; pageId: string; actionId: string; identity: BrowserControllerIdentity; candidate: BrowserCapture;
+  nativeRelease: "pending" | "released" | "cleanup_unconfirmed";
+  state: { phase: "awaiting_bytes" } | { phase: "staged"; dataBase64: string } | { phase: "stored"; dataBase64: string; blobKey: string } | { phase: "ready"; blobKey: string } | { phase: "cleanup_pending"; blobKey: string } | { phase: "cleaned"; blobKey: string } | { phase: "discarded" };
+}
+export const browserCaptureId = (actionId: string): string => `bc_${actionId}`;
+export type BrowserCaptureEvent = { kind: "stage"; dataBase64: string } | { kind: "store"; blobKey: string } | { kind: "commit" } | { kind: "discard" } | { kind: "abandon"; blobKey: string } | { kind: "clean" };
+/** Receipt -> awaiting bytes -> staged -> stored -> ready; abandoned staging retains a cleanup key until collected. */
+export function nextBrowserCapture(state: BrowserCaptureRecord["state"], event: BrowserCaptureEvent): BrowserCaptureRecord["state"] {
+  switch (event.kind) {
+    case "stage": return state.phase === "awaiting_bytes" ? { phase: "staged", dataBase64: event.dataBase64 } : state;
+    case "store": return state.phase === "staged" || state.phase === "stored" ? { phase: "stored", dataBase64: state.dataBase64, blobKey: event.blobKey } : state;
+    case "commit": return state.phase === "stored" ? { phase: "ready", blobKey: state.blobKey } : state;
+    case "discard": return state.phase === "awaiting_bytes" ? { phase: "discarded" } : state;
+    case "abandon": return state.phase === "staged" || state.phase === "stored" ? { phase: "cleanup_pending", blobKey: event.blobKey } : state;
+    case "clean": return state.phase === "cleanup_pending" ? { phase: "cleaned", blobKey: state.blobKey } : state;
+  }
 }
 export type BrowserAutomationRecord = BrowserGrant | BrowserPage | BrowserActionRecord | BrowserCaptureRecord;
 export type BrowserActionEvent = { kind: "claim" } | { kind: "receipt"; receipt: BrowserActionReceipt } | { kind: "capture_committed" };

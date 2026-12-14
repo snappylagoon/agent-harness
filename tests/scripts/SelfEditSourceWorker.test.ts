@@ -32,7 +32,7 @@ test("worker preserves explicit captured agent grants/denials and required scrip
   expect(Object.hasOwn(options.modules, "@agent-harness/plugin-providers/Fake")).toBe(true);
   expect(sourceWorkerConfigSchema.safeParse({ ...config, source: { ...config.source, artifactKind: undefined } }).success).toBe(false);
 });
-test.each(["unknown_envelope", "resume_without_prior", "unknown_custody", "module", "raw_env", "raw_token", "storage_mismatch", "network_storage", "outside_data", "host_override"])("private source configuration refuses %s", kind => {
+test.each(["unknown_envelope", "resume_without_prior", "unknown_custody", "module", "raw_env", "raw_token", "raw_approver", "storage_mismatch", "network_storage", "outside_data", "host_override"])("private source configuration refuses %s", kind => {
   const { envelope, config } = scope();
   if (kind === "unknown_envelope") { expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, allow: true }).success).toBe(false); return; }
   if (kind === "resume_without_prior") { expect(sourceWorkerEnvelopeSchema.safeParse({ ...envelope, mode: { kind: "resume" } }).success).toBe(false); return; }
@@ -41,6 +41,7 @@ test.each(["unknown_envelope", "resume_without_prior", "unknown_custody", "modul
   if (kind === "module") host.plugins = [{ id: "storage", module: "file:///untrusted.ts" }];
   if (kind === "raw_env") host.secrets = { providers: ["env"], env: { BUILD_CREDENTIAL: "synthetic_canary" } };
   if (kind === "raw_token") host.agent = { model: "fake:scripted", token: "synthetic_canary" };
+  if (kind === "raw_approver") host.agent = { model: "fake:scripted", approver: { allow: true } };
   if (kind === "storage_mismatch") config.storageUrl += "-different";
   if (kind === "network_storage") { config.storageUrl = "postgres://synthetic.invalid/unused"; host.plugins = [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: config.storageUrl } }]; }
   if (kind === "outside_data") { config.storageUrl = `libsql:${join(envelope.custody.roots.deploymentRoot, "outside.db")}`; host.plugins = [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: config.storageUrl } }]; }

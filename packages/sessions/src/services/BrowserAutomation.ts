@@ -56,6 +56,18 @@ export async function authorizeBrowser(env: SessionEnv, input: { caller: AiCalle
   return stored;
 }
 export async function getBrowserRecord(env: SessionEnv, input: { caller: AiCaller; id: string }, scope: BrowserServiceAuthority) { return owned(env, input.caller, input.id, scope, SessionAction.View); }
+export async function browserFixtureSession(env: SessionEnv, input: { caller: AiCaller; sessionId: string }, scope: BrowserServiceAuthority) {
+  if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must own the browser fixture");
+  const found = await session(env, input.caller, input.sessionId, scope, SessionAction.Admin);
+  if (found.createdAt === null) return invalid("fixture session creation identity unavailable");
+  return { ...found, createdAt: found.createdAt };
+}
+export async function browserActionAuthorized(env: SessionEnv, action: BrowserActionRecord, scope: BrowserServiceAuthority): Promise<boolean> {
+  try { await session(env, action.caller, action.sessionId, scope, SessionAction.Run); }
+  catch (error) { if (error instanceof SessionNotFound || error instanceof SessionForbidden) return false; throw error; }
+  const grant = await env.uow.browserAutomation.get(action.request.identity.grantId);
+  return grant?.kind === "grant" && live(grant, scope, at(env));
+}
 export async function pendingBrowserActions(env: SessionEnv, input: { caller: AiCaller; sessionId: string; limit?: number }, scope: BrowserServiceAuthority) {
   await session(env, input.caller, input.sessionId, scope, SessionAction.View);
   const limit = input.limit ?? 50;
@@ -108,7 +120,7 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
     page = await save(env, { ...page, state: { phase: "busy", actionId, prior: page.state.phase === "ready" ? page.state.observation : observed === null ? null : { page: observed, snapshot: null } } });
   }
   const request = browserControllerRequest({ identity: page.identity, actionId, cleanupOperationId: page.cleanup.operationId, deadlineAt: Math.min(at(env) + BROWSER_CONTROLLER_LIMITS.actionDurationMs, grant.expiresAt), authority: { navigation: grant.navigation, screenshots: grant.screenshots }, action: input.action });
-  const action: BrowserActionRecord = { ...base(env, input.caller, input.sessionId, input.requestId, scope), id: actionId, kind: "action", pageId: page.id, requestHash, request, state: { phase: "queued" } };
+  const action: BrowserActionRecord = { ...base(env, input.caller, input.sessionId, input.requestId, scope), id: actionId, kind: "action", caller: { ...input.caller }, pageId: page.id, requestHash, request, state: { phase: "queued" } };
   const stored = await env.uow.browserAutomation.add(action);
   return stored.kind === "action" && stored.id === action.id ? stored : conflict();
 }
@@ -116,6 +128,7 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
 export async function claimBrowserAction(env: SessionEnv, actionId: string, reference: BrowserControllerReference, scope: BrowserServiceAuthority) {
   const action = await env.uow.browserAutomation.get(actionId);
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== "queued" || action.request.deadlineAt <= at(env) || action.request.identity.controllerInstanceId !== reference.controllerInstanceId || action.request.identity.controllerEpoch !== reference.controllerEpoch || reference.controllerInstanceId !== scope.controller?.controllerInstanceId || reference.controllerEpoch !== scope.controller.controllerEpoch) return null;
+  if (!(await browserActionAuthorized(env, action, scope))) return null;
   const grant = await env.uow.browserAutomation.get(action.request.identity.grantId);
   const page = await env.uow.browserAutomation.get(action.pageId);
   if (grant?.kind !== "grant" || !live(grant, scope, at(env)) || page?.kind !== "page" || page.state.phase !== "busy" || page.state.actionId !== action.id) return null;
@@ -136,6 +149,8 @@ export async function acceptBrowserReceipt(env: SessionEnv, value: BrowserAction
   const receipt = browserActionReceipt(value);
   const action = await env.uow.browserAutomation.get(receipt.actionId);
   if (action?.kind !== "action" || action.tenant !== scope.tenant || action.state.phase !== "claimed" || !browserControllerIdentityMatches(action.request.identity, receipt.identity) || !accepts(action, receipt) || receipt.identity.controllerInstanceId !== scope.controller?.controllerInstanceId || receipt.identity.controllerEpoch !== scope.controller.controllerEpoch) return null;
+  if (action.request.deadlineAt <= at(env)) return stopAction(env, action, "expired");
+  if (!(await browserActionAuthorized(env, action, scope))) return null;
   const page = await env.uow.browserAutomation.get(action.pageId);
   const grant = await env.uow.browserAutomation.get(receipt.identity.grantId);
   if (page?.kind !== "page" || page.state.phase !== "busy" || page.state.actionId !== action.id || grant?.kind !== "grant" || !live(grant, scope, at(env))) return null;
@@ -146,6 +161,10 @@ export async function acceptBrowserReceipt(env: SessionEnv, value: BrowserAction
   if ("pageEpoch" in receipt && action.request.action.kind !== "open") {
     const expected = action.request.action.expectedPageEpoch;
     if (receipt.pageEpoch < expected || receipt.pageEpoch === expected && page.state.prior !== null && receipt.documentId !== page.state.prior.page.documentId) return null;
+  }
+  if (receipt.kind === "refused" && receipt.currentPage && action.request.action.kind !== "open") {
+    const expected = action.request.action.expectedPageEpoch;
+    if (receipt.currentPage.pageEpoch < expected || receipt.currentPage.pageEpoch === expected && page.state.prior !== null && receipt.currentPage.documentId !== page.state.prior.page.documentId) return null;
   }
   const saved = await save(env, { ...action, state: nextBrowserAction(action.state, { kind: "receipt", receipt }) });
   if (saved.state.phase === "capture_pending") return saved;
@@ -177,7 +196,8 @@ async function stopAction(env: SessionEnv, action: BrowserActionRecord, reason: 
     const state: BrowserPage["state"] = reason === "revoked" ? { phase: "closed", reason }
       : receipt.kind === "uncertain" ? { phase: "uncertain", page: page.state.prior?.page ?? null }
       : page.state.prior ? { phase: "ready", observation: page.state.prior } : { phase: "closed", reason };
-    await save(env, { ...page, state });
+    const cleanup = action.state.phase === "queued" && action.request.action.kind === "open" && page.state.prior === null ? { ...page.cleanup, phase: "confirmed" as const } : page.cleanup;
+    await save(env, { ...page, state, cleanup });
   }
   return saved;
 }
@@ -206,7 +226,7 @@ export async function reconcileBrowserActions(env: SessionEnv, sessionId: string
   for (const record of await env.uow.browserAutomation.list("action", sessionId, 200)) {
     if (record.kind !== "action" || record.tenant !== scope.tenant || record.state.phase === "terminal") continue;
     const grant = await env.uow.browserAutomation.get(record.request.identity.grantId);
-    if (grant?.kind !== "grant" || !live(grant, scope, at(env)) || scope.controller?.controllerInstanceId !== record.request.identity.controllerInstanceId || scope.controller.controllerEpoch !== record.request.identity.controllerEpoch) await stopAction(env, record, "revoked");
+    if (grant?.kind !== "grant" || !(await browserActionAuthorized(env, record, scope)) || scope.controller?.controllerInstanceId !== record.request.identity.controllerInstanceId || scope.controller.controllerEpoch !== record.request.identity.controllerEpoch) await stopAction(env, record, "revoked");
     else if (record.request.deadlineAt <= at(env)) await stopAction(env, record, "expired");
   }
 }

@@ -1,4 +1,4 @@
-import type { BrowserControllerRequest, BrowserControllerIdentity, BrowserCurrentPage, BrowserActionReceipt, BrowserNavigationAuthority, BrowserCapture, BrowserFixtureCleanupReference } from "@agent-harness/core";
+import type { AiCaller, BrowserControllerRequest, BrowserControllerIdentity, BrowserCurrentPage, BrowserActionReceipt, BrowserNavigationAuthority, BrowserCapture, BrowserFixtureCleanupReference } from "@agent-harness/core";
 import { BrowserActionPhase } from "@agent-harness/core";
 export { BrowserActionPhase } from "@agent-harness/core";
 
@@ -26,7 +26,7 @@ export type BrowserActionState =
   | { phase: "capture_pending"; receipt: Extract<BrowserActionReceipt, { kind: "screenshot" }> }
   | { phase: "terminal"; receipt: BrowserActionReceipt };
 export interface BrowserActionRecord extends BrowserRecordBase {
-  kind: "action"; pageId: string; requestHash: string; request: BrowserControllerRequest; state: BrowserActionState;
+  kind: "action"; pageId: string; caller: AiCaller; requestHash: string; request: BrowserControllerRequest; state: BrowserActionState;
 }
 export interface BrowserCaptureRecord extends BrowserRecordBase {
   kind: "capture"; pageId: string; actionId: string; candidate: BrowserCapture;

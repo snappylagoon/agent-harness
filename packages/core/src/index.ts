@@ -190,5 +190,6 @@ export * from "./DelegateTalk";
 export * from "./selfedit/State";
 export * from "./selfedit/Request";
 export * from "./selfedit/Deployment";
+export * from "./selfedit/Discovery";
 
 export { aiMessagesOpenToolUseIds } from "./generation/index";

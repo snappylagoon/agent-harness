@@ -7,6 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 import { createEndpointRef } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
+import { NO_UI_EFFECT } from "@agent-harness/app/features/events/invalidation";
 import { INVALIDATES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 
@@ -292,4 +293,13 @@ describe("stopping", () => {
     await sleep(4 * busTiming.debounceMs);
     expect(calls.length).toBe(2);
   });
+});
+
+test("every EventType member is mapped in INVALIDATES or listed as no-UI", () => {
+  for (const type of Object.values(EventType)) {
+    const mapped = type in INVALIDATES;
+    const noUi = NO_UI_EFFECT.includes(type);
+    expect({ type, mapped: mapped || noUi }).toEqual({ type, mapped: true });
+    expect({ type, both: mapped && noUi }).toEqual({ type, both: false });
+  }
 });

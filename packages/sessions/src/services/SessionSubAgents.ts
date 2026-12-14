@@ -18,7 +18,7 @@
 
 import type { AiAgent } from "@agent-harness/agent/Agent";
 import type { AiDelegate, AiDelegateRun, IAiDelegateRunner } from "@agent-harness/agent/Delegates";
-import { aiAgentResponseOutputText, type IAiToolRuntime } from "@agent-harness/agent";
+import { aiAgentResponseOutputText, type IAiToolRuntime, AiToolAccess } from "@agent-harness/agent";
 import { AiAgentConfigSchema, resolveApprovalSettings } from "@agent-harness/agent/records/AgentConfig";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
 import { aiPermissionSettingsInherited, type AiPermissionSettings } from "@agent-harness/agent";
@@ -116,15 +116,18 @@ export interface TrustedDelegateBinding {
   readonly issueId: string;
   readonly runtime: IAiToolRuntime;
   readonly permissions: AiPermissionSettings;
+  readonly autoApprove?: AiToolAccess | null;
   validate(): Promise<void>;
+  /** Source construction already owns an uncommitted turn unit; do not open a competing reader there. */
+  validateInUnit?(env: SessionEnv): Promise<void>;
   beforeExecute(input: { readonly env: SessionEnv; readonly child: Session; readonly childTurnId: string }): Promise<void>;
   afterCommit(): void | Promise<void>;
 }
 
 class ScopedDelegateSource implements IAgentSource {
-  constructor(private readonly inner: IAgentSource, private readonly scope: TrustedDelegateBinding) {}
+  constructor(private readonly inner: IAgentSource, private readonly scope: TrustedDelegateBinding, private readonly env: SessionEnv) {}
   async agentFor(session: Session, config: SessionConfig, options: AgentForOptions): Promise<AiAgent | BuiltAgent> {
-    await this.scope.validate();
+    if (this.scope.validateInUnit) await this.scope.validateInUnit(this.env); else await this.scope.validate();
     const built = await this.inner.agentFor(session, config, options);
     const original = isBuiltAgent(built) ? built.agent : built;
     if (original.harness.name !== HARNESS_NAME) throw new Error("Scoped children require the internal tool boundary");
@@ -179,7 +182,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       uow: unit,
       agents: catalogId === null || this.env.agents === null ? new DelegateAgentSource(input.delegate.agent, approver) : new CatalogDelegateSource(this.env.agents, approver),
     };
-    if (this.binding) childEnv = { ...childEnv, agents: new ScopedDelegateSource(childEnv.agents!, this.binding) };
+    if (this.binding) childEnv = { ...childEnv, agents: new ScopedDelegateSource(childEnv.agents!, this.binding, childEnv) };
     // the issue the lead gave it, read in the lead's project (a failure is logged: the delegate runs without it)
     let issues: IssueService | null = null;
     let issue: Issue | null = null;
@@ -233,7 +236,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
           sessionId: child.id,
           version: 1,
           // A catalog delegate's agent is only a fallback placeholder; its real definition is bound by CatalogDelegateSource.
-          config: { agent: { permissions: aiPermissionSettingsInherited(aiPermissionSettingsInherited(this.permissions, this.binding?.permissions), catalogId === null ? input.delegate.agent.settings.permissions : undefined) }, references: { paths: this.binding ? [] : references } },
+          config: { agent: { permissions: aiPermissionSettingsInherited(aiPermissionSettingsInherited(this.permissions, this.binding?.permissions), catalogId === null ? input.delegate.agent.settings.permissions : undefined), ...(this.binding ? { approvals: { autoApprove: this.binding.autoApprove === AiToolAccess.Unknown ? null : this.binding.autoApprove ?? null } } : {}) }, references: { paths: this.binding ? [] : references } },
           createdAt: this.env.clock.now(),
           createdBy: caller.id,
         }),

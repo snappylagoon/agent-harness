@@ -11,6 +11,7 @@ import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host"
 import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
 import { startApiServer } from "./Server";
 import type { ApiServer } from "./Server";
+import { DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission } from "./DeploymentAdmission";
 
 // the API program and `agha serve`: build a host from a plugins file and the environment, serve it, print where it listens.
 
@@ -52,7 +53,7 @@ function parse(argv: readonly string[]): Parsed {
   const flags = new Set<string>();
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index]!;
-    if (arg === "--exit-on-stdin-close" || arg === "--help" || arg === "--check" || arg === "--allow-downgrade") {
+    if (arg === "--exit-on-stdin-close" || arg === "--help" || arg === "--check" || arg === "--allow-downgrade" || arg === "--no-env-file") {
       flags.add(arg.slice(2));
     } else if (arg.startsWith("--") && index + 1 < argv.length) {
       const name = arg.slice(2);
@@ -147,7 +148,8 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   }
   const allowDowngrade = flags.has("allow-downgrade") || env[ALLOW_DOWNGRADE_ENV] === "1";
   if (flags.has("check")) {
-    const report = await preflight(storageUrlOf(plugins), allowDowngrade);
+    const snapshot = values.get("check-database")?.[0];
+    const report = await preflight(snapshot === undefined ? storageUrlOf(plugins) : `sqlite:${resolve(snapshot)}`, allowDowngrade);
     plainOut(JSON.stringify(report));
     if (!report.old_build_tolerates) {
       throw new PreflightNotToleratedError(report);
@@ -212,6 +214,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const origins = values.get("cors-origin") ?? (fromEnv.length > 0 ? fromEnv : undefined);
   const server = await startApiServer({
     host,
+    ...(env[DEPLOYMENT_RECEIPT_ENV] ? { deploymentAdmission: new DeploymentAdmission(env[DEPLOYMENT_RECEIPT_ENV], Number(env[DEPLOYMENT_GENERATION_ENV])) } : {}),
     ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
     ...(port === undefined ? {} : { port: Number(port) }),
     ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),

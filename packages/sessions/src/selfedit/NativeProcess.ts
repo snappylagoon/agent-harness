@@ -1,5 +1,6 @@
 /// <reference path="./SecretFilesAssets.d.ts" />
 import { spawn, spawnSync } from "node:child_process";
+import { selfEditWindowsTools } from "./Windows";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { noLinks } from "./SecretFiles";
@@ -44,9 +45,8 @@ export function observeSelfEditOperation(intent: SelfEditOperationIntent, direct
       if (receipt.operationId !== intent.operationId || receipt.jobName !== intent.jobName || receipt.jobId !== intent.jobId || receipt.attempt !== intent.attempt || receipt.sessionId !== intent.sessionId || receipt.activeProcesses !== 0 || !Number.isSafeInteger(receipt.processId) || !/^\d+$/.test(receipt.creationTime) || !Number.isSafeInteger(receipt.exitCode) || typeof receipt.timedOut !== "boolean" || !Number.isSafeInteger(receipt.durationMs) || receipt.durationMs < 0) return unconfirmed;
       return { state: "stopped", evidence: "completion" };
     }
-    const environment: Record<string, string> = {};
-    for (const name of ["PATH", "SystemRoot", "TEMP", "TMP"]) if (process.env[name] !== undefined) environment[name] = process.env[name]!;
-    const query = spawnSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(nativeScript, "utf16le").toString("base64")], { env: environment, windowsHide: true, timeout: 20_000, encoding: "utf8", maxBuffer: 64 * 1024, input: `${JSON.stringify({ mode: "query", jobName: intent.jobName, ownerProcessId: intent.owner.processId, ownerCreationTime: intent.owner.creationTime })}\n` });
+    const tools = selfEditWindowsTools();
+    const query = spawnSync(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", Buffer.from(nativeScript, "utf16le").toString("base64")], { env: tools.environment, windowsHide: true, timeout: 20_000, encoding: "utf8", maxBuffer: 64 * 1024, input: `${JSON.stringify({ mode: "query", jobName: intent.jobName, ownerProcessId: intent.owner.processId, ownerCreationTime: intent.owner.creationTime })}\n` });
     if (query.status !== 0 || query.error) return unconfirmed;
     const observation = JSON.parse(query.stdout) as { owner: string; activeProcesses: number };
     return observation.owner === "exited" && (observation.activeProcesses === 0 || observation.activeProcesses === -1) ? { state: "stopped", evidence: "exited_owner_empty_job" } : unconfirmed;
@@ -59,7 +59,8 @@ export function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput): Promi
   if (input.owner.processId !== process.pid || !/^\d+$/.test(input.owner.creationTime)) throw new Error("Operation owner identity differs from this process");
   const command = Buffer.from(nativeScript, "utf16le").toString("base64");
   return new Promise((done, fail) => {
-    const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-EncodedCommand", command], { env: input.environment, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
+    const tools = selfEditWindowsTools();
+    const child = spawn(tools.executable, ["-NoProfile", "-NonInteractive", "-EncodedCommand", command], { env: { ...tools.environment, ...input.environment }, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
     const jobName = `Local\\selfedit-${input.operationId}`;
     let outputRefused = false;
     child.stdin.on("error", () => undefined);

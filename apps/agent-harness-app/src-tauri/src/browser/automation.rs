@@ -7,6 +7,7 @@
 //! Each action ID is consumed once. Navigation invalidates every element ref;
 //! same-document input revalidates the original document/backend node immediately.
 use super::{
+    automation_cleanup::{self, Completion, CompletionState, PageCleanup},
     automation_contract::{Action, Identity, Request},
     automation_relay, windows,
 };
@@ -22,6 +23,7 @@ use std::{
     sync::{
         atomic::{AtomicU64, Ordering},
         mpsc::{self, SyncSender},
+        Arc,
     },
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -77,6 +79,17 @@ struct Pane {
     snapshot: RefCell<Option<Snapshot>>,
     sequence: Cell<u64>,
     active: RefCell<Option<Rc<Operation>>>,
+    cleanup_operation_id: String,
+    cleanup: RefCell<Option<PageCleanup>>,
+    completion: Arc<Completion>,
+    disposal: Cell<Disposal>,
+    app: Option<tauri::AppHandle>,
+}
+#[derive(Clone, Copy)]
+enum Disposal {
+    Open,
+    Pending,
+    Settled,
 }
 enum Claim {
     Prepared(Request),
@@ -102,8 +115,10 @@ fn epoch(p: &Pane) -> Option<u64> {
         _ => None,
     }
 }
-fn store(request: Request) -> Result<Value, String> {
-    request.validate(now()).map_err(|e|format!("Stale private claim: {e:?}"))?;
+fn store(request: Request, app: Option<tauri::AppHandle>) -> Result<Value, String> {
+    request
+        .validate(now())
+        .map_err(|e| format!("Stale private claim: {e:?}"))?;
     CLAIMS.with(|c| -> Result<(), String> {
         if c.borrow().len() >= 256 || c.borrow().contains_key(&request.action_id) {
             return Err("Action already consumed or controller capacity exhausted".into());
@@ -133,13 +148,21 @@ fn store(request: Request) -> Result<Value, String> {
                     snapshot: RefCell::new(None),
                     sequence: Cell::new(0),
                     active: RefCell::new(None),
+                    cleanup_operation_id: request.cleanup_operation_id.clone(),
+                    cleanup: RefCell::new(None),
+                    completion: Completion::new(),
+                    disposal: Cell::new(Disposal::Open),
+                    app,
                 }),
             )
         });
         scope
     } else {
         let p = pane(&request.identity.instance_id).ok_or("Automation instance unavailable")?;
-        if p.identity != request.identity || p.authority != request.authority {
+        if p.identity != request.identity
+            || p.authority != request.authority
+            || p.cleanup_operation_id != request.cleanup_operation_id
+        {
             return Err("Automation identity/authority changed".into());
         }
         p.scope.clone()
@@ -305,28 +328,91 @@ pub(super) fn reset() {
         revoke_pane(&p);
     }
 }
+pub(super) fn retain(instance: &str, view: &wry::WebView) -> Result<(), String> {
+    if let Some(p) = pane(instance) {
+        *p.cleanup.borrow_mut() = Some(PageCleanup::retain(view)?);
+    }
+    Ok(())
+}
+pub(super) fn closing(instance: &str, success: bool) {
+    if let Some(p) = pane(instance) {
+        if let Some(cleanup) = p.cleanup.borrow().as_ref() {
+            cleanup.closed(success);
+        }
+    }
+}
+fn page_release(p: &Pane) -> Value {
+    let fixture = match &p.authority.navigation {
+        super::automation_contract::Navigation::OwnedLocalFixture {
+            fixture_grant_id,
+            listener_identity,
+            listener_generation,
+            ..
+        } => {
+            json!({"fixture_grant_id":fixture_grant_id,"listener_identity":listener_identity,"listener_generation":listener_generation})
+        }
+        _ => Value::Null,
+    };
+    json!({"identity":p.identity,"cleanup_operation_id":p.cleanup_operation_id,"fixture":fixture,"kind":"cleanup_unconfirmed"})
+}
+pub(super) fn cleanup_completed(
+    instance: &str,
+    completion: Arc<Completion>,
+    native_closed: bool,
+    published: bool,
+) {
+    if let Some(p) = pane(instance) {
+        if native_closed {
+            let resource = p.cleanup.borrow_mut().take();
+            drop(resource);
+        }
+        p.disposal.set(Disposal::Settled);
+    }
+    if published && native_closed {
+        PANES.with(|p| p.borrow_mut().remove(instance));
+    }
+    completion.finish(native_closed, published);
+}
 pub(super) fn disposed(instance: &str) {
     if let Some(p) = pane(instance) {
         revoke_pane(&p);
-        if let Some(root) = p.root.borrow_mut().take() {
-            // Drop of the exact owned WebView precedes this cleanup. No process enumeration
-            // or kill by executable name; only this exclusive task profile is touched.
-            std::thread::spawn(move || {
-                let end = Instant::now() + Duration::from_secs(30);
-                loop {
-                    match std::fs::remove_dir_all(&root) {
-                        Ok(()) => break,
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-                        Err(_) => {
-                            if Instant::now() >= end {
-                                eprintln!("Browser automation profile cleanup unconfirmed");
-                                break;
-                            }
-                            std::thread::sleep(Duration::from_millis(250));
-                        }
-                    }
-                }
-            });
+        if matches!(p.disposal.get(), Disposal::Pending) {
+            return;
+        }
+        let proven = matches!(
+            p.completion.wait(Instant::now()),
+            CompletionState::Finished {
+                native_closed: true,
+                ..
+            }
+        );
+        p.disposal.set(Disposal::Pending);
+        p.completion.begin();
+        let Some(app) = p.app.clone() else {
+            p.completion.finish(false, false);
+            return;
+        };
+        let root = p.root.borrow().clone();
+        let receipt = page_release(&p);
+        let relay = automation_relay::relay().ok();
+        if let (Some(cleanup), Some(root)) = (p.cleanup.borrow().as_ref(), root.clone()) {
+            cleanup.start(
+                root,
+                receipt,
+                relay,
+                p.completion.clone(),
+                app,
+                p.identity.instance_id.clone(),
+            );
+        } else {
+            automation_cleanup::without_collection(
+                receipt,
+                root.is_none() || proven,
+                relay,
+                p.completion.clone(),
+                app,
+                p.identity.instance_id.clone(),
+            );
         }
     }
 }
@@ -936,9 +1022,13 @@ fn begin(
         }
         Action::Screenshot { .. } => call(op.clone(), Step::Capture),
         Action::Close { .. } => {
-            op.finish(json!({"kind":"closed"}), None);
-            revoke_pane(&p);
-            windows::automation_close(&p.identity.instance_id)
+            p.active.borrow_mut().take();
+            *op.phase.borrow_mut() = Phase::Dispatched;
+            let result = windows::automation_close(&p.identity.instance_id);
+            if result.is_ok() {
+                op.finish(json!({"kind":"closed"}), None);
+            }
+            result
         }
     };
     if let Err(code) = result {
@@ -954,16 +1044,103 @@ async fn ui<T: Send + 'static>(
     window: &WebviewWindow,
     f: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+    app_ui(window.app_handle(), f).await
+}
+async fn app_ui<T: Send + 'static>(
+    app: &tauri::AppHandle,
+    f: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
     let (tx, rx) = mpsc::sync_channel(1);
-    window
-        .app_handle()
-        .run_on_main_thread(move || {
-            let _ = tx.send(f());
-        })
-        .map_err(|e| e.to_string())?;
+    app.run_on_main_thread(move || {
+        let _ = tx.send(f());
+    })
+    .map_err(|e| e.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         rx.recv_timeout(Duration::from_secs(5))
             .map_err(|e| e.to_string())?
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[derive(Debug)]
+pub(crate) enum BrowserPageDrain {
+    Closed { pages: usize },
+    CleanupUnconfirmed { pages: usize, remaining: usize },
+}
+async fn close_set(
+    app: &tauri::AppHandle,
+    deadline: Instant,
+) -> Result<Vec<Arc<Completion>>, String> {
+    if Instant::now() >= deadline {
+        return Err("Browser cleanup deadline expired".into());
+    }
+    app_ui(app, move || {
+        if Instant::now() >= deadline {
+            return Err("Browser cleanup deadline expired".into());
+        }
+        let all = PANES.with(|p| p.borrow().values().cloned().collect::<Vec<_>>());
+        for p in &all {
+            let _ = windows::automation_close(&p.identity.instance_id);
+        }
+        Ok(all.iter().map(|p| p.completion.clone()).collect::<Vec<_>>())
+    })
+    .await
+}
+/// Native-parent-only drain; no shell/JS receipt or completion input exists.
+pub(crate) async fn close_automation(
+    app: &tauri::AppHandle,
+    deadline: Instant,
+) -> Result<BrowserPageDrain, String> {
+    let completions = close_set(app, deadline).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let pages = completions.len();
+        let remaining = completions
+            .iter()
+            .filter(|c| {
+                !matches!(
+                    c.wait(deadline),
+                    CompletionState::Finished {
+                        native_closed: true,
+                        published: true
+                    }
+                )
+            })
+            .count();
+        Ok(if remaining == 0 {
+            BrowserPageDrain::Closed { pages }
+        } else {
+            BrowserPageDrain::CleanupUnconfirmed { pages, remaining }
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+#[cfg(debug_assertions)]
+pub(crate) async fn fixture_cleanup(
+    app: &tauri::AppHandle,
+    deadline: Instant,
+) -> Result<Value, String> {
+    let completions = close_set(app, deadline).await?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let pages = completions.len();
+        let mut native = 0;
+        let mut published = 0;
+        for c in completions {
+            if let CompletionState::Finished {
+                native_closed,
+                published: ack,
+            } = c.wait(deadline)
+            {
+                if native_closed {
+                    native += 1;
+                }
+                if ack {
+                    published += 1;
+                }
+            }
+        }
+        Ok(json!({"pages":pages,"nativeClosed":native,"parentAcknowledged":published}))
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1038,7 +1215,8 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
                 })
                 .await
                 .map_err(|e| e.to_string())??;
-            ui(&window, move || store(request)).await
+            let app = window.app_handle().clone();
+            ui(&window, move || store(request, Some(app))).await
         }
         Control::Perform { action_id } => {
             let id = action_id.clone();
@@ -1115,7 +1293,8 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
 #[cfg(debug_assertions)]
 pub(crate) async fn fixture_prepare(window: &WebviewWindow, value: Value) -> Result<Value, String> {
     let request = Request::parse(value, now()).map_err(|e| format!("Fixture request: {e:?}"))?;
-    ui(window, move || store(request)).await
+    let app = window.app_handle().clone();
+    ui(window, move || store(request, Some(app))).await
 }
 #[cfg(debug_assertions)]
 pub(crate) async fn fixture_perform(
@@ -1158,12 +1337,12 @@ mod tests {
     fn automation_owner_consumes_claim_identity_without_accepting_rebinding() {
         clear();
         let r = request();
-        let metadata = store(r.clone()).unwrap();
+        let metadata = store(r.clone(), None).unwrap();
         assert!(metadata["scope_key"]
             .as_str()
             .unwrap()
             .starts_with("automation-"));
-        assert!(store(r.clone()).is_err());
+        assert!(store(r.clone(), None).is_err());
         let mut foreign = r.clone();
         foreign.action_id = "foreign".into();
         foreign.identity.tenant = "another-tenant".into();
@@ -1172,14 +1351,14 @@ mod tests {
             max_nodes: 20,
             max_text_chars: 1000,
         };
-        assert!(store(foreign).is_err());
+        assert!(store(foreign, None).is_err());
         clear();
     }
     #[test]
     fn automation_owner_initial_hidden_allocation_is_not_a_revocation_but_overlay_is_terminal() {
         clear();
         let r = request();
-        store(r.clone()).unwrap();
+        store(r.clone(), None).unwrap();
         let p = pane(&r.identity.instance_id).unwrap();
         visibility(&r.identity.instance_id, false);
         assert!(matches!(*p.page.borrow(), Page::Loading(0)));
@@ -1197,7 +1376,7 @@ mod tests {
     fn automation_owner_navigation_drops_refs_and_never_resurrects_cancelled_authority() {
         clear();
         let r = request();
-        store(r.clone()).unwrap();
+        store(r.clone(), None).unwrap();
         let p = pane(&r.identity.instance_id).unwrap();
         p.snapshot.borrow_mut().replace(Snapshot {
             id: "old".into(),
@@ -1215,5 +1394,31 @@ mod tests {
     fn automation_owner_bounds_unicode_by_wire_utf16_units() {
         assert_eq!(bounded("a😀b", 3), "a😀");
         assert_eq!(bounded("😀", 1), "");
+    }
+    #[test]
+    fn automation_owner_cleanup_operation_and_listener_generation_cannot_rebind_an_existing_page() {
+        for change in ["cleanup", "listener"] {
+            clear();
+            let r = request();
+            store(r.clone(), None).unwrap();
+            let mut later = r.clone();
+            later.action_id = "later".into();
+            later.action = Action::Snapshot {
+                expected_page_epoch: 1,
+                max_nodes: 20,
+                max_text_chars: 1000,
+            };
+            if change == "cleanup" {
+                later.cleanup_operation_id = "another-cleanup".into();
+            } else if let super::super::automation_contract::Navigation::OwnedLocalFixture {
+                listener_generation,
+                ..
+            } = &mut later.authority.navigation
+            {
+                *listener_generation += 1;
+            }
+            assert!(store(later, None).is_err());
+            clear();
+        }
     }
 }

@@ -1,0 +1,106 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+//! Fixed normal desktop launcher. Build metadata is compiled, never supplied by argv or environment.
+#[path = "../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
+mod native;
+mod installation { include!(env!("NORMAL_PROVIDER_BUILD_SOURCE")); }
+#[cfg(windows)]
+fn run()->std::io::Result<()> {
+    use native::{normal_provider::{FixedReferences,NormalClosure,NormalFile},reviewed_artifact::{digest,pin_path,random_reference,ReviewedArtifact},windows_owner::{create_restricted_root,held_file_identity,private_owner_request,process_identity,self_identity,verify_restricted_root,DesktopClient,Descriptor,ProcessIdentity}};
+    use std::{ffi::c_void,fs::{File,OpenOptions},io::{self,BufRead,Read,Write},os::windows::{fs::{MetadataExt,OpenOptionsExt},io::{AsRawHandle,FromRawHandle},process::CommandExt},path::{Path,PathBuf},process::{Child,Command,Stdio},sync::mpsc,time::{Duration,Instant}};
+    fn refused()->io::Error{io::Error::other("normal_desktop_outer_refused")}
+    fn positive(value:&str)->io::Result<u64>{let number=value.parse::<u64>().map_err(|_|refused())?;if number==0||number.to_string()!=value{return Err(refused())}Ok(number)}
+    struct Secret(Vec<u8>);impl Drop for Secret{fn drop(&mut self){for byte in &mut self.0{unsafe{std::ptr::write_volatile(byte,0)}}std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);}}
+    struct Publisher(Child);impl Drop for Publisher{fn drop(&mut self){let _=self.0.kill();let _=self.0.wait();}}
+    struct PendingApp(Option<Child>);impl Drop for PendingApp{fn drop(&mut self){if let Some(child)=&mut self.0{let _=child.kill();let _=child.wait();}}}
+    fn input_pair()->io::Result<(File,File)>{
+        #[link(name="kernel32")]unsafe extern "system"{fn CreatePipe(read:*mut *mut c_void,write:*mut *mut c_void,attributes:*const native::windows_owner::SecurityAttributes,size:u32)->i32;}
+        let descriptor=Descriptor::new(false)?;let mut read=std::ptr::null_mut();let mut write=std::ptr::null_mut();
+        if unsafe{CreatePipe(&mut read,&mut write,&descriptor.attributes(),4096)}==0{return Err(refused())}Ok(unsafe{(File::from_raw_handle(read),File::from_raw_handle(write))})
+    }
+    fn fixed_file(value:(&str,&str,u64))->NormalFile{NormalFile{path:value.0.into(),digest:value.1.into(),bytes:value.2}}
+    fn create_data(path:&Path)->io::Result<Vec<File>>{
+        let mut missing=Vec::new();let mut ancestor=path;while !ancestor.exists(){missing.push(ancestor.to_path_buf());ancestor=ancestor.parent().ok_or_else(refused)?;}
+        let mut pins=pin_path(ancestor)?;for value in missing.into_iter().rev(){create_restricted_root(&value)?;pins.extend(pin_path(&value)?);}pins.extend(pin_path(path)?);Ok(pins)
+    }
+    fn app_command(path:&Path,data:&Path,system:&std::ffi::OsStr)->Command{
+        let mut command=Command::new(path);command.env_clear().env("SystemRoot",system).env("AGENT_HARNESS_DATA_DIR",data).creation_flags(0x08000000).current_dir(path.parent().unwrap());
+        // Nonsecret OS locations retain the existing data override semantics. No provider values enter this child.
+        for name in ["APPDATA","LOCALAPPDATA","TEMP","TMP"]{if let Some(value)=std::env::var_os(name){command.env(name,value);}}command
+    }
+    if std::env::args_os().count()!=1{return Err(refused())}
+    let deadline=Instant::now()+Duration::from_secs(30);let own=self_identity()?;
+    let executable=std::env::current_exe()?.canonicalize()?;let root=executable.parent().ok_or_else(refused)?;
+    if executable.file_name()!=Some(std::ffi::OsStr::new("normal-outer.exe"))||root.parent().and_then(Path::file_name)!=Some(std::ffi::OsStr::new("managed")){return Err(refused())}
+    let _root_pins=pin_path(root)?;
+    let outer_digest=digest(&mut File::open(&executable)?,deadline)?;
+    let references=FixedReferences::parse(installation::REFERENCES)?;
+    let mut closure=NormalClosure{manifest:ReviewedArtifact{path:root.join("normal-engine.json"),digest:String::new()},build_id:installation::BUILD_ID.into(),outer:NormalFile{path:"normal-outer.exe".into(),digest:outer_digest,bytes:std::fs::metadata(&executable)?.len()},runtime:fixed_file(installation::RUNTIME),entry:fixed_file(installation::ENTRY),assets:installation::ASSETS.iter().copied().map(fixed_file).collect(),references,data_directory:PathBuf::new()};
+    // Hash only public immutable manifest bytes. Exact canonical reconstruction anchors every resource.
+    closure.manifest.digest=digest(&mut File::open(&closure.manifest.path)?,deadline)?;
+    let _closure_pins=closure.pin_resources(deadline)?;
+    let helper=ReviewedArtifact{path:root.join("owner.exe"),digest:installation::HELPER_DIGEST.into()};let _helper_pin=helper.pin(deadline)?;
+    let app_path=root.parent().and_then(Path::parent).ok_or_else(refused)?.join("agent-harness-app.exe");
+    let app=ReviewedArtifact{path:app_path.clone(),digest:digest(&mut File::open(&app_path)?,deadline)?};let _app_pin=app.pin(deadline)?;
+    let system=native::windows_owner::trusted_system_root()?;
+    let data=match std::env::var_os("AGENT_HARNESS_DATA_DIR"){Some(value)if !value.is_empty()=>PathBuf::from(value),_=>{
+        // The same RoamingAppData owner used by Tauri app_data_dir; no fallback to cwd or a profile file.
+        #[repr(C)]struct Guid(u32,u16,u16,[u8;8]);
+        #[link(name="shell32")]unsafe extern "system"{fn SHGetKnownFolderPath(id:*const Guid,flags:u32,token:*mut c_void,path:*mut *mut u16)->i32;}
+        #[link(name="ole32")]unsafe extern "system"{fn CoTaskMemFree(value:*mut c_void);}
+        let id=Guid(0x3eb685db,0x65f9,0x4cf6,[0xa0,0x3a,0xe3,0xef,0x65,0x72,0x9f,0x3d]);let mut pointer=std::ptr::null_mut();if unsafe{SHGetKnownFolderPath(&id,0,std::ptr::null_mut(),&mut pointer)}<0||pointer.is_null(){return Err(refused())}let mut length=0;while length<32768&&unsafe{*pointer.add(length)}!=0{length+=1}let value=if length<32768{String::from_utf16(unsafe{std::slice::from_raw_parts(pointer,length)}).map_err(|_|refused())}else{Err(refused())};unsafe{CoTaskMemFree(pointer.cast())};PathBuf::from(value?).join(installation::APP_IDENTIFIER)
+    }};
+    native::reviewed_artifact::safe_absolute(&data)?;let _data_pins=create_data(&data)?;
+    let data=data.canonicalize()?;let data_pins=pin_path(&data)?;let data_id=held_file_identity(data_pins.first().ok_or_else(refused)?)?.1;
+    let custody=data.join("managed-desktop");if !custody.exists(){create_restricted_root(&custody)?}verify_restricted_root(&custody)?;let _custody=pin_path(&custody)?;
+    // A held no-share file serializes intentional startup. A live registration uses reconnect with no key lookup.
+    let _intent=OpenOptions::new().read(true).write(true).create(true).truncate(false).share_mode(0).custom_flags(0x00200000).open(custody.join("normal-startup.lock"))?;
+    native::windows_owner::verify_private_file(&_intent)?;
+    if !_intent.metadata()?.is_file()||_intent.metadata()?.file_attributes()&0x400!=0||held_file_identity(&_intent)?.0!=custody.join("normal-startup.lock").canonicalize()?{return Err(refused())}
+    if custody.join("deployment/native-desktop-registration.json").exists(){
+        // Native bootstrap remains the sole parser/authenticator of a retained registration. It never requests a new slot on reconnect.
+        let child=app_command(&app_path,&data,&system).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::inherit()).spawn()?;
+        let identity=process_identity(child.id(),child.as_raw_handle())?;println!("NORMAL_DESKTOP_RECONNECTED {} {}",identity.pid,identity.created_at);return Ok(())
+    }
+    let nonce=random_reference()?;let publisher_name=format!("normal-provider-{nonce}");
+    // These are the only two environment lookups in the outer credential owner. No dotenv, user-layer refs or map enumeration.
+    let deepseek=Secret(if matches!(references,FixedReferences::Deepseek|FixedReferences::Both){match std::env::var("DEEPSEEK_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
+    let openrouter=Secret(if matches!(references,FixedReferences::Openrouter|FixedReferences::Both){match std::env::var("OPENROUTER_API_KEY"){Ok(value)=>value.into_bytes(),Err(std::env::VarError::NotPresent)=>vec![],Err(_)=>return Err(refused())}}else{vec![]});
+    unsafe{std::env::remove_var("DEEPSEEK_API_KEY");std::env::remove_var("OPENROUTER_API_KEY");}
+    if [&deepseek.0,&openrouter.0].iter().any(|value|value.len()>4096||!value.iter().all(|byte|(33..=126).contains(byte))){return Err(refused())}
+    let (read,mut input)=input_pair()?;
+    let mut publisher=Publisher(Command::new(&helper.path).args(["--normal-provider-publisher",&publisher_name,&own.pid.to_string(),&own.created_at.to_string(),"30000"]).env_clear().env("SystemRoot",&system).current_dir(&custody).creation_flags(0x08000000).stdin(Stdio::from(read)).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()?);
+    let publisher_identity=process_identity(publisher.0.id(),publisher.0.as_raw_handle())?;let publisher_client=DesktopClient::open(&publisher_identity)?;
+    if !publisher_client.same_image_file(&File::open(&helper.path)?)?{return Err(refused())}
+    let output=publisher.0.stdout.take().ok_or_else(refused)?;let(send,receive)=mpsc::sync_channel(1);
+    std::thread::spawn(move||{let mut line=String::new();let result=io::BufReader::new(output).take(257).read_line(&mut line).map(|_|line);let _=send.send(result);});
+    if receive.recv_timeout(Duration::from_secs(3)).map_err(|_|refused())??!=format!("NORMAL_PUBLISHER {} {}\n",publisher_identity.pid,publisher_identity.created_at){return Err(refused())}
+    writeln!(input,"NORMAL_PROVIDER1\t{nonce}\t{}\t{}\t{}\t{}",closure.manifest.digest,references.wire(),deepseek.0.len(),openrouter.0.len())?;input.write_all(&deepseek.0)?;input.write_all(b"\n")?;input.write_all(&openrouter.0)?;input.write_all(b"\n")?;input.flush()?;
+    drop(deepseek);drop(openrouter);
+    let (read,mut parent_input)=input_pair()?;
+    let mut desktop=PendingApp(Some(app_command(&app_path,&data,&system).stdin(Stdio::from(read)).stdout(Stdio::piped()).stderr(Stdio::inherit()).spawn()?));
+    let desktop_identity=process_identity(desktop.0.as_ref().unwrap().id(),desktop.0.as_ref().unwrap().as_raw_handle())?;let desktop_client=DesktopClient::open(&desktop_identity)?;
+    if !desktop_client.same_image_file(&File::open(&app_path)?)?{return Err(refused())}
+    writeln!(parent_input,"NORMAL_PARENT1\t{}\t{}\t{publisher_name}\t{}\t{}\t{nonce}\t{}",own.pid,own.created_at,publisher_identity.pid,publisher_identity.created_at,closure.manifest.digest)?;drop(parent_input);
+    let output=desktop.0.as_mut().unwrap().stdout.take().ok_or_else(refused)?;let(send,receive)=mpsc::sync_channel(1);
+    std::thread::spawn(move||{let mut input=io::BufReader::new(output);loop{let mut bytes=Vec::new();let result=(&mut input).take(2049).read_until(b'\n',&mut bytes);if !matches!(result,Ok(1..=2048))||bytes.last()!=Some(&b'\n'){let _=send.send(Err(refused()));break}let result=String::from_utf8(bytes).map_err(|_|refused());if send.send(result).is_err(){break}}});
+    let frame=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let p:Vec<_>=frame.trim_end_matches('\n').split(' ').collect();
+    if p.len()!=12||p[0]!="NORMAL_ARM1"||p[10]!=nonce||p[11]!=closure.manifest.digest||p[9]!=data_id||!desktop_client.is_running(){return Err(refused())}
+    let owner=ProcessIdentity{pid:u32::try_from(positive(p[2])?).map_err(|_|refused())?,created_at:positive(p[3])?};let owner_client=DesktopClient::open(&owner)?;
+    if !owner_client.same_image(&publisher_client)||!owner_client.is_running(){return Err(refused())}
+    let(sg,dg)=(positive(p[4])?,positive(p[5])?);if sg>9007199254740991||dg>9007199254740991{return Err(refused())}
+    let source=custody.join("source");let deployment=custody.join("deployment");let source_pins=pin_path(&source)?;let deployment_pins=pin_path(&deployment)?;
+    let source_id=held_file_identity(source_pins.first().ok_or_else(refused)?)?.1;let deployment_id=held_file_identity(deployment_pins.first().ok_or_else(refused)?)?.1;
+    if p[7]!=source_id||p[8]!=deployment_id{return Err(refused())}
+    let query=|kind:&str|private_owner_request(p[1],&owner,&format!("OWNER1\t{sg}\t{dg}\t3000\t{kind}"),std::cmp::min(deadline,Instant::now()+Duration::from_secs(3)));
+    if query("CURRENT")?!=format!("LEASE {} {} {sg} {dg}",owner.pid,owner.created_at){return Err(refused())}
+    let directories=query("DIRECTORIES")?;let dirs:Vec<_>=directories.split(' ').collect();if dirs.len()!=6||dirs[0]!="DIRECTORIES"||dirs[3]!=source_id||dirs[4]!=deployment_id||dirs[5]!=format!("deployment:{deployment_id}"){return Err(refused())}
+    writeln!(input,"NORMAL_ARM1\t{}\t{}\t{source_id}\t{deployment_id}\t{data_id}\t{sg}\t{dg}\t{}\nNORMAL_FINISH1",owner.pid,owner.created_at,p[6])?;input.flush()?;drop(input);
+    let consumed=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let c:Vec<_>=consumed.trim_end_matches('\n').split(' ').collect();
+    if c.len()!=7||c[0]!="NORMAL_CONSUMED"||c[1]!=nonce||c[2]!=closure.manifest.digest||c[5]!=dg.to_string()||c[6]!=p[6]||!desktop_client.is_running(){return Err(refused())}
+    let engine=ProcessIdentity{pid:u32::try_from(positive(c[3])?).map_err(|_|refused())?,created_at:positive(c[4])?};let engine_client=DesktopClient::open(&engine)?;
+    if !engine_client.same_image_file(&File::open(root.join("runtime/bun.exe"))?)?||!query(&format!("OBSERVE {}",p[6]))?.starts_with(&format!("RUNNING {dg} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
+    drop(publisher);
+    // Native owner now owns the exact engine and desktop. No raw value, length or secret-derived digest is reported.
+    desktop.0.take();println!("NORMAL_DESKTOP_STARTED {} {}",desktop_identity.pid,desktop_identity.created_at);Ok(())
+}
+fn main(){#[cfg(windows)]if run().is_ok(){return}eprintln!("normal_desktop_outer_refused");std::process::exit(1);}

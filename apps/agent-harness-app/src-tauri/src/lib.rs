@@ -315,6 +315,7 @@ pub fn run() {
         .setup(move |app| {
             #[cfg(windows)]
             if !fixture{
+                supervisor::normal_provider::reject_inherited_provider_environment()?;
                 let resources=app.path().resource_dir()?;
                 let data=data_dir(app.handle())?;
                 // Preserve the usual main profile; an explicit disposable data override isolates its profile too.

@@ -1,5 +1,5 @@
 //! Compiled fixed resource installation. No runtime manifest/record/environment selector.
-use crate::{desktop_bootstrap::{DesktopInstall, ScriptAsset, ScriptInstall}, managed_desktop::NativeDesktopState, reviewed_artifact::ReviewedArtifact};
+use crate::{desktop_bootstrap::{DesktopInstall, DesktopStartup, NormalProviderInstall, NormalProviderResources, ScriptAsset, ScriptInstall}, managed_desktop::NativeDesktopState, reviewed_artifact::ReviewedArtifact};
 use serde::Deserialize;
 use std::{io, path::{Path,PathBuf}};
 
@@ -9,7 +9,10 @@ static MANIFEST: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/managed-insta
 struct Closure { build_id:String, entry:ScriptAsset, assets:Vec<ScriptAsset> }
 #[derive(Deserialize)]
 #[serde(rename_all="camelCase",deny_unknown_fields)]
-struct Manifest { version:u8, tier:String, build_id:String, directory:String, helper:ScriptAsset, runtime:ScriptAsset, driver:Closure, engine:Closure }
+struct Manifest { version:u8, tier:String, build_id:String, directory:String, helper:ScriptAsset, runtime:ScriptAsset, driver:Closure, engine:Closure, normal:NormalResources }
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NormalResources {outer:ScriptAsset,manifest:ScriptAsset,references:String}
 fn failure()->io::Error { io::Error::other("managed_desktop_installation_unavailable") }
 fn relative(path:&str)->bool { !path.is_empty() && path.len()<=1024 && !path.contains(['\\',':','\0']) && path.split('/').all(|part| !part.is_empty() && part!="." && part!="..") }
 fn artifact(root:&Path, value:&ScriptAsset)->io::Result<ReviewedArtifact> {
@@ -18,7 +21,7 @@ fn artifact(root:&Path, value:&ScriptAsset)->io::Result<ReviewedArtifact> {
     if std::fs::metadata(&path)?.len()!=value.bytes{return Err(failure())}
     Ok(ReviewedArtifact{path,digest:value.digest.clone()})
 }
-fn installation(resources:&Path,data:&Path,bytes:&[u8])->io::Result<DesktopInstall>{
+fn installation(resources:&Path,data:&Path,bytes:&[u8])->io::Result<(DesktopInstall,NormalProviderResources)>{
     if bytes.is_empty()||bytes.len()>65536{return Err(failure())}
     let manifest:Manifest=serde_json::from_slice(bytes).map_err(|_|failure())?;
     if manifest.version!=1||manifest.tier!="trusted_bun_script"||manifest.directory.len()!=64||!manifest.directory.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||manifest.build_id.is_empty()||manifest.build_id.len()>128||manifest.driver.build_id!=manifest.build_id||manifest.engine.build_id!=manifest.build_id||manifest.helper.path!="owner.exe"||manifest.runtime.path!="runtime/bun.exe"||manifest.driver.entry.path!="driver/driver.js"||manifest.engine.entry.path!="engine/engine.js"{return Err(failure())}
@@ -28,18 +31,21 @@ fn installation(resources:&Path,data:&Path,bytes:&[u8])->io::Result<DesktopInsta
     let resources=PathBuf::from(crate::desktop_bootstrap::script_directory(resources)?);
     let root=resources.join("managed").join(manifest.directory);
     let runtime=artifact(&root,&manifest.runtime)?;
+    if manifest.normal.outer.path!="normal-outer.exe"||manifest.normal.manifest.path!="normal-engine.json"{return Err(failure())}
+    let normal=NormalProviderResources{manifest:artifact(&root,&manifest.normal.manifest)?,outer:artifact(&root,&manifest.normal.outer)?,outer_bytes:manifest.normal.outer.bytes,runtime_bytes:manifest.runtime.bytes,references:crate::supervisor::normal_provider::FixedReferences::parse(&manifest.normal.references)?};
     let script=|closure:Closure|->io::Result<ScriptInstall>{Ok(ScriptInstall{runtime:runtime.clone(),script:artifact(&root,&closure.entry)?,assets:closure.assets})};
     let custody=data.join("managed-desktop");
     // Artifact validation precedes any new owner/data writes. reviewed() retains all file/ancestor pins.
-    let install=DesktopInstall{helper:artifact(&root,&manifest.helper)?,driver:Some(script(manifest.driver)?),engine:script(manifest.engine)?,source_root:custody.join("source"),deployment_root:custody.join("deployment"),working_directory:custody.join("deployment/work"),engine_args:vec![],build_id:manifest.build_id,acceptance:None};
-    Ok(install)
+    let install=DesktopInstall{helper:artifact(&root,&manifest.helper)?,driver:Some(script(manifest.driver)?),engine:script(manifest.engine)?,source_root:custody.join("source"),deployment_root:custody.join("deployment"),working_directory:custody.join("deployment/work"),engine_args:vec![],build_id:manifest.build_id,startup:crate::desktop_bootstrap::DesktopStartup::Ordinary};
+    let _pins=normal.closure(&install.engine,&install.build_id,data)?.pin_resources(std::time::Instant::now()+std::time::Duration::from_secs(30))?;
+    Ok((install,normal))
 }
 pub(crate) fn load(resources:&Path,data:&Path,profile:&Path)->io::Result<NativeDesktopState>{
     load_manifest(resources,data,profile,MANIFEST)
 }
 fn load_manifest(resources:&Path,data:&Path,profile:&Path,bytes:&[u8])->io::Result<NativeDesktopState>{
     use crate::supervisor::windows_owner::{create_restricted_root,verify_restricted_root};
-    let mut install=installation(resources,data,bytes)?;
+    let (mut install,normal)=installation(resources,data,bytes)?;
     let (_artifacts,_pins)=install.pin_artifacts(std::time::Instant::now()+std::time::Duration::from_secs(30))?;
     let mut missing=Vec::new();let mut ancestor=data;
     while !ancestor.exists(){missing.push(ancestor.to_path_buf());ancestor=ancestor.parent().ok_or_else(failure)?;}
@@ -47,6 +53,9 @@ fn load_manifest(resources:&Path,data:&Path,profile:&Path,bytes:&[u8])->io::Resu
     for path in missing.into_iter().rev(){create_restricted_root(&path)?;directories.extend(crate::reviewed_artifact::pin_path(&path)?);}
     directories.extend(crate::reviewed_artifact::pin_path(data)?);
     install.engine_args=vec!["--data".into(),crate::desktop_bootstrap::script_directory(data)?];
+    if let Some(parent)=crate::supervisor::normal_provider::read_normal_parent(&normal.outer.path,&normal.manifest.digest)?{
+        install.startup=DesktopStartup::Normal(NormalProviderInstall{resources:normal,data_directory:data.into(),parent});
+    }else{install.startup=DesktopStartup::KeylessNormal(normal);}
     let deployment=install.deployment_root.clone();
     let state=NativeDesktopState::reviewed(install)?;
     for path in [data.join("managed-desktop"),data.join("managed-desktop/source"),data.join("managed-desktop/deployment"),data.join("managed-desktop/deployment/work")] {
@@ -81,10 +90,15 @@ pub(crate) fn attest_main(view:&tauri::Webview,origin:String){
         for path in [&resources,&resources.join("managed"),&bundle,&bundle.join("runtime"),&bundle.join("driver"),&bundle.join("engine")]{create_restricted_root(path).unwrap();}
         let mut asset=|path:&str|{let full=bundle.join(path);std::fs::write(&full,b"fixture").unwrap();let hash=crate::reviewed_artifact::digest(&mut std::fs::File::open(full).unwrap(),std::time::Instant::now()+std::time::Duration::from_secs(5)).unwrap();serde_json::json!({"path":path,"digest":hash,"bytes":7})};
         let helper=asset("owner.exe");let runtime=asset("runtime/bun.exe");let driver=asset("driver/driver.js");let engine=asset("engine/engine.js");
-        let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"tier":"trusted_bun_script","buildId":"test","directory":version,"helper":helper,"runtime":runtime,"driver":{"buildId":"test","entry":driver,"assets":[]},"engine":{"buildId":"test","entry":engine,"assets":[]}})).unwrap();
+        let outer=asset("normal-outer.exe");let build_id="1".repeat(40);
+        let closure=crate::supervisor::normal_provider::NormalClosure{manifest:ReviewedArtifact{path:bundle.join("normal-engine.json"),digest:String::new()},build_id:build_id.clone(),outer:crate::supervisor::normal_provider::NormalFile{path:"normal-outer.exe".into(),digest:outer["digest"].as_str().unwrap().into(),bytes:7},runtime:crate::supervisor::normal_provider::NormalFile{path:"runtime/bun.exe".into(),digest:runtime["digest"].as_str().unwrap().into(),bytes:7},entry:crate::supervisor::normal_provider::NormalFile{path:"engine/engine.js".into(),digest:engine["digest"].as_str().unwrap().into(),bytes:7},assets:vec![],references:crate::supervisor::normal_provider::FixedReferences::None,data_directory:root.join("data")};
+        std::fs::write(bundle.join("normal-engine.json"),closure.canonical_manifest().unwrap()).unwrap();
+        let normal_path=bundle.join("normal-engine.json");let normal_digest=crate::reviewed_artifact::digest(&mut std::fs::File::open(&normal_path).unwrap(),std::time::Instant::now()+std::time::Duration::from_secs(5)).unwrap();
+        let normal=serde_json::json!({"outer":outer,"manifest":{"path":"normal-engine.json","digest":normal_digest,"bytes":std::fs::metadata(normal_path).unwrap().len()},"references":"none"});
+        let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"tier":"trusted_bun_script","buildId":build_id,"directory":version,"helper":helper,"runtime":runtime,"driver":{"buildId":build_id,"entry":driver,"assets":[]},"engine":{"buildId":build_id,"entry":engine,"assets":[]},"normal":normal})).unwrap();
         let data=root.join("data");create_restricted_root(&data).unwrap();std::fs::write(data.join("existing-record"),b"preserved").unwrap();
         let canonical_resources=resources.canonicalize().unwrap();
-        let normalized=installation(&canonical_resources,&data,&bytes).unwrap();
+        let (normalized,_)=installation(&canonical_resources,&data,&bytes).unwrap();
         assert!(!normalized.helper.path.to_str().unwrap().starts_with("\\\\?\\"));
         assert_eq!(normalized.helper.path.canonicalize().unwrap(),bundle.join("owner.exe").canonicalize().unwrap());
         let state=load_manifest(&canonical_resources,&data,&data.join("webview"),&bytes).unwrap();

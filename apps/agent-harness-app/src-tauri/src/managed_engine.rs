@@ -430,6 +430,19 @@ impl ManagedEngine {
         deadline: Instant,
         record_birth: impl FnOnce(&ProcessIdentity) -> io::Result<()>,
     ) -> io::Result<Self> {
+        Self::launch_internal(spec,None,deadline,record_birth)
+    }
+    pub(crate) fn launch_normal(
+        spec:ManagedLaunch<'_>,credentials:&super::normal_provider::NormalCredentials,deadline:Instant,
+        record_birth:impl FnOnce(&ProcessIdentity)->io::Result<()>,
+    )->io::Result<Self>{
+        if spec.engine_credential.is_some()||!spec.bootstrap{return Err(io::Error::other("normal_provider_launch_refused"))}
+        Self::launch_internal(spec,Some(credentials),deadline,record_birth)
+    }
+    fn launch_internal(
+        spec:ManagedLaunch<'_>,normal:Option<&super::normal_provider::NormalCredentials>,deadline:Instant,
+        record_birth:impl FnOnce(&ProcessIdentity)->io::Result<()>,
+    )->io::Result<Self>{
         verify_restricted_root(spec.working_directory)?;
         if !spec.program.is_absolute() || !spec.program.is_file() {
             return Err(io::Error::other("managed_program_refused"));
@@ -514,6 +527,9 @@ impl ManagedEngine {
             if key=="SystemRoot"{if let Some(credential)=spec.engine_credential{
                 env_block.extend("DEEPSEEK_API_KEY=".encode_utf16());
                 env_block.extend(credential.engine_bytes().iter().map(|byte|u16::from(*byte)));env_block.push(0);
+            }if let Some(credentials)=normal{
+                if let Some(value)=credentials.deepseek_bytes(){env_block.extend("DEEPSEEK_API_KEY=".encode_utf16());env_block.extend(value.iter().map(|byte|u16::from(*byte)));env_block.push(0);}
+                if let Some(value)=credentials.openrouter_bytes(){env_block.extend("OPENROUTER_API_KEY=".encode_utf16());env_block.extend(value.iter().map(|byte|u16::from(*byte)));env_block.push(0);}
             }}
             env_block.extend(wide(OsStr::new(&format!("{key}={value}")))?);
         }

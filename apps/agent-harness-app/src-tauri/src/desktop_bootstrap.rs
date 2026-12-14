@@ -80,7 +80,38 @@ pub(crate) struct DesktopInstall {
     pub working_directory: PathBuf,
     pub engine_args: Vec<String>,
     pub build_id: String,
-    pub acceptance:Option<ModelAcceptanceInstall>,
+    pub startup:DesktopStartup,
+}
+#[derive(Clone)]
+pub(crate) enum DesktopStartup{Ordinary,KeylessNormal(NormalProviderResources),Acceptance(ModelAcceptanceInstall),Normal(NormalProviderInstall)}
+#[derive(Clone)]
+pub(crate) struct NormalProviderResources{pub manifest:ReviewedArtifact,pub outer:ReviewedArtifact,pub outer_bytes:u64,pub runtime_bytes:u64,pub references:crate::supervisor::normal_provider::FixedReferences}
+#[derive(Clone)]
+pub(crate) struct NormalProviderInstall{pub resources:NormalProviderResources,pub data_directory:PathBuf,pub parent:crate::supervisor::normal_provider::NormalParent}
+impl NormalProviderResources{
+    pub(crate) fn closure(&self,engine:&ScriptInstall,build_id:&str,data:&Path)->io::Result<crate::supervisor::normal_provider::NormalClosure>{
+        use crate::supervisor::normal_provider::{NormalClosure,NormalFile};
+        let root=self.manifest.path.parent().ok_or_else(failure)?;
+        if root.join("normal-outer.exe").canonicalize()?!=self.outer.path.canonicalize()?||root.join("runtime/bun.exe").canonicalize()?!=engine.runtime.path.canonicalize()?||root.join("engine/engine.js").canonicalize()?!=engine.script.path.canonicalize()?{return Err(failure())}
+        Ok(NormalClosure{manifest:self.manifest.clone(),build_id:build_id.into(),outer:NormalFile{path:"normal-outer.exe".into(),digest:self.outer.digest.clone(),bytes:self.outer_bytes},runtime:NormalFile{path:"runtime/bun.exe".into(),digest:engine.runtime.digest.clone(),bytes:self.runtime_bytes},entry:NormalFile{path:"engine/engine.js".into(),digest:engine.script.digest.clone(),bytes:std::fs::metadata(&engine.script.path)?.len()},assets:engine.assets.iter().map(|asset|NormalFile{path:format!("engine/{}",asset.path),digest:asset.digest.clone(),bytes:asset.bytes}).collect(),references:self.references,data_directory:data.into()})
+    }
+}
+impl NormalProviderInstall{
+    fn bind(&self,install:&DesktopInstall,resource:&ResourceRecord,launch_key:&str,deadline:Instant)->io::Result<()>{
+        if self.parent.manifest_digest!=self.resources.manifest.digest{return Err(failure())}
+        let current=format!("LEASE {} {} {} {}",resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation);
+        let exact=||->io::Result<()>{if command(resource,&["CURRENT".into()],deadline)?!=current||directories(resource,deadline)?!=[resource.source_directory_file_id.clone(),resource.deployment_directory_file_id.clone(),resource.deployment_id.clone()]{return Err(failure())}Ok(())};exact()?;
+        let closure=self.resources.closure(&install.engine,&install.build_id,&self.data_directory)?;let proof=closure.pin(deadline)?;
+        let mut fields=vec!["NORMAL_PROVIDER_BIND".into(),self.parent.nonce.clone(),launch_key.into(),self.parent.publisher_name.clone(),self.parent.publisher.pid.to_string(),self.parent.publisher.created_at.to_string(),self.parent.outer.pid.to_string(),self.parent.outer.created_at.to_string(),hex(&script_directory(&self.resources.manifest.path)?),self.resources.manifest.digest.clone(),install.build_id.clone(),self.resources.references.wire().into(),hex(&script_directory(&self.data_directory)?)];
+        for file in [&closure.outer,&closure.runtime,&closure.entry]{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}fields.push(closure.assets.len().to_string());for file in &closure.assets{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}
+        if command(resource,&fields,deadline)?!="NORMAL_KEY_PENDING"{return Err(failure())}
+        println!("NORMAL_ARM1 {} {} {} {} {} {launch_key} {} {} {} {} {}",resource.pipe_name,resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation,resource.source_directory_file_id,resource.deployment_directory_file_id,proof.data_directory_file_id,self.parent.nonce,self.resources.manifest.digest);io::stdout().flush()?;
+        let timeout=deadline.saturating_duration_since(Instant::now()).as_millis().min(25000);if timeout==0{return Err(failure())}
+        let owner=ProcessIdentity{pid:resource.owner.pid,created_at:resource.owner.created_at.parse().map_err(|_|failure())?};
+        let result=private_owner_request(&format!("{}-normal-key",resource.pipe_name),&owner,&format!("NORMAL_KEY_WAIT {} {} {launch_key} {timeout}",resource.source_generation,resource.generation),deadline)?;
+        if !matches!(result.as_str(),"NORMAL_KEY_READY"|"NORMAL_KEY_UNAVAILABLE"){return Err(failure())}exact()
+    }
+    fn consumed(&self,process:&Process,generation:u64,launch_key:&str)->io::Result<()>{println!("NORMAL_CONSUMED {} {} {} {} {generation} {launch_key}",self.parent.nonce,self.resources.manifest.digest,process.pid,process.created_at);io::stdout().flush()}
 }
 #[derive(Clone)]
 pub(crate) struct ModelAcceptanceInstall{
@@ -154,11 +185,13 @@ impl DesktopInstall {
         let mut artifacts = vec![self.helper.clone()];
         artifacts.extend(driver.artifacts()?);
         artifacts.extend(self.engine.artifacts()?);
-        if let Some(model)=&self.acceptance{
+        if let DesktopStartup::Acceptance(model)=&self.startup{
             // Validate the same complete closure in the desktop before controller READY.
             let _proof=model.closure(&self.engine,&self.build_id,deadline)?.pin(deadline)?;
             artifacts.extend([model.manifest.clone(),model.configuration.clone()]);
         }
+        if let DesktopStartup::Normal(normal)=&self.startup{let _proof=normal.resources.closure(&self.engine,&self.build_id,&normal.data_directory)?.pin(deadline)?;artifacts.extend([normal.resources.manifest.clone(),normal.resources.outer.clone()]);}
+        if let DesktopStartup::KeylessNormal(normal)=&self.startup{let _proof=normal.closure(&self.engine,&self.build_id,&self.source_root)?.pin_resources(deadline)?;artifacts.extend([normal.manifest.clone(),normal.outer.clone()]);}
         let pins = artifacts
             .iter()
             .map(|artifact| artifact.pin(deadline))
@@ -428,7 +461,7 @@ mod tests {
             working_directory: PathBuf::new(),
             engine_args: vec![],
             build_id: "fixture".into(),
-            acceptance:None,
+            startup:DesktopStartup::Ordinary,
         };
         let error = match bootstrap(&install, Instant::now()) {
             Ok(_) => panic!("missing driver accepted"),
@@ -772,13 +805,13 @@ pub(crate) fn bootstrap(
     };
     let launch_id = format!("bootstrap-{}", random_reference()?);
     let launch_key = key(&launch_id, deadline)?;
-    if let Some(model)=&install.acceptance{model.bind(install,&record.resource,&launch_key,deadline)?;}
+    match &install.startup{DesktopStartup::Ordinary|DesktopStartup::KeylessNormal(_)=>{},DesktopStartup::Acceptance(model)=>model.bind(install,&record.resource,&launch_key,deadline)?,DesktopStartup::Normal(normal)=>normal.bind(install,&record.resource,&launch_key,deadline)?}
     let connection_ref = format!("native:{}", random_reference()?);
     let credential_ref = format!("native:{}", random_reference()?);
     let token = format!("agha_launch_{}", random_reference()?);
     let mut fields = vec![
         "LAUNCH_BOOTSTRAP".into(),
-        launch_key,
+        launch_key.clone(),
         hex(&text(&install.engine.runtime.path)?),
         hex(&text(&install.working_directory)?),
         hex(&connection_ref),
@@ -807,6 +840,7 @@ pub(crate) fn bootstrap(
         artifact_digest: install.engine.script.digest.clone(),
         build_id: install.build_id.clone(),
     };
+    if let DesktopStartup::Normal(normal)=&install.startup{normal.consumed(&previous.process,previous.generation,&launch_key)?;}
     record.stage = Stage::Bootstrapped {
         previous: previous.clone(),
         controller,

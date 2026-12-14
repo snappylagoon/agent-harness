@@ -36,7 +36,9 @@ pub(crate) struct Selection {
     pub window: Option<FixtureWindow>,
 }
 #[derive(Clone)]
-pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>,#[cfg(all(windows,debug_assertions))]_evidence:Option<std::sync::Arc<evidence::Sink>>,#[cfg(all(windows,debug_assertions))]chat:Option<(PathBuf,String)>}
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>,#[cfg(all(windows,debug_assertions))]_evidence:Option<std::sync::Arc<evidence::Sink>>,#[cfg(all(windows,debug_assertions))]chat:Option<(PathBuf,String,FixtureMode)>}
+#[cfg(all(windows,debug_assertions))]
+#[derive(Clone,Copy)]enum FixtureMode{CleanupProbe,Model}
 enum MainProof{Pending,#[cfg(windows)]Verified(crate::browser::BrowserViewAttestation),Refused(#[cfg(windows)]Option<crate::browser::BrowserViewAttestation>)}
 fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool,root:PathBuf)->io::Result<FixtureWindow>{
     if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending)),#[cfg(all(windows,debug_assertions))]_evidence:None,#[cfg(all(windows,debug_assertions))]chat:None})
@@ -47,7 +49,7 @@ impl FixtureWindow{
     #[cfg(all(windows,debug_assertions))]
     pub(crate) fn select_chat(&self,window:&tauri::WebviewWindow,artifact_digest:&str)->io::Result<()>{
         use std::{fs::OpenOptions,io::Read,os::windows::fs::{OpenOptionsExt,MetadataExt}};
-        let Some((directory,expected))=&self.chat else{return Err(failure())};
+        let Some((directory,expected,mode))=&self.chat else{return Err(failure())};
         if expected!=artifact_digest||window.label()!="main"||!matches!(window.url().map_err(|_|failure())?.origin().ascii_serialization().as_str(),"http://tauri.localhost"|"tauri://localhost")||!matches!(*self.proof.lock().map_err(|_|failure())?,MainProof::Verified(_)){return Err(failure())}
         let path=directory.join("ready.json");crate::reviewed_artifact::safe_absolute(&path)?;
         let _pins=crate::reviewed_artifact::pin_path(&path)?;
@@ -55,7 +57,7 @@ impl FixtureWindow{
         crate::supervisor::windows_owner::verify_private_file(&file)?;
         if file.metadata()?.file_attributes()&0x400!=0||file.metadata()?.len()>16384{return Err(failure())}
         let mut bytes=Vec::new();file.by_ref().take(16385).read_to_end(&mut bytes)?;
-        window.eval(&fixture_chat_script(&bytes)?).map_err(|_|failure())
+        window.eval(&fixture_chat_script_for(&bytes,*mode)?).map_err(|_|failure())
     }
     #[cfg(windows)]
     fn refuse(root:&Path,reason:&str){
@@ -96,10 +98,15 @@ impl FixtureWindow{
 }
 #[cfg(all(windows,debug_assertions))]
 fn fixture_chat_script(bytes:&[u8])->io::Result<String>{
+    fixture_chat_script_for(bytes,FixtureMode::CleanupProbe)
+}
+#[cfg(all(windows,debug_assertions))]
+fn fixture_chat_script_for(bytes:&[u8],mode:FixtureMode)->io::Result<String>{
     #[derive(serde::Deserialize)]#[serde(deny_unknown_fields)]struct Ready{session_id:String,mode:String,model:serde_json::Value,state:String,tools:Vec<String>}
     let ready:Ready=serde_json::from_slice(bytes).map_err(|_|failure())?;
     let uuid=|text:&str|text.len()==36&&text.bytes().enumerate().all(|(index,byte)|if matches!(index,8|13|18|23){byte==b'-'}else{byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)});
-    if ready.mode!="cleanup_probe"||ready.state!="select_this_chat_then_create_start_once"||!ready.model.is_null()||!uuid(&ready.session_id)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
+    let mode_matches=match mode{FixtureMode::CleanupProbe=>ready.mode=="cleanup_probe"&&ready.model.is_null(),FixtureMode::Model=>ready.mode=="model"&&ready.model.as_str()==Some("deepseek:deepseek-flash")};
+    if !mode_matches||ready.state!="select_this_chat_then_create_start_once"||!uuid(&ready.session_id)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
     // Same internal route as the app's sessionPath helper; the shared golden
     // fixture is checked on both sides of this Rust/TypeScript boundary.
     let path=format!("/chats/sessions/{}",ready.session_id);
@@ -145,7 +152,12 @@ mod record {
     }
     #[derive(Deserialize)]
     #[serde(tag="kind",deny_unknown_fields)]
-    pub enum Acceptance { #[serde(rename="cleanup_probe")] CleanupProbe{directory:PathBuf} }
+    pub enum Acceptance {
+        #[serde(rename="cleanup_probe")] CleanupProbe{directory:PathBuf},
+        #[serde(rename="model")] Model{directory:PathBuf,configuration:Reference,manifest:Reference,publisher:Publisher},
+    }
+    #[derive(Deserialize)]#[serde(deny_unknown_fields)]pub struct Reference{pub path:PathBuf,pub digest:String}
+    #[derive(Deserialize)]#[serde(rename_all="camelCase",deny_unknown_fields)]pub struct Publisher{pub pipe_name:String,pub process:crate::managed_desktop::Process,pub task_id:String}
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     pub struct Install {
@@ -251,15 +263,34 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         engine_args.extend([flag.into(),script_directory(&directory)?]);
     }
     let mut chat=None;
-    if let Some(record::Acceptance::CleanupProbe{directory})=record.acceptance{
+    let mut acceptance=None;
+    if let Some(selected)=record.acceptance{
+        let(directory,mode,model)=match selected{
+            record::Acceptance::CleanupProbe{directory}=>(directory,FixtureMode::CleanupProbe,None),
+            record::Acceptance::Model{directory,configuration,manifest,publisher}=>{
+                if publisher.pipe_name.is_empty()||publisher.pipe_name.len()>80||!publisher.pipe_name.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-')||publisher.task_id.len()!=64||!publisher.task_id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||publisher.process.pid==0||publisher.process.created_at.parse::<u64>().ok().filter(|n|*n>0).is_none()||!scoped_path(&record.root,&manifest.path)||!scoped_path(&directory,&configuration.path)||configuration.path.file_name()!=Some(std::ffi::OsStr::new("configuration.json")){return Err(failure())}
+                // A model fixture is a fresh, intentional one-shot launch. Reopening
+                // an older task record cannot re-arm or implicitly fetch another key.
+                if deployment.join("native-desktop-registration.json").exists()||directory.join("credential.arm.json").exists(){return Err(failure())}
+                let model=crate::desktop_bootstrap::ModelAcceptanceInstall{directory:directory.clone(),data_directory:engine_data.clone(),configuration:ReviewedArtifact{path:configuration.path,digest:configuration.digest},manifest:ReviewedArtifact{path:manifest.path,digest:manifest.digest},publisher_name:publisher.pipe_name,publisher:crate::supervisor::windows_owner::ProcessIdentity{pid:publisher.process.pid,created_at:publisher.process.created_at.parse().map_err(|_|failure())?},task_id:publisher.task_id};
+                (directory,FixtureMode::Model,Some(model))
+            },
+        };
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
         // The fixed acceptance entry derives its embedded origin and private child
         // roots internally. Keep their native scoped creation/verification above.
         engine_args=vec!["--data".into(),script_directory(&engine_data)?];
-        engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
-        chat=Some((directory,record.engine.script_digest.clone()));
+        engine_args.extend(["--browser-acceptance-mode".into(),match mode{FixtureMode::CleanupProbe=>"cleanup_probe",FixtureMode::Model=>"model"}.into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
+        if let Some(mut model)=model{
+            model.directory=directory.clone();
+            safe_absolute(&model.configuration.path)?;
+            if model.configuration.path.parent().ok_or_else(failure)?.canonicalize()?!=directory||!model.manifest.path.canonicalize()?.starts_with(&root){return Err(failure())}
+            engine_args.extend(["--browser-acceptance-config".into(),script_directory(&model.configuration.path)?]);
+            acceptance=Some(model);
+        }
+        chat=Some((directory,record.engine.script_digest.clone(),mode));
     }
     let mut window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden,root.clone())?;
     let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
@@ -274,7 +305,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         working_directory: working,
         engine_args,
         build_id: record.build_id,
-        acceptance:None,
+        acceptance,
     })?;
     window._evidence=Some(evidence::Sink::install(&root)?);
     window.chat=chat;
@@ -323,6 +354,20 @@ mod tests {
         assert!(serde_json::from_str::<record::Acceptance>(r#"{"kind":"cleanup_probe","directory":"C:/task/data/probe","environment":{}}"#).is_err());
         assert!(serde_json::from_str::<record::Acceptance>(r#"{"kind":"cleanup_probe","directory":"C:/task/data/probe"}"#).is_ok());
         assert!(serde_json::from_str::<record::Script>(r#"{"program":"C:/bun.exe","programDigest":"a","script":"C:/engine.js","scriptDigest":"b"}"#).is_err());
+    }
+    #[cfg(all(windows,debug_assertions))]
+    #[test]
+    fn fixed_model_selector_has_only_reference_artifacts_and_publisher_metadata(){
+        let valid=serde_json::json!({"kind":"model","directory":"C:/task/data/engine/acceptance","configuration":{"path":"C:/task/data/engine/acceptance/configuration.json","digest":"1".repeat(64)},"manifest":{"path":"C:/task/engine.js.manifest.json","digest":"2".repeat(64)},"publisher":{"pipeName":"acceptance-key-fixture","process":{"pid":1,"createdAt":"1"},"taskId":"3".repeat(64)}});
+        assert!(serde_json::from_value::<record::Acceptance>(valid.clone()).is_ok());
+        for field in ["key","environment","argv","dataDirectory"]{let mut value=valid.clone();value[field]=serde_json::json!("extra");assert!(serde_json::from_value::<record::Acceptance>(value).is_err())}
+    }
+    #[cfg(all(windows,debug_assertions))]
+    #[test]
+    fn model_chat_setup_keeps_exact_model_and_cannot_reuse_cleanup_readiness(){
+        let mut ready=serde_json::json!({"session_id":"12345678-1234-1234-1234-123456789abc","mode":"model","model":"deepseek:deepseek-flash","state":"select_this_chat_then_create_start_once","tools":[]});
+        let bytes=serde_json::to_vec(&ready).unwrap();assert!(fixture_chat_script_for(&bytes,FixtureMode::Model).is_ok());assert!(fixture_chat_script(&bytes).is_err());
+        ready["model"]=serde_json::json!("foreign:model");assert!(fixture_chat_script_for(&serde_json::to_vec(&ready).unwrap(),FixtureMode::Model).is_err());
     }
     #[cfg(all(windows,debug_assertions))]
     #[test]

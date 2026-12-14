@@ -116,6 +116,29 @@ impl ModelAcceptanceInstall{
         let entry=|value:ScriptAsset|ClosureEntry{path:value.path,digest:value.digest,bytes:value.bytes};
         Ok(EngineClosure{manifest:self.manifest.clone(),runtime:ReviewedArtifact{path:manifest.runtime.program,digest:manifest.runtime.digest},build_id:manifest.build_id,entry:entry(manifest.entry),assets:manifest.assets.into_iter().map(entry).collect(),configuration:self.configuration.clone(),acceptance_directory:self.directory.clone(),data_directory:self.data_directory.clone()})
     }
+    fn bind(&self,install:&DesktopInstall,resource:&ResourceRecord,launch_key:&str,deadline:Instant)->io::Result<()>{
+        // READY was observed on the independent controller wait pipe. Re-read native
+        // identity/scope before binding and again after waiting; neither wait owns main.
+        let current=format!("LEASE {} {} {} {}",resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation);
+        let exact=||->io::Result<()>{if command(resource,&["CURRENT".into()],deadline)?!=current||directories(resource,deadline)?!=[resource.source_directory_file_id.clone(),resource.deployment_directory_file_id.clone(),resource.deployment_id.clone()]{return Err(failure())}Ok(())};
+        exact()?;
+        let closure=self.closure(&install.engine,&install.build_id,deadline)?;
+        let mut fields=vec!["ACCEPTANCE_KEY_BIND".into(),self.task_id.clone(),launch_key.into(),self.publisher_name.clone(),self.publisher.pid.to_string(),self.publisher.created_at.to_string(),hex(&text(&closure.manifest.path)?),closure.manifest.digest.clone(),hex(&text(&closure.runtime.path)?),closure.runtime.digest.clone(),closure.build_id.clone(),hex(&closure.entry.path),closure.entry.digest.clone(),closure.entry.bytes.to_string(),hex(&text(&closure.configuration.path)?),closure.configuration.digest.clone(),hex(&text(&closure.acceptance_directory)?),hex(&text(&closure.data_directory)?),closure.assets.len().to_string()];
+        for asset in closure.assets{fields.extend([hex(&asset.path),asset.digest,asset.bytes.to_string()]);}
+        if command(resource,&fields,deadline)?!="KEY_PENDING"{return Err(failure())}
+        verify_restricted_root(&self.directory)?;
+        let final_path=self.directory.join("credential.arm.json");if final_path.exists(){return Err(failure())}
+        let data_pins=crate::reviewed_artifact::pin_path(&self.data_directory)?;
+        let data_directory_file_id=crate::supervisor::windows_owner::held_file_identity(data_pins.first().ok_or_else(failure)?)?.1;
+        let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"kind":"acceptance_key_arm","taskId":self.task_id,"owner":resource.owner,"sourceDirectoryFileId":resource.source_directory_file_id,"deploymentDirectoryFileId":resource.deployment_directory_file_id,"dataDirectoryFileId":data_directory_file_id,"sourceGeneration":resource.source_generation,"generation":resource.generation,"launchKey":launch_key,"engineManifestDigest":self.manifest.digest,"configurationDigest":self.configuration.digest})).map_err(|_|failure())?;
+        let temporary=self.directory.join(format!("credential-arm-{}.partial",random_reference()?));
+        let mut file=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(&temporary)?;verify_private_file(&file)?;file.write_all(&bytes)?;file.sync_all()?;drop(file);std::fs::rename(temporary,final_path)?;
+        let timeout=deadline.checked_duration_since(Instant::now()).ok_or_else(failure)?.as_millis().min(25000);
+        if timeout==0{return Err(failure())}
+        let owner=ProcessIdentity{pid:resource.owner.pid,created_at:resource.owner.created_at.parse().map_err(|_|failure())?};
+        let response=private_owner_request(&format!("{}-acceptance-key",resource.pipe_name),&owner,&format!("KEY_WAIT {} {} {launch_key} {timeout}",resource.source_generation,resource.generation),deadline)?;
+        if response!="KEY_READY"{return Err(failure())}exact()
+    }
 }
 impl DesktopInstall {
     pub(crate) fn pin_artifacts(
@@ -710,6 +733,7 @@ pub(crate) fn bootstrap(
     };
     let launch_id = format!("bootstrap-{}", random_reference()?);
     let launch_key = key(&launch_id, deadline)?;
+    if let Some(model)=&install.acceptance{model.bind(install,&record.resource,&launch_key,deadline)?;}
     let connection_ref = format!("native:{}", random_reference()?);
     let credential_ref = format!("native:{}", random_reference()?);
     let token = format!("agha_launch_{}", random_reference()?);

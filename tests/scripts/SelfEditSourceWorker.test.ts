@@ -14,7 +14,7 @@ const hash = (bytes: string) => createHash("sha256").update(bytes).digest("hex")
 function scope() {
   const root = mkdtempSync(join(tmpdir(), "source-worker-contract-")); roots.push(root);
   const ref = { path: join(root, "config.json"), digest: "a".repeat(64) }, identity = { pid: process.pid, createdAt: "123" };
-  const envelope = sourceWorkerEnvelopeSchema.parse({ version: 1, kind: "source_job", jobId: "synthetic", startAttempt: 1, tenant: "synthetic", deploymentId: selfEditDeploymentId("d".repeat(48)), config: ref,
+  const envelope = sourceWorkerEnvelopeSchema.parse({ version: 1, kind: "source_job", jobId: "synthetic", startAttempt: 1, tenant: "synthetic", deploymentId: selfEditDeploymentId("d".repeat(48)), config: ref, policy: { path: join(root, "jobs", "synthetic", "policy.json"), digest: ref.digest },
     custody: { helper: { program: join(root, "owner.exe"), digest: ref.digest }, pipeName: "synthetic", lease: { sourceGeneration: 1, generation: 1, owner: identity },
       roots: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceFileId: "a".repeat(48), deploymentFileId: "b".repeat(48) },
       directories: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceDirectoryFileId: "c".repeat(48), deploymentDirectoryFileId: "d".repeat(48), deploymentId: selfEditDeploymentId("d".repeat(48)) }, controller: { launchId: "fixture", generation: 1, process: identity } },

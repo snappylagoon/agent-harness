@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { AiAgent, aiAgentResponseOutputText, AiToolAccess, tool } from "@agent-harness/agent";
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 
 // bun examples/LiveHaikuBrowserPlan.ts [model]  (LIVE=1, AWS_PROFILE=apex-dev, AGENT_HARNESS_MODEL_* of pc-aws-sso)
 // The tool schemas and descriptions are the real ones; the BROWSER is a fake fixture (fixed result titles), so this proves the
@@ -15,8 +14,8 @@ const nodes = () => state === "home"
   ? [{ element_ref: "e1", role: "combobox", name: "Search" }, { element_ref: "e2", role: "button", name: "Google Search" }]
   : [{ element_ref: "r1", role: "link", name: "What is an agent harness? - Example Blog" }, { element_ref: "r2", role: "link", name: "Agent harness - Wikipedia (fixture)" }, { element_ref: "r3", role: "link", name: "Building an AI agent harness - Docs (fixture)" }];
 const reply = (name: string, body: unknown) => { log.push(`${name} ${JSON.stringify(body).slice(0, 110)}`); return body; };
-const t = <S extends z.ZodRawShape>(name: keyof typeof browserToolDescriptions, shape: S, run: (i: z.infer<z.ZodObject<S>>) => unknown) =>
-  tool({ name, description: browserToolDescriptions[name], input: z.strictObject(shape), access: AiToolAccess.Read, run: (i) => reply(name, run(i as never)) });
+const t = <S extends z.ZodRawShape>(name: string, shape: S, run: (i: z.infer<z.ZodObject<S>>) => unknown) =>
+  tool({ name, description: `Browser tool ${name} (fake browser for this example)`, input: z.strictObject(shape), access: AiToolAccess.Read, run: (i) => reply(name, run(i as never)) });
 const tools = [
   t("browser_open", { url: z.string() }, (i) => { url = i.url; state = "home"; return { page_id: "p1", outcome: "opened", page_epoch: pageEpoch, document_id: "d1" }; }),
   t("browser_navigate", { ...page, url: z.string() }, (i) => { url = i.url; state = /search\?q=/.test(i.url) ? "results" : "home"; pageEpoch += 1; return { outcome: "opened", page_epoch: pageEpoch, document_id: `d${pageEpoch}` }; }),

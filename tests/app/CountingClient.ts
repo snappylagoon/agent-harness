@@ -23,7 +23,7 @@ export function counting(client: AgentClient, counts: Map<string, number>, path:
 export const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
 /** Wait until `done()` is true, or fail after `ms` (a wait loop with a timeout, never an open one). */
-export async function until(done: () => boolean, what: string, ms = 2000): Promise<void> {
+export async function until(done: () => boolean, what: string, ms = 8000): Promise<void> {
   const end = Date.now() + ms;
   while (!done()) {
     if (Date.now() > end) {

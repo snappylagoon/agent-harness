@@ -28,12 +28,16 @@ test.skipIf(process.platform!=="win32")("actual controller BEGIN and desktop reb
   const started=(await main(sg,dg,["LAUNCH_BOOTSTRAP",launch,hex(process.execPath),hex(root),hex(connection),hex("synthetic-desktop-private"),"","2",hex(resolve("tests/scripts/fixtures/ManagedApiEngine.ts")),hex(root)])).split(" ");expect(started[0]).toBe("STARTED");
   const expected:ManagedDesktopOffer={version:1,clientTier:"desktop",connectionRef:connection,generation:Number(started[1]),process:{pid:Number(started[2]),createdAt:started[3]!},owner:{pid:Number(receipt[1]),createdAt:receipt[2]!},sourceGeneration:Number(sg),leaseGeneration:Number(dg),artifactDigest:"a".repeat(64),buildId:"fixture",context:{kind:"bootstrap"}};
   const observer=new NativeManagedOwner({binary:ownerBinary,pipeName:pipe,privateWorkingDirectory:root,lease:{owner:expected.owner,sourceGeneration:Number(sg),generation:Number(dg)},credential:async()=>{throw new Error("fixture must not resolve credentials");}});
+  expect(()=>observer.assertLeaseSync({owner:expected.owner,sourceGeneration:Number(sg),generation:Number(dg)})).toThrow(); // Unregistered clients cannot assert controller custody.
+  expect(()=>observer.assertLeaseSync({owner:expected.owner,sourceGeneration:Number(oldSg),generation:Number(oldDg)})).toThrow();
+  expect(()=>observer.assertLeaseSync({owner:{...expected.owner,createdAt:String(BigInt(expected.owner.createdAt)+1n)},sourceGeneration:Number(sg),generation:Number(dg)})).toThrow();
   const desktopAck=observer.waitDesktopAck(expected,AbortSignal.timeout(10000));
   expect(await main(sg,dg,["OFFER",launch,"bootstrap","a".repeat(64),hex("fixture"),"","","","","",""])).toBe("OFFERED");
   expect(await main(sg,dg,["CLIENT_REBIND"])).toBe("CLIENT_BOUND");
   expect(await main(sg,dg,["CLIENT_ACK",hex(connection),started[1]!,started[2]!,started[3]!])).toStartWith("ACK ");
   expect(await desktopAck).toEqual(expected);
   const release={request_id:"scope-release",receipt_id:connection,generation:Number(started[1]),deadline:Date.now()+5000,kind:"release"};expect(await main(sg,dg,["CONTROL",launch,release.request_id,hex(JSON.stringify(release))])).toStartWith("CONTROL ");
+  expect(await send("CLOSE_EMPTY")).toBe("CLEAN");
   expect(await main(sg,dg,["BROWSER_ROTATE"])).toBe("BROWSER_ROTATED");
   const binding=[hex(connection),started[1]!,started[2]!,started[3]!];expect(await main(oldSg,oldDg,["BROWSER_PRIVATE",...binding])).toBe("REFUSED");
   expect(await send(`CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("PRIVATE");
@@ -41,5 +45,11 @@ test.skipIf(process.platform!=="win32")("actual controller BEGIN and desktop reb
   expect(await send(`CUSTODY stale-reference ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
   expect(await send(`CUSTODY ${connection} ${Number(started[1])+1} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
   expect(await send(`CUSTODY ${connection} ${started[1]} ${started[2]} ${BigInt(started[3]!)+1n} valid`)).toBe("REFUSED");
+  expect(await send("CLOSE_UNKNOWN")).toBe("UNKNOWN");
+  expect(await send(`CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
+  expect(await send(`CLEANUP_CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("PRIVATE");
+  expect(await main(sg,dg,["BROWSER_ROTATE"])).toBe("REFUSED");
+  expect(await send("CLOSE_EMPTY")).toBe("CLEAN");
+  expect(await send(`CLEANUP_CUSTODY ${connection} ${started[1]} ${started[2]} ${started[3]} valid`)).toBe("REFUSED");
  }finally{child.stdin.write("QUIT\n");await child.stdin.flush();child.stdin.end();await Promise.race([child.exited,Bun.sleep(10000).then(()=>{throw new Error("STALE: desktop scope shutdown");})]);expect(child.exitCode).toBe(0);reader.releaseLock();rmSync(container,{recursive:true,force:true,maxRetries:5,retryDelay:100});}
 },30000);

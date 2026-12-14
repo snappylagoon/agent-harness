@@ -9,7 +9,7 @@ import type { BrowserControllerBootstrap, BrowserControllerReference } from "@ag
 export const NATIVE_OWNER_REF_ENV = "AGENT_HARNESS_NATIVE_OWNER_REF";
 export const BROWSER_BOOTSTRAP_ENV = "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP";
 const ownerSchema = z.strictObject({ program: z.string().min(1), program_digest: z.string().regex(/^[a-f0-9]{64}$/), pipe_name: z.string().regex(/^[A-Za-z0-9-]{1,120}-browser$/), owner: z.strictObject({ pid: z.number().int().positive().safe(), created_at: z.string().regex(/^[0-9]{1,24}$/) }) });
-export type BrowserNativeAssertion = (bootstrap: BrowserControllerBootstrap) => Promise<boolean>;
+export type BrowserNativeAssertion = ((bootstrap: BrowserControllerBootstrap,mode?:"input"|"cleanup") => Promise<boolean>) & {drain?:(signal:AbortSignal,operationId?:string)=>Promise<void>};
 
 export async function createBrowserNativeAssertion(encoded: string): Promise<BrowserNativeAssertion> {
   const owner = ownerSchema.parse(JSON.parse(encoded));
@@ -19,26 +19,42 @@ export async function createBrowserNativeAssertion(encoded: string): Promise<Bro
   if (!info.isFile() || info.isSymbolicLink() || info.size > 64 * 1024 * 1024) throw new Error("browser_native_owner_unavailable");
   const program = await readFile(owner.program, { signal: AbortSignal.timeout(5000) });
   if (createHash("sha256").update(program).digest("hex") !== owner.program_digest) throw new Error("browser_native_owner_unavailable");
-  return async (input) => {
-    const bootstrap = { controllerInstanceId: input.controllerInstanceId, controllerEpoch: input.controllerEpoch, capability: input.capability };
-    const frame = `ASSERT ${Buffer.from(bootstrap.controllerInstanceId).toString("hex")} ${bootstrap.controllerEpoch} ${bootstrap.capability}`;
-    return await new Promise<boolean>((resolve) => {
+  const request=async(pipe:string,frame:string,timeout:number,signal?:AbortSignal):Promise<string|null>=>{
+    return await new Promise<string|null>((resolve) => {
       let output = ""; let invalid = false; let settled = false;
-      const child = spawn(owner.program, ["--owner-request", owner.pipe_name, String(owner.owner.pid), owner.owner.created_at, "3000"], { env: {}, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
-      const timer = setTimeout(() => { invalid = true; child.kill(); finish(false); }, 4000);
-      const finish = (result: boolean) => { if (!settled) { settled = true; clearTimeout(timer); resolve(result); } };
-      child.on("error", () => finish(false));
-      child.stdout.on("data", (bytes: Buffer) => { output += bytes.toString("utf8"); if (output.length > 1024) { invalid = true; child.kill(); } });
+      const child = spawn(owner.program, ["--owner-request", pipe, String(owner.owner.pid), owner.owner.created_at, String(timeout)], { env: {}, windowsHide: true, stdio: ["pipe", "pipe", "ignore"] });
+      const cancel=()=>{invalid=true;child.kill();finish(null);};const timer=setTimeout(cancel,timeout+1000);
+      const finish = (result: string|null) => { if (!settled) { settled = true; clearTimeout(timer);signal?.removeEventListener("abort",cancel);resolve(result); } };
+      child.on("error", () => finish(null));
+      child.stdout.on("data", (bytes: Buffer) => { output += bytes.toString("utf8"); if (output.length > 4096) { invalid = true; child.kill(); } });
       child.stdin.on("error", () => { invalid = true; });
-      child.on("close", (code) => finish(!invalid && code === 0 && output.trim() === `ACTIVE ${Buffer.from(bootstrap.controllerInstanceId).toString("hex")} ${bootstrap.controllerEpoch}`));
+      child.on("close", (code) => finish(!invalid&&code===0?output.trim():null));
+      signal?.addEventListener("abort",cancel,{once:true});if(signal?.aborted){cancel();return;}
       child.stdin.end(frame);
     });
   };
+  const assertion:BrowserNativeAssertion=async(input,mode="input")=>{
+    const bootstrap={controllerInstanceId:input.controllerInstanceId,controllerEpoch:input.controllerEpoch,capability:input.capability};
+    const frame=`${mode==="cleanup"?"ASSERT_CLEANUP":"ASSERT"} ${Buffer.from(bootstrap.controllerInstanceId).toString("hex")} ${bootstrap.controllerEpoch} ${bootstrap.capability}`;
+    return await request(owner.pipe_name,frame,3000)===`ACTIVE ${Buffer.from(bootstrap.controllerInstanceId).toString("hex")} ${bootstrap.controllerEpoch}`;
+  };
+  assertion.drain=async(signal,known)=>{
+    const base=owner.pipe_name.slice(0,-8);let id=known;
+    if(!id){
+      const current=(await request(base,"OWNER1\t0\t0\t3000\tCURRENT",3000,signal))?.split(" ");
+      if(!current||current.length!==5||current[0]!=="LEASE"||current[1]!==String(owner.owner.pid)||current[2]!==owner.owner.created_at||!current.slice(3).every(value=>/^[0-9]+$/.test(value)))throw new Error("browser_cleanup_unconfirmed");
+      const reply=await request(base,`OWNER1\t${current[3]}\t${current[4]}\t30000\tBROWSER_DRAIN`,30000,signal);
+      if(reply==="CLEAN")return;id=reply?.startsWith("DRAIN ")?reply.slice(6):undefined;
+    }
+    if(!id||!/^drain-[a-f0-9]{64}$/.test(id)||await request(`${base}-browser-wait`,`WAIT ${id}`,30000,signal)!==`CLOSED ${id}`)throw new Error("browser_cleanup_unconfirmed");
+  };
+  return assertion;
 }
 
-export function privateBrowserLifecycle(bridge: { install(value: BrowserControllerBootstrap): void; revoke(reference: BrowserControllerReference): void; assert(reference: BrowserControllerReference): Promise<{ active: boolean; controllerInstanceId: string; controllerEpoch: number }> }, native: BrowserNativeAssertion) {
+export function privateBrowserLifecycle(bridge: { install(value: BrowserControllerBootstrap): void; revoke(reference: BrowserControllerReference): void; assert(reference: BrowserControllerReference): Promise<{ active: boolean; controllerInstanceId: string; controllerEpoch: number }>;assertCleanup?:(reference:BrowserControllerReference)=>Promise<{active:boolean;controllerInstanceId:string;controllerEpoch:number}>;closeInputs?:()=>Promise<void> }, native: BrowserNativeAssertion) {
   let retained: BrowserControllerBootstrap | null = null;
   let revision = 0;
+  let drainId:string|undefined;
   return {
     async install(input: BrowserControllerBootstrap, signal: AbortSignal) {
       const current = ++revision;
@@ -47,7 +63,7 @@ export function privateBrowserLifecycle(bridge: { install(value: BrowserControll
       if (!(await native(value))) throw new Error("browser_native_owner_unavailable");
       signal.throwIfAborted();
       if (current !== revision) throw new Error("browser_native_owner_unavailable");
-      bridge.install(value); retained = value;
+      bridge.install(value); retained = value;drainId=undefined;
     },
     revoke(reference: BrowserControllerReference) {
       revision++;
@@ -55,6 +71,10 @@ export function privateBrowserLifecycle(bridge: { install(value: BrowserControll
       bridge.revoke(reference);
     },
     assert: (reference: BrowserControllerReference) => bridge.assert(reference),
+    assertCleanup:async(reference:BrowserControllerReference)=>bridge.assertCleanup?bridge.assertCleanup(reference):{active:false,...reference},
+    closeInputs:async(operationId?:string)=>{if(!bridge.closeInputs)throw new Error("browser_cleanup_unavailable");if(operationId)drainId=operationId;await bridge.closeInputs();},
+    prepareStop:async()=>{if(!native.drain)throw new Error("browser_cleanup_unavailable");await native.drain(AbortSignal.timeout(30000),drainId);},
+    async assertCleanupLive(reference:BrowserControllerReference){const value=retained;const active=value!==null&&value.controllerInstanceId===reference.controllerInstanceId&&value.controllerEpoch===reference.controllerEpoch&&await native(value,"cleanup")&&retained===value;return{active,...reference};},
     async assertLive(reference: BrowserControllerReference) {
       const value = retained;
       const active = value !== null && value.controllerInstanceId === reference.controllerInstanceId && value.controllerEpoch === reference.controllerEpoch && await native(value) && retained === value;

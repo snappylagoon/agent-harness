@@ -7,6 +7,7 @@ import { automationOrigin } from "./AutomationExecution";
 export const BrowserActionKind = { Open: "open", Navigate: "navigate", Snapshot: "snapshot", Click: "click", Type: "type", Screenshot: "screenshot", Close: "close" } as const;
 export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;
 export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
+export const BrowserPageReleaseKind = { Closed: "closed", CleanupUnconfirmed: "cleanup_unconfirmed" } as const;
 export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
@@ -15,8 +16,8 @@ export const BROWSER_CONTROLLER_LIMITS = { snapshotNodes: 500, snapshotTextChars
 export const BROWSER_CONTROLLER_BOOTSTRAP_ENV = "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP";
 export const BROWSER_CONTROLLER_CAPABILITY_HEADER = "x-agent-harness-browser-controller-capability";
 export const BROWSER_CONTROLLER_PRIVATE_ROOT = `${HARNESS_PREFIX}/_native/browser-controller`;
-export const BrowserControllerPrivatePath = { Claim: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/claim`, Receipt: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/receipt`, Capture: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/capture`, Release: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/release` } as const;
-export const BrowserControllerPrivateKind = { Install: "browser_controller_install", Revoke: "browser_controller_revoke", Assert: "browser_controller_assert" } as const;
+export const BrowserControllerPrivatePath = { Claim: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/claim`, Receipt: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/receipt`, Capture: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/capture`, Release: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/release`, PageRelease: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/page-release` } as const;
+export const BrowserControllerPrivateKind = { Install: "browser_controller_install", Revoke: "browser_controller_revoke", Assert: "browser_controller_assert", CloseInputs: "browser_controller_close_inputs", AssertCleanup: "browser_controller_assert_cleanup" } as const;
 
 const id = z.string().min(1).max(256).regex(/^[^\x00-\x20\x7f]+$/);
 const epoch = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
@@ -25,12 +26,12 @@ const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const url = z.string().max(4096).refine(value => { try { const parsed = new URL(value); return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password && parsed.href === value; } catch { return false; } }, "canonical HTTP(S) URL required");
 export interface BrowserControllerIdentity { readonly tenant: string; readonly sessionId: string; readonly paneId: string; readonly instanceId: string; readonly controllerInstanceId: string; readonly controllerEpoch: number; readonly leaseEpoch: number; readonly grantId: string; readonly expiresAt: number }
 export const BrowserControllerIdentityWireSchema = z.strictObject({ tenant: id, session_id: id, pane_id: id, instance_id: id, controller_instance_id: id, controller_epoch: epoch, lease_epoch: epoch, grant_id: id, expires_at: epoch });
-export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly origin: string; readonly expiresAt: number };
+export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
 const origin = z.string().max(2048).refine(value => automationOrigin(value) === value, "canonical public origin required");
 const localOrigin = z.string().refine(value => { try { const parsed = new URL(value); return parsed.origin === value && parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && Number(parsed.port) >= 1024 && Number(parsed.port) <= 65535; } catch { return false; } }, "exact ephemeral loopback origin required");
 export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(16).refine(origins => new Set(origins).size === origins.length) }),
-  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, origin: localOrigin, expires_at: epoch }),
+  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, listener_generation: epoch, origin: localOrigin, expires_at: epoch }),
 ]);
 export type BrowserAction =
   | { readonly kind: "open"; readonly url: string }
@@ -51,8 +52,8 @@ export const BrowserActionWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(BrowserActionKind.Screenshot), ...page, document_id: id }),
   z.strictObject({ kind: z.literal(BrowserActionKind.Close), ...page }),
 ]);
-export interface BrowserControllerRequest { readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly deadlineAt: number; readonly authority: { readonly navigation: BrowserNavigationAuthority; readonly screenshots: boolean }; readonly action: BrowserAction }
-export const BrowserControllerRequestWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, deadline_at: epoch, authority: z.strictObject({ navigation: BrowserNavigationAuthorityWireSchema, screenshots: z.boolean() }), action: BrowserActionWireSchema }).superRefine((request, context) => {
+export interface BrowserControllerRequest { readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly cleanupOperationId: string; readonly deadlineAt: number; readonly authority: { readonly navigation: BrowserNavigationAuthority; readonly screenshots: boolean }; readonly action: BrowserAction }
+export const BrowserControllerRequestWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, cleanup_operation_id: id, deadline_at: epoch, authority: z.strictObject({ navigation: BrowserNavigationAuthorityWireSchema, screenshots: z.boolean() }), action: BrowserActionWireSchema }).superRefine((request, context) => {
   const navigation = request.authority.navigation;
   if (request.deadline_at > request.identity.expires_at || navigation.kind === BrowserNavigationAuthorityKind.OwnedLocalFixture && request.deadline_at > navigation.expires_at) context.addIssue({ code: "custom", message: "action deadline exceeds authority expiry" });
   if ("url" in request.action) {
@@ -98,6 +99,9 @@ export interface BrowserControllerReference { readonly controllerInstanceId: str
 export const BrowserControllerClaimWireSchema = z.strictObject({ ...BrowserControllerReferenceWireSchema.shape, action_id: id });
 export const BrowserControllerCaptureReferenceWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, artifact_id: artifactId });
 export type BrowserCaptureRelease = { readonly kind: "released" | "cleanup_unconfirmed"; readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly artifactId: string };
+export interface BrowserFixtureCleanupReference { readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number }
+export interface BrowserPageRelease { readonly kind: typeof BrowserPageReleaseKind[keyof typeof BrowserPageReleaseKind]; readonly identity: BrowserControllerIdentity; readonly cleanupOperationId: string; readonly fixture: BrowserFixtureCleanupReference | null }
+export const BrowserPageReleaseWireSchema = z.strictObject({ kind: z.enum(BrowserPageReleaseKind), identity: BrowserControllerIdentityWireSchema, cleanup_operation_id: id, fixture: z.strictObject({ fixture_grant_id: id, listener_identity: id, listener_generation: epoch }).nullable() });
 /** Trusted private relay port. All durable effects recheck the captured operation before committing. */
 export interface BrowserControllerOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
 export interface BrowserControllerRelay {
@@ -105,6 +109,7 @@ export interface BrowserControllerRelay {
   receipt(receipt: BrowserActionReceipt, operation: BrowserControllerOperation): Promise<void>;
   capture(reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void>;
   release(receipt: BrowserCaptureRelease, operation: BrowserControllerOperation): Promise<void>;
+  pageRelease(receipt: BrowserPageRelease, operation: BrowserControllerOperation): Promise<void>;
 }
 export interface BrowserController {
   perform(request: BrowserControllerRequest, signal: AbortSignal): Promise<BrowserActionReceipt>;
@@ -128,6 +133,9 @@ export function browserNavigationAuthority(value: unknown): BrowserNavigationAut
 }
 export function browserControllerReference(value: unknown): BrowserControllerReference {
   return Object.freeze(fromWire(BrowserControllerReferenceWireSchema, BrowserControllerReferenceWireSchema.parse(toWire(BrowserControllerReferenceWireSchema, value))) as BrowserControllerReference);
+}
+export function browserPageRelease(value: unknown): BrowserPageRelease {
+  return fromWire(BrowserPageReleaseWireSchema, BrowserPageReleaseWireSchema.parse(toWire(BrowserPageReleaseWireSchema, value))) as BrowserPageRelease;
 }
 export function browserControllerIdentityMatches(a: BrowserControllerIdentity, b: BrowserControllerIdentity): boolean {
   return a.tenant === b.tenant && a.sessionId === b.sessionId && a.paneId === b.paneId && a.instanceId === b.instanceId && a.controllerInstanceId === b.controllerInstanceId && a.controllerEpoch === b.controllerEpoch && a.leaseEpoch === b.leaseEpoch && a.grantId === b.grantId && a.expiresAt === b.expiresAt;

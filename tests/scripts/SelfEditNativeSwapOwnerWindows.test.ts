@@ -10,7 +10,7 @@ import { createClient } from "@agent-harness/client-sdk";
 import { SCHEMA_VERSION } from "@agent-harness/storage";
 import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 
-test("native S6 adapter requires actual source exit and controller accounting and preserves probation across rehydration", async () => {
+test.each(["runtime_read", "terminal_stop"])("native S6 adapter %s requires actual source exit and controller accounting", async mode => {
   if (process.platform !== "win32") return;
   const container = mkdtempSync(join(tmpdir(), "native-swap-owner-")), root = join(container, "deployment"), common = join(container, "common"), binary = join(container, "owner.exe"); mkdirSync(common);
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, owner: NativeManagedOwner | undefined;
@@ -49,16 +49,19 @@ test("native S6 adapter requires actual source exit and controller accounting an
     }
     const client = createClient({ baseUrl: `http://127.0.0.1:${initial.port}`, token: "synthetic-native-swap-token" });
     let jobId: string;
-    try { jobId = (await client.selfEdit.create({ requestId: "native-runtime-read", sessionId: retained.sessionId, issueId: null,
+    try { const made = await client.selfEdit.create({ requestId: "native-runtime-read", sessionId: retained.sessionId, issueId: null,
       target: { repoIdentity: common, baseCheckout: common, baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: (await owner.registeredDirectories(AbortSignal.timeout(5000))).deploymentId, deployedBuildId: retained.buildId },
-      authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] }, deadline: new Date(Date.now() + 150000).toISOString() })).jobId; }
+      authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] }, deadline: new Date(Date.now() + 150000).toISOString() });
+      jobId = made.jobId;
+      if (mode === "terminal_stop") expect((await client.selfEdit.cancel({ jobId, commandId: "native-stop-before-effects", expectedRevision: made.revision })).phase).toBe("cancelled");
+    }
     finally { await client.close(); }
     const bundle = scriptBundleFiles(`${engine}.manifest.json`), swapRoot = join(root, "jobs", jobId, "swap"); mkdirSync(swapRoot, { recursive: true });
     const artifact = { kind: "trusted_bun_script" as const, path: `${engine}.manifest.json`, digest: swapDigest(`${engine}.manifest.json`), buildId: bundle.manifest.buildId, runtime: bundle.manifest.runtime, args: [data] };
     const activated = join(swapRoot, "artifacts", artifact.digest, basename(artifact.path));
     for (const file of bundle.files.filter(file => file.path !== process.execPath)) { const target = join(dirname(activated), relative(container, file.path)); mkdirSync(dirname(target), { recursive: true }); placeSwapArtifact(file.path, target, file.digest); }
     const output = join(root, "result.json"), controllerId = "adapter-controller";
-    const config = { binary, members, extra, pipeName, lease, root, common, controllerId, output, activated, jobId, sessionId: retained.sessionId, worker,
+    const config = { mode, binary, members, extra, pipeName, lease, root, common, controllerId, output, activated, jobId, sessionId: retained.sessionId, worker,
       previous: { launchId: "previous", connectionRef: "previous-ref", credentialRef: "fixture-secret", birth: { generation: initial.generation, process: initial.process } },
       plan: { deploymentId: (await owner.registeredDirectories(AbortSignal.timeout(5000))).deploymentId, jobId, attempt: 1, leaseGeneration: lease.generation, sourceMerged: true, sourceSha: "a".repeat(40), root: swapRoot,
         database: { provider: "libsql", path: join(data, "engine.db"), expectedSchemaVersion: SCHEMA_VERSION }, previous: artifact, candidate: artifact } };
@@ -66,7 +69,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     await owner.bootstrapController(controllerId, JSON.stringify({ generation: controller.generation }), signal);
     console.info("native S6 adapter: retained controller bootstrapped");
     let lastStage = "";
-    await withTimeout(105, async () => { while (!existsSync(output)) {
+    await withTimeout(mode === "terminal_stop" ? 125 : 105, async () => { while (!existsSync(output)) {
       const progress = join(root, "fixture-progress.json");
       if (existsSync(progress)) { const stage = JSON.parse(readFileSync(progress, "utf8")).stage; if (stage !== lastStage) { lastStage = stage; console.info(`native S6 adapter: ${stage}`); } }
       await Bun.sleep(50);
@@ -74,8 +77,11 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const result = JSON.parse(readFileSync(output, "utf8"));
     if (result.error) console.info(JSON.stringify(result));
     expect(result).not.toHaveProperty("error");
-    expect(result).toMatchObject({ privateHealth: true, oldStopped: true, extraRefused: true, missingRefused: true, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, rollbackWorker: true, sourceActiveProcesses: 0 });
-    expect(result.witness.eventSeq).toBeGreaterThan(0);
+    if (mode === "terminal_stop") expect(result).toMatchObject({ terminalStopped: true, extraRefused: true, missingRefused: true, sourceActiveProcesses: 0 });
+    else {
+      expect(result).toMatchObject({ privateHealth: true, oldStopped: true, extraRefused: true, missingRefused: true, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, rollbackWorker: true, sourceActiveProcesses: 0 });
+      expect(result.witness.eventSeq).toBeGreaterThan(0);
+    }
     expect(JSON.stringify(result)).not.toContain("synthetic-native-swap-token");
   } finally {
     if (owner && child?.exitCode === null) { await owner.currentLease(AbortSignal.timeout(3000)); await owner.shutdown(AbortSignal.timeout(15000)); }

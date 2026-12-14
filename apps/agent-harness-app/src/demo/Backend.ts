@@ -1022,7 +1022,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     "sessions.transcript": (params) => {
       const session = sessionOf(params.sessionId);
       const timelineId = params.timelineId ?? session.activeTimelineId;
-      return { timeline: timelineView(session, timelineId), items: timelineTurns(session.id, timelineId).map(transcriptTurn), nextCursor: null };
+      // paged by whole turns like the host: `limit` turns deeper than the depth the cursor names
+      const ahead = timelineTurns(session.id, timelineId).filter((turn) => turn.depth > Number(params.cursor ?? 0));
+      const page = ahead.slice(0, params.limit ?? 20);
+      return { timeline: timelineView(session, timelineId), items: page.map(transcriptTurn), nextCursor: ahead.length > page.length ? String(page[page.length - 1]!.depth) : null };
     },
     "sessions.regenerate": (params) => regenerate(params.sessionId, params.turnId, null, params.timelineId, params.settings),
     "sessions.edit_and_regenerate": (params) => regenerate(params.sessionId, params.turnId, messageText(params.message), params.timelineId, params.settings),

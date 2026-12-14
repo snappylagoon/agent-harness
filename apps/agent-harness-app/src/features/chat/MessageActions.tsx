@@ -162,11 +162,12 @@ const GOOD = 3;
 const BAD = 1;
 
 /** Thumbs up and down on an assistant message: shows the caller's rating, and pressing the current one clears it. */
-export function FeedbackActions({ sessionId, turnId, messageId }: { sessionId: string; turnId: string; messageId: string }) {
+export function FeedbackActions({ sessionId, turnId, messageId, enabled = true }: { sessionId: string; turnId: string; messageId: string; enabled?: boolean }) {
   const client = useClient();
   const queries = useQueryClient();
   const key = ["feedback", sessionId, turnId, messageId] as const;
-  const mine = useQuery({ queryKey: key, queryFn: () => client.turns.feedback.get({ sessionId, turnId, messageId }) });
+  // `enabled` false: the card is far off screen, and the rating is read when it comes near (one call each, so a long thread does not ask for every turn at once)
+  const mine = useQuery({ queryKey: key, queryFn: () => client.turns.feedback.get({ sessionId, turnId, messageId }), enabled });
   const rate = useMutation({
     mutationFn: async (rating: 1 | 3 | null): Promise<void> => {
       if (rating === null) {

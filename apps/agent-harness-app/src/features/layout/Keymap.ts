@@ -1,8 +1,9 @@
+import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { DockCommand } from "./Constants";
 import { layoutLabel } from "./LayoutCommands";
 
 // The dock's keyboard commands. `DOCK_KEYMAP` is the DEFAULT table (pure): Ctrl+Alt chords on letters and arrows (no punctuation: AltGr types it on many layouts), not plain typing, and not Alt+Left (Back).
-// A person can rebind a command (`bindingsWith`, kept per window in `localStorage`); `validateChord` and `conflictsOf` keep a binding off a reserved app chord and off another command's chord,
+// A person can rebind a command (`bindingsWith`, kept per window through `lib/PluginState.ts`); `validateChord` and `conflictsOf` keep a binding off a reserved app chord and off another command's chord,
 // and an override that fails either is ignored on load (the default wins). Esc is not in the table: it restores a maximised pane only (`restoresOnEscape`).
 // A focused terminal gets every key first (`features/terminal/TerminalKeys.ts`): only these chords and Escape twice reach the app from it.
 
@@ -88,11 +89,13 @@ export function conflictsOf(bindings: DockBindings, reserved: readonly string[])
 export const describeConflict = (conflict: ChordConflict): string =>
   conflict.other === null ? `${conflict.chord} is used by the app` : `${conflict.chord} is also bound to ${DOCK_KEYMAP.find((binding) => binding.id === conflict.other)?.label ?? conflict.other}`;
 
-// The overrides of this window, kept in the browser storage like the app options (`features/settings/Flags.ts`): every read and write is guarded.
+// The overrides of this window, kept through the `lib/PluginState.ts` seam (the layout code never touches the browser storage itself): every read and write is guarded there.
 // RESERVED_APP_CHORDS lives here (not in KeyRouting) so a load can refuse a reserved chord without a cycle.
 export const RESERVED_APP_CHORDS: readonly string[] = ["Ctrl+B", "Ctrl+K", "Alt+ArrowLeft", "Ctrl+W"];
 
-export const BINDINGS_STORAGE_KEY = "agent-harness-app.dock-keys";
+/** The owner and key of the overrides in `lib/PluginState.ts` (`agh.plugin.app.dock-keys`). */
+export const BINDINGS_STATE_OWNER = "app";
+export const BINDINGS_STATE_KEY = "dock-keys";
 const listeners = new Set<() => void>();
 let overridesSnapshot: Readonly<Partial<Record<DockCommand, string>>> | null = null;
 let activeSnapshot: DockBindings | null = null;
@@ -122,7 +125,7 @@ export function acceptedOverrides(stored: unknown): Partial<Record<DockCommand, 
 
 function loadOverrides(): Partial<Record<DockCommand, string>> {
   try {
-    return acceptedOverrides(JSON.parse(window.localStorage.getItem(BINDINGS_STORAGE_KEY) ?? "{}") as unknown);
+    return acceptedOverrides(readPluginState<unknown>(BINDINGS_STATE_OWNER, BINDINGS_STATE_KEY));
   } catch {
     return {};
   }
@@ -159,11 +162,7 @@ export function setBinding(command: DockCommand, chord: string | null): string |
   }
   overridesSnapshot = next;
   activeSnapshot = null;
-  try {
-    window.localStorage.setItem(BINDINGS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // Not stored: the choice holds until the window closes.
-  }
+  writePluginState(BINDINGS_STATE_OWNER, BINDINGS_STATE_KEY, next); // never throws: without storage the choice holds until the window closes
   listeners.forEach((listener) => listener());
   return null;
 }

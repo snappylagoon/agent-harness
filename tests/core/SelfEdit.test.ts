@@ -14,7 +14,7 @@ const path: SelfEditFact[] = [
   { kind: E.CandidateCommitted, payload: { candidateSha: "b".repeat(40) } }, { kind: E.GatesPassed, payload: {} },
   { kind: E.ReviewAccepted, payload: {} }, { kind: E.IntegrationCommitted, payload: { integrationBaseSha: "a".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40), trialWorkspace: { workspaceId: "trial", rootPath: "/trial", branch: null, receiptId: "trial-receipt" } } },
   { kind: E.FinalProofAccepted, payload: { proofId: "proof", reviewId: "review", artifactDigest: "sha256:d", expiresAt: "2099-01-01T00:00:00.000Z" } },
-  { kind: E.PromotionAuthorized, payload: { leaseGeneration: 1, leaseReceiptId: "lease" } }, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId: "merged" } },
+  { kind: E.PromotionAuthorized, payload: { leaseGeneration: 1, leaseReceiptId: "lease", sourceIntentId: "source-intent" } }, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId: "merged" } },
   { kind: E.SupervisorAccepted, payload: { supervisorReceiptId: "supervised" } }, { kind: E.OldExitAndSnapshotVerified, payload: {} },
   { kind: E.NewEngineStarted, payload: {} }, { kind: E.HealthAndRebindAccepted, payload: { resultReceiptId: "healthy" } },
 ];
@@ -31,6 +31,14 @@ export function advance(count: number, bindNext = true): SelfEditJob {
   return bindNext ? bindFor(job, path[count]) : job;
 }
 describe("self-edit transitions", () => {
+  test.each(["merged", "unchanged", "unknown"] as const)("cancelled source intent retains observed %s outcome", outcome => {
+    const promoting = advance(8);
+    const cancelled = nextSelfEditState(promoting, event(promoting, { kind: E.CancelRequested, payload: {} }));
+    if (!cancelled.accepted) throw Error();
+    const result = nextSelfEditState(cancelled.job, event(cancelled.job, { kind: E.SourceReconciled, payload: { outcome, receiptId: "observed-source", leaseGeneration: 2, leaseReceiptId: "new-kernel-owner" } }));
+    expect(result.accepted).toBe(true);
+    if (result.accepted) expect(result.job).toMatchObject(outcome === "unknown" ? { phase: P.RecoveryRequired, sourceMerged: null } : { phase: P.Cancelling, checkpoint: { phase: outcome === "merged" ? P.Handoff : P.Integrating } });
+  });
   test.each([0, 9, 10, 11, 12])("supervisor ownership recovery accepts only source-merged checkpoints %i", checkpoint => {
     const job = advance(checkpoint);
     const result = nextSelfEditState(job, event(job, { kind: E.SupervisorRecoveryRequired, payload: { resultReceiptId: "supervisor-recovery" } }));

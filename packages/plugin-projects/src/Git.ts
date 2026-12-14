@@ -42,8 +42,9 @@ export const runGit: GitRunner = (args, cwd, options) => {
   return done.stdout.toString().trim();
 };
 
-/** Local preparation must not execute repository-selected programs before its child boundary. */
-export function trustedWorktreeGit(runner: GitRunner = runGit): GitRunner {
+export type PreparedGitInvocation = { readonly args: readonly string[]; readonly cwd: string | undefined; readonly options: IGitOptions };
+/** Shared callback policy for synchronous preparation and native-owned asynchronous source effects. */
+export function prepareTrustedWorktreeGit(args: readonly string[], cwd?: string, runner: GitRunner = runGit): PreparedGitInvocation {
   const nullFile = process.platform === "win32" ? "NUL" : "/dev/null";
   const environment: Record<string, string> = {
     GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_SYSTEM: nullFile, GIT_CONFIG_GLOBAL: nullFile, GIT_ATTR_NOSYSTEM: "1",
@@ -53,19 +54,25 @@ export function trustedWorktreeGit(runner: GitRunner = runGit): GitRunner {
     if (value !== undefined) environment[name] = value;
   }
   const config = ["-c", `core.hooksPath=${nullFile}`, "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", `core.attributesFile=${nullFile}`, "-c", "init.templateDir="];
-  return (args, cwd) => {
-    const options = { timeoutMs: 20_000, environment };
-    try {
-      // Config inspection itself runs no callbacks. Include repository/worktree includes, never print their values.
-      const names = runner([...config, "config", "--includes", "--name-only", "--list"], cwd, options);
-      if (names.split(/\r?\n/).some((name) => /^filter\./i.test(name))) {
-        // Refuse rather than silently skip required external transformations or change user configuration.
-        throw new Error("external_filter");
-      }
-      return runner([...config, ...args], cwd, options);
-    } catch {
-      throw new Error(`Trusted preparation Git ${args[0] ?? "operation"} refused configuration or failed`);
+  const options = Object.freeze({ timeoutMs: 20_000, environment: Object.freeze(environment) });
+  try {
+    // Config inspection itself runs no callbacks. Include repository/worktree includes, never print their values.
+    const names = runner([...config, "config", "--includes", "--name-only", "--list"], cwd, options);
+    if (names.split(/\r?\n/).some((name) => /^filter\./i.test(name))) {
+      // Refuse rather than silently skip required external transformations or change user configuration.
+      throw new Error("external_filter");
     }
+    return Object.freeze({ args: Object.freeze([...config, ...args]), cwd, options });
+  } catch {
+    throw new Error(`Trusted preparation Git ${args[0] ?? "operation"} refused configuration or failed`);
+  }
+}
+/** Local preparation must not execute repository-selected programs before its child boundary. */
+export function trustedWorktreeGit(runner: GitRunner = runGit): GitRunner {
+  return (args, cwd) => {
+    const invocation = prepareTrustedWorktreeGit(args, cwd, runner);
+    try { return runner(invocation.args, invocation.cwd, invocation.options); }
+    catch { throw new Error(`Trusted preparation Git ${args[0] ?? "operation"} refused configuration or failed`); }
   };
 }
 

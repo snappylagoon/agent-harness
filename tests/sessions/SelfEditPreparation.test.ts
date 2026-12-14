@@ -209,6 +209,7 @@ test("Windows interrupted native copy leaves a private partial that retry reconc
 
 test("preparation Git runs with an explicit environment and disabled checkout hooks", async () => {
   const f = fixture(); const observed: string[][] = [];
+  mkdirSync(join(f.base, ".git", "hooks"), { recursive: true });
   writeFileSync(join(f.base, ".git", "hooks", "post-checkout"), "#!/bin/sh\necho ran > unexpected-hook\n", { mode: 0o755 });
   const adapter = new SelfEditPreparationAdapter({ ...f.ports, git: (args, cwd, options) => {
     observed.push(Object.keys(options?.environment ?? {}).sort());

@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { runGit, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { AiCallerSchema, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
@@ -11,8 +11,9 @@ import { EventType } from "@agent-harness/event-bus";
 import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/UnitOfWork";
 import { SelfEditIntegrationAdapter, integrationCommandDigest, type IntegrationPorts } from "../../scripts/selfedit/Integrate";
 import { NativePromotionFence, reserveSelfEditChild } from "../../scripts/selfedit/Lock";
+import { SelfEditSourceGit } from "../../scripts/selfedit/SourceGit";
 import { seedSession } from "../db/support";
-import { openTestStore } from "../event-bus/StoreSupport";
+import { openTestStore, until } from "../event-bus/StoreSupport";
 
 const ann = AiCallerSchema.parse({ id: "ann" });
 const git = trustedWorktreeGit();
@@ -27,7 +28,7 @@ beforeAll(() => {
 afterAll(() => rmSync(nativeRoot, { recursive: true, force: true }));
 afterEach(async () => { for (const cleanup of cleanups.splice(0).reverse()) await cleanup(); });
 
-async function fixture() {
+async function fixture(bulkFiles = 0) {
   const root = mkdtempSync(join(tmpdir(), "s4-integration-"));
   const base = join(root, "base"), candidate = join(root, "candidate"), trials = join(root, "trials"), proofs = join(root, "proofs"), deployment = join(root, "deployment");
   for (const dir of [base, trials, proofs]) mkdirSync(dir);
@@ -36,6 +37,10 @@ async function fixture() {
   runGit(["add", "."], base); runGit(["commit", "-qm", "base"], base);
   const capturedBaseSha = git(["rev-parse", "HEAD"], base);
   git(["worktree", "add", "-b", "candidate", candidate, capturedBaseSha], base);
+  if (bulkFiles) {
+    mkdirSync(join(candidate, "bulk"));
+    for (let i = 0; i < bulkFiles; i++) writeFileSync(join(candidate, "bulk", `${String(i).padStart(6, "0")}.txt`), "synthetic checkout payload\n");
+  }
   writeFileSync(join(candidate, "feature.txt"), "candidate\n"); runGit(["add", "."], candidate); runGit(["commit", "-qm", "candidate"], candidate);
   const candidateSha = git(["rev-parse", "HEAD"], candidate);
   const store = await openTestStore(); const uow = await store.storage.unitOfWork() as MikroSessionUnitOfWork;
@@ -66,7 +71,15 @@ async function fixture() {
   const ports: IntegrationPorts = { read, trialRoot: trials, proofRoot: proofs, deploymentRoot: deployment, now: () => behavior.now,
     apply: async event => {
       if (behavior.interrupt === "after_ff" && event.kind === E.BaseFastForwarded) throw new Error("fixture crash after FF");
+      if (behavior.interrupt === "cancel_after_ff" && event.kind === E.BaseFastForwarded) {
+        const current = await read(); await service.cancel(ann, { jobId, commandId: behavior.interrupt, expectedRevision: current.revision }); await uow.commit();
+        throw new Error("fixture cancellation after FF before result");
+      }
       const next = await service.apply(event); await uow.commit();
+      if (behavior.interrupt === "cancel_before_ff" && event.kind === E.PromotionAuthorized) {
+        await service.cancel(ann, { jobId, commandId: behavior.interrupt, expectedRevision: next.revision }); await uow.commit();
+        throw new Error("fixture cancellation around FF");
+      }
       if (behavior.interrupt === "before_ff" && event.kind === E.PromotionAuthorized) throw new Error("fixture crash before FF");
       return next;
     },
@@ -168,6 +181,53 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
       expect(retry).toMatchObject({ phase: P.Integrating, attempt: 2 }); expect("proof" in retry).toBe(false);
     }
   }, 60000);
+  test.each(["cancel_before_ff", "cancel_after_ff"])("%s verifies source outcome before terminal cancellation", async interruption => {
+    const f = await fixture(); const proof = await f.adapter.prove(); f.behavior.interrupt = interruption;
+    await expect(f.adapter.promote(f.fence)).rejects.toThrow();
+    expect(await f.read()).toMatchObject({ phase: P.Cancelling, checkpoint: { phase: P.Promoting } });
+    await f.fence.release(); const recovery = await f.acquire();
+    expect(await f.adapter.reconcileSource(recovery)).toMatchObject({ phase: P.Cancelled, sourceMerged: interruption === "cancel_after_ff" });
+    expect(git(["rev-parse", "HEAD"], f.base)).toBe(interruption === "cancel_after_ff" ? proof.mergeSha : proof.baseSha);
+  }, 60000);
+  test("missing native stop receipt cannot be replaced by an apparently merged Git graph", async () => {
+    const f = await fixture(); await f.adapter.prove(); f.behavior.interrupt = "after_ff";
+    await expect(f.adapter.promote(f.fence)).rejects.toThrow();
+    const job = await f.read(); if (job.phase !== P.Promoting) throw Error();
+    const scope = JSON.parse(readFileSync(join(f.deployment, "source-effects", `${job.sourceIntentId}.source.json`), "utf8"));
+    rmSync(join(f.deployment, "source-effects", `${scope.operation.operationId}.json`));
+    await f.fence.release(); const recovery = await f.acquire();
+    expect(await f.adapter.reconcileSource(recovery)).toMatchObject({ phase: P.RecoveryRequired, sourceMerged: null });
+  }, 60000);
+  test("actual controller death during native Git checkout stops consumers before graph reconciliation", async () => {
+    const f = await fixture(3000);
+    const adapter = new SelfEditIntegrationAdapter({ ...f.ports, policy: () => ({ protectedPaths: [], maxUsd: 0, autoApprove: { enabled: true, maxFiles: 5000, maxInsertions: 10000, allowedPaths: ["bulk/", "base", "feature", ".gitignore"] } }) });
+    const proof = await adapter.prove(); const job = await f.read();
+    await f.fence.release();
+    const ready = join(f.root, "source-ready.json"), done = join(f.root, "source-done"), spec = join(f.root, "source-controller.json");
+    writeFileSync(spec, JSON.stringify({ binary, deployment: f.deployment, ready, done, job, proof }));
+    const child = Bun.spawn([process.execPath, "--no-env-file", resolve("tests/scripts/fixtures/SourceGitController.ts"), spec], { stdin: "pipe", stdout: "ignore", stderr: "ignore" });
+    try {
+      await until(() => existsSync(ready) || child.exitCode !== null, 30000);
+      if (!existsSync(ready)) throw new Error("source controller failed before handoff");
+      const prepared = JSON.parse(readFileSync(ready, "utf8"));
+      const promoting = await f.ports.apply({ kind: E.PromotionAuthorized, payload: { leaseGeneration: prepared.lease.generation, leaseReceiptId: prepared.lease.receiptId, sourceIntentId: prepared.sourceIntentId },
+        eventId: randomUUID(), jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: new Date().toISOString() });
+      child.stdin.write(`${JSON.stringify(promoting)}\n`); await child.stdin.flush();
+      await until(() => existsSync(join(f.base, "bulk", "000000.txt")) || child.exitCode !== null, 30000);
+      expect(existsSync(join(f.base, "bulk", "000000.txt"))).toBe(true);
+      expect(existsSync(done)).toBe(false);
+      child.kill(); await child.exited;
+      let recovered: NativePromotionFence | undefined;
+      await until(async () => { try { recovered = await f.acquire(); return true; } catch { return false; } }, 15000);
+      const source = new SelfEditSourceGit(f.deployment);
+      await until(() => source.observe(prepared.sourceIntentId, promoting) === "stopped", 20000);
+      const before = git(["rev-parse", "HEAD"], f.base);
+      const result = await adapter.reconcileSource(recovered!);
+      expect(([P.RecoveryRequired, P.Handoff, P.Blocked] as readonly string[]).includes(result.phase)).toBe(true);
+      if (git(["status", "--porcelain"], f.base)) expect(result).toMatchObject({ phase: P.RecoveryRequired, sourceMerged: null });
+      expect(git(["rev-parse", "HEAD"], f.base)).toBe(before);
+    } finally { if (child.exitCode === null) child.kill(); await child.exited; }
+  }, 150000);
   test("unknown foreign ref after an intent keeps source outcome uncertain and requires recovery", async () => {
     const f = await fixture(); await f.adapter.prove(); f.behavior.interrupt = "before_ff";
     await expect(f.adapter.promote(f.fence)).rejects.toThrow();

@@ -1,5 +1,5 @@
-export { GIT_FAILED, GitError, normalizePath, runGit, trustedWorktreeGit } from "./Git";
-export type { GitRunner, IGitOptions } from "./Git";
+export { GIT_FAILED, GitError, normalizePath, runGit, trustedWorktreeGit, prepareTrustedWorktreeGit } from "./Git";
+export type { GitRunner, IGitOptions, PreparedGitInvocation } from "./Git";
 export { markerAbove, probeGit } from "./Probe";
 export { GIT_COULD_NOT_RUN, probeOrMarker, readMarker } from "./Marker";
 export type { IMarkerRepo, MarkerProbe } from "./Marker";

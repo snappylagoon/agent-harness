@@ -12,6 +12,7 @@ import { type SelfEditPolicy } from "./Policy";
 import { parseDiffStat, type ProofBundle, type Approval } from "./Proof";
 import { protectedTouched } from "./Protected";
 import { candidateReviewReport } from "./Review";
+import { SelfEditSourceGit } from "./SourceGit";
 import { NativePromotionFence, withGoldenPromotionFence, canonicalSelfEditPath as canonical } from "./Lock";
 
 export class IntegrationRefused extends Error {
@@ -68,9 +69,11 @@ function artifactDigest(path: string): string {
 export class SelfEditIntegrationAdapter {
   private readonly git: GitRunner;
   private readonly now: () => number;
+  private readonly sourceGit: SelfEditSourceGit;
   constructor(private readonly ports: IntegrationPorts) {
     this.git = trustedWorktreeGit(ports.git); this.now = ports.now ?? Date.now;
     canonical(ports.trialRoot); canonical(ports.proofRoot);
+    this.sourceGit = new SelfEditSourceGit(ports.deploymentRoot);
   }
   async verifyCandidate(signal?: AbortSignal): Promise<SelfEditJob> {
     const job = await this.read();
@@ -171,30 +174,37 @@ export class SelfEditIntegrationAdapter {
       const actualBase = this.base(job);
       if (actualBase !== proof.baseSha) return this.fact(job, { kind: E.BaseAdvanced, payload: {} });
       await this.current(job, signal); await fence.assert(this.owner(job));
-      const promoting = await this.fact(job, { kind: E.PromotionAuthorized, payload: { leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId } });
+      const sourceIntentId = await this.sourceGit.prepare(job, proof, fence);
+      let promoting: SelfEditJob;
+      try { promoting = await this.fact(job, { kind: E.PromotionAuthorized, payload: { leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId, sourceIntentId } }); }
+      catch (error) { await this.sourceGit.abandon(sourceIntentId, fence); throw error; }
       // Re-read after the intent transaction. Any uncertain Git result stays Promoting for observation, never rollback/reset/retry.
       await this.current(promoting, signal); this.validateProof(promoting, proof);
       if (this.base(promoting) !== proof.baseSha) throw new IntegrationRefused("integration_base_changed_after_intent");
       await fence.assert(this.owner(promoting));
-      this.safeMerge(promoting.target.baseCheckout, ["merge", "--ff-only", "--no-edit", proof.mergeSha]);
+      this.assertMergeCallbacks(promoting.target.baseCheckout);
+      const sourceMergeReceiptId = await this.sourceGit.execute(sourceIntentId, promoting, fence, signal);
       if (this.base(promoting) !== proof.mergeSha || this.git(["write-tree"], promoting.target.baseCheckout) !== proof.treeSha) throw new IntegrationRefused("integration_ff_uncertain");
-      return this.fact(promoting, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId: digest({ proofId: proof.proofId, leaseReceiptId: fence.receipt.receiptId, mergeSha: proof.mergeSha }) } });
+      return this.fact(promoting, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId } });
     });
   }
   async reconcileSource(fence: NativePromotionFence): Promise<SelfEditJob> {
     const job = await this.read();
-    const checkpoint = job.phase === P.Promoting ? job : job.phase === P.Blocked && job.checkpoint.phase === P.Promoting ? job.checkpoint : null;
+    const checkpoint = job.phase === P.Promoting ? job : (job.phase === P.Blocked || job.phase === P.Cancelling) && job.checkpoint.phase === P.Promoting ? job.checkpoint : null;
     if (!checkpoint) throw new IntegrationRefused("integration_reconciliation_phase");
     this.assertFence(job, fence); await fence.assert(this.owner(job));
     const proof = this.readProof(checkpoint.proof.proofId);
     let outcome: "merged" | "unchanged" | "unknown" = "unknown";
     try {
+      if (this.sourceGit.observe(checkpoint.sourceIntentId, job) !== "stopped") throw new IntegrationRefused("integration_source_exit_unconfirmed");
       const current = this.base(job);
       const tree = this.git(["write-tree"], job.target.baseCheckout);
       if (current === proof.mergeSha && tree === proof.treeSha) outcome = "merged";
       else if (current === proof.baseSha && tree === this.git(["rev-parse", `${proof.baseSha}^{tree}`], job.target.baseCheckout)) outcome = "unchanged";
     } catch { /* Dirty, in-progress, unknown identity or uncertain index is not evidence of an unapplied merge. */ }
-    return this.fact(job, { kind: E.SourceReconciled, payload: { outcome, receiptId: digest({ proofId: proof.proofId, outcome, lease: fence.receipt.receiptId }), leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId } });
+    const receiptId = digest({ proofId: proof.proofId, sourceIntentId: checkpoint.sourceIntentId, outcome, lease: fence.receipt.receiptId });
+    const reconciled = await this.fact(job, { kind: E.SourceReconciled, payload: { outcome, receiptId, leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId } });
+    return reconciled.phase === P.Cancelling ? this.fact(reconciled, { kind: E.CancellationVerified, payload: { resultReceiptId: receiptId, sourceMerged: outcome === "merged" } }) : reconciled;
   }
   private proof(job: Extract<SelfEditJob, { phase: "awaiting_promotion" | "promoting" }>): FinalCommitProof { return this.readProof(job.proof.proofId); }
   private readProof(id: string): FinalCommitProof {
@@ -267,8 +277,11 @@ export class SelfEditIntegrationAdapter {
     this.git(["merge-base", "--is-ancestor", job.target.capturedBaseSha, sha], root);
   }
   private safeMerge(root: string, args: readonly string[]): string {
-    if (this.git(["config", "--includes", "--name-only", "--list"], root).split(/\r?\n/).some(name => /^merge\..*\.driver$/i.test(name))) throw new IntegrationRefused("integration_external_merge_driver");
+    this.assertMergeCallbacks(root);
     return this.git(args, root);
+  }
+  private assertMergeCallbacks(root: string): void {
+    if (this.git(["config", "--includes", "--name-only", "--list"], root).split(/\r?\n/).some(name => /^merge\..*\.driver$/i.test(name))) throw new IntegrationRefused("integration_external_merge_driver");
   }
   private base(job: SelfEditJob): string {
     const { target } = job; canonical(target.baseCheckout); canonical(target.repoIdentity);

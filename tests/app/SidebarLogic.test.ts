@@ -14,15 +14,14 @@ describe("groupSessions", () => {
   const rows = [row("a", "Alpha", 300), row("b", "Beta", 60), row("c", "Gamma", 3600), row("d", "Delta", 10), row("e", "Old", 5, "assistant", undefined, "closed"), row("f", "Older", 50, "assistant", undefined, "closed"), row("g", "Waiting", 20, "assistant", undefined, "suspended")];
 
   test.each([
-    ["no approval and no query: one flat list, newest first, the archived left out", new Set<string>(), "", "live", [], ["d", "g", "b", "a", "c"]],
-    ["an approval moves a session up, each part newest first", new Set(["c", "a"]), "", "live", ["a", "c"], ["d", "g", "b"]],
-    ["the query filters both parts", new Set(["c"]), "gamma delta", "live", [], []],
-    ["the query keeps a waiting match first", new Set(["c"]), "gamma", "live", ["c"], []],
-    ["nothing matches", new Set(["c"]), "zzz", "live", [], []],
-    ["the archived view lists only the archived, newest first, with no attention part", new Set(["e"]), "", "archived", [], ["e", "f"]],
-    ["the archived view filters by the query", new Set<string>(), "older", "archived", [], ["f"]],
-  ] as [string, Set<string>, string, "live" | "archived", string[], string[]][])("%s", (_name, waiting, query, view, attention, rest) => {
-    const groups = groupSessions(rows, waiting, query, view);
+    ["no approval and no query: one flat list, newest first, the archived left out", new Set<string>(), "", [], ["d", "g", "b", "a", "c"]],
+    ["an approval moves a session up, each part newest first", new Set(["c", "a"]), "", ["a", "c"], ["d", "g", "b"]],
+    ["the query filters both parts", new Set(["c"]), "gamma delta", [], []],
+    ["the query keeps a waiting match first", new Set(["c"]), "gamma", ["c"], []],
+    ["nothing matches", new Set(["c"]), "zzz", [], []],
+    ["an archived session is never listed, even when it matches", new Set(["e"]), "older", [], []],
+  ] as [string, Set<string>, string, string[], string[]][])("%s", (_name, waiting, query, attention, rest) => {
+    const groups = groupSessions(rows, waiting, query);
     expect(groups.attention.map((item) => item.id)).toEqual(attention);
     expect(groups.rest.map((item) => item.id)).toEqual(rest);
   });

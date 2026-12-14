@@ -8,12 +8,11 @@ import { assertNever } from "@agent-harness/client-sdk";
 //   chat          a top-level chat of the Chats segment            open, open_split, rename, settings, automation, copy_id, archive
 //   orchestrator  a top-level session of the Projects segment      open, open_split, open_tasks, rename, settings, automation, copy_id, archive
 //   sub_agent     a nested delegate under its orchestrator         open, open_split, open_parent, mark_seen (done, unseen), stop (working or blocked), copy_id
-//   archived      any row of the Archived view                     restore, copy_id, delete
 //
 // A project's top-level session is the one `sessions.create` binds to the orchestrator by default (docs/PROJECTS.md), so the Projects segment's
 // rows are the orchestrator kind; a row carries no agent binding that would tell them apart.
 
-export const RowKind = { Chat: "chat", Orchestrator: "orchestrator", SubAgent: "sub_agent", Archived: "archived" } as const;
+export const RowKind = { Chat: "chat", Orchestrator: "orchestrator", SubAgent: "sub_agent" } as const;
 export type RowKind = (typeof RowKind)[keyof typeof RowKind];
 
 export const RowAction = {
@@ -45,9 +44,8 @@ export type RowFacts = {
 
 export const NO_FACTS: RowFacts = { dock: false, running: false, unseen: false };
 
-/** The kind of a row: the archived view first, then a nested delegate, then the segment it is listed in. */
-export function rowKind(row: { readonly archived: boolean; readonly subAgent: boolean; readonly inProject: boolean }): RowKind {
-  if (row.archived) return RowKind.Archived;
+/** The kind of a row: a nested delegate, else the segment it is listed in. */
+export function rowKind(row: { readonly subAgent: boolean; readonly inProject: boolean }): RowKind {
   if (row.subAgent) return RowKind.SubAgent;
   return row.inProject ? RowKind.Orchestrator : RowKind.Chat;
 }
@@ -62,8 +60,6 @@ function offered(kind: RowKind): readonly RowAction[] {
       return [RowAction.Open, RowAction.OpenSplit, RowAction.OpenTasks, ...OWN];
     case RowKind.SubAgent:
       return [RowAction.Open, RowAction.OpenSplit, RowAction.OpenParent, RowAction.MarkSeen, RowAction.Stop, RowAction.CopyId];
-    case RowKind.Archived:
-      return [RowAction.Restore, RowAction.CopyId, RowAction.Delete];
     default:
       return assertNever(kind, "row kind");
   }

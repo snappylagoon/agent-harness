@@ -131,6 +131,10 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `issues update <issue>` | Change an issue (reads it first unless --expected-updated-at is given, so a write over a newer copy is issue_conflict); --label sets the whole label set |
 | `issues comment <issue> <text>` | Add a comment to the log of an issue |
 | `issues events <issue>` | The log of an issue (changes and comments), oldest first |
+| `self-edit create` | Request scoped local self-edit work from a JSON request |
+| `self-edit status <job-id>` | Read durable self-edit status |
+| `self-edit cancel <job-id>` | Request self-edit cancel |
+| `self-edit retry <job-id>` | Request self-edit retry |
 | `projects create <name>` | Make a project (a named folder under the projects base), with the given folders as its repos |
 | `projects add <path>` | Make a project named for a folder, with that folder as its one repo |
 | `projects ls` | The projects you may view, oldest first |

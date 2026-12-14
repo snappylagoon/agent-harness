@@ -38,7 +38,7 @@ beforeAll(async () => {
       entries: {
         pin: pin("Pin"),
         runs: pin("Runs only", { requires: { scope: ["turns:run"] } }),
-        later: pin("From the future", { requires: { contract: 8 } }),
+        later: pin("From the future", { requires: { contract: 9 } }),
       },
     },
   } as never);
@@ -51,7 +51,7 @@ const labels = (data: { items: { entry: { label: string } }[] }): string[] => da
 describe("ui.contributions.list", () => {
   test("serves what a plugin registered, keys as the manifest spelled them, and the contract", async () => {
     const data = await list();
-    expect(data.contract).toBe(7);
+    expect(data.contract).toBe(8);
     expect(Number.isInteger(data.revision)).toBe(true);
     const item = data.items.find((one: { id: string }) => one.id === "acme/pin");
     expect(item).toMatchObject({ id: "acme/pin", owner: "acme", entry: { slot: "chat.turn.assistant.actions", when: { session_type: "chat" }, action: { type: "command", name: "pin", args: { turn: "${turn.id}" } } } });
@@ -109,7 +109,7 @@ describe("ui.contributions.list", () => {
 
   test("ui.slots.list serves the catalogue over REST and the SDK", async () => {
     const rest = (await call(running, "GET", `${HARNESS_PREFIX}/ui/slots`)).json.data;
-    expect(rest.contract).toBe(7);
+    expect(rest.contract).toBe(8);
     expect(rest.slots.find((slot: { id: string }) => slot.id === "settings.tab")).toMatchObject({ since: 1, kinds: ["panel", "screen", "module"], cardinality: "many", scope: "settings", replaceable: true });
     const client = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
     const viaSdk = await (client as unknown as { ui: { slots: { list(params: object): Promise<{ slots: { id: string }[] }> } } }).ui.slots.list({});

@@ -1,0 +1,61 @@
+import { afterEach, expect, test } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { AiCallerSchema } from "@agent-harness/core/Caller";
+import { OPERATIONS } from "@agent-harness/core/operations/Names";
+import { OperationRunStatus } from "@agent-harness/core/operations/Run";
+import { createHost } from "@agent-harness/host";
+import type { IHost } from "@agent-harness/host";
+import { quietChat } from "./QuietChat";
+
+// A manual operation (summary, title) builds the session's agent while its own unit holds the single libSQL connection. The host's agent source
+// used to read the project binding through a second unit, which waited for that lease for ever (G06a, G13, G01 on Bedrock). The registry source
+// and a real libSQL file are the path; a hang shows as the bound below.
+
+const caller = AiCallerSchema.parse({ id: "quiet-chat" });
+const BOUND_MS = 15_000;
+const dirs: string[] = [];
+const hosts: IHost[] = [];
+
+afterEach(async () => {
+  await Promise.all(hosts.splice(0).map((host) => host.dispose()));
+  for (const dir of dirs.splice(0)) {
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch {
+      // a temp file the OS still holds
+    }
+  }
+});
+
+test.each([
+  ["summaries.session", '{"summary":"We said hello.","left_out":"","keep_messages":[]}'],
+  ["title.generate", '{"title":"Hello"}'],
+] as const)("%s run by hand finishes while its unit holds the connection", async (operation, reply) => {
+  const dir = mkdtempSync(join(tmpdir(), "host-manual-lease-"));
+  dirs.push(dir);
+  const host = await createHost({
+    plugins: [
+      { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `libsql:${dir.replaceAll("\\", "/")}/host.db` } },
+      { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hello", reply], cycle: false } },
+      { id: "own", module: "@agent-harness/plugin-harnesses/AgentHarness" },
+      { id: "router", module: "@agent-harness/plugin-harnesses/Router" },
+    ] as never,
+    agent: { model: "fake:scripted" },
+    embedding: "none",
+    loops: { embedding: false, files: false, recovery: false, turns: false } as never,
+  });
+  hosts.push(host);
+  await quietChat(host);
+  const { session } = await host.createSession({ caller });
+  await host.generate({ caller, sessionId: session.id, message: "say hello" });
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const bound = new Promise<"hung">((resolve) => (timer = setTimeout(() => resolve("hung"), BOUND_MS)));
+  const done = await Promise.race([host.runSessionOperation({ caller, sessionId: session.id, operation: OPERATIONS[operation].id }), bound]);
+  clearTimeout(timer);
+  expect(done).not.toBe("hung");
+  expect((done as Awaited<ReturnType<IHost["runSessionOperation"]>>).run.status).toBe(OperationRunStatus.Ok);
+}, 30_000);

@@ -230,8 +230,18 @@ liveDescribe(goldenLabel("G05"), () => {
       await inWorld({ scripted: toolCall(READ, { input: { path: "package.json" } }), chain: decisionChain({ shadow: true }) }, async (world) => {
         const { golden } = world;
         const { session } = await golden.host.createSession({ caller: golden.caller });
-        const turn = await ask(golden, session.id, "Read package.json.");
-        expect(turn.state).toBe(SessionTurnState.FinalAnswer);
+        const started = await golden.host.startTurn({ caller: golden.caller, sessionId: session.id, message: "Read package.json." });
+        const turnId = started.turn?.id;
+        expect(turnId).toBeDefined();
+        // the chat leg alone judges this read and a model may ask for a person (a verdict, not a defect): the person here approves, since the shadow leg, not that verdict, is under test
+        const state = await pollUntil("the turn ends", async () => {
+          for (const pending of await pendingAsks(golden.host, golden.caller, session.id)) {
+            await answerAsk(golden.host, golden.caller, session.id, pending, { approved: true, reason: "G05 shadow: the chat leg's verdict is not under test" });
+          }
+          const got = await golden.host.getTurn({ caller: golden.caller, sessionId: session.id, turnId: turnId! });
+          return TERMINAL_TURN_STATES.includes(got.turn.state) ? got.turn.state : null;
+        });
+        expect(state).toBe(SessionTurnState.FinalAnswer);
         const run = await onlyRun(world, session.id);
         expect(run.status).toBe(OperationRunStatus.Ok);
         const shadow = run.attempts.filter((attempt) => attempt.shadow);

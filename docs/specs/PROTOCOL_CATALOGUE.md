@@ -1433,3 +1433,15 @@ For the owner. The first group are judgement calls of this document; the second 
 - "`GET /api/v1/harness/meta` reports ... the doctor summary": kept, behind a token (point 19).
 
 No statement of the plan is false enough to edit it; `SDK_CLI_API_UI_PLAN.md` is unchanged.
+
+### 4.26 Visible browser action reconciliation (internal feature branch)
+
+Typed visible page control is distinct from unavailable arbitrary Playwright source execution. The native controller credential and full command/receipt/capture relay remain private. This authenticated read supplies at most fifty queued IDs for the existing app connection lifecycle; a claimed action is never replayed on reconnect.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `browser.actions.pending` | rest | `GET /api/v1/harness/browser/actions/pending` | `pendingBrowserActions` | EXISTS | browser:read and session view |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `browser.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `browser_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current native controller; no source, input, authority, document refs or capture bytes |

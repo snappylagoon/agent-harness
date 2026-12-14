@@ -4,6 +4,7 @@ export { selfEdit, SelfEditCreate, SelfEditStatus, SelfEditExecutionMode } from 
 import { admin } from "./Admin";
 import { automation as automationScripts } from "./Automation";
 import { automationRuns } from "./AutomationRuns";
+import { browser } from "./Browser";
 export { AutomationRunView, AutomationGrantView, AutomationArtifactView } from "./AutomationRuns";
 const automation = { ...automationScripts, ...automationRuns };
 import { agents } from "./Agents";
@@ -40,10 +41,11 @@ export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscriptio
 export { automation };
 
 /** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
-export const DOMAINS = { selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, traces, jobs, issues, terminals, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
+export const DOMAINS = { browser, selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, traces, jobs, issues, terminals, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
 
 /** Every method of the catalogue, by dotted name. */
 export const METHODS = {
+  ...browser,
   ...selfEdit,
   ...automation,
   ...meta,

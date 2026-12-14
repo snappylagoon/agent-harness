@@ -97,3 +97,4 @@ export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInpu
 export * from "./AutomationScripts";
 export * from "./AutomationRuns";
 export * from "./AutomationArtifacts";
+export * from "./BrowserAutomation";

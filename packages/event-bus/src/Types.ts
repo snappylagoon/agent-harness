@@ -4,6 +4,8 @@
 
 /** Every event type the host publishes (EVENT_BUS_PLAN section 7). The one home of these strings: import, never retype. */
 export const EventType = {
+  BrowserActionChanged: "browser.action_changed",
+  BrowserGrantChanged: "browser.grant_changed",
   AutomationScriptChanged: "automation.script_changed",
   AutomationRunChanged: "automation.run_changed",
   AutomationGrantChanged: "automation.grant_changed",

@@ -137,6 +137,7 @@ try {
   const failure = { state: "failed_or_blocked", ...acceptanceFailure(error), last_step: lastStep, elapsed_ms: Date.now() - started };
   if (directory) await Bun.write(resolve(directory, "failure.json"), JSON.stringify(failure));
   console.log(JSON.stringify({ event: "browser_acceptance_failed", ...failure }));
+  if (running !== null) await withTimeout(5, () => running!.host.browserAutomationRelay.closeInputs()).catch(() => { console.log(JSON.stringify({ event: "browser_acceptance_cleanup_pending" })); });
   process.exitCode = 1;
 } finally {
   // Keep the private cleanup relay alive for the retained parent. Never force-kill unknown native custody.

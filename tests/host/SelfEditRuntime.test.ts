@@ -6,7 +6,7 @@ import { createSelfEditRuntime } from "@agent-harness/host/selfedit/Runtime";
 import type { SelfEditRuntime, SelfEditRuntimeOptions } from "@agent-harness/host/selfedit/Runtime";
 import { AiCallerSchema } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
-import { bundledOptions } from "../../apps/agent-harness-api/src/Modules";
+import { bundledOptions } from "@agent-harness/api/Modules";
 
 const roots: string[] = [], runtimes: SelfEditRuntime[] = [];
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.close(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });

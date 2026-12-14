@@ -7,6 +7,7 @@ import { FakeBinding } from "@agent-harness/plugin-providers/Fake";
 import { textOfRequest } from "@agent-harness/plugin-providers/ScriptedChat";
 import type { IBindingProviderEntry } from "@agent-harness/plugin-providers/Entry";
 import { aiMessageText } from "@agent-harness/core/Messages";
+import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { builtAgent, StaticAgentSource } from "@agent-harness/sessions/Agents";
 import type { IAgentSource } from "@agent-harness/sessions/Agents";
 import type { HostOptions } from "@agent-harness/host";
@@ -50,6 +51,8 @@ interface IScenarioSession {
 export class MemoryWorld extends FullLoopWorld {
   /** Every scenario has a tenant of its own: a shared database (PostgreSQL) never mixes two scenarios' facts. */
   readonly tenant = `acme-${crypto.randomUUID().slice(0, 8)}`;
+  /** The tenant the host acts in (its access policy is bound to it); the scenario's own unless a step says another. */
+  hostTenant = this.tenant;
 
   /** The session type of the scenario (its settings are the scenario's). */
   readonly type = `chat-${this.tenant.slice(-8)}`;
@@ -146,7 +149,8 @@ export class MemoryWorld extends FullLoopWorld {
   }
 
   override hostOptions(): Partial<HostOptions> {
-    return { searchTimeoutSeconds: 5 };
+    // the host acts in the scenario's tenant: its access policy is bound to the host tenant, so a session of another tenant is not viewable by it
+    return { searchTimeoutSeconds: 5, tenant: this.hostTenant };
   }
 
   /** Open a session of `owner` in `tenant`; the type `chat` is made, with the scenario's memory settings, on the first. */
@@ -193,7 +197,9 @@ export class MemoryWorld extends FullLoopWorld {
 
   async say(name: string, text: string): Promise<void> {
     const one = this.sessionOf(name);
-    const out = await generate(this.sessionEnv, { caller: AiCallerSchema.parse({ id: one.owner }), sessionId: one.id, message: text });
+    // the host's policy is bound to the scenario's tenant: a session of another tenant is driven with a policy of its own tenant
+    const env = one.tenant === this.hostTenant ? this.sessionEnv : { ...this.sessionEnv, access: new OwnerOnly(one.tenant) };
+    const out = await generate(env, { caller: AiCallerSchema.parse({ id: one.owner }), sessionId: one.id, message: text });
     await this.sessionEnv.uow.commit();
     this.outputs.push(out);
   }
@@ -228,6 +234,10 @@ steps.step("the chat sessions keep memory as:", (world: MemoryWorld, yaml: strin
 
 steps.step("the agent may reach the facts of the tenant as:", (world: MemoryWorld, yaml: string) => {
   world.access = Bun.YAML.parse(yaml) as Record<string, unknown>;
+});
+
+steps.step("the host acts in the tenant {string}", (world: MemoryWorld, tenant: string) => {
+  world.hostTenant = world.fill(tenant);
 });
 
 steps.step("the memory embedder is {string}", async (world: MemoryWorld, model: string) => {
@@ -410,7 +420,9 @@ steps.step("the fact {string} of the session {string} is not superseded", async 
 
 /** What the tenant's search finds for `owner` asking `text`, as statements (the service every host search goes through). */
 async function searched(world: MemoryWorld, owner: string, text: string, tenant: string): Promise<string[]> {
-  const found = await searchSessionMemory(world.sessionEnv, {
+  // the host's policy is bound to the scenario's tenant: a search of another tenant runs under that tenant's own policy
+  const env = tenant === world.hostTenant ? world.sessionEnv : { ...world.sessionEnv, access: new OwnerOnly(tenant) };
+  const found = await searchSessionMemory(env, {
     tenant,
     caller: AiCallerSchema.parse({ id: owner }),
     audience: MemoryAudienceSchema.parse({ ownerId: owner }),

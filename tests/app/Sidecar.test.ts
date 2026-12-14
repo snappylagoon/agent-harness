@@ -24,6 +24,6 @@ test.each(["resolve","admission","health"] as const)("continuity diagnostic reta
   let acknowledgements=0;
   const unavailable=()=>{throw new Error("synthetic-private-value-must-not-be-projected");};
   const port:ManagedDesktopPort={async bootstrap(){return offer();},async resolve(){if(stage==="resolve")unavailable();return{baseUrl:"http://127.0.0.1:12345",token:"synthetic-private-value-must-not-be-projected"};},async observe(){if(stage==="admission")unavailable();return{phase:"probation",acceptedUserWrites:false,releaseConfirmed:false};},async acknowledge(input){acknowledgements++;return input;},async shutdown(){unavailable();}};
-  const manager=new ManagedSidecarManager(port,{fetch:async()=>unavailable()});
+  const manager=new ManagedSidecarManager(port,{fetch:Object.assign(async()=>unavailable(),{preconnect:fetch.preconnect})});
   await expect(manager.start()).rejects.toThrow("managed_desktop_continuity_unconfirmed");expect(manager.failureStep).toBe(stage);expect(acknowledgements).toBe(0);await manager.close();
 });

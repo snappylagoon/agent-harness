@@ -9,6 +9,8 @@ import { NativeManagedOwner } from "../../../scripts/selfedit/ManagedOwner";
 import { publishSwapFile, swapDigest } from "../../../scripts/selfedit/SwapFiles";
 import { scriptBundleFiles } from "../../../scripts/selfedit/Artifacts";
 const config = JSON.parse(readFileSync(process.argv[2]!, "utf8"));
+const sourceTimeoutMs = config.sourceTimeoutMs ?? 120000;
+if (!Number.isSafeInteger(sourceTimeoutMs) || sourceTimeoutMs < 1 || sourceTimeoutMs > 180000) throw new Error("fixture_source_timeout_invalid");
 const identity = selfEditProcessIdentity(), reader = Bun.stdin.stream().getReader(); let pending = "";
 const line = () => withTimeout(15, async () => {
   while (!pending.includes("\n")) { const chunk = await reader.read(); if (chunk.done) throw new Error("fixture_registration_ended"); pending += new TextDecoder().decode(chunk.value); if (pending.length > 65536) throw new Error("fixture_registration_bound"); }
@@ -36,7 +38,7 @@ try {
     let diagnostic = "";
     const receipt = await runSelfEditOwnedProcess({ owner: identity, jobId: step.jobId, attempt: step.attempt, sessionId: step.sessionId, operationId, executable: process.execPath,
       arguments: ["--no-install", "--no-env-file", config.worker, "--envelope", envelopePath, "--digest", swapDigest(envelopePath)], cwd: directory,
-      environment: { SystemRoot: process.env["SystemRoot"]! }, timeoutMs: 120000, signal: AbortSignal.timeout(125000), receiptPath: join(directory, `${operationId}.json`), receive: (chunk, stream) => { if (stream === "stderr") { if (diagnostic.length + chunk.length > 4096) throw new Error("fixture_diagnostic_bound"); diagnostic += chunk.toString(); } } });
+      environment: { SystemRoot: process.env["SystemRoot"]! }, timeoutMs: sourceTimeoutMs, signal: AbortSignal.timeout(sourceTimeoutMs + 5000), receiptPath: join(directory, `${operationId}.json`), receive: (chunk, stream) => { if (stream === "stderr") { if (diagnostic.length + chunk.length > 4096) throw new Error("fixture_diagnostic_bound"); diagnostic += chunk.toString(); } } });
     publishSwapFile(join(config.root, `fixture-done-${index}.json`), JSON.stringify({ receipt, diagnostic, directory, intent: { path: intentPath, digest: swapDigest(intentPath) }, controller: registration.controller, result: existsSync(envelope.outputPath) ? JSON.parse(readFileSync(envelope.outputPath, "utf8")) : null }));
   }
   await withTimeout(30, async () => { while (!existsSync(join(config.root, "fixture-finish"))) await Bun.sleep(25); }, () => new Error("STALE: fixture finish"));

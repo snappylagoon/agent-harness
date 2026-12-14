@@ -39,7 +39,7 @@ describe("the policy loader", () => {
 const policy: SelfEditPolicy = { protectedPaths: ["extra/"], maxUsd: 5, autoApprove: { enabled: true, maxFiles: 3, maxInsertions: 50, allowedPaths: ["docs/", "tests/"] } };
 
 test.each([...new Glob('scripts/selfedit/Supervisor*.ts').scanSync('.'),
-  ...['supervisor.rs', 'managed_engine.rs', 'lib.rs', 'desktop_bootstrap.rs', 'managed_desktop.rs', 'reviewed_artifact.rs', 'browser_parent.rs', 'desktop_scope.rs', 'browser/automation.rs'].map(name => `apps/${HARNESS_NAME}-app/src-tauri/src/${name}`),
+  ...['supervisor.rs', 'managed_engine.rs', 'lib.rs', 'desktop_bootstrap.rs', 'managed_desktop.rs', 'reviewed_artifact.rs', 'browser_parent.rs', 'desktop_scope.rs', 'native_fixture.rs', 'native_fixture_evidence.rs', 'acceptance_credential.rs', 'browser/automation.rs'].map(name => `apps/${HARNESS_NAME}-app/src-tauri/src/${name}`),
   ...['native/Managed.ts', 'connection/Managed.ts', 'sidecar/Managed.ts'].map(name => `apps/${HARNESS_NAME}-app/src/${name}`),
   `apps/${HARNESS_NAME}-app/src-tauri/capabilities/default.json`,
   ...['DeploymentAdmission.ts', 'DeploymentControl.ts', 'Serve.ts', 'Server.ts', 'native/BrowserCustody.ts'].map(name => `apps/${HARNESS_NAME}-api/src/${name}`),

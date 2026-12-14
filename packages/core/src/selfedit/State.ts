@@ -26,6 +26,12 @@ export const SelfEditEventKind = {
   RetryRequested: "retry_requested", RollbackFailed: "rollback_failed",
 } as const;
 export type SelfEditEventKind = (typeof SelfEditEventKind)[keyof typeof SelfEditEventKind];
+export const SelfEditRunRole = { Builder: "builder", Reviewer: "reviewer" } as const;
+export type SelfEditRunRole = (typeof SelfEditRunRole)[keyof typeof SelfEditRunRole];
+export const SelfEditUsageRole = { ...SelfEditRunRole, FinalReviewer: "final_reviewer" } as const;
+export type SelfEditUsageRole = (typeof SelfEditUsageRole)[keyof typeof SelfEditUsageRole];
+export const SELF_EDIT_USAGE_MAX_PARENTS = 1024;
+export const SELF_EDIT_USAGE_MAX_CHILDREN = 4096;
 export type SelfEditAuthorization = {
   readonly worktree: true; readonly envCopy: boolean; readonly localMerge: boolean; readonly restart: boolean;
   readonly executionMode: SelfEditExecutionMode;
@@ -48,6 +54,8 @@ export type SelfEditIdentity = {
   readonly attempt: number; readonly revision: number; readonly leaseGeneration: number;
   readonly leaseReceiptId: string | null;
   readonly appliedEventIds: readonly string[];
+  /** Absent on legacy jobs: never infer empty history from absence. Private, omitted from public projection. */
+  readonly usageProvenance?: SelfEditUsageProvenance;
 };
 export type SelfEditWorkspace = { readonly workspaceId: string; readonly rootPath: string; readonly branch: string; readonly receiptId: string };
 export type SelfEditTrialWorkspace = Omit<SelfEditWorkspace, "branch"> & { readonly branch: null };
@@ -56,6 +64,10 @@ export type SelfEditChildBinding = {
   readonly childSessionId: string; readonly childTurnId: string; readonly parentTurnId: string; readonly parentCallId: string;
   readonly projectId: string; readonly workspaceId: string; readonly issueId: string;
 };
+export type SelfEditUsageParent = { readonly attempt: number; readonly parentTurnId: string; readonly startAttempt: number; readonly worker: string;
+  readonly process: { readonly pid: number; readonly createdAt: string } };
+export type SelfEditUsageChild = { readonly attempt: number; readonly role: SelfEditUsageRole; readonly binding: SelfEditChildBinding };
+export type SelfEditUsageProvenance = { readonly parents: readonly SelfEditUsageParent[]; readonly children: readonly SelfEditUsageChild[] };
 export const SelfEditChildState = { Unbound: "unbound", Bound: "bound" } as const;
 export type SelfEditChild = { readonly state: typeof SelfEditChildState.Unbound }
   | { readonly state: typeof SelfEditChildState.Bound; readonly binding: SelfEditChildBinding };
@@ -126,6 +138,11 @@ const policyRefSchema = z.discriminatedUnion("state", [z.strictObject({ state: z
 const workspaceSchema = z.strictObject({ workspaceId: receipt, rootPath: receipt, branch: receipt, receiptId: receipt });
 const bindingSchema = z.strictObject({ childSessionId: receipt, childTurnId: receipt, parentTurnId: receipt, parentCallId: receipt,
   projectId: receipt, workspaceId: receipt, issueId: receipt });
+export const selfEditUsageParentSchema = z.strictObject({ attempt: z.number().int().positive().safe(), parentTurnId: receipt,
+  startAttempt: z.number().int().positive().safe(), worker: receipt,
+  process: z.strictObject({ pid: z.number().int().positive().safe(), createdAt: z.string().regex(/^[0-9]{1,24}$/) }) });
+export const selfEditUsageProvenanceSchema = z.strictObject({ parents: z.array(selfEditUsageParentSchema).max(SELF_EDIT_USAGE_MAX_PARENTS),
+  children: z.array(z.strictObject({ attempt: z.number().int().positive().safe(), role: z.enum(SelfEditUsageRole), binding: bindingSchema })).max(SELF_EDIT_USAGE_MAX_CHILDREN) });
 const empty = z.strictObject({});
 const resultReceipt = z.strictObject({ resultReceiptId: receipt });
 const envelopeSchema = z.object({ jobId: receipt, eventId: receipt.max(256), attempt: z.number().int().positive(),
@@ -332,8 +349,8 @@ function bindingMatches(job: SelfEditJob, workspace: Pick<SelfEditWorkspace, "wo
   return binding.workspaceId === workspace.workspaceId && binding.issueId === job.issueId && binding.childSessionId !== job.sessionId;
 }
 function identityOf(job: SelfEditJob): SelfEditIdentity & { phase: SelfEditPhase } {
-  const { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase } = job;
-  return { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase };
+  const { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase, usageProvenance } = job;
+  return { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase, usageProvenance };
 }
 function checkpointOf(job: SelfEditJob): SelfEditCheckpoint {
   // Called only for a live checkpoint; discard common identity to avoid persisting a second identity in state.

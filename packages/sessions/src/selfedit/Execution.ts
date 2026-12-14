@@ -2,7 +2,7 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, re
 import { dirname, join, relative, resolve } from "node:path";
 import { AiToolErrorKind, BuiltinTool, aiToolCompleted, aiToolFailedWith, builtinTools, holdsSecrets } from "@agent-harness/agent";
 import type { IAiToolRuntime, AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec } from "@agent-harness/agent";
-import { AiErrorCode, SelfEditCommandPurpose, SelfEditExecutionMode, newId } from "@agent-harness/core";
+import { AiErrorCode, SelfEditCommandPurpose, SelfEditExecutionMode, SelfEditRunRole, newId } from "@agent-harness/core";
 import type { SelfEditCommandScope } from "@agent-harness/core";
 import type { SelfEditPreparationReceipt } from "./Prepare";
 import { noLinks } from "./SecretFiles";
@@ -30,8 +30,7 @@ export interface SelfEditCredentialPort {
   use<T>(names: readonly string[], action: (environment: Readonly<Record<string, string>>) => Promise<T>): Promise<T>;
 }
 
-export const SelfEditRunRole = { Builder: "builder", Reviewer: "reviewer" } as const;
-export type SelfEditRunRole = (typeof SelfEditRunRole)[keyof typeof SelfEditRunRole];
+export { SelfEditRunRole } from "@agent-harness/core";
 
 function ownCommand(command: SelfEditCommandScope): SelfEditCommandScope {
   return Object.freeze({ purpose: command.purpose, argv: Object.freeze([...command.argv]), timeoutMs: command.timeoutMs });

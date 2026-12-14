@@ -77,7 +77,12 @@ async function fixture() {
       return { exitCode, durationMs: performance.now() - start, receiptId: randomUUID(), commandDigest: integrationCommandDigest(command), errorCount: 0 };
     },
     artifact: context => join(context.rootPath, "artifact.bin"),
-    review: async pins => { reviews++; return { ...pins, mergeSha: behavior.corruptReview ? capturedBaseSha : pins.mergeSha, receiptId: randomUUID(), reviewerSessionId: "final-reviewer", accepted: !behavior.rejectReview, unresolvedFindings: 0 }; },
+    review: async pins => {
+      reviews++; const current = await read(); if (current.phase !== P.Proving) throw new Error("fixture phase");
+      await ports.apply({ eventId: randomUUID(), jobId, attempt: current.attempt, expectedRevision: current.revision, leaseGeneration: current.leaseGeneration,
+        occurredAt: new Date(behavior.now).toISOString(), kind: E.ReviewerBound, payload: { ...binding, childSessionId: "final-reviewer", workspaceId: current.integration.trialWorkspace.workspaceId } });
+      return { ...pins, mergeSha: behavior.corruptReview ? capturedBaseSha : pins.mergeSha, receiptId: randomUUID(), reviewerSessionId: "final-reviewer", accepted: !behavior.rejectReview, unresolvedFindings: 0 };
+    },
     approval: { publish: async () => { throw new Error("unexpected extra approval"); }, wait: async () => null },
   };
   // The actual native owner creates/checks the private deployment root before any proof uses it.
@@ -145,7 +150,7 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     const before = git(["rev-parse", "HEAD"], f.base);
     await expect(f.adapter.prove()).rejects.toMatchObject({ code: "integration_merge_conflicted" });
     expect(git(["rev-parse", "HEAD"], f.base)).toBe(before);
-    expect(existsSync(join(f.trials, `${f.job.jobId}-1`, "tree", "feature.txt"))).toBe(true);
+    expect(existsSync(join(f.trials, `${f.job.jobId}-1`, "candidate", "feature.txt"))).toBe(true);
   }, 60000);
   test.each(["before_ff", "after_ff"])("%s crash reconciles the observed result instead of repeating FF", async crash => {
     const f = await fixture(); const proof = await f.adapter.prove(); f.behavior.interrupt = crash;

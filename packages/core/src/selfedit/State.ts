@@ -42,6 +42,7 @@ export type SelfEditIdentity = {
   readonly appliedEventIds: readonly string[];
 };
 export type SelfEditWorkspace = { readonly workspaceId: string; readonly rootPath: string; readonly branch: string; readonly receiptId: string };
+export type SelfEditTrialWorkspace = Omit<SelfEditWorkspace, "branch"> & { readonly branch: null };
 /** Existing delegate/session/turn identities, committed before its runner can execute the first operation. */
 export type SelfEditChildBinding = {
   readonly childSessionId: string; readonly childTurnId: string; readonly parentTurnId: string; readonly parentCallId: string;
@@ -52,8 +53,8 @@ export type SelfEditChild = { readonly state: typeof SelfEditChildState.Unbound 
   | { readonly state: typeof SelfEditChildState.Bound; readonly binding: SelfEditChildBinding };
 export type SelfEditCandidate = { readonly workspace: SelfEditWorkspace; readonly candidateSha: string; readonly builder: SelfEditChildBinding };
 export type SelfEditReviewedCandidate = SelfEditCandidate & { readonly reviewer: SelfEditChildBinding };
-export type SelfEditIntegration = SelfEditReviewedCandidate & { readonly integrationBaseSha: string; readonly mergeSha: string; readonly treeSha: string };
-export type SelfEditProof = SelfEditIntegration & { readonly proofId: string; readonly reviewId: string; readonly artifactDigest: string; readonly expiresAt: string };
+export type SelfEditIntegration = SelfEditReviewedCandidate & { readonly integrationBaseSha: string; readonly mergeSha: string; readonly treeSha: string; readonly trialWorkspace: SelfEditTrialWorkspace };
+export type SelfEditProof = SelfEditIntegration & { readonly proofId: string; readonly reviewId: string; readonly artifactDigest: string; readonly expiresAt: string; readonly finalReviewer: SelfEditChildBinding };
 export type SelfEditSource = SelfEditProof & { readonly sourceMergeReceiptId: string };
 export type SelfEditRuntime = SelfEditSource & { readonly supervisorReceiptId: string };
 export type SelfEditState =
@@ -63,7 +64,7 @@ export type SelfEditState =
   | { readonly phase: typeof SelfEditPhase.Verifying; readonly candidate: SelfEditCandidate }
   | { readonly phase: typeof SelfEditPhase.Reviewing; readonly candidate: SelfEditCandidate; readonly reviewer: SelfEditChild }
   | { readonly phase: typeof SelfEditPhase.Integrating; readonly candidate: SelfEditReviewedCandidate }
-  | { readonly phase: typeof SelfEditPhase.Proving; readonly integration: SelfEditIntegration }
+  | { readonly phase: typeof SelfEditPhase.Proving; readonly integration: SelfEditIntegration; readonly finalReviewer: SelfEditChild }
   | { readonly phase: typeof SelfEditPhase.AwaitingPromotion | typeof SelfEditPhase.Promoting; readonly proof: SelfEditProof }
   | { readonly phase: typeof SelfEditPhase.Handoff; readonly source: SelfEditSource }
   | { readonly phase: typeof SelfEditPhase.Draining | typeof SelfEditPhase.Activating | typeof SelfEditPhase.Checking | typeof SelfEditPhase.RollingBack; readonly runtime: SelfEditRuntime }
@@ -83,7 +84,7 @@ export type SelfEditFact =
   | Fact<"builder_bound" | "reviewer_bound", SelfEditChildBinding>
   | Fact<"candidate_committed", { readonly candidateSha: string }>
   | Fact<"gates_passed"> | Fact<"review_accepted"> | Fact<"changes_requested">
-  | Fact<"integration_committed", { readonly integrationBaseSha: string; readonly mergeSha: string; readonly treeSha: string }>
+  | Fact<"integration_committed", { readonly integrationBaseSha: string; readonly mergeSha: string; readonly treeSha: string; readonly trialWorkspace: SelfEditTrialWorkspace }>
   | Fact<"final_proof_accepted", { readonly proofId: string; readonly reviewId: string; readonly artifactDigest: string; readonly expiresAt: string }>
   | Fact<"base_advanced"> | Fact<"promotion_authorized", { readonly leaseGeneration: number; readonly leaseReceiptId: string }>
   | Fact<"base_fast_forwarded", { readonly sourceMergeReceiptId: string }>
@@ -117,7 +118,7 @@ const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
   [SelfEditEventKind.BuilderBound]: bindingSchema, [SelfEditEventKind.ReviewerBound]: bindingSchema,
   [SelfEditEventKind.CandidateCommitted]: z.strictObject({ candidateSha: sha }),
   [SelfEditEventKind.GatesPassed]: empty, [SelfEditEventKind.ReviewAccepted]: empty, [SelfEditEventKind.ChangesRequested]: empty,
-  [SelfEditEventKind.IntegrationCommitted]: z.strictObject({ integrationBaseSha: sha, mergeSha: sha, treeSha: sha }),
+  [SelfEditEventKind.IntegrationCommitted]: z.strictObject({ integrationBaseSha: sha, mergeSha: sha, treeSha: sha, trialWorkspace: workspaceSchema.extend({ branch: z.null() }) }),
   [SelfEditEventKind.FinalProofAccepted]: z.strictObject({ proofId: receipt, reviewId: receipt, artifactDigest: receipt, expiresAt: z.iso.datetime() }),
   [SelfEditEventKind.BaseAdvanced]: empty,
   [SelfEditEventKind.PromotionAuthorized]: z.strictObject({ leaseGeneration: z.number().int().positive(), leaseReceiptId: receipt }),
@@ -177,6 +178,11 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
         event.payload.projectId === job.candidate.builder.projectId) {
         state = { phase: SelfEditPhase.Reviewing, candidate: job.candidate, reviewer: { state: SelfEditChildState.Bound, binding: event.payload } };
       }
+      else if (job.phase === SelfEditPhase.Proving && job.finalReviewer.state === SelfEditChildState.Unbound &&
+        bindingMatches(job, job.integration.trialWorkspace, event.payload) && event.payload.childSessionId !== job.integration.builder.childSessionId &&
+        event.payload.projectId === job.integration.builder.projectId && (event.payload.childSessionId !== job.integration.reviewer.childSessionId || event.payload.childTurnId !== job.integration.reviewer.childTurnId)) {
+        state = { phase: SelfEditPhase.Proving, integration: job.integration, finalReviewer: { state: SelfEditChildState.Bound, binding: event.payload } };
+      }
       break;
     case SelfEditEventKind.CandidateCommitted:
       if (job.phase === SelfEditPhase.Editing && job.builder.state === SelfEditChildState.Bound) state = { phase: SelfEditPhase.Verifying, candidate: { workspace: job.workspace, builder: job.builder.binding, ...event.payload } };
@@ -191,10 +197,10 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       if (job.phase === SelfEditPhase.Reviewing && job.reviewer.state === SelfEditChildState.Bound) state = { phase: SelfEditPhase.Editing, workspace: job.candidate.workspace, builder: { state: SelfEditChildState.Unbound } };
       break;
     case SelfEditEventKind.IntegrationCommitted:
-      if (job.phase === SelfEditPhase.Integrating) state = { phase: SelfEditPhase.Proving, integration: { ...job.candidate, ...event.payload } };
+      if (job.phase === SelfEditPhase.Integrating && event.payload.trialWorkspace.workspaceId !== job.candidate.workspace.workspaceId && event.payload.trialWorkspace.rootPath !== job.candidate.workspace.rootPath) state = { phase: SelfEditPhase.Proving, integration: { ...job.candidate, ...event.payload }, finalReviewer: { state: SelfEditChildState.Unbound } };
       break;
     case SelfEditEventKind.FinalProofAccepted:
-      if (job.phase === SelfEditPhase.Proving) state = { phase: SelfEditPhase.AwaitingPromotion, proof: { ...job.integration, ...event.payload } };
+      if (job.phase === SelfEditPhase.Proving && job.finalReviewer.state === SelfEditChildState.Bound) state = { phase: SelfEditPhase.AwaitingPromotion, proof: { ...job.integration, ...event.payload, finalReviewer: job.finalReviewer.binding } };
       break;
     case SelfEditEventKind.BaseAdvanced:
       if (job.phase === SelfEditPhase.AwaitingPromotion) { state = { phase: SelfEditPhase.Integrating, candidate: { workspace: job.proof.workspace, candidateSha: job.proof.candidateSha, builder: job.proof.builder, reviewer: job.proof.reviewer } }; attempt++; }
@@ -287,7 +293,7 @@ function safeRetryCheckpoint(checkpoint: SelfEditCheckpoint): SelfEditRetryCheck
     default: { const exhaustive: never = checkpoint; return exhaustive; }
   }
 }
-function bindingMatches(job: SelfEditJob, workspace: SelfEditWorkspace, binding: SelfEditChildBinding): boolean {
+function bindingMatches(job: SelfEditJob, workspace: Pick<SelfEditWorkspace, "workspaceId">, binding: SelfEditChildBinding): boolean {
   return binding.workspaceId === workspace.workspaceId && binding.issueId === job.issueId && binding.childSessionId !== job.sessionId;
 }
 function identityOf(job: SelfEditJob): SelfEditIdentity & { phase: SelfEditPhase } {

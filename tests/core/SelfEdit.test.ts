@@ -12,16 +12,17 @@ const binding: SelfEditChildBinding = { childSessionId: "builder", childTurnId: 
 const path: SelfEditFact[] = [
   { kind: E.RequestValidated, payload: { reservationId: "res" } }, { kind: E.WorkspaceReady, payload: { workspace } },
   { kind: E.CandidateCommitted, payload: { candidateSha: "b".repeat(40) } }, { kind: E.GatesPassed, payload: {} },
-  { kind: E.ReviewAccepted, payload: {} }, { kind: E.IntegrationCommitted, payload: { integrationBaseSha: "a".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40) } },
+  { kind: E.ReviewAccepted, payload: {} }, { kind: E.IntegrationCommitted, payload: { integrationBaseSha: "a".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40), trialWorkspace: { workspaceId: "trial", rootPath: "/trial", branch: null, receiptId: "trial-receipt" } } },
   { kind: E.FinalProofAccepted, payload: { proofId: "proof", reviewId: "review", artifactDigest: "sha256:d", expiresAt: "2099-01-01T00:00:00.000Z" } },
   { kind: E.PromotionAuthorized, payload: { leaseGeneration: 1, leaseReceiptId: "lease" } }, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId: "merged" } },
   { kind: E.SupervisorAccepted, payload: { supervisorReceiptId: "supervised" } }, { kind: E.OldExitAndSnapshotVerified, payload: {} },
   { kind: E.NewEngineStarted, payload: {} }, { kind: E.HealthAndRebindAccepted, payload: { resultReceiptId: "healthy" } },
 ];
 function bindFor(job: SelfEditJob, fact: SelfEditFact | undefined): SelfEditJob {
-  const kind = fact?.kind === E.CandidateCommitted ? E.BuilderBound : fact?.kind === E.ReviewAccepted ? E.ReviewerBound : null;
+  const kind = fact?.kind === E.CandidateCommitted ? E.BuilderBound : fact?.kind === E.ReviewAccepted || fact?.kind === E.FinalProofAccepted ? E.ReviewerBound : null;
   if (!kind) return job;
-  const r = nextSelfEditState(job, event(job, { kind, payload: { ...binding, childSessionId: kind === E.BuilderBound ? "builder" : "reviewer" } }, `bind:${job.revision}`));
+  const final = fact?.kind === E.FinalProofAccepted;
+  const r = nextSelfEditState(job, event(job, { kind, payload: { ...binding, childSessionId: final ? "final-reviewer" : kind === E.BuilderBound ? "builder" : "reviewer", workspaceId: final ? "trial" : binding.workspaceId } }, `bind:${job.revision}`));
   if (!r.accepted) throw Error(r.reason); return r.job;
 }
 export function advance(count: number, bindNext = true): SelfEditJob {
@@ -94,7 +95,7 @@ describe("self-edit transitions", () => {
     const result = nextSelfEditState(cancelling.job, event(cancelling.job, { kind: E.CancellationVerified, payload: { resultReceiptId: "reconciled", sourceMerged } }));
     expect(result.accepted && selfEditSourceMerged(result.job)).toBe(sourceMerged);
   });
-  test.each([2, 4])("checkpoint %i requires child binding before accepting its result", i => {
+  test.each([2, 4, 6])("checkpoint %i requires child binding before accepting its result", i => {
     const job = advance(i, false); expect(nextSelfEditState(job, event(job, path[i]!)).accepted).toBe(false);
   });
   test.each([

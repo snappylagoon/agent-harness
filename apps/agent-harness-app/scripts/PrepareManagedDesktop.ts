@@ -12,7 +12,7 @@ const start = Date.now();
 const progress = (step: string) => console.log(`managed preparation ${step} elapsed=${Math.round((Date.now() - start) / 1000)}s`);
 async function run(step: string, program: string, args: string[]) {
   progress(step);
-  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32` }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
+  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd` }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
   const timer = setInterval(() => progress(step), 10000);
   const deadline = setTimeout(() => { console.error(`STALE: ${step}`); child.kill(); }, 120000);
   try { if (await child.exited !== 0) throw new Error(`managed preparation failed: ${step}`); } finally { clearInterval(timer); clearTimeout(deadline); }
@@ -34,7 +34,7 @@ const closure = (role: "driver" | "engine") => {
   return { buildId: value.buildId as string, entry: asset(`${role}/${role}.js`), assets };
 };
 const driver = closure("driver"), engine = closure("engine");
-if (driver.buildId !== engine.buildId) throw new Error("managed_build_identity_changed");
+if (driver.buildId !== engine.buildId || !/^[a-f0-9]{40}(?:-dirty)?$/.test(engine.buildId)) throw new Error("managed_build_identity_changed");
 const content = { version: 1, tier: "trusted_bun_script", buildId: engine.buildId, helper: asset("owner.exe"), runtime: asset("runtime/bun.exe"), driver, engine };
 const version = createHash("sha256").update(JSON.stringify(content)).digest("hex");
 const versionRoot = join(resources, version);

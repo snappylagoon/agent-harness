@@ -30,11 +30,11 @@ function bindFor(job: SelfEditJob, fact: SelfEditFact | undefined): SelfEditJob 
   if (!kind) return job;
   if (job.parentPolicy.state === PS.Uncaptured) job = capturePolicy(job);
   const final = fact?.kind === E.FinalProofAccepted;
-  const r = nextSelfEditState(job, event(job, { kind, payload: { ...binding, childSessionId: final ? "final-reviewer" : kind === E.BuilderBound ? "builder" : "reviewer", workspaceId: final ? "trial" : binding.workspaceId } }, `bind:${job.revision}`));
+  const r = nextSelfEditState(job, event(job, { kind, payload: { ...binding, childTurnId: kind === E.BuilderBound ? binding.childTurnId : `${final ? "final" : "reviewer"}-turn-${job.attempt}`, childSessionId: final ? "final-reviewer" : kind === E.BuilderBound ? "builder" : "reviewer", workspaceId: final ? "trial" : binding.workspaceId } }, `bind:${job.revision}`));
   if (!r.accepted) throw Error(r.reason); return r.job;
 }
-export function advance(count: number, bindNext = true): SelfEditJob {
-  let job = initial();
+export function advance(count: number, bindNext = true, seed = initial()): SelfEditJob {
+  let job = seed;
   for (const fact of path.slice(0, count)) { job = bindFor(job, fact); const r = nextSelfEditState(job, event(job, fact)); if (!r.accepted) throw new Error(r.reason); job = r.job; }
   return bindNext ? bindFor(job, path[count]) : job;
 }

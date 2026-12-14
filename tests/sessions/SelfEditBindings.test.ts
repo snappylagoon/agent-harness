@@ -64,6 +64,11 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
     const harness = { name: "synthetic_self_edit_binding", capabilities: aiHarnessCapabilities({ approvals: "hold" }), async run(context: AiAgentContext, step: AiPendingToolAuthorization["step"], options: { closer: Parameters<typeof finishHarness>[4] }) {
       progress("real-parent-running");
       let current = context, pendingId = template.delegate.callId;
+      if (mode === "full_access") {
+        const job = await w.service.get(ann, w.job.jobId), identity = currentSelfEditTestProcess();
+        await w.service.bindUsageParent(job, { parentTurnId: w.parentTurn.id, startAttempt: 1, worker: w.env.worker,
+          process: { pid: identity.processId, createdAt: identity.creationTime } }); await unit.commit();
+      }
       const approval = [...parentAgent.graph.nodes.values()].find(node => node instanceof Approval) as Approval;
       const bindingInput: SelfEditBindingsInput = { env: w.env, caller: ann, tenant: "default", parent: { sessionId: w.session.id, turnId: w.parentTurn.id, startAttempt: 1, agent: parentAgent, pending: () => mode === "missing_context" && current.turn.messages.some(message => message.content.some(part => part.kind === "tool_use" && part.toolUseId === "gate")) ? null : ({ step, context: current, toolUseId: pendingId, approval }), acceptContext: value => { current = value; } }, capture: w.capture, receipt, processIdentity: currentSelfEditTestProcess(), reservePolicy: () => reserveSelfEditChild(binary, dirname(receipt.rootPath), { jobId: w.job.jobId, attempt: 1, deploymentId: "synthetic" }), credentialNames: { [w.command.join(" ")]: ["BUILD_CREDENTIAL"] }, unitOfWork: () => validationReader.unitOfWork(), watch: observer.watch, errorCount: text => reviewCandidateLog(text.split(/\r?\n/)).errors.length };
       if (mode === "missing_redactor" || mode === "failed_redactor") {
@@ -78,6 +83,8 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
       if (mode === "full_access") {
         const captured = await owner.read(unit => new SelfEditJobsService({ uow: unit, access: w.env.access, tenant: "default" }).get(ann, w.job.jobId));
         expect(captured.parentPolicy).toMatchObject({ state: SelfEditParentPolicyState.Captured, parentTurnId: w.parentTurn.id, startAttempt: 1 });
+        expect(captured.usageProvenance?.parents).toEqual([{ attempt: 1, parentTurnId: w.parentTurn.id, startAttempt: 1, worker: w.env.worker,
+          process: { pid: currentSelfEditTestProcess().processId, createdAt: currentSelfEditTestProcess().creationTime } }]);
         owner = await SelfEditBindings.open(bindingInput);
         expect((await owner.read(unit => new SelfEditJobsService({ uow: unit, access: w.env.access, tenant: "default" }).get(ann, w.job.jobId))).revision).toBe(captured.revision);
       }
@@ -129,6 +136,11 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
         owner = await SelfEditBindings.open(bindingInput); await w.adapter.cleanup(w.capture, receipt);
       }
       progress("candidate-bound-and-committed");
+      if (mode === "full_access") {
+        const history = (await readJob()).usageProvenance;
+        expect(history?.children).toHaveLength(1);
+        expect(history?.children[0]).toMatchObject({ attempt: 1, role: "builder", binding: { parentTurnId: w.parentTurn.id, parentCallId: template.delegate.callId } });
+      }
       const job = await readJob(); expect(job.phase).toBe(SelfEditPhase.Verifying);
       current = await appendMessages(current, [toolCall(BuiltinTool.Bash, { id: "gate", input: { command: w.command.join(" "), workdir: receipt.rootPath } }).message], step);
       try {

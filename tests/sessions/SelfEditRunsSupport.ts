@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { AiPermissionMode, BuiltinTool, builtinTools } from "@agent-harness/agent";
 import type { AiPermissionSettings } from "@agent-harness/agent";
-import { SelfEditParentPolicyState, SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditCommandPurpose, SelfEditPhase, newId } from "@agent-harness/core";
+import { SelfEditParentMetadata, SelfEditParentPolicyState, SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditCommandPurpose, SelfEditPhase, newId } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import { trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { SecretRedactor } from "@agent-harness/plugin-secrets";
@@ -66,7 +66,7 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
     target: { repoIdentity: initial.repoIdentity, baseCheckout: base, baseRef: initial.baseRef, capturedBaseSha: initial.capturedBaseSha, deploymentId: "synthetic", deployedBuildId: "old" },
     authorization: { worktree: true, envCopy: true, localMerge: false, restart: false, executionMode: request.executionMode, commands: [command, add, commit].map((argv, index) => ({ purpose: index === 0 ? SelfEditCommandPurpose.Gate : SelfEditCommandPurpose.Candidate, argv, timeoutMs: 10000 })) }, deadline: "2099-01-01T00:00:00.000Z" });
   await w.uow.commit();
-  const parentTurn = (await startTurn(env, { caller: ann, sessionId: w.session.id, message: "synthetic parent", ...(options.parentTurnPermissions ? { settings: { permissions: options.parentTurnPermissions } } : {}), ...(options.parentRef ? { externalRef: options.parentRef(job.jobId) } : {}) })).turn;
+  const parentTurn = (await startTurn(env, { caller: ann, sessionId: w.session.id, message: "synthetic parent", ...(options.parentTurnPermissions ? { settings: { permissions: options.parentTurnPermissions } } : {}), ...(options.parentRef ? { externalRef: options.parentRef(job.jobId), metadata: { [SelfEditParentMetadata.JobId]: job.jobId, [SelfEditParentMetadata.StartAttempt]: "1" } } : {}) })).turn;
   await w.uow.commit();
   const capture = adapter.capture({ ...request, jobId: job.jobId });
   let changed: (() => void) | undefined; let stopChecks = 0, asks = 0;

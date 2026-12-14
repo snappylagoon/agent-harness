@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { AiCallerKind, AiErrorCode, AiCallerSchema, SelfEditParentPolicyState as PS } from "@agent-harness/core";
+import { AiCallerKind, AiErrorCode, AiCallerSchema, SelfEditParentPolicyState as PS, SelfEditParentMetadata, selfEditParentRef } from "@agent-harness/core";
 import { SelfEditPhase as P, SelfEditEventKind as E, type SelfEditFact, type SelfEditJob } from "@agent-harness/core/selfedit/State";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { SelfEditJobsService } from "@agent-harness/sessions/services/SelfEditJobs";
@@ -9,6 +9,8 @@ import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/Un
 import { EventType } from "@agent-harness/event-bus";
 import { seedSession } from "../db/support";
 import { openTestStore, type TestStore } from "../event-bus/StoreSupport";
+import { newSessionTurn, SessionTurnState } from "@agent-harness/sessions/records/index";
+import { currentSelfEditTestProcess } from "../support/SelfEditProcessSupport";
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
 let store: TestStore;
@@ -30,6 +32,51 @@ beforeEach(async () => {
 });
 afterEach(async () => { await uow?.rollback(); await store?.close(); });
 describe("durable self-edit jobs", () => {
+  async function heldParent(job: SelfEditJob) {
+    const session = await uow.sessions.get(sessionId);
+    const turn = newSessionTurn({ sessionId, originTimelineId: session!.activeTimelineId!, depth: 0, state: SessionTurnState.Pending,
+      externalRef: selfEditParentRef(job.jobId, 1), request: { caller: ann },
+      metadata: { [SelfEditParentMetadata.JobId]: job.jobId, [SelfEditParentMetadata.StartAttempt]: "1" } });
+    await uow.turns.add(turn);
+    expect(await uow.turns.claim(turn.id, "usage-worker", new Date())).toBe(true);
+    await uow.commit();
+    const identity = currentSelfEditTestProcess();
+    return { parentTurnId: turn.id, startAttempt: 1, worker: "usage-worker", process: { pid: identity.processId, createdAt: identity.creationTime } };
+  }
+  test("verified parent history and its notification roll back together and replay only once", async () => {
+    if (process.platform !== "win32") return;
+    const job = await service.create(ann, request()), parent = await heldParent(job);
+    const association = fact(job, { kind: E.ParentTurnBound, payload: parent }, "usage-parent");
+    await service.apply(association); await uow.rollback();
+    expect((await service.get(ann, job.jobId)).usageProvenance).toEqual({ parents: [], children: [] });
+    expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(1);
+    await uow.commit();
+    const bound = await service.apply(association); await uow.commit();
+    const reader = await store.another(), unit = await reader.unitOfWork() as MikroSessionUnitOfWork;
+    try {
+      const reopened = new SelfEditJobsService({ uow: unit, tenant: "default", access: new OwnerOnly("default") });
+      expect(await reopened.apply(association)).toEqual(bound); await unit.commit();
+      expect(bound.usageProvenance?.parents).toEqual([{ attempt: 1, ...parent }]);
+      expect(await unit.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(2);
+    } finally { await unit.rollback(); }
+  });
+  test.each(["missing_turn", "wrong_holder", "wrong_birth", "wrong_start", "wrong_caller_kind"])("parent usage refuses %s before any history or notification", async kind => {
+    if (process.platform !== "win32") return;
+    const job = await service.create(ann, request()), original = await heldParent(job);
+    const parent = structuredClone(original);
+    if (kind === "missing_turn") parent.parentTurnId = "missing";
+    if (kind === "wrong_holder") parent.worker = "other";
+    if (kind === "wrong_birth") parent.process.createdAt += "1";
+    if (kind === "wrong_start") parent.startAttempt = 2;
+    if (kind === "wrong_caller_kind") {
+      const turn = await uow.turns.get(parent.parentTurnId);
+      await uow.turns.save({ ...turn!, request: { caller: { ...ann, kind: AiCallerKind.Service } } }); await uow.commit();
+    }
+    await expect(service.bindUsageParent(job, parent)).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+    await uow.rollback();
+    expect((await service.get(ann, job.jobId)).usageProvenance).toEqual({ parents: [], children: [] });
+    expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(1);
+  });
   test.each(Object.values(AiCallerKind))("%s caller kind survives storage replay and refuses same-id authority collision", async kind => {
     const caller = AiCallerSchema.parse({ id: ann.id, kind });
     const job = await service.create(caller, request()); await uow.commit();

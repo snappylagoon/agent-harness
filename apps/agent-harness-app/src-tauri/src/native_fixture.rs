@@ -216,7 +216,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         }
     }
     let engine_data = scoped(&record.root.join("data/engine"))?;
-    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
+    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into(),"--cors-origin".into(),"http://tauri.localhost".into()];
     for (flag,name) in [("--workspaces","workspaces"),("--projects","projects"),("--commands","commands"),("--prompts","prompts")] {
         let directory=scoped(&record.root.join("data/engine").join(name))?;
         engine_args.extend([flag.into(),script_directory(&directory)?]);

@@ -12,7 +12,7 @@ pub(crate) use automation::{close_automation,BrowserPageDrain};
 pub(crate) use automation_contract::Reference as BrowserControllerReference;
 pub(crate) use automation_relay::{install_relay, BrowserRelay};
 #[cfg(all(windows,debug_assertions))]
-pub(crate) use automation::{fixture_prepare,fixture_perform,fixture_cleanup};
+pub(crate) use automation::{fixture_prepare,fixture_perform,fixture_cleanup,fixture_atomic_delay,fixture_denied};
 #[cfg(windows)]
 mod requests;
 #[cfg(windows)]

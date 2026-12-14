@@ -8,7 +8,7 @@ import threading
 import time
 
 parser = argparse.ArgumentParser()
-parser.add_argument('mode', choices=['node', 'browser', 'browser_local', 'browser_local_no_crashpad', 'browser_direct', 'browser_native', 'browser_native_full', 'browser_native_full_no_crashpad', 'deadline', 'cancel', 'spawn_ignore', 'spawn_pipe', 'spawn_files', 'spawn_local', 'native_pipe'])
+parser.add_argument('mode', choices=['node', 'restricted_setup', 'restricted_setup_desktop', 'restricted_access', 'restricted_version_warmup', 'restricted_node', 'restricted_node_desktop', 'restricted_node_win32k', 'browser', 'browser_local', 'browser_local_no_crashpad', 'browser_local_disable_reporter', 'browser_direct', 'browser_native', 'browser_native_full', 'browser_native_full_no_crashpad', 'deadline', 'cancel', 'spawn_ignore', 'spawn_pipe', 'spawn_files', 'spawn_local', 'native_pipe'])
 args = parser.parse_args()
 root = pathlib.Path(__file__).resolve().parents[3]
 fixture = root / '.tmp/playwright-runtime-fixture'
@@ -59,11 +59,11 @@ try:
             if time.monotonic()-start > 10:
                 raise TimeoutError('STALE: nested child did not reach cancellation fixture')
             time.sleep(.05)
-    code = child.wait(timeout=30)
+    code = child.wait(timeout=60 if args.mode.startswith('restricted_') else 30)
     if control.poll() is not None:
         raise AssertionError('Unrelated synthetic Node was stopped')
     print(f'[{time.monotonic()-start:.1f}s] unrelated synthetic Node survived; loopback accepted={len(accepted)} (one positive control)', flush=True)
-    if args.mode == 'node' and len(accepted) != 1:
+    if (args.mode == 'node' or args.mode.startswith('restricted_node')) and len(accepted) != 1:
         raise AssertionError('AppContainer reached the controlled loopback endpoint')
     raise SystemExit(code)
 finally:

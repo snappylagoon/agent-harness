@@ -6,8 +6,9 @@
 // Why: a package added to `packages/` or `apps/` (by a merge, a pull, a branch switch) is not importable by `@agent-harness/<name>` until
 // `bun install` links it. Until then every build and every test that reaches it fails with "Could not resolve: @agent-harness/<name>", which
 // names an import and not the cause. The scripts that build or start the app run this first, and `tests/guards/WorkspaceLinks.test.ts` says it in a test.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { createRequire } from "node:module";
+import { isAbsolute, join, relative, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
 
@@ -38,31 +39,55 @@ export function workspacePackages(root: string = ROOT): WorkspacePackage[] {
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "peerDependencies", "optionalDependencies"] as const;
 
 /** The names some package (or the root) depends on as `workspace:`: the ones `bun install` links, and that an import by name needs. */
-function dependedOn(root: string, packages: readonly WorkspacePackage[]): Set<string> {
-  const names = new Set<string>();
+function dependedOn(root: string, packages: readonly WorkspacePackage[]): Map<string, Set<string>> {
+  const consumers = new Map<string, Set<string>>();
   for (const file of [join(root, "package.json"), ...packages.map((one) => join(one.dir, "package.json"))]) {
     const manifest = JSON.parse(readFileSync(file, "utf8")) as Record<string, Record<string, string> | undefined>;
     for (const field of DEPENDENCY_FIELDS) {
       for (const [name, range] of Object.entries(manifest[field] ?? {})) {
         if (range.startsWith("workspace:")) {
-          names.add(name);
+          const owners = consumers.get(name) ?? new Set<string>();
+          owners.add(resolve(file, ".."));
+          consumers.set(name, owners);
         }
       }
     }
   }
-  return names;
+  return consumers;
+}
+
+/** Use Node's real consumer lookup, never tsconfig aliases or a link belonging to another worktree. */
+function linkedFor(consumer: string, workspace: WorkspacePackage): boolean {
+  const require = createRequire(join(consumer, "__workspace_check__.cjs"));
+  try {
+    const expected = realpathSync(workspace.dir);
+    const entry = realpathSync(require.resolve(workspace.name));
+    const within = relative(expected, entry);
+    if (within === ".." || within.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(within)) return false;
+    for (const lookup of require.resolve.paths(workspace.name) ?? []) {
+      const slot = join(lookup, workspace.name);
+      try { lstatSync(slot); } catch { continue; }
+      // The first installed slot must itself have the expected identity; an external forwarding link is not sufficient.
+      if (realpathSync(slot) !== expected) return false;
+      return (JSON.parse(readFileSync(join(slot, "package.json"), "utf8")) as { name?: unknown }).name === workspace.name;
+    }
+  } catch { return false; }
+  return false;
 }
 
 /**
- * The workspace packages something depends on that `node_modules` has no link for: not importable by name until `bun install` has run. A package nothing
+ * Workspace dependencies must resolve from each actual consumer to this worktree's declared package identity. A package nothing
  * depends on (the app: the tests and the build reach it through tsconfig paths) is not linked and is not asked for.
  */
 export function missingLinks(root: string = ROOT): string[] {
   const packages = workspacePackages(root);
   const wanted = dependedOn(root, packages);
-  return packages
-    .filter((one) => wanted.has(one.name) && !existsSync(join(root, "node_modules", one.name)))
-    .map((one) => one.name)
+  return [...wanted]
+    .filter(([name, consumers]) => {
+      const workspace = packages.find(one => one.name === name);
+      return workspace === undefined || [...consumers].some(consumer => !linkedFor(consumer, workspace));
+    })
+    .map(([name]) => name)
     .sort();
 }
 

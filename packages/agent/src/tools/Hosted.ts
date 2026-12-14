@@ -31,7 +31,7 @@ export type HostedAnswer = (
   input: Record<string, unknown>,
   caller: AiCaller | null,
   /** Where the call runs: the conversation of the turn (a session's id without dashes), when the loop gave one. */
-  where: { readonly conversationId: string | null },
+  where: { readonly conversationId: string | null; readonly signal: AbortSignal },
 ) => Promise<string | AiToolError>;
 
 export class HostedTool implements IAiToolRuntime {
@@ -51,7 +51,7 @@ export class HostedTool implements IAiToolRuntime {
     }
     const seconds = this.spec.timeoutSeconds ?? 15;
     try {
-      const found = await withTimeout(seconds, () => this.answer(call.input, call.caller, { conversationId: call.conversationId ?? null }));
+      const found = await withTimeout(seconds, timeout => this.answer(call.input, call.caller, { conversationId: call.conversationId ?? null, signal: call.signal === undefined ? timeout : AbortSignal.any([timeout, call.signal]) }));
       if (typeof found !== "string") {
         const error = AiToolErrorSchema.parse(found);
         return aiToolFailed(error);

@@ -73,8 +73,35 @@ A database says what it can do (`IStorage.capabilities`), so code asks and does 
 | SQLite | no | no | no | yes, by default |
 | PostgreSQL | yes | yes | yes | yes |
 
-`concurrentUnits: false` means one connection per process, units shared; the conformance race scenarios run their two connections
-one after the other there, and truly at once where it is true.
+`concurrentUnits: false` means one physical connection per store. Every `unitOfWork()` returns a distinct logical owner;
+its first statement asynchronously leases that connection until commit or rollback. Other owners wait, including readers,
+and cannot read, commit or roll back its staged rows or commit hooks. Idle units hold no lease. The conformance race scenarios
+run their two connections one after the other there, and truly at once where it is true.
+
+| State | Event | Result |
+|---|---|---|
+| Idle | First statement | Wait for the connection lease, begin, become active |
+| Waiting | Event-log reader canceled | Reject; skip the queued acquisition without beginning later |
+| Active | Commit succeeds | Publish committed hooks, release lease, become idle |
+| Active | Work or commit fails | Owner rolls back; discard hooks and release lease |
+| Active | Rollback cannot establish a clean shared connection | Refuse queued and future owners until storage is reopened |
+| Idle | Next statement after settlement | Acquire a new lease; no previous transaction is reused |
+
+Generation keeps its logical unit while the journal settles each event and heartbeat separately. Model waits hold no lease.
+Trusted tools receive `AgentForOptions.services`, a per-generation `TurnServices` callback port: provide its exact session and
+turn IDs and the tool's abort signal, then await all short service work inside `run(scope, work)`. The journal serializes it
+with events and heartbeat and commits or rolls it back. Borrowed repository views cannot commit, roll back, open another unit,
+or operate after the callback. The environment and its storage views have null prototypes; storage views are frozen facades
+of declared repository methods, with only `lostConnection` additionally exposed on the unit. Implementation fields, inherited
+object methods and raw prototypes are not forwarded. Property descriptors contain only the borrowed views or revocable
+callables. A method returning a known raw repository/unit or a transaction-capable owner is rejected. Adding a repository
+or repository member must update the type-checked runtime contract in [TurnServiceUnit.ts](../packages/sessions/src/TurnServiceUnit.ts); this is an explicit integration
+decision, including additive automation ports. Live environment getters remain live without inheriting the original raw unit.
+A canceled or closed generation rejects later callbacks; a failed callback may be retried explicitly.
+Service input authorization remains the feature service's responsibility. Do not call `Host.withEnv` from this callback or
+wait for a model, native operation or approval inside it. Generation preparation reads its project binding through the existing
+journal reading guard, avoiding a nested request waiting on its own connection lease. `SessionEnv.openUnit` remains null for
+single-connection storage; separate concurrent delegate units are not enabled by this change.
 
 ## How MikroORM is used (`packages/storage/src/orm/mikro/`)
 

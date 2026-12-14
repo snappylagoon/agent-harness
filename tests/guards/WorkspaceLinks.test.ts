@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -26,10 +26,12 @@ function fake(names: readonly string[], linked: readonly string[], depended: rea
   for (const name of names) {
     const dir = join(root, "packages", name.split("/")[1]!);
     mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, "package.json"), JSON.stringify({ name }));
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name, exports: "./index.js" }));
+    writeFileSync(join(dir, "index.js"), "exports.fixture = true;\n");
   }
   for (const name of linked) {
-    mkdirSync(join(root, "node_modules", name), { recursive: true });
+    mkdirSync(join(root, "node_modules", name.split("/")[0]!), { recursive: true });
+    symlinkSync(join(root, "packages", name.split("/")[1]!), join(root, "node_modules", name), "junction");
   }
   return root;
 }
@@ -56,6 +58,26 @@ describe("the workspace links", () => {
     const root = fake(["@x/a", "@x/b"], [], []);
     writeFileSync(join(root, "packages", "a", "package.json"), JSON.stringify({ name: "@x/a", dependencies: { "@x/b": "workspace:*" } }));
     expect(missingLinks(root)).toEqual(["@x/b"]);
+  });
+
+  test.each(["correct", "missing", "wrong_workspace", "other_worktree", "wrong_identity"] as const)("nested consumer workspace resolution: %s", kind => {
+    const root = fake(["@x/host", "@x/runner"], [], []);
+    const host = join(root, "packages", "host");
+    const runner = join(root, "packages", "runner");
+    writeFileSync(join(host, "package.json"), JSON.stringify({ name: "@x/host", exports: "./index.js", dependencies: { "@x/runner": "workspace:*" } }));
+    const slot = join(host, "node_modules", "@x", "runner");
+    mkdirSync(join(host, "node_modules", "@x"), { recursive: true });
+    if (kind === "correct") symlinkSync(runner, slot, "junction");
+    if (kind === "wrong_workspace") symlinkSync(host, slot, "junction");
+    if (kind === "other_worktree") {
+      const other = fake(["@x/runner"], [], []);
+      symlinkSync(join(other, "packages", "runner"), slot, "junction");
+    }
+    if (kind === "wrong_identity") {
+      writeFileSync(join(runner, "package.json"), JSON.stringify({ name: "@x/imposter", exports: "./index.js" }));
+      symlinkSync(runner, slot, "junction");
+    }
+    expect(missingLinks(root)).toEqual(kind === "correct" ? [] : ["@x/runner"]);
   });
 
   test("a folder with no package.json is not a package", () => {

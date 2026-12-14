@@ -40,6 +40,8 @@ file the path names). `config/plugins.consumer.yaml` shows a plugins file writte
 
 ## What resolves, and for whom
 
+`ConfigDocumentKind` and `isConfigDocumentKind` are exported by the protocol and client SDK for configuration-only version history. Their registry excludes session-owned automation source, whose authorized catalogue is a separate API.
+
 ```json
 "exports": { ".": "./src/index.ts", "./System": "./src/System.ts", "./*": { "repo": "./src/*.ts" } }
 ```
@@ -91,4 +93,14 @@ The local self-edit S1 contract exports `SelfEditJob`, `SelfEditPhase`, `SelfEdi
 
 The exact `@agent-harness/protocol/AutomationExecution` entry owns the browser-safe `ManagedExecutor` port, execution identities, immutable policy snapshots, public-origin normalization, hard ceilings and opaque artifact/read/release contracts. Core re-exports these session-facing types and policy helpers. This leaf performs no launch or I/O; its policy cannot grant local/private destinations or application authority. Runtime admission remains unavailable until a supported native backend is proven; the port alone does not provide execution.
 
+The server-only runner compatibility entry re-exports `protocol/AutomationExecution`; it depends on protocol, and host depends on runner for concrete admission. Sessions consume core/protocol contracts rather than importing a runtime implementation. These workspace edges add no external runtime install and do not enable execution.
+
+The automation feature branch adds session run/grant/artifact records and repositories, the canonical `nextAutomationRun` reducer and trusted `applyAutomationRunEvent` service port. Only the host effect owner supplies lifecycle receipts. `IHost` and protocol expose grant request/get/list/decide/revoke, run start/get/list/cancel/retry and artifact get/list/read/promote; the SDK derives those methods and exports `AutomationRun`, `AutomationGrant` and `AutomationArtifact` view types. Public run views omit source, inputs, tenant and blob keys. Production starts explicitly persist `rejected/runtime_unavailable` while no attested activated bundle exists. See [AUTOMATION.md](AUTOMATION.md) for permissions, artifact handling and the runtime gate.
+
+Host has an explicit workspace dependency on plugin-tools so its server-owned catalogue integration can reuse the public `registerRuntime` adapter. The dependency closure is acyclic; protocol and SDK retain their browser-safe boundaries. This metadata addition does not register tools or enable execution.
+
 The exact `@agent-harness/protocol/BrowserAutomation` entry owns strict browser-safe typed visible-page requests, receipts, identity fencing and bounded capture ports. Core re-exports its contracts. Navigation grants and native-controller bootstrap fields are trusted host/native inputs, never model arguments or ordinary-token authority. The private claim/receipt/capture/release path constants describe a separate capability-authenticated relay; this pure leaf implements neither issuance nor transport. Snapshot nodes omit editable values, and screenshot completion does not attest arbitrary-source executor exit. Production binding and genuine model-driven visible browser acceptance remain separate requirements; arbitrary Playwright execution remains unavailable.
+
+The agent root entry exports `HostedTool`, `AiToolUnion`, `AiToolSpecSchema` and `modelSchemaOf` for host-owned tool factories. `IRegistryAgentSpec.turnTools` composes a trusted generation runtime through the existing registry runtime, approval and redaction path. `HostedAnswer` receives the live call/timeout `signal` beside its conversation identity, so journal service work can roll back cancellation.
+
+The feature branch exposes `browser.actions.pending` through the derived SDK and `IHost.pendingBrowserActions`. The trusted in-process `IHost.browserAutomationRelay` carries native claims and candidate receipts; `createBrowserControllerBridge` accepts `onControllerChanged` for metadata-only binding. Its relay/operation types have one pure owner in `protocol/BrowserAutomation`; sessions consume the core reexports, with no sessions-to-runner or sessions-to-protocol dependency edge. The public sessions services entry explicitly exports the durable automation run/artifact services and typed browser service ports, so packaged consumers resolve the same functions as repository builds.

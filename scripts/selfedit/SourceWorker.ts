@@ -274,6 +274,7 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   let result: SelfEditJob | undefined;
   try {
     try { runtime = await createSelfEditRuntime(options); } catch { throw new Error("source_worker_runtime_open_unconfirmed"); }
+    await runtime.host.withEnv(async env => { if (!env.redactor) throw new Error("source_worker_redactor_unavailable_at_boot"); });
     const active = runtime, initial = await canonical(active, envelope), caller = selfEditCallerOf(initial);
     if (ownIntent.attempt !== initial.attempt || ownIntent.sessionId !== initial.sessionId || envelope.startAttempt !== initial.attempt || join(canonicalSelfEditPath(initial.target.repoIdentity), "self-edit-source-owner").toLowerCase() !== envelope.custody.roots.sourceRoot.toLowerCase()) throw new Error("source_worker_job_operation_mismatch");
     if (envelope.mode.kind === "initial" ? initial.phase !== P.Requested : initial.parentPolicy.state !== PS.Captured) throw new Error("source_worker_initial_or_retained_authority_unavailable");

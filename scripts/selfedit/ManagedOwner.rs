@@ -2,6 +2,7 @@
 use super::managed_browser::{BrowserCustody, DesktopClientSlot};
 use super::native::{
     acceptance_credential::{AcceptanceGate,AcceptanceScope,EngineClosure,ClosureEntry,ConsumedEngineGrant},
+    normal_provider::{NormalGate,NormalScope,NormalClosure,NormalFile,FixedReferences,ConsumedNormalGrant},
     managed_engine::{observe_recorded_job, JobObservation, ManagedEngine, ManagedLaunch},
     windows_owner::{
         held_file_identity, verify_private_file, verify_restricted_root, DesktopClient,
@@ -207,7 +208,9 @@ struct Live {
     client_offer: Option<ClientOffer>,
     bootstrap: bool,
     _acceptance_grant:Option<ConsumedEngineGrant>,
+    _normal_grant:Option<ConsumedNormalGrant>,
 }
+#[derive(Clone,Copy,PartialEq)]enum StartupCredentialRole{Unbound,Acceptance,Normal,Retired}
 struct ClientOffer {
     metadata: String,
     acknowledged: bool,
@@ -323,10 +326,13 @@ struct Owner<'a> {
     readiness: ControllerPublisher,
     pins: Vec<File>,
     acceptance:AcceptanceGate,
+    normal:NormalGate,
+    credential_role:StartupCredentialRole,
 }
 impl Owner<'_> {
+    fn revoke_startup_credentials(&mut self){self.acceptance.revoke();self.normal.revoke();self.credential_role=StartupCredentialRole::Retired;}
     fn begin_browser_cleanup(&mut self, deadline: Instant) -> io::Result<String> {
-        self.acceptance.revoke();
+        self.revoke_startup_credentials();
         let Some(live) = self.live.as_ref() else {
             return if self.browser.bootstrap().is_none() {
                 Ok("CLEAN".into())
@@ -486,6 +492,7 @@ impl Owner<'_> {
         }
         match p[4] {
             "ACCEPTANCE_KEY_BIND" if p.len()>=23=>{
+                if self.credential_role!=StartupCredentialRole::Unbound{return Err(refused())}
                 let desktop={let slot=self.desktop_client.lock().map_err(|_|refused())?;let desktop=slot.as_ref().filter(|client|client.accepts(caller)).ok_or_else(refused)?;DesktopClient::open(&desktop.identity())?};
                 let count=usize::try_from(number(p[22])?).map_err(|_|refused())?;
                 if count>32||p.len()!=23+count*3{return Err(refused())}
@@ -494,7 +501,20 @@ impl Owner<'_> {
                 let closure=EngineClosure{manifest:artifact(p[10],p[11])?,runtime:artifact(p[12],p[13])?,build_id:p[14].into(),entry:ClosureEntry{path:unhex(p[15])?,digest:p[16].into(),bytes:number(p[17])?},assets,configuration:artifact(p[18],p[19])?,acceptance_directory:unhex(p[20])?.into(),data_directory:unhex(p[21])?.into()}.pin(deadline)?;
                 let scope=AcceptanceScope{task_id:p[5].into(),launch_key:p[6].into(),engine_manifest_digest:p[11].into(),configuration_digest:p[19].into(),source_directory_file_id:held_file_identity(&self.source_directory)?.1,deployment_directory_file_id:held_file_identity(&self.deployment_directory)?.1,data_directory_file_id:closure.data_directory_file_id.clone(),source_generation:self.sg,deployment_generation:self.dg};
                 self.acceptance.bind(scope,closure,id(p[7])?.into(),ProcessIdentity{pid:u32::try_from(number(p[8])?).map_err(|_|refused())?,created_at:birth_number(p[9])?},desktop,deadline)?;
+                self.credential_role=StartupCredentialRole::Acceptance;
                 Ok("KEY_PENDING".into())
+            }
+            "NORMAL_PROVIDER_BIND" if p.len()>=27=>{
+                if self.credential_role!=StartupCredentialRole::Unbound||self.live.is_some()||!self.controller.as_ref().is_some_and(|controller|matches!(controller.phase(),Ok(ControllerPhase::Ready))){return Err(refused())}
+                let desktop={let slot=self.desktop_client.lock().map_err(|_|refused())?;let desktop=slot.as_ref().filter(|client|client.accepts(caller)).ok_or_else(refused)?;DesktopClient::open(&desktop.identity())?};
+                let count=usize::try_from(number(p[26])?).map_err(|_|refused())?;if count>32||p.len()!=27+count*3{return Err(refused())}
+                let file=|fields:&[&str]|->io::Result<NormalFile>{Ok(NormalFile{path:unhex(fields[0])?,digest:fields[1].into(),bytes:number(fields[2])?})};
+                let assets=p[27..].chunks_exact(3).map(file).collect::<io::Result<Vec<_>>>()?;
+                let references=FixedReferences::parse(p[15])?;
+                let closure=NormalClosure{manifest:super::native::reviewed_artifact::ReviewedArtifact{path:unhex(p[12])?.into(),digest:p[13].into()},build_id:p[14].into(),outer:file(&p[17..20])?,runtime:file(&p[20..23])?,entry:file(&p[23..26])?,assets,references,data_directory:unhex(p[16])?.into()}.pin(deadline)?;
+                let scope=NormalScope{nonce:p[5].into(),launch_key:p[6].into(),manifest_digest:p[13].into(),source_directory_file_id:held_file_identity(&self.source_directory)?.1,deployment_directory_file_id:held_file_identity(&self.deployment_directory)?.1,data_directory_file_id:closure.data_directory_file_id.clone(),source_generation:self.sg,deployment_generation:self.dg,references};
+                self.normal.bind(scope,closure,id(p[7])?.into(),ProcessIdentity{pid:u32::try_from(number(p[8])?).map_err(|_|refused())?,created_at:birth_number(p[9])?},ProcessIdentity{pid:u32::try_from(number(p[10])?).map_err(|_|refused())?,created_at:birth_number(p[11])?},desktop,deadline)?;
+                self.credential_role=StartupCredentialRole::Normal;Ok("NORMAL_KEY_PENDING".into())
             }
             "DRIVER_ENDPOINT" if p.len() == 9 => {
                 let controller = self.controller.as_ref().ok_or_else(refused)?;
@@ -524,7 +544,7 @@ impl Owner<'_> {
             "BROWSER_DRAIN" if p.len() == 5 => self.begin_browser_cleanup(deadline),
             "BROWSER_REVOKE" if p.len() == 5 => {
                 self.browser.assert_desktop(caller)?;
-                self.acceptance.revoke();
+                self.revoke_startup_credentials();
                 self.browser.close_inputs()?;
                 Ok("BROWSER_REVOKED".into())
             }
@@ -533,7 +553,7 @@ impl Owner<'_> {
                 if self.browser.requires_cleanup()? {
                     return Err(refused());
                 }
-                self.acceptance.revoke();
+                self.revoke_startup_credentials();
                 let live = self
                     .live
                     .as_mut()
@@ -631,7 +651,7 @@ impl Owner<'_> {
                     changed
                 };
                 if changed {
-                    self.acceptance.revoke();
+                    self.revoke_startup_credentials();
                     self.browser.close_inputs()?;
                     self.desktop.0.lock().map_err(|_| refused())?.acknowledged = None;
                 }
@@ -690,7 +710,7 @@ impl Owner<'_> {
                     {
                         return Err(refused());
                     }
-                    self.acceptance.revoke();
+                    self.revoke_startup_credentials();
                 }
                 id(p[5])?;
                 number(p[6])?;
@@ -840,9 +860,14 @@ impl Owner<'_> {
                     .map(|v| unhex(v))
                     .collect::<io::Result<Vec<_>>>()?;
                 let model=argv.windows(2).any(|p|p[0]=="--browser-acceptance-mode"&&p[1]=="model");
+                if (model&&self.credential_role!=StartupCredentialRole::Acceptance)||(!model&&self.credential_role==StartupCredentialRole::Acceptance){self.revoke_startup_credentials();return Err(refused())}
                 let acceptance=if model{
                     if p[4]!="LAUNCH_BOOTSTRAP"{return Err(refused())}
                     Some(self.acceptance.consume(self.sg,self.dg,&launch_id,caller,Path::new(&program),&argv)?)
+                }else{None};
+                let normal=if self.credential_role==StartupCredentialRole::Normal{
+                    if p[4]!="LAUNCH_BOOTSTRAP"{self.revoke_startup_credentials();return Err(refused())}
+                    Some(self.normal.consume(self.sg,self.dg,&launch_id,caller,Path::new(&program),&argv)?)
                 }else{None};
                 verify_restricted_root(Path::new(&cwd))?;
                 let pins = super::native::reviewed_artifact::pin_path(Path::new(&program))?;
@@ -857,8 +882,7 @@ impl Owner<'_> {
                 );
                 let birth_file = self.root.join(format!("engine-{launch_id}.birth"));
                 let browser_bootstrap = self.browser.rotate()?;
-                let engine = ManagedEngine::launch(
-                    ManagedLaunch {
+                let spec=ManagedLaunch {
                         program: Path::new(&program),
                         args: &argv,
                         working_directory: Path::new(&cwd),
@@ -875,9 +899,8 @@ impl Owner<'_> {
                         owner_ref: Some(&self.browser.owner_ref),
                         browser_bootstrap: browser_bootstrap.as_deref(),
                         engine_credential:acceptance.as_ref().map(|(credential,_)|credential),
-                    },
-                    deadline,
-                    |birth| {
+                    };
+                let record_birth=|birth:&ProcessIdentity| {
                         let mut file = OpenOptions::new()
                             .write(true)
                             .create_new(true)
@@ -892,8 +915,8 @@ impl Owner<'_> {
                             .as_bytes(),
                         )?;
                         file.sync_all()
-                    },
-                )?;
+                    };
+                let engine=if let Some((credentials,_))=&normal{ManagedEngine::launch_normal(spec,credentials,deadline,record_birth)?}else{ManagedEngine::launch(spec,deadline,record_birth)?};
                 self.browser.bind(&engine)?;
                 // Retain custody even if startup metadata times out; reconciliation must observe/stop it.
                 self.live = Some(Live {
@@ -907,6 +930,7 @@ impl Owner<'_> {
                     client_offer: None,
                     bootstrap: p[4] == "LAUNCH_BOOTSTRAP",
                     _acceptance_grant:acceptance.map(|(_,grant)|grant),
+                    _normal_grant:normal.map(|(_,grant)|grant),
                 });
                 let live = self.live.as_mut().unwrap();
                 live.listening = match live.engine.read_metadata(deadline){Ok(value)=>value,Err(error)=>{
@@ -930,7 +954,7 @@ impl Owner<'_> {
                 {
                     return Err(refused());
                 }
-                self.acceptance.revoke();
+                self.revoke_startup_credentials();
                 if self
                     .live
                     .as_ref()
@@ -1231,7 +1255,7 @@ impl Owner<'_> {
                 }
             }
             "SHUTDOWN" if p.len() == 5 => {
-                self.acceptance.revoke();
+                self.revoke_startup_credentials();
                 if self.browser.requires_cleanup()? {
                     return self.begin_browser_cleanup(deadline);
                 }
@@ -1267,7 +1291,7 @@ impl Owner<'_> {
                     if !previous.engine.main_exited() || previous.engine.active_processes()? != 0 {
                         return Err(refused());
                     }
-                    self.acceptance.revoke();
+                    self.revoke_startup_credentials();
                     self.controller = None;
                 }
                 if let Some(controller) = &self.controller {
@@ -1701,6 +1725,18 @@ pub fn serve(
     }
     let desktop_client = Arc::new(Mutex::new(desktop_client));
     let acceptance=AcceptanceGate::default();
+    let normal=NormalGate::default();
+    let normal_wait=normal.clone();let normal_desktop=desktop_client.clone();
+    let mut normal_pipe=RestrictedPipe::create(&format!("{name}-normal-key"))?;
+    thread::spawn(move||loop{
+        let _=normal_pipe.exchange_from(Instant::now()+Duration::from_secs(31),|frame,caller|{
+            let result=(||->io::Result<bool>{let p:Vec<_>=frame.split(' ').collect();if p.len()!=5||p[0]!="NORMAL_KEY_WAIT"{return Err(refused())}
+                let(sg,dg,timeout)=(number(p[1])?,number(p[2])?,number(p[4])?);if timeout==0||timeout>25000{return Err(refused())}
+                {let slot=normal_desktop.lock().map_err(|_|refused())?;if !slot.as_ref().is_some_and(|desktop|desktop.accepts(&caller)){return Err(refused())}}
+                normal_wait.wait(sg,dg,p[3],&caller,Instant::now()+Duration::from_millis(timeout))
+            })();match result{Ok(true)=>"NORMAL_KEY_READY".into(),Ok(false)=>"NORMAL_KEY_UNAVAILABLE".into(),Err(_)=>"NORMAL_KEY_REFUSED".into()}
+        });
+    });
     let key_wait=acceptance.clone();let key_desktop=desktop_client.clone();
     let mut key_pipe=RestrictedPipe::create(&format!("{name}-acceptance-key"))?;
     thread::spawn(move||loop{
@@ -1733,6 +1769,8 @@ pub fn serve(
         readiness,
         pins: Vec::new(),
         acceptance,
+        normal,
+        credential_role:StartupCredentialRole::Unbound,
     };
     println!("MANAGED");
     io::stdout().flush()?;

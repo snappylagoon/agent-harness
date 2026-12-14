@@ -5,6 +5,9 @@
 #[path = "acceptance_credential.rs"]
 pub mod acceptance_credential;
 #[cfg(windows)]
+#[path = "normal_provider.rs"]
+pub mod normal_provider;
+#[cfg(windows)]
 #[path = "managed_engine.rs"]
 pub mod managed_engine;
 #[cfg(windows)]
@@ -44,6 +47,7 @@ pub mod windows_owner {
     unsafe extern "system" {
         fn GetCurrentProcess() -> Handle;
         fn GetStdHandle(kind: u32) -> Handle;
+        fn GetFileType(file:Handle)->u32;
         fn DuplicateHandle(
             source_process: Handle,
             source: Handle,
@@ -451,6 +455,12 @@ pub mod windows_owner {
         image_id: String,
     }
     impl DesktopClient {
+        pub(crate) fn wait_either_exited(&self,other:&Self,deadline:std::time::Instant)->io::Result<bool>{
+            #[link(name="kernel32")]unsafe extern "system"{fn WaitForMultipleObjects(count:u32,handles:*const Handle,all:i32,timeout:u32)->u32;}
+            let handles=[self.process.as_raw_handle(),other.process.as_raw_handle()];
+            let timeout=deadline.saturating_duration_since(std::time::Instant::now()).as_millis().min(u32::MAX as u128)as u32;
+            match unsafe{WaitForMultipleObjects(2,handles.as_ptr(),0,timeout)}{0|1=>Ok(true),258=>Ok(false),_=>Err(io::Error::other("client_wait_unconfirmed"))}
+        }
         pub fn wait_exited(&self,deadline:std::time::Instant)->io::Result<()> {
             let timeout=deadline.checked_duration_since(std::time::Instant::now()).ok_or_else(||io::Error::other("client_wait_deadline"))?.as_millis().min(u32::MAX as u128) as u32;
             match unsafe{WaitForSingleObject(self.process.as_raw_handle(),timeout)}{0=>Ok(()),_=>Err(io::Error::other("client_exit_unconfirmed"))}
@@ -504,6 +514,7 @@ pub mod windows_owner {
         pub fn same_image(&self, other: &Self) -> bool {
             self.image_id == other.image_id
         }
+        pub(crate) fn same_image_file(&self,expected:&File)->io::Result<bool>{Ok(self.image_id==held_file_identity(expected)?.1)}
         pub fn rebind(&mut self, caller: &ProcessIdentity) -> io::Result<()> {
             if self.accepts(caller) {
                 return Ok(());
@@ -537,6 +548,15 @@ pub mod windows_owner {
         process_identity(std::process::id(), unsafe { GetCurrentProcess() })
     }
     /// Only the anonymous input pipe created by the retained outer process is accepted.
+    pub(crate) fn bootstrap_stdin_peer()->io::Result<Option<DesktopClient>>{
+        let input=unsafe{GetStdHandle((-10i32)as u32)};
+        if input.is_null()||input==INVALID{return Ok(None)}
+        match unsafe{GetFileType(input)}{2=>return Ok(None),3=>{},_=>return Err(io::Error::other("bootstrap_input_refused"))}
+        let mut pid=0;if unsafe{GetNamedPipeServerProcessId(input,&mut pid)}==0{return Err(io::Error::other("bootstrap_input_refused"))}
+        let handle=unsafe{OpenProcess(0x1000|0x100000,0,pid)};if handle.is_null(){return Err(last())}
+        let process=unsafe{File::from_raw_handle(handle)};let identity=process_identity(pid,process.as_raw_handle())?;
+        Ok(Some(DesktopClient::open(&identity)?))
+    }
     pub fn acceptance_stdin(outer: &DesktopClient) -> io::Result<File> {
         let current = unsafe { GetCurrentProcess() };
         let source = unsafe { GetStdHandle((-10i32) as u32) };

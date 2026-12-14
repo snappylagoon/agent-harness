@@ -300,7 +300,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         working_directory: working,
         engine_args,
         build_id: record.build_id,
-        acceptance,
+        startup:acceptance.map(crate::desktop_bootstrap::DesktopStartup::Acceptance).unwrap_or(crate::desktop_bootstrap::DesktopStartup::Ordinary),
     })?;
     window._evidence=Some(evidence::Sink::install(&root)?);
     window.chat=chat;

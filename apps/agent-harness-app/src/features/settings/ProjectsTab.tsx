@@ -202,7 +202,7 @@ function RepoRow({ repo, busy, onRedetect, onRemove }: { repo: RepoView; busy: b
   );
 }
 
-function ProjectRepos({ projectId }: { projectId: string }) {
+export function ProjectRepos({ projectId }: { projectId: string }) {
   const client = useClient();
   const queries = useQueryClient();
   const detail = useQuery({ queryKey: keys.projects.get(projectId), queryFn: () => client.projects.get({ projectId }), retry: false });

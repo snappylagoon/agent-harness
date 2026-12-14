@@ -77,7 +77,7 @@ Two options of a subscription call (`CallOptions`): `onReconnected({ head })` is
 
 ## Notifications and presence
 
-The typed surface has `sdk.notifications.list({ includeSeen?, limit? })` (`{ items, unseenCount }`), `markSeen({ ids } | { all: true })`, `dismiss({ ids })`, `settings.get()`, `settings.set({ preferences })` and `sdk.presence.set({ clientId, visible, focusedSessionId })` (call it on a change and every 15 s while the client runs). They come from the protocol registry like every method; the `notification.created` and `notification.seen` events are read with `events.subscribe` (`types: ["notification.*"]`).
+The typed surface has `sdk.notifications.list({ includeSeen?, limit? })` (`{ items, unseenCount }`), `markSeen({ ids } | { all: true })`, `dismiss({ ids })`, `settings.get()`, `settings.set({ preferences })` and `sdk.presence.set({ clientId, visible, focusedSessionId, typing? })` (call it on a change and every 15 s while the client runs; `typing: true` lapses after 5 s) and the stream `sdk.presence.watch({ sessionId })` (a `snapshot` of the viewers of a session, then `changed` with the whole list; no replay). They come from the protocol registry like every method; the `notification.created` and `notification.seen` events are read with `events.subscribe` (`types: ["notification.*"]`).
 
 ## AI client
 

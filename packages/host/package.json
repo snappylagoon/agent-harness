@@ -36,6 +36,7 @@
     "@agent-harness/openrouter": "workspace:*",
     "@agent-harness/playwright-runner": "workspace:*",
     "@agent-harness/plugin-trace": "workspace:*",
+    "@agent-harness/plugin-tools": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
     "@agent-harness/sessions": "workspace:*",
     "@agent-harness/storage": "workspace:*",

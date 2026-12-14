@@ -40,7 +40,7 @@ export type StorageCapabilities = {
   readonly skipLocked: boolean;
   /**
    * Several units may be open at once in one process, each on its own connection, and none blocks the thread another needs.
-   * False for a synchronous driver (bun:sqlite, libSQL in file mode): there, one connection per process, units shared
+   * False for a synchronous driver (bun:sqlite, libSQL in file mode): logical units lease one shared connection per store
    * (docs/SQLITE.md).
    */
   readonly concurrentUnits: boolean;
@@ -95,7 +95,7 @@ export interface IStorage extends AsyncDisposable {
   createSchema(): Promise<void>;
   /**
    * A unit of work: the repositories, and the one transaction they share (begun at the first statement, ended by `commit` or
-   * `rollback`). Where `concurrentUnits` is false the units share one connection.
+   * `rollback`). Each call returns a distinct owner. Where `concurrentUnits` is false units lease one shared connection until settlement.
    */
   unitOfWork(): Promise<ISessionUnitOfWork>;
   close(): Promise<void>;

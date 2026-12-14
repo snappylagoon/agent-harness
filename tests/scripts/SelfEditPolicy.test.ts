@@ -38,7 +38,18 @@ describe("the policy loader", () => {
 
 const policy: SelfEditPolicy = { protectedPaths: ["extra/"], maxUsd: 5, autoApprove: { enabled: true, maxFiles: 3, maxInsertions: 50, allowedPaths: ["docs/", "tests/"] } };
 
-test.each([...new Glob('scripts/selfedit/Supervisor*.ts').scanSync('.'), `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`])('automatic promotion cannot replace supervisor owner %s', (path) => {
+test.each([...new Glob('scripts/selfedit/Supervisor*.ts').scanSync('.'),
+  ...['supervisor.rs', 'managed_engine.rs', 'lib.rs', 'desktop_bootstrap.rs', 'managed_desktop.rs', 'reviewed_artifact.rs', 'browser_parent.rs', 'desktop_scope.rs', 'native_fixture.rs', 'native_fixture_evidence.rs', 'acceptance_credential.rs', 'browser/automation.rs'].map(name => `apps/${HARNESS_NAME}-app/src-tauri/src/${name}`),
+  ...['native/Managed.ts', 'connection/Managed.ts', 'sidecar/Managed.ts'].map(name => `apps/${HARNESS_NAME}-app/src/${name}`),
+  `apps/${HARNESS_NAME}-app/src-tauri/capabilities/default.json`,
+  `apps/${HARNESS_NAME}-app/src-tauri/src/desktop_installation.rs`,
+  `apps/${HARNESS_NAME}-app/src-tauri/src/normal_provider.rs`,
+  'scripts/selfedit/ManagedDesktopOuter.rs',
+  `apps/${HARNESS_NAME}-app/scripts/RunManagedDesktop.ts`,
+  ...['PrepareManagedDesktop.ts', 'BuildManagedDesktop.ts'].map(name => `apps/${HARNESS_NAME}-app/scripts/${name}`),
+  ...['build.rs', 'tauri.windows.conf.json'].map(name => `apps/${HARNESS_NAME}-app/src-tauri/${name}`),
+  ...['DeploymentAdmission.ts', 'DeploymentControl.ts', 'Serve.ts', 'Server.ts', 'native/BrowserCustody.ts'].map(name => `apps/${HARNESS_NAME}-api/src/${name}`),
+])('automatic promotion cannot replace supervisor owner %s', (path) => {
   const result = evaluate({ ...policy, autoApprove: { ...policy.autoApprove, allowedPaths: ['scripts/', 'apps/'] } }, bundle({}, { paths: [path] }));
   expect(result.decision).toBe(PolicyDecision.NeedsUser);
   expect(result.reasons.some(reason => reason.startsWith('protected files touched:'))).toBe(true);
@@ -60,6 +71,20 @@ function bundle(over: Partial<ProofBundle> = {}, diff: Partial<ProofBundle["diff
 }
 
 describe("evaluate", () => {
+  test.each([
+    ["0.300000000000000001", 0.3, PolicyDecision.NeedsUser],
+    ["0.3", 0.3, PolicyDecision.AutoApprove],
+    ["9007199254740993", 9007199254740992, PolicyDecision.NeedsUser],
+    ["0.000000100000000001", 1e-7, PolicyDecision.NeedsUser],
+    ["0.0000001", 1e-7, PolicyDecision.AutoApprove],
+    ["1000000000000000000000", 1e21, PolicyDecision.AutoApprove],
+    ["invalid", 5, PolicyDecision.NeedsUser],
+    [Number.NaN, 5, PolicyDecision.NeedsUser],
+    [Number.POSITIVE_INFINITY, 5, PolicyDecision.NeedsUser],
+    [-1, 5, PolicyDecision.NeedsUser],
+  ] as const)("exact cost %s against cap %s", (costUsd, maxUsd, decision) => {
+    expect(evaluate({ ...policy, maxUsd }, bundle({ costUsd })).decision).toBe(decision);
+  });
   test.each([
     ["a small docs and tests change", bundle(), PolicyDecision.AutoApprove, ""],
     ["a protected file in the diff", bundle({}, { paths: ["docs/a.md", "tests/guards/x.ts"] }), PolicyDecision.NeedsUser, "protected files touched"],

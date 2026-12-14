@@ -18,6 +18,7 @@ import { hydrateTurns } from "../Hydrate";
 import { SessionHookEvents } from "../Hooks";
 import { switchingModel, turnSwitchReason } from "../ModelSwitch";
 import { SessionJournal, journalPolicyOf } from "../Journal";
+import { turnServices } from "../TurnServices";
 import { TurnSeparatorEventSchema } from "../Events";
 import { recallCandidates, recallPolicy } from "../Recall";
 import type { Session, SessionTimeline, SessionTurn, SessionTurnTrace } from "../records";
@@ -151,6 +152,7 @@ export async function* executeClaimed(
   const holder = turn.claimedBy;
   let response: AiAgentResponse | null = null;
   let journal: SessionJournal | null = null;
+  let services: ReturnType<typeof turnServices> | null = null;
   const tracer: TraceWriter | null =
     env.trace !== null && traceSettings(env.trace).write && span !== null ? traceWriterFor(env.trace, span.blobRef) : null;
   const spanId = span !== null ? span.id : null;
@@ -190,6 +192,7 @@ export async function* executeClaimed(
       offering: offeringPricesOf(env.client),
     });
     const sourceJournal = journal;
+    services = turnServices(env, sourceJournal, sessionId, turnId);
     if (env.agents === null) {
       // `ensureCanRun` refused a run without one
       throw new SessionRefused("no_agent_source", "this environment has no agent source: nothing can run a turn");
@@ -197,6 +200,7 @@ export async function* executeClaimed(
     const built = await env.agents.agentFor(session, config, {
       runtime,
       binding: ran.binding ?? null,
+      services: services.services,
       commit: withReading(sourceJournal.commit, async (read) => await sourceJournal.reading(read)),
     });
     const builtAgentValue = isBuiltAgent(built) ? built : null;
@@ -359,6 +363,7 @@ export async function* executeClaimed(
       agentRun.onEvent(publish);
     }
     run.attach(agentRun);
+    services.activate();
     for await (const item of agentRun) {
       if (isAgentResponse(item)) {
         response = item;
@@ -370,16 +375,19 @@ export async function* executeClaimed(
       throw new Error("the loop ended without a response");
     }
     // the loop is over: the unit of work is the runner's again
+    services.close();
     await journal.stopHeartbeat();
     if (env.wakeups !== null) {
       env.wakeups.release(turnId);
     }
     loopEnded = true;
   } catch (error) {
+    services?.close();
     handled = true;
     await failed(env, error, { turnId, journal, events, holder, spanId, tracer });
     throw error;
   } finally {
+    services?.close();
     if (!handled && !loopEnded) {
       // the consumer stopped iterating (the Python `GeneratorExit`): the turn is closed as canceled
       await failed(env, new StoppedIterating(), { turnId, journal, events, holder, spanId, tracer });

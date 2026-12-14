@@ -5,13 +5,14 @@
  */
 
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
-import type { AiCaller } from "@agent-harness/core";
+import { AiErrorCode, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
+import { canConfigureTypes, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
 import { NotificationService } from "@agent-harness/notifications";
 import type { NotificationPreferences, Presence, PreferencesStore, PresenceReport } from "@agent-harness/notifications";
-import type { INotificationRepository, NotificationRecord } from "@agent-harness/storage";
+import type { INotificationRepository, NotificationRecord, EventUnit } from "@agent-harness/storage";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { OpsHost } from "./Context";
@@ -34,11 +35,39 @@ export type DismissNotificationsInput = { readonly caller: AiCaller; readonly id
 export type PresenceInput = PresenceReport;
 export const SELF_EDIT_DECISIONS = { Approve: "approve", Reject: "reject" } as const;
 export type SelfEditDecision = (typeof SELF_EDIT_DECISIONS)[keyof typeof SELF_EDIT_DECISIONS];
-export type AnswerSelfEditInput = { readonly approvalId: string; readonly decision: SelfEditDecision };
+export type AnswerSelfEditInput = { readonly caller: AiCaller; readonly approvalId: string; readonly decision: SelfEditDecision };
 
 /** The card's answer goes on the bus as `self_edit.approval_answered`: the waiting promotion script reads it from there (ids and the decision only). */
-export async function answerSelfEditOf(bus: Bus, input: AnswerSelfEditInput): Promise<void> {
+export async function answerSelfEditOf(bus: Bus, input: Pick<AnswerSelfEditInput, "approvalId" | "decision">): Promise<void> {
   await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { approval_id: input.approvalId, decision: input.decision } });
+}
+/** Approval ids identify retained requests; authorization and the answer append share one transaction. */
+export async function answerSelfEditFor(host: OpsHost, bus: Bus, input: AnswerSelfEditInput): Promise<void> {
+  await host.withEnv(async env => {
+    const request = await (env.uow as unknown as EventUnit).eventLog.get(input.approvalId);
+    const hidden = () => new SessionNotFound(AiErrorCode.SelfEditNotFound, "self-edit approval not found");
+    if (!request || request.type !== EventType.SelfEditApprovalRequested || request.data.approval_id !== input.approvalId || !canConfigureTypes(env.access, input.caller)) throw hidden();
+    const data = request.data;
+    let scope: Record<string, unknown> = {};
+    if (["session_id", "job_id", "attempt", "evidence"].some(key => key in data)) {
+      if (typeof data.session_id !== "string" || typeof data.job_id !== "string" || !Number.isSafeInteger(data.attempt) || !data.evidence || typeof data.evidence !== "object") throw hidden();
+      const session = await env.uow.sessions.get(data.session_id);
+      if (!session || session.tenant !== host.tenant || !env.access.canView(input.caller, session) || !env.access.canAdmin(input.caller, session)) throw hidden();
+      const job = await env.uow.selfEditJobs.get(host.tenant, data.job_id);
+      const proof = data.evidence as Record<string, unknown>;
+      if (!job || job.sessionId !== session.id) throw hidden();
+      if (job.attempt !== data.attempt || job.phase !== SelfEditPhase.Proving || job.finalReviewer.state !== SelfEditChildState.Bound || Date.parse(job.deadline) <= env.clock.now().getTime() ||
+        proof.base_sha !== job.integration.integrationBaseSha || proof.candidate_sha !== job.integration.candidateSha || proof.merge_sha !== job.integration.mergeSha || proof.tree_sha !== job.integration.treeSha ||
+        typeof proof.artifact_digest !== "string" || !/^[a-f0-9]{64}$/.test(proof.artifact_digest) || typeof proof.policy_digest !== "string" || !/^[a-f0-9]{64}$/.test(proof.policy_digest)) throw new SessionConflict(AiErrorCode.SelfEditConflict, "self-edit approval is stale");
+      scope = { session_id: session.id, job_id: job.jobId, attempt: job.attempt, evidence: {
+        base_sha: proof.base_sha, candidate_sha: proof.candidate_sha, merge_sha: proof.merge_sha, tree_sha: proof.tree_sha,
+        artifact_digest: proof.artifact_digest, policy_digest: proof.policy_digest,
+      } };
+    }
+    if (!Object.values(SELF_EDIT_DECISIONS).includes(input.decision)) throw new SessionConflict(AiErrorCode.SelfEditConflict, "invalid self-edit approval decision");
+    await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: typeof scope.job_id === "string" ? scope.job_id : null,
+      data: { approval_id: input.approvalId, decision: input.decision, ...scope } }, env.uow);
+  });
 }
 
 /** The inbox table of a unit: the storage unit has it (`MikroSessionUnitOfWork.notifications`), the sessions port does not name it. */
@@ -84,7 +113,10 @@ export function filePreferences(path: string | undefined): PreferencesStore {
 
 /** The one service of a host over its bus: started here (a durable consumer), stopped by the host. */
 export async function startNotificationService(host: Pick<OpsHost, "withEnv">, bus: Bus, presence: Presence, preferences: PreferencesStore): Promise<NotificationService> {
-  const service = new NotificationService({ bus: bus as Bus & { consumer: ConsumerFactory }, repository: hostNotificationRepository(host), presence, preferences });
+  const service = new NotificationService({
+    bus: bus as Bus & { consumer: ConsumerFactory }, repository: hostNotificationRepository(host), presence, preferences,
+    tenant: async (sessionId) => sessionId === null ? null : host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.tenant ?? null),
+  });
   await service.start();
   return service;
 }

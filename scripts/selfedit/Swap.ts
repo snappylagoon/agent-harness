@@ -1,479 +1,343 @@
-/**
- * The swap supervisor (docs/SELF_EDIT.md, "Swap and rollback (handover protocol)"; plan S2.10, S2.11). It runs OUTSIDE the engine it replaces and
- * is plain logic over injected ports (process, clock, file system, git, http, notifications, publish), so a test drives it with fakes and no
- * test ever touches the real app, sidecar or data folder. Every step is written to a small journal BEFORE it starts, so `recoverSwap` can
- * finish what a crashed supervisor left.
- */
-import {
-  ACTIVE_SIDECAR_FILE,
-  parseActiveSidecar,
-  planBinarySwitch,
-  planRollback,
-  serializeActiveSidecar,
-  versionedSidecarPath,
-} from "../../apps/agent-harness-app/src/sidecar/Binaries";
-import type { ActiveSidecar, BinaryStep } from "../../apps/agent-harness-app/src/sidecar/Binaries";
+/** Lease-bound S6 effects. The supervisor owns intents/results and canonical jobs own their lifecycle. */
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, unlinkSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { z } from "zod";
+import { SupervisorEffectKind, SupervisorResultKind, sameSupervisorIdentity, supervisorResultSchema } from "./SupervisorContract";
+import type { SupervisorEffect, SupervisorEffectResult, SupervisorIdentity, SupervisorProcessIdentity, SupervisorRequest } from "./SupervisorContract";
+import type { SupervisorPorts } from "./Supervisor";
+import { SwapFacts, assertSwapFile, publishSwapFile, swapDigest } from "./SwapFiles";
+import type { SnapshotProof, StorageWitness } from "./SwapStorageWorker";
+import { SwapArtifactKind, scriptBundleFiles } from "./Artifacts";
+export { SwapArtifactKind } from "./Artifacts";
 
-export type Endpoint = { url: string; token: string };
-
-/** A running process the supervisor started (or was handed). `listening` is the url of the `listening` line, null when it never came. */
-export type ProcHandle = {
-  pid: number;
-  stdinClose: () => void;
-  exited: Promise<number>;
-  kill: () => void;
-  listening: (timeoutMs: number) => Promise<string | null>;
-};
-
-export type ProcessPort = {
-  spawn: (program: string, args: string[], env: Record<string, string>) => ProcHandle;
-  /** Runs to the end and returns the exit code and standard output (the `--check` preflight). */
-  run: (program: string, args: string[], env: Record<string, string>) => Promise<{ exitCode: number; stdout: string }>;
-};
+const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/);
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const processIdentity = z.object({ pid: z.number().int().positive(), createdAt: z.string().regex(/^[0-9]+$/) }).strict();
+export const storageWitnessSchema = z.object({ eventSeq: z.number().int().nonnegative(), eventId: id, schemaVersion: z.number().int().nonnegative() }).strict();
+export const snapshotProofSchema = storageWitnessSchema.extend({ digest, bytes: z.number().int().positive() }).strict();
+const artifactFields = { path: z.string(), digest, buildId: id, args: z.array(z.string()).max(64) };
+const runtimeSchema = z.object({ program: z.string(), digest }).strict();
+export const swapArtifactSchema = z.discriminatedUnion("kind", [
+  z.object({ ...artifactFields, kind: z.literal(SwapArtifactKind.Compiled) }).strict(),
+  z.object({ ...artifactFields, kind: z.literal(SwapArtifactKind.TrustedBunScript), runtime: runtimeSchema }).strict(),
+]);
+export type SwapArtifact = z.infer<typeof swapArtifactSchema>;
+/** A script stays a script. Its independently pinned trusted runtime is part of every invocation. */
+export function swapArtifactInvocation(artifact: SwapArtifact, path = artifact.path): { program: string; args: string[] } {
+  const saved = swapArtifactSchema.parse(artifact);
+  if (swapDigest(path) !== saved.digest) throw new Error("swap_artifact_digest_mismatch");
+  if (saved.kind === SwapArtifactKind.Compiled) return { program: path, args: ["--no-env-file", ...saved.args] };
+  if (swapDigest(saved.runtime.program) !== saved.runtime.digest) throw new Error("swap_runtime_digest_mismatch");
+  const bundle = scriptBundleFiles(path);
+  if (bundle.manifest.runtime.program !== saved.runtime.program || bundle.manifest.runtime.digest !== saved.runtime.digest || bundle.manifest.buildId !== saved.buildId) throw new Error("swap_script_manifest_mismatch");
+  return { program: saved.runtime.program, args: ["--no-install", "--no-env-file", bundle.entryPath, ...saved.args] };
+}
+export const swapPlanSchema = z.object({
+  deploymentId: id, jobId: id, attempt: z.number().int().positive(), leaseGeneration: z.number().int().positive(),
+  sourceMerged: z.literal(true), sourceSha: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
+  root: z.string(), database: z.object({ provider: z.enum(["sqlite", "libsql"]), path: z.string(), expectedSchemaVersion: z.number().int().nonnegative() }).strict(),
+  previous: swapArtifactSchema, candidate: swapArtifactSchema,
+}).strict();
+export type SwapPlan = z.infer<typeof swapPlanSchema>;
+export type PrivateEndpoint = { url: string; token: string };
+/** Shared non-process ports retained for the separately authorized signed-shell updater. */
 export type ClockPort = { now: () => number; sleep: (ms: number) => Promise<void> };
-export type FsPort = {
-  copy: (from: string, to: string) => void;
-  exists: (path: string) => boolean;
-  readText: (path: string) => string | null;
-  writeText: (path: string, text: string) => void;
-  remove: (path: string) => void;
-};
-export type GitPort = { tag: (name: string, sha: string) => void; listTags: (prefix: string) => string[]; currentSha: () => string };
-export type DrainParams = { timeout_seconds: number; cancel_after_timeout: boolean; restart: boolean; pending_swap: string };
-export type DrainResult = { timed_out?: boolean; errors?: string[]; turns_cancelled?: number; turns_waiting?: number; [key: string]: unknown };
-export type HttpPort = {
-  /** `status` is `ok`, `shutting_down` or `unreachable`. */
-  healthz: (endpoint: Endpoint) => Promise<{ status: string; build_id?: string }>;
-  rpc: (endpoint: Endpoint, method: string, params: Record<string, unknown>) => Promise<Record<string, unknown>>;
-  drain: (endpoint: Endpoint, params: DrainParams) => Promise<DrainResult>;
-  shutdown: (endpoint: Endpoint) => Promise<void>;
-};
 export type NotifyPort = { notify: (note: { level: "info" | "error"; title: string; message: string; outcome: string }) => Promise<void> };
-/** Writes the pointer the app reads and emits the `sidecar-restart` payload `{ program }`. */
-export type PublishPort = { publishEndpoint: (endpoint: Endpoint, program: string) => Promise<void> };
-export type SwapPorts = {
-  process: ProcessPort;
-  clock: ClockPort;
-  fs: FsPort;
-  git: GitPort;
-  http: HttpPort;
-  notify: NotifyPort;
-  publish: PublishPort;
-  /** A new launch token. */
-  newToken: () => string;
+export type FreezeProof = { process: SupervisorProcessIdentity; witness: StorageWitness };
+export type OwnedObservation =
+  | { kind: "running"; process: SupervisorProcessIdentity; launchId: string; admission: "probation" | "frozen" | "open"; acceptedUserWrites: boolean }
+  | { kind: "stopped"; process: SupervisorProcessIdentity; acceptedUserWrites: boolean }
+  | { kind: "absent" }
+  | { kind: "unknown" };
+/** S7 supplies the installed native owner. An HTTP timeout is never a stopped observation. */
+export type SwapOwner = {
+  assertLease(identity: SupervisorIdentity): void;
+  assertDataFence(request: SupervisorRequest): void | Promise<void>;
+  assertRestricted(): void;
+  freeze(credentialRef: string, operationId: string, signal: AbortSignal): Promise<FreezeProof>;
+  frozen(operationId: string, signal: AbortSignal): Promise<FreezeProof | null>;
+  observe(role: "previous" | "candidate", signal: AbortSignal): Promise<OwnedObservation>;
+  stop(role: "previous" | "candidate", expected: SupervisorProcessIdentity, signal: AbortSignal): Promise<"stopped" | "unknown">;
+  launch(role: "previous" | "candidate", launchId: string, program: string, args: readonly string[], signal: AbortSignal): Promise<OwnedObservation>;
+  endpoint(credentialRef: string, role: "previous" | "candidate", signal: AbortSignal): Promise<PrivateEndpoint>;
 };
-
-/** The journal phase written before a step starts. */
-export const SwapPhase = {
-  Tag: "tag",
-  Backup: "backup",
-  Preflight: "preflight",
-  Drain: "drain",
-  StopOld: "stop_old",
-  PlaceBinary: "place_binary",
-  StartNew: "start_new",
-  Health: "health",
-  Publish: "publish",
-  Rollback: "rollback",
-  Done: "done",
-  RolledBack: "rolled_back",
-  Failed: "failed",
-} as const;
-export type SwapPhase = (typeof SwapPhase)[keyof typeof SwapPhase];
-
-export const SwapOutcome = { Promoted: "promoted", RolledBack: "rolled_back", Failed: "failed" } as const;
-export type SwapOutcome = (typeof SwapOutcome)[keyof typeof SwapOutcome];
-
-export const PRE_PROMOTE_PREFIX = "pre-promote-";
-
-export type SwapOptions = {
-  /** The freshly built binary to promote (read only; it is copied to the versioned path). */
-  newBinary: string;
-  newSha: string;
-  /** What /healthz must report; default `newSha`. */
-  expectedBuildId?: string;
-  /** The Rust target triple (decides `.exe`). */
-  triple?: string;
-  dataDir: string;
-  journalPath: string;
-  dbPath: string;
-  backupDir: string;
-  /** The program the old engine runs when no pointer file says otherwise (the shipped sidecar). */
-  oldProgram: string;
-  oldEndpoint: Endpoint;
-  /** The old engine, when the supervisor owns the process (stdin close and kill are then available). */
-  oldProcess?: ProcHandle | null;
-  /** Arguments of every engine start (`--data` etc). */
-  engineArgs?: string[];
-  drain?: { timeoutSeconds: number; cancelAfterTimeout: boolean };
-  timing?: Partial<SwapTiming>;
+export type SwapIo = {
+  assertStopped(): Promise<void>;
+  pinArtifact(artifact: SwapArtifact, path?: string): Promise<void>;
+  storage(operation: "snapshot" | "inspect", source: string, destination: string | null, expected: StorageWitness | null, signal: AbortSignal): Promise<SnapshotProof>;
+  place(source: string, destination: string, expectedDigest: string, signal: AbortSignal): Promise<void>;
+  preflight(program: string, args: readonly string[], snapshot: string, signal: AbortSignal): Promise<{ compatible: boolean; schemaVersion: number }>;
+  health(endpoint: PrivateEndpoint, expectedBuild: string, signal: AbortSignal): Promise<boolean>;
 };
-export type SwapTiming = { stdinGraceMs: number; shutdownGraceMs: number; listenMs: number; healthMs: number; pollMs: number; checkMs: number };
-export const DEFAULT_TIMING: SwapTiming = { stdinGraceMs: 5_000, shutdownGraceMs: 10_000, listenMs: 120_000, healthMs: 60_000, pollMs: 500, checkMs: 120_000 };
-
-export type SwapResult = {
-  outcome: SwapOutcome;
-  reason: string;
-  oldSha: string;
-  newSha: string;
-  tag: string;
-  restoreDb: boolean;
-  drain: DrainResult | null;
-  /** Things that did not stop the swap but are worth reading (drain timed out, drain errors). */
-  notes: string[];
-  endpoint: Endpoint | null;
-};
-
-type State = {
-  oldSha: string;
-  oldBuildId: string;
-  tag: string;
-  restoreDb: boolean;
-  oldWorkerId: string | null;
-  pointerBefore: ActiveSidecar | null;
-  newProgram: string;
-  newEndpoint: Endpoint | null;
-  dbBackedUp: boolean;
-  notes: string[];
-  drain: DrainResult | null;
-};
-export type SwapJournal = { phase: SwapPhase; opts: Omit<SwapOptions, "oldProcess">; state: State };
-
-class SwapFailure extends Error {
-  constructor(
-    readonly reason: string,
-    message: string = reason,
-  ) {
-    super(message);
-  }
-}
-
-function timingOf(opts: SwapOptions): SwapTiming {
-  return { ...DEFAULT_TIMING, ...opts.timing };
-}
-function pointerFile(opts: SwapOptions): string {
-  return `${opts.dataDir.replace(/[\\/]+$/, "").replaceAll("\\", "/")}/${ACTIVE_SIDECAR_FILE}`;
-}
-function dbFiles(dbPath: string): string[] {
-  return [dbPath, `${dbPath}-wal`, `${dbPath}-shm`];
-}
-function baseName(path: string): string {
-  return path.split(/[\\/]/).pop() as string;
-}
-function engineEnv(token: string, extra: Record<string, string> = {}): Record<string, string> {
-  return { AGENT_HARNESS_LAUNCH_TOKEN: token, ...extra };
-}
-
-class Run {
-  constructor(
-    readonly opts: SwapOptions,
-    readonly ports: SwapPorts,
-    readonly state: State,
-  ) {}
-
-  journal(phase: SwapPhase): void {
-    const { oldProcess: _omit, ...opts } = this.opts;
-    const entry: SwapJournal = { phase, opts, state: this.state };
-    this.ports.fs.writeText(this.opts.journalPath, `${JSON.stringify(entry)}\n`);
-  }
-
-  /** Waits for the process to exit, or the time to pass on the injected clock. True when it exited. */
-  async waitExit(handle: ProcHandle, ms: number): Promise<boolean> {
-    return Promise.race([handle.exited.then(() => true), this.ports.clock.sleep(ms).then(() => false)]);
-  }
-
-  /** Polls /healthz until it is unreachable. */
-  async waitDown(endpoint: Endpoint, ms: number): Promise<boolean> {
-    const end = this.ports.clock.now() + ms;
-    while (this.ports.clock.now() <= end) {
-      if ((await this.ports.http.healthz(endpoint)).status === "unreachable") return true;
-      await this.ports.clock.sleep(timingOf(this.opts).pollMs);
-    }
-    return false;
-  }
-
-  /** The stop ladder: close stdin, wait the grace, POST /shutdown, wait, then kill. */
-  async stopEngine(endpoint: Endpoint, handle: ProcHandle | null | undefined): Promise<void> {
-    const t = timingOf(this.opts);
-    if (handle) {
-      handle.stdinClose();
-      if (await this.waitExit(handle, t.stdinGraceMs)) return;
-    }
-    try {
-      await this.ports.http.shutdown(endpoint);
-    } catch {
-      // the engine may be gone already: the wait below decides
-    }
-    if (handle ? await this.waitExit(handle, t.shutdownGraceMs) : await this.waitDown(endpoint, t.shutdownGraceMs)) return;
-    if (handle) handle.kill();
-  }
-
-  /** Starts a program with a new launch token and waits for its `listening` line. */
-  async startEngine(program: string, env: Record<string, string>): Promise<{ handle: ProcHandle; endpoint: Endpoint }> {
-    const token = this.ports.newToken();
-    const handle = this.ports.process.spawn(program, this.opts.engineArgs ?? [], engineEnv(token, env));
-    const url = await handle.listening(timingOf(this.opts).listenMs);
-    if (url === null) {
-      handle.kill();
-      throw new SwapFailure("start_failed", `${program} did not print its listening line`);
-    }
-    return { handle, endpoint: { url, token } };
-  }
-
-  /** /healthz ok with the expected build id, then one authenticated RPC. */
-  async checkHealth(endpoint: Endpoint, buildId: string, handle: ProcHandle): Promise<void> {
-    const t = timingOf(this.opts);
-    const end = this.ports.clock.now() + t.healthMs;
-    let exited = false;
-    void handle.exited.then(() => {
-      exited = true;
-    });
-    for (;;) {
-      const h = await this.ports.http.healthz(endpoint);
-      if (h.status === "ok") {
-        if (h.build_id !== buildId) throw new SwapFailure("build_id_mismatch", `expected ${buildId}, got ${String(h.build_id)}`);
-        break;
-      }
-      if (exited) throw new SwapFailure("process_exited");
-      if (this.ports.clock.now() >= end) throw new SwapFailure("health_timeout");
-      await this.ports.clock.sleep(t.pollMs);
-    }
-    try {
-      await this.ports.http.rpc(endpoint, "meta.info", {});
-    } catch (error) {
-      throw new SwapFailure("first_rpc_failed", error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  applySteps(steps: BinaryStep[]): void {
-    for (const step of steps) {
-      if (step.op === "keep_prev") this.ports.fs.copy(step.from, step.to);
-      else this.ports.fs.writeText(pointerFile(this.opts), serializeActiveSidecar(step.pointer));
-    }
-  }
-
-  result(outcome: SwapOutcome, reason: string, endpoint: Endpoint | null): SwapResult {
-    return {
-      outcome,
-      reason,
-      oldSha: this.state.oldSha,
-      newSha: this.opts.newSha,
-      tag: this.state.tag,
-      restoreDb: this.state.restoreDb,
-      drain: this.state.drain,
-      notes: this.state.notes,
-      endpoint,
-    };
-  }
-
-  /** Put the old engine back (S2.11). `newHandle` is the new process when we own it. Never throws: a failure is outcome `failed`. */
-  async rollback(reason: string, newHandle: ProcHandle | null): Promise<SwapResult> {
-    const { opts, ports, state } = this;
-    let current: Endpoint | null = null;
-    try {
-      this.journal(SwapPhase.Rollback);
-      if (newHandle) {
-        newHandle.stdinClose();
-        newHandle.kill();
-      } else if (state.newEndpoint) {
-        await this.stopEngine(state.newEndpoint, null);
-      }
-      let program = opts.oldProgram;
-      const pointer = parseActiveSidecar(ports.fs.readText(pointerFile(opts)) ?? "");
-      if (pointer !== null && pointer.path === state.newProgram) {
-        const steps = planRollback({ current: pointer.path, prev: state.pointerBefore ? pointer.prevPath : null });
-        if (steps.length === 0) ports.fs.remove(pointerFile(opts));
-        else this.applySteps(steps);
-        program = pointer.prevPath ?? opts.oldProgram;
-      } else if (state.pointerBefore) {
-        program = state.pointerBefore.path;
-      }
-      if (state.restoreDb && state.dbBackedUp) {
-        for (const file of dbFiles(opts.dbPath)) {
-          const saved = `${opts.backupDir}/${baseName(file)}`;
-          if (ports.fs.exists(saved)) ports.fs.copy(saved, file);
-          else ports.fs.remove(file);
-        }
-      }
-      const started = await this.startEngine(program, {});
-      current = started.endpoint;
-      await this.checkHealth(started.endpoint, state.oldBuildId, started.handle);
-      await ports.publish.publishEndpoint(started.endpoint, program);
-      this.journal(SwapPhase.RolledBack);
-      const res = this.result(SwapOutcome.RolledBack, reason, started.endpoint);
-      await ports.notify.notify({
-        level: "error",
-        title: "Update rolled back",
-        message: `The update ${opts.newSha} was not kept (${reason}); the previous version runs again${state.restoreDb ? " and its database copy was restored" : ""}.`,
-        outcome: SwapOutcome.RolledBack,
-      });
-      return res;
-    } catch (error) {
-      this.journal(SwapPhase.Failed);
-      const why = `${reason}; rollback failed: ${error instanceof Error ? error.message : String(error)}`;
-      await ports.notify
-        .notify({ level: "error", title: "Update failed and the rollback failed", message: `No engine is confirmed running. ${why}`, outcome: SwapOutcome.Failed })
-        .catch(() => undefined);
-      return this.result(SwapOutcome.Failed, why, current);
-    }
-  }
-}
-
-function freshState(oldSha: string): State {
-  return {
-    oldSha,
-    oldBuildId: oldSha,
-    tag: "",
-    restoreDb: false,
-    oldWorkerId: null,
-    pointerBefore: null,
-    newProgram: "",
-    newEndpoint: null,
-    dbBackedUp: false,
-    notes: [],
-    drain: null,
-  };
-}
-
-function nextTag(existing: string[]): string {
-  let max = 0;
-  for (const name of existing) {
-    const n = Number(name.slice(PRE_PROMOTE_PREFIX.length));
-    if (name.startsWith(PRE_PROMOTE_PREFIX) && Number.isInteger(n) && n > max) max = n;
-  }
-  return `${PRE_PROMOTE_PREFIX}${max + 1}`;
-}
-
-/** Parses the preflight line of `--check`: null when there is none. */
-export function parsePreflight(stdout: string): { old_build_tolerates: boolean; downgrade_refused: boolean } | null {
-  for (const line of stdout.split(/\r?\n/)) {
-    try {
-      const raw = JSON.parse(line) as { event?: string; old_build_tolerates?: unknown; downgrade_refused?: unknown };
-      if (raw.event === "preflight") return { old_build_tolerates: raw.old_build_tolerates !== false, downgrade_refused: raw.downgrade_refused === true };
-    } catch {
-      // not a JSON line
-    }
-  }
-  return null;
-}
-
-/** The swap. Returns the outcome; throws nothing for an expected failure. */
-export async function swap(opts: SwapOptions, ports: SwapPorts): Promise<SwapResult> {
-  const oldSha = ports.git.currentSha();
-  const state = freshState(oldSha);
-  const run = new Run(opts, ports, state);
-  const buildId = opts.expectedBuildId ?? opts.newSha;
-  state.pointerBefore = parseActiveSidecar(ports.fs.readText(pointerFile(opts)) ?? "");
-  const oldProgram = state.pointerBefore?.path ?? opts.oldProgram;
-  state.newProgram = versionedSidecarPath(opts.dataDir, opts.newSha, opts.triple ?? "");
-  let newHandle: ProcHandle | null = null;
-  const before = await ports.http.healthz(opts.oldEndpoint);
-  if (before.build_id) state.oldBuildId = before.build_id;
-  try {
-    const info = await ports.http.rpc(opts.oldEndpoint, "meta.info", {});
-    if (typeof info.worker_id === "string") state.oldWorkerId = info.worker_id;
-  } catch {
-    state.notes.push("the old worker id could not be read");
-  }
-
-  // 1. tag the old sha
-  run.journal(SwapPhase.Tag);
-  state.tag = nextTag(ports.git.listTags(PRE_PROMOTE_PREFIX));
-  ports.git.tag(state.tag, oldSha);
-
-  // 2. database backup
-  run.journal(SwapPhase.Backup);
-  for (const file of dbFiles(opts.dbPath)) {
-    if (ports.fs.exists(file)) {
-      ports.fs.copy(file, `${opts.backupDir}/${baseName(file)}`);
-      state.dbBackedUp = true;
-    }
-  }
-
-  // 3. preflight of the new binary: it flags a database restore, it blocks only when it cannot run
-  run.journal(SwapPhase.Preflight);
-  try {
-    const checked = await ports.process.run(opts.newBinary, ["--check", ...(opts.engineArgs ?? [])], {});
-    const line = parsePreflight(checked.stdout);
-    if (line === null) throw new SwapFailure("preflight_unavailable", "the check printed no preflight line");
-    state.restoreDb = checked.exitCode !== 0 || line.downgrade_refused || !line.old_build_tolerates;
-  } catch (error) {
-    run.journal(SwapPhase.Failed);
-    const reason = error instanceof SwapFailure ? error.reason : "preflight_unavailable";
-    await ports.notify.notify({ level: "error", title: "Update not started", message: `The preflight of ${opts.newSha} could not run (${reason}); nothing was changed.`, outcome: SwapOutcome.Failed });
-    return run.result(SwapOutcome.Failed, reason, null);
-  }
-
-  // 4. drain
-  run.journal(SwapPhase.Drain);
-  try {
-    const drained = await ports.http.drain(opts.oldEndpoint, {
-      timeout_seconds: opts.drain?.timeoutSeconds ?? 30,
-      cancel_after_timeout: opts.drain?.cancelAfterTimeout ?? true,
-      restart: true,
-      pending_swap: opts.newSha,
-    });
-    state.drain = drained;
-    if (drained.timed_out) state.notes.push("drain timed out");
-    for (const e of drained.errors ?? []) state.notes.push(`drain error: ${e}`);
-  } catch (error) {
-    state.notes.push(`drain failed: ${error instanceof Error ? error.message : String(error)}`);
-  }
-
-  // 5. stop the old engine
-  run.journal(SwapPhase.StopOld);
-  await run.stopEngine(opts.oldEndpoint, opts.oldProcess);
-
-  try {
-    // 6. place the new versioned binary
-    run.journal(SwapPhase.PlaceBinary);
-    if (!ports.fs.exists(state.newProgram)) ports.fs.copy(opts.newBinary, state.newProgram);
-    const existing = [`${oldProgram}.prev`].filter((p) => ports.fs.exists(p));
-    run.applySteps(planBinarySwitch({ current: state.pointerBefore?.path ?? null, next: state.newProgram, existing }));
-
-    // 7. start the new binary
-    run.journal(SwapPhase.StartNew);
-    const started = await run.startEngine(state.newProgram, state.oldWorkerId ? { AGENT_HARNESS_PREVIOUS_WORKER: state.oldWorkerId } : {});
-    newHandle = started.handle;
-    state.newEndpoint = started.endpoint;
-
-    // 8. health
-    run.journal(SwapPhase.Health);
-    await run.checkHealth(started.endpoint, buildId, started.handle);
-
-    // 9. publish
-    run.journal(SwapPhase.Publish);
-    await ports.publish.publishEndpoint(started.endpoint, state.newProgram);
-    run.journal(SwapPhase.Done);
-    return run.result(SwapOutcome.Promoted, "promoted", started.endpoint);
-  } catch (error) {
-    const reason = error instanceof SwapFailure ? error.reason : "swap_error";
-    if (!(error instanceof SwapFailure)) state.notes.push(error instanceof Error ? error.message : String(error));
-    return run.rollback(reason, newHandle);
-  }
-}
+const freezeSchema = z.object({ process: processIdentity, witness: storageWitnessSchema }).strict();
+const executionSchema = z.discriminatedUnion("kind", [z.object({ kind: z.literal(SwapArtifactKind.Compiled) }).strict(), z.object({ kind: z.literal(SwapArtifactKind.TrustedBunScript), runtime: runtimeSchema }).strict()]);
+const pointerSchema = z.object({ generation: z.number().int().positive(), jobId: id, attempt: z.number().int().positive(), path: z.string(), digest, buildId: id, execution: executionSchema }).strict();
+const pointerBeforeSchema = z.object({ before: pointerSchema.nullable() }).strict();
+const completed = z.object({ applied: z.literal(true) }).strict();
+const intentSchema = z.object({ effectId: id, kind: z.enum(SupervisorEffectKind) }).strict();
+const applied = (): SupervisorEffectResult => ({ kind: SupervisorResultKind.Applied });
+const absent = (): SupervisorEffectResult => ({ kind: SupervisorResultKind.Absent });
+const unknown = (): SupervisorEffectResult => ({ kind: SupervisorResultKind.Unknown });
+function sameProcess(a: SupervisorProcessIdentity, b: SupervisorProcessIdentity): boolean { return a.pid === b.pid && a.createdAt === b.createdAt; }
 
 /**
- * Finishes the swap a crashed supervisor left in `journalPath`. Before `stop_old` the old engine still runs: nothing to undo but the journal
- * (a drain that already began leaves it refusing turns, so that one restarts the old engine). From `stop_old` to `publish` the swap is rolled
- * back to the old binary. `done`, `rolled_back` and `failed` need nothing.
+ * drain -> stopped -> final snapshot/preflight -> immutable activation -> probation launch -> health.
+ * Rollback: proven candidate stop + no admitted writes -> compatible snapshot restore -> old pointer/launch/health.
+ * Each external operation has an immutable intent; recovery observes identity/content before advancing.
  */
-export async function recoverSwap(journalPath: string, ports: SwapPorts): Promise<SwapResult | { outcome: "nothing_to_recover"; phase: SwapPhase | null }> {
-  const text = ports.fs.readText(journalPath);
-  if (text === null) return { outcome: "nothing_to_recover", phase: null };
-  const entry = JSON.parse(text) as SwapJournal;
-  const run = new Run({ ...entry.opts, oldProcess: null }, ports, entry.state);
-  const phase = entry.phase;
-  if (phase === SwapPhase.Done || phase === SwapPhase.RolledBack || phase === SwapPhase.Failed) return { outcome: "nothing_to_recover", phase };
-  const beforeDrain: SwapPhase[] = [SwapPhase.Tag, SwapPhase.Backup, SwapPhase.Preflight];
-  if (beforeDrain.includes(phase)) {
-    ports.fs.remove(journalPath);
-    return run.result(SwapOutcome.RolledBack, "recovered_before_drain", entry.opts.oldEndpoint);
+export class SwapEffects {
+  private readonly plan: SwapPlan;
+  private readonly facts: SwapFacts;
+  private readonly snapshot: string;
+  private readonly immutable: string;
+  private readonly pointer: string;
+  constructor(plan: SwapPlan, private readonly owner: SwapOwner, private readonly io: SwapIo) {
+    this.plan = swapPlanSchema.parse(plan);
+    this.owner.assertRestricted();
+    for (const path of [this.plan.previous.path, this.plan.candidate.path, this.plan.database.path]) assertSwapFile(path);
+    for (const artifact of [this.plan.previous, this.plan.candidate]) swapArtifactInvocation(artifact);
+    mkdirSync(join(this.plan.root, "artifacts"), { recursive: true });
+    this.facts = new SwapFacts(this.plan.root, createHash("sha256").update(JSON.stringify(this.plan)).digest("hex"), () => owner.assertRestricted());
+    this.snapshot = join(this.plan.root, "final-snapshot.sqlite");
+    this.immutable = this.plan.candidate.kind === SwapArtifactKind.Compiled ? join(this.plan.root, "artifacts", `${this.plan.candidate.digest}.exe`)
+      : join(this.plan.root, "artifacts", this.plan.candidate.digest, basename(this.plan.candidate.path));
+    this.pointer = join(this.plan.root, "deployment-active.json");
   }
-  if (phase === SwapPhase.Drain) {
-    // The old engine may be draining (it refuses turns): restart it.
-    await run.stopEngine(entry.opts.oldEndpoint, null);
-    return run.rollback("recovered_during_drain", null);
+  ports(): SupervisorPorts {
+    return { now: Date.now, assertLease: () => { this.owner.assertLease(this.plan); this.owner.assertRestricted(); }, execute: (request, effect, signal) => this.execute(request, effect, signal), reconcile: (request, effect, signal) => this.reconcile(request, effect, signal) };
   }
-  return run.rollback(`recovered_after_${phase}`, null);
+  outcome(): { sourceMerged: true; sourceSha: string; runtime: "unchanged" | "probation" | "rolled_back" | "recovery_required" } {
+    const rolledBack = this.facts.read("rollback_health", "result", completed);
+    const checked = this.facts.read("candidate_health", "result", completed);
+    const unchanged = this.facts.read("rollback_unchanged", "result", completed);
+    const pending = Object.values(SupervisorEffectKind).some((kind) => this.facts.read(`effect_${kind}`, "intent", intentSchema) && !this.facts.read(`effect_${kind}`, "result", supervisorResultSchema));
+    return { sourceMerged: true, sourceSha: this.plan.sourceSha, runtime: unchanged ? "unchanged" : rolledBack ? "rolled_back" : pending ? "recovery_required" : checked ? "probation" : "unchanged" };
+  }
+  async execute(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): Promise<SupervisorEffectResult> {
+    this.authorize(request, effect, signal);
+    signal = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.min(120_000, request.deadline - Date.now(), effect.deadline - Date.now())))]);
+    const operation = `effect_${effect.kind}`;
+    const intent = this.facts.read(operation, "intent", intentSchema);
+    if (intent && (intent.effectId !== effect.effectId || intent.kind !== effect.kind)) return unknown();
+    const result = this.facts.read(operation, "result", supervisorResultSchema);
+    if (result) return intent ? result : unknown();
+    if (intent) return this.reconcile(request, effect, signal);
+    this.facts.write(operation, "intent", { effectId: effect.effectId, kind: effect.kind }, intentSchema);
+    try {
+      await this.io.assertStopped();
+      const observed = await this.perform(request, effect, signal);
+      if (observed.kind !== SupervisorResultKind.Unknown) this.facts.write(operation, "result", observed, supervisorResultSchema);
+      return observed;
+    } catch { return unknown(); }
+  }
+  async reconcile(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): Promise<SupervisorEffectResult> {
+    this.authorize(request, effect, signal);
+    signal = AbortSignal.any([signal, AbortSignal.timeout(Math.max(1, Math.min(120_000, request.deadline - Date.now(), effect.deadline - Date.now())))]);
+    const operation = `effect_${effect.kind}`;
+    const intent = this.facts.read(operation, "intent", intentSchema);
+    if (!intent || intent.effectId !== effect.effectId || intent.kind !== effect.kind) return unknown();
+    const saved = this.facts.read(operation, "result", supervisorResultSchema);
+    if (saved) return saved;
+    try {
+      await this.io.assertStopped();
+      const result = await this.observeEffect(request, effect, signal);
+      if (result.kind !== SupervisorResultKind.Unknown) this.facts.write(operation, "result", result, supervisorResultSchema);
+      return result;
+    } catch { return unknown(); }
+  }
+  private authorize(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): void {
+    if (signal.aborted || Date.now() >= Math.min(request.deadline, effect.deadline)) throw new Error("swap_deadline");
+    if (!sameSupervisorIdentity(request, this.plan) || !sameSupervisorIdentity(effect.identity, request) || request.artifactDigest !== this.plan.candidate.digest) throw new Error("swap_stale_identity");
+    this.owner.assertLease(request);
+    this.owner.assertRestricted();
+  }
+  private requiredFreeze(): FreezeProof {
+    const frozen = this.facts.read("freeze", "result", freezeSchema);
+    if (!frozen) throw new Error("swap_freeze_unproven");
+    return frozen;
+  }
+  private async stopped(request: SupervisorRequest, signal: AbortSignal): Promise<void> {
+    const frozen = this.requiredFreeze();
+    const observed = await this.owner.observe("previous", signal);
+    if (observed.kind !== "stopped" || !sameProcess(observed.process, frozen.process)) throw new Error("swap_old_exit_unproven");
+    await this.owner.assertDataFence(request);
+  }
+  private activePointer(): z.infer<typeof pointerSchema> | null {
+    if (!existsSync(this.pointer)) return null;
+    assertSwapFile(this.pointer);
+    return pointerSchema.parse(JSON.parse(readFileSync(this.pointer, "utf8")));
+  }
+  private candidatePointer(): z.infer<typeof pointerSchema> {
+    const candidate = this.plan.candidate;
+    const execution = candidate.kind === SwapArtifactKind.Compiled ? { kind: candidate.kind } : { kind: candidate.kind, runtime: candidate.runtime };
+    return { generation: this.plan.leaseGeneration, jobId: this.plan.jobId, attempt: this.plan.attempt, path: this.immutable, digest: candidate.digest, buildId: candidate.buildId, execution };
+  }
+  private async perform(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): Promise<SupervisorEffectResult> {
+    switch (effect.kind) {
+      case SupervisorEffectKind.Drain: {
+        if (swapDigest(this.plan.previous.path) !== this.plan.previous.digest || swapDigest(this.plan.candidate.path) !== this.plan.candidate.digest) return absent();
+        await this.io.pinArtifact(this.plan.previous); await this.io.pinArtifact(this.plan.candidate);
+        swapArtifactInvocation(this.plan.previous); swapArtifactInvocation(this.plan.candidate);
+        this.facts.write("pointer_before", "result", { before: this.activePointer() }, pointerBeforeSchema);
+        const frozen = await this.owner.freeze(request.credentialRef, effect.effectId, signal);
+        if (frozen.witness.schemaVersion !== this.plan.database.expectedSchemaVersion) return absent();
+        this.facts.write("freeze", "result", frozen, freezeSchema);
+        return applied();
+      }
+      case SupervisorEffectKind.StopOld: {
+        const frozen = this.requiredFreeze();
+        if (await this.owner.stop("previous", frozen.process, signal) !== "stopped") return unknown();
+        await this.stopped(request, signal);
+        return applied();
+      }
+      case SupervisorEffectKind.Snapshot: {
+        await this.stopped(request, signal);
+        const frozen = this.requiredFreeze();
+        const temporary = `${this.snapshot}.partial`;
+        const proof = await this.io.storage("snapshot", this.plan.database.path, temporary, frozen.witness, signal);
+        await this.stopped(request, signal);
+        if (swapDigest(temporary) !== proof.digest) return unknown();
+        // Publish only a complete verified SQLite image; partial snapshots are never restore candidates.
+        await this.io.place(temporary, this.snapshot, proof.digest, signal);
+        this.facts.write("snapshot_image", "result", proof, snapshotProofSchema);
+        return await this.preflight(signal);
+      }
+      case SupervisorEffectKind.Activate: {
+        await this.stopped(request, signal);
+        if (!this.facts.read("preflight", "result", completed)) return absent();
+        await this.verifySnapshot(signal);
+        if (this.plan.candidate.kind === SwapArtifactKind.TrustedBunScript) {
+          const bundle = scriptBundleFiles(this.plan.candidate.path);
+          for (const asset of [bundle.manifest.entry, ...bundle.manifest.assets]) {
+            const destination = join(dirname(this.immutable), asset.path);
+            assertSwapFile(destination); mkdirSync(dirname(destination), { recursive: true }); assertSwapFile(destination);
+            await this.io.place(join(dirname(this.plan.candidate.path), asset.path), destination, asset.digest, signal);
+          }
+        }
+        await this.io.place(this.plan.candidate.path, this.immutable, this.plan.candidate.digest, signal);
+        await this.io.pinArtifact(this.plan.candidate, this.immutable);
+        this.authorize(request, effect, signal);
+        const before = this.facts.read("pointer_before", "result", pointerBeforeSchema)!;
+        if (JSON.stringify(this.activePointer()) !== JSON.stringify(before.before)) return unknown();
+        publishSwapFile(this.pointer, JSON.stringify(this.candidatePointer()));
+        return applied();
+      }
+      case SupervisorEffectKind.StartNew: {
+        await this.stopped(request, signal);
+        this.authorize(request, effect, signal);
+        if (JSON.stringify(this.activePointer()) !== JSON.stringify(this.candidatePointer()) || swapDigest(this.immutable) !== this.plan.candidate.digest) return unknown();
+        const invocation = swapArtifactInvocation(this.plan.candidate, this.immutable);
+        const process = await this.owner.launch("candidate", effect.effectId, invocation.program, invocation.args, signal);
+        return process.kind === "running" && process.launchId === effect.effectId && process.admission === "probation" && !process.acceptedUserWrites ? { kind: SupervisorResultKind.Applied, process: process.process } : unknown();
+      }
+      case SupervisorEffectKind.Check: return await this.check(request, "candidate", signal);
+      case SupervisorEffectKind.Rollback: return await this.rollback(request, effect, signal);
+    }
+  }
+  private async verifySnapshot(signal: AbortSignal): Promise<SnapshotProof> {
+    const saved = this.facts.read("snapshot_image", "result", snapshotProofSchema);
+    if (!saved) throw new Error("swap_snapshot_unproven");
+    const actual = await this.io.storage("inspect", this.snapshot, null, this.requiredFreeze().witness, signal);
+    if (JSON.stringify(actual) !== JSON.stringify(saved)) throw new Error("swap_snapshot_changed");
+    return saved;
+  }
+  private async preflight(signal: AbortSignal): Promise<SupervisorEffectResult> {
+    await this.io.pinArtifact(this.plan.candidate);
+    const invocation = swapArtifactInvocation(this.plan.candidate);
+    const report = await this.io.preflight(invocation.program, invocation.args, this.snapshot, signal);
+    if (!report.compatible || report.schemaVersion < this.plan.database.expectedSchemaVersion) return absent();
+    this.facts.write("preflight", "result", { applied: true }, completed);
+    return applied();
+  }
+  private async check(request: SupervisorRequest, role: "previous" | "candidate", signal: AbortSignal): Promise<SupervisorEffectResult> {
+    const observed = await this.owner.observe(role, signal);
+    if (observed.kind !== "running" || observed.admission !== "probation" || observed.acceptedUserWrites) return unknown();
+    const endpoint = await this.owner.endpoint(request.credentialRef, role, signal);
+    if (!await this.io.health(endpoint, this.plan[role].buildId, signal)) return absent();
+    this.facts.write(role === "candidate" ? "candidate_health" : "rollback_health", "result", { applied: true }, completed);
+    return { kind: SupervisorResultKind.Applied, process: observed.process };
+  }
+  private async rollback(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): Promise<SupervisorEffectResult> {
+    const candidate = await this.owner.observe("candidate", signal);
+    if (candidate.kind === "unknown" || (candidate.kind !== "absent" && candidate.acceptedUserWrites)) return unknown();
+    if (candidate.kind === "running" && await this.owner.stop("candidate", candidate.process, signal) !== "stopped") return unknown();
+    const after = await this.owner.observe("candidate", signal);
+    if (after.kind !== "absent" && (after.kind !== "stopped" || after.acceptedUserWrites)) return unknown();
+    const freeze = this.facts.read("freeze", "result", freezeSchema);
+    const original = await this.owner.observe("previous", signal);
+    if (!freeze) {
+      const drain = this.facts.read("effect_drain", "result", supervisorResultSchema);
+      if (drain?.kind !== SupervisorResultKind.Absent || original.kind !== "running" || original.admission !== "open" ||
+        !await this.io.health(await this.owner.endpoint(request.credentialRef, "previous", signal), this.plan.previous.buildId, signal)) return unknown();
+      this.facts.write("rollback_unchanged", "result", { applied: true }, completed);
+      return applied();
+    }
+    if (original.kind === "running" && (!sameProcess(original.process, freeze.process) || await this.owner.stop("previous", freeze.process, signal) !== "stopped")) return unknown();
+    await this.stopped(request, signal);
+    const snapshot = this.facts.read("snapshot_image", "result", snapshotProofSchema);
+    if (snapshot) {
+      const proof = await this.verifySnapshot(signal);
+      if (proof.schemaVersion !== this.plan.database.expectedSchemaVersion) return unknown();
+      // Private owner proves no admitted writes and every writer stopped before replacing DB or removing WAL.
+      await this.io.place(this.snapshot, `${this.plan.database.path}.restore`, proof.digest, signal);
+      this.authorize(request, effect, signal);
+      await this.owner.assertDataFence(request);
+      const { renameSync } = await import("node:fs");
+      const { removeStoppedSqliteSidecars } = await import("./SwapFiles");
+      removeStoppedSqliteSidecars(this.plan.database.path);
+      renameSync(`${this.plan.database.path}.restore`, this.plan.database.path);
+      this.facts.write("rollback_restore", "result", { applied: true }, completed);
+    }
+    if (swapDigest(this.plan.previous.path) !== this.plan.previous.digest) return unknown();
+    const before = this.facts.read("pointer_before", "result", pointerBeforeSchema);
+    if (!before) return unknown();
+    const current = this.activePointer();
+    if (current !== null && JSON.stringify(current) !== JSON.stringify(this.candidatePointer()) && JSON.stringify(current) !== JSON.stringify(before.before)) return unknown();
+    if (before.before) publishSwapFile(this.pointer, JSON.stringify(before.before));
+    else if (existsSync(this.pointer)) unlinkSync(this.pointer);
+    const launchId = `${effect.effectId}:old`;
+    const previous = await this.owner.observe("previous", signal);
+    if (previous.kind === "running") return previous.launchId === launchId ? await this.check(request, "previous", signal) : unknown();
+    const invocation = swapArtifactInvocation(this.plan.previous);
+    const started = await this.owner.launch("previous", launchId, invocation.program, invocation.args, signal);
+    if (started.kind !== "running" || started.launchId !== launchId || started.admission !== "probation" || started.acceptedUserWrites) return unknown();
+    return await this.check(request, "previous", signal);
+  }
+  private async observeEffect(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): Promise<SupervisorEffectResult> {
+    switch (effect.kind) {
+      case SupervisorEffectKind.Drain: {
+        const frozen = await this.owner.frozen(effect.effectId, signal);
+        if (!frozen) return unknown();
+        this.facts.write("freeze", "result", frozen, freezeSchema);
+        return applied();
+      }
+      case SupervisorEffectKind.StopOld: await this.stopped(request, signal); return applied();
+      case SupervisorEffectKind.Snapshot:
+        await this.stopped(request, signal);
+        if (!this.facts.read("snapshot_image", "result", snapshotProofSchema)) {
+          if (!existsSync(this.snapshot)) return absent();
+          const observed = await this.io.storage("inspect", this.snapshot, null, this.requiredFreeze().witness, signal);
+          const expected = this.requiredFreeze().witness;
+          if (observed.eventSeq < expected.eventSeq || observed.schemaVersion !== expected.schemaVersion) return unknown();
+          this.facts.write("snapshot_image", "result", observed, snapshotProofSchema);
+        }
+        await this.verifySnapshot(signal);
+        return this.facts.read("preflight", "result", completed) ? applied() : await this.preflight(signal);
+      case SupervisorEffectKind.Activate:
+        await this.stopped(request, signal);
+        return JSON.stringify(this.activePointer()) === JSON.stringify(this.candidatePointer()) && swapDigest(this.immutable) === this.plan.candidate.digest ? applied() : absent();
+      case SupervisorEffectKind.StartNew: {
+        const observed = await this.owner.observe("candidate", signal);
+        return observed.kind === "running" && observed.launchId === effect.effectId && observed.admission === "probation" && !observed.acceptedUserWrites ? { kind: SupervisorResultKind.Applied, process: observed.process } : unknown();
+      }
+      case SupervisorEffectKind.Check: return await this.check(request, "candidate", signal);
+      case SupervisorEffectKind.Rollback: {
+        // Never repeat a restore after the old process has started; inspect that exact launch first.
+        const old = await this.owner.observe("previous", signal);
+        if (old.kind === "running") return old.launchId === `${effect.effectId}:old` && (!this.facts.read("snapshot_image", "result", snapshotProofSchema) || this.facts.read("rollback_restore", "result", completed)) ? await this.check(request, "previous", signal) : unknown();
+        return await this.rollback(request, effect, signal);
+      }
+    }
+  }
 }

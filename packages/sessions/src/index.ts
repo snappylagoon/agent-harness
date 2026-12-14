@@ -33,8 +33,10 @@ export * from "./records";
 // What a host passes the services and what a memory search takes (docs/HOST.md). The operations are the `./services` entry; the ports
 // are internal, except the unit of work a program is handed.
 export { canAdminTenant } from "./Access";
-export { StaticAgentSource, builtAgent } from "./Agents";
+export { StaticAgentSource, builtAgent, isBuiltAgent } from "./Agents";
 export type { AgentForOptions, IAgentSource } from "./Agents";
+export type { TurnServices } from "./TurnServices";
+export type { ReadingSink } from "./Spec";
 export { agentLayerOf, effectiveConfig, narrowedAgentLayer } from "./SettingsLadder";
 export { withLayerPermissions, withTypeLimits } from "./Runtime";
 export { type FileToolsInit, fileTools } from "./FileTools";
@@ -46,6 +48,9 @@ export { agentIsMissing } from "./AgentCatalog";
 export type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "./AgentCatalog";
 export type { ISessionUnitOfWork } from "./repositories/UnitOfWork";
 export type { IAutomationScriptRepository } from "./repositories/AutomationScripts";
+export * from "./automation/State";
+export * from "./automation/Records";
+export type { IAutomationRunRepository, IAutomationGrantRepository, IAutomationArtifactRepository } from "./repositories/AutomationRuns";
 export type { ISessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 export type { ISessionQueueLeaseRepository } from "./repositories/QueueLeases";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./repositories/DocumentVersions";
@@ -62,3 +67,6 @@ export { SessionEventKind } from "./Events";
 export { describeSeparator, type TurnSeparator } from "./Separators";
 
 export type { ISelfEditJobs } from "./repositories/SelfEditJobs";
+export { BrowserRecordKind, BrowserActionPhase, nextBrowserAction } from "./browser/State";
+export type { BrowserAutomationRecord, BrowserGrant, BrowserPage, BrowserActionRecord, BrowserActionState, BrowserCaptureRecord, BrowserActionEvent, BrowserReadyPage } from "./browser/State";
+export type { IBrowserAutomationRepository } from "./repositories/BrowserAutomation";

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { AiErrorCode, AiCallerSchema } from "@agent-harness/core";
+import { AiCallerKind, AiErrorCode, AiCallerSchema, SelfEditParentPolicyState as PS, SelfEditParentMetadata, selfEditParentRef } from "@agent-harness/core";
 import { SelfEditPhase as P, SelfEditEventKind as E, type SelfEditFact, type SelfEditJob } from "@agent-harness/core/selfedit/State";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { SelfEditJobsService } from "@agent-harness/sessions/services/SelfEditJobs";
@@ -9,6 +9,8 @@ import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/Un
 import { EventType } from "@agent-harness/event-bus";
 import { seedSession } from "../db/support";
 import { openTestStore, type TestStore } from "../event-bus/StoreSupport";
+import { newSessionTurn, SessionTurnState } from "@agent-harness/sessions/records/index";
+import { currentSelfEditTestProcess } from "../support/SelfEditProcessSupport";
 const ann = AiCallerSchema.parse({ id: "ann" });
 const bob = AiCallerSchema.parse({ id: "bob" });
 let store: TestStore;
@@ -18,7 +20,7 @@ let service: SelfEditJobsService;
 let sessionId: string;
 const request = () => ({ requestId: "request", sessionId,
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
-  authorization: { executionMode: "trusted_same_user" as const, commands: [{ argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true as const, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
+  authorization: { executionMode: "trusted_same_user" as const, commands: [{ purpose: "gate" as const, argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true as const, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
 const fact = (job: SelfEditJob, f: SelfEditFact, eventId = "fact") => ({ ...f, eventId, jobId: job.jobId, attempt: job.attempt,
   expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: "2026-12-13T23:00:00.000Z" });
 beforeEach(async () => {
@@ -30,6 +32,92 @@ beforeEach(async () => {
 });
 afterEach(async () => { await uow?.rollback(); await store?.close(); });
 describe("durable self-edit jobs", () => {
+  test("legacy absent usage history stays absent across committed transitions, never serialized as null", async () => {
+    const { usageProvenance: omitted, ...legacy } = await service.create(ann, request());
+    expect(omitted).toEqual({ parents: [], children: [] });
+    await uow.selfEditJobs.update(legacy, legacy.revision); await uow.commit();
+    let job = await service.get(ann, legacy.jobId);
+    for (const [index, value] of ([{ kind: E.RequestValidated, payload: { reservationId: "res" } },
+      { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/owned", branch: "job", receiptId: "prepared" } } }] satisfies SelfEditFact[]).entries()) {
+      await service.apply(fact(job, value, `legacy:${index}`)); await uow.commit();
+      job = await service.get(ann, job.jobId);
+      expect(Object.hasOwn(job, "usageProvenance")).toBe(false);
+    }
+    await expect(service.bindUsageParent(job, { parentTurnId: "unknown", startAttempt: 1, worker: "unknown", process: { pid: 1, createdAt: "1" } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+  });
+  async function heldParent(job: SelfEditJob) {
+    const session = await uow.sessions.get(sessionId);
+    const turn = newSessionTurn({ sessionId, originTimelineId: session!.activeTimelineId!, depth: 0, state: SessionTurnState.Pending,
+      externalRef: selfEditParentRef(job.jobId, 1), request: { caller: ann },
+      metadata: { [SelfEditParentMetadata.JobId]: job.jobId, [SelfEditParentMetadata.StartAttempt]: "1" } });
+    await uow.turns.add(turn);
+    expect(await uow.turns.claim(turn.id, "usage-worker", new Date())).toBe(true);
+    await uow.commit();
+    const identity = currentSelfEditTestProcess();
+    return { parentTurnId: turn.id, startAttempt: 1, worker: "usage-worker", process: { pid: identity.processId, createdAt: identity.creationTime } };
+  }
+  test("verified parent history and its notification roll back together and replay only once", async () => {
+    if (process.platform !== "win32") return;
+    const job = await service.create(ann, request()), parent = await heldParent(job);
+    const association = fact(job, { kind: E.ParentTurnBound, payload: parent }, "usage-parent");
+    await service.apply(association); await uow.rollback();
+    expect((await service.get(ann, job.jobId)).usageProvenance).toEqual({ parents: [], children: [] });
+    expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(1);
+    await uow.commit();
+    const bound = await service.apply(association); await uow.commit();
+    const reader = await store.another(), unit = await reader.unitOfWork() as MikroSessionUnitOfWork;
+    try {
+      const reopened = new SelfEditJobsService({ uow: unit, tenant: "default", access: new OwnerOnly("default") });
+      expect(await reopened.apply(association)).toEqual(bound); await unit.commit();
+      expect(bound.usageProvenance?.parents).toEqual([{ attempt: 1, ...parent }]);
+      expect(await unit.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(2);
+    } finally { await unit.rollback(); }
+  });
+  test.each(["missing_turn", "wrong_holder", "wrong_birth", "wrong_start", "wrong_caller_kind"])("parent usage refuses %s before any history or notification", async kind => {
+    if (process.platform !== "win32") return;
+    const job = await service.create(ann, request()), original = await heldParent(job);
+    const parent = structuredClone(original);
+    if (kind === "missing_turn") parent.parentTurnId = "missing";
+    if (kind === "wrong_holder") parent.worker = "other";
+    if (kind === "wrong_birth") parent.process.createdAt += "1";
+    if (kind === "wrong_start") parent.startAttempt = 2;
+    if (kind === "wrong_caller_kind") {
+      const turn = await uow.turns.get(parent.parentTurnId);
+      await uow.turns.save({ ...turn!, request: { caller: { ...ann, kind: AiCallerKind.Service } } }); await uow.commit();
+    }
+    await expect(service.bindUsageParent(job, parent)).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+    await uow.rollback();
+    expect((await service.get(ann, job.jobId)).usageProvenance).toEqual({ parents: [], children: [] });
+    expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(1);
+  });
+  test.each(Object.values(AiCallerKind))("%s caller kind survives storage replay and refuses same-id authority collision", async kind => {
+    const caller = AiCallerSchema.parse({ id: ann.id, kind });
+    const job = await service.create(caller, request()); await uow.commit();
+    const otherKind = kind === AiCallerKind.User ? AiCallerKind.Service : AiCallerKind.User;
+    await expect(service.create(AiCallerSchema.parse({ id: ann.id, kind: otherKind }), request())).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+    await uow.rollback();
+    expect(await service.create(caller, request())).toMatchObject({ callerKind: kind, parentPolicy: { state: PS.Uncaptured }, revision: 0 });
+    expect((await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged]))).toHaveLength(1);
+    expect((await service.get(caller, job.jobId)).callerKind).toBe(kind);
+  });
+  test("policy capture and its notification roll back together, then replay after reopening", async () => {
+    let job = await service.create(ann, request());
+    job = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "reservation" } }, "validated"));
+    job = await service.apply(fact(job, { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/owned", branch: "job", receiptId: "prepared" } } }, "ready"));
+    await uow.commit();
+    const capture = fact(job, { kind: E.ParentPolicyCaptured, payload: { parentTurnId: "parent", startAttempt: 1, policyDigest: "f".repeat(64) } }, "captured");
+    await service.apply(capture); await uow.rollback();
+    expect((await service.get(ann, job.jobId)).parentPolicy).toEqual({ state: PS.Uncaptured });
+    expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(3);
+    await uow.commit();
+    const captured = await service.apply(capture); await uow.commit();
+    const other = await store.another(), unit = await other.unitOfWork() as MikroSessionUnitOfWork;
+    try {
+      const reopened = new SelfEditJobsService({ uow: unit, tenant: "default", access: new OwnerOnly("default") });
+      expect(await reopened.apply(capture)).toEqual(captured); await unit.commit();
+      expect(await unit.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(4);
+    } finally { await unit.rollback(); }
+  });
   test("a committed request survives reopening and identical create replays once", async () => {
     const first = await service.create(ann, request()); await uow.commit();
     await storage.close(); storage = await store.another();
@@ -72,13 +160,13 @@ describe("durable self-edit jobs", () => {
   });
   test.each([
     { executionMode: "enforced_loopback" as const },
-    { commands: [{ argv: ["bun", "test", "different"], timeoutMs: 60000 }] },
+    { commands: [{ purpose: "gate" as const, argv: ["bun", "test", "different"], timeoutMs: 60000 }] },
   ])("request replay refuses changed execution authority %j", async scope => {
     await service.create(ann, request());
     await expect(service.create(ann, { ...request(), authorization: { ...request().authorization, ...scope } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
   });
   test("execution mode and exact argv remain explicit, with no silent downgrade or trimming", async () => {
-    const authorization = { ...request().authorization, executionMode: "enforced_loopback" as const, commands: [{ argv: ["bun", "test", " spaced ", ""], timeoutMs: 5000 }] };
+    const authorization = { ...request().authorization, executionMode: "enforced_loopback" as const, commands: [{ purpose: "gate" as const, argv: ["bun", "test", " spaced ", ""], timeoutMs: 5000 }] };
     const job = await service.create(ann, { ...request(), authorization });
     expect(job.authorization).toEqual(authorization);
   });
@@ -129,6 +217,7 @@ describe("durable self-edit jobs", () => {
     job = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "res" } }, "validated"));
     job = await service.apply(fact(job, { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" } } }, "ready"));
     const binding = { childSessionId: "child", childTurnId: "turn", parentTurnId: "parent", parentCallId: "call", projectId: "project", workspaceId: "w", issueId: issue.id };
+    job = await service.apply(fact(job, { kind: E.ParentPolicyCaptured, payload: { parentTurnId: binding.parentTurnId, startAttempt: 1, policyDigest: "f".repeat(64) } }, "policy"));
     job = await service.apply(fact(job, { kind: E.BuilderBound, payload: binding }, "bound"));
     await uow.commit();
     expect(await service.get(ann, job.jobId)).toMatchObject({ builder: { state: "bound", binding } });
@@ -137,12 +226,16 @@ describe("durable self-edit jobs", () => {
     expect(cancelled).toMatchObject({ phase: P.Cancelling, checkpoint: { builder: { state: "bound", binding } } });
   });
   test.each([
+    { callerKind: AiCallerKind.Service },
     { target: { ...request().target, token: "canary" } }, { authorization: { ...request().authorization, token: "canary" } },
     { sessionId: "\n" }, { target: { ...request().target, baseRef: "HEAD" } }, { deadline: "2020-01-01T00:00:00.000Z" },
     { authorization: { ...request().authorization, executionMode: undefined } },
     { authorization: { ...request().authorization, commands: [] } },
-    { authorization: { ...request().authorization, commands: [{ argv: ["bun", "\n"], timeoutMs: 100 }] } },
-    { authorization: { ...request().authorization, commands: [{ argv: ["bun"], timeoutMs: 0 }] } },
+    { authorization: { ...request().authorization, commands: [{ argv: ["bun", "test"], timeoutMs: 100 }] } },
+    { authorization: { ...request().authorization, commands: [{ purpose: "candidate", argv: ["git", "commit"], timeoutMs: 100 }] } },
+    { authorization: { ...request().authorization, commands: [{ purpose: "unknown", argv: ["bun", "test"], timeoutMs: 100 }] } },
+    { authorization: { ...request().authorization, commands: [{ purpose: "gate" as const, argv: ["bun", "\n"], timeoutMs: 100 }] } },
+    { authorization: { ...request().authorization, commands: [{ purpose: "gate" as const, argv: ["bun"], timeoutMs: 0 }] } },
   ])("rejects unsafe input %j before persistence", async override => {
     await expect(service.create(ann, { ...request(), ...override } as never)).rejects.toMatchObject({ code: AiErrorCode.SelfEditInvalid });
     expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toEqual([]);

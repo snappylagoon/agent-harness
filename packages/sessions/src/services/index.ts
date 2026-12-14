@@ -19,6 +19,8 @@
  */
 
 export * from "./Support";
+export * from "./BrowserCaptures";
+export { browserCaptureId } from "../browser/State";
 export * from "./Sessions";
 export * from "./SessionTypes";
 export * from "./DocumentVersions";
@@ -82,7 +84,7 @@ export { canAdminTenant } from "../Access";
 export { readSessionMemory, type ReadSessionMemoryInput, type ReadSessionMemoryOutput } from "./SessionMemoryRead";
 export { MemoryQuerySchema, type MemoryEmbedding, type MemoryScope, type MemorySearchResult } from "../MemoryQuery";
 export { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
-export { OWNER_ONLY, SessionAction, canConfigureTypes, createVisibility } from "../Access";
+export { OWNER_ONLY, SessionAction, ProjectAction, projectAllowed, withProjectPeople, canConfigureTypes, createVisibility } from "../Access";
 export type { IAccessPolicy } from "../Access";
 export type { TraceLine } from "../Trace";
 
@@ -95,3 +97,6 @@ export * from "./SessionExport";
 export * from "./SessionOperationRuns";
 export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInput } from "./SelfEditJobs";
 export * from "./AutomationScripts";
+export * from "./AutomationRuns";
+export * from "./AutomationArtifacts";
+export * from "./BrowserAutomation";

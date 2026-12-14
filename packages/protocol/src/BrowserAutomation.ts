@@ -1,0 +1,142 @@
+/** Typed control of a fresh visible app-owned page. This is not arbitrary source execution or an OS network sandbox. */
+import { z } from "zod";
+import { fromWire, toWire } from "./case/Case";
+import { HARNESS_PREFIX } from "./wire/Prefixes";
+import { automationOrigin } from "./AutomationExecution";
+
+export const BrowserActionKind = { Open: "open", Navigate: "navigate", Snapshot: "snapshot", Click: "click", Type: "type", Screenshot: "screenshot", Close: "close" } as const;
+export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;
+export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
+export const BrowserPageReleaseKind = { Closed: "closed", CleanupUnconfirmed: "cleanup_unconfirmed" } as const;
+export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
+export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable" } as const;
+export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
+export const BrowserNavigationAuthorityKind = { ApprovedOrigins: "approved_origins", OwnedLocalFixture: "owned_local_fixture" } as const;
+export const BROWSER_CONTROLLER_LIMITS = { visiblePages: 8, snapshotNodes: 500, snapshotTextChars: 20_000, nameChars: 2000, typeChars: 4096, captureBytes: 16 * 1024 * 1024, captureWidth: 8192, captureHeight: 8192, capturePixels: 16_777_216, actionDurationMs: 30_000, leaseDurationMs: 600_000 } as const;
+export const BROWSER_CONTROLLER_BOOTSTRAP_ENV = "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP";
+export const BROWSER_CONTROLLER_CAPABILITY_HEADER = "x-agent-harness-browser-controller-capability";
+export const BROWSER_CONTROLLER_PRIVATE_ROOT = `${HARNESS_PREFIX}/_native/browser-controller`;
+export const BrowserControllerPrivatePath = { Claim: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/claim`, Receipt: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/receipt`, Capture: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/capture`, Release: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/release`, PageRelease: `${BROWSER_CONTROLLER_PRIVATE_ROOT}/page-release` } as const;
+export const BrowserControllerPrivateKind = { Install: "browser_controller_install", Revoke: "browser_controller_revoke", Assert: "browser_controller_assert", CloseInputs: "browser_controller_close_inputs", AssertCleanup: "browser_controller_assert_cleanup" } as const;
+
+const id = z.string().min(1).max(256).regex(/^[^\x00-\x20\x7f]+$/);
+const epoch = z.number().int().min(1).max(Number.MAX_SAFE_INTEGER);
+const artifactId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/);
+const hash = z.string().regex(/^[a-f0-9]{64}$/);
+const url = z.string().max(4096).refine(value => { try { const parsed = new URL(value); return ["http:", "https:"].includes(parsed.protocol) && !parsed.username && !parsed.password && parsed.href === value; } catch { return false; } }, "canonical HTTP(S) URL required");
+export interface BrowserControllerIdentity { readonly tenant: string; readonly sessionId: string; readonly paneId: string; readonly instanceId: string; readonly controllerInstanceId: string; readonly controllerEpoch: number; readonly leaseEpoch: number; readonly grantId: string; readonly expiresAt: number }
+export const BrowserControllerIdentityWireSchema = z.strictObject({ tenant: id, session_id: id, pane_id: id, instance_id: id, controller_instance_id: id, controller_epoch: epoch, lease_epoch: epoch, grant_id: id, expires_at: epoch });
+export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
+const origin = z.string().max(2048).refine(value => automationOrigin(value) === value, "canonical public origin required");
+const localOrigin = z.string().refine(value => { try { const parsed = new URL(value); return parsed.origin === value && parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && Number(parsed.port) >= 1024 && Number(parsed.port) <= 65535; } catch { return false; } }, "exact ephemeral loopback origin required");
+export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(16).refine(origins => new Set(origins).size === origins.length) }),
+  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, listener_generation: epoch, origin: localOrigin, expires_at: epoch }),
+]);
+export type BrowserAction =
+  | { readonly kind: "open"; readonly url: string }
+  | { readonly kind: "navigate"; readonly expectedPageEpoch: number; readonly url: string }
+  | { readonly kind: "snapshot"; readonly expectedPageEpoch: number; readonly maxNodes: number; readonly maxTextChars: number }
+  | { readonly kind: "click"; readonly expectedPageEpoch: number; readonly documentId: string; readonly snapshotId: string; readonly elementRef: string }
+  | { readonly kind: "type"; readonly expectedPageEpoch: number; readonly documentId: string; readonly snapshotId: string; readonly elementRef: string; readonly text: string }
+  | { readonly kind: "screenshot"; readonly expectedPageEpoch: number; readonly documentId: string }
+  | { readonly kind: "close"; readonly expectedPageEpoch: number };
+const page = { expected_page_epoch: epoch };
+const element = { ...page, document_id: id, snapshot_id: id, element_ref: id };
+export const BrowserActionWireSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal(BrowserActionKind.Open), url }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Navigate), ...page, url }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Snapshot), ...page, max_nodes: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.snapshotNodes), max_text_chars: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.snapshotTextChars) }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Click), ...element }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Type), ...element, text: z.string().max(BROWSER_CONTROLLER_LIMITS.typeChars).refine(text => text.isWellFormed()) }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Screenshot), ...page, document_id: id }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Close), ...page }),
+]);
+export interface BrowserControllerRequest { readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly cleanupOperationId: string; readonly deadlineAt: number; readonly authority: { readonly navigation: BrowserNavigationAuthority; readonly screenshots: boolean }; readonly action: BrowserAction }
+export const BrowserControllerRequestWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, cleanup_operation_id: id, deadline_at: epoch, authority: z.strictObject({ navigation: BrowserNavigationAuthorityWireSchema, screenshots: z.boolean() }), action: BrowserActionWireSchema }).superRefine((request, context) => {
+  const navigation = request.authority.navigation;
+  if (request.deadline_at > request.identity.expires_at || navigation.kind === BrowserNavigationAuthorityKind.OwnedLocalFixture && request.deadline_at > navigation.expires_at) context.addIssue({ code: "custom", message: "action deadline exceeds authority expiry" });
+  if ("url" in request.action) {
+    let wanted: string;
+    try { wanted = new URL(request.action.url).origin; } catch { return; }
+    if (navigation.kind === BrowserNavigationAuthorityKind.ApprovedOrigins ? !navigation.origins.includes(wanted) : navigation.origin !== wanted) context.addIssue({ code: "custom", message: "navigation is outside issued authority" });
+  }
+  if (request.action.kind === BrowserActionKind.Screenshot && !request.authority.screenshots) context.addIssue({ code: "custom", message: "screenshot capture is not authorized" });
+});
+export interface BrowserSnapshotNode { readonly elementRef: string; readonly role: string; readonly name: string }
+export interface BrowserCapture { readonly artifactId: string; readonly sha256: string; readonly bytes: number; readonly width: number; readonly height: number; readonly mediaType: "image/png" }
+export const BrowserCaptureWireSchema = z.strictObject({ artifact_id: artifactId, sha256: hash, bytes: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureBytes), width: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureWidth), height: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureHeight), media_type: z.literal("image/png") }).refine(capture => capture.width * capture.height <= BROWSER_CONTROLLER_LIMITS.capturePixels, "capture pixel ceiling exceeded");
+type ReceiptIdentity = { readonly identity: BrowserControllerIdentity; readonly actionId: string };
+/** Observed ready-document identity, never an instruction to replay an input action. Omitted while loading. */
+export interface BrowserCurrentPage { readonly pageEpoch: number; readonly documentId: string }
+export type BrowserActionReceipt = ReceiptIdentity & (
+  | { readonly kind: "opened"; readonly pageEpoch: number; readonly documentId: string; readonly url: string; readonly title: string }
+  | { readonly kind: "snapshot"; readonly pageEpoch: number; readonly documentId: string; readonly snapshotId: string; readonly nodes: readonly BrowserSnapshotNode[]; readonly truncated: boolean }
+  | { readonly kind: "acted"; readonly pageEpoch: number; readonly documentId: string }
+  | { readonly kind: "screenshot"; readonly pageEpoch: number; readonly documentId: string; readonly capture: BrowserCapture }
+  | { readonly kind: "closed" }
+  | { readonly kind: "refused"; readonly code: typeof BrowserRefusalCode.StalePage; readonly currentPage?: BrowserCurrentPage }
+  | { readonly kind: "refused"; readonly code: Exclude<typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode], typeof BrowserRefusalCode.StalePage>; readonly currentPage?: never }
+  | { readonly kind: "uncertain"; readonly code: typeof BrowserUncertainCode[keyof typeof BrowserUncertainCode] }
+);
+const receipt = { identity: BrowserControllerIdentityWireSchema, action_id: id };
+const document = { page_epoch: epoch, document_id: id };
+const node = z.strictObject({ element_ref: id, role: z.string().max(64), name: z.string().max(BROWSER_CONTROLLER_LIMITS.nameChars) });
+export const BrowserActionReceiptWireSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Opened), ...document, url, title: z.string().max(2000) }),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Snapshot), ...document, snapshot_id: id, nodes: z.array(node).max(BROWSER_CONTROLLER_LIMITS.snapshotNodes), truncated: z.boolean() }).refine(value => value.nodes.reduce((sum, node) => sum + node.role.length + node.name.length, 0) <= BROWSER_CONTROLLER_LIMITS.snapshotTextChars, "snapshot text ceiling exceeded"),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Acted), ...document }),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Screenshot), ...document, capture: BrowserCaptureWireSchema }),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Closed) }),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Refused), code: z.enum(BrowserRefusalCode), current_page: z.strictObject(document).optional() }).refine(value => value.current_page === undefined || value.code === BrowserRefusalCode.StalePage, "only stale_page may report a fresh ready document"),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Uncertain), code: z.enum(BrowserUncertainCode) }),
+]);
+/** Host/native-only issuance, never a catalogue method, model argument, event or ordinary user token. Hex encodes 32 CSPRNG bytes. */
+export interface BrowserControllerBootstrap { readonly controllerInstanceId: string; readonly controllerEpoch: number; readonly capability: string }
+export const BrowserControllerBootstrapWireSchema = z.strictObject({ controller_instance_id: id, controller_epoch: epoch, capability: z.string().regex(/^[a-f0-9]{64}$/) });
+export const BrowserControllerReferenceWireSchema = BrowserControllerBootstrapWireSchema.omit({ capability: true });
+export interface BrowserControllerReference { readonly controllerInstanceId: string; readonly controllerEpoch: number }
+export const BrowserControllerClaimWireSchema = z.strictObject({ ...BrowserControllerReferenceWireSchema.shape, action_id: id });
+export const BrowserControllerCaptureReferenceWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, artifact_id: artifactId });
+export type BrowserCaptureRelease = { readonly kind: "released" | "cleanup_unconfirmed"; readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly artifactId: string };
+export interface BrowserFixtureCleanupReference { readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number }
+export interface BrowserPageRelease { readonly kind: typeof BrowserPageReleaseKind[keyof typeof BrowserPageReleaseKind]; readonly identity: BrowserControllerIdentity; readonly cleanupOperationId: string; readonly fixture: BrowserFixtureCleanupReference | null }
+export const BrowserPageReleaseWireSchema = z.strictObject({ kind: z.enum(BrowserPageReleaseKind), identity: BrowserControllerIdentityWireSchema, cleanup_operation_id: id, fixture: z.strictObject({ fixture_grant_id: id, listener_identity: id, listener_generation: epoch }).nullable() });
+/** Trusted private relay port. All durable effects recheck the captured operation before committing. */
+export interface BrowserControllerOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
+export interface BrowserControllerRelay {
+  claim(reference: BrowserControllerReference, actionId: string, operation: BrowserControllerOperation): Promise<BrowserControllerRequest | null>;
+  receipt(receipt: BrowserActionReceipt, operation: BrowserControllerOperation): Promise<void>;
+  capture(reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void>;
+  release(receipt: BrowserCaptureRelease, operation: BrowserControllerOperation): Promise<void>;
+  pageRelease(receipt: BrowserPageRelease, operation: BrowserControllerOperation): Promise<void>;
+}
+export interface BrowserController {
+  perform(request: BrowserControllerRequest, signal: AbortSignal): Promise<BrowserActionReceipt>;
+  /** Only a completed capture receipt grants access; fixed private bytes port, no paths/URLs or EventBus bytes. */
+  readCapture(identity: BrowserControllerIdentity, actionId: string, artifactId: string, options: { readonly maxBytes: number; readonly signal: AbortSignal }): Promise<ReadableStream<Uint8Array> | null>;
+  releaseCapture(identity: BrowserControllerIdentity, actionId: string, artifactId: string): Promise<BrowserCaptureRelease>;
+}
+/** The wire schemas own strict parsing; these adapters detach values through the existing casing owner. */
+export function browserControllerRequest(value: unknown): BrowserControllerRequest {
+  const parsed = BrowserControllerRequestWireSchema.parse(toWire(BrowserControllerRequestWireSchema, value));
+  const request = fromWire(BrowserControllerRequestWireSchema, parsed) as BrowserControllerRequest;
+  Object.freeze(request.identity); Object.freeze(request.action);
+  if (request.authority.navigation.kind === BrowserNavigationAuthorityKind.ApprovedOrigins) Object.freeze(request.authority.navigation.origins);
+  Object.freeze(request.authority.navigation); Object.freeze(request.authority); return Object.freeze(request);
+}
+export function browserActionReceipt(value: unknown): BrowserActionReceipt {
+  return fromWire(BrowserActionReceiptWireSchema, BrowserActionReceiptWireSchema.parse(toWire(BrowserActionReceiptWireSchema, value))) as BrowserActionReceipt;
+}
+export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
+  return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;
+}
+export function browserControllerReference(value: unknown): BrowserControllerReference {
+  return Object.freeze(fromWire(BrowserControllerReferenceWireSchema, BrowserControllerReferenceWireSchema.parse(toWire(BrowserControllerReferenceWireSchema, value))) as BrowserControllerReference);
+}
+export function browserPageRelease(value: unknown): BrowserPageRelease {
+  return fromWire(BrowserPageReleaseWireSchema, BrowserPageReleaseWireSchema.parse(toWire(BrowserPageReleaseWireSchema, value))) as BrowserPageRelease;
+}
+export function browserControllerIdentityMatches(a: BrowserControllerIdentity, b: BrowserControllerIdentity): boolean {
+  return a.tenant === b.tenant && a.sessionId === b.sessionId && a.paneId === b.paneId && a.instanceId === b.instanceId && a.controllerInstanceId === b.controllerInstanceId && a.controllerEpoch === b.controllerEpoch && a.leaseEpoch === b.leaseEpoch && a.grantId === b.grantId && a.expiresAt === b.expiresAt;
+}

@@ -6,6 +6,7 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./Async": "./src/Async.ts",
     "./ModelSelection": "./src/ModelSelection.ts",
     "./BrowserInput": "./src/BrowserInput.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",

@@ -18,7 +18,7 @@ describe("self-edit CLI", () => {
   test("create validates wire JSON and calls the SDK with nested scope", async () => {
     const body = { request_id: "r", session_id: "s", deadline: status.deadline,
       target: { repo_identity: "repo", base_checkout: "/base", base_ref: "refs/heads/main", captured_base_sha: "a".repeat(40), deployment_id: "d", deployed_build_id: "old" },
-      authorization: { execution_mode: "trusted_same_user", commands: [{ argv: ["bun", "--no-env-file", "test"], timeout_ms: 60000 }], worktree: true, env_copy: false, local_merge: true, restart: true } };
+      authorization: { execution_mode: "trusted_same_user", commands: [{ purpose: "gate" as const, argv: ["bun", "--no-env-file", "test"], timeout_ms: 60000 }], worktree: true, env_copy: false, local_merge: true, restart: true } };
     const run = await cli(["self-edit", "create", "--in", "-", ...SERVER], { stdin: [JSON.stringify(body)], script: { "self_edit.create": status } });
     expect(run.code).toBe(0); expect(run.fake.calls).toMatchObject([{ method: "self_edit.create", params: body }]);
   });

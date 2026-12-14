@@ -4,6 +4,7 @@
  * Protected paths touched, a cost over the cap or a proof that is not ok always mean `needs_user`; the file can never weaken that.
  */
 import { readFileSync } from "node:fs";
+import { compareUsd, isDecimalUsd } from "@agent-harness/core";
 
 import { PROTECTED_PATHS } from "@agent-harness/host/BuiltinHooks";
 
@@ -108,7 +109,16 @@ export function evaluate(policy: SelfEditPolicy, proof: ProofBundle): PolicyResu
   const touched = [...new Set([...proof.protectedTouched, ...protectedTouched(paths), ...paths.filter((path) => onEntry(path, policy.protectedPaths))])];
   if (touched.length > 0) reasons.push(`protected files touched: ${touched.join(", ")}`);
   if (!proofOk(proof)) reasons.push("the proof is not ok");
-  if (proof.costUsd > policy.maxUsd) reasons.push(`cost ${proof.costUsd} USD is over the cap of ${policy.maxUsd} USD`);
+  // Existing numeric policy/golden inputs use their authored round-trip decimal; the
+  // production ledger value stays a string throughout approval and exact comparison.
+  const decimal = (value: string | number): string | undefined => {
+    if (typeof value === "number" && (!Number.isFinite(value) || value < 0)) return undefined;
+    const text = typeof value === "string" ? value : value.toLocaleString("en-US", { useGrouping: false, maximumSignificantDigits: 21 });
+    return isDecimalUsd(text) ? text : undefined;
+  };
+  const cost = decimal(proof.costUsd), limit = decimal(policy.maxUsd);
+  if (cost === undefined || limit === undefined) reasons.push("cost or cap is unavailable");
+  else if (compareUsd(cost, limit) > 0) reasons.push(`cost ${cost} USD is over the cap of ${limit} USD`);
   const rules = policy.autoApprove;
   if (!rules.enabled) reasons.push("auto approval is disabled");
   if (proof.diffStat.files > rules.maxFiles) reasons.push(`${proof.diffStat.files} files changed, the limit is ${rules.maxFiles}`);

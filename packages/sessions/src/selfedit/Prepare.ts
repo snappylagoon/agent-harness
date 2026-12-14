@@ -4,10 +4,18 @@ import { isDeepStrictEqual } from "node:util";
 
 import { listWorktrees, normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
+export { trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { SelfEditExecutionMode, SelfEditPhase, SelfEditParentPolicyState } from "@agent-harness/core";
+import type { SelfEditJob } from "@agent-harness/core";
 
 import type { CreateWorkspaceInput, WorkspaceCreated } from "../services/ProjectWorkspaces";
 import { noLinks, trustedSecretFiles } from "./SecretFiles";
 import type { SecretFilePort } from "./SecretFiles";
+import { SelfEditCredentials } from "./Credentials";
+import { SelfEditParentPolicy } from "./ParentPolicy";
+import type { ISecretRedactor } from "../secrets/SecretStore";
+export { SelfEditCaptureStore } from "./Capture";
+export { noLinks, trustedSecretFiles } from "./SecretFiles";
 
 /** Effect inputs, not a second job state machine. Persist capture before calling prepare. */
 export interface SelfEditPreparationRequest {
@@ -22,6 +30,7 @@ export interface SelfEditPreparationRequest {
   /** Explicit same-user code trust and Syncthing exposure decision, captured by the authorization owner. */
   readonly sameUserExposureAccepted: true;
   readonly syncedExposureAccepted: boolean;
+  readonly executionMode: SelfEditExecutionMode;
 }
 
 export interface CapturedPreparation extends SelfEditPreparationRequest {
@@ -48,7 +57,7 @@ export interface SelfEditPreparationReceipt {
     readonly dotenvLoaders: "disabled";
     readonly provider: "fake";
     readonly storagePath: string;
-    readonly network: "loopback_only";
+    readonly network: SelfEditExecutionMode;
   };
 }
 
@@ -62,6 +71,27 @@ export interface SelfEditPreparationPorts {
   readonly consumersStopped: (jobId: string) => Promise<boolean>;
   readonly git?: GitRunner;
   readonly secrets?: SecretFilePort;
+  /** Production composition binds every effect to its immutable persisted capture. */
+  readonly assertCapture?: (capture: CapturedPreparation, operation: SelfEditPreparationOperation) => Promise<void>;
+  readonly recovery?: {
+    readonly read: (jobId: string) => Promise<SelfEditJob>;
+    readonly assertStopped: (job: SelfEditJob, capture: CapturedPreparation, receipt: SelfEditPreparationReceipt) => Promise<void>;
+  };
+}
+export const SelfEditPreparationOperation = { Prepare: "prepare", Recover: "recover", Cleanup: "cleanup" } as const;
+export type SelfEditPreparationOperation = (typeof SelfEditPreparationOperation)[keyof typeof SelfEditPreparationOperation];
+
+/** Process-local owner capability; the serialized receipt alone cannot reopen credentials. */
+export interface SelfEditPreparationRecovery { readonly receipt: SelfEditPreparationReceipt }
+const recoveryOwners = new WeakMap<SelfEditPreparationRecovery, (redactor: ISecretRedactor, validate: () => Promise<void>) => Promise<SelfEditCredentials>>();
+
+function retainedCandidate(job: SelfEditJob) {
+  switch (job.phase) {
+    case SelfEditPhase.Verifying: case SelfEditPhase.Reviewing: case SelfEditPhase.Integrating: return job.candidate;
+    case SelfEditPhase.Proving: return job.integration;
+    case SelfEditPhase.AwaitingPromotion: return job.proof;
+    default: throw new Error("Preparation recovery requires a retained canonical candidate");
+  }
 }
 
 type Reservation = { readonly capture: CapturedPreparation; readonly receipt: SelfEditPreparationReceipt };
@@ -71,6 +101,21 @@ function safeName(name: string): void {
 }
 
 function samePath(a: string, b: string): boolean { return normalizePath(a) === normalizePath(b); }
+
+/** Conservative supported adapter budget, not a universal Git/NTFS capability limit.
+ * Git for Windows 2.45.2 can reject administrative paths even with longpaths=true.
+ * Leave room below legacy MAX_PATH for Git-generated lock/collision suffixes.
+ */
+function supportedAdministrativePaths(capture: SelfEditPreparationRequest, repoIdentity: string): void {
+  if (process.platform !== "win32") return;
+  const root = join(capture.workspacesRoot, `selfedit-${capture.jobId}`, capture.repoName);
+  const administrativePaths = [
+    join(root, ".git"),
+    join(repoIdentity, "worktrees", capture.repoName, "gitdir"),
+    join(repoIdentity, "refs", "heads", "selfedit", `${capture.jobId}.lock`),
+  ];
+  if (administrativePaths.some((path) => path.length >= 240)) throw new Error("Self-edit Windows administrative path exceeds the supported 240-character budget");
+}
 
 function entryExists(path: string): boolean {
   try { lstatSync(path); return true; }
@@ -121,6 +166,7 @@ export class SelfEditPreparationAdapter {
 
   capture(request: SelfEditPreparationRequest): CapturedPreparation {
     safeName(request.jobId); safeName(request.repoName);
+    if (!Object.values(SelfEditExecutionMode).includes(request.executionMode)) throw new Error("Explicit execution mode is required");
     if (request.sameUserExposureAccepted !== true || request.permittedCredentialNames.length === 0 || request.permittedCredentialNames.some((name) => !/^[A-Z_][A-Z0-9_]*$/.test(name))) throw new Error("Unresolved environment authorization");
     if (!request.baseRef.startsWith("refs/heads/")) throw new Error("An explicit local branch is required");
     for (const path of [request.baseCheckout, request.workspacesRoot, request.envSource]) noLinks(path);
@@ -131,18 +177,21 @@ export class SelfEditPreparationAdapter {
     this.cleanBase(baseCheckout, request.baseRef);
     this.ignored(baseCheckout);
     const repoIdentity = realpathSync(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], baseCheckout));
+    supportedAdministrativePaths(request, repoIdentity);
     const matches = listWorktrees(baseCheckout, this.git).filter((entry) => entry.branch === request.baseRef.slice("refs/heads/".length));
     if (matches.length !== 1 || !samePath(matches[0]!.path, baseCheckout)) throw new Error("Ambiguous branch checkout");
     const capturedBaseSha = this.git(["rev-parse", "--verify", "HEAD^{commit}"], baseCheckout);
     if (this.git(["rev-parse", "--verify", `${request.baseRef}^{commit}`], baseCheckout) !== capturedBaseSha) throw new Error("Base changed during capture");
     this.cleanBase(baseCheckout, request.baseRef);
-    return { jobId: request.jobId, projectId: request.projectId, repoName: request.repoName, baseRef: request.baseRef, baseCheckout, envSource: realpathSync(request.envSource), workspacesRoot: realpathSync(request.workspacesRoot), permittedCredentialNames: [...request.permittedCredentialNames], sameUserExposureAccepted: true, syncedExposureAccepted: request.syncedExposureAccepted === true, repoIdentity, capturedBaseSha };
+    return { jobId: request.jobId, projectId: request.projectId, repoName: request.repoName, baseRef: request.baseRef, baseCheckout, envSource: realpathSync(request.envSource), workspacesRoot: realpathSync(request.workspacesRoot), permittedCredentialNames: [...request.permittedCredentialNames], sameUserExposureAccepted: true, syncedExposureAccepted: request.syncedExposureAccepted === true, executionMode: request.executionMode, repoIdentity, capturedBaseSha };
   }
 
   async prepare(capture: CapturedPreparation, signal?: AbortSignal): Promise<SelfEditPreparationReceipt> {
     return this.ports.exclusive(capture.jobId, async () => {
       const check = () => { if (signal?.aborted) throw new Error("Preparation cancelled"); };
       check();
+      supportedAdministrativePaths(capture, capture.repoIdentity);
+      await this.ports.assertCapture?.(capture, SelfEditPreparationOperation.Prepare);
       const current = this.capture(capture);
       if (!samePath(current.repoIdentity, capture.repoIdentity)) throw new Error("Repository identity changed");
       if (!isDeepStrictEqual({ ...current, capturedBaseSha: capture.capturedBaseSha }, capture)) throw new Error("Preparation capture contains unrecognized or changed fields");
@@ -156,12 +205,7 @@ export class SelfEditPreparationAdapter {
       const workspaceId = `selfedit-${capture.jobId}`;
       const reservationPath = join(capture.workspacesRoot, workspaceId);
       const rootPath = join(reservationPath, capture.repoName);
-      const receipt: SelfEditPreparationReceipt = {
-        receiptId: workspaceId, jobId: capture.jobId, repoIdentity: capture.repoIdentity, baseCheckout: capture.baseCheckout, baseRef: capture.baseRef, capturedBaseSha: capture.capturedBaseSha,
-        workspaceId, rootPath, branch: `selfedit/${capture.jobId}`,
-        env: { sourcePath: capture.envSource, destinationPath: join(rootPath, ".env"), credentialNames: [...capture.permittedCredentialNames] },
-        execution: { inheritEnvironment: false, allowedHostEnvironmentNames: ["PATH", "SystemRoot", "TEMP", "TMP"], bunArgs: ["--no-env-file"], dotenvLoaders: "disabled", provider: "fake", storagePath: join(reservationPath, "storage", "candidate.db"), network: "loopback_only" },
-      };
+      const receipt = this.receipt(capture);
       if (!(await this.ports.consumersStopped(capture.jobId))) throw new Error("Preparation consumers are not confirmed stopped");
       const marker = join(reservationPath, "owner.json");
       if (!existsSync(reservationPath)) {
@@ -219,15 +263,77 @@ export class SelfEditPreparationAdapter {
         if (!(await this.ports.consumersStopped(capture.jobId))) throw new Error("Cancelled preparation requires consumer cleanup");
         noLinks(env); unlinkSync(env); check();
       }
+      await this.ports.assertCapture?.(capture, SelfEditPreparationOperation.Prepare);
       atomicJson(join(reservationPath, "env-ready.json"), receipt);
       check();
       return receipt;
     });
   }
 
+  async recover(captured: CapturedPreparation, expected: SelfEditJob, signal?: AbortSignal): Promise<SelfEditPreparationRecovery> {
+    const capture = structuredClone(captured), job = structuredClone(expected), receipt = this.receipt(capture);
+    const check = async () => {
+      if (signal?.aborted || !this.ports.recovery) throw new Error("Preparation recovery is unavailable or cancelled");
+      await this.ports.assertCapture?.(capture, SelfEditPreparationOperation.Recover);
+      if (!capture.syncedExposureAccepted && (syncedAncestor(capture.baseCheckout) || syncedAncestor(capture.workspacesRoot))) throw new Error("Recovery synced exposure is unresolved");
+      const current = await this.ports.recovery.read(job.jobId);
+      if (!isDeepStrictEqual(current, job) || current.parentPolicy.state !== SelfEditParentPolicyState.Captured || !current.authorization.envCopy || current.authorization.executionMode !== capture.executionMode || capture.executionMode !== SelfEditExecutionMode.TrustedSameUser || current.jobId !== capture.jobId || current.target.repoIdentity !== capture.repoIdentity || current.target.baseCheckout !== capture.baseCheckout || current.target.baseRef !== capture.baseRef || current.target.capturedBaseSha !== capture.capturedBaseSha) throw new Error("Stale or mismatched preparation recovery");
+      const candidate = retainedCandidate(current);
+      if (!isDeepStrictEqual(candidate.workspace, { workspaceId: receipt.workspaceId, rootPath: receipt.rootPath, branch: receipt.branch, receiptId: receipt.receiptId })) throw new Error("Retained recovery workspace differs");
+      this.assertOwned(join(capture.workspacesRoot, receipt.workspaceId), capture, receipt);
+      if (!isDeepStrictEqual(readReceipt(join(capture.workspacesRoot, receipt.workspaceId, "env-ready.json")), receipt) || !isDeepStrictEqual(readReceipt(join(capture.workspacesRoot, receipt.workspaceId, "env-intent.json")), receipt)) throw new Error("Preparation recovery receipt differs");
+      const target = await this.ports.resolveWorkspace(capture.projectId, capture.repoName);
+      if (target.repoName !== capture.repoName || !samePath(target.workspacesRoot, capture.workspacesRoot)) throw new Error("Recovery project scope changed");
+      for (const root of [target.repoPath, receipt.rootPath, capture.baseCheckout]) {
+        noLinks(root);
+        if (!samePath(realpathSync(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], root)), capture.repoIdentity)) throw new Error("Recovery repository identity changed");
+      }
+      const worktrees = listWorktrees(capture.baseCheckout, this.git), matches = worktrees.filter(entry => samePath(entry.path, receipt.rootPath));
+      if (matches.length !== 1 || matches[0]!.branch !== receipt.branch || worktrees.filter(entry => entry.branch === receipt.branch).length !== 1 || this.git(["rev-parse", "HEAD"], receipt.rootPath) !== candidate.candidateSha) throw new Error("Recovery candidate identity changed");
+      if (this.git(["symbolic-ref", "HEAD"], capture.baseCheckout) !== capture.baseRef) throw new Error("Recovery base ref changed");
+      this.cleanBase(receipt.rootPath, `refs/heads/${receipt.branch}`); this.ignored(receipt.rootPath);
+      await SelfEditParentPolicy.verifyCaptured(join(capture.workspacesRoot, receipt.workspaceId, "storage"), current, current.parentPolicy);
+      await this.ports.recovery.assertStopped(current, capture, receipt);
+      if (!isDeepStrictEqual(await this.ports.recovery.read(job.jobId), job) || signal?.aborted) throw new Error("Preparation recovery fence changed");
+    };
+    try { await this.ports.exclusive(job.jobId, check); }
+    catch { throw new Error("Trusted preparation recovery refused"); }
+    const handle = Object.freeze({ receipt: structuredClone(receipt) });
+    recoveryOwners.set(handle, async (redactor, validate) => this.ports.exclusive(job.jobId, async () => {
+      await validate(); await check();
+      const env = receipt.env.destinationPath;
+      if (entryExists(env) || entryExists(`${env}.partial`)) throw new Error("Recovery secret requires stopped-owner cleanup");
+      try {
+        await this.secrets.restrictDirectory(receipt.rootPath);
+        await validate(); await check();
+        await this.secrets.copy(capture.envSource, env, signal);
+        await this.secrets.verify(capture.envSource, env);
+        await validate(); await check();
+        const credentials = await SelfEditCredentials.open(receipt, redactor);
+        await validate(); await check();
+        return credentials;
+      } finally {
+        // The helper has exited; never delete without the same canonical/native stopped proof.
+        if (this.ports.recovery) await this.ports.recovery.assertStopped(job, capture, receipt);
+        for (const owned of [env, `${env}.partial`]) if (entryExists(owned)) { noLinks(owned); if (!lstatSync(owned).isFile()) throw new Error("Unsafe recovery cleanup target"); unlinkSync(owned); }
+        await validate(); await check();
+      }
+    }));
+    return handle;
+  }
+
+  static async openRecovery(handle: SelfEditPreparationRecovery, redactor: ISecretRedactor, validate: () => Promise<void>): Promise<SelfEditCredentials> {
+    const reopen = recoveryOwners.get(handle);
+    if (!reopen) throw new Error("Unknown preparation recovery owner");
+    recoveryOwners.delete(handle);
+    try { return await reopen(redactor, validate); }
+    catch { throw new Error("Trusted credential recovery refused"); }
+  }
+
   async cleanup(capture: CapturedPreparation, receipt?: SelfEditPreparationReceipt): Promise<void> {
     await this.ports.exclusive(capture.jobId, async () => {
       safeName(capture.jobId); safeName(capture.repoName);
+      await this.ports.assertCapture?.(capture, SelfEditPreparationOperation.Cleanup);
       if (!(await this.ports.consumersStopped(capture.jobId))) throw new Error("Cleanup consumers are not confirmed stopped");
       const reservationPath = join(capture.workspacesRoot, `selfedit-${capture.jobId}`);
       if (!entryExists(reservationPath)) return;
@@ -242,6 +348,16 @@ export class SelfEditPreparationAdapter {
       }
       // Retain worktree, branch and non-secret evidence; never force remove user edits.
     });
+  }
+
+  private receipt(capture: CapturedPreparation): SelfEditPreparationReceipt {
+    const workspaceId = `selfedit-${capture.jobId}`, reservationPath = join(capture.workspacesRoot, workspaceId), rootPath = join(reservationPath, capture.repoName);
+    return {
+        receiptId: workspaceId, jobId: capture.jobId, repoIdentity: capture.repoIdentity, baseCheckout: capture.baseCheckout, baseRef: capture.baseRef, capturedBaseSha: capture.capturedBaseSha,
+        workspaceId, rootPath, branch: `selfedit/${capture.jobId}`,
+        env: { sourcePath: capture.envSource, destinationPath: join(rootPath, ".env"), credentialNames: [...capture.permittedCredentialNames] },
+        execution: { inheritEnvironment: false, allowedHostEnvironmentNames: ["PATH", "SystemRoot", "TEMP", "TMP"], bunArgs: ["--no-env-file"], dotenvLoaders: "disabled", provider: "fake", storagePath: join(reservationPath, "storage", "candidate.db"), network: capture.executionMode },
+      };
   }
 
   private assertOwned(path: string, capture: CapturedPreparation, receipt: SelfEditPreparationReceipt): void {

@@ -1,19 +1,19 @@
 import { Database } from "bun:sqlite";
-import { copyFileSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 
 import { loadPluginsConfig } from "@agent-harness/kernel";
 import { SCHEMA_VERSION, SchemaTooNewError, openStorage, preflightSchema, readSchemaVersion } from "@agent-harness/storage";
 import type { HostOptions } from "@agent-harness/host";
+import { PREFLIGHT_EVENT } from "./PreflightContract";
+import type { StorageWitness } from "./PreflightContract";
+export { PREFLIGHT_EVENT, PREFLIGHT_NOT_TOLERATED_EXIT } from "./PreflightContract";
 
 // `--check`: what starting this build on this database would change, computed on a copy (docs/API_SERVER.md "Lifecycle", docs/SELF_EDIT.md "Preflight and schema version").
 
 /** Open a database newer than this build understands (the flag `--allow-downgrade` sets it for the storage plugin). */
 export const ALLOW_DOWNGRADE_ENV = "AGENT_HARNESS_ALLOW_DOWNGRADE";
-export const PREFLIGHT_EVENT = "preflight";
-/** The exit code of the program when the previous build would not tolerate the migration. */
-export const PREFLIGHT_NOT_TOLERATED_EXIT = 3;
 
 /** Thrown by `serve` after it printed a report whose `old_build_tolerates` is false; the program exits with `PREFLIGHT_NOT_TOLERATED_EXIT`. */
 export class PreflightNotToleratedError extends Error {
@@ -36,7 +36,21 @@ export type PreflightReport = {
   readonly reasons: string[];
 };
 
-const FILE_URL = /^(sqlite|libsql):(?:\/\/)?(.*)$/i;
+const FILE_URL = /^(sqlite|libsql):(?![\\/]{2}|:memory:$)([^?#]+)$/i;
+/** Private deployment witness: metadata only, after admission/drain; final snapshot still requires OS exit. */
+export function readDeploymentWitness(url: string | undefined): StorageWitness {
+  const found = url === undefined ? null : FILE_URL.exec(url);
+  if (!found || !existsSync(resolve(found[2]!))) throw new Error("deployment_storage_unsupported");
+  const db = new Database(resolve(found[2]!), { readonly: true });
+  try {
+    db.exec("PRAGMA busy_timeout=1000; BEGIN");
+    const event = db.query("SELECT seq,id FROM events ORDER BY seq DESC LIMIT 1").get() as { seq: number; id: string } | null;
+    const version = db.query("SELECT MAX(version) AS version FROM schema_version").get() as { version: number | null };
+    if (!event || !Number.isSafeInteger(event.seq) || typeof event.id !== "string" || !Number.isSafeInteger(version.version)) throw new Error("deployment_witness_unavailable");
+    db.exec("COMMIT");
+    return { eventSeq: event.seq, eventId: event.id, schemaVersion: version.version! };
+  } finally { db.close(); }
+}
 
 /** The database url of the storage row of the plugins (a file or its rows); undefined when no row names one. */
 export function storageUrlOf(plugins: HostOptions["plugins"]): string | undefined {
@@ -67,18 +81,17 @@ export async function refuseSchemaTooNew(url: string | undefined): Promise<void>
 }
 
 const copyOf = (file: string, folder: string): void => {
-  for (const suffix of ["", "-wal", "-shm"]) {
-    if (existsSync(file + suffix)) {
-      copyFileSync(file + suffix, join(folder, basename(file) + suffix));
-    }
-  }
+  if (!existsSync(file)) return;
+  const db = new Database(file, { readonly: true });
+  try { db.exec("PRAGMA busy_timeout=1000"); db.query("VACUUM INTO ?").run(join(folder, basename(file))); }
+  finally { db.close(); }
 };
 
 /** Run the startup migration on a copy of the database `url` names and report it; the database itself is only read (copied). */
 export async function preflight(url: string | undefined, allowDowngrade: boolean): Promise<PreflightReport> {
   const found = url === undefined ? null : FILE_URL.exec(url);
   if (url === undefined || found === null) {
-    return { event: PREFLIGHT_EVENT, database: url?.split(":")[0] ?? "unknown", stored_version: null, build_version: SCHEMA_VERSION, added_tables: [], added_columns: [], dropped_columns: [], downgrade_refused: false, old_build_tolerates: true, reasons: ["not a file database: nothing was checked"] };
+    return { event: PREFLIGHT_EVENT, database: "unsupported", stored_version: null, build_version: SCHEMA_VERSION, added_tables: [], added_columns: [], dropped_columns: [], downgrade_refused: false, old_build_tolerates: false, reasons: ["unsupported storage: a local SQLite file is required"] };
   }
   const folder = mkdtempSync(join(tmpdir(), "agh-preflight-"));
   try {

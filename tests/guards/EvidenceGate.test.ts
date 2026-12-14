@@ -11,6 +11,8 @@ import { NoteName } from "@agent-harness/host/NoteName";
 import type { SessionNoteContext } from "@agent-harness/host/Notes";
 import { userNote } from "@agent-harness/host/UserNote";
 import { permissionWordingTexts } from "../support/PermissionWording";
+import { automationCatalogueDescriptions } from "../../packages/host/src/automation/CatalogueTools";
+import { browserToolDescriptions } from "../../packages/host/src/browser/Tools";
 
 // The evidence gate (docs/specs/FREEHAND_ADOPTION_PLAN.md, F0): a text the model reads (the system prompt, a tool description, a note, the meter line)
 // changes only with a benchmark report. `evidence-gate.json` has one row per guarded text: its sha256 and the report in docs/specs/reports/.
@@ -21,7 +23,7 @@ type Row = { readonly id: string; readonly kind: string; readonly sha256: string
 const root = join(import.meta.dir, "..", "..");
 const rows: Row[] = JSON.parse(readFileSync(join(import.meta.dir, "evidence-gate.json"), "utf8"));
 /** The ratchet: the rows recorded so far. Raise it when a row is added; a lower count means a row was deleted. */
-const MIN_ROWS = 13;
+const MIN_ROWS = 25;
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 const fileText = (path: string): string | null => {
@@ -57,6 +59,8 @@ const permissionTexts = permissionWordingTexts();
  * needs no row until it exists, and from then on it needs one.
  */
 const producers: Record<string, () => string | null | Promise<string | null>> = {
+  ...Object.fromEntries(Object.entries(automationCatalogueDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
+  ...Object.fromEntries(Object.entries(browserToolDescriptions).map(([name, text]) => [`${name}_description`, () => text])),
   repository_agent_instructions: () => fileText("AGENTS.md"),
   orchestrator_agent_instructions: () => fileText("config/agents/orchestrator.agent.yaml"),
   system_prompt: () => fileText("config/system_prompt.md"),

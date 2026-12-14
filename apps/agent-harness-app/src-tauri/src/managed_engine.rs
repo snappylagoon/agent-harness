@@ -541,7 +541,8 @@ impl ManagedEngine {
                 ptr::null(),
                 ptr::null(),
                 1,
-                0x08000000 | 0x400 | 4 | 0x80000,
+                // Detached, explicit pipes: do not create an auxiliary console host in the owned job.
+                0x8 | 0x400 | 4 | 0x80000,
                 env_block.as_ptr().cast(),
                 cwd.as_ptr(),
                 &startup.startup,

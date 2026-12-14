@@ -5,9 +5,10 @@
 //
 // `--worker packages/plugin-extractors/src/Worker.ts` ships the extractor worker. Every entry is named flat (`[name].[ext]`), so a
 // worker file lands beside the main entry and the program finds it with `new URL("./Worker.ts", import.meta.url)`.
-import { existsSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { gitBuildId } from "../apps/agent-harness-api/src/Version";
+import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
 
 const ROOT = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
@@ -46,14 +47,16 @@ function addonPath(triple: string): string {
 }
 
 const addon = addonPath(libsqlTriple(target));
+const scripted = flag("--script");
+if (scripted && (!outfile.endsWith(".js") || target !== `bun-${hostOs}-${process.arch}` || values("--worker").length > 0)) throw new Error("script build requires one local .js entry; compiled workers are a separate tier");
 const started = performance.now();
 // the build id (git sha, `-dirty` when uncommitted changes exist) is fixed here, at build time, and read by apps/agent-harness-api/src/Version.ts
 const buildId = gitBuildId(ROOT);
 console.log(`building ${entry} -> ${outfile} for ${target}${flag("--minify") ? " (minified)" : ""}`);
 const result = await Bun.build({
   entrypoints: [resolve(entry), ...values("--worker").map((w) => resolve(w))],
-  naming: { entry: "[name].[ext]" },
-  compile: { target, outfile: resolve(outfile) },
+  naming: { entry: scripted && values("--worker").length === 0 ? basename(outfile) : "[name].[ext]", asset: "assets/[name]-[hash].[ext]" },
+  ...(scripted ? { target: "bun" as const, outdir: dirname(resolve(outfile)) } : { compile: { target, outfile: resolve(outfile) } }),
   minify: flag("--minify"),
   sourcemap: flag("--sourcemap") ? "inline" : "none",
   define: { __BUILD_ID__: JSON.stringify(buildId) },
@@ -78,5 +81,19 @@ const result = await Bun.build({
 if (!result.success) {
   for (const log of result.logs) console.error(String(log));
   process.exit(1);
+}
+if (scripted) {
+  const root = dirname(resolve(outfile));
+  const files = result.outputs.map(output => {
+    const path = resolve(output.path), name = relative(root, path).replaceAll("\\", "/");
+    if (isAbsolute(name) || name.startsWith("..") || !statSync(path).isFile()) throw new Error("script asset escaped output");
+    return { path: name, digest: swapDigest(path), bytes: statSync(path).size };
+  });
+  const entry = files.find(file => file.path === basename(outfile));
+  const assets = files.filter(file => file !== entry);
+  if (!entry || assets.length > 32 || assets.some(file => file.bytes > 64 * 1024 * 1024)) throw new Error("script asset closure exceeds supported bounds");
+  publishSwapFile(`${resolve(outfile)}.manifest.json`, JSON.stringify({ version: 1, tier: "trusted_bun_script", buildId,
+    runtime: { program: process.execPath, digest: swapDigest(process.execPath) }, entry, assets }));
+  console.log(`script closure ${files.length} files, ${files.reduce((sum, file) => sum + file.bytes, 0)} bytes`);
 }
 console.log(`built ${outfile} ${Math.round(Bun.file(resolve(outfile)).size / 1048576)} MB in ${Math.round((performance.now() - started) / 1000)} s`);

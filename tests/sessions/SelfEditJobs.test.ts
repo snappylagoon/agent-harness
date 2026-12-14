@@ -32,6 +32,19 @@ beforeEach(async () => {
 });
 afterEach(async () => { await uow?.rollback(); await store?.close(); });
 describe("durable self-edit jobs", () => {
+  test("legacy absent usage history stays absent across committed transitions, never serialized as null", async () => {
+    const { usageProvenance: omitted, ...legacy } = await service.create(ann, request());
+    expect(omitted).toEqual({ parents: [], children: [] });
+    await uow.selfEditJobs.update(legacy, legacy.revision); await uow.commit();
+    let job = await service.get(ann, legacy.jobId);
+    for (const [index, value] of ([{ kind: E.RequestValidated, payload: { reservationId: "res" } },
+      { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/owned", branch: "job", receiptId: "prepared" } } }] satisfies SelfEditFact[]).entries()) {
+      await service.apply(fact(job, value, `legacy:${index}`)); await uow.commit();
+      job = await service.get(ann, job.jobId);
+      expect(Object.hasOwn(job, "usageProvenance")).toBe(false);
+    }
+    await expect(service.bindUsageParent(job, { parentTurnId: "unknown", startAttempt: 1, worker: "unknown", process: { pid: 1, createdAt: "1" } })).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+  });
   async function heldParent(job: SelfEditJob) {
     const session = await uow.sessions.get(sessionId);
     const turn = newSessionTurn({ sessionId, originTimelineId: session!.activeTimelineId!, depth: 0, state: SessionTurnState.Pending,

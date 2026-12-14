@@ -363,7 +363,7 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   }
   if (!state) return { accepted: false, reason: "invalid_transition" };
   const { phase: _phase, ...identity } = identityOf(job);
-  return { accepted: true, duplicate: false, job: { ...identity, ...state, parentPolicy, usageProvenance, attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
+  return { accepted: true, duplicate: false, job: { ...identity, ...state, parentPolicy, ...(usageProvenance === undefined ? {} : { usageProvenance }), attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
 }
 function sameUsageParent(a: SelfEditUsageParent, b: SelfEditUsageParent): boolean {
   return a.attempt === b.attempt && a.parentTurnId === b.parentTurnId && a.startAttempt === b.startAttempt && a.worker === b.worker && a.process.pid === b.process.pid && a.process.createdAt === b.process.createdAt;
@@ -404,7 +404,7 @@ function bindingMatches(job: SelfEditJob, workspace: Pick<SelfEditWorkspace, "wo
 }
 function identityOf(job: SelfEditJob): SelfEditIdentity & { phase: SelfEditPhase } {
   const { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase, usageProvenance } = job;
-  return { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase, usageProvenance };
+  return { jobId, requestId, tenant, callerId, callerKind, parentPolicy, sessionId, issueId, target, authorization, deadline, attempt, revision, leaseGeneration, leaseReceiptId, appliedEventIds, phase, ...(usageProvenance === undefined ? {} : { usageProvenance }) };
 }
 function checkpointOf(job: SelfEditJob): SelfEditCheckpoint {
   // Called only for a live checkpoint; discard common identity to avoid persisting a second identity in state.

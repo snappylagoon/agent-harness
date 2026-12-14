@@ -370,9 +370,10 @@ impl BrowserCustody {
                 },
             );
         });
+        let drain = drain_service(pipe, client.clone(), assertion.clone())?;
         // Cleanup never recurses into the main pipe while that owner awaits Host drain.
         let mut cleanup_endpoint=RestrictedPipe::create(&format!("{pipe}-browser-cleanup"))?;
-        let cleanup_guard=assertion.clone();let cleanup_desktop=client.clone();
+        let cleanup_guard=assertion.clone();let cleanup_desktop=client.clone();let cleanup_drain=drain.clone();
         thread::spawn(move||loop{
             let _=cleanup_endpoint.exchange_from(Instant::now()+Duration::from_secs(31),|frame,caller|{
                 let p:Vec<_>=frame.split(' ').collect();
@@ -382,6 +383,10 @@ impl BrowserCustody {
                 let Some(engine)=state.engine.as_ref().filter(|e|e.is_running())else{return "REFUSED".into()};
                 let(Some(endpoint),Some((reference,epoch)),Some(capability))=(&state.endpoint,&state.reference,&state.capability)else{return "REFUSED".into()};
                 let birth=engine.identity();
+                if state.phase==BrowserPhase::Closing{
+                    let Ok(drain)=cleanup_drain.0.lock()else{return "REFUSED".into()};
+                    if !drain.phase.binding().is_some_and(|b|b.desktop==caller&&b.engine==birth&&b.sg==endpoint.sg&&b.dg==endpoint.dg&&b.generation==endpoint.generation){return "REFUSED".into()}
+                }
                 let scope=format!("{} {} {} {} {} {} {} {}",endpoint.sg,endpoint.dg,hex(&endpoint.connection),endpoint.generation,birth.pid,birth.created_at,hex(reference),epoch);
                 if p.len()==1&&p[0]=="OBSERVE"{return format!("SCOPE {scope}")}
                 if frame!=format!("PRIVATE {scope}"){return "REFUSED".into()}
@@ -392,7 +397,6 @@ impl BrowserCustody {
         let mut image = OpenOptions::new().read(true).share_mode(1).open(&program)?;
         let hash = digest(&mut image, Instant::now() + Duration::from_secs(5))?;
         let owner_ref=format!("{{\"program\":{},\"program_digest\":\"{hash}\",\"pipe_name\":\"{pipe}-browser\",\"owner\":{{\"pid\":{},\"created_at\":\"{}\"}}}}",quoted(program.to_str().ok_or_else(failure)?),owner.pid,owner.created_at);
-        let drain = drain_service(pipe, client.clone(), assertion.clone())?;
         Ok(Self {
             client,
             assertion,
@@ -442,6 +446,7 @@ impl BrowserCustody {
         if sg==0||dg==0||generation==0||connection.is_empty()||connection.len()>128||listening.is_empty()||listening.len()>32768{return Err(failure())}
         self.assertion.lock().map_err(|_|failure())?.endpoint=Some(CleanupEndpoint{sg,dg,connection:connection.into(),generation,listening:listening.into()});Ok(())
     }
+    pub fn invalidate_cleanup_scope(&self)->io::Result<()>{self.assertion.lock().map_err(|_|failure())?.endpoint=None;Ok(())}
     pub fn revoke(&mut self) -> io::Result<Option<String>> {
         let mut state = self.assertion.lock().map_err(|_| failure())?;
         state.phase = BrowserPhase::Revoked;

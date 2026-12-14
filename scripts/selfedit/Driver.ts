@@ -13,6 +13,8 @@ import { managedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import { sourceWorkerFileReferenceSchema } from "./SourceWorker";
 import { selfEditDriverExecutionSchema, SelfEditDriverExecutionKind } from "./DriverRegistration";
 import type { SelfEditDriverExecution } from "./DriverRegistration";
+import { ManagedPriorKind, managedPriorAssertionSchema, managedPriorCaptureSchema } from "./PriorContract";
+import type { ManagedPriorAssertionRequest, ManagedPriorAssertionResult, ManagedPriorCaptureResult, ManagedPriorScope } from "./PriorContract";
 
 type Reference = { path: string; digest: string };
 export type DriverJobFence = Pick<SelfEditJob, "tenant" | "jobId" | "sessionId" | "attempt" | "revision" | "leaseGeneration"> & { deploymentId: string };
@@ -61,6 +63,11 @@ export interface SelfEditDriverPorts {
   source(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt>;
   cancel(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt>;
   swap(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt>;
+  /** Native read-only prior-engine proof. Replies are parsed with the managedPrior* schemas; JSON never grants authority. */
+  readonly prior: {
+    capturePrior(scope: ManagedPriorScope, signal: AbortSignal): Promise<ManagedPriorCaptureResult>;
+    assertPriorUnchanged(request: ManagedPriorAssertionRequest, signal: AbortSignal): Promise<ManagedPriorAssertionResult>;
+  };
   catchUp(read: DriverCanonicalRead, input: Extract<DriverRecovery, { kind: "catch_up" }>, signal: AbortSignal): Promise<DriverCanonicalRead>;
   /** All recorded workflow consumers, including this canonical reader, must have actual native zero-tree proofs. */
   assertStopped(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverStoppedReceipt>;
@@ -80,6 +87,28 @@ const swapPhases: readonly SelfEditJob["phase"][] = [P.Handoff, P.Draining, P.Ac
 export function driverJobFence(job: SelfEditJob): DriverJobFence {
   return { tenant: job.tenant, jobId: job.jobId, sessionId: job.sessionId, attempt: job.attempt, revision: job.revision,
     leaseGeneration: job.leaseGeneration, deploymentId: job.target.deploymentId };
+}
+/**
+ * Prior-engine guard around one swap effect. Transitions:
+ * Idle --capture: captured--> Captured --swap settled--> Done
+ * Captured --swap cancelled--> Swapped --assert: unchanged (same scope + snapshot)--> Done
+ * Anything else (unavailable, changed, other scope/snapshot/attempt, malformed or thrown) refuses: admission stays closed, the fence is retained.
+ */
+export const DriverPriorStep = { Idle: "idle", Captured: "captured", Swapped: "swapped", Done: "done" } as const;
+export async function runSwapWithPrior(ports: Pick<SelfEditDriverPorts, "prior" | "swap">, read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverEffectReceipt> {
+  const scope: ManagedPriorScope = { jobId: read.job.jobId, attempt: read.job.attempt, deploymentId: read.job.target.deploymentId };
+  let step: (typeof DriverPriorStep)[keyof typeof DriverPriorStep] = DriverPriorStep.Idle;
+  const captured = managedPriorCaptureSchema.parse(await ports.prior.capturePrior({ ...scope }, signal));
+  if (captured.kind !== ManagedPriorKind.Captured) refuse();
+  step = DriverPriorStep.Captured; signal.throwIfAborted();
+  const receipt = await ports.swap(read, signal);
+  if (receipt.outcome !== "cancelled") return receipt;
+  step = DriverPriorStep.Swapped;
+  const proof = managedPriorAssertionSchema.parse(await ports.prior.assertPriorUnchanged({ ...scope, snapshotId: captured.snapshotId }, signal));
+  if (proof.kind !== ManagedPriorKind.Unchanged || proof.snapshotId !== captured.snapshotId || proof.jobId !== scope.jobId || proof.attempt !== scope.attempt ||
+    proof.deploymentId !== scope.deploymentId) refuse();
+  step = DriverPriorStep.Done; void step;
+  return receipt;
 }
 function refuse(): never { throw new Error("self_edit_driver_evidence_unconfirmed"); }
 const sameReference = (a: Reference, b: Reference) => isDeepStrictEqual(sourceWorkerFileReferenceSchema.parse(a), sourceWorkerFileReferenceSchema.parse(b));
@@ -152,7 +181,7 @@ export async function startSelfEditDriver(ports: SelfEditDriverPorts, signal?: A
         checkEffect(await ports.cancel(read, effectSignal), read); return true;
       case "swap":
         if (!swapPhases.includes(job.phase)) refuse();
-        checkEffect(await ports.swap(read, effectSignal), read); return true;
+        checkEffect(await runSwapWithPrior(ports, read, effectSignal), read); return true;
       case "catch_up": {
         if (!swapPhases.includes(job.phase)) refuse(); offerFor(read, plan.offer); sourceWorkerFileReferenceSchema.parse(plan.journal);
         const committed = checkRead(await ports.catchUp(read, plan, effectSignal), job.jobId);

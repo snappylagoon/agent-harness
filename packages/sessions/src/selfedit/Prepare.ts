@@ -4,6 +4,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import { listWorktrees, normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
+import { SelfEditExecutionMode } from "@agent-harness/core";
 
 import type { CreateWorkspaceInput, WorkspaceCreated } from "../services/ProjectWorkspaces";
 import { noLinks, trustedSecretFiles } from "./SecretFiles";
@@ -22,6 +23,7 @@ export interface SelfEditPreparationRequest {
   /** Explicit same-user code trust and Syncthing exposure decision, captured by the authorization owner. */
   readonly sameUserExposureAccepted: true;
   readonly syncedExposureAccepted: boolean;
+  readonly executionMode: SelfEditExecutionMode;
 }
 
 export interface CapturedPreparation extends SelfEditPreparationRequest {
@@ -48,7 +50,7 @@ export interface SelfEditPreparationReceipt {
     readonly dotenvLoaders: "disabled";
     readonly provider: "fake";
     readonly storagePath: string;
-    readonly network: "loopback_only";
+    readonly network: SelfEditExecutionMode;
   };
 }
 
@@ -121,6 +123,7 @@ export class SelfEditPreparationAdapter {
 
   capture(request: SelfEditPreparationRequest): CapturedPreparation {
     safeName(request.jobId); safeName(request.repoName);
+    if (!Object.values(SelfEditExecutionMode).includes(request.executionMode)) throw new Error("Explicit execution mode is required");
     if (request.sameUserExposureAccepted !== true || request.permittedCredentialNames.length === 0 || request.permittedCredentialNames.some((name) => !/^[A-Z_][A-Z0-9_]*$/.test(name))) throw new Error("Unresolved environment authorization");
     if (!request.baseRef.startsWith("refs/heads/")) throw new Error("An explicit local branch is required");
     for (const path of [request.baseCheckout, request.workspacesRoot, request.envSource]) noLinks(path);
@@ -136,7 +139,7 @@ export class SelfEditPreparationAdapter {
     const capturedBaseSha = this.git(["rev-parse", "--verify", "HEAD^{commit}"], baseCheckout);
     if (this.git(["rev-parse", "--verify", `${request.baseRef}^{commit}`], baseCheckout) !== capturedBaseSha) throw new Error("Base changed during capture");
     this.cleanBase(baseCheckout, request.baseRef);
-    return { jobId: request.jobId, projectId: request.projectId, repoName: request.repoName, baseRef: request.baseRef, baseCheckout, envSource: realpathSync(request.envSource), workspacesRoot: realpathSync(request.workspacesRoot), permittedCredentialNames: [...request.permittedCredentialNames], sameUserExposureAccepted: true, syncedExposureAccepted: request.syncedExposureAccepted === true, repoIdentity, capturedBaseSha };
+    return { jobId: request.jobId, projectId: request.projectId, repoName: request.repoName, baseRef: request.baseRef, baseCheckout, envSource: realpathSync(request.envSource), workspacesRoot: realpathSync(request.workspacesRoot), permittedCredentialNames: [...request.permittedCredentialNames], sameUserExposureAccepted: true, syncedExposureAccepted: request.syncedExposureAccepted === true, executionMode: request.executionMode, repoIdentity, capturedBaseSha };
   }
 
   async prepare(capture: CapturedPreparation, signal?: AbortSignal): Promise<SelfEditPreparationReceipt> {
@@ -160,7 +163,7 @@ export class SelfEditPreparationAdapter {
         receiptId: workspaceId, jobId: capture.jobId, repoIdentity: capture.repoIdentity, baseCheckout: capture.baseCheckout, baseRef: capture.baseRef, capturedBaseSha: capture.capturedBaseSha,
         workspaceId, rootPath, branch: `selfedit/${capture.jobId}`,
         env: { sourcePath: capture.envSource, destinationPath: join(rootPath, ".env"), credentialNames: [...capture.permittedCredentialNames] },
-        execution: { inheritEnvironment: false, allowedHostEnvironmentNames: ["PATH", "SystemRoot", "TEMP", "TMP"], bunArgs: ["--no-env-file"], dotenvLoaders: "disabled", provider: "fake", storagePath: join(reservationPath, "storage", "candidate.db"), network: "loopback_only" },
+        execution: { inheritEnvironment: false, allowedHostEnvironmentNames: ["PATH", "SystemRoot", "TEMP", "TMP"], bunArgs: ["--no-env-file"], dotenvLoaders: "disabled", provider: "fake", storagePath: join(reservationPath, "storage", "candidate.db"), network: capture.executionMode },
       };
       if (!(await this.ports.consumersStopped(capture.jobId))) throw new Error("Preparation consumers are not confirmed stopped");
       const marker = join(reservationPath, "owner.json");

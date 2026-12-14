@@ -8,6 +8,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { abortableSleep, isBusGap } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
 import type { Sleep } from "@agent-harness/event-bus";
+import { isDeepStrictEqual } from "node:util";
 
 import { evaluate, PolicyDecision } from "./Policy";
 import type { SelfEditPolicy } from "./Policy";
@@ -29,7 +30,9 @@ export type ApprovalRequest = {
   protectedTouched: string[];
   diffStat: { files: number; insertions: number; deletions: number };
   reasons: string[];
+  context?: ApprovalContext;
 };
+export type ApprovalContext = { sessionId: string; jobId: string; attempt: number; baseSha: string; candidateSha: string; mergeSha: string; treeSha: string; artifactDigest: string; policyDigest: string };
 
 /** Where the question goes and the answer comes from. `wait` resolves `null` when nothing came in `timeoutMs`. */
 export type ApprovalChannel = {
@@ -38,6 +41,7 @@ export type ApprovalChannel = {
 };
 
 export type ApprovalDeps = {
+  context?: ApprovalContext;
   bundle: ProofBundle;
   policy: SelfEditPolicy;
   channel: ApprovalChannel;
@@ -54,6 +58,8 @@ export type ApprovalOutcome = { approved: boolean; approval: Approval; bundle: P
 /** The wire object of the request event (snake_case on the bus). */
 export function requestData(request: ApprovalRequest): Record<string, unknown> {
   return {
+    ...(request.context === undefined ? {} : { session_id: request.context.sessionId, job_id: request.context.jobId, attempt: request.context.attempt,
+      evidence: { base_sha: request.context.baseSha, candidate_sha: request.context.candidateSha, merge_sha: request.context.mergeSha, tree_sha: request.context.treeSha, artifact_digest: request.context.artifactDigest, policy_digest: request.context.policyDigest } }),
     approval_id: request.approvalId,
     sha: request.sha,
     gates: request.gates,
@@ -65,6 +71,7 @@ export function requestData(request: ApprovalRequest): Record<string, unknown> {
 }
 
 export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutcome> {
+  if (deps.context !== undefined && (!deps.context.sessionId.trim() || !deps.context.jobId.trim() || !Number.isSafeInteger(deps.context.attempt) || deps.context.attempt < 1)) throw new Error("approval_scope_required");
   const { bundle } = deps;
   const result = evaluate(deps.policy, bundle);
   let approval: Approval;
@@ -73,6 +80,7 @@ export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutco
   } else {
     const approvalId = deps.newId();
     await deps.channel.publish({
+      ...(deps.context === undefined ? {} : { context: deps.context }),
       approvalId,
       sha: bundle.sha,
       gates: bundle.gates.map((gate) => ({ id: gate.id, status: gate.status })),
@@ -95,18 +103,26 @@ export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutco
 /** The channel over a bus: the request is published, the answer is the first `self_edit.approval_answered` of that id (read from the head at publish time). */
 export function busApprovalChannel(bus: Bus, sleep: Sleep = abortableSleep): ApprovalChannel {
   let after = 0;
+  let requested: ApprovalRequest | null = null;
   return {
     publish: async (request) => {
       after = await bus.head();
-      await bus.publish({ type: EventType.SelfEditApprovalRequested, source: "host", subject: null, data: requestData(request) });
+      requested = structuredClone(request);
+      await bus.publish({ id: request.approvalId, type: EventType.SelfEditApprovalRequested, source: "host", subject: null, data: requestData(request) });
     },
     wait: async (approvalId, timeoutMs) => {
+      if (requested?.approvalId !== approvalId) throw new Error("approval_request_required");
+      const saved = requested;
+      const expected = requestData(saved);
       const stop = new AbortController();
       const answered = (async (): Promise<Answer | null> => {
         for await (const item of bus.subscribe([EventType.SelfEditApprovalAnswered], { after, signal: stop.signal })) {
           if (isBusGap(item)) continue;
           const event = item;
           if (event.data["approval_id"] !== approvalId) continue;
+          if (saved.context) {
+            if (["session_id", "job_id", "attempt"].some(key => event.data[key] !== expected[key]) || !isDeepStrictEqual(event.data.evidence, expected.evidence)) continue;
+          }
           return event.data["decision"] === ANSWER.Approve ? ANSWER.Approve : ANSWER.Reject;
         }
         return null;

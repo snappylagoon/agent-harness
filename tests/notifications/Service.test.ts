@@ -5,6 +5,25 @@ import { defaultPreferences, NotificationService, memoryPreferences, normalizePr
 import { ended, published, RecordingChannel, setup, waiting } from "./Support";
 
 describe("the notification service", () => {
+  test("a consumer that fell below the floor reports the lost range", async () => {
+    const { bus, repository, service } = setup();
+    for (let i = 0; i < 5; i += 1) {
+      await bus.publish({ type: "x.n", source: "host", subject: null, data: {} });
+    }
+    await bus.consumerStore.saveOffset("notifications", 1);
+    bus.trimTo(4);
+    const handle = await service.start();
+    await handle.settled();
+    await service.gapReported();
+    await service.stop();
+    expect([...repository.rows.values()].map((row) => [row.id, row.kind, row.sessionId, row.subject])).toEqual([["ntf_gap_notifications_2", NotificationKind.EventsLost, null, "2..3"]]);
+    expect((await published(bus)).map((event) => event.type)).toEqual([EventType.NotificationCreated]);
+    const again = await service.start();
+    await again.settled();
+    await service.stop();
+    expect(repository.rows.size).toBe(1);
+  });
+
   test("through the bus: one inbox row and one created event with ids only", async () => {
     const { bus, repository, service } = setup();
     service.presence.set({ clientId: "w1", visible: true, focusedSessionId: null });

@@ -13,6 +13,7 @@ import {
   type ConsumerHandle,
   type ConsumerOptions,
   EventType,
+  type GapRange,
 } from "@agent-harness/event-bus";
 import type { INotificationRepository, NotificationRecord } from "@agent-harness/storage";
 import { type Channel, ChannelId, type Notification } from "./Channel";
@@ -45,6 +46,9 @@ export type NotificationServiceOptions = {
 
 export const notificationIdOf = (eventId: string): string => `ntf_${eventId}`;
 
+/** The id of the `events_lost` notification of one gap: deterministic per consumer and first lost seq, so a restart does not repeat it. */
+export const gapNotificationIdOf = (consumer: string, range: GapRange): string => `ntf_gap_${consumer}_${range.from}`;
+
 export class NotificationService {
   readonly inbox: Inbox;
   readonly presence: Presence;
@@ -60,6 +64,7 @@ export class NotificationService {
   private readonly windows = new Map<NotificationKind, number>();
   private readonly handled = new Set<string>();
   private handle: ConsumerHandle | null = null;
+  private gapWork: Promise<void> = Promise.resolve();
 
   constructor(options: NotificationServiceOptions) {
     this.bus = options.bus;
@@ -81,8 +86,51 @@ export class NotificationService {
   }
 
   async start(): Promise<ConsumerHandle> {
-    this.handle ??= await this.bus.consumer(NOTIFICATIONS_CONSUMER, [...NOTIFICATION_TOPICS], (event) => this.handleEvent(event), this.consumerOptions);
+    this.handle ??= await this.bus.consumer(NOTIFICATIONS_CONSUMER, [...NOTIFICATION_TOPICS], (event) => this.handleEvent(event), {
+      ...this.consumerOptions,
+      onGap: (range) => {
+        this.consumerOptions?.onGap?.(range);
+        this.gapWork = this.reportGap(range).catch(() => {}); // the hook is synchronous: a failed report must not stop the consumer
+      },
+    });
     return this.handle;
+  }
+
+  /** Resolves when the last gap report has finished (tests wait on it). */
+  async gapReported(): Promise<void> {
+    await this.gapWork;
+  }
+
+  /** Events were lost to retention: one host-sourced `events_lost` row for the operator, the range in its subject. */
+  private async reportGap(range: GapRange): Promise<void> {
+    const lost = range.to - range.from + 1;
+    const id = gapNotificationIdOf(NOTIFICATIONS_CONSUMER, range);
+    if ((await this.repository.get(id)) !== null) {
+      return;
+    }
+    const preferences = await this.getPreferences();
+    const kind = NotificationKind.EventsLost;
+    if (!isEnabled(preferences, kind, ChannelId.Inbox)) {
+      return;
+    }
+    const notification: Notification = {
+      id,
+      kind,
+      title: `${lost} events were lost while the host was off`,
+      sessionId: null,
+      subject: `${range.from}..${range.to}`,
+      createdAt: new Date(this.now()),
+    };
+    await this.inbox.deliver(notification);
+    for (const channel of this.channels.filter((c) => isEnabled(preferences, kind, c.id))) {
+      await channel.deliver(notification);
+    }
+    await this.bus.publish({
+      type: EventType.NotificationCreated,
+      source: NOTIFICATIONS_SOURCE,
+      subject: id,
+      data: { notification_id: id, kind, session_id: null, os_client_id: null, ...(this.tenant === undefined ? {} : { tenant: await this.tenant(null) }) },
+    });
   }
 
   async stop(): Promise<void> {

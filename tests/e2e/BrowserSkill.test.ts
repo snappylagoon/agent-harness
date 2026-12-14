@@ -44,10 +44,9 @@ describe("what makes a run fail", () => {
   ])("%s has %d problem(s)", (_name, calls, text, cost, count) => {
     expect(problems(weather, calls, text, cost)).toHaveLength(count);
   });
-  test("every scenario asks in chat or in a project and names an origin of its own run", () => {
+  test("every scenario asks in chat or in a project and is placed in chat or in a project", () => {
     for (const one of SCENARIOS) {
       expect(["chat", "project"]).toContain(one.where);
-      expect(one.origins.every((origin) => /^https:\/\/[a-z.]+$/.test(origin))).toBe(true);
     }
   });
 });

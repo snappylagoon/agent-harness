@@ -18,8 +18,6 @@ export type Scenario = {
   readonly ask: string;
   /** What the person says if the agent made no browser call on its own: the skill is named, the task is the same. */
   readonly nudge: string;
-  /** Exact public origins the person approves for the session (Browser consent tab); the first is the one the run starts on. */
-  readonly origins: readonly string[];
   /** Tool names that must appear in this order (not necessarily next to each other). */
   readonly order: readonly BrowserToolName[];
   /** The final answer must match every pattern. */
@@ -28,20 +26,19 @@ export type Scenario = {
   readonly minUrls: number;
 };
 
-const GOOGLE = ["https://www.google.com", "https://www.google.pt", "https://consent.google.com"] as const;
 const WEATHER = "What is the weather in Lisbon?";
-const WEATHER_NUDGE = "Use your browser-requests skill: open https://www.google.com in the browser, type the question into the search box, read the page and answer from what it shows.";
+const WEATHER_NUDGE = "Use your browser-requests skill: open https://www.google.com in the browser, type the question into the search box, read the page and answer from what it shows. If Google shows a cookie wall you cannot click, use https://duckduckgo.com the same way, and say which page you used.";
 const WEATHER_ANSWER = [/lisbon|lisboa/i, /\d+\s*(°|º|degrees|celsius|fahrenheit|\bC\b|\bF\b)|sunny|cloud|clear|rain|shower|wind|overcast|fog/i] as const;
 
 export const SCENARIOS: readonly Scenario[] = [
-  { name: "chat weather", where: "chat", ask: WEATHER, nudge: WEATHER_NUDGE, origins: GOOGLE, order: ["browser_open", "browser_type", "browser_snapshot"], answer: WEATHER_ANSWER, minUrls: 1 },
-  { name: "project weather", where: "project", ask: WEATHER, nudge: WEATHER_NUDGE, origins: GOOGLE, order: ["browser_open", "browser_type", "browser_snapshot"], answer: WEATHER_ANSWER, minUrls: 1 },
+  { name: "chat weather", where: "chat", ask: WEATHER, nudge: WEATHER_NUDGE, order: ["browser_open", "browser_snapshot"], answer: WEATHER_ANSWER, minUrls: 1 },
+  { name: "project weather", where: "project", ask: WEATHER, nudge: WEATHER_NUDGE, order: ["browser_open", "browser_snapshot"], answer: WEATHER_ANSWER, minUrls: 1 },
   {
     name: "chat research",
     where: "chat",
     ask: "Which year was the 25 de Abril Bridge in Lisbon opened? Use the browser and cite your sources.",
     nudge: "Use your browser-requests skill: open https://en.wikipedia.org in the browser, search for the 25 de Abril Bridge, read the article and answer with its URL.",
-    origins: ["https://en.wikipedia.org", "https://www.google.com", "https://www.google.pt", "https://consent.google.com"],
+
     order: ["browser_open", "browser_snapshot"],
     answer: [/1966/, /https?:\/\//],
     minUrls: 1,

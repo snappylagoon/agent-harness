@@ -106,8 +106,6 @@ async function runScenario(pid: number, data: string, scenario: Scenario, eviden
   const me = person(pid);
   await me.drive("NewChat", { Text: "Reply with the single word ready.", Model: "Claude Haiku 5.5" });
   let seen = await turnsEnded(data, 1, "first turn");
-  await me.drive("Consent", { Origins: scenario.origins.join(",") });
-  log(`consent approved by the person for ${scenario.origins.join(", ")} (screenshots off, 10 minutes)`);
   await me.drive("Send", { Text: scenario.ask });
   seen = await turnsEnded(data, 2, "question");
   if (browserCalls(seen.calls).length === 0) {
@@ -149,7 +147,7 @@ async function live(filter: string): Promise<boolean> {
       if (Date.now() - begin > 90_000) throw new Error("STALE: the engine did not create its database in 90 s");
       await sleep(1_000);
     }
-    await sleep(Number(process.env["AGH_BROWSER_LIVE_SETTLE_S"] ?? "60") * 1000);
+    await sleep(Number(process.env["AGH_BROWSER_LIVE_SETTLE_S"] ?? "45") * 1000);
     for (const scenario of SCENARIOS.filter((one) => one.name.includes(filter) && one.where === "chat")) {
       const result = await runScenario(app.pid, data, scenario, evidence);
       total += result.cost;

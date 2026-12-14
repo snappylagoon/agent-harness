@@ -3,6 +3,8 @@ import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readF
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { SelfEditEventKind as E, SelfEditPhase as P, SelfEditChildState, SelfEditCommandPurpose, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditCommandScope, type SelfEditTarget, type SelfEditTrialWorkspace, type SelfEditChildBinding } from "@agent-harness/core";
+import { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
+export { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
 import { trustedWorktreeGit, normalizePath, listWorktrees, type GitRunner } from "@agent-harness/plugin-projects";
 import { requestApproval, type ApprovalChannel } from "./Approval";
 import { type SelfEditPolicy } from "./Policy";
@@ -45,7 +47,6 @@ export type IntegrationPorts = {
   readonly now?: () => number;
 };
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-export const integrationCommandDigest = (command: SelfEditCommandScope): string => digest({ purpose: command.purpose, argv: command.argv, timeoutMs: command.timeoutMs });
 const equalPath = (a: string, b: string) => normalizePath(a) === normalizePath(b);
 function inside(root: string, path: string): string {
   const actual = canonical(path); const rel = relative(canonical(root), actual);
@@ -70,7 +71,7 @@ export class SelfEditIntegrationAdapter {
     canonical(ports.trialRoot); canonical(ports.proofRoot);
   }
   async verifyCandidate(signal?: AbortSignal): Promise<SelfEditJob> {
-    const job = await this.ports.read();
+    const job = await this.read();
     if (job.phase !== P.Verifying) throw new IntegrationRefused("integration_wrong_phase");
     try {
       this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
@@ -80,14 +81,14 @@ export class SelfEditIntegrationAdapter {
     } catch (error) { return this.failOwned(job, error); }
   }
   async acceptCandidateReview(review: { candidateSha: string; reviewerSessionId: string; accepted: boolean; unresolvedFindings: number }): Promise<SelfEditJob> {
-    const job = await this.ports.read();
+    const job = await this.read();
     if (job.phase !== P.Reviewing || job.reviewer.state !== SelfEditChildState.Bound || review.reviewerSessionId !== job.reviewer.binding.childSessionId ||
       review.candidateSha !== job.candidate.candidateSha || review.accepted !== true || review.unresolvedFindings !== 0) throw new IntegrationRefused("integration_candidate_review_rejected");
     this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
     return this.fact(job, { kind: E.ReviewAccepted, payload: {} });
   }
   async prove(signal?: AbortSignal): Promise<FinalCommitProof> {
-    let job = await this.ports.read();
+    let job = await this.read();
     if (job.phase !== P.Integrating) throw new IntegrationRefused("integration_wrong_phase");
     const candidate = job.candidate;
     this.candidate(job, candidate.workspace.rootPath, candidate.candidateSha);
@@ -117,7 +118,7 @@ export class SelfEditIntegrationAdapter {
       const artifactPath = inside(trialPath, this.ports.artifact(context));
       const pins: IntegrationPins = { jobId: job.jobId, attempt: job.attempt, baseSha, candidateSha: candidate.candidateSha, mergeSha, treeSha, artifactDigest: artifactDigest(artifactPath) };
       const report = await this.bounded(Math.min(600000, context.deadline - this.now()), signal, scoped => this.ports.review(Object.freeze({ ...pins }), { ...context, signal: scoped }));
-      const reviewedJob = await this.ports.read();
+      const reviewedJob = await this.read();
       if (reviewedJob.phase !== P.Proving || reviewedJob.finalReviewer.state !== SelfEditChildState.Bound || reviewedJob.attempt !== beforeReview.attempt ||
         reviewedJob.revision !== beforeReview.revision + 1 || reviewedJob.leaseGeneration !== beforeReview.leaseGeneration || !isDeepStrictEqual(reviewedJob.integration, beforeReview.integration) ||
         reviewedJob.finalReviewer.binding.childSessionId !== report?.reviewerSessionId) throw new IntegrationRefused("integration_final_reviewer_unbound");
@@ -128,7 +129,7 @@ export class SelfEditIntegrationAdapter {
       const review: IntegrationReview = { ...pins, receiptId: report.receiptId, reviewerSessionId: report.reviewerSessionId, accepted: true, unresolvedFindings: 0 };
       await this.current(job, signal); this.clean(trialPath);
       if (this.git(["rev-parse", "HEAD^{commit}"], trialPath) !== mergeSha || artifactDigest(artifactPath) !== pins.artifactDigest) throw new IntegrationRefused("integration_review_changed_artifact");
-      const policy = this.ports.policy();
+      const policy = structuredClone(this.ports.policy());
       const diffStat = parseDiffStat(this.git(["diff", "--stat", baseSha, mergeSha], trialPath));
       diffStat.paths = this.git(["diff", "--name-only", "-z", baseSha, mergeSha], trialPath).split("\0").filter(Boolean);
       if (diffStat.paths.some(path => /[\x00-\x1f\x7f]/.test(path))) throw new IntegrationRefused("integration_invalid_diff_path");
@@ -153,7 +154,7 @@ export class SelfEditIntegrationAdapter {
   }
   /** Durable Promoting is the intent. Never repeat a Promoting effect; call reconcileSource after interruption. */
   async promote(fence: NativePromotionFence, signal?: AbortSignal): Promise<SelfEditJob> {
-    const job = await this.ports.read();
+    const job = await this.read();
     if (job.phase !== P.AwaitingPromotion || !job.authorization.localMerge) throw new IntegrationRefused("integration_wrong_phase");
     this.assertFence(job, fence); await fence.assert(this.owner(job));
     return withGoldenPromotionFence(job.target.baseCheckout, async () => {
@@ -175,7 +176,7 @@ export class SelfEditIntegrationAdapter {
     });
   }
   async reconcileSource(fence: NativePromotionFence): Promise<SelfEditJob> {
-    const job = await this.ports.read();
+    const job = await this.read();
     const checkpoint = job.phase === P.Promoting ? job : job.phase === P.Blocked && job.checkpoint.phase === P.Promoting ? job.checkpoint : null;
     if (!checkpoint) throw new IntegrationRefused("integration_reconciliation_phase");
     this.assertFence(job, fence); await fence.assert(this.owner(job));
@@ -234,7 +235,7 @@ export class SelfEditIntegrationAdapter {
     if (!gates.length) throw new IntegrationRefused("integration_gate_required");
     return gates;
   }
-  private context(job: SelfEditJob, rootPath: string, signal?: AbortSignal): IntegrationContext { return { job, rootPath, deadline: Date.parse(job.deadline), signal }; }
+  private context(job: SelfEditJob, rootPath: string, signal?: AbortSignal): IntegrationContext { return Object.freeze({ job: structuredClone(job), rootPath, deadline: Date.parse(job.deadline), signal }); }
   private async bounded<T>(timeoutMs: number, signal: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (timeoutMs <= 0 || signal?.aborted) throw new IntegrationRefused("integration_cancelled_or_expired");
     const stop = new AbortController();
@@ -285,16 +286,17 @@ export class SelfEditIntegrationAdapter {
   }
   private async current(job: SelfEditJob, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted || this.now() >= Date.parse(job.deadline)) throw new IntegrationRefused("integration_cancelled_or_expired");
-    const stored = await this.ports.read();
+    const stored = await this.read();
     if (stored.jobId !== job.jobId || stored.attempt !== job.attempt || stored.revision !== job.revision || stored.phase !== job.phase || stored.leaseGeneration !== job.leaseGeneration) throw new IntegrationRefused("integration_stale_job");
   }
   private async fact(job: SelfEditJob, fact: SelfEditFact): Promise<SelfEditJob> {
-    return this.ports.apply({ ...fact, eventId: randomUUID(), jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision,
-      leaseGeneration: job.leaseGeneration, occurredAt: new Date(this.now()).toISOString() });
+    return structuredClone(await this.ports.apply({ ...fact, eventId: randomUUID(), jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision,
+      leaseGeneration: job.leaseGeneration, occurredAt: new Date(this.now()).toISOString() }));
   }
+  private async read(): Promise<SelfEditJob> { return structuredClone(await this.ports.read()); }
   private async failOwned(job: SelfEditJob, error: unknown): Promise<never> {
     const code = error instanceof IntegrationRefused ? error.code : "integration_effect_failed";
-    const current = await this.ports.read();
+    const current = await this.read();
     const ownedBinding = current.phase === P.Proving && job.phase === P.Proving && current.revision === job.revision + 1 &&
       current.finalReviewer.state === SelfEditChildState.Bound && isDeepStrictEqual(current.integration, job.integration);
     if (current.jobId === job.jobId && current.attempt === job.attempt && (current.revision === job.revision || ownedBinding) &&

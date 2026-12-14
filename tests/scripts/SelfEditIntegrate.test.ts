@@ -197,4 +197,26 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     await expect(f.adapter.verifyCandidate()).rejects.toMatchObject({ code: "integration_gate_failed" });
     expect(await f.read()).toMatchObject({ phase: P.Blocked, checkpoint: { phase: P.Verifying }, retry: { kind: "reconciliation_required" } });
   }, 60000);
+  test("policy mutation while approval waits cannot rebind the approved proof", async () => {
+    const f = await fixture(); const policy = f.ports.policy(); policy.autoApprove.enabled = false;
+    const approvedDigest = createHash("sha256").update(JSON.stringify(policy)).digest("hex");
+    const adapter = new SelfEditIntegrationAdapter({ ...f.ports, policy: () => policy, approval: {
+      publish: async () => { policy.autoApprove.enabled = true; }, wait: async () => "approve",
+    } });
+    const proof = await adapter.prove();
+    expect(proof.policyDigest).toBe(approvedDigest);
+    await expect(adapter.promote(f.fence)).rejects.toMatchObject({ code: "integration_stale_proof" });
+    expect(git(["rev-parse", "HEAD"], f.base)).toBe(f.job.target.capturedBaseSha);
+  }, 60000);
+  test("gate context mutation cannot change the held canonical scope", async () => {
+    const f = await fixture();
+    const adapter = new SelfEditIntegrationAdapter({ ...f.ports, run: async (command, context) => {
+      (context.job.target as { baseRef: string }).baseRef = "refs/heads/foreign";
+      (context.job.authorization.commands as unknown[]).length = 0;
+      return f.ports.run(command, context);
+    } });
+    const proof = await adapter.prove();
+    expect(proof.commandDigest).toBe(createHash("sha256").update(JSON.stringify(f.job.authorization.commands)).digest("hex"));
+    expect((await adapter.promote(f.fence)).phase).toBe(P.Handoff);
+  }, 60000);
 });

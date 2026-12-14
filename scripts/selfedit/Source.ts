@@ -32,6 +32,8 @@ export const SelfEditSourceFailureCode = {
   ParentInvocationUnavailable: "source_parent_invocation_unavailable", DelegateBindingRefused: "source_delegate_binding_refused", ParentCallUncommitted: "source_parent_call_uncommitted",
   ChildFenceStale: "source_child_fence_stale", ChildWorkspaceRefused: "source_child_workspace_refused", ChildProvenanceRefused: "source_child_provenance_refused",
   ToolUnavailable: "source_tool_unavailable", ToolDenied: "source_tool_denied", ToolNotLoaded: "source_tool_not_loaded", ToolUnserved: "source_tool_unserved", ToolNeedsApproval: "source_tool_needs_approval",
+  ParentCaptureUnavailable: "source_parent_capture_unavailable", PreparationAuthorityRefused: "source_preparation_authority_refused", ParentTurnRefused: "source_parent_turn_refused",
+  ParentHolderRefused: "source_parent_holder_refused", ParentProvenanceRefused: "source_parent_provenance_refused", CredentialRefused: "source_credential_refused", ParentPolicyRefused: "source_parent_policy_refused",
 } as const;
 /** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
@@ -44,6 +46,13 @@ export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourc
     case "self_edit_original_tool_not_loaded": return SelfEditSourceFailureCode.ToolNotLoaded;
     case "self_edit_original_tool_unserved": return SelfEditSourceFailureCode.ToolUnserved;
     case "self_edit_original_tool_needs_approval": return SelfEditSourceFailureCode.ToolNeedsApproval;
+    case "Original parent invocation is unavailable for capture": return SelfEditSourceFailureCode.ParentCaptureUnavailable;
+    case "Canonical preparation receipt or execution authority differs": return SelfEditSourceFailureCode.PreparationAuthorityRefused;
+    case "Parent turn is not the recorded self-edit invocation": return SelfEditSourceFailureCode.ParentTurnRefused;
+    case "Actual parent turn is not held by this worker": return SelfEditSourceFailureCode.ParentHolderRefused;
+    case "Actual job parent provenance is unavailable": return SelfEditSourceFailureCode.ParentProvenanceRefused;
+    case "Trusted credential materialization refused": return SelfEditSourceFailureCode.CredentialRefused;
+    case "Original parent policy receipt is missing, invalid or altered": return SelfEditSourceFailureCode.ParentPolicyRefused;
     case "Actual parent invocation is unavailable for delegation": return SelfEditSourceFailureCode.ParentInvocationUnavailable;
     case "Configured parent delegate differs": return SelfEditSourceFailureCode.DelegateBindingRefused;
     case "Delegation must name its committed running parent call": return SelfEditSourceFailureCode.ParentCallUncommitted;

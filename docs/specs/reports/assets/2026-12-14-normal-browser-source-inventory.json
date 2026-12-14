@@ -1,0 +1,361 @@
+{
+  "version": 2,
+  "sourceHead": "37eacdeb8ec66b1d7054e23a57695dba21f57317",
+  "purpose": "Source/hunk extraction inventory,not whole-branch/file authorization; extracted tree requires its own rebuild/tests",
+  "files": [
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/lib.rs",
+      "sha256": "1c9997bd844c63796abd43af95e8d0749de005eba5d168386d8a2767b9997107",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/desktop_bootstrap.rs",
+      "sha256": "6d1e93d394b9faa941e78fe026f704ba5b4f46a0321bd94caeab26d9a114ef94",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/managed_desktop.rs",
+      "sha256": "2564b6df3bff6fef288251d46e88243e7b3ebced7617339cb1efff947a24f51d",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/desktop_scope.rs",
+      "sha256": "0c81ff06fdcf0129088b36da53a6bf8cd5a4cc95485c69651751076efb68d5e6",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/browser_parent.rs",
+      "sha256": "00fcc524c272a5ed2f695c42b799ca91acb4a09a40e0e45b48d2eb0dde1da3dd",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/supervisor.rs",
+      "sha256": "94a4d9c98a61e45215faa4ac3a2920579c7832971f909d36411b449e3e8418da",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/managed_engine.rs",
+      "sha256": "2f0cdc1cd74b675bd1bae84584ae9b4f3af353fc084bdcfbcc4486dd749364ca",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/reviewed_artifact.rs",
+      "sha256": "1621c3818a9326409d24f30b987539a40837a97665537a10aafaf2d9b173101e",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/capabilities/default.json",
+      "sha256": "7d4545fdca4d65f832773239a9b982509609a080298f36451372c98179e6b8a8",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src/native/Managed.ts",
+      "sha256": "f86f24245d5ae3f4177212f976c91bd7bbc2a2a5473a660c001b8022338e1023",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src/native/Tauri.ts",
+      "sha256": "46f82deeff57aeca315b0592c442dbe33b63ee646a1bd79383380c53562195b5",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src/sidecar/Manager.ts",
+      "sha256": "02190aaefab8f5dc2b95e92c4ebbf795e469e1dc446334eccb6f7ec6d93f010f",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src/sidecar/Managed.ts",
+      "sha256": "8cb6bcec7c4a0673acd6b25e20fb6c30bbadbc009c270439455365b506be1362",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src/connection/Managed.ts",
+      "sha256": "5a9a40ea94349c3286203dc6d2851bd7d4f7f86d3a1f2ca23cb6507a218d0bf3",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/DeploymentAdmission.ts",
+      "sha256": "16958373aa65706b2e443c2275d04bf34c947be1f5bef64f24063811bf671216",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/DeploymentControl.ts",
+      "sha256": "3f59bd62831c2860baa6043885831dfedf9a5d4684d466c6c1f324cf1f749c45",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/Serve.ts",
+      "sha256": "120dc25cdc0b0ad8e3d3c489a6cf5ea56afafb9212f1d961509229ca6d8c30ed",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/Server.ts",
+      "sha256": "3270c88f7564c2577c58851674f263d6fbac86fbdc60deb09144f34520bd9777",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/native/BrowserCustody.ts",
+      "sha256": "845910b680614d9540d7821054f49af44296f113393d3a62ede6a868b164564c",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/native/BrowserController.ts",
+      "sha256": "c32acec66c54cc0d0530dcd9108aef7139e845292c8427ea8ca9edf2c75256e7",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/selfedit/PromotionLease.rs",
+      "sha256": "8dbe93fb684cff74db9ff36f0615e22f48e1e98303aaf78cf706e7de02ee0831",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/selfedit/ManagedOwner.rs",
+      "sha256": "39bc54463b116196cc8dd9f07ab15ec105342b2c7b02ca716beea7e9e686338d",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/selfedit/ManagedBrowser.rs",
+      "sha256": "05b2ab96d7762884e0bb68bd494d66a3e7f1550e38ed2426786337b30f83fe20",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/selfedit/ManagedOwner.ts",
+      "sha256": "b3bf056d6111686bb8fae1f3133846347a234482b3f3f1c5abd95e5a7011e91f",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/selfedit/DesktopController.ts",
+      "sha256": "ebf627a2f31e5df0ef8c1122a809778522d0c0aa3dcb27bf34dba6f45943f1f4",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/selfedit/DesktopControllerEntry.ts",
+      "sha256": "1f973de13fb8ae9a3991eb0050a055693a2b64c7fa54e900a220d5525811c92e",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/Modules.ts",
+      "sha256": "cba5cd632bcf0c5fc0425d0a7b30f11355ffbfecc6c3eea4b7affe5bb103b23d",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src/native/ManagedQuit.ts",
+      "sha256": "49017faef088934c49d5848e072de6696261d412fb1373302540e554f744d624",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/desktop_installation.rs",
+      "sha256": "e5c5e414fb0411971f7e0d63c5d8d98c6f0c437822d9b8c80432fff3d5005167",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/normal_provider.rs",
+      "sha256": "b9f6e7e42c86c7046e753528bbd8d47564cd9451a9b3f8bfb1991e94e2dc032d",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/acceptance_credential.rs",
+      "sha256": "a66bf97eb926e8b8997324bc1421d6ca3d6e57448627dfc39481aab09de162f2",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/native_fixture.rs",
+      "sha256": "72e4411e0e9f3439fed844254da29c3d73e2a86aa6e340a5fb2cda543f7cc4dc",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/src/native_fixture_evidence.rs",
+      "sha256": "a80b642f3977f426c2d455fe626ce4f33928117ffea44c62f495564edf70a5c5",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/build.rs",
+      "sha256": "802704c7ce8cb96367008182cf3f20b3641bf99d3d0d258c118b843f18191137",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/src-tauri/tauri.windows.conf.json",
+      "sha256": "757ba41d88c3835557e6410fccb53a5337ad1ebaa85ca45eabfbf7ac52d86c99",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/scripts/PrepareManagedDesktop.ts",
+      "sha256": "a6c802c47b92391de7b894a9fbb86848eb9d05ef84055550e841378d73bb4fb0",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/scripts/BuildManagedDesktop.ts",
+      "sha256": "004c5c3ab62c37bc4ca11e0153f50c738f8a580e01dd30dba8897618cf7b785b",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/scripts/RunManagedDesktop.ts",
+      "sha256": "75ed02c43cb99fcd934c585c360ec0b7a9bc5aae00fdb568dc0dc1f400d8ee44",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/scripts/PrepareSidecar.ts",
+      "sha256": "4ce207bb06405240818ec6f63cd8dbae43159a63e87780cdc933e0115eeae55c",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-app/scripts/Tauri.ts",
+      "sha256": "eb2b613583eaba8c9a4ccb52c2986bbcf2212ff08ab03a782cd55e146ea1ea2c",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/DesktopProfile.ts",
+      "sha256": "98978dcb9fbf30d2ec6aac83de0b6615e1d3763df384ed9e5816624c4ead0e50",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/ManagedDesktopEntry.ts",
+      "sha256": "037b0f180e481cef7c0a469aefa5b47dc5a09dce6d7acd8278a39ed7c1ac581e",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "apps/agent-harness-api/src/index.ts",
+      "sha256": "7f415de1ec2363b36f3b0ee3f69fa90a5aaf09368e1ddc97e2340cc5681500c5",
+      "scope": "only named additive baseline hunks; preserve existing main remainder"
+    },
+    {
+      "path": "scripts/selfedit/ManagedDesktopOuter.rs",
+      "sha256": "c8ae9bb1fb9cfd8c8ed88b902ad6f8acf5071c59c819ac8ad5c0ced5adeaa7d3",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "scripts/SelfEditSwap.ts",
+      "sha256": "f71555878dfa9e8d09629910a98695f50a45e73195091603a8b5b6e917bd9908",
+      "scope": "only named additive baseline hunks; preserve existing main remainder"
+    },
+    {
+      "path": "scripts/selfedit/Lock.ts",
+      "sha256": "e202fb9ba91f47096d213a0cdd3c23ddae5818ac200416b5d96807e28e2f6509",
+      "scope": "only named additive baseline hunks; preserve existing main remainder"
+    },
+    {
+      "path": "scripts/selfedit/SwapFiles.ts",
+      "sha256": "0a04ccfdcf164509652f85282291550c81f9acb49060765802f19a569cd618b6",
+      "scope": "only named additive baseline hunks; preserve existing main remainder"
+    },
+    {
+      "path": "scripts/BuildSidecar.ts",
+      "sha256": "e476f8365277b01ba970636d00ac3c014846eb2d892f16577ce0ce85f7bb5045",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "packages/core/src/selfedit/Deployment.ts",
+      "sha256": "fb42c8ca957006734adc97e7e7a18b11a6e4f7279f38344357ac2599d982cd7f",
+      "scope": "reviewed baseline/native/browser lifetime and installation prerequisite; no full-job entry activation"
+    },
+    {
+      "path": "package.json",
+      "sha256": "6912bd5f948ce0261ef46edd300825e7bbb85255d1350fcfdb4f4bca6f66e557",
+      "scope": "only named additive baseline hunks; preserve existing main remainder"
+    }
+  ],
+  "symbols": [
+    {
+      "path": "scripts/SelfEditSwap.ts",
+      "name": "SwapProcessOptions",
+      "sha256": "f233b849194b80c20f0d645a43914e366b98615f7bcbef44177458d7a936ba4f",
+      "startLine": 14,
+      "text": "export type SwapProcessOptions = { program: string; args: readonly string[]; workingDirectory: string; input?: string; env: Readonly<Record<string, string>>; signal: AbortSignal; timeoutMs: number };"
+    },
+    {
+      "path": "scripts/SelfEditSwap.ts",
+      "name": "runSwapProcess",
+      "sha256": "ea761fbca2a47f57cdb9cdb1da98cf5bbf965d4ea2ca018a414ca6f2dc173119",
+      "startLine": 16,
+      "text": "export function runSwapProcess(options: SwapProcessOptions): Promise<{ exitCode: number; stdout: string }> {\n  assertSwapDirectory(options.workingDirectory);\n  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 120_000 || options.signal.aborted) return Promise.reject(new Error(\"swap_process_refused\"));\n  return new Promise((resolveResult, reject) => {\n    const child = spawn(options.program, [...options.args], { cwd: options.workingDirectory, env: { ...options.env }, stdio: [\"pipe\", \"pipe\", \"pipe\"], windowsHide: true });\n    let stdout = \"\"; let size = 0; let aborted = false; let stopTimer: ReturnType<typeof setTimeout> | undefined;\n    const stop = () => {\n      if (aborted) return;\n      aborted = true;\n      child.kill();\n      stopTimer = setTimeout(() => reject(new Error(\"swap_process_exit_unknown\")), 2000);\n    };\n    const timeout = setTimeout(stop, options.timeoutMs);\n    options.signal.addEventListener(\"abort\", stop, { once: true });\n    child.stdout.on(\"data\", (data: Buffer) => { size += data.length; if (size > 64 * 1024) stop(); else stdout += data.toString(\"utf8\"); });\n    child.stderr.on(\"data\", (data: Buffer) => { size += data.length; if (size > 64 * 1024) stop(); });\n    child.stdin.on(\"error\", stop);\n    child.once(\"error\", () => { cleanup(); reject(new Error(\"swap_process_unavailable\")); });\n    child.once(\"close\", (code) => { cleanup(); if (aborted || code === null) reject(new Error(\"swap_process_stopped\")); else resolveResult({ exitCode: code, stdout }); });\n    function cleanup() { clearTimeout(timeout); clearTimeout(stopTimer); options.signal.removeEventListener(\"abort\", stop); }\n    child.stdin.end(options.input ?? \"\");\n  });\n}"
+    },
+    {
+      "path": "scripts/selfedit/Lock.ts",
+      "name": "canonicalSelfEditPath",
+      "sha256": "4dfdaa5080cccc1e6d1b811008e6fc49e21552a906ff208f0a8496497968cff8",
+      "startLine": 18,
+      "text": "export function canonicalSelfEditPath(path: string): string {\n  const absolute = resolve(path).replace(/^\\\\\\\\\\?\\\\(?=[A-Za-z]:\\\\)/, \"\");\n  // Refuse remote/UNC roots before any filesystem access; S4 fences cover local volumes only.\n  if (process.platform === \"win32\" && !/^[A-Za-z]:[\\\\/]/.test(absolute)) throw new Error(\"promotion_nonlocal_path\");\n  for (let p = absolute;;) {\n    if (lstatSync(p).isSymbolicLink()) throw new Error(\"promotion_lease_link\");\n    const parent = dirname(p); if (parent === p) break; p = parent;\n  }\n  return realpathSync(absolute).replace(/^\\\\\\\\\\?\\\\(?=[A-Za-z]:\\\\)/, \"\");\n}"
+    },
+    {
+      "path": "scripts/selfedit/SwapFiles.ts",
+      "name": "assertSwapPath",
+      "sha256": "2d41a4ebaffd37f7487fc27f7145b27e3106eb33a28bfffed8e83d2d344b226b",
+      "startLine": 6,
+      "text": "function assertSwapPath(path: string, kind: \"file\" | \"directory\"): void {\n  if (!isAbsolute(path) || path.startsWith(\"\\\\\\\\\") || path.startsWith(\"//\")) throw new Error(\"swap_nonlocal_path\");\n  for (let current = resolve(path);;) {\n    if (existsSync(current) && lstatSync(current).isSymbolicLink()) throw new Error(\"swap_reparse_path\");\n    const parent = dirname(current);\n    if (parent === current) break;\n    current = parent;\n  }\n  if (existsSync(path) && (kind === \"file\" ? !lstatSync(path).isFile() : !lstatSync(path).isDirectory())) throw new Error(\"swap_path_kind\");\n}"
+    },
+    {
+      "path": "scripts/selfedit/SwapFiles.ts",
+      "name": "assertSwapFile",
+      "sha256": "045e4c430080739ed8ef924458a2f98430036befc44b0aff04c7e17777ab4831",
+      "startLine": 16,
+      "text": "export function assertSwapFile(path: string): void { assertSwapPath(path, \"file\"); }\nexport function assertSwapDirectory(path: string): void { assertSwapPath(path, \"directory\"); if (!existsSync(path)) throw new Error(\"swap_directory_missing\"); }\nexport function swapDigest(path: string): string {\n  assertSwapFile(path);\n  // Bound memory and close the read handle before activation or replacement.\n  const fd = openSync(path, \"r\");\n  const hash = createHash(\"sha256\"); const buffer = Buffer.allocUnsafe(64 * 1024);\n  try { for (;;) { const size = readSync(fd, buffer, 0, buffer.length, null); if (size === 0) break; hash.update(buffer.subarray(0, size)); } }\n  finally { closeSync(fd); }\n  return hash.digest(\"hex\");\n}"
+    },
+    {
+      "path": "scripts/selfedit/SwapFiles.ts",
+      "name": "assertSwapDirectory",
+      "sha256": "62072dd09f1a0e6c80f0cfdde4a16a1591e3f84caa12d2329067db5bd6e6652d",
+      "startLine": 17,
+      "text": "export function assertSwapDirectory(path: string): void { assertSwapPath(path, \"directory\"); if (!existsSync(path)) throw new Error(\"swap_directory_missing\"); }\nexport function swapDigest(path: string): string {\n  assertSwapFile(path);\n  // Bound memory and close the read handle before activation or replacement.\n  const fd = openSync(path, \"r\");\n  const hash = createHash(\"sha256\"); const buffer = Buffer.allocUnsafe(64 * 1024);\n  try { for (;;) { const size = readSync(fd, buffer, 0, buffer.length, null); if (size === 0) break; hash.update(buffer.subarray(0, size)); } }\n  finally { closeSync(fd); }\n  return hash.digest(\"hex\");\n}"
+    },
+    {
+      "path": "scripts/selfedit/SwapFiles.ts",
+      "name": "swapDigest",
+      "sha256": "b41844d506bad86a2c4f65d42ecb36c9b39de4f4311d870b9babf91a605b68d7",
+      "startLine": 18,
+      "text": "export function swapDigest(path: string): string {\n  assertSwapFile(path);\n  // Bound memory and close the read handle before activation or replacement.\n  const fd = openSync(path, \"r\");\n  const hash = createHash(\"sha256\"); const buffer = Buffer.allocUnsafe(64 * 1024);\n  try { for (;;) { const size = readSync(fd, buffer, 0, buffer.length, null); if (size === 0) break; hash.update(buffer.subarray(0, size)); } }\n  finally { closeSync(fd); }\n  return hash.digest(\"hex\");\n}"
+    },
+    {
+      "path": "packages/core/src/selfedit/Deployment.ts",
+      "name": "SELF_EDIT_DEPLOYMENT_ID_PREFIX",
+      "sha256": "f84d82bac719f0b49f17c6252f457f821064e02aa79fcca6d4ba3f5dc7307e4f",
+      "startLine": 2,
+      "text": "export const SELF_EDIT_DEPLOYMENT_ID_PREFIX = \"deployment:\";"
+    },
+    {
+      "path": "packages/core/src/selfedit/Deployment.ts",
+      "name": "selfEditDeploymentId",
+      "sha256": "4705d0c3d2a5ad09cc491156fbb1bd013d7b030242d54e6ac5bfaad7f4559af3",
+      "startLine": 3,
+      "text": "export function selfEditDeploymentId(deploymentFileId: string): string {\n  if (!/^[a-f0-9]{48}$/.test(deploymentFileId)) throw new Error(\"self_edit_deployment_identity_invalid\");\n  return SELF_EDIT_DEPLOYMENT_ID_PREFIX + deploymentFileId;\n}"
+    }
+  ],
+  "normalCommands": [
+    "bun run app:desktop:local:prepare",
+    "bun run app:desktop:local:build",
+    "bun run app:desktop:local:run"
+  ],
+  "baselineMethods": [
+    "constructor",
+    "receipt",
+    "currentLease",
+    "roots",
+    "registeredDirectories",
+    "pin",
+    "queryLaunch",
+    "observeController",
+    "assertDesktopAck",
+    "control",
+    "private request/birth/observation/desktopAck/credential/key/hex helpers required by those methods"
+  ],
+  "excludedActivation": [
+    "DriverEntry/DriverRuntime/DriverDiscovery/DriverRegistration",
+    "Source/Runtime/storage worker manifests and installed execution registration",
+    "self_edit_scan and private job event projection",
+    "Source/Integrate/S6 realPorts/SwapIoProcess workflow",
+    "Git/job effects,automatic source executor",
+    "acceptance fixtures/publishers as normal resource entries"
+  ],
+  "proofs": {
+    "production": "normal-production-final/publication.json",
+    "normalPerson": "normal-browser-normal-v7/publication.json",
+    "normalRows": "normal-browser-normal-v7/retained-journal-native-rows-sanitized-v2.json",
+    "rollback": "normal-data-rollback/evidence.json"
+  },
+  "limits": [
+    "Current tested helper/shared modules contain dormant common APIs; that does not authorize full Source/S6 dispatch",
+    "Add runSwapProcess to existing main SelfEditSwap without replacing legacy remainder or copying current realPorts imports",
+    "Retain existing main Lock functionality; add only canonical path helper plus required imports",
+    "API index receives exact private control/browser bridge exports,not unrelated full-job exports",
+    "Debug-gated native fixture source may remain compile support; acceptance None and fixed normal resource entry prevent fixture activation"
+  ]
+}

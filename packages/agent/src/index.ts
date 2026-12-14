@@ -307,7 +307,7 @@ export type { WorkspaceFolder, WorkspaceFolders } from "./tools/Workspaces";
 export { SEARCH_SKIPPED } from "./tools/FileSearch";
 export { WorkspaceFolderRefused, WorkspaceFolderStore, inFullFolder, validWorkspaceFolder, workspaceFolderStore } from "./tools/WorkspaceFolders";
 export type { ToolCallContext, WorkspaceBaseOverride, WorkspaceFolderOverride, WorkspaceResolver } from "./tools/Workspaces";
-export { AiToolAccess, AiToolErrorKind, aiToolAccessRank, aiToolError } from "./tools/Contract";
+export { AiToolAccess, AiToolErrorKind, aiToolAccessRank, aiToolError, aiToolCompleted, aiToolFailedWith } from "./tools/Contract";
 export { AiSkillSchema } from "./skills/Skill";
 export { aiSkillInvoke, skillArgumentWords } from "./skills/Invoke";
 export type { ISkillInvocation, SkillShell } from "./skills/Invoke";
@@ -321,7 +321,7 @@ export { http as mcpHttp, memory as mcpMemory, stdio as mcpStdio } from "./tools
 export type { IAiMcpTransport } from "./tools/Transports";
 export { SEPARATOR as TOOL_NAME_SEPARATOR } from "./tools/Router";
 export { aiToolListEverything } from "./tools/Contract";
-export type { AiToolError, AiToolSpec, AiUnaskedCall, IAiToolRuntime } from "./tools/Contract";
+export type { AiToolError, AiToolSpec, AiUnaskedCall, IAiToolRuntime, AiToolInvocation, AiToolOutcome, AiToolList } from "./tools/Contract";
 // A screen over every tool result before the model reads it (`ScreenedRuntime`), and what a host gives it (`IAiRedactor`): the PII scrubber, the secrets redactor.
 export { ScreenedRuntime } from "./tools/Screen";
 export type { AiRedaction, IAiRedactor } from "./tools/Screen";

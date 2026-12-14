@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { BrowserControllerPrivatePath, BROWSER_CONTROLLER_CAPABILITY_HEADER } from "@agent-harness/protocol/BrowserAutomation";
-import { createBrowserControllerBridge, type BrowserControllerRelay } from "../../apps/agent-harness-api/src/native/BrowserController";
+import { createBrowserControllerBridge, type BrowserControllerRelay } from "@agent-harness/api/native/BrowserController";
 
 const bootstrap = { controllerInstanceId: "desktop", controllerEpoch: 1, capability: "ab".repeat(32) };
 function fixture() {

@@ -24,6 +24,7 @@ async function fixture() {
     const facts: SelfEditFact[] = [
       { kind: E.RequestValidated, payload: { reservationId: "prepared" } },
       { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/candidate", branch: "candidate", receiptId: "workspace" } } },
+      { kind: E.ParentPolicyCaptured, payload: { parentTurnId: binding.parentTurnId, startAttempt: 1, policyDigest: "f".repeat(64) } },
       { kind: E.BuilderBound, payload: binding }, { kind: E.CandidateCommitted, payload: { candidateSha: "b".repeat(40) } },
       { kind: E.GatesPassed, payload: {} }, { kind: E.ReviewerBound, payload: { ...binding, childSessionId: "reviewer" } }, { kind: E.ReviewAccepted, payload: {} },
       { kind: E.IntegrationCommitted, payload: { integrationBaseSha: "a".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40), trialWorkspace: { workspaceId: "trial", rootPath: "/trial", branch: null, receiptId: "trial" } } },

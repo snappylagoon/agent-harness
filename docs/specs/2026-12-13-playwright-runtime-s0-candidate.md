@@ -16,6 +16,8 @@ The [startup diagnostic follow-up](reports/2026-12-13-playwright-runtime-startup
 
 The [native bootstrap design gate](reports/2026-12-14-playwright-native-bootstrap-design-gate.md) compares supported APIs, ranks native alternatives and describes the trust, build, distribution and signing prerequisites for any custom bootstrap proposal. No custom build or broker redesign has started.
 
+The user's visible in-app browser target is now a separate approved typed-control slice. The [deployment comparison and native control proof](reports/2026-12-14-visible-browser-native-control-proof.md) records actual installed WebView2 accessibility/text/click/result/screenshot execution in a fresh visible disposable surface. Product/DeepSeek integration is pending; this does not change the arbitrary-source execution gate.
+
 ## Artifact index
 
 | Artifact | Owner / implemented behavior |

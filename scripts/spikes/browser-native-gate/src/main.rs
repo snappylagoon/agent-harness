@@ -12,6 +12,7 @@ use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, Webv
 #[path = "../../../../apps/agent-harness-app/src-tauri/src/browser/mod.rs"]
 mod product_browser;
 mod raw;
+mod control_proof;
 fn data_dir(_: &tauri::AppHandle) -> tauri::Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"),
@@ -36,6 +37,7 @@ enum GateMode {
     ProductG1b,
     ProductDock,
     ProductProfile,
+    ControlProof,
 }
 
 fn gate_exit_code(report: &serde_json::Value, protected: &[String], raw_mode: bool) -> i32 {
@@ -324,6 +326,7 @@ fn main() {
         Some("--product-g1b") => GateMode::ProductG1b,
         Some("--product-dock") => GateMode::ProductDock,
         Some("--product-profile") => GateMode::ProductProfile,
+        Some("--control-proof") => GateMode::ControlProof,
         _ => panic!("unknown fixture mode"),
     };
     let cdp_mode = mode == GateMode::RawCdp;
@@ -404,7 +407,9 @@ fn main() {
                 println!("G1 child report: {decoded}");
             }
             let is_worker = path.starts_with("/worker.js");
-            let body = if is_worker {
+            let body = if mode == GateMode::ControlProof {
+                control_proof::page()
+            } else if is_worker {
                 raw::worker_script(port)
             } else if mode == GateMode::ProductDock {
                 "<!doctype html><title>Owned browser fixture</title><h1>Owned native browser</h1><a href='/simple/next'>Ordinary next page</a><input type='file'>".to_string()
@@ -480,6 +485,7 @@ fn main() {
                     }
                 }), LogicalPosition::new(0.,0.), LogicalSize::new(900.,80.))?;
             if raw_mode {
+                if mode == GateMode::ControlProof {control_proof::create(&window,&root,port)?;return Ok(());}
                 if mode == GateMode::ProductG1b {
                   let (target,api)=api_target.clone().expect("API manifest");
                   let command:product_browser::Command=serde_json::from_value(serde_json::json!({"kind":"create","scopeKey":"owned-g1b","paneId":"first","instanceId":"g1b-product","url":target,"apiOrigin":api,"geometry":{"x":0.,"y":80.,"width":900.,"height":570.,"scale":window.scale_factor()?,"revision":1,"visible":true}}))?;

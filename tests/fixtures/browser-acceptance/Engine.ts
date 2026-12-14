@@ -14,6 +14,8 @@ import { browserAcceptanceArguments } from "./Arguments";
 import { AcceptanceStage, AcceptanceFailure, AcceptanceFailureCode, acceptanceFailure, acceptanceReady, assertAcceptanceController, postReleaseFixture } from "./Setup";
 import { ACCEPTANCE_PROFILE } from "./Profile";
 import { materializeAcceptanceConfiguration, readAcceptanceConfiguration } from "./ModelConfiguration";
+import { browserModelEvidence } from "./Evidence";
+import { SessionTurnState } from "@agent-harness/sessions";
 
 const model = ACCEPTANCE_PROFILE.model;
 const names = [...Object.keys(browserToolDescriptions), ...Object.keys(automationCatalogueDescriptions)];
@@ -25,7 +27,7 @@ const heartbeat = setInterval(() => console.log(JSON.stringify({ event: "browser
 let running: Awaited<ReturnType<typeof serve>> = null;
 let directory: string | null = null;
 try {
-  const fixed = browserAcceptanceArguments(process.argv.slice(2)), argv = fixed.argv;
+  const fixed = (() => { try { return browserAcceptanceArguments(process.argv.slice(2)); } catch { throw new AcceptanceFailure(AcceptanceFailureCode.ActivationRefused); } })(), argv = fixed.argv;
   if (argv.includes("--check") || argv.includes("--help")) {
     // Preserve the actual managed engine preflight contract without seeding a fixture or reading provider secrets.
     await serve(argv, process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
@@ -59,7 +61,7 @@ try {
     await host.kernel.mount({ id: "acceptance-real-models", module: "@agent-harness/plugin-models/Catalogue", options: modelSetup.files });
     await host.kernel.mount({ id: "acceptance-real-openai", module: "@agent-harness/plugin-providers/Openai" });
     const selected = resolveModel(host.kernel.root, model);
-    if (selected.providerId !== ACCEPTANCE_PROFILE.providerId) throw new AcceptanceFailure(AcceptanceFailureCode.ProviderMismatch);
+    if (selected.id !== model || selected.providerId !== ACCEPTANCE_PROFILE.providerId || selected.provider.provider.protocol !== ACCEPTANCE_PROFILE.protocol || selected.provider.provider.credentialRef !== ACCEPTANCE_PROFILE.reference || JSON.stringify(selected.provider.provider.connection) !== JSON.stringify(ACCEPTANCE_PROFILE.connection)) throw new AcceptanceFailure(AcceptanceFailureCode.ProviderMismatch);
     const binding = selected.binding(), original = binding.stream.bind(binding);
     binding.stream = async function* (request, route, signal) { if (++modelCalls > 24) throw new AcceptanceFailure(AcceptanceFailureCode.ModelLimit); wireIds.push(String(request.model)); progress(AcceptanceStage.ModelRunning); yield* original(request, route, signal); };
   }
@@ -119,10 +121,11 @@ try {
   const corrected = scripts.items.find(script => script.revision >= 2);
   const initial = corrected ? await host.getAutomationScript({ caller, scriptId: corrected.id, revision: 1 }) : null;
   const calls = await host.withEnv(env => env.uow.toolCalls.ofTurn(output.turn.id));
-  const evidence = { model, provider_id: "deepseek", wire_ids: wireIds, model_calls: modelCalls, tool_calls: calls.length, tool_names: calls.map(call => call.call.name), session_id: session.id, turn_id: output.turn.id, turn_state: output.turn.state, elapsed_ms: Date.now() - started, permission_mode: "manual_with_explicit_fixture_tool_allow_rules", action_receipts: actual.map(action => ({ action_id: action.id, action: action.request.action.kind, state: action.state.phase, outcome: action.state.phase === "terminal" ? action.state.receipt.kind : null })), captures: captures.items, observed_failure: snapshots.some(text => text.includes("FAIL: expected orca")), observed_pass: snapshots.some(text => text.includes("PASS: orca")), immutable_source_correction: Boolean(corrected && initial && corrected.sourceSha256 !== initial.sourceSha256), source_execution: "unavailable_not_attempted", cleanup: host.browserAutomationRelay.cleanupStatus() };
+  const asks = await host.withEnv(env => env.uow.approvalAsks.ofRoot(session.id)), correlation = browserModelEvidence(output.turn.id, calls, actual, captures.items);
+  const evidence = { model, provider_id: ACCEPTANCE_PROFILE.providerId, configuration_sha256: modelSetup?.sha256, wire_ids: wireIds, model_calls: modelCalls, tool_calls: calls.length, tool_names: correlation.tool_receipts.map(call => call.name), session_id: session.id, turn_id: output.turn.id, turn_state: output.turn.state, elapsed_ms: Date.now() - started, permission_mode: "manual_with_explicit_fixture_tool_allow_rules", preauthorized_tool_count: names.length, approval_ask_count: asks.length, ...correlation, action_receipts: actual.map(action => ({ action_id: action.id, action: action.request.action.kind, state: action.state.phase, outcome: action.state.phase === "terminal" ? action.state.receipt.kind : null })), captures: captures.items, observed_failure: snapshots.some(text => text.includes("FAIL: expected orca")), observed_pass: snapshots.some(text => text.includes("PASS: orca")), immutable_source_correction: Boolean(corrected && initial && corrected.sourceSha256 !== initial.sourceSha256), source_execution: "unavailable_not_attempted", cleanup: host.browserAutomationRelay.cleanupStatus() };
   await Bun.write(resolve(directory, "model.done.json"), JSON.stringify(evidence, null, 2));
-  const required = ["open", "navigate", "snapshot", "type", "click", "screenshot"];
-  if (!evidence.observed_failure || !evidence.observed_pass || !evidence.immutable_source_correction || captures.items.length === 0 || !required.every(kind => actual.some(action => action.request.action.kind === kind && action.state.phase === "terminal" && !["refused", "uncertain"].includes(action.state.receipt.kind))) || calls.length > 26 || modelCalls === 0 || wireIds.some(wire => wire !== "deepseek-flash")) throw new Error("positive_native_model_evidence_incomplete");
+  const required = ["open", "navigate", "snapshot", "type", "click", "screenshot", "close"];
+  if (output.turn.state !== SessionTurnState.FinalAnswer || !evidence.action_tool_correlation || !evidence.observed_pass_after_failure || !evidence.capture_manifest_inspected_after_pass || !evidence.immutable_source_correction || captures.items.length === 0 || !required.every(kind => actual.some(action => action.request.action.kind === kind && action.state.phase === "terminal" && !["refused", "uncertain"].includes(action.state.receipt.kind))) || calls.length > 26 || modelCalls === 0 || wireIds.some(wire => wire !== ACCEPTANCE_PROFILE.wireId)) throw new AcceptanceFailure(AcceptanceFailureCode.EvidenceIncomplete);
   progress(AcceptanceStage.Closing);
   await host.browserAutomationRelay.closeInputs();
   progress(AcceptanceStage.Draining);

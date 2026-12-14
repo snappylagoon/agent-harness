@@ -113,7 +113,7 @@ test("startup hint attempt is only a read lower bound and the next fence uses th
   f.move("job", { phase: P.Requested }, 2);
   f.ports.discovery.scan = async () => ({ cursor: 0, complete: true, nextJobId: null, jobs: [oldHint] });
   const originalRead = f.ports.readCanonical, attempts: number[] = [];
-  f.ports.readCanonical = async (id, signal, attempt) => { attempts.push(attempt); return originalRead(id, signal, attempt); };
+  f.ports.readCanonical = async (id, signal, request) => { attempts.push(request.attempt); return originalRead(id, signal, request); };
   const owner = await f.start(); await owner.idle();
   expect(attempts.slice(0, 2)).toEqual([1, 2]);
   expect(f.publications[0]!.fence.attempt).toBe(2);

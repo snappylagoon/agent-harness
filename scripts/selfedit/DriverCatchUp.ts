@@ -49,7 +49,7 @@ export function bindDriverCatchUp(input: { execution: Pick<Extract<SelfEditDrive
       if (statSync(envelope.journal.path).nlink !== 1 || swapDigest(envelope.journal.path) !== plan.journal.digest) throw new Error();
       const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
       if (intent.jobId !== read.job.jobId || intent.sessionId !== read.job.sessionId || intent.attempt !== read.job.attempt) throw new Error();
-      const current = await readCanonical(read.job.jobId, signal, read.job.attempt); signal.throwIfAborted();
+      const current = await readCanonical(read.job.jobId, signal, { sessionId: read.job.sessionId, attempt: read.job.attempt }); signal.throwIfAborted();
       if (!isDeepStrictEqual(current.job, read.job) || swapDigest(plan.journal.path) !== plan.journal.digest) throw new Error();
       const completed = await runDriverRuntimeWorker({ manifest: execution.runtimeWorker, envelope: reference, signal });
       const result = runtimeWorkerResultSchema.parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));

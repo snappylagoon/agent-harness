@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Main/dev checkpoint and missing proof](reports/2026-12-14-main-dev-proof-status.md) | Pending: complete committed dev inventory, accepted main baseline and explicit build/runtime/self-edit promotion gates |
 | [Native Windows runner architecture investigation](reports/2026-12-14-playwright-native-architecture-e6dcc44835d0.md) | Historical investigation: capability and station boundaries; retained for dev provenance |
 | [Native Windows runner options](reports/2026-12-14-playwright-native-options-c83614b4fe0c.md) | Historical investigation: measured alternatives and limits; no production isolation claim |
 | [Native Windows runner startup investigation](reports/2026-12-14-playwright-native-startup-339414578e92.md) | Historical investigation: bounded startup experiments and failed controls retained |

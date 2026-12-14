@@ -4,7 +4,7 @@ import { Scope } from "@agent-harness/protocol";
 import type { IHost } from "@agent-harness/host";
 import { AiCallerKind, AiCallerSchema, withTimeout } from "@agent-harness/core";
 
-import { scopeAllows } from "./Auth";
+import { admitHostTenant, scopeAllows } from "./Auth";
 import type { ApiCaller } from "./Auth";
 import { HEAD_STREAMS, HOST_BINDINGS, HOST_STREAMS } from "./Bindings";
 import type { Binding, StreamBinding } from "./Bindings";
@@ -73,13 +73,14 @@ function methodOf(name: string): MethodDef {
 }
 
 /** The caller of a call, after the scope the method declares has been checked against the token's. */
-function admit(method: MethodDef, caller: ApiCaller | null): ApiCaller {
+function admit(host: IHost, method: MethodDef, caller: ApiCaller | null): ApiCaller {
   if (method.scope === Scope.Public) {
     return caller ?? ANONYMOUS;
   }
   if (caller === null) {
     throw new ApiError(WireErrorCode.Unauthenticated, "a token is required");
   }
+  admitHostTenant(host, caller);
   if (!scopeAllows(caller.scopes, method.scope)) {
     throw new ApiError(WireErrorCode.ForbiddenScope, `this token lacks the scope ${method.scope}`, { required: method.scope });
   }
@@ -128,7 +129,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
     if (method.stream !== undefined) {
       throw new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is a subscription: subscribe to it`, { method: method.method });
     }
-    const caller = admit(method, input.caller);
+    const caller = admit(host, method, input.caller);
     const binding: Binding | undefined = HOST_BINDINGS[method.method];
     if (binding === undefined) {
       throw new ApiError(WireErrorCode.NotImplemented, `${method.method} is not implemented yet: the host has no ${method.host === "NEW" ? "method for it" : method.host}`, { method: method.method, host: method.host });
@@ -160,7 +161,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       if (method.stream === undefined) {
         throw new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is not a subscription`, { method: method.method });
       }
-      const caller = admit(method, input.caller);
+      const caller = admit(host, method, input.caller);
       const binding: StreamBinding | undefined = HOST_STREAMS[method.method];
       if (binding === undefined) {
         throw new ApiError(WireErrorCode.NotImplemented, `${method.method} is not implemented yet: the host has no event source for it`, { method: method.method, host: method.host });
@@ -170,7 +171,17 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       // a log stream with no `after` starts live from the head, and the head is its starting cursor (a client that sees no event can still resume)
       const head = HEAD_STREAMS.has(method.method) && (parsed["after"] === undefined || parsed["after"] === "") ? await (await call.host.bus()).head() : 0;
       const params = head > 0 ? { ...parsed, after: String(head) } : parsed;
-      const events = binding(call, params);
+      const source = binding(call, params);
+      const events = (async function* admitted() {
+        try {
+          for await (const item of source) {
+            admitHostTenant(host, caller);
+            yield item;
+          }
+        } finally {
+          await source.return(undefined);
+        }
+      })();
       const after = typeof params["after"] === "string" && params["after"] !== "" ? params["after"] : "0";
       return { cursor: after, events: await primed(events, prime) };
     } catch (error) {

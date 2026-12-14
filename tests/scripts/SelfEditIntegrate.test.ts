@@ -12,6 +12,8 @@ import type { MikroSessionUnitOfWork } from "@agent-harness/storage/orm/mikro/Un
 import { SelfEditIntegrationAdapter, integrationCommandDigest, type IntegrationPorts } from "../../scripts/selfedit/Integrate";
 import { NativePromotionFence, reserveSelfEditChild } from "../../scripts/selfedit/Lock";
 import { SelfEditSourceGit } from "../../scripts/selfedit/SourceGit";
+import { SelfEditArtifactKind } from "../../scripts/selfedit/Artifacts";
+import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { seedSession } from "../db/support";
 import { openTestStore, until } from "../event-bus/StoreSupport";
 
@@ -110,19 +112,36 @@ async function fixture(bulkFiles = 0) {
 }
 
 describe.skipIf(process.platform !== "win32")("S4 real local integration and native fences", () => {
+  test.each(["valid", "companion_changed"] as const)("final script manifest pins the whole reviewed build: %s", async mode => {
+    const f = await fixture(), before = git(["rev-parse", "HEAD"], f.base);
+    const command = f.job.authorization.commands.find(command => command.purpose === "gate")!;
+    const runtime = { program: process.execPath, digest: swapDigest(process.execPath) };
+    writeFileSync(command.argv[2]!, `import{mkdirSync,writeFileSync,readFileSync,statSync}from"node:fs";import{createHash}from"node:crypto";mkdirSync("work/bundle",{recursive:true});writeFileSync("work/bundle/engine.js","export const fixture=true;");writeFileSync("work/bundle/addon.asset","reviewed companion");const file=path=>({path,digest:createHash("sha256").update(readFileSync("work/bundle/"+path)).digest("hex"),bytes:statSync("work/bundle/"+path).size});writeFileSync("work/bundle/manifest.json",JSON.stringify({version:1,tier:"trusted_bun_script",buildId:"fixture",runtime:${JSON.stringify(runtime)},entry:file("engine.js"),assets:[file("addon.asset")]}));`);
+    const adapter = new SelfEditIntegrationAdapter({ ...f.ports, artifact: context => ({ kind: SelfEditArtifactKind.BunScriptBundle, path: join(context.rootPath, "work/bundle/manifest.json") }) });
+    const proof = await adapter.prove(), companion = join(proof.trialPath, "work/bundle/addon.asset");
+    expect(proof.artifactDigest).toBe(swapDigest(proof.artifact.path));
+    if (mode === "companion_changed") {
+      writeFileSync(companion, "tampered companion");
+      let failed = false; try { await adapter.promote(f.fence); } catch { failed = true; }
+      expect(failed).toBe(true); expect(git(["rev-parse", "HEAD"], f.base)).toBe(before);
+    } else {
+      expect((await adapter.promote(f.fence)).phase).toBe(P.Handoff);
+      expect(() => writeFileSync(companion, "changed")).toThrow();
+    }
+  }, 60000);
   test("detached final commit is built/reviewed exactly, then FF updates ref, index and source outcome once", async () => {
     const f = await fixture(); const original = git(["rev-parse", "HEAD"], f.base);
     const proof = await f.adapter.prove();
     expect(proof.gates).toHaveLength(1);
     expect(git(["rev-parse", "HEAD"], f.base)).toBe(original);
     expect(proof.mergeSha).not.toBe(f.job.phase === P.Integrating ? f.job.candidate.candidateSha : "");
-    expect(proof.artifactDigest).toBe(createHash("sha256").update(readFileSync(proof.artifactPath)).digest("hex"));
+    expect(proof.artifactDigest).toBe(createHash("sha256").update(readFileSync(proof.artifact.path)).digest("hex"));
     const promoted = await f.adapter.promote(f.fence);
     expect(promoted).toMatchObject({ phase: P.Handoff, source: { mergeSha: proof.mergeSha, artifactDigest: proof.artifactDigest } });
     expect(git(["rev-parse", "HEAD"], f.base)).toBe(proof.mergeSha);
     expect(git(["write-tree"], f.base)).toBe(proof.treeSha);
     await expect(f.adapter.promote(f.fence)).rejects.toMatchObject({ code: "integration_wrong_phase" });
-    expect(() => writeFileSync(proof.artifactPath, "changed")).toThrow();
+    expect(() => writeFileSync(proof.artifact.path, "changed")).toThrow();
   }, 60000);
   test("real competing native owner is refused and generations advance after release", async () => {
     const f = await fixture(); await f.fence.assert({ jobId: f.job.jobId, attempt: 1, deploymentId: f.job.target.deploymentId });
@@ -140,7 +159,7 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     if (kind === "candidate_changed") writeFileSync(join(f.candidate, "feature.txt"), "uncommitted");
     if (kind === "candidate_branch") git(["switch", "-c", "foreign-candidate"], f.candidate);
     if (kind === "base_branch") git(["switch", "-c", "foreign-base"], f.base);
-    if (kind === "artifact_changed") writeFileSync(proof.artifactPath, "tampered");
+    if (kind === "artifact_changed") writeFileSync(proof.artifact.path, "tampered");
     if (kind === "proof_changed") { const path = join(f.proofs, `${proof.proofId}.json`); const value = JSON.parse(readFileSync(path, "utf8")); value.gates[0].exitCode = 99; writeFileSync(path, JSON.stringify(value)); }
     if (kind === "expired") f.behavior.now = Date.parse(proof.expiresAt);
     if (kind === "policy_changed") f.behavior.policyChanged = true;

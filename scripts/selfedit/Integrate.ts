@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { SelfEditEventKind as E, SelfEditPhase as P, SelfEditChildState, SelfEditCommandPurpose, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditCommandScope, type SelfEditTarget, type SelfEditTrialWorkspace, type SelfEditChildBinding } from "@agent-harness/core";
@@ -14,6 +14,7 @@ import { protectedTouched } from "./Protected";
 import { candidateReviewReport } from "./Review";
 import { SelfEditSourceGit } from "./SourceGit";
 import { NativePromotionFence, withGoldenPromotionFence, canonicalSelfEditPath as canonical } from "./Lock";
+import { SelfEditArtifactKind, selfEditArtifactSchema, selfEditArtifactDigest, selfEditArtifactFiles, type SelfEditArtifact } from "./Artifacts";
 
 export class IntegrationRefused extends Error {
   constructor(readonly code: string) { super(code); this.name = "IntegrationRefused"; }
@@ -26,7 +27,7 @@ export type IntegrationReview = IntegrationPins & { readonly receiptId: string; 
 export type IntegrationCommandResult = { readonly exitCode: number; readonly durationMs: number; readonly receiptId: string; readonly commandDigest: string; readonly errorCount: number };
 export type IntegrationContext = { readonly rootPath: string; readonly deadline: number; readonly job: SelfEditJob; readonly signal?: AbortSignal };
 export type FinalCommitProof = IntegrationPins & {
-  readonly proofId: string; readonly target: SelfEditTarget; readonly trialPath: string; readonly artifactPath: string;
+  readonly proofId: string; readonly target: SelfEditTarget; readonly trialPath: string; readonly artifact: SelfEditArtifact;
   readonly deploymentRoot: string;
   readonly trialWorkspace: SelfEditTrialWorkspace; readonly finalReviewer: SelfEditChildBinding;
   readonly expiresAt: string; readonly commandDigest: string; readonly authorizationDigest: string; readonly policyDigest: string;
@@ -43,7 +44,7 @@ export type IntegrationPorts = {
   /** Existing scoped execution owner: exact authorized argv, isolated env/storage, bounded and screened output. */
   readonly run: (command: SelfEditCommandScope, context: IntegrationContext) => Promise<IntegrationCommandResult>;
   /** Artifact must have been produced by the authorized command manifest, inside the detached trial. */
-  readonly artifact: (context: IntegrationContext) => string;
+  readonly artifact: (context: IntegrationContext) => string | SelfEditArtifact;
   readonly review: (pins: IntegrationPins, context: IntegrationContext) => Promise<IntegrationReview>;
   readonly approval: ApprovalChannel;
   readonly git?: GitRunner;
@@ -60,10 +61,6 @@ function writeReceipt(path: string, value: unknown): void {
   const next = `${path}.next`; const fd = openSync(next, "wx", 0o600);
   try { writeFileSync(fd, JSON.stringify(value)); fsyncSync(fd); } finally { closeSync(fd); }
   renameSync(next, path);
-}
-function artifactDigest(path: string): string {
-  canonical(path); if (!lstatSync(path).isFile()) throw new IntegrationRefused("integration_artifact_not_file");
-  return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
 /** Local Git effects only; job transitions/publication remain in the canonical service, not in an additional actor. */
 export class SelfEditIntegrationAdapter {
@@ -124,8 +121,10 @@ export class SelfEditIntegrationAdapter {
       const beforeReview = job;
       const gates = await this.commands(job, trialPath, signal);
       const context = this.context(job, trialPath, signal);
-      const artifactPath = inside(trialPath, this.ports.artifact(context));
-      const pins: IntegrationPins = { jobId: job.jobId, attempt: job.attempt, baseSha, candidateSha: candidate.candidateSha, mergeSha, treeSha, artifactDigest: artifactDigest(artifactPath) };
+      const submitted = this.ports.artifact(context);
+      const artifact = selfEditArtifactSchema.parse(typeof submitted === "string" ? { kind: SelfEditArtifactKind.File, path: submitted } : submitted);
+      artifact.path = inside(trialPath, artifact.path);
+      const pins: IntegrationPins = { jobId: job.jobId, attempt: job.attempt, baseSha, candidateSha: candidate.candidateSha, mergeSha, treeSha, artifactDigest: selfEditArtifactDigest(artifact) };
       const report = await this.bounded(Math.min(600000, context.deadline - this.now()), signal, scoped => this.ports.review(Object.freeze({ ...pins }), { ...context, signal: scoped }));
       const reviewedJob = await this.read();
       if (reviewedJob.phase !== P.Proving || reviewedJob.finalReviewer.state !== SelfEditChildState.Bound || reviewedJob.attempt !== beforeReview.attempt ||
@@ -137,7 +136,7 @@ export class SelfEditIntegrationAdapter {
         report.accepted !== true || report.unresolvedFindings !== 0) throw new IntegrationRefused("integration_final_review_rejected");
       const review: IntegrationReview = { ...pins, receiptId: report.receiptId, reviewerSessionId: report.reviewerSessionId, accepted: true, unresolvedFindings: 0 };
       await this.current(job, signal); this.clean(trialPath);
-      if (this.git(["rev-parse", "HEAD^{commit}"], trialPath) !== mergeSha || artifactDigest(artifactPath) !== pins.artifactDigest) throw new IntegrationRefused("integration_review_changed_artifact");
+      if (this.git(["rev-parse", "HEAD^{commit}"], trialPath) !== mergeSha || selfEditArtifactDigest(artifact) !== pins.artifactDigest) throw new IntegrationRefused("integration_review_changed_artifact");
       const policy = structuredClone(this.ports.policy());
       const diffStat = parseDiffStat(this.git(["diff", "--stat", baseSha, mergeSha], trialPath));
       diffStat.paths = this.git(["diff", "--name-only", "-z", baseSha, mergeSha], trialPath).split("\0").filter(Boolean);
@@ -152,7 +151,7 @@ export class SelfEditIntegrationAdapter {
         timeoutMs: Math.max(1, Math.min(600000, Date.parse(job.deadline) - this.now())) });
       if (!approved.approved) throw new IntegrationRefused("integration_policy_rejected");
       await this.current(job, signal);
-      const body = { ...pins, target: job.target, trialPath, trialWorkspace, finalReviewer: reviewedJob.finalReviewer.binding, artifactPath, deploymentRoot: canonical(this.ports.deploymentRoot),
+      const body = { ...pins, target: job.target, trialPath, trialWorkspace, finalReviewer: reviewedJob.finalReviewer.binding, artifact, deploymentRoot: canonical(this.ports.deploymentRoot),
         expiresAt: new Date(Math.min(Date.parse(job.deadline), this.now() + 15 * 60_000)).toISOString(), commandDigest: digest(job.authorization.commands),
         authorizationDigest: digest(job.authorization), policyDigest: digest(policy), gates, review, approval: approved.approval };
       const proof: FinalCommitProof = { ...body, proofId: digest(body) };
@@ -169,7 +168,8 @@ export class SelfEditIntegrationAdapter {
     return withGoldenPromotionFence(job.target.baseCheckout, async () => {
       const proof = this.proof(job);
       await fence.pinFile(join(this.ports.proofRoot, `${proof.proofId}.json`));
-      await fence.pinFile(inside(proof.trialPath, proof.artifactPath));
+      inside(proof.trialPath, proof.artifact.path);
+      for (const artifact of selfEditArtifactFiles(proof.artifact)) await fence.pinFile(artifact.path);
       this.validateProof(job, proof);
       const actualBase = this.base(job);
       if (actualBase !== proof.baseSha) return this.fact(job, { kind: E.BaseAdvanced, payload: {} });
@@ -232,7 +232,7 @@ export class SelfEditIntegrationAdapter {
     this.candidate(job, job.proof.workspace.rootPath, proof.candidateSha);
     this.clean(proof.trialPath);
     if (!equalPath(canonical(proof.trialPath), inside(this.ports.trialRoot, proof.trialPath)) || this.git(["rev-parse", "HEAD^{commit}"], proof.trialPath) !== proof.mergeSha ||
-      this.git(["rev-parse", "HEAD^{tree}"], proof.trialPath) !== proof.treeSha || artifactDigest(inside(proof.trialPath, proof.artifactPath)) !== proof.artifactDigest) throw new IntegrationRefused("integration_tampered_proof");
+      this.git(["rev-parse", "HEAD^{tree}"], proof.trialPath) !== proof.treeSha || selfEditArtifactDigest({ ...proof.artifact, path: inside(proof.trialPath, proof.artifact.path) }) !== proof.artifactDigest) throw new IntegrationRefused("integration_tampered_proof");
   }
   private async commands(job: SelfEditJob, rootPath: string, signal?: AbortSignal): Promise<IntegrationCommandResult[]> {
     if (job.authorization.executionMode !== "trusted_same_user") throw new IntegrationRefused("integration_boundary_unavailable");

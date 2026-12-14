@@ -13,6 +13,7 @@ import { openStorage, createStoredBus } from "@agent-harness/storage";
 import { NativePromotionFence, reserveSelfEditChild } from "../../../scripts/selfedit/Lock";
 import { observeSelfEditJobs } from "../../../scripts/selfedit/Observe";
 import { runSelfEditSource } from "../../../scripts/selfedit/Source";
+import { SelfEditArtifactKind } from "../../../scripts/selfedit/Artifacts";
 import { ScriptedGenerator, answer, toolCall } from "../../agent/EngineSupport";
 
 const config = JSON.parse(readFileSync(process.argv[2]!, "utf8")) as { database: string; root: string; base: string; nativeBinary: string; jobId: string; projectId: string; projectRoot: string; sessionId: string; result: string; gate: string; failGate?: boolean };
@@ -79,7 +80,7 @@ try {
         workspacesRoot: join(config.projectRoot, "workspaces"), envSource: join(config.base, ".env"), permittedCredentialNames: ["BUILD_CREDENTIAL"], sameUserExposureAccepted: true,
         syncedExposureAccepted: false, executionMode: job.authorization.executionMode });
       const result = await runSelfEditSource({ host, jobId: job.jobId, startAttempt: 1, preparation, capture, validationStorage: validation, watch: observer!.watch,
-        nativeBinary: config.nativeBinary, deploymentRoot, proofRoot, builder: "builder", reviewer: "reviewer", artifactRelativePath: "artifact.js", credentialNames: {},
+        nativeBinary: config.nativeBinary, deploymentRoot, proofRoot, builder: "builder", reviewer: "reviewer", artifactRelativePath: "artifact.js", artifactKind: SelfEditArtifactKind.File, credentialNames: {},
         resources: { kind: "disposable_direct" }, policy: { protectedPaths: [], maxUsd: 0, autoApprove: { enabled: true, maxFiles: 10, maxInsertions: 100, allowedPaths: ["feature.txt"] } },
         approval: { publish: async () => { throw new Error("fixture_auto_scope_required"); }, wait: async () => null } });
       const rows = await host.withEnv(async env => ({ parent: await env.uow.turns.byExternalRef(host.tenant, `selfedit:${job.jobId}:1`), children: await env.uow.sessions.childrenOf(job.sessionId) }));

@@ -8,17 +8,17 @@ import { canonicalSelfEditPath } from "./Lock";
 import { swapDigest } from "./SwapFiles";
 import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
+import { SwapArtifactKind, scriptBundleFileSchema } from "./Artifacts";
 
 const text = z.string().min(1).max(32768), digest = z.string().regex(/^[a-f0-9]{64}$/);
 const positive = z.number().int().positive().safe();
 const processIdentity = z.strictObject({ pid: positive, createdAt: z.string().regex(/^[0-9]{1,24}$/) });
-const asset = z.strictObject({ path: text, digest, bytes: z.number().int().nonnegative().max(64 * 1024 * 1024) });
-const script = z.strictObject({ program: text, programDigest: digest, script: text, scriptDigest: digest, assets: z.array(asset).max(32) });
+const script = z.strictObject({ program: text, programDigest: digest, script: text, scriptDigest: digest, assets: z.array(scriptBundleFileSchema).max(32) });
 const resource = z.strictObject({ pipeName: z.string().regex(/^[A-Za-z0-9-]{1,100}$/), owner: processIdentity,
   sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/), sourceGeneration: positive, generation: positive });
 const previous = z.strictObject({ launchId: text, connectionRef: text, process: processIdentity, generation: positive, credentialRef: text, artifactDigest: digest, buildId: text });
 const controller = z.strictObject({ launchId: text, process: processIdentity, generation: positive });
-export const desktopControllerRecordSchema = z.strictObject({ version: z.literal(1), tier: z.literal("trusted_bun_script"), clientTier: z.literal("desktop"),
+export const desktopControllerRecordSchema = z.strictObject({ version: z.literal(1), tier: z.literal(SwapArtifactKind.TrustedBunScript), clientTier: z.literal("desktop"),
   helper: z.strictObject({ program: text, digest }), driver: script, engine: script, resource,
   stage: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("prepared") }), z.strictObject({ kind: z.literal("bootstrapped"), previous, controller })]) });
 export type DesktopControllerRecord = z.infer<typeof desktopControllerRecordSchema>;

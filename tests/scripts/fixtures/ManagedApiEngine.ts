@@ -5,6 +5,11 @@ import { createHost } from "@agent-harness/host";
 import { AiCallerSchema } from "@agent-harness/core";
 import { startApiServer, buildId, DeploymentAdmission, DeploymentPurpose, DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, createDeploymentControl, installDeploymentControl, readDeploymentWitness } from "@agent-harness/api";
 import { newSessionApprovalAsk, newSessionTurn, SessionTurnState } from "@agent-harness/sessions";
+import { createBrowserControllerBridge } from "@agent-harness/api";
+import { BROWSER_BOOTSTRAP_ENV,NATIVE_OWNER_REF_ENV,createBrowserNativeAssertion,privateBrowserLifecycle } from "@agent-harness/api/native/BrowserCustody";
+import { BrowserControllerBootstrapWireSchema } from "@agent-harness/protocol/BrowserAutomation";
+import { fromWire } from "@agent-harness/protocol";
+import type { BrowserControllerBootstrap } from "@agent-harness/protocol/BrowserAutomation";
 const root = process.argv[2]!; const url = `libsql:${join(root, "engine.db").replaceAll("\\", "/")}`;
 const caller = AiCallerSchema.parse({ id: "fixture" });
 const host = await createHost({
@@ -31,8 +36,16 @@ const retained = await host.withEnv(async (env) => {
 });
 writeFileSync(join(root, "session.json"), JSON.stringify({ sessionId: session.id, ...retained, cursor: await (await host.bus()).head(), buildId: buildId() }));
 const admission = new DeploymentAdmission(process.env[DEPLOYMENT_RECEIPT_ENV]!, Number(process.env[DEPLOYMENT_GENERATION_ENV]),process.env[DEPLOYMENT_BOOTSTRAP_ENV]==="1"?DeploymentPurpose.Bootstrap:DeploymentPurpose.Job);
-const server = await startApiServer({ host, deploymentAdmission: admission });
-const remove = installDeploymentControl(createDeploymentControl(host, server, admission, () => readDeploymentWitness(url)), (line) => console.log(line));
+let browser:ReturnType<typeof privateBrowserLifecycle>|undefined;
+let bridge:ReturnType<typeof createBrowserControllerBridge>|undefined;
+if(process.env[BROWSER_BOOTSTRAP_ENV]){
+  const native=await createBrowserNativeAssertion(process.env[NATIVE_OWNER_REF_ENV]!);
+  bridge=createBrowserControllerBridge({relay:host.browserAutomationRelay,onControllerChanged:host.browserAutomationRelay.bindController,assertLive:async(reference)=>browser&&admission.phase==="open"?browser.assertLive(reference):{active:false,...reference}});
+  browser=privateBrowserLifecycle(bridge,native);
+  await browser.install(fromWire(BrowserControllerBootstrapWireSchema,BrowserControllerBootstrapWireSchema.parse(JSON.parse(process.env[BROWSER_BOOTSTRAP_ENV]!)))as BrowserControllerBootstrap,AbortSignal.timeout(5000));
+}
+const server = await startApiServer({ host, deploymentAdmission: admission,...(bridge?{browserController:bridge}:{}) });
+const remove = installDeploymentControl(createDeploymentControl(host, server, admission, () => readDeploymentWitness(url),browser), (line) => console.log(line));
 console.log(JSON.stringify({ event: "listening", port: new URL(server.url).port ? Number(new URL(server.url).port) : 80 }));
 let closing: Promise<void> | null = null;
 const stop = () => closing ??= (async () => { remove(); await server.stop(); writeFileSync(join(root, "clean-stop.json"), "{}"); process.exit(0); })();

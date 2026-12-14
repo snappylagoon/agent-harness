@@ -65,7 +65,7 @@ describe("board logic", () => {
     ["a delegate switched to the whole chat", true, 3, DELEGATE_TASKS.Whole, { kind: "whole", switchable: true }],
     ["a delegate without an issue label sees the whole chat, nothing to switch to", true, null, DELEGATE_TASKS.Own, { kind: "whole", switchable: false }],
   ])("tasksScopeOf: %s", (_name, isDelegate, own, choice, scope) => {
-    expect(tasksScopeOf(isDelegate, own, choice)).toEqual(scope);
+    expect(tasksScopeOf(isDelegate, own, choice)).toEqual(scope as never);
   });
 
   test.each([

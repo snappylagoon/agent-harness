@@ -553,7 +553,7 @@ export function screenTests(): void {
         expect(ui.view.queryByLabelText("Search session list")).toBeNull();
         expect(within(list).getByRole("tab", { name: "Tools" }).getAttribute("aria-selected")).toBe("true");
         // the page: the option's title and what it is for, then its content in the panel
-        const panel = ui.view.getByRole("tabpanel");
+        const panel = await ui.view.findByRole("tabpanel");
         expect(panel.getAttribute("aria-labelledby")).toBe("settings-tab-tools");
         expect(ui.view.getByRole("heading", { name: "Tools", level: 2 })).toBeTruthy();
         await waitFor(() => within(panel).getByRole("region", { name: "Tool catalogue" }));

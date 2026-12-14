@@ -1,7 +1,15 @@
 mod browser;
-// The Rust shell is deliberately small. Everything about the engine (spawn the API sidecar, read its listening line, poll /healthz, give the
-// page the URL and the token, stop it) is TypeScript in `src/sidecar/` so it is tested; this file only does what the page cannot:
-//   - register the plugins the page calls (shell for the sidecar, dialog, notification, opener),
+mod managed_desktop;
+#[cfg(windows)]
+mod browser_parent;
+mod supervisor;
+#[cfg(windows)]
+pub(crate) use supervisor::reviewed_artifact;
+#[cfg(windows)]
+mod desktop_bootstrap;
+// Native custody owns reviewed startup, engine stdin, process birth and resource handles. The page consumes only guarded connection offers.
+// This entry also:
+//   - registers dialog, notification, opener and the retained managed transport,
 //   - make the app data folder (the sidecar's working directory),
 //   - the tray icon, and keeping the app alive in it when the window is closed (so approvals still notify),
 //   - a Quit that first asks the page to stop the sidecar (`quit-requested`), then exits (`quit`), or exits on its own after a timeout,
@@ -263,18 +271,21 @@ async fn frame_headers(url: String) -> Result<Vec<(String, String)>, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(managed_desktop::NativeDesktopState::default())
         .register_uri_scheme_protocol(UI_SCHEME, serve_ui_file)
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+        .invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
         .on_page_load(|view,payload|{
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}
         })
         .setup(|app| {
+            #[cfg(windows)]
+            browser::install_relay(std::sync::Arc::new(browser_parent::RetainedBrowserRelay::new(app.handle().clone())))?;
             // The sidecar runs here; a relative libSQL path in its plugins file lands in this folder.
             std::fs::create_dir_all(data_dir(app.handle())?)?;
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { MemoryBus } from "@agent-harness/event-bus";
 import { EventType } from "@agent-harness/event-bus";
 
-import { ANSWER, busApprovalChannel, requestApproval } from "../../scripts/selfedit/Approval";
+import { ANSWER, busApprovalChannel, requestApproval, requestData } from "../../scripts/selfedit/Approval";
 import type { ApprovalChannel, ApprovalRequest } from "../../scripts/selfedit/Approval";
 import { parsePolicy } from "../../scripts/selfedit/Policy";
 import { ApprovalBy, ApprovalDecision, buildProof, parseProof } from "../../scripts/selfedit/Proof";
@@ -22,6 +22,7 @@ const bundle = (path: string): ProofBundle =>
 
 const SAFE = bundle("docs/a.md");
 const RISKY = bundle("src/a.ts");
+const CONTEXT = { sessionId: "session", jobId: "job", attempt: 1, baseSha: "a".repeat(40), candidateSha: "b".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40), artifactDigest: "e".repeat(64), policyDigest: "f".repeat(64) };
 
 function fakeChannel(answer: "approve" | "reject" | null): ApprovalChannel & { asked: ApprovalRequest[] } {
   const asked: ApprovalRequest[] = [];
@@ -32,6 +33,17 @@ const run = (proof: ProofBundle, channel: ApprovalChannel, files: Record<string,
   requestApproval({ bundle: proof, policy: POLICY, channel, now: () => AT, newId: () => "ap1", dir: "out", writer: { mkdir: () => undefined, write: (path, text) => void (files[path] = text) } });
 
 describe("requestApproval", () => {
+  test.each([{ sessionId: " " }, { jobId: "" }, { attempt: 0 }])("invalid job approval scope %j cannot publish an unscoped question", async patch => {
+    const channel = fakeChannel("approve");
+    await expect(requestApproval({ bundle: RISKY, policy: POLICY, channel, now: () => AT, newId: () => "approval", context: { ...CONTEXT, ...patch } })).rejects.toThrow("approval_scope_required");
+    expect(channel.asked).toEqual([]);
+  });
+  test("a final-commit policy question pins evidence and the existing session privacy path", async () => {
+    const channel = fakeChannel("approve");
+    await requestApproval({ bundle: RISKY, policy: POLICY, channel, now: () => AT, newId: () => "approval", context: CONTEXT });
+    expect(requestData(channel.asked[0]!)).toMatchObject({ session_id: CONTEXT.sessionId, job_id: CONTEXT.jobId, attempt: 1,
+      evidence: { merge_sha: CONTEXT.mergeSha, artifact_digest: CONTEXT.artifactDigest, policy_digest: CONTEXT.policyDigest } });
+  });
   test("a bundle inside the policy is approved by the policy and nobody is asked", async () => {
     const channel = fakeChannel(null);
     const outcome = await run(SAFE, channel);
@@ -57,6 +69,17 @@ describe("requestApproval", () => {
 });
 
 describe("busApprovalChannel", () => {
+  test("a scoped approval ignores an answer without the exact request identity", async () => {
+    const bus = new MemoryBus(); const channel = busApprovalChannel(bus, () => new Promise(() => undefined));
+    let answered = false;
+    const pending = requestApproval({ bundle: RISKY, policy: POLICY, channel, now: () => AT, newId: () => "scoped", context: CONTEXT }).then(result => { answered = true; return result; });
+    await Bun.sleep(20);
+    await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { approval_id: "scoped", decision: "approve" } });
+    await Bun.sleep(20); expect(answered).toBe(false);
+    const asked = (await bus.read([EventType.SelfEditApprovalRequested], 0, 10)).events[0]!;
+    await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { ...asked.data, decision: "approve" } });
+    expect((await pending).approved).toBe(true);
+  });
   test("publishes the request and returns the answer of that id", async () => {
     const bus = new MemoryBus();
     const channel = busApprovalChannel(bus, () => new Promise(() => undefined));

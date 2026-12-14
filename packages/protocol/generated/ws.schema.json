@@ -227,7 +227,7 @@
     },
     "notifications.answer_self_edit": {
       "transport": "rest+ws",
-      "scope": "notifications:write",
+      "scope": "admin:operator",
       "params": "notifications.answer_self_edit.params",
       "result": "notifications.answer_self_edit.result"
     },

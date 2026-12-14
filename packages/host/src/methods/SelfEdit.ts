@@ -7,7 +7,7 @@ import type { IHost } from "../Host";
 type SelfEditHost = Pick<IHost, "kernel" | "tenant" | "withEnv">;
 export type SelfEditCallerInput = { readonly caller: AiCaller };
 async function run(host: SelfEditHost, work: (service: SelfEditJobsService) => Promise<SelfEditJob>): Promise<SelfEditJob> {
-  return host.withEnv(env => work(new SelfEditJobsService({ uow: env.uow, tenant: host.tenant, access: liveAccess(host.kernel.root) })));
+  return host.withEnv(env => work(new SelfEditJobsService({ uow: env.uow, tenant: host.tenant, access: liveAccess(host.kernel.root), ...(env.redactor === null ? {} : { redactor: env.redactor }) })));
 }
 export function hostCreateSelfEditJob(host: SelfEditHost, input: SelfEditCallerInput & CreateSelfEditInput): Promise<SelfEditJob> {
   const { caller, ...request } = input;

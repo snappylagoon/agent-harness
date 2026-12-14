@@ -433,6 +433,13 @@
                         "items": {
                           "type": "object",
                           "properties": {
+                            "purpose": {
+                              "type": "string",
+                              "enum": [
+                                "candidate",
+                                "gate"
+                              ]
+                            },
                             "argv": {
                               "minItems": 1,
                               "maxItems": 64,
@@ -450,6 +457,7 @@
                             }
                           },
                           "required": [
+                            "purpose",
                             "argv",
                             "timeout_ms"
                           ],
@@ -50697,7 +50705,7 @@
         ],
         "x-method": "notifications.answer_self_edit",
         "x-transport": "rest+ws",
-        "x-scope": "notifications:write",
+        "x-scope": "admin:operator",
         "x-host": "NEW",
         "x-host-status": "NEW",
         "x-idempotent": false,
@@ -50804,6 +50812,32 @@
             },
             "x-error-codes": [
               "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: self_edit_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_not_found"
+            ]
+          },
+          "409": {
+            "description": "Error: self_edit_conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "self_edit_conflict"
             ]
           },
           "500": {

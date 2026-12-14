@@ -6,10 +6,12 @@ import { Id, Timestamp } from "../wire/Primitives";
 const text = z.string().trim().min(1).max(2048).regex(/^[^\x00-\x1f\x7f]+$/);
 export const SelfEditExecutionMode = { TrustedSameUser: "trusted_same_user", EnforcedLoopback: "enforced_loopback" } as const;
 export type SelfEditExecutionMode = (typeof SelfEditExecutionMode)[keyof typeof SelfEditExecutionMode];
+export const SelfEditCommandPurpose = { Candidate: "candidate", Gate: "gate" } as const;
+export type SelfEditCommandPurpose = (typeof SelfEditCommandPurpose)[keyof typeof SelfEditCommandPurpose];
 const argument = z.string().max(2048).regex(/^[^\x00-\x1f\x7f]*$/);
 const authorization = z.strictObject({ worktree: z.literal(true), env_copy: z.boolean(), local_merge: z.boolean(), restart: z.boolean(),
   execution_mode: z.enum(SelfEditExecutionMode),
-  commands: z.array(z.strictObject({ argv: z.array(argument).min(1).max(64).refine(argv => argv[0]!.trim().length > 0), timeout_ms: z.number().int().min(1).max(600000) })).min(1).max(16),
+  commands: z.array(z.strictObject({ purpose: z.enum(SelfEditCommandPurpose), argv: z.array(argument).min(1).max(64).refine(argv => argv[0]!.trim().length > 0), timeout_ms: z.number().int().min(1).max(600000) })).min(1).max(16).refine(commands => commands.some(command => command.purpose === SelfEditCommandPurpose.Gate)),
 });
 export const SelfEditCreate = z.strictObject({
   request_id: text.max(128), session_id: text.max(128), issue_id: text.max(128).nullable().default(null),

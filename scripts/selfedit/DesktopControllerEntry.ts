@@ -36,4 +36,5 @@ try {
   try { writeFileSync(join(process.cwd(), `desktop-controller-${process.pid}.refusal.json`), JSON.stringify({ event: "desktop_controller_refused", code }), { flag: "wx", mode: 0o600 }); } catch { /* Diagnostics never change custody. */ }
   console.error("desktop_controller_refused"); process.exitCode = 1;
   await reader.cancel().catch(() => undefined);
+  process.exit(1);
 } finally { reader.releaseLock(); }

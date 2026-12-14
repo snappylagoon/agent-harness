@@ -22,6 +22,7 @@ type Row = { readonly caller: typeof ANN; readonly tenant: string; readonly scop
 export const TOKENS: Readonly<Record<string, Row>> = {
   "agha_ann_secret": { caller: ANN, tenant: "default", scopes: ["*"] },
   "agha_reader_secret": { caller: ANN, tenant: "default", scopes: ["sessions:read", "files:read"] },
+  "agha_notifier_secret": { caller: ANN, tenant: "default", scopes: ["notifications:write"] },
   "agha_bob_secret": { caller: BOB, tenant: "default", scopes: ["*"] },
   "agha_other_tenant_secret": { caller: ANN, tenant: "other", scopes: ["*"] },
   "agha_ops_secret": { caller: ANN, tenant: "default", scopes: ["admin:operator"] },

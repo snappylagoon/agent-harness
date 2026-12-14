@@ -51,6 +51,7 @@ export type DispatcherOptions = {
   readonly primeMilliseconds?: number;
   /** Whether the server is stopping: `meta.health` says so. */
   readonly closing?: () => boolean;
+  readonly admission?: (method: string) => boolean;
 };
 
 export interface Dispatcher {
@@ -130,6 +131,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       throw new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is a subscription: subscribe to it`, { method: method.method });
     }
     const caller = admit(host, method, input.caller);
+    if (options.admission?.(method.method) === false) throw new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed");
     const binding: Binding | undefined = HOST_BINDINGS[method.method];
     if (binding === undefined) {
       throw new ApiError(WireErrorCode.NotImplemented, `${method.method} is not implemented yet: the host has no ${method.host === "NEW" ? "method for it" : method.host}`, { method: method.method, host: method.host });
@@ -162,6 +164,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
         throw new ApiError(WireErrorCode.MethodNotAllowed, `${method.method} is not a subscription`, { method: method.method });
       }
       const caller = admit(host, method, input.caller);
+      if (options.admission?.(method.method) === false) throw new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed");
       const binding: StreamBinding | undefined = HOST_STREAMS[method.method];
       if (binding === undefined) {
         throw new ApiError(WireErrorCode.NotImplemented, `${method.method} is not implemented yet: the host has no event source for it`, { method: method.method, host: method.host });

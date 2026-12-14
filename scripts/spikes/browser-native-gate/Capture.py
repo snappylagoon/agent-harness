@@ -5,7 +5,7 @@ def capture(pid,path):
  user=ctypes.WinDLL('user32');gdi=ctypes.WinDLL('gdi32')
  user.SetProcessDpiAwarenessContext.argtypes=[ctypes.c_void_p];user.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
  user.FindWindowW.argtypes=[wintypes.LPCWSTR,wintypes.LPCWSTR];user.FindWindowW.restype=wintypes.HWND
- handle=user.FindWindowW(None,'Browser native gate — isolated fixture') or user.FindWindowW(None,'Browser native dock - owned fixture')
+ handle=user.FindWindowW(None,'Browser native gate — isolated fixture') or user.FindWindowW(None,'Browser native dock - owned fixture') or user.FindWindowW(None,'Owned product browser controller fixture')
  actual=wintypes.DWORD();user.GetWindowThreadProcessId(handle,ctypes.byref(actual))
  if not handle or actual.value!=pid:return False
  rect=wintypes.RECT();user.GetWindowRect(handle,ctypes.byref(rect));width=rect.right-rect.left;height=rect.bottom-rect.top

@@ -12,21 +12,25 @@ import { HARNESS_NAME } from "../../packages/core/src/Identity";
 describe.skipIf(process.platform !== "win32")("Windows external supervisor primitives", () => {
   let binary: string;
   let buildRoot: string;
+  let httpEngine: string;
   beforeAll(() => {
     buildRoot = mkdtempSync(join(tmpdir(), "supervisor-native-build-"));
     binary = join(buildRoot, "supervisor-fixture.exe");
     const result = spawnSync("rustc", ["--edition", "2021", "--cfg", "supervisor_fixture", `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`, "-o", binary], { timeout: 15_000, encoding: "utf8", windowsHide: true });
     if (result.status !== 0) throw new Error(`native fixture compile failed: ${result.stderr}`);
+    httpEngine = join(buildRoot, "http-engine.exe");
+    const compiled = spawnSync(process.execPath, ["build", "--compile", "tests/scripts/fixtures/SupervisorHttpEngine.ts", "--outfile", httpEngine], { timeout: 15000, encoding: "utf8", windowsHide: true });
+    if (compiled.status !== 0) throw new Error("http_fixture_compile_failed");
   });
   afterAll(() => { if (buildRoot) rmSync(buildRoot, { recursive: true, force: true }); });
 
-  async function fixture(run: (f: { root: string; pipe: string; send: (message: string) => Promise<string>; owner: string[] }) => Promise<void>) {
+  async function fixture(run: (f: { root: string; pipe: string; send: (message: string) => Promise<string>; owner: string[] }) => Promise<void>, program?: string) {
     const container = mkdtempSync(join(tmpdir(), "supervisor-windows-"));
     const root = join(container, "private");
     const pipe = `self-edit-fixture-${crypto.randomUUID()}`;
     const create = spawnSync(binary, ["--create-root", root], { timeout: 3000, encoding: "utf8", windowsHide: true });
     expect(create.status).toBe(0);
-    const parent = Bun.spawn([binary, "--fixture-launcher", root, pipe], { env: {}, stdout: "ignore", stderr: "pipe" });
+    const parent = Bun.spawn([binary, "--fixture-launcher", root, pipe, ...(program ? [program] : [])], { env: { SELF_EDIT_UNRELATED_CANARY: "synthetic-unrelated-environment-canary" }, stdout: "ignore", stderr: "pipe" });
     let owner: string[] = [];
     const send = (message: string) => exchangeSupervisorPipe(pipe, message, 1500);
     try {
@@ -81,6 +85,20 @@ describe.skipIf(process.platform !== "win32")("Windows external supervisor primi
     expect(await send("ACCEPT handoff")).toBe("ACCEPTED");
     expect(await send("STATUS")).toBe("IDLE");
   }), 15_000);
+
+  test("native sanitized environment supports SQLite and ephemeral HTTP without inheriting unrelated values", () => fixture(async ({ root, send }) => {
+    expect(await send("ACCEPT http-fixture")).toBe("ACCEPTED");
+    const deadline = Date.now() + 3000;
+    const ready = join(root, "http-fixture.ready.json");
+    while (!existsSync(ready) && Date.now() < deadline) await Bun.sleep(10);
+    expect(existsSync(ready)).toBe(true);
+    const { port } = JSON.parse(readFileSync(ready, "utf8")) as { port: number };
+    const response = await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(1000) });
+    expect(await response.json()).toEqual({ databaseReady: true, unrelatedEnvironmentAbsent: true });
+    expect(await send("CANCEL")).toBe("STOPPED");
+    expect(await send("STATUS")).toBe("IDLE");
+    expect(JSON.parse(readFileSync(join(root, "http-fixture.stopped.json"), "utf8"))).toEqual({ databaseClosed: true, serverClosed: true });
+  }, httpEngine), 15000);
 
   test("kernel pipe and durable files have protected current-user and SYSTEM DACLs", () => fixture(async ({ root, send, owner }) => {
     await send("ACCEPT handoff");

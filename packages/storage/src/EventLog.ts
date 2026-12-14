@@ -30,6 +30,8 @@ export type EventDeadLetterRecord = {
 export interface IEventLog {
   /** Appends in the unit's transaction; returns the stored event with its `seq`. */
   append(event: EventAppend): Promise<BusEvent>;
+  /** Exact retained event identity, without scanning or exposing another session's event history. */
+  get(id: string): Promise<BusEvent | null>;
   /** Events with seq > `after`, in seq order, at most `limit`; `types` (exact types) is an optional SQL prefilter. */
   read(after: number, limit: number, types?: readonly string[]): Promise<BusEvent[]>;
   /** The highest seq ever given (0 when none); never goes backwards, even when every row was trimmed. */

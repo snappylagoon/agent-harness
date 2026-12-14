@@ -3,7 +3,8 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addWorktree, runGit } from "@agent-harness/plugin-projects";
+import { addWorktree, runGit as executeGit, trustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { SelfEditExecutionMode } from "@agent-harness/core";
 import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
 import type { SelfEditPreparationPorts, SelfEditPreparationRequest } from "@agent-harness/sessions/selfedit";
 import { trustedSecretFiles } from "../../packages/sessions/src/selfedit/SecretFiles";
@@ -12,6 +13,7 @@ import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
 import { fresh } from "../db/support";
 
+const runGit = trustedWorktreeGit(executeGit);
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -26,7 +28,7 @@ function fixture(overrides: Partial<SelfEditPreparationPorts> = {}) {
   // Synthetic bytes, including NUL and non-UTF8. No actual user env is opened.
   const bytes = Buffer.from([65, 61, 255, 0, 10, 68, 65, 84, 65, 66, 65, 83, 69, 95, 85, 82, 76, 61, 108, 105, 118, 101]);
   writeFileSync(join(base, ".env"), bytes);
-  const request: SelfEditPreparationRequest = { jobId: "fixture1", projectId: "project1", repoName: "repo", baseCheckout: base, baseRef: "refs/heads/main", workspacesRoot: workspaces, envSource: join(base, ".env"), permittedCredentialNames: ["A"], sameUserExposureAccepted: true, syncedExposureAccepted: false };
+  const request: SelfEditPreparationRequest = { jobId: "fixture1", projectId: "project1", repoName: "repo", baseCheckout: base, baseRef: "refs/heads/main", workspacesRoot: workspaces, envSource: join(base, ".env"), permittedCredentialNames: ["A"], sameUserExposureAccepted: true, syncedExposureAccepted: false, executionMode: SelfEditExecutionMode.TrustedSameUser };
   const ports: SelfEditPreparationPorts = {
     exclusive: async (_job, fn) => fn(), consumersStopped: async () => true,
     resolveWorkspace: async () => ({ repoName: "repo", repoPath: base, workspacesRoot: workspaces }),
@@ -207,11 +209,12 @@ test("Windows interrupted native copy leaves a private partial that retry reconc
 
 test("preparation Git runs with an explicit environment and disabled checkout hooks", async () => {
   const f = fixture(); const observed: string[][] = [];
+  mkdirSync(join(f.base, ".git", "hooks"), { recursive: true });
   writeFileSync(join(f.base, ".git", "hooks", "post-checkout"), "#!/bin/sh\necho ran > unexpected-hook\n", { mode: 0o755 });
   const adapter = new SelfEditPreparationAdapter({ ...f.ports, git: (args, cwd, options) => {
     observed.push(Object.keys(options?.environment ?? {}).sort());
     expect(args.slice(0, 2)).toEqual(["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`]);
-    return runGit(args, cwd, options);
+    return executeGit(args, cwd, options);
   } });
   const receipt = await adapter.prepare(adapter.capture(f.request));
   expect(observed.length).toBeGreaterThan(0);

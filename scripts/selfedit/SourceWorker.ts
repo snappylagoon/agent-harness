@@ -22,7 +22,7 @@ import { reserveSelfEditChild, canonicalSelfEditPath } from "./Lock";
 import { observeSelfEditJobs } from "./Observe";
 import { busApprovalChannel } from "./Approval";
 import { validatePolicy } from "./Policy";
-import { SelfEditArtifactKind } from "./Artifacts";
+import { SelfEditArtifactKind, scriptBundleFiles } from "./Artifacts";
 import { swapDigest } from "./SwapFiles";
 import { runSelfEditSource, SELF_EDIT_CONFIGURATION_DIGEST_METADATA } from "./Source";
 
@@ -36,13 +36,31 @@ export const sourceWorkerCustodySchema = z.strictObject({ helper: z.strictObject
   roots: z.strictObject({ sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/) }), controller });
 export { file as sourceWorkerFileReferenceSchema, processIdentity as sourceWorkerProcessSchema, sourceOperation as sourceWorkerOperationSchema };
 export const sourceWorkerEnvelopeSchema = z.strictObject({ version: z.literal(1), kind: z.literal("source_job"), jobId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/), startAttempt: positive,
-  tenant: text, deploymentId: text, config: file,
+  tenant: text, deploymentId: text, config: file, launch: z.strictObject({ manifest: file }),
   custody: sourceWorkerCustodySchema,
   operation: sourceOperation,
   mode: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("initial") }), z.strictObject({ kind: z.literal("resume"), priorSource: sourceOperation.extend({ controller }) })]), outputPath: text });
 export type SourceWorkerEnvelope = z.infer<typeof sourceWorkerEnvelopeSchema>;
 export const sourceWorkerResultSchema = z.strictObject({ version: z.literal(1), kind: z.literal("source_result"), jobId: text, attempt: positive, revision: z.number().int().nonnegative().safe(), phase: z.enum(P), sourceMerged: z.boolean().nullable(), process: processIdentity });
 export type SourceWorkerResult = z.infer<typeof sourceWorkerResultSchema>;
+
+export function assertSourceWorkerLaunchFlags(flags: readonly string[]): void {
+  if (!flags.includes("--no-install") || !flags.includes("--no-env-file")) throw new Error("source_worker_launch_flags_required");
+}
+async function verifiedLaunch(reference: { path: string; digest: string }) {
+  await readSourceWorkerReference(reference);
+  const bundle = scriptBundleFiles(reference.path);
+  const expected = canonicalSelfEditPath(bundle.entryPath).toLowerCase();
+  if (!process.argv[1] || canonicalSelfEditPath(process.argv[1]).toLowerCase() !== expected || canonicalSelfEditPath(import.meta.path).toLowerCase() !== expected) throw new Error("source_worker_launch_identity_invalid");
+  return bundle;
+}
+/** Observer settlement is first; failure must not skip the runtime's bus/Host/reader teardown. */
+export async function closeSourceWorkerResources(observer: { close(): Promise<void> } | undefined, runtime: Pick<SelfEditRuntime, "close"> | undefined): Promise<void> {
+  let failed = false;
+  try { await observer?.close(); } catch { failed = true; }
+  try { await runtime?.close(); } catch { failed = true; }
+  if (failed) throw new Error("source_worker_cleanup_unconfirmed");
+}
 const operationIntent = z.strictObject({ operationId: z.string().regex(/^[A-Za-z0-9-]{1,128}$/), jobName: text, jobId: text, attempt: positive, sessionId: text,
   owner: z.strictObject({ processId: positive, creationTime: z.string().regex(/^[0-9]{1,24}$/) }) });
 const credentialName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/);
@@ -242,7 +260,7 @@ async function stopped(runtime: SelfEditRuntime, envelope: SourceWorkerEnvelope,
 
 /** Run only in the dedicated native-owned process: environment narrowing is process-wide. */
 export async function runSourceWorker(envelopeReference: { path: string; digest: string }): Promise<void> {
-  if (!process.execArgv.includes("--no-install")) throw new Error("source_worker_no_install_required");
+  assertSourceWorkerLaunchFlags(process.execArgv);
   envelopeReference = file.parse(envelopeReference);
   const envelope = sourceWorkerEnvelopeSchema.parse(await readSourceWorkerReference(envelopeReference));
   const deployment = canonicalSelfEditPath(envelope.custody.roots.deploymentRoot), jobRoot = join(deployment, "jobs", envelope.jobId), sourceRoot = join(jobRoot, "source", String(envelope.startAttempt));
@@ -253,6 +271,18 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   }
   noLinks(dirname(envelope.outputPath));
   if (existsSync(envelope.outputPath)) throw new Error("source_worker_output_already_exists");
+  const launch = await verifiedLaunch(envelope.launch.manifest);
+  const signal = AbortSignal.timeout(30000);
+  const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: jobRoot, signal });
+  const ownIntent = await intentAt(envelope.operation.intent, envelope.operation.directory);
+  if (ownIntent.jobId !== envelope.jobId || ownIntent.attempt !== envelope.startAttempt || ownIntent.owner.processId !== envelope.custody.controller.process.pid || ownIntent.owner.creationTime !== envelope.custody.controller.process.createdAt) throw new Error("source_worker_current_operation_invalid");
+  // BEGIN is the existing unconditional controller Job Object membership proof.
+  // Read-only custody/PIN replies alone never authorize opening captured storage.
+  try { await native.beginJob(envelope.jobId, envelope.startAttempt, envelope.deploymentId, signal); }
+  catch { throw new Error("source_worker_membership_unconfirmed"); }
+  for (const file of launch.files) await native.pin(file.path, signal);
+  if (!isDeepStrictEqual(await verifiedLaunch(envelope.launch.manifest), launch)) throw new Error("source_worker_launch_identity_invalid");
+  const own = selfEditProcessIdentity();
   const config = sourceWorkerConfigSchema.parse(await readSourceWorkerReference(envelope.config));
   const options = sourceWorkerHostOptions(config, envelope), policy = validatePolicy(await readSourceWorkerReference(config.source.policy));
   below(jobRoot, config.source.policy.path);
@@ -263,10 +293,6 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   process.env["SystemRoot"] = root; process.env["SystemDrive"] = resolve(root).slice(0, 2); process.env["PATH"] = dirname(git); process.env["PATHEXT"] = ".EXE";
   const resolvedGit = Bun.which("git", { PATH: dirname(git) });
   if (!resolvedGit || canonicalSelfEditPath(resolvedGit).toLowerCase() !== git.toLowerCase()) throw new Error("source_worker_git_resolution_invalid");
-  const signal = AbortSignal.timeout(30000);
-  const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: jobRoot, signal });
-  const ownIntent = await intentAt(envelope.operation.intent, envelope.operation.directory), own = selfEditProcessIdentity();
-  if (ownIntent.jobId !== envelope.jobId || ownIntent.owner.processId !== envelope.custody.controller.process.pid || ownIntent.owner.creationTime !== envelope.custody.controller.process.createdAt) throw new Error("source_worker_current_operation_invalid");
   for (const [path, expected] of [[envelopeReference.path, envelopeReference.digest], [envelope.config.path, envelope.config.digest], [envelope.operation.intent.path, envelope.operation.intent.digest], [config.source.policy.path, config.source.policy.digest], [helper, envelope.custody.helper.digest], [git, config.git.digest]] as const) {
     await native.pin(path, signal); if (swapDigest(path) !== expected) throw new Error("source_worker_pinned_reference_changed");
   }
@@ -279,7 +305,6 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
     if (ownIntent.attempt !== initial.attempt || ownIntent.sessionId !== initial.sessionId || envelope.startAttempt !== initial.attempt || join(canonicalSelfEditPath(initial.target.repoIdentity), "self-edit-source-owner").toLowerCase() !== envelope.custody.roots.sourceRoot.toLowerCase()) throw new Error("source_worker_job_operation_mismatch");
     if (envelope.mode.kind === "initial" ? initial.phase !== P.Requested : initial.parentPolicy.state !== PS.Captured) throw new Error("source_worker_initial_or_retained_authority_unavailable");
     if (envelope.mode.kind === "resume") retainedBindings(initial);
-    await native.beginJob(initial.jobId, initial.attempt, initial.target.deploymentId, AbortSignal.timeout(10000));
     observer = await observeSelfEditJobs({ bus: active.bus, tenant: initial.tenant, deploymentId: initial.target.deploymentId, unitOfWork: () => active.observerStorage.unitOfWork(), changed: () => {}, failed: error => { observedFailure = error; } });
     const preparationReservation = join(jobRoot, "preparation-reservation"), proofRoot = join(jobRoot, "proofs");
     for (const path of [preparationReservation, proofRoot]) { if (!existsSync(path)) mkdirSync(path, { mode: 0o700 }); noLinks(path); await trustedSecretFiles.restrictDirectory(path); }
@@ -302,7 +327,7 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
       builder: config.source.builder, reviewer: config.source.reviewer, artifactKind: config.source.artifactKind, artifactRelativePath: config.source.artifactRelativePath,
       credentialNames: config.source.credentialNames, policy, approval: busApprovalChannel(active.bus), resources: { kind: "managed", owner: native } });
     if (observedFailure) throw new Error("source_worker_observer_unconfirmed");
-  } finally { await observer?.close(); await runtime?.close(); }
+  } finally { await closeSourceWorkerResources(observer, runtime); }
   if (!result) throw new Error("source_worker_outcome_unconfirmed");
   const fd = openSync(envelope.outputPath, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
   try { writeFileSync(fd, JSON.stringify(sourceWorkerResultSchema.parse({ version: 1, kind: "source_result", jobId: result.jobId, attempt: result.attempt, revision: result.revision, phase: result.phase, sourceMerged: selfEditSourceMerged(result), process: { pid: own.processId, createdAt: own.creationTime } }))); fsyncSync(fd); }
@@ -316,7 +341,7 @@ if (import.meta.main) {
     await runSourceWorker({ path: args[1]!, digest: args[3]! });
     process.exit(0);
   } catch (error) {
-    const known = ["source_worker_private_reference_invalid", "source_worker_custody_scope_invalid", "source_worker_controller_unconfirmed", "source_worker_job_scope_invalid", "source_worker_module_not_installed", "source_worker_storage_scope_invalid", "source_worker_host_configuration_invalid", "source_worker_initial_or_retained_authority_unavailable", "source_worker_program_digest_invalid", "source_worker_git_resolution_invalid", "source_worker_runtime_open_unconfirmed", "source_worker_preparation_capture_unconfirmed", "source_worker_no_install_required"];
+    const known = ["source_worker_private_reference_invalid", "source_worker_custody_scope_invalid", "source_worker_controller_unconfirmed", "source_worker_job_scope_invalid", "source_worker_module_not_installed", "source_worker_storage_scope_invalid", "source_worker_host_configuration_invalid", "source_worker_initial_or_retained_authority_unavailable", "source_worker_program_digest_invalid", "source_worker_git_resolution_invalid", "source_worker_runtime_open_unconfirmed", "source_worker_preparation_capture_unconfirmed", "source_worker_launch_flags_required", "source_worker_launch_identity_invalid", "source_worker_membership_unconfirmed", "source_worker_cleanup_unconfirmed"];
     console.error(error instanceof Error && known.includes(error.message) ? error.message : "source_worker_refused"); process.exit(1);
   }
 }

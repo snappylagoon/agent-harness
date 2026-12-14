@@ -5,13 +5,14 @@ import type { MikroUnit } from "../Unit";
 import { emitEvent } from "./Emit";
 import { BrowserActionOutcome } from "@agent-harness/core";
 
-const row = (record: BrowserAutomationRecord) => ({ id: record.id, tenant: record.tenant, sessionId: record.sessionId, callerId: record.callerId, requestId: record.requestId, revision: record.revision, phase: record.state.phase, kind: record.kind, sha256: record.kind === "capture" ? record.candidate.sha256 : null, record });
+const row = (record: BrowserAutomationRecord) => ({ id: record.id, tenant: record.tenant, sessionId: record.sessionId, callerId: record.callerId, requestId: record.requestId, revision: record.revision, phase: record.state.phase, kind: record.kind, sha256: record.kind === "capture" ? record.candidate.sha256 : null, nativeRelease: record.kind === "capture" ? record.nativeRelease : null, record });
 export class MikroBrowserAutomation implements IBrowserAutomationRepository {
   constructor(private readonly unit: MikroUnit) {}
   async get(id: string): Promise<BrowserAutomationRecord | null> { return (await this.unit.one<{ record: BrowserAutomationRecord }>(BrowserAutomationRecordEntity, { id }))?.record ?? null; }
   async byRequest(kind: BrowserAutomationRecord["kind"], tenant: string, sessionId: string, callerId: string, requestId: string): Promise<BrowserAutomationRecord | null> { return (await this.unit.one<{ record: BrowserAutomationRecord }>(BrowserAutomationRecordEntity, { kind, tenant, sessionId, callerId, requestId }))?.record ?? null; }
   async list(kind: BrowserAutomationRecord["kind"], sessionId: string, limit: number): Promise<BrowserAutomationRecord[]> { return (await this.unit.rows<{ record: BrowserAutomationRecord }>(BrowserAutomationRecordEntity, { kind, sessionId }, { orderBy: { id: "asc" }, limit })).map(result => result.record); }
-  async pendingCaptures(limit: number) { return (await this.unit.rows<{ record: Extract<BrowserAutomationRecord, { kind: "capture" }> }>(BrowserAutomationRecordEntity, { kind: "capture", phase: { $in: ["staged", "stored", "cleanup_pending"] } }, { orderBy: { id: "asc" }, limit })).map(result => result.record); }
+  async pendingCaptures(tenant: string, limit: number) { return (await this.unit.rows<{ record: Extract<BrowserAutomationRecord, { kind: "capture" }> }>(BrowserAutomationRecordEntity, { tenant, kind: "capture", nativeRelease: "released", phase: { $in: ["staged", "stored", "cleanup_pending"] } }, { orderBy: { id: "asc" }, limit })).map(result => result.record); }
+  async pendingActions(tenant: string, limit: number) { return (await this.unit.rows<{ record: Extract<BrowserAutomationRecord, { kind: "action" }> }>(BrowserAutomationRecordEntity, { tenant, kind: "action", phase: { $ne: "terminal" } }, { orderBy: { id: "asc" }, limit })).map(result => result.record); }
   async add(record: BrowserAutomationRecord): Promise<BrowserAutomationRecord> {
     const inserted = await this.unit.use(em => em.createQueryBuilder(BrowserAutomationRecordEntity).insert(row(record) as never).onConflict().ignore().execute("run"));
     const stored = await this.byRequest(record.kind, record.tenant, record.sessionId, record.callerId, record.requestId);

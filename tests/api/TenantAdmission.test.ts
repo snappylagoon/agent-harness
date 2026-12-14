@@ -10,7 +10,7 @@ import type { Running } from "./Support";
 afterAll(cleanup);
 const who = (tenant: string, caller = ANN): ApiCaller => ({ caller, tenant, scopes: [Scope.Any], tokenId: "synthetic" });
 
-async function fixture(tenant = "default") {
+async function fixture(tenant = "default", primeMilliseconds = 5) {
   let current = who(tenant);
   const auth: IAuth = {
     authenticators: () => ["synthetic"],
@@ -19,7 +19,7 @@ async function fixture(tenant = "default") {
       return { ...row, ok: true, by: "synthetic" } as IAuthResult;
     },
   };
-  const running = await startServer({ tenant, auth }, { ws: { revalidateSeconds: 0.05, heartbeatSeconds: 60 }, dispatcher: { primeMilliseconds: 5 } });
+  const running = await startServer({ tenant, auth }, { ws: { revalidateSeconds: 0.05, heartbeatSeconds: 60 }, dispatcher: { primeMilliseconds } });
   return { ...running, remap: (row: ApiCaller) => { current = row; } };
 }
 
@@ -172,5 +172,20 @@ test("direct subscriptions refuse delivery after the Host tenant changes", async
     await running.host.kernel.replace("host-tenant", { options: { tenant: "foreign" } });
     await (await running.host.bus()).publish({ type: EventType.UiPluginChanged, source: "synthetic", subject: null, data: { tenant: "foreign" } });
     await expect(stream.events.next()).rejects.toMatchObject({ code: "forbidden_scope" });
+  } finally { abort.abort(); await stream.events.return(undefined); }
+});
+
+test.each(["unchanged", "remounted"] as const)("a primed replay item checks %s Host authority at delivery", async (authority) => {
+  const running = await fixture("default", 1000);
+  const { session } = await running.host.createSession({ caller: ANN });
+  const abort = new AbortController();
+  const stream = await running.server.dispatch.subscribe({ method: "events.subscribe", params: { types: ["session.created"], after: "0" }, caller: who("default"), signal: abort.signal });
+  try {
+    if (authority === "remounted") {
+      await running.host.kernel.replace("host-tenant", { options: { tenant: "foreign" } });
+      await expect(stream.events.next()).rejects.toMatchObject({ code: "forbidden_scope" });
+    } else {
+      expect((await stream.events.next()).value).toMatchObject({ event: { data: { session_id: session.id } } });
+    }
   } finally { abort.abort(); await stream.events.return(undefined); }
 });

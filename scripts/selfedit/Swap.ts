@@ -60,6 +60,8 @@ export type SwapOwner = {
   endpoint(credentialRef: string, role: "previous" | "candidate", signal: AbortSignal): Promise<PrivateEndpoint>;
 };
 export type SwapIo = {
+  assertStopped(): Promise<void>;
+  pinArtifact(artifact: SwapArtifact, path?: string): Promise<void>;
   storage(operation: "snapshot" | "inspect", source: string, destination: string | null, expected: StorageWitness | null, signal: AbortSignal): Promise<SnapshotProof>;
   place(source: string, destination: string, expectedDigest: string, signal: AbortSignal): Promise<void>;
   preflight(program: string, args: readonly string[], snapshot: string, signal: AbortSignal): Promise<{ compatible: boolean; schemaVersion: number }>;
@@ -119,6 +121,7 @@ export class SwapEffects {
     if (intent) return this.reconcile(request, effect, signal);
     this.facts.write(operation, "intent", { effectId: effect.effectId, kind: effect.kind }, intentSchema);
     try {
+      await this.io.assertStopped();
       const observed = await this.perform(request, effect, signal);
       if (observed.kind !== SupervisorResultKind.Unknown) this.facts.write(operation, "result", observed, supervisorResultSchema);
       return observed;
@@ -133,6 +136,7 @@ export class SwapEffects {
     const saved = this.facts.read(operation, "result", supervisorResultSchema);
     if (saved) return saved;
     try {
+      await this.io.assertStopped();
       const result = await this.observeEffect(request, effect, signal);
       if (result.kind !== SupervisorResultKind.Unknown) this.facts.write(operation, "result", result, supervisorResultSchema);
       return result;
@@ -169,6 +173,7 @@ export class SwapEffects {
     switch (effect.kind) {
       case SupervisorEffectKind.Drain: {
         if (swapDigest(this.plan.previous.path) !== this.plan.previous.digest || swapDigest(this.plan.candidate.path) !== this.plan.candidate.digest) return absent();
+        await this.io.pinArtifact(this.plan.previous); await this.io.pinArtifact(this.plan.candidate);
         swapArtifactInvocation(this.plan.previous); swapArtifactInvocation(this.plan.candidate);
         this.facts.write("pointer_before", "result", { before: this.activePointer() }, pointerBeforeSchema);
         const frozen = await this.owner.freeze(request.credentialRef, effect.effectId, signal);
@@ -199,6 +204,7 @@ export class SwapEffects {
         if (!this.facts.read("preflight", "result", completed)) return absent();
         await this.verifySnapshot(signal);
         await this.io.place(this.plan.candidate.path, this.immutable, this.plan.candidate.digest, signal);
+        await this.io.pinArtifact(this.plan.candidate, this.immutable);
         this.authorize(request, effect, signal);
         const before = this.facts.read("pointer_before", "result", pointerBeforeSchema)!;
         if (JSON.stringify(this.activePointer()) !== JSON.stringify(before.before)) return unknown();
@@ -225,6 +231,7 @@ export class SwapEffects {
     return saved;
   }
   private async preflight(signal: AbortSignal): Promise<SupervisorEffectResult> {
+    await this.io.pinArtifact(this.plan.candidate);
     const invocation = swapArtifactInvocation(this.plan.candidate);
     const report = await this.io.preflight(invocation.program, invocation.args, this.snapshot, signal);
     if (!report.compatible || report.schemaVersion < this.plan.database.expectedSchemaVersion) return absent();

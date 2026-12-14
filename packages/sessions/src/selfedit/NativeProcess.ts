@@ -16,7 +16,7 @@ export interface SelfEditOwnedProcessInput {
   readonly operationId: string; readonly executable: string; readonly arguments: readonly string[];
   readonly cwd: string; readonly environment: Readonly<Record<string, string>>; readonly timeoutMs: number;
   readonly receiptPath: string; readonly signal: AbortSignal;
-  readonly receive: (chunk: Buffer) => void;
+  readonly receive: (chunk: Buffer, stream: "stdout" | "stderr") => void;
 }
 export interface SelfEditProcessIdentity { readonly processId: number; readonly creationTime: string }
 export interface SelfEditOperationIntent {
@@ -66,8 +66,8 @@ export function runSelfEditOwnedProcess(input: SelfEditOwnedProcessInput): Promi
     const cancel = () => { child.stdin.write("cancel\n"); };
     const timer = setTimeout(() => child.kill(), input.timeoutMs + 15_000);
     input.signal.addEventListener("abort", cancel, { once: true });
-    const receive = (chunk: Buffer) => { try { input.receive(chunk); } catch { outputRefused = true; cancel(); } };
-    child.stdout.on("data", receive); child.stderr.on("data", receive);
+    const receive = (chunk: Buffer, stream: "stdout" | "stderr") => { try { input.receive(chunk, stream); } catch { outputRefused = true; cancel(); } };
+    child.stdout.on("data", (chunk: Buffer) => receive(chunk, "stdout")); child.stderr.on("data", (chunk: Buffer) => receive(chunk, "stderr"));
     child.stdin.write(`${JSON.stringify({ executable: input.executable, arguments: input.arguments, cwd: input.cwd, environmentNames: Object.keys(input.environment), timeoutMs: input.timeoutMs, operationId: input.operationId, jobName, receiptPath: input.receiptPath, jobId: input.jobId, attempt: input.attempt, sessionId: input.sessionId, ownerProcessId: input.owner.processId, ownerCreationTime: input.owner.creationTime })}\n`);
     if (input.signal.aborted) cancel();
     const close = () => { clearTimeout(timer); input.signal.removeEventListener("abort", cancel); };

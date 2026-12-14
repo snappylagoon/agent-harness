@@ -4,9 +4,12 @@ import { resolve } from "node:path";
 import { z } from "zod";
 import { assertManagedSupervisorAvailable } from "./selfedit/SupervisorLauncher";
 import { snapshotProofSchema } from "./selfedit/Swap";
-import { assertSwapDirectory } from "./selfedit/SwapFiles";
+import { assertSwapDirectory, swapDigest } from "./selfedit/SwapFiles";
+import { SwapArtifactKind, swapArtifactSchema } from "./selfedit/Swap";
 import type { PrivateEndpoint, SwapIo } from "./selfedit/Swap";
 import { PREFLIGHT_EVENT } from "../apps/agent-harness-api/src/PreflightContract";
+import { SelfEditSwapIoProcess } from "./selfedit/SwapIoProcess";
+import type { NativePromotionFence } from "./selfedit/Lock";
 
 export type SwapProcessOptions = { program: string; args: readonly string[]; workingDirectory: string; input?: string; env: Readonly<Record<string, string>>; signal: AbortSignal; timeoutMs: number };
 /** All output stays private until a strict metadata decoder accepts it. Never inherit child stderr/environment. */
@@ -43,11 +46,14 @@ export function parsePreflight(stdout: string): { compatible: boolean; schemaVer
   return { compatible: report.old_build_tolerates && !report.downgrade_refused && report.dropped_columns.length === 0 && report.stored_version !== null && report.build_version >= report.stored_version, schemaVersion: report.build_version };
 }
 
-export type RealSwapOptions = { bunProgram: string; privateWorkingDirectory: string; sanitizedEnv: Readonly<Record<string, string>>; timeoutMs?: number; storageWorker?: string };
+export type RealSwapOptions = { bunProgram: string; privateWorkingDirectory: string; sanitizedEnv: Readonly<Record<string, string>>; fence: NativePromotionFence; sessionId: string; timeoutMs?: number; storageWorker?: string };
 export function realPorts(options: RealSwapOptions): SwapIo {
+  options = { ...options, sanitizedEnv: Object.freeze({ ...options.sanitizedEnv }) };
   const timeoutMs = options.timeoutMs ?? 15_000;
   const worker = options.storageWorker ?? resolve(import.meta.dir, "selfedit/SwapStorageWorker.ts");
-  const run = (program: string, args: readonly string[], signal: AbortSignal, input?: string) => runSwapProcess({ program, args, workingDirectory: options.privateWorkingDirectory, env: options.sanitizedEnv, signal, timeoutMs, input });
+  const workerDigest = swapDigest(worker);
+  const processes = new SelfEditSwapIoProcess(options.fence, options.sessionId, options.privateWorkingDirectory, options.sanitizedEnv);
+  const run = (program: string, args: readonly string[], signal: AbortSignal) => processes.run(program, args, signal, timeoutMs);
   const json = async (endpoint: PrivateEndpoint, path: string, signal: AbortSignal): Promise<unknown> => {
     const url = new URL(endpoint.url);
     if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username || url.password || url.search || url.hash) throw new Error("swap_endpoint_refused");
@@ -67,13 +73,23 @@ export function realPorts(options: RealSwapOptions): SwapIo {
     return JSON.parse(text);
   };
   return {
+    assertStopped: () => processes.assertStopped(),
+    pinArtifact: async (artifact, path) => {
+      const saved = swapArtifactSchema.parse(artifact);
+      await processes.pin(path ?? saved.path, saved.digest);
+      if (saved.kind === SwapArtifactKind.TrustedBunScript) await processes.pin(saved.runtime.program, saved.runtime.digest);
+    },
     storage: async (operation, source, destination, expected, signal) => {
-      const result = await run(options.bunProgram, ["--no-env-file", worker], signal, JSON.stringify({ operation, source, destination, expected }));
+      await processes.pin(worker, workerDigest);
+      const request = await processes.requestFile({ operation, source, destination, expected });
+      const result = await run(options.bunProgram, ["--no-env-file", worker, "--request-file", request], signal);
       if (result.exitCode !== 0) throw new Error("swap_storage_failed");
       return snapshotProofSchema.parse(JSON.parse(result.stdout));
     },
     place: async (source, destination, expectedDigest, signal) => {
-      const result = await run(options.bunProgram, ["--no-env-file", worker], signal, JSON.stringify({ operation: "place", source, destination, expectedDigest }));
+      await processes.pin(worker, workerDigest);
+      const request = await processes.requestFile({ operation: "place", source, destination, expectedDigest });
+      const result = await run(options.bunProgram, ["--no-env-file", worker, "--request-file", request], signal);
       if (result.exitCode !== 0) throw new Error("swap_placement_failed");
     },
     preflight: async (program, args, snapshot, signal) => {

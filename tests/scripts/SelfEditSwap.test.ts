@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, test, setDefaultTimeout } from "bun:test";
 import { Database } from "bun:sqlite";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -12,13 +12,16 @@ import { SupervisorEffectKind, SupervisorResultKind } from "../../scripts/selfed
 import type { SupervisorEffect, SupervisorRequest } from "../../scripts/selfedit/SupervisorContract";
 import { SelfEditSupervisor } from "../../scripts/selfedit/Supervisor";
 import { SupervisorJournal } from "../../scripts/selfedit/SupervisorJournal";
+import { closeSwapIoBuild, swapIoCustody } from "./fixtures/SwapIoCustody";
 
-const roots: string[] = [];
-afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
+setDefaultTimeout(30000);
+const cleanups: (() => Promise<void>)[] = [];
+afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
+afterAll(closeSwapIoBuild);
 const identity = { deploymentId: "fixture", jobId: "job", attempt: 1, leaseGeneration: 1 };
 const oldProcess = { pid: 101, createdAt: "12345" };
-function fixture(tier: "compiled" | "trusted_bun_script" = SwapArtifactKind.Compiled) {
-  const root = mkdtempSync(join(tmpdir(), "swap-effects-")); roots.push(root);
+async function fixture(tier: "compiled" | "trusted_bun_script" = SwapArtifactKind.Compiled) {
+  const custody = await swapIoCustody(); const root = custody.root; cleanups.push(custody.close);
   const database = join(root, "data.sqlite");
   const db = new Database(database);
   db.exec("PRAGMA journal_mode=WAL; CREATE TABLE events(seq INTEGER PRIMARY KEY, id TEXT, data TEXT); CREATE TABLE schema_version(version INTEGER); INSERT INTO schema_version VALUES(1); INSERT INTO events VALUES(1, 'ack-1', 'acknowledged-content')");
@@ -58,7 +61,7 @@ function fixture(tier: "compiled" | "trusted_bun_script" = SwapArtifactKind.Comp
     },
     endpoint: async () => ({ url: "http://127.0.0.1:1", token: "synthetic-private-canary" }),
   };
-  const real = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: root, sanitizedEnv: {}, timeoutMs: 2000 });
+  const real = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: root, sanitizedEnv: custody.environment, fence: custody.fence, sessionId: "fixture-session", timeoutMs: 5000 });
   const io = { ...real, preflight: tier === SwapArtifactKind.Compiled ? async () => ({ compatible: runtime.compatible, schemaVersion: 1 }) : real.preflight, health: async () => runtime.health };
   const effects = new SwapEffects(plan, owner, io);
   const effect = (kind: SupervisorEffectKind): SupervisorEffect => ({ identity, kind, effectId: kind, deadline: Date.now() + 20000 });
@@ -74,7 +77,7 @@ function fixture(tier: "compiled" | "trusted_bun_script" = SwapArtifactKind.Comp
 
 describe("lease-bound Swap effects", () => {
   test("trusted Bun script uses real SQLite preflight, script placement and the exact runtime for candidate and rollback", async () => {
-    const f = fixture(SwapArtifactKind.TrustedBunScript);
+    const f = await fixture(SwapArtifactKind.TrustedBunScript);
     await f.through(SupervisorEffectKind.StartNew);
     const activated = join(f.root, "artifacts", `${f.plan.candidate.digest}.js`);
     expect(swapDigest(activated)).toBe(f.plan.candidate.digest);
@@ -85,8 +88,8 @@ describe("lease-bound Swap effects", () => {
     expect(f.invocations[1]).toEqual({ role: "previous", program: process.execPath, args: ["--no-env-file", f.plan.previous.path] });
     expect(swapDigest(f.database)).toBe(swapDigest(join(f.root, "final-snapshot.sqlite")));
   });
-  test("script runtime digest and explicit tier are mandatory before any launch", () => {
-    const f = fixture(SwapArtifactKind.TrustedBunScript);
+  test("script runtime digest and explicit tier are mandatory before any launch", async () => {
+    const f = await fixture(SwapArtifactKind.TrustedBunScript);
     const artifact = structuredClone(f.plan.candidate);
     if (artifact.kind !== SwapArtifactKind.TrustedBunScript) throw new Error("fixture tier");
     artifact.runtime.digest = "0".repeat(64);
@@ -96,7 +99,7 @@ describe("lease-bound Swap effects", () => {
     expect(f.runtime.spawns).toBe(0);
   });
   test("supervisor executes the vertical slice in order and preserves the last acknowledged content", async () => {
-    const f = fixture();
+    const f = await fixture();
     const supervisor = new SelfEditSupervisor(new SupervisorJournal(join(f.root, "supervisor.journal"), () => undefined), { pid: 300, createdAt: "123456789" }, f.effects.ports());
     supervisor.accept(f.request);
     for (const kind of Object.values(SupervisorEffectKind).filter((kind) => kind !== SupervisorEffectKind.Rollback)) await supervisor.run(f.effect(kind));
@@ -106,23 +109,28 @@ describe("lease-bound Swap effects", () => {
     expect(f.effects.outcome()).toMatchObject({ sourceMerged: true, runtime: "probation" });
   });
   test.each(["running", "unknown"])("%s old process cannot authorize a snapshot or new writer", async (kind) => {
-    const f = fixture(); await f.run(SupervisorEffectKind.Drain);
+    const f = await fixture(); await f.run(SupervisorEffectKind.Drain);
     if (kind === "unknown") f.runtime.previous = { kind: "unknown" };
     expect((await f.run(SupervisorEffectKind.Snapshot)).kind).toBe(SupervisorResultKind.Unknown);
     expect(existsSync(join(f.root, "final-snapshot.sqlite"))).toBe(false);
     expect(f.runtime.spawns).toBe(0);
   });
-  test.each(["artifact", "fence", "preflight"])("%s failure cannot activate an unproven candidate", async (failure) => {
-    const f = fixture(); await f.through(SupervisorEffectKind.StopOld);
+  test("native artifact pin prevents mutation after drain", async () => {
+    const f = await fixture(); await f.through(SupervisorEffectKind.StopOld);
+    expect(() => writeFileSync(f.plan.candidate.path, "tampered")).toThrow();
+    expect(swapDigest(f.plan.candidate.path)).toBe(f.plan.candidate.digest);
+    expect(f.runtime.spawns).toBe(0);
+  });
+  test.each(["fence", "preflight"])("%s failure cannot activate an unproven candidate", async (failure) => {
+    const f = await fixture(); await f.through(SupervisorEffectKind.StopOld);
     if (failure === "fence") f.runtime.fence = false;
     if (failure === "preflight") f.runtime.compatible = false;
     const result = await f.run(SupervisorEffectKind.Snapshot);
-    if (failure === "artifact") { writeFileSync(f.plan.candidate.path, "tampered"); expect((await f.run(SupervisorEffectKind.Activate)).kind).toBe(SupervisorResultKind.Unknown); }
-    else expect(result.kind).not.toBe(SupervisorResultKind.Applied);
+    expect(result.kind).not.toBe(SupervisorResultKind.Applied);
     expect(f.runtime.spawns).toBe(0);
   });
   test("failed candidate health rolls back only after proven stop and checks the old build", async () => {
-    const f = fixture(); await f.through(SupervisorEffectKind.StartNew);
+    const f = await fixture(); await f.through(SupervisorEffectKind.StartNew);
     const altered = new Database(f.database); altered.exec("INSERT INTO events VALUES(2, 'probation-internal', 'discardable')"); altered.close();
     f.runtime.health = false;
     expect((await f.run(SupervisorEffectKind.Check)).kind).toBe(SupervisorResultKind.Absent);
@@ -133,7 +141,7 @@ describe("lease-bound Swap effects", () => {
     expect(f.effects.outcome().runtime).toBe("rolled_back");
   });
   test("cancellation after freeze stops the frozen owner before restarting unchanged data", async () => {
-    const f = fixture(); await f.run(SupervisorEffectKind.Drain);
+    const f = await fixture(); await f.run(SupervisorEffectKind.Drain);
     const before = swapDigest(f.database);
     expect((await f.run(SupervisorEffectKind.Rollback)).kind).toBe(SupervisorResultKind.Applied);
     expect(f.runtime.stops).toBe(1);
@@ -141,14 +149,14 @@ describe("lease-bound Swap effects", () => {
     expect(swapDigest(f.database)).toBe(before);
   });
   test("known artifact refusal before drain leaves the healthy original engine running", async () => {
-    const f = fixture(); writeFileSync(f.plan.candidate.path, "tampered before drain");
+    const f = await fixture(); writeFileSync(f.plan.candidate.path, "tampered before drain");
     expect((await f.run(SupervisorEffectKind.Drain)).kind).toBe(SupervisorResultKind.Absent);
     expect((await f.run(SupervisorEffectKind.Rollback)).kind).toBe(SupervisorResultKind.Applied);
     expect(f.runtime.spawns).toBe(0);
     expect(f.effects.outcome().runtime).toBe("unchanged");
   });
   test.each(["accepted_writes", "unknown_exit"])("%s retains the rollback fence without restoring or spawning", async (failure) => {
-    const f = fixture(); await f.through(SupervisorEffectKind.StartNew);
+    const f = await fixture(); await f.through(SupervisorEffectKind.StartNew);
     if (failure === "accepted_writes" && f.runtime.candidate.kind === "running") f.runtime.candidate.acceptedUserWrites = true;
     else f.owner.stop = async () => "unknown";
     const before = swapDigest(f.database);
@@ -157,7 +165,7 @@ describe("lease-bound Swap effects", () => {
     expect(f.runtime.spawns).toBe(1);
   });
   test("start intent/result gap reconciles the exact native launch without a second spawn", async () => {
-    const f = fixture(); await f.through(SupervisorEffectKind.Activate);
+    const f = await fixture(); await f.through(SupervisorEffectKind.Activate);
     const launch = f.owner.launch;
     f.owner.launch = async (...args) => { await launch(...args); throw new Error("crash_after_spawn"); };
     expect((await f.run(SupervisorEffectKind.StartNew)).kind).toBe(SupervisorResultKind.Unknown);
@@ -166,7 +174,7 @@ describe("lease-bound Swap effects", () => {
     expect(f.runtime.spawns).toBe(1);
   });
   test("torn immutable fact fails closed and never copies its contents into an error", async () => {
-    const f = fixture(); await f.run(SupervisorEffectKind.Drain);
+    const f = await fixture(); await f.run(SupervisorEffectKind.Drain);
     writeFileSync(join(f.root, "freeze.result.json"), '{"token":"synthetic-private-canary"');
     expect((await f.run(SupervisorEffectKind.StopOld)).kind).toBe(SupervisorResultKind.Unknown);
   });
@@ -177,7 +185,7 @@ describe("lease-bound Swap effects", () => {
     expect(parsePreflight('{"event":"preflight","old_build_tolerates":true}')).toBeNull();
   });
   test("real subprocess deadline stops a fixture using its owned child handle", async () => {
-    const f = fixture();
+    const f = await fixture();
     await expect(runSwapProcess({ program: process.execPath, args: ["--no-env-file", "-e", "setInterval(() => {}, 1000)"], workingDirectory: f.root, env: {}, timeoutMs: 25, signal: new AbortController().signal })).rejects.toThrow("swap_process_stopped");
   });
 });

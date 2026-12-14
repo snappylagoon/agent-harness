@@ -1,7 +1,7 @@
 /** Bounded by its owning subprocess runner; stdout contains metadata only. Never run on an unowned database. */
 import { Database } from "bun:sqlite";
-import { closeSync, existsSync, fsyncSync, openSync, statSync } from "node:fs";
-import { placeSwapArtifact, swapDigest } from "./SwapFiles";
+import { closeSync, existsSync, fsyncSync, openSync, readFileSync, statSync } from "node:fs";
+import { assertSwapFile, placeSwapArtifact, swapDigest } from "./SwapFiles";
 
 import type { SnapshotProof, StorageWitness } from "../../apps/agent-harness-api/src/PreflightContract";
 export type { SnapshotProof, StorageWitness } from "../../apps/agent-harness-api/src/PreflightContract";
@@ -45,7 +45,11 @@ export function snapshotSqlite(source: string, destination: string, expected: St
 }
 if (import.meta.main) {
   try {
-    const input = JSON.parse(await Bun.stdin.text()) as { operation: "snapshot" | "inspect" | "place"; source: string; destination?: string; expected?: StorageWitness; expectedDigest?: string };
+    const args = process.argv.slice(2);
+    if (args.length !== 2 || args[0] !== "--request-file") throw new Error("storage_request_refused");
+    assertSwapFile(args[1]!);
+    if (statSync(args[1]!).size > 65536) throw new Error("storage_request_refused");
+    const input = JSON.parse(readFileSync(args[1]!, "utf8")) as { operation: "snapshot" | "inspect" | "place"; source: string; destination?: string; expected?: StorageWitness; expectedDigest?: string };
     if (input.operation === "place") { placeSwapArtifact(input.source, input.destination!, input.expectedDigest!); console.log("{}"); process.exit(0); }
     const result = input.operation === "snapshot" ? snapshotSqlite(input.source, input.destination!, input.expected!) : inspectSqlite(input.source, input.expected);
     console.log(JSON.stringify(result));

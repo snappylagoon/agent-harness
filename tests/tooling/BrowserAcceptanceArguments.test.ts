@@ -3,9 +3,10 @@ import { resolve } from "node:path";
 import { browserAcceptanceArguments } from "../fixtures/browser-acceptance/Arguments";
 const directory = resolve(".tmp/browser-acceptance-arguments"), data = resolve(".tmp/browser-acceptance-data");
 test("fixed cleanup probe aliases are consumed while actual Serve arguments retain exact identity", () => {
-  expect(browserAcceptanceArguments(["--data", data, "--browser-acceptance-mode", "cleanup_probe", "--browser-acceptance-dir", directory, "--port", "0"])).toEqual({ argv: ["--data", data, "--port", "0"], fixture: { mode: "cleanup_probe", directory }, dataDirectory: data });
+  expect(browserAcceptanceArguments(["--data", data, "--browser-acceptance-mode", "cleanup_probe", "--browser-acceptance-dir", directory])).toEqual({ argv: ["--data", data], fixture: { mode: "cleanup_probe", directory }, dataDirectory: data });
 });
 const config = resolve(directory, "configuration.json"), modelArgs = ["--data", data, "--browser-acceptance-mode", "model", "--browser-acceptance-dir", directory, "--browser-acceptance-config", config];
+test.each(["--plugins", "--host", "--port"])("cleanup fixture also refuses extra Serve configuration %s", flag => { expect(() => browserAcceptanceArguments(["--data", data, "--browser-acceptance-mode", "cleanup_probe", "--browser-acceptance-dir", directory, flag, "unapproved"])).toThrow(); });
 test("fixed model aliases consume the exact captured configuration child without forwarding provider arguments", () => {
   expect(browserAcceptanceArguments(modelArgs)).toEqual({ argv: ["--data", data], fixture: { mode: "model", directory, configuration: config }, dataDirectory: data });
 });

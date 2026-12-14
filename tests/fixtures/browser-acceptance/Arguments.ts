@@ -20,9 +20,9 @@ export function browserAcceptanceArguments(input: readonly string[]): { argv: st
   if (mode === BrowserAcceptanceMode.Model && resolve(configuration!) !== resolve(directory!, "configuration.json")) throw new Error("fixed_configuration_child_required");
   const data = argv.flatMap((name, index) => name === "--data" ? [argv[index + 1]] : []);
   if (data.length > 1 || data.some(value => !value || value.startsWith("--") || !isAbsolute(value))) throw new Error("invalid_browser_acceptance_data_directory");
-  if (mode === BrowserAcceptanceMode.Model) {
+  if (mode !== null) {
     const remaining = argv.filter((value, index) => value !== "--check" && value !== "--help" && value !== "--data" && argv[index - 1] !== "--data");
-    if (data.length !== 1 || remaining.length !== 0) throw new Error("fixed_model_serve_arguments_required");
+    if (data.length !== 1 || remaining.length !== 0) throw new Error("fixed_fixture_serve_arguments_required");
   }
   const fixture: BrowserAcceptanceFixture | null = mode === null ? null : mode === BrowserAcceptanceMode.CleanupProbe ? { mode, directory: directory! } : { mode, directory: directory!, configuration: configuration! };
   return { argv, fixture, dataDirectory: data[0] ?? null };

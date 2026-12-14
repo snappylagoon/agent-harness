@@ -15,10 +15,14 @@ try {
   $info.UseShellExecute=$false
   $info.CreateNoWindow=$true
   $info.RedirectStandardInput=$true
+  $info.RedirectStandardOutput=$true
+  $info.RedirectStandardError=$true
   $child=New-Object Diagnostics.Process
   $child.StartInfo=$info
   if(!$child.Start()){throw 'build_start_refused'}
   $child.StandardInput.Close()
+  $forwardOut=$child.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
+  $forwardError=$child.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
   # Process.Start supplies the original native handle. Retain it through any external tree targeting.
   $stage='retain'
   $held=$child.Handle
@@ -42,10 +46,11 @@ try {
       $output=$stopper.StandardOutput.ReadToEndAsync()
       $errors=$stopper.StandardError.ReadToEndAsync()
       if(!$stopper.WaitForExit(5000)){try{$stopper.Kill()}catch{};throw 'build_tree_stop_timeout'}
-      if($stopper.ExitCode -ne 0 -or !$child.WaitForExit(2000) -or !$output.Wait(1000) -or !$errors.Wait(1000)){throw 'build_tree_stop_unconfirmed'}
+      if($stopper.ExitCode -ne 0 -or !$child.WaitForExit(2000) -or !$output.Wait(1000) -or !$errors.Wait(1000) -or !$forwardOut.Wait(1000) -or !$forwardError.Wait(1000)){throw 'build_tree_stop_unconfirmed'}
       exit 124
     }
   }
+  if(!$forwardOut.Wait(2000) -or !$forwardError.Wait(2000)){throw 'build_output_unconfirmed'}
   exit $child.ExitCode
 } catch {
   [Console]::Error.WriteLine('managed_build_owner_cleanup_unconfirmed_'+$stage)

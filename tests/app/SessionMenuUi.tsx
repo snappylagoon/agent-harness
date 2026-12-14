@@ -6,7 +6,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
 
-// The session menu: the "More options" button of a row (Rename, Settings, Archive), the dialogs it opens, the Archived view (Restore, Delete),
+// The session menu: the "More options" button of a row (Rename, Settings, Archive), the dialogs it opens, the Archived button (it opens Settings),
 // the settings button of the chat header and the archived banner. Registered by `Ui.test.tsx`.
 
 const demoConnection = (options: { operator?: boolean } = {}): Connection => {
@@ -236,42 +236,14 @@ export function sessionMenuTests(): void {
   });
 
   describe("archived sessions", () => {
-    test("the list shows the live sessions and an Archived button with the count", async () => {
+    test("the list shows only the live sessions; the Archived button has the count and opens Settings > Sessions > Archived", async () => {
       const { connection } = await seed(true);
       open("#/models", connection);
       await waitFor(() => expect(listed()).toEqual(["Beta", "Alpha"]));
-      expect(within(sidebar()).getByRole("button", { name: /Archived/ }).textContent).toContain("1");
-    });
-
-    test("the Archived view lists them with Restore and Delete; Restore puts one back", async () => {
-      const { connection, ids } = await seed(true);
-      open("#/models", connection);
-      fireEvent.click(await within(sidebar()).findByRole("button", { name: /Archived/ }));
-      await waitFor(() => expect(listed()).toEqual(["Old"]));
-      fireEvent.click(await moreOptions("Old"));
-      const items = await waitFor(() => body().getAllByRole("menuitem"));
-      expect(items.map((item) => item.textContent)).toEqual(["Automation scripts", "Restore", "Delete"]);
-      fireEvent.click(items[1]!);
-      await waitFor(() => within(sidebar()).getByText("No archived sessions."));
-      expect(await sessionOf(connection, ids["Old"]!)).toMatchObject({ state: "active" });
-      fireEvent.click(within(sidebar()).getByRole("button", { name: "Back to sessions" }));
-      await waitFor(() => expect(listed().sort()).toEqual(["Alpha", "Beta", "Old"]));
-    });
-
-    test.each([
-      ["Cancel", 3],
-      ["Delete", 2],
-    ])("Delete asks first: %s leaves %i sessions", async (button, left) => {
-      const { connection } = await seed(true);
-      open("#/models", connection);
-      fireEvent.click(await within(sidebar()).findByRole("button", { name: /Archived/ }));
-      await choose("Old", "Delete");
-      const dialog = within(await waitFor(() => body().getByRole("alertdialog")));
-      expect(dialog.getByText(/"Old"/)).toBeTruthy();
-      expect(dialog.getByText(/cannot be undone/)).toBeTruthy();
-      fireEvent.click(dialog.getByRole("button", { name: button }));
-      await waitUntilGone(() => body().queryByRole("alertdialog"));
-      await waitFor(async () => expect((await connection.client.sessions.list({})).items).toHaveLength(left));
+      const button = within(sidebar()).getByRole("button", { name: /Archived sessions \(1\)/ });
+      expect(button.textContent).toContain("1");
+      fireEvent.click(button);
+      await waitFor(() => expect(window.location.hash).toBe("#/settings?tab=types&view=archived"));
     });
 
     test("an archived session opens read-only with an Archived banner, and Restore there brings the composer back", async () => {

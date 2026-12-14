@@ -1,7 +1,7 @@
 import { MODEL_LABEL } from "../chat/Settings";
 import { isArchived } from "../sessions/Edit";
 
-// What the sidebar's session list shows, as plain data: the filter, the order and the two views (live, archived). The component only draws it.
+// What the sidebar's session list shows, as plain data: the filter and the order (the archived sessions are not listed: Settings > Sessions > Archived has them). The component only draws it.
 
 export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>> };
 
@@ -20,13 +20,10 @@ export function matchesQuery(row: SessionRow, query: string): boolean {
 }
 
 /**
- * The rows that fit `query`, most recent first, for one view: the live sessions (any state but archived), the ones that need attention (a
- * pending approval) first, or the archived ones (none needs attention). Whether a turn is running is not in the sessions list.
+ * The rows that fit `query`, most recent first: the live sessions (any state but archived), the ones that need attention (a pending approval)
+ * first. Whether a turn is running is not in the sessions list.
  */
-export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApproval: ReadonlySet<string>, query: string, view: "live" | "archived" = "live"): SessionGroups<T> {
-  const sorted = rows.filter((row) => isArchived(row) === (view === "archived") && matchesQuery(row, query)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  if (view === "archived") {
-    return { attention: [], rest: sorted };
-  }
+export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApproval: ReadonlySet<string>, query: string): SessionGroups<T> {
+  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
   return { attention: sorted.filter((row) => needsApproval.has(row.id)), rest: sorted.filter((row) => !needsApproval.has(row.id)) };
 }

@@ -1,8 +1,8 @@
 import { hashParam } from "../../lib/Hash";
 
-// The two views of the Sessions settings page: the address keeps the chosen one (`/settings?tab=types&view=operations`).
+// The views of the Sessions settings page: the address keeps the chosen one (`/settings?tab=types&view=operations`).
 
-export const SessionsView = { General: "general", Operations: "operations" } as const;
+export const SessionsView = { General: "general", Operations: "operations", Archived: "archived" } as const;
 export type SessionsView = (typeof SessionsView)[keyof typeof SessionsView];
 export const SESSIONS_VIEWS: readonly SessionsView[] = Object.values(SessionsView);
 

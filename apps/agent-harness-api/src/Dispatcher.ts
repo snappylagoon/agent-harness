@@ -171,19 +171,9 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
       // a log stream with no `after` starts live from the head, and the head is its starting cursor (a client that sees no event can still resume)
       const head = HEAD_STREAMS.has(method.method) && (parsed["after"] === undefined || parsed["after"] === "") ? await (await call.host.bus()).head() : 0;
       const params = head > 0 ? { ...parsed, after: String(head) } : parsed;
-      const source = binding(call, params);
-      const events = (async function* admitted() {
-        try {
-          for await (const item of source) {
-            admitHostTenant(host, caller);
-            yield item;
-          }
-        } finally {
-          await source.return(undefined);
-        }
-      })();
+      const events = binding(call, params);
       const after = typeof params["after"] === "string" && params["after"] !== "" ? params["after"] : "0";
-      return { cursor: after, events: await primed(events, prime) };
+      return { cursor: after, events: await primed(events, prime, () => admitHostTenant(host, caller)) };
     } catch (error) {
       const { status: _status, error: body } = describeError(error);
       throw ApiError.fromBody(body);
@@ -203,7 +193,7 @@ export function createDispatcher(host: IHost, options: DispatcherOptions = {}): 
  * Read a subscription's first event for up to `ms`, so a refusal that comes before it (no such session) is an error of the request and
  * not a first notification; a feed with nothing yet is answered anyway and read on.
  */
-async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: number): Promise<AsyncGenerator<StreamItem, void, undefined>> {
+async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: number, admitDelivery: () => void): Promise<AsyncGenerator<StreamItem, void, undefined>> {
   const first = events.next();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const outcome = await Promise.race([
@@ -225,8 +215,13 @@ async function primed(events: AsyncGenerator<StreamItem, void, undefined>, ms: n
       if (head.done === true) {
         return;
       }
+      // Priming may have buffered this item before a tenant remount. Admission belongs at delivery, including the cached head.
+      admitDelivery();
       yield head.value;
-      yield* events;
+      for await (const item of events) {
+        admitDelivery();
+        yield item;
+      }
     } finally {
       await events.return(undefined).catch(() => undefined);
     }

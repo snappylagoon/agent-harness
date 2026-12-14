@@ -149,7 +149,7 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let profile = scoped(&record.profile_root)?;
     let data = scoped(&record.root.join("data"))?;
     let deployment = scoped(&record.root.join("deployment"))?;
-    let working = scoped(&record.root.join("work"))?;
+    let working = scoped(&record.root.join("deployment/work"))?;
     for (name, expected) in [
         ("AGENT_HARNESS_DATA_DIR", &data),
         ("WEBVIEW2_USER_DATA_FOLDER", &profile),

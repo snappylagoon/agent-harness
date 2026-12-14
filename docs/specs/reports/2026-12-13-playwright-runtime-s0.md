@@ -4,6 +4,8 @@ Status: Negative S0 platform acceptance on 2026-12-13; execution remains unavail
 
 Base: `f4c482d` (`Record parallel Playwright runner delivery and shared ownership`). Candidate: [runtime boundary and artifact index](../2026-12-13-playwright-runtime-s0-candidate.md). This report contains synthetic evidence only; local usernames, absolute workspace paths, ephemeral ports and generated profile IDs are omitted.
 
+Follow-up: [startup diagnosis](2026-12-13-playwright-runtime-startup-diagnostics.md) establishes that the initial stall precedes Chromium creation: Node/libuv spins after AppContainer denies its stdio pipe namespace. A fixture-local correction reaches actual browser creation, which then exposes a separate breakpoint exception. The original S0 release gate remains negative.
+
 ## Reverified distribution baseline
 
 | Component | Exact pin | Authority and observation |

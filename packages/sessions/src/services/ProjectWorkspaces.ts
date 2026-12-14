@@ -123,6 +123,14 @@ export class ProjectWorkspaceService {
     this.git = options.runGit ?? runGit;
   }
 
+  /** Resolve the authorized Git repository before a trusted caller reserves or creates a workspace. */
+  async resolveGitWorkspace(caller: AiCaller, projectId: string, repoRef: string): Promise<{ readonly repoName: string; readonly repoPath: string; readonly workspacesRoot: string }> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
+    const repo = this.pick(project, await this.options.uow.projects.listRepos(project.id), [repoRef])[0]!;
+    if (repo.kind !== ProjectRepoKind.Git) throw new SessionRefused(AiErrorCode.WorkspaceNameInvalid, "A Git repository is required for a pinned workspace");
+    return { repoName: repo.name, repoPath: this.gitRoot(repo), workspacesRoot: resolve(project.rootPath, "workspaces") };
+  }
+
   async create(caller: AiCaller, projectId: string, input: CreateWorkspaceInput): Promise<WorkspaceCreated> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
     const name = workspaceFolderName(input.name);

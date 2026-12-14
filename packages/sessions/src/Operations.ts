@@ -83,3 +83,4 @@ export type { ListWaitingInput, ListWaitingOutput, WaitingItem } from "./service
 export { getOperationRun, listOperationRuns, operationRunView, runSessionOperation } from "./services/SessionOperationRuns";
 export type { GetOperationRunInput, ListOperationRunsInput, ListOperationRunsOutput, OperationAttemptView, OperationRunView, OperationUsageView, RunSessionOperationInput, RunSessionOperationOutput } from "./services/SessionOperationRuns";
 export { ExportFormat, renderSessionExport, type RenderSessionExportInput, type RenderSessionExportOutput } from "./services/SessionExport";
+export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInput } from "./services/SelfEditJobs";

@@ -1,4 +1,4 @@
-Status: Implementation in progress on 2026-12-13; gated supervisor ownership/IPC/journal primitives verified; canonical jobs, preparation integration and actual managed activation remain pending.
+Status: Implementation in progress on 2026-12-13; durable job API/CLI, preparation adapter and gated supervisor primitives verified; automatic runner, promotion and actual managed activation remain pending.
 
 # Self-edit lifecycle delivery
 

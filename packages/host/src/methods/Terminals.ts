@@ -286,6 +286,10 @@ export function hostAgentTerminals(host: TerminalsHost, state: TerminalsState | 
       known(id, false);
       return registry().waitFor(id, input);
     },
+    run(id, input) {
+      known(id, true);
+      return registry().runCommand(id, { command: input.command, ...(input.timeoutMs === undefined ? {} : { timeoutMs: input.timeoutMs }), ...(input.signal === undefined ? {} : { signal: input.signal }) });
+    },
     async close(id) {
       known(id, true);
       await registry().close(id);

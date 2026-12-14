@@ -68,6 +68,9 @@ export interface MessageValues {
   "app.notifications.markSeen": {  };
   "app.notifications.title": {  };
   "app.notifications.unseen": { "count": string | number };
+  "app.presence.typing": { "name": string | number };
+  "app.presence.typingMany": { "count": number };
+  "app.presence.viewers": { "count": number };
   "app.projects.addFolder": {  };
   "app.projects.empty": {  };
   "app.projects.list": {  };

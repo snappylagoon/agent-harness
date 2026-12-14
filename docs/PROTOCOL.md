@@ -71,7 +71,7 @@ A token carries scopes; the effective permission is the intersection of the scop
 | view traces / jobs | `traces:read` / `jobs:read` | `traces.*` / `jobs.list`, `get`, `watch` |
 | view events (docs/EVENT_BUS.md) | `events:read` | `events.subscribe`, `events.read` |
 | view the inbox and its preferences (docs/EVENT_BUS.md, "Notifications") | `notifications:read` | `notifications.list`, `notifications.settings.get` |
-| change the inbox, the preferences and the client presence | `notifications:write` | `notifications.mark_seen`, `notifications.dismiss`, `notifications.answer_self_edit`, `notifications.settings.set`, `presence.set` |
+| change the inbox, the preferences and the client presence | `notifications:write` | `notifications.mark_seen`, `notifications.dismiss`, `notifications.answer_self_edit`, `notifications.settings.set`, `presence.set` (the person is the caller; a client id belongs to the first person that reports it; `presence.watch` is a stream under `sessions:read`) |
 | view a project / change one (docs/PROJECTS.md) | `projects:read` / `projects:write` | `projects.get`, `list`, `repos.list`, `people.list`, `workspaces.list` / `projects.create`, `add`, `update`, `remove`, `repos.add`, `remove`, `redetect`, `people.add`, `remove`, `workspaces.create`, `remove` |
 | view webhooks / change them (docs/EVENT_BUS.md) | `webhooks:read` / `webhooks:write` | `webhooks.list`, `deliveries`, `inbound_list` / `webhooks.create`, `update`, `delete`, `test`, `inbound_create`, `inbound_delete` |
 | view an issue / change one (docs/ISSUES.md) | `issues:read` / `issues:write` | `issues.get`, `list`, `events` / `issues.create`, `update`, `comment` |

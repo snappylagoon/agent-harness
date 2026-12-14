@@ -189,6 +189,30 @@ export function notificationsTests(): void {
     });
 
     describe("presence", () => {
+      test("the chat header shows who views and who is typing", async () => {
+        const { session } = await demo.client.sessions.create({ title: "Shared" });
+        open(`#/sessions/${session.id}`);
+        await body().findByRole("button", { name: "Notifications" });
+        expect(document.querySelector('[data-testid="presence-bar"]')).toBeNull();
+        // another window of the same person looks at the chat: the header shows it
+        await demo.client.presence.set({ clientId: "other-window", visible: true, focusedSessionId: session.id });
+        await waitFor(() => expect(document.querySelector('[data-testid="presence-bar"]')).not.toBeNull());
+        expect(document.querySelector('[data-testid="presence-typing"]')).toBeNull();
+        await demo.client.presence.set({ clientId: "other-window", visible: true, focusedSessionId: session.id, typing: true });
+        await waitFor(() => expect(document.querySelector('[data-testid="presence-typing"]')?.textContent).toBe("demo-user is typing"));
+        await demo.client.presence.set({ clientId: "other-window", visible: true, focusedSessionId: null });
+        await waitUntilGone(() => document.querySelector('[data-testid="presence-bar"]'));
+      });
+
+      test("the composer reports typing, never the text", async () => {
+        const { session } = await demo.client.sessions.create({ title: "Typing" });
+        open(`#/sessions/${session.id}`);
+        const box = await body().findByRole("textbox", { name: "Message" });
+        fireEvent.change(box, { target: { value: "a secret draft" } });
+        await waitFor(() => expect(demo.calls.filter((call) => call.method === "presence.set").some((call) => (call.params as { typing?: boolean }).typing === true)).toBe(true));
+        expect(JSON.stringify(demo.calls.filter((call) => call.method === "presence.set"))).not.toContain("secret");
+      });
+
       test("is sent on a visibility change", async () => {
         open();
         await waitFor(() => expect(count(demo, "presence.set")).toBeGreaterThan(0));

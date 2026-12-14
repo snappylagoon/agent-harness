@@ -1,4 +1,4 @@
-Status: Source-backed design gate on 2026-12-14; no custom build, install or broker implementation authorized or started; production execution unavailable.
+Status: Bounded source/OS import-feasibility review completed on 2026-12-14; supported contained-use prerequisite unresolved; no custom build, install or broker implementation started; production execution unavailable.
 
 # Native Chromium bootstrap alternatives after measured containment failure
 
@@ -56,6 +56,10 @@ The complete runner and real DeepSeek execution acceptance remain blocked at bro
 ## Approved bounded import-feasibility review
 
 After the checkpoint, the coordinator authorized source/OS-object feasibility only, before any Chromium checkout/build/install. The independent native-options owner examined OS-object semantics; this owner examined SDK creation/handle ownership and the documented Windows import boundary. No new runtime install, native process, UI object, broad capability or executable fixture was created during this review because the required supported contained-use mechanism could not be established.
+
+For dispatch `ctx_55455ef57630`, this owner reviewed the exact independent checkpoint `bcba2cf`, `playwright-native-options/docs/specs/reports/2026-12-14-playwright-native-startup-339414578e92.md`, against the import review committed here at `c2840f1`. Its fixed handles-mode differential and source limits agree with this gate; it adds no supported external-UI-object import or descendant-use mechanism. Existing creation-denial probes were not rerun. Earlier diagnostic checks and complete resource removal remain recorded in the containment report; no fixture was recreated for this review.
+
+The independent source-semantics follow-up `549e525`, `docs/specs/reports/2026-12-14-playwright-scoped-ui-import-semantics.md`, was also reviewed. It confirms the NULL-name correction, thread/desktop binding and descendant constraints, and that `UserHandleGrantAccess` is not documented as a generic HWINSTA/HDESK/PSEC import grant. Its distinction between experimental `CreateProcessInSandbox` and MXC's PSEC startup-attribute path is retained: one API's inheritance refusal does not establish that the other rejects all inherited handles, just as successful stdio inheritance does not establish UI-object use.
 
 | Requirement | Documented mechanism / limit | Outcome for this proposal |
 | --- | --- | --- |

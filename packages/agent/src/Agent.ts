@@ -595,6 +595,10 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return this.request(jobResultText(job), { previous: previous ?? null });
   }
 
+  /** Existing configured delegates, with immutable descriptor copies and the original agent owners. */
+  get configuredDelegates(): readonly AiDelegate[] {
+    return Object.freeze(this.delegateList.map(delegate => Object.freeze({ ...delegate })));
+  }
   /** How many agents are stacked below this one: `0` with no delegates, else `1 +` its deepest delegate's (`Delegates.ts`). */
   get delegationDepth(): number {
     return delegationDepthOf(this.delegateList);

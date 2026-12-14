@@ -23,6 +23,9 @@ plugins:
     module: "@agent-harness/plugin-providers/Openai"
   - id: openrouter
     module: "@agent-harness/plugin-providers/Openrouter"
+  # Bedrock (AWS SSO profile of a catalogue such as config/profiles/pc-aws-sso, docs/MODELS.md "Profiles"): serves the Bedrock providers the catalogue names; the shipped catalogue names none
+  - id: bedrock
+    module: "@agent-harness/plugin-providers/Bedrock"
   - id: own
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router

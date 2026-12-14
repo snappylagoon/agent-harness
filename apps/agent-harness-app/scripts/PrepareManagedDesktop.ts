@@ -12,7 +12,7 @@ const start = Date.now();
 const progress = (step: string) => console.log(`managed preparation ${step} elapsed=${Math.round((Date.now() - start) / 1000)}s`);
 async function run(step: string, program: string, args: string[], compilerSource?: string) {
   progress(step);
-  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd`, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}) }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
+  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd`, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}), ...(process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ? { AGENT_HARNESS_DEV_AWS_PROFILE: process.env["AGENT_HARNESS_DEV_AWS_PROFILE"], USERPROFILE: process.env["USERPROFILE"] ?? homedir() } : {}) }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
   const timer = setInterval(() => progress(step), 10000);
   const deadline = setTimeout(() => { console.error(`STALE: ${step}`); child.kill(); }, 120000);
   try { if (await child.exited !== 0) throw new Error(`managed preparation failed: ${step}`); } finally { clearInterval(timer); clearTimeout(deadline); }

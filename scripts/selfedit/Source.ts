@@ -128,7 +128,9 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
           const owner = binding, runs = owner.runs({ preparation: options.preparation, turns: { startTurn, executeTurn }, reserveChild: reserve });
           const delegate = async (name: string, task: string, role: SelfEditRunRole): Promise<SelfEditChildRunReceipt> => {
             const configured = agent.configuredDelegates.find(one => one.name === name);
-            if (!configured || configured.background) throw new Error("self_edit_original_delegate_unavailable");
+            if (!configured) throw new Error("self_edit_original_delegate_unavailable");
+            // The owned runner awaits the child and resolves catalog agentId itself. Background
+            // describes ordinary tool dispatch; retain that original descriptor and its authority.
             await stage(name, { task, issue: issueNumber });
             const authorized = await authorizePendingTool(frame()); context = await startAuthorizedTool(frame(), authorized);
             const id = pendingId;

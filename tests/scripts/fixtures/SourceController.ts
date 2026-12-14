@@ -40,7 +40,7 @@ const reviewer = new AiAgent("fixture_reviewer", { model: "test:m", tools: built
 let asks = 0;
 const agents = new StaticAgentSource((_session, _settings, commitSink) => new AiAgent("fixture_lead", { model: "test:m", client: new ScriptedGenerator(answer("unused")), commit: commitSink,
   tools: builtinTools(config.base), settings: { permissions: { mode: AiPermissionMode.Bypass } }, approver: async () => { asks++; return false; },
-  delegates: [{ name: "builder", description: "Synthetic builder fixture.", agent: builder, issue: "required" }, { name: "reviewer", description: "Synthetic read-only reviewer fixture.", agent: reviewer, issue: "required" }] }));
+  delegates: [{ name: "builder", description: "Synthetic builder fixture.", agent: builder, issue: "required", background: true }, { name: "reviewer", description: "Synthetic read-only reviewer fixture.", agent: reviewer, issue: "required", background: true }] }));
 const host = await createHost({ plugins: [
   { id: "clock", module: "@agent-harness/plugin-clock/System" }, { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: config.database } },
   { id: "models", module: "@agent-harness/plugin-models/Inline" }, { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["synthetic"], cycle: true } },

@@ -66,7 +66,8 @@ providers:
         pricing: { prompt: "0.000001", completion: "0.000005", input_cache_read: "0.0000001", input_cache_write: "0.00000125", input_cache_write_1h: "0.000002" }
       # other labs: global. = the global rate. (Kimi K3's cache write is a 30-minute one, recorded as the write price.)
       - { id: global.xai.grok-4.7, lab_model: xai/grok-4.7, key: grok47, pricing: { prompt: "0.000002", completion: "0.000006", input_cache_read: "0.0000005" } }
-      - { id: global.zai.glm-5.3, lab_model: zai/glm-5.3, key: glm53 }
+      # GLM 5.3 is not in the AWS Price List API; the Global CRIS rate is from aws.amazon.com/bedrock/pricing (read 2026-12-14, Standard tier, 30-minute cache write)
+      - { id: global.zai.glm-5.3, lab_model: zai/glm-5.3, key: glm53, pricing: { prompt: "0.00000168", completion: "0.00000528", input_cache_read: "0.000000312", input_cache_write: "0.0000021" } }
       - { id: global.moonshotai.kimi-k3, lab_model: moonshotai/kimi-k3, key: kimik3, pricing: { prompt: "0.000003", completion: "0.000015", input_cache_read: "0.0000003", input_cache_write: "0.00000375" } }
       # embeddings (input tokens only), eu-west-1
       - { id: "amazon.titan-embed-text-v2:0", lab_model: amazon/titan-embed-text-v2, key: titan2, pricing: { prompt: "0.000000026004" } }

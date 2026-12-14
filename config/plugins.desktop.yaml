@@ -23,6 +23,10 @@ plugins:
     module: "@agent-harness/plugin-providers/Openai"
   - id: openrouter
     module: "@agent-harness/plugin-providers/Openrouter"
+  # Bedrock: lazy, and it registers a binding only for a provider row with protocol bedrock_converse, so the shipped catalogue (none) gets none.
+  # Without this row a catalogue that names a Bedrock provider (config/profiles/pc-aws-sso) lists no Bedrock model and answers unknown_provider.
+  - id: bedrock
+    module: "@agent-harness/plugin-providers/Bedrock"
   - id: own
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router

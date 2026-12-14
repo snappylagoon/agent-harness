@@ -28,7 +28,7 @@ Controls are synthetic DOM events: no trusted user activation, no drag, no file 
 
 ## Research workflow
 
-1. Search: open a search page, `browser_type` the query into the search box, `browser_click` the search button (or navigate to the results URL with the query), then snapshot the results.
+1. Search: open a search page, `browser_type` the query into the search box, `browser_click` the search button (or navigate to the results URL with the query), then snapshot the results. When the person tells you to type the query into a box, do that with `browser_type` and `browser_click` instead of building a results URL.
    Pass a full URL (`https://example.com/` or `https://example.com`, either works). A cookie or consent wall whose buttons the browser refuses (`unsupported_target`, common on Google in Europe) is not something to retry: take the same query to another public search page that needs no wall (for example `https://duckduckgo.com/html/?q=<query>`, or a direct source such as `https://wttr.in/<place>` for weather), and say which page you used.
 2. Pick 2 or 3 results from different sites. For each: `browser_navigate` to its URL (a refusal names its rule: report it), snapshot, read, note the title, URL and the facts you used.
 3. Keep what a page says apart from what you infer. Answer briefly and cite every source by its URL. Say when a page was empty, blocked, truncated or off-topic, and when you could not open a source.

@@ -13,8 +13,8 @@ const PROFILE = join(import.meta.dir, "..", "..", "config", "profiles", "pc-aws-
 describe("pc-aws-sso profile", () => {
   const files = readModelFiles({ labs: join(PROFILE, "model_labs.yaml"), providers: join(PROFILE, "model_providers.yaml"), user: null });
 
-  test("serves the API-key providers and the three Bedrock providers", () => {
-    expect([...new Set(files.providerModels.map((model) => model.providerId))]).toEqual(["deepseek", "openrouter", "bedrock-eu", "bedrock-us", "bedrock-eu-north"]);
+  test("serves the API-key providers, the three Bedrock providers and local Ollama", () => {
+    expect([...new Set(files.providerModels.map((model) => model.providerId))]).toEqual(["deepseek", "openrouter", "bedrock-eu", "bedrock-us", "bedrock-eu-north", "ollama"]);
   });
 
   test.each(["bedrock-eu", "bedrock-us", "bedrock-eu-north"])("%s uses the SSO profile", (id) => {
@@ -82,6 +82,47 @@ describe("pc-aws-sso as the desktop engine loads it", () => {
     const { host, offerings } = await engineModels();
     try {
       expect(offerings.some((offering) => offering.providerId === id)).toBe(true);
+    } finally {
+      await host.dispose();
+    }
+  });
+});
+
+describe("local Ollama provider", () => {
+  const SHIPPED = join(import.meta.dir, "..", "..", "config");
+  test.each([
+    ["the shipped catalogue", SHIPPED],
+    ["the pc-aws-sso profile", PROFILE],
+  ])("%s has an ollama provider whose models are discovered (for example qwen3.5:9b)", (_name, folder) => {
+    const files = readModelFiles({ labs: join(folder, "model_labs.yaml"), providers: join(folder, "model_providers.yaml"), user: null });
+    const ollama = files.providers.find((row) => row.id === "ollama");
+    expect(ollama?.protocol).toBe("ollama");
+    expect(ollama?.connection["base_url"]).toBe("http://localhost:11434");
+    expect(ollama?.modelSource).toBe("discovered");
+    expect(files.providerModels.some((model) => model.providerId === "ollama" && model.id === "qwen3.5:9b")).toBe(true);
+  });
+
+  test("the desktop engine mounts the Ollama binding", () => {
+    const rows = desktopRows(mkdtempSync(join(tmpdir(), "ollama-data-")), join(import.meta.dir, "..", "..", "config"));
+    expect(rows.some((row) => String(row["module"]).endsWith("plugin-providers/Ollama"))).toBe(true);
+  });
+});
+
+// Needs the local Ollama server with the model pulled (`ollama pull qwen3.5:9b`): skipped everywhere else. It calls no model (it lists tags).
+const ollamaHasQwen = await fetch("http://localhost:11434/api/tags", { signal: AbortSignal.timeout(5000) })
+  .then(async (response) => ((await response.json()) as { models?: { name: string }[] }).models?.some((model) => model.name === "qwen3.5:9b") ?? false)
+  .catch(() => false);
+
+describe("local Ollama through the desktop engine", () => {
+  test.skipIf(!ollamaHasQwen)("lists ollama:qwen3.5:9b and resolves it to the ollama binding", async () => {
+    const resources = mkdtempSync(join(tmpdir(), "ollama-resources-"));
+    for (const name of ["model_labs.yaml", "model_providers.yaml"]) copyFileSync(join(PROFILE, name), join(resources, name));
+    const rows = desktopRows(mkdtempSync(join(tmpdir(), "ollama-data-")), resources).filter((row) => /plugin-(clock\/System|storage\/Storage|models\/Catalogue|providers\/)/.test(String(row["module"])));
+    const host = await createHost({ plugins: rows as never, modules: BUNDLED_MODULES });
+    try {
+      const found = (await host.models()).find((offering) => offering.address === "ollama:qwen3.5:9b");
+      expect(found?.modelId).toBe("qwen3.5:9b");
+      expect(await host.client.resolve("ollama:qwen3.5:9b")).toMatchObject({ provider: { id: "ollama", protocol: "ollama" }, model: { id: "qwen3.5:9b" } });
     } finally {
       await host.dispose();
     }

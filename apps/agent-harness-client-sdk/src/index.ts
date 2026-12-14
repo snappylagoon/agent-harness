@@ -5,6 +5,7 @@ export { DOCUMENT_KINDS, VERSION_SOURCES, diffDocuments, isDocumentKind, isVersi
 export { AUTOMATION_SOURCE_MAX_BYTES, CONFIG_DOCUMENT_KINDS, isConfigDocumentKind } from "@agent-harness/protocol";
 export type { ConfigDocumentKind } from "@agent-harness/protocol";
 export type { AutomationScriptDocument, AutomationScriptSummary } from "./Types";
+export type { AutomationRun, AutomationGrant, AutomationArtifact } from "./Types";
 export type { DiffChange, DiffHunk, DiffLine, DocumentDiff, DocumentKind, TextDiff, VersionSource } from "@agent-harness/protocol";
 export * from "./AgentError";
 export { createLocalClient } from "./Local";

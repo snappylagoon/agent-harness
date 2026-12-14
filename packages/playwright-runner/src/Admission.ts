@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { ExecutorRefusalReason, type ExecutorRequest, type ManagedExecutor, type StartReceipt } from "./Contract.ts";
+import { AutomationTarget, automationPolicyValid, ExecutorRefusalReason, type ExecutorRequest, type ManagedExecutor, type StartReceipt } from "./Contract.ts";
 
 const digestPattern = /^[a-f0-9]{64}$/;
 export const executorLimits = {
@@ -17,7 +17,7 @@ function invalidRequest(request: ExecutorRequest, now: number): boolean {
   if (ids.some(id => typeof id !== "string" || id.length === 0 || id.length > 256)) return true;
   if (!Number.isSafeInteger(request.leaseEpoch) || request.leaseEpoch < 1
     || !Number.isSafeInteger(request.revision) || request.revision < 1) return true;
-  if (request.target !== "windows_local" && request.target !== "linux_server") return true;
+  if (!Object.values(AutomationTarget).includes(request.target) || !automationPolicyValid(request.policy)) return true;
   if (!Number.isSafeInteger(request.deadlineAt) || request.deadlineAt <= now
     || request.deadlineAt - now > executorLimits.maxDurationMs) return true;
   if (typeof request.source !== "string" || Buffer.byteLength(request.source) > executorLimits.sourceBytes) return true;

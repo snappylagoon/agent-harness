@@ -1,0 +1,540 @@
+//! Trusted main-webview transport to a previously bootstrapped native owner. No public spawn/adoption/release command.
+use serde::{Deserialize, Serialize};
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Arc, Mutex,
+};
+use tauri::{ipc::Channel, Manager, State, WebviewWindow};
+
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Process {
+    pub pid: u32,
+    pub created_at: String,
+}
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Context {
+    Bootstrap,
+    Job {
+        job_id: String,
+        attempt: u64,
+        supervisor_receipt_id: String,
+        session_id: String,
+        cursor: u64,
+        turn_ids: Vec<String>,
+        approval_ids: Vec<String>,
+    },
+}
+#[derive(Clone, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Offer {
+    version: u32,
+    client_tier: String,
+    connection_ref: String,
+    generation: u64,
+    process: Process,
+    owner: Process,
+    source_generation: u64,
+    lease_generation: u64,
+    artifact_digest: String,
+    build_id: String,
+    context: Context,
+}
+#[derive(Clone)]
+pub(crate) struct Registration {
+    pub pipe_name: String,
+    pub owner: Process,
+    pub source_generation: u64,
+    pub generation: u64,
+    pub source_file_id: String,
+    pub deployment_file_id: String,
+}
+/// Only the native reviewed-artifact bootstrap can populate this state. JavaScript has no registration setter.
+#[derive(Default)]
+enum DesktopState {
+    #[default]
+    Unavailable,
+    #[cfg(windows)]
+    Installed(crate::desktop_bootstrap::DesktopInstall),
+    Registered {
+        registration: Registration,
+        #[cfg(windows)]
+        _pins: Vec<crate::reviewed_artifact::PinnedArtifact>,
+    },
+}
+#[derive(Default)]
+pub struct NativeDesktopState {
+    state: Mutex<DesktopState>,
+    epoch: Arc<AtomicU64>,
+}
+impl NativeDesktopState {
+    #[cfg(windows)]
+    pub(crate) fn observed_registration(&self) -> Result<Option<Registration>, String> {
+        match &*self
+            .state
+            .try_lock()
+            .map_err(|_| "managed_desktop_unavailable")?
+        {
+            DesktopState::Registered { registration, .. } => Ok(Some(registration.clone())),
+            _ => Ok(None),
+        }
+    }
+    /// Called only by reviewed installer/native fixture provisioning; no renderer setter or environment switch.
+    #[cfg(windows)]
+    pub(crate) fn reviewed(installation: crate::desktop_bootstrap::DesktopInstall) -> Self {
+        Self {
+            state: Mutex::new(DesktopState::Installed(installation)),
+            epoch: Arc::new(AtomicU64::new(0)),
+        }
+    }
+    fn registration(&self) -> Result<Registration, String> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| "managed_desktop_unavailable")?;
+        match &*state {
+            DesktopState::Unavailable => {
+                return Err("managed_desktop_reviewed_driver_unavailable".into())
+            }
+            DesktopState::Registered { registration, .. } => return Ok(registration.clone()),
+            #[cfg(windows)]
+            DesktopState::Installed(install) => {
+                let (registration, pins) = crate::desktop_bootstrap::bootstrap(
+                    install,
+                    std::time::Instant::now() + std::time::Duration::from_secs(30),
+                )
+                .map_err(|_| "managed_desktop_reviewed_bootstrap_unconfirmed")?;
+                *state = DesktopState::Registered {
+                    registration: registration.clone(),
+                    _pins: pins,
+                };
+                Ok(registration)
+            }
+        }
+    }
+}
+fn trusted(window: &WebviewWindow) -> Result<(), String> {
+    let origin = window.url().map_err(|_| "managed_desktop_origin_refused")?;
+    if window.label() != "main"
+        || !matches!(
+            origin.origin().ascii_serialization().as_str(),
+            "http://tauri.localhost" | "tauri://localhost" | "http://localhost:1420"
+        )
+    {
+        return Err("managed_desktop_origin_refused".into());
+    }
+    Ok(())
+}
+#[cfg(windows)]
+fn hex(value: &str) -> String {
+    value
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+#[cfg(windows)]
+fn unhex(value: &str) -> Result<String, String> {
+    if value.len() % 2 != 0 || value.len() > 32768 {
+        return Err("managed_desktop_frame_refused".into());
+    }
+    let bytes = value
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|p| {
+            let a = (p[0] as char)
+                .to_digit(16)
+                .ok_or("managed_desktop_frame_refused")?;
+            let b = (p[1] as char)
+                .to_digit(16)
+                .ok_or("managed_desktop_frame_refused")?;
+            Ok((a * 16 + b) as u8)
+        })
+        .collect::<Result<Vec<_>, &str>>()
+        .map_err(str::to_string)?;
+    String::from_utf8(bytes).map_err(|_| "managed_desktop_frame_refused".into())
+}
+#[cfg(windows)]
+fn request(registration: &Registration, command: &[String]) -> Result<String, String> {
+    request_at(
+        registration,
+        command,
+        std::time::Instant::now() + std::time::Duration::from_secs(10),
+    )
+}
+#[cfg(windows)]
+pub(crate) fn request_at(
+    registration: &Registration,
+    command: &[String],
+    deadline: std::time::Instant,
+) -> Result<String, String> {
+    use crate::supervisor::windows_owner::{private_owner_request, ProcessIdentity};
+    use std::time::{Duration, Instant};
+    let owner = ProcessIdentity {
+        pid: registration.owner.pid,
+        created_at: registration
+            .owner
+            .created_at
+            .parse()
+            .map_err(|_| "managed_desktop_owner_invalid")?,
+    };
+    let remaining = deadline
+        .checked_duration_since(Instant::now())
+        .ok_or("managed_desktop_deadline")?
+        .as_millis()
+        .min(30000);
+    if remaining == 0 {
+        return Err("managed_desktop_deadline".into());
+    }
+    let frame = [
+        vec![
+            "OWNER1".into(),
+            registration.source_generation.to_string(),
+            registration.generation.to_string(),
+            remaining.to_string(),
+        ],
+        command.to_vec(),
+    ]
+    .concat()
+    .join("\t");
+    let reply = private_owner_request(&registration.pipe_name, &owner, &frame, deadline)
+        .map_err(|_| "managed_desktop_owner_unconfirmed")?;
+    if reply == "REFUSED" {
+        return Err("managed_desktop_owner_unconfirmed".into());
+    }
+    Ok(reply)
+}
+#[cfg(windows)]
+fn current(registration: &Registration) -> Result<(Registration, Offer), String> {
+    // Both are read-only observations, allowed across a generation rotation under this same OS owner.
+    let roots = request(registration, &["ROOTS".into()])?;
+    let roots: Vec<_> = roots.split(' ').collect();
+    if roots.len() != 5
+        || roots[0] != "ROOTS"
+        || roots[3] != registration.source_file_id
+        || roots[4] != registration.deployment_file_id
+    {
+        return Err("managed_desktop_roots_unconfirmed".into());
+    }
+    if request(registration, &["CLIENT_REBIND".into()])? != "CLIENT_BOUND" {
+        return Err("managed_desktop_client_unconfirmed".into());
+    }
+    let text = request(registration, &["CLIENT_OFFER".into()])?;
+    let offer: Offer = serde_json::from_str(&unhex(
+        text.strip_prefix("OFFER ")
+            .ok_or("managed_desktop_offer_unconfirmed")?,
+    )?)
+    .map_err(|_| "managed_desktop_offer_unconfirmed")?;
+    if offer.version != 1
+        || offer.client_tier != "desktop"
+        || offer.owner != registration.owner
+        || offer.source_generation < registration.source_generation
+        || offer.lease_generation < registration.generation
+    {
+        return Err("managed_desktop_offer_stale".into());
+    }
+    let mut scoped = registration.clone();
+    scoped.source_generation = offer.source_generation;
+    scoped.generation = offer.lease_generation;
+    Ok((scoped, offer))
+}
+#[cfg(windows)]
+fn bound(registration: &Registration, expected: &Offer, command: &str) -> Result<String, String> {
+    let (scoped, actual) = current(registration)?;
+    if actual != *expected {
+        return Err("managed_desktop_offer_stale".into());
+    }
+    request(
+        &scoped,
+        &[
+            command.into(),
+            hex(&actual.connection_ref),
+            actual.generation.to_string(),
+            actual.process.pid.to_string(),
+            actual.process.created_at.clone(),
+        ],
+    )
+}
+async fn blocking<T: Send + 'static>(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+    run: impl FnOnce(Registration) -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    trusted(&window)?;
+    let app = window.app_handle().clone();
+    let _ = state;
+    tauri::async_runtime::spawn_blocking(move || {
+        run(app.state::<NativeDesktopState>().registration()?)
+    })
+    .await
+    .map_err(|_| "managed_desktop_unavailable".to_string())?
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum DesktopEvent {
+    Offer { revision: u64, offer: Offer },
+    Released { revision: u64, offer: Offer },
+    Failed { code: String },
+}
+#[tauri::command]
+pub async fn managed_desktop_connect(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+    facts: Channel<DesktopEvent>,
+) -> Result<(), String> {
+    trusted(&window)?;
+    let app = window.app_handle().clone();
+    let epoch = state.epoch.clone();
+    let generation = epoch.fetch_add(1, Ordering::SeqCst) + 1;
+    tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let registration = app.state::<NativeDesktopState>().registration()?;
+        #[cfg(windows)]
+        std::thread::spawn(move || {
+            use crate::supervisor::windows_owner::{private_owner_request, ProcessIdentity};
+            use std::time::{Duration, Instant};
+            let Ok(birth) = registration.owner.created_at.parse() else {
+                return;
+            };
+            let owner = ProcessIdentity {
+                pid: registration.owner.pid,
+                created_at: birth,
+            };
+            let mut cursor = 0;
+            while epoch.load(Ordering::SeqCst) == generation {
+                let reply = private_owner_request(
+                    &format!("{}-desktop", registration.pipe_name),
+                    &owner,
+                    &format!("WAIT {cursor}"),
+                    Instant::now() + Duration::from_secs(30),
+                );
+                if epoch.load(Ordering::SeqCst) != generation {
+                    break;
+                }
+                match reply {
+                    Ok(reply) if reply == "WAIT" => continue,
+                    Ok(reply) => {
+                        let event = reply
+                            .strip_prefix("EVENT ")
+                            .and_then(|value| unhex(value).ok())
+                            .and_then(|value| serde_json::from_str::<DesktopEvent>(&value).ok());
+                        let Some(event) = event else {
+                            let _ = facts.send(DesktopEvent::Failed {
+                                code: "owner_unconfirmed".into(),
+                            });
+                            break;
+                        };
+                        let revision = match &event {
+                            DesktopEvent::Offer { revision, offer }
+                            | DesktopEvent::Released { revision, offer }
+                                if offer.owner == registration.owner
+                                    && offer.client_tier == "desktop" =>
+                            {
+                                *revision
+                            }
+                            _ => {
+                                let _ = facts.send(DesktopEvent::Failed {
+                                    code: "owner_unconfirmed".into(),
+                                });
+                                break;
+                            }
+                        };
+                        if revision <= cursor {
+                            continue;
+                        }
+                        cursor = revision;
+                        if let DesktopEvent::Released { offer, .. } = &event {
+                            // New renderer/rebind rotates the native-only capability. Missing host relay
+                            // leaves browser automation unavailable; it cannot grant an ordinary token.
+                            let mut scoped = registration.clone();
+                            scoped.source_generation = offer.source_generation;
+                            scoped.generation = offer.lease_generation;
+                            let _ = request(&scoped, &["BROWSER_ROTATE".into()]);
+                        }
+                        if facts.send(event).is_err() {
+                            break;
+                        }
+                    }
+                    Err(_) => {
+                        let _ = facts.send(DesktopEvent::Failed {
+                            code: "owner_unconfirmed".into(),
+                        });
+                        break;
+                    }
+                }
+            }
+        });
+        #[cfg(not(windows))]
+        {
+            let _ = (registration, epoch, generation, facts);
+            return Err("managed_desktop_platform_unsupported".into());
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|_| "managed_desktop_unavailable".to_string())?
+}
+#[tauri::command]
+pub async fn managed_desktop_disconnect(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+) -> Result<(), String> {
+    trusted(&window)?;
+    state.epoch.fetch_add(1, Ordering::SeqCst);
+    #[cfg(windows)]
+    if let Some(registration) = state.observed_registration()? {
+        tauri::async_runtime::spawn_blocking(move || {
+            request_at(
+                &registration,
+                &["BROWSER_REVOKE".into()],
+                std::time::Instant::now() + std::time::Duration::from_secs(2),
+            )
+        })
+        .await
+        .map_err(|_| "managed_desktop_unavailable")??;
+    }
+    Ok(())
+}
+#[tauri::command]
+pub async fn managed_desktop_bootstrap(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+) -> Result<Offer, String> {
+    // No installation means no helper, driver or previous engine is started; never fall back to an unmanaged spawn.
+    blocking(window, state, |registration| {
+        #[cfg(windows)]
+        {
+            return current(&registration).map(|(_, offer)| offer);
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = registration;
+            Err("managed_desktop_platform_unsupported".into())
+        }
+    })
+    .await
+}
+#[tauri::command]
+pub async fn managed_desktop_resolve(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+    offer: Offer,
+) -> Result<serde_json::Value, String> {
+    blocking(window, state, move |registration| {
+        #[cfg(windows)]
+        {
+            let reply = bound(&registration, &offer, "CLIENT_CONNECTION")?;
+            let parts: Vec<_> = reply.split(' ').collect();
+            if parts.len() != 3 || parts[0] != "CONNECTION" {
+                return Err("managed_desktop_connection_unconfirmed".into());
+            }
+            let meta: serde_json::Value = serde_json::from_str(&unhex(parts[1])?)
+                .map_err(|_| "managed_desktop_connection_unconfirmed")?;
+            let port = meta
+                .get("port")
+                .and_then(serde_json::Value::as_u64)
+                .filter(|p| *p > 0 && *p <= 65535)
+                .ok_or("managed_desktop_connection_unconfirmed")?;
+            let token = unhex(parts[2])?;
+            if token.is_empty() || token.len() > 4096 {
+                return Err("managed_desktop_connection_unconfirmed".into());
+            }
+            return Ok(
+                serde_json::json!({"baseUrl":format!("http://127.0.0.1:{port}"),"token":token}),
+            );
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (registration, offer);
+            Err("managed_desktop_platform_unsupported".into())
+        }
+    })
+    .await
+}
+#[tauri::command]
+pub async fn managed_desktop_ack(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+    offer: Offer,
+) -> Result<serde_json::Value, String> {
+    blocking(window,state,move |registration| {
+        #[cfg(windows)] {
+            let reply=bound(&registration,&offer,"CLIENT_ACK")?;
+            let saved:Offer=serde_json::from_str(&unhex(reply.strip_prefix("ACK ").ok_or("managed_desktop_ack_unconfirmed")?)?).map_err(|_| "managed_desktop_ack_unconfirmed")?;
+            if saved!=offer{return Err("managed_desktop_ack_unconfirmed".into());}
+            return Ok(serde_json::json!({"connectionRef":saved.connection_ref,"generation":saved.generation,"process":saved.process,"context":saved.context}));
+        }
+        #[cfg(not(windows))] { let _=(registration,offer); Err("managed_desktop_platform_unsupported".into()) }
+    }).await
+}
+#[tauri::command]
+pub async fn managed_desktop_observe(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+    offer: Offer,
+) -> Result<serde_json::Value, String> {
+    blocking(window, state, move |registration| {
+        #[cfg(windows)]
+        {
+            let reply = bound(&registration, &offer, "CLIENT_OBSERVE")?;
+            let parts:Vec<_>=reply.split(' ').collect();if parts.len()!=3||parts[0]!="OBSERVATION"||!matches!(parts[1],"0"|"1"){return Err("managed_desktop_observation_unconfirmed".into());}
+            let value: serde_json::Value = serde_json::from_str(&unhex(parts[2])?)
+            .map_err(|_| "managed_desktop_observation_unconfirmed")?;
+            if value.get("ok") != Some(&serde_json::Value::Bool(true))
+                || value.get("kind").and_then(serde_json::Value::as_str) != Some("observe")
+                || value.get("receipt_id").and_then(serde_json::Value::as_str)
+                    != Some(&offer.connection_ref)
+                || value.get("generation").and_then(serde_json::Value::as_u64)
+                    != Some(offer.generation)
+            {
+                return Err("managed_desktop_observation_unconfirmed".into());
+            }
+            let data = value
+                .get("data")
+                .ok_or("managed_desktop_observation_unconfirmed")?;
+            let phase = data
+                .get("phase")
+                .and_then(serde_json::Value::as_str)
+                .filter(|p| matches!(*p, "probation" | "open"))
+                .ok_or("managed_desktop_observation_unconfirmed")?;
+            let accepted = data
+                .get("accepted_user_writes")
+                .and_then(serde_json::Value::as_bool)
+                .ok_or("managed_desktop_observation_unconfirmed")?;
+            return Ok(serde_json::json!({"phase":phase,"acceptedUserWrites":accepted,"releaseConfirmed":parts[1]=="1"}));
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = (registration, offer);
+            Err("managed_desktop_platform_unsupported".into())
+        }
+    })
+    .await
+}
+#[tauri::command]
+pub async fn managed_desktop_shutdown(
+    window: WebviewWindow,
+    state: State<'_, NativeDesktopState>,
+) -> Result<(), String> {
+    blocking(window, state, |registration| {
+        #[cfg(windows)]
+        {
+            let (scoped, _) = current(&registration)?;
+            if request(&scoped, &["SHUTDOWN".into()])? != "CLOSED" {
+                return Err("managed_desktop_exit_unconfirmed".into());
+            }
+            return Ok(());
+        }
+        #[cfg(not(windows))]
+        {
+            let _ = registration;
+            Err("managed_desktop_platform_unsupported".into())
+        }
+    })
+    .await
+}

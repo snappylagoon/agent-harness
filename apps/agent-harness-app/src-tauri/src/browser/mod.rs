@@ -1,6 +1,18 @@
 //! Privileged shell command adapter. Content is a raw Wry child and has no Tauri bridge.
 use serde::Deserialize;
 use tauri::{ipc::Channel, WebviewWindow};
+mod automation_contract;
+mod automation_relay;
+#[cfg(windows)]
+mod automation;
+#[cfg(windows)]
+mod automation_cleanup;
+#[cfg(windows)]
+pub(crate) use automation::{close_automation,BrowserPageDrain};
+pub(crate) use automation_contract::Reference as BrowserControllerReference;
+pub(crate) use automation_relay::{install_relay, BrowserRelay};
+#[cfg(all(windows,debug_assertions))]
+pub(crate) use automation::{fixture_prepare,fixture_perform,fixture_cleanup,fixture_atomic_delay,fixture_denied};
 #[cfg(windows)]
 mod requests;
 #[cfg(windows)]
@@ -47,6 +59,8 @@ pub enum Action {
         geometry: Geometry,
         #[serde(default)]
         shell_keys: Vec<String>,
+        #[serde(default)]
+        automation_action_id: Option<String>,
     },
     Navigate {
         url: String,
@@ -153,3 +167,13 @@ pub async fn browser_command(
     }
 }
 use tauri::Manager;
+
+/// Closed trusted-shell entry; claims and receipts remain native-owned.
+#[tauri::command]
+pub async fn browser_control(window: WebviewWindow, operation: serde_json::Value) -> Result<serde_json::Value, String> {
+    trusted(&window)?;
+    #[cfg(windows)]
+    { automation::control(window, operation).await }
+    #[cfg(not(windows))]
+    { let _ = operation; Err("Native browser control is unavailable on this platform".into()) }
+}

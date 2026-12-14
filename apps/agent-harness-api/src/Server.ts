@@ -1,5 +1,6 @@
-import { newId } from "@agent-harness/core";
-import { SHUTDOWN_PATH, Scope, WS_PATH, WireErrorCode } from "@agent-harness/protocol";
+import { newId, withTimeout } from "@agent-harness/core";
+import type { AiCaller } from "@agent-harness/core";
+import { META_PATH, SHUTDOWN_PATH, Scope, WS_PATH, WireErrorCode } from "@agent-harness/protocol";
 import type { IHost } from "@agent-harness/host";
 
 import { admitHostTenant, authenticate, bearerToken, scopeAllows } from "./Auth";
@@ -15,6 +16,7 @@ import type { V1Options } from "./v1/Router";
 import type { RequestLog, RestOptions } from "./Rest";
 import { DEFAULT_WS_OPTIONS, createWebSocketHandlers, wsUpgradeHeaders } from "./Ws";
 import type { WsData, WsOptions } from "./Ws";
+import type { DeploymentAdmission, DeploymentContinuity } from "./DeploymentAdmission";
 
 export { SHUTDOWN_PATH };
 
@@ -41,6 +43,10 @@ export type ApiServerOptions = {
   readonly log?: (entry: RequestLog) => void;
   /** Called once when a stop has finished (the program exits from here). */
   readonly onStopped?: () => void;
+  /** Private launch seam: probation refuses user calls and defers host background loops. */
+  readonly deploymentAdmission?: DeploymentAdmission;
+  /** Private native capability bridge, checked inside the same admission/drain barrier. */
+  readonly browserController?: { handle(request: Request): Promise<Response | null> };
 };
 
 export interface ApiServer {
@@ -52,6 +58,11 @@ export interface ApiServer {
   stop(): Promise<void>;
   /** Resolves when a stop has finished, whoever asked for it (`stop()`, `POST /api/v1/harness/shutdown`). */
   readonly closed: Promise<void>;
+  releaseDeployment(receiptId: string): Promise<void>;
+  freezeDeployment(timeoutMs: number): Promise<void>;
+  probeDeployment(receiptId: string, input: DeploymentContinuity & { caller: AiCaller }): Promise<DeploymentContinuity>;
+  acknowledgeDeployment(receiptId: string, proof: DeploymentContinuity): DeploymentContinuity;
+  acknowledgeBootstrapDeployment(receiptId: string, generation: number): void;
 }
 
 const DEFAULT_JSON_BYTES = 1024 * 1024;
@@ -63,7 +74,9 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   const ownHost = options.ownHost ?? true;
   let closingNow = false;
   const closing = (): boolean => closingNow;
-  const dispatch = createDispatcher(host, { ...options.dispatcher, closing });
+  const admission = options.deploymentAdmission;
+  if (admission && admission.phase !== "open" && !ownHost) throw new Error("deployment_host_ownership_required");
+  const dispatch = createDispatcher(host, { ...options.dispatcher, closing, ...(admission ? { admission: (method) => admission.permits(method) } : {}) });
   const rest: RestOptions = {
     jsonBytes: options.limits?.jsonBytes ?? DEFAULT_JSON_BYTES,
     uploadBytes: options.limits?.uploadBytes ?? DEFAULT_UPLOAD_BYTES,
@@ -76,7 +89,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   let finished!: () => void;
   const closed = new Promise<void>((resolve) => (finished = resolve));
 
-  if (ownHost) {
+  if (ownHost && (admission === undefined || admission.phase === "open")) {
     await host.start();
   }
 
@@ -100,6 +113,11 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
 
   async function handle(request: Request): Promise<Response | undefined> {
     const path = new URL(request.url).pathname;
+    if (admission && !admission.permits("") && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
+      return errorResponse(new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed"), newId());
+    }
+    const privateBrowser = await options.browserController?.handle(request);
+    if (privateBrowser) return privateBrowser;
     if (path === WS_PATH) {
       if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return errorResponse(new ApiError(WireErrorCode.MethodNotAllowed, `${WS_PATH} is a WebSocket: upgrade the connection`), newId());
@@ -157,6 +175,7 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   function stop(): Promise<void> {
     stopping ??= (async () => {
       closingNow = true;
+      admission?.freeze();
       sockets.goodbye();
       const drain = Date.now() + (options.drainSeconds ?? 10) * 1000;
       const stopped = server.stop();
@@ -179,5 +198,40 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
 
   const hostname = server.hostname ?? "127.0.0.1";
   const port = server.port ?? 0;
-  return { url: `http://${hostname}:${port}`, hostname, port, dispatch, stop, closed };
+  return { url: `http://${hostname}:${port}`, hostname, port, dispatch, stop, closed,
+    releaseDeployment: async (receiptId) => {
+      if (!admission || closingNow) throw new Error("deployment_release_unavailable");
+      await admission.release(receiptId, async () => { if (ownHost) await host.start(); if (closingNow) throw new Error("deployment_server_closed"); });
+    },
+    freezeDeployment: async (timeoutMs) => {
+      if (!admission || !Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 30000) throw new Error("deployment_freeze_unavailable");
+      admission.freeze();
+      const deadline = Date.now() + timeoutMs;
+      while (inFlight > 0) {
+        if (Date.now() >= deadline) throw new Error("STALE: deployment_request_barrier");
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+    },
+    probeDeployment: async (receiptId, input) => {
+      if (!admission || closingNow) throw new Error("deployment_probe_unavailable");
+      admission.assertContext(receiptId, { generation: input.generation, sessionId: input.sessionId, cursor: input.cursor });
+      return await withTimeout(10, async () => {
+        const { session } = await host.getSession({ caller: input.caller, sessionId: input.sessionId });
+        if (session.id !== input.sessionId) throw new Error("deployment_session_mismatch");
+        await host.listTurns({ caller: input.caller, sessionId: input.sessionId });
+        await host.listPendingApprovals({ caller: input.caller, sessionId: input.sessionId });
+        const cursor = await (await host.bus()).head();
+        if (cursor < input.cursor || closingNow) throw new Error("deployment_cursor_unavailable");
+        return admission.recordContinuity(receiptId, { generation: input.generation, sessionId: input.sessionId, cursor });
+      }, () => new Error("STALE: deployment_continuity_probe"));
+    },
+    acknowledgeDeployment: (receiptId, proof) => {
+      if (!admission || closingNow) throw new Error("deployment_ack_unavailable");
+      return admission.acknowledge(receiptId, proof);
+    },
+    acknowledgeBootstrapDeployment: (receiptId, generation) => {
+      if (!admission || closingNow) throw new Error("deployment_bootstrap_ack_unavailable");
+      admission.acknowledgeBootstrap(receiptId, generation);
+    },
+  };
 }

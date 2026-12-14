@@ -66,6 +66,22 @@ describe("the top_level filter of the session list", () => {
   });
 });
 
+describe("the no_project filter of the session list", () => {
+  test.each([
+    { name: "listSessions", list: (w: World, input: { noProject?: boolean; projectId?: string }) => listSessions(w.env, { caller: ann, ...input }) },
+    { name: "listAllSessions", list: (w: World, input: { noProject?: boolean; projectId?: string }) => listAllSessions(w.env, { caller: ann, ...input }) },
+  ])("$name: true keeps the unbound chats, project_id the bound ones, both are refused", async ({ list }) => {
+    const w = await world();
+    const projectId = await project(w);
+    const bound = await chat(w, "Bound", projectId);
+    const ids = async (input: { noProject?: boolean; projectId?: string }): Promise<string[]> => (await list(w, input)).items.map((item) => item.id);
+    expect(await ids({ noProject: true })).toEqual([w.session.id]);
+    expect(await ids({ projectId })).toEqual([bound.id]);
+    expect((await ids({})).sort()).toEqual([w.session.id, bound.id].sort());
+    await expect(list(w, { noProject: true, projectId })).rejects.toMatchObject({ code: "invalid_input" });
+  });
+});
+
 describe("listDelegates", () => {
   test("a chat's scope: its delegates only, each with state, task, parent title and counts", async () => {
     const w = await world();

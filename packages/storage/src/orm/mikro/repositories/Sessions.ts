@@ -68,6 +68,7 @@ export class MikroSessionRepository implements ISessionRepository {
       query.parentSessionId == null ? undefined : { text: "parent_session_id = ?", params: [query.parentSessionId] },
       query.topLevel === true ? { text: "parent_session_id is null", params: [] } : undefined,
       query.projectId == null ? undefined : { text: "id in (select session_id from session_projects where project_id = ?)", params: [query.projectId] },
+      query.noProject === true ? { text: "id not in (select session_id from session_projects)", params: [] } : undefined,
       ...Object.entries(query.labels ?? {}).map(([key, value]) => ({ text: `${jsonKey(this.unit.dialect, "sessions.labels", key)} = ?`, params: [value] })),
       query.before == null ? undefined : { text: "(updated_at, id) < (?, ?)", params: [query.before[0].getTime(), query.before[1]] },
     ]);

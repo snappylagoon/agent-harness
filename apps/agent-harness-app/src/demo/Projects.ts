@@ -204,6 +204,7 @@ export function createProjects(context: DemoContext): DemoProjects {
     bindings.set(sessionId, { projectId: find(project).id, workspace: workspace ?? null });
   };
   context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
+  context.isProjectBound = (sessionId) => bindings.has(sessionId);
   const script: Script = {
     "sessions.project.get": (params) => {
       const binding = bindings.get((params as { sessionId: string }).sessionId);

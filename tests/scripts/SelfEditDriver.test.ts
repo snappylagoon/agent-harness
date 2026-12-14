@@ -3,7 +3,7 @@ import { MemoryBus, EventType, isBusGap } from "@agent-harness/event-bus";
 import { AiCallerKind, SelfEditParentPolicyState, SelfEditPhase as P, selfEditDeploymentId, selfEditDiscoveryHintOf, selfEditDiscoveryHintSchema } from "@agent-harness/core";
 import type { SelfEditIdentity, SelfEditJob, SelfEditState } from "@agent-harness/core";
 import { SelfEditUsageState, SelfEditUsageUnavailable } from "@agent-harness/sessions/selfedit/Usage";
-import { startSelfEditDriver, driverJobFence, SelfEditDriverState as S } from "../../scripts/selfedit/Driver";
+import { startSelfEditDriver, driverJobFence, runSwapWithPrior, SelfEditDriverState as S } from "../../scripts/selfedit/Driver";
 import type { SelfEditDriver, SelfEditDriverPorts, DriverCanonicalRead, DriverEffectReceipt, DriverAdmissionReceipt, DriverTerminalPublication } from "../../scripts/selfedit/Driver";
 import { startFullSelfEditDriver, runFullSelfEditDriver } from "../../scripts/selfedit/DriverEntry";
 import { driverRuntimeCompletionSchema } from "../../scripts/selfedit/DriverRuntime";
@@ -73,6 +73,10 @@ function fixture(ids = ["job"]) {
       admissions.set(job.jobId, { kind: "unchanged", fence: driverJobFence(job), evidence: ref("unchanged-admission") }); stage.set(job.jobId, "publish"); return settled(value);
     },
     async swap(value) { trace.push(`swap:${value.job.jobId}`); stage.set(value.job.jobId, "catch_up"); return settled(value); },
+    prior: {
+      async capturePrior(scope) { trace.push(`capture:${scope.jobId}`); return { kind: "captured", snapshotId: "b".repeat(64) }; },
+      async assertPriorUnchanged() { trace.push("assert_prior"); return { kind: "unavailable" }; },
+    },
     async catchUp(value) {
       trace.push(`catch_up:${value.job.jobId}`); move(value.job.jobId, { phase: P.Completed, sourceMerged: true, resultReceiptId: "supervisor:receipt:12" });
       const result = read(value.job.jobId, "runtime_committed"); committed.set(value.job.jobId, result); stage.set(value.job.jobId, "release"); return result;
@@ -91,7 +95,7 @@ function fixture(ids = ["job"]) {
 
 test("full Driver serializes Source through release and publishes unchanged unavailable terminal cost with exact receipt links", async () => {
   const f = fixture(), owner = await f.start(); await owner.idle();
-  expect(f.trace).toEqual(["source:job", "swap:job", "catch_up:job", "stop:job", "release:job", "stop:job", "publish:job"]);
+  expect(f.trace).toEqual(["source:job", "capture:job", "swap:job", "catch_up:job", "stop:job", "release:job", "stop:job", "publish:job"]);
   expect(f.publications[0]).toMatchObject({ phase: P.Completed, terminalUsage: { state: "unavailable", reason: "unpriced_usage" }, admission: { kind: "released" } });
   expect(f.publications[0]!.runtime).toEqual(f.publications[0]!.stopped.runtime);
   expect(owner.state).toBe(S.Running);
@@ -261,4 +265,29 @@ test("native cleanup rejection preserves a failed close after subscription clean
   const owner = await f.start();
   await expect(owner.close()).rejects.toThrow("self_edit_driver_close_unconfirmed"); await expect(owner.close()).rejects.toThrow("self_edit_driver_close_unconfirmed");
   expect(calls).toBe(1); expect(owner.state).toBe(S.Failed);
+});
+
+const proc = { pid: 3, createdAt: "123456" }, priorOwner = { pid: 1, createdAt: "123450" };
+const unchangedProof = (scope: { jobId: string; attempt: number; deploymentId: string }, snapshotId: string) => ({ kind: "unchanged", snapshotId, ...scope,
+  lease: { owner: priorOwner, sourceGeneration: 2, generation: 2 }, controller: { launchId: "controller", generation: 1, process: { pid: 2, createdAt: "123455" } },
+  engine: { launchId: "prior", connectionRef: "prior-ref", generation: 1, process: proc, buildId: "baseline", artifactDigest: "c".repeat(64) },
+  offer: { version: 1, clientTier: "desktop", owner: priorOwner, sourceGeneration: 1, leaseGeneration: 1, connectionRef: "prior-ref", generation: 1, process: proc, buildId: "baseline",
+    artifactDigest: "c".repeat(64), context: { kind: "bootstrap" } } });
+
+test.each(["settled", "cancelled_unchanged", "capture_unavailable", "assert_unavailable", "other_attempt", "other_snapshot", "other_deployment", "capture_malformed"])("prior-engine guard: %s", async fault => {
+  const f = fixture(), read = f.read("job"), calls: string[] = [], snapshot = "b".repeat(64);
+  const scope = { jobId: read.job.jobId, attempt: read.job.attempt, deploymentId: read.job.target.deploymentId };
+  const ports = { swap: async (value: DriverCanonicalRead) => { calls.push("swap"); return { ...f.settled(value), outcome: fault === "settled" ? "settled" as const : "cancelled" as const }; },
+    prior: {
+      capturePrior: async () => { calls.push("capture"); return (fault === "capture_unavailable" ? { kind: "unavailable" } : fault === "capture_malformed" ? { kind: "captured", snapshotId: "x" } : { kind: "captured", snapshotId: snapshot }) as never; },
+      assertPriorUnchanged: async (request: { snapshotId: string }) => { calls.push("assert"); expect(request).toEqual({ ...scope, snapshotId: snapshot });
+        if (fault === "assert_unavailable") return { kind: "unavailable" } as never;
+        const proof = unchangedProof(fault === "other_attempt" ? { ...scope, attempt: 2 } : fault === "other_deployment" ? { ...scope, deploymentId: "deployment:other" } : scope,
+          fault === "other_snapshot" ? "d".repeat(64) : snapshot);
+        return proof as never; },
+    } };
+  const run = runSwapWithPrior(ports, read, new AbortController().signal);
+  if (fault === "settled" || fault === "cancelled_unchanged") { expect((await run).outcome).toBe(fault === "settled" ? "settled" : "cancelled"); expect(calls).toEqual(fault === "settled" ? ["capture", "swap"] : ["capture", "swap", "assert"]); return; }
+  await expect(run).rejects.toThrow();
+  expect(calls).toEqual(fault.startsWith("capture") ? ["capture"] : ["capture", "swap", "assert"]);
 });

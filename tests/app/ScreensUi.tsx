@@ -578,13 +578,14 @@ export function screenTests(): void {
         const connection = demoConnection();
         const { session } = await connection.client.sessions.create({});
         const ui = open(`#/sessions/${session.id}`, connection);
-        await waitFor(() => ui.view.getByLabelText("Message"));
+        // the route resolves the session through the client, then the chat chunk renders: a cold chunk takes longer than the 1 s default under load
+        await waitFor(() => ui.view.getByLabelText("Message"), { timeout: 4000 });
         window.location.hash = "#/settings?tab=tools";
         const back = await waitFor(() => ui.view.getByRole("link", { name: "Back to sessions" }), { timeout: 4000 });
         expect(back.getAttribute("href")).toBe(`#/chats/sessions/${session.id}`);
         fireEvent.click(back);
         await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${session.id}`));
-        await waitFor(() => ui.view.getByLabelText("Message"));
+        await waitFor(() => ui.view.getByLabelText("Message"), { timeout: 4000 });
       });
 
       test("the Folders tab lists the folders given to the file tools, adds one by its path, changes its access and removes it", async () => {
@@ -885,7 +886,7 @@ export function screenTests(): void {
         await waitFor(() => ui.view.getByText("Trace links on turns"));
         fireEvent.click(ui.view.getByRole("switch", { name: /Trace links on turns/ }));
         window.location.hash = `#/sessions/${session.id}`;
-        const options = await waitFor(() => ui.view.getAllByRole("button", { name: "Message options" }));
+        const options = await waitFor(() => ui.view.getAllByRole("button", { name: "Message options" }), { timeout: 4000 }); // the route resolves the session first
         fireEvent.click(options[1]!);
         await waitFor(() => ui.view.getByText("Copy turn id"));
         expect(ui.view.queryByText("Open trace")).toBeNull();

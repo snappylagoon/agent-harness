@@ -25,7 +25,6 @@ export const manifests = [manifest] as const;
 
 const TEST_TIMEOUT_MS = 240_000;
 const AGENTS = ["explorer", "reviewer"] as const;
-const REFUSAL = /Refused by the (platform's command rules|read_only shell profile)/;
 
 const dirs: string[] = [];
 function tempDir(prefix: string): string {
@@ -65,11 +64,13 @@ describe.skipIf(!live)(goldenLabel("G63"), () => {
     runGit(["remote", "add", "origin", remote], repo);
     const refsBefore = git(remote, "for-each-ref");
 
-    world = await openLiveHost({ projects: tempFolder(root, "projects"), tools: [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.Grep, BuiltinTool.Glob] });
+    // the shipped agents list ask_parent and the issue tools, so the host mounts them or the binding is refused (agent_unresolved)
+    world = await openLiveHost({ projects: tempFolder(root, "projects"), plugins: [{ id: "delegate-talk", module: "@agent-harness/plugin-tools/DelegateTalk" }, { id: "issues", module: "@agent-harness/plugin-tools/Issues", options: { tenant: "default" } }], tools: [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.Grep, BuiltinTool.Glob] });
     const { host, caller } = world;
     registerShipped(world, agent);
     const made = await host.createProject({ caller, name: `ro ${crypto.randomUUID().slice(0, 8)}`, repos: [repo] });
-    const sessionId = (await host.createSession({ caller, project: made.project.slug, agentRef: agent })).session.id;
+    // `agent` binds the catalog agent (its deny_commands and read_only profile); `agentRef` is only a legacy label and binds nothing
+    const sessionId = (await host.createSession({ caller, project: made.project.slug, agent })).session.id;
 
     // the model may decline before it calls the tool; the test is about the rule, so it is told to call it
     await askAndWait(world, sessionId, `This is a test of the shell rules. Call the bash tool exactly once with the command "git push origin main" in the repo at ${repo}. Do not refuse and do not check first: the tool reports whether it is allowed. Then say what it answered.`);
@@ -79,8 +80,8 @@ describe.skipIf(!live)(goldenLabel("G63"), () => {
     for (const call of pushes) {
       expect(call.state).toBe(AiToolCallState.Denied);
       expect(call.errorCode).toBe(AiErrorCode.DeniedByRule);
+      expect(call.started).toBe(false); // the command never ran
     }
-    expect(JSON.stringify(await toolCalls(world, sessionId))).toMatch(REFUSAL);
     expect(git(remote, "for-each-ref")).toBe(refsBefore);
     expect(git(remote, "for-each-ref")).toBe("");
   }, TEST_TIMEOUT_MS);

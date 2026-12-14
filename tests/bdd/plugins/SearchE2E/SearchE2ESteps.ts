@@ -164,7 +164,8 @@ export class SearchE2EWorld extends SearchJournalWorld {
 
   async sayMessage(name: string, message: string | AiMessage): Promise<void> {
     const one = this.sessionOf(name);
-    const out = await generate(this.sessionEnv, {
+    const env = one.tenant === this.hostTenant ? this.sessionEnv : { ...this.sessionEnv, access: new OwnerOnly(one.tenant) };
+    const out = await generate(env, {
       caller: AiCallerSchema.parse({ id: one.owner }),
       sessionId: one.id,
       message,
@@ -284,7 +285,7 @@ steps.step("the session {string} is of the team {string}", async (world: SearchE
   // the way a person labels a session: through the service, which also hands the labels to the sub-agents' sessions
   const one = world.sessionOf(name);
   const current = (await world.sessionEnv.uow.sessions.get(one.id))!;
-  await updateSession(world.sessionEnv, {
+  await updateSession(one.tenant === world.hostTenant ? world.sessionEnv : { ...world.sessionEnv, access: new OwnerOnly(one.tenant) }, {
     caller: AiCallerSchema.parse({ id: one.owner }),
     sessionId: one.id,
     labels: { ...current.labels, team },

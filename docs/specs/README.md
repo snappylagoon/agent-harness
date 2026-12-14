@@ -7,6 +7,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | Spec | Status |
 |---|---|
 | [Self-edit Driver dev handoff](reports/2026-12-14-self-edit-driver-dev-handoff.md) | Pending dev checkpoint: committed Driver/storage slices and prior-proof WIP; installed authority, multi-job policy placement, recovery and positive desktop release/publication remain unproved |
+| [Self-edit native dev checkpoint](reports/2026-12-14-self-edit-native-dev-handoff.md) | Frozen unverified metadata bridge/contracts; native registration, capability/prior proof, policy-copy correction and full installed acceptance remain pending; root types fail |
 | [Normal Windows browser local release](reports/2026-12-14-normal-browser-release.md) | Measured production noflag startup/quit/reopen, ordinary person consent/native PNG synthetic journey, bounded old-data restore and browser-only extraction inventory; coordinator integration remains separate |
 | [Fixed-Host tenant admission](reports/2026-12-14-fixed-host-tenant-admission.md) | Implemented: shared admission, tenant-bound fallback access, event provenance and WS authority revalidation; independent review required |
 | [Durable self-edit jobs](reports/2026-12-13-self-edit-jobs-integration.md) | Reviewed: transactional requested jobs, scoped API/SDK/CLI, cancellation/retry fences and private status; automatic effect execution remains pending |

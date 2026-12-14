@@ -26,6 +26,14 @@ export class DeploymentAdmission {
   }
   get phase(): AdmissionState["phase"] { return this.state.phase; }
   get acceptedUserWrites(): boolean { return this.state.phase === DeploymentAdmissionPhase.Open || (this.state.phase === DeploymentAdmissionPhase.Frozen && this.state.acceptedUserWrites); }
+  get verification(): "pending" | "proved" | "acknowledged" | "unmanaged" {
+    if (this.state.phase === DeploymentAdmissionPhase.Probation) return this.state.verification.phase;
+    if (this.state.phase === DeploymentAdmissionPhase.Opening || (this.state.phase === DeploymentAdmissionPhase.Open && this.state.proof)) return VerificationPhase.Acknowledged;
+    return this.binding.kind === "unmanaged" ? "unmanaged" : "pending";
+  }
+  assertReference(receiptId: string, generation: number): void {
+    if (this.binding.kind !== "managed" || receiptId !== this.binding.receiptId || generation !== this.binding.generation) throw new Error("deployment_reference_stale");
+  }
   permits(method: string): boolean { return this.state.phase === DeploymentAdmissionPhase.Open || READ_METHODS.has(method); }
   freeze(): void { this.state = { phase: DeploymentAdmissionPhase.Frozen, acceptedUserWrites: this.acceptedUserWrites }; }
   assertContext(receiptId: string, proof: DeploymentContinuity): void {

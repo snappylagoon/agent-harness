@@ -8,10 +8,11 @@ import { COMMANDS_DIR_ENV } from "@agent-harness/plugin-commands";
 import { PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
 import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host";
 
-import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
+import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploymentWitness, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
 import { startApiServer } from "./Server";
 import type { ApiServer } from "./Server";
 import { DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission } from "./DeploymentAdmission";
+import { createDeploymentControl, installDeploymentControl } from "./DeploymentControl";
 
 // the API program and `agha serve`: build a host from a plugins file and the environment, serve it, print where it listens.
 
@@ -212,9 +213,10 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const port = one("port", "AGENT_HARNESS_PORT");
   const fromEnv = (env["AGENT_HARNESS_CORS_ORIGINS"] ?? "").split(",").map((origin) => origin.trim()).filter((origin) => origin !== "");
   const origins = values.get("cors-origin") ?? (fromEnv.length > 0 ? fromEnv : undefined);
+  const deploymentAdmission = env[DEPLOYMENT_RECEIPT_ENV] ? new DeploymentAdmission(env[DEPLOYMENT_RECEIPT_ENV], Number(env[DEPLOYMENT_GENERATION_ENV])) : undefined;
   const server = await startApiServer({
     host,
-    ...(env[DEPLOYMENT_RECEIPT_ENV] ? { deploymentAdmission: new DeploymentAdmission(env[DEPLOYMENT_RECEIPT_ENV], Number(env[DEPLOYMENT_GENERATION_ENV])) } : {}),
+    ...(deploymentAdmission ? { deploymentAdmission } : {}),
     ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
     ...(port === undefined ? {} : { port: Number(port) }),
     ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),
@@ -223,6 +225,10 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const logFile = one("log-file", "AGENT_HARNESS_LOG_FILE");
   const tee = logFile === undefined ? undefined : teeToFile(resolve(logFile), plainOut);
   const out = tee?.out ?? plainOut;
+  if (deploymentAdmission) {
+    const remove = installDeploymentControl(createDeploymentControl(host, server, deploymentAdmission, () => readDeploymentWitness(storageUrlOf(plugins))), out);
+    void server.closed.then(remove);
+  }
   if (tee !== undefined) {
     // the log lives as long as the server: stopping it gives the console back
     const stop = server.stop.bind(server);

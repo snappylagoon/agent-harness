@@ -2,6 +2,8 @@
 //! Compile the disposable harness with `rustc --edition 2021 --cfg supervisor_fixture supervisor.rs`.
 //! No endpoint credentials, user data or app process are read by this harness.
 #[cfg(windows)]
+pub mod managed_engine;
+#[cfg(windows)]
 pub mod windows_owner {
     use std::os::windows::{fs::MetadataExt, process::CommandExt};
     use std::{
@@ -20,10 +22,10 @@ pub mod windows_owner {
     type Handle = *mut c_void;
     const INVALID: Handle = -1isize as Handle;
     #[repr(C)]
-    struct SecurityAttributes {
-        length: u32,
-        descriptor: Handle,
-        inherit: i32,
+    pub(crate) struct SecurityAttributes {
+        pub(crate) length: u32,
+        pub(crate) descriptor: Handle,
+        pub(crate) inherit: i32,
     }
     #[repr(C)]
     #[derive(Default)]
@@ -57,8 +59,14 @@ pub mod windows_owner {
             kernel: *mut FileTime,
             user: *mut FileTime,
         ) -> i32;
-        #[cfg(supervisor_fixture)]
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+        fn GetNamedPipeServerProcessId(pipe: Handle, pid: *mut u32) -> i32;
+        fn SetNamedPipeHandleState(
+            pipe: Handle,
+            mode: *const u32,
+            count: *const u32,
+            timeout: *const u32,
+        ) -> i32;
         #[cfg(supervisor_fixture)]
         fn TerminateProcess(process: Handle, code: u32) -> i32;
         #[cfg(supervisor_fixture)]
@@ -133,9 +141,9 @@ pub mod windows_owner {
             Ok(value)
         }
     }
-    struct Descriptor(Handle);
+    pub(crate) struct Descriptor(Handle);
     impl Descriptor {
-        fn new(directory: bool) -> io::Result<Self> {
+        pub(crate) fn new(directory: bool) -> io::Result<Self> {
             let flags = if directory { "OICI" } else { "" };
             let sddl = wide(&format!(
                 "D:P(A;{flags};GA;;;SY)(A;{flags};GA;;;{})",
@@ -155,7 +163,7 @@ pub mod windows_owner {
             }
             Ok(Self(descriptor))
         }
-        fn attributes(&self) -> SecurityAttributes {
+        pub(crate) fn attributes(&self) -> SecurityAttributes {
             SecurityAttributes {
                 length: std::mem::size_of::<SecurityAttributes>() as u32,
                 descriptor: self.0,
@@ -239,6 +247,9 @@ pub mod windows_owner {
         }
         Ok(())
     }
+    pub fn verify_private_file(file: &File) -> io::Result<()> {
+        verify_acl(file, false)
+    }
     pub fn verify_restricted_root(path: &Path) -> io::Result<()> {
         if !path.is_absolute() {
             return Err(io::Error::other("relative_root"));
@@ -316,7 +327,7 @@ pub mod windows_owner {
         process_identity(std::process::id(), unsafe { GetCurrentProcess() })
     }
     /// Winsock's provider paths require SystemRoot. Resolve the OS-owned path, never inherit caller env.
-    fn trusted_system_root() -> io::Result<std::ffi::OsString> {
+    pub(crate) fn trusted_system_root() -> io::Result<std::ffi::OsString> {
         use std::os::windows::ffi::OsStringExt;
         let mut buffer = vec![0u16; 32768];
         let length = unsafe { GetWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) };
@@ -461,6 +472,93 @@ pub mod windows_owner {
     pub struct RestrictedPipe {
         file: File,
     }
+    /// Validate the OS server birth and its actual DACL before any private request is written.
+    pub fn private_owner_request(
+        name: &str,
+        owner: &ProcessIdentity,
+        frame: &str,
+        deadline: Instant,
+    ) -> io::Result<String> {
+        if name.is_empty()
+            || name.len() > 100
+            || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            || frame.len() > 30000
+            || frame.contains('\n')
+            || frame.contains('\r')
+        {
+            return Err(io::Error::other("invalid_private_request"));
+        }
+        let path = format!("\\\\.\\pipe\\{name}");
+        let mut file = loop {
+            match OpenOptions::new()
+                .read(true)
+                .write(true)
+                .custom_flags(0x00100000 | 0x00010000)
+                .open(&path)
+            {
+                Ok(file) => break file,
+                Err(error)
+                    if matches!(error.raw_os_error(), Some(2 | 231))
+                        && Instant::now() < deadline =>
+                {
+                    thread::sleep(Duration::from_millis(5))
+                }
+                Err(_) => return Err(io::Error::other("private_owner_unavailable")),
+            }
+        };
+        verify_acl(&file, true)?;
+        let mut pid = 0;
+        if unsafe { GetNamedPipeServerProcessId(file.as_raw_handle(), &mut pid) } == 0
+            || pid != owner.pid
+        {
+            return Err(io::Error::other("private_owner_mismatch"));
+        }
+        let process = unsafe { OpenProcess(0x1000, 0, pid) };
+        if process.is_null() {
+            return Err(io::Error::other("private_owner_unavailable"));
+        }
+        let actual = process_identity(pid, process);
+        unsafe {
+            CloseHandle(process);
+        }
+        if actual? != *owner {
+            return Err(io::Error::other("private_owner_mismatch"));
+        }
+        let mode = 2 | 1; // message reads, nonblocking; every operation below has a deadline.
+        if unsafe { SetNamedPipeHandleState(file.as_raw_handle(), &mode, ptr::null(), ptr::null()) }
+            == 0
+        {
+            return Err(io::Error::other("private_owner_mode"));
+        }
+        if Instant::now() >= deadline {
+            return Err(io::Error::other("private_owner_deadline"));
+        }
+        file.write_all(frame.as_bytes())
+            .map_err(|_| io::Error::other("private_owner_write"))?;
+        let mut bytes = [0u8; 32768];
+        loop {
+            if Instant::now() >= deadline {
+                return Err(io::Error::new(
+                    io::ErrorKind::TimedOut,
+                    "private_owner_deadline",
+                ));
+            }
+            match file.read(&mut bytes) {
+                Ok(count) if count > 0 => {
+                    let reply = String::from_utf8(bytes[..count].to_vec())
+                        .map_err(|_| io::Error::other("private_owner_frame"))?;
+                    file.write_all(b"ACK")
+                        .map_err(|_| io::Error::other("private_owner_ack"))?;
+                    return Ok(reply);
+                }
+                Ok(_) => thread::sleep(Duration::from_millis(5)),
+                Err(error) if error.raw_os_error() == Some(232) => {
+                    thread::sleep(Duration::from_millis(5))
+                }
+                Err(_) => return Err(io::Error::other("private_owner_read")),
+            }
+        }
+    }
     impl RestrictedPipe {
         pub fn security_descriptor(&self) -> io::Result<String> {
             security_descriptor(&self.file)
@@ -481,8 +579,8 @@ pub mod windows_owner {
                     3 | 0x00080000,
                     4 | 2 | 1 | 8,
                     1,
-                    4096,
-                    4096,
+                    32768,
+                    32768,
                     0,
                     &descriptor.attributes(),
                 )
@@ -511,6 +609,13 @@ pub mod windows_owner {
                 if error == 535 {
                     break;
                 }
+                if error == 232 {
+                    // A client can reject identity and close before ConnectNamedPipe observes it.
+                    // ERROR_NO_DATA requires disconnecting the stale instance before accepting anew.
+                    unsafe {
+                        DisconnectNamedPipe(self.file.as_raw_handle());
+                    }
+                }
                 if error != 536 && error != 232 {
                     return Err(last());
                 }
@@ -522,11 +627,13 @@ pub mod windows_owner {
                 }
                 thread::sleep(Duration::from_millis(5));
             }
-            let mut bytes = [0u8; 1024];
+            let mut bytes = [0u8; 32768];
+            // A client that rejects our identity/ACL must not monopolize the only pipe instance.
+            let input_deadline = std::cmp::min(deadline, Instant::now() + Duration::from_secs(1));
             let result = loop {
                 match self.file.read(&mut bytes) {
                     Ok(0) => {
-                        if Instant::now() >= deadline {
+                        if Instant::now() >= input_deadline {
                             break Err(io::Error::new(io::ErrorKind::TimedOut, "STALE: pipe_read"));
                         }
                         thread::sleep(Duration::from_millis(5));
@@ -539,7 +646,7 @@ pub mod windows_owner {
                         break result;
                     }
                     Err(error) if error.raw_os_error() == Some(232) => {
-                        if Instant::now() >= deadline {
+                        if Instant::now() >= input_deadline {
                             break Err(io::Error::new(io::ErrorKind::TimedOut, "STALE: pipe_read"));
                         }
                         thread::sleep(Duration::from_millis(5));
@@ -548,7 +655,8 @@ pub mod windows_owner {
                 }
             };
             // The bounded client reads before closing. A nonblocking pipe must not discard an unread reply.
-            while Instant::now() < deadline {
+            let ack_deadline = Instant::now() + Duration::from_secs(1);
+            while Instant::now() < ack_deadline {
                 match self.file.read(&mut bytes) {
                     Ok(count) if count > 0 => break,
                     Err(error)

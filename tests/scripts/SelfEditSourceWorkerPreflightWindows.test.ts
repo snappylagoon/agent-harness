@@ -38,16 +38,18 @@ test("actual worker membership and pinned launch precede every captured storage 
     const controllerConfig = join(root, "controller.json"); writeFileSync(controllerConfig, JSON.stringify({ root: deployment, helper, pipe: pipeName, lease, worker, sourceConfig: configuration, steps: 1 }));
     const launchId = "preflight-controller", controller = { launchId, ...await owner.startController({ launchId, program: process.execPath, args: ["--no-env-file", join(root, "controller.js"), controllerConfig], workingDirectory: deployment }, "fixture-prepared", AbortSignal.timeout(20000)) };
     await owner.bootstrapController(launchId, JSON.stringify({ controller }), AbortSignal.timeout(20000));
-    const custody = { helper: { program: helper, digest: swapDigest(helper) }, pipeName, lease: await owner.currentLease(AbortSignal.timeout(5000)), roots: await owner.roots(AbortSignal.timeout(5000)), controller };
+    const custody = { helper: { program: helper, digest: swapDigest(helper) }, pipeName, lease: await owner.currentLease(AbortSignal.timeout(5000)), roots: await owner.roots(AbortSignal.timeout(5000)), directories: await owner.registeredDirectories(AbortSignal.timeout(5000)), controller };
     const own = selfEditProcessIdentity();
-    for (const kind of ["missing_native", "outsider", "outsider_resume", "missing_env_flag", "wrong_entry"] as const) {
+    for (const kind of ["missing_native", "outsider", "outsider_resume", "missing_env_flag", "wrong_entry", "foreign_directory", "generation_file_as_directory"] as const) {
       console.log(`[worker-preflight] ${kind}: captured storage-open witness must remain zero`);
       const operationId = randomUUID(), directory = join(jobRoot, "source", "1", operationId); mkdirSync(directory, { recursive: true }); await trustedSecretFiles.restrictDirectory(directory);
       const intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId, attempt: 1, sessionId, owner: { processId: controller.process.pid, creationTime: controller.process.createdAt } };
       const intentPath = join(directory, `${operationId}.intent.json`), config = join(directory, "config.json"), outputPath = join(directory, "result.json"); publishSwapFile(intentPath, JSON.stringify(intent)); publishSwapFile(config, readFileSync(configuration));
       const manifest = kind === "wrong_entry" ? join(root, "controller.js.manifest.json") : worker + ".manifest.json";
-      const envelope = { version: 1, kind: "source_job", jobId, startAttempt: 1, tenant: "default", deploymentId: "fixture", config: { path: config, digest: swapDigest(config) }, launch: { manifest: { path: manifest, digest: swapDigest(manifest) } },
-        custody: kind === "missing_native" ? { ...custody, pipeName: "missing-preflight-owner" } : custody, operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } },
+      const envelope = { version: 1, kind: "source_job", jobId, startAttempt: 1, tenant: "default", deploymentId: custody.directories.deploymentId, config: { path: config, digest: swapDigest(config) }, launch: { manifest: { path: manifest, digest: swapDigest(manifest) } },
+        custody: kind === "missing_native" ? { ...custody, pipeName: "missing-preflight-owner" } : kind === "foreign_directory" || kind === "generation_file_as_directory" ?
+          { ...custody, directories: { ...custody.directories, sourceDirectoryFileId: kind === "foreign_directory" ? "0".repeat(48) : custody.roots.sourceFileId } } : custody,
+        operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } },
         mode: kind === "outsider_resume" ? { kind: "resume", priorSource: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) }, controller } } : { kind: "initial" }, outputPath };
       const envelopePath = join(directory, "envelope.json"); publishSwapFile(envelopePath, JSON.stringify(envelope));
       const args = ["--no-install", ...(kind === "missing_env_flag" ? [] : ["--no-env-file"]), worker, "--envelope", envelopePath, "--digest", swapDigest(envelopePath)];
@@ -57,6 +59,7 @@ test("actual worker membership and pinned launch precede every captured storage 
       if (kind === "outsider" || kind === "outsider_resume") expect(diagnostic).toContain("source_worker_membership_unconfirmed");
       if (kind === "missing_env_flag") expect(diagnostic).toContain("source_worker_launch_flags_required");
       if (kind === "wrong_entry") expect(diagnostic).toContain("source_worker_launch_identity_invalid");
+      if (kind === "foreign_directory" || kind === "generation_file_as_directory") expect(diagnostic).toContain("source_worker_directory_scope_invalid");
     }
     console.log("[worker-preflight] actual retained-controller member: storage witness opens once, missing canonical job still refuses");
     publishSwapFile(join(deployment, "fixture-step-0.json"), JSON.stringify({ jobId, sessionId, attempt: 1, mode: { kind: "initial" } }));

@@ -48,7 +48,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const client = createClient({ baseUrl: `http://127.0.0.1:${initial.port}`, token: "synthetic-native-swap-token" });
     let jobId: string;
     try { jobId = (await client.selfEdit.create({ requestId: "native-runtime-read", sessionId: retained.sessionId, issueId: null,
-      target: { repoIdentity: common, baseCheckout: common, baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "fixture", deployedBuildId: retained.buildId },
+      target: { repoIdentity: common, baseCheckout: common, baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: (await owner.registeredDirectories(AbortSignal.timeout(5000))).deploymentId, deployedBuildId: retained.buildId },
       authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] }, deadline: new Date(Date.now() + 60000).toISOString() })).jobId; }
     finally { await client.close(); }
     const bundle = scriptBundleFiles(`${engine}.manifest.json`), swapRoot = join(root, "jobs", jobId, "swap"); mkdirSync(swapRoot, { recursive: true });
@@ -58,7 +58,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const output = join(root, "result.json"), controllerId = "adapter-controller";
     const config = { binary, members, extra, pipeName, lease, root, common, controllerId, output, activated, jobId, sessionId: retained.sessionId, worker,
       previous: { launchId: "previous", connectionRef: "previous-ref", credentialRef: "fixture-secret", birth: { generation: initial.generation, process: initial.process } },
-      plan: { deploymentId: "fixture", jobId, attempt: 1, leaseGeneration: lease.generation, sourceMerged: true, sourceSha: "a".repeat(40), root: swapRoot,
+      plan: { deploymentId: (await owner.registeredDirectories(AbortSignal.timeout(5000))).deploymentId, jobId, attempt: 1, leaseGeneration: lease.generation, sourceMerged: true, sourceSha: "a".repeat(40), root: swapRoot,
         database: { provider: "libsql", path: join(data, "engine.db"), expectedSchemaVersion: SCHEMA_VERSION }, previous: artifact, candidate: artifact } };
     const controller = await owner.startController({ launchId: controllerId, program: process.execPath, args: ["--no-env-file", resolve("tests/scripts/fixtures/NativeSwapController.ts")], workingDirectory: root }, JSON.stringify(config), signal);
     await owner.bootstrapController(controllerId, JSON.stringify({ generation: controller.generation }), signal);

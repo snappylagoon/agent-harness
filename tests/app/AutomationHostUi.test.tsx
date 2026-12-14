@@ -7,6 +7,7 @@ import { createQueryClient, QueryClientProvider } from "@agent-harness/app/clien
 import { AutomationDialog } from "@agent-harness/app/features/automation/AutomationDialog";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { ANN, cleanup, startServer } from "../api/Support";
+import { createHash } from "node:crypto";
 
 releaseDom();
 Object.assign(globalThis, nativeApiGlobals);
@@ -33,4 +34,25 @@ test("the editor saves exact source over real REST and shows the server's Admin 
     await body.findByText(/you may view this session but not admin it/);
     expect((await running.host.getAutomationScript({ caller: ANN, scriptId: script.id })).revision).toBe(2);
   } finally { await client.close(); }
+}, 20000);
+test("capture UI reads verified real REST PNG bytes while server Run permission still refuses attachment promotion", async () => {
+  const access = new OwnerOnly(); access.canRun = () => false;
+  const running = await startServer({ access }); const { session } = await running.host.createSession({ caller: ANN });
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=", "base64"), sha256 = createHash("sha256").update(png).digest("hex");
+  // Seed a synthetic stored manifest only; this UI fixture does not claim native browser execution.
+  await running.host.withEnv(async env => {
+    const blob = await env.files!.put({ tenant: "default", data: png, sha256, maxBytes: png.length });
+    await env.uow.browserAutomation.add({ kind: "capture", id: "capture_ui_fixture", tenant: "default", sessionId: session.id, callerId: ANN.id, requestId: "capture_ui_fixture", revision: 1, createdAt: Date.now(), updatedAt: Date.now(), pageId: "page_ui_fixture", actionId: "action_ui_fixture", nativeRelease: "released", identity: { tenant: "default", sessionId: session.id, paneId: "pane_ui_fixture", instanceId: "instance_ui_fixture", controllerInstanceId: "controller_ui_fixture", controllerEpoch: 1, leaseEpoch: 1, grantId: "grant_ui_fixture", expiresAt: Date.now() + 60000 }, candidate: { artifactId: "png_ui_fixture", sha256, bytes: png.length, width: 1, height: 1, mediaType: "image/png" }, state: { phase: "ready", blobKey: blob.key } });
+  });
+  const client = createClient({ baseUrl: running.url, token: "agha_ann_secret" });
+  const create = URL.createObjectURL, revoke = URL.revokeObjectURL; let created = 0;
+  URL.createObjectURL = () => `blob:verified-rest-${created++}`; URL.revokeObjectURL = () => {};
+  try {
+    render(<ClientProvider value={{ client, mode: "browser", label: "Disposable PNG API" }}><QueryClientProvider client={createQueryClient()}><AutomationDialog sessionId={session.id} onClose={() => {}} /></QueryClientProvider></ClientProvider>);
+    const body = within(document.body); fireEvent.click(body.getByRole("tab", { name: "Browser captures" })); fireEvent.click(await body.findByRole("button", { name: /PNG 1 × 1/ }));
+    await body.findByRole("img", { name: "Saved browser viewport capture" }); expect(created).toBe(2);
+    expect((await running.host.readBrowserCapture({ caller: ANN, captureId: "capture_ui_fixture" })).data).toEqual(new Uint8Array(png));
+    fireEvent.click(body.getByRole("button", { name: "Attach to session" })); await body.findByText(/you may view this session but not run it/);
+    expect(await running.host.listFiles({ caller: ANN, sessionId: session.id })).toHaveLength(0);
+  } finally { cleanupDom(); URL.createObjectURL = create; URL.revokeObjectURL = revoke; await client.close(); }
 }, 20000);

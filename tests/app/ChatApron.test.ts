@@ -28,3 +28,11 @@ describe("composer apron", () => {
     expect(source).toContain(needle);
   });
 });
+
+describe("composer apron geometry", () => {
+  test("it hangs on the composer's own box and ends at its top edge, with no padding above the card", () => {
+    expect(apron).toContain('[data-slot="composer-dock"] > div::before');
+    expect(apron).toContain("bottom: 100%");
+    expect(dock).not.toMatch(/bg-background[^"]*\bpt-\d/);
+  });
+});

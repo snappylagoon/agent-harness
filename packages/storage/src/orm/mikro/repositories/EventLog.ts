@@ -2,6 +2,7 @@
 
 import type { BusEvent } from "@agent-harness/event-bus";
 import type { EventAppend, EventConsumerRecord, EventDeadLetterRecord, IEventLog } from "../../../EventLog";
+import { eventChannel } from "../../../EventWake";
 import { EventConsumerEntity, EventDeadLetterEntity, EventLogEntity } from "../Entities";
 import type { MikroUnit } from "../Unit";
 
@@ -11,7 +12,14 @@ export class MikroEventLog implements IEventLog {
 
   async append(event: EventAppend): Promise<BusEvent> {
     // not `unit.insert`: the new seq is wanted back, and an event is not a store change the watchers hear of
-    const seq = await this.unit.use(async (em) => await em.insert(EventLogEntity, { ...event } as never));
+    const seq = await this.unit.use(async (em) => {
+      const inserted = await em.insert(EventLogEntity, { ...event } as never);
+      if (this.unit.dialect === "postgres") {
+        // delivered when this transaction commits, never when it rolls back; the payload is the seq only
+        await em.execute("select pg_notify(?, ?)", [eventChannel(this.unit.schema), String(inserted)]);
+      }
+      return inserted;
+    });
     return { seq: Number(seq), ...event };
   }
 

@@ -51,6 +51,15 @@ test("native bootstrap credential is 32 bytes and cannot acquire generic call/si
   expect(BrowserControllerBootstrapWireSchema.safeParse({ ...bootstrap, capability: "ordinary-user-token" }).success).toBe(false);
   expect(BrowserControllerBootstrapWireSchema.safeParse({ ...bootstrap, scope: "*" }).success).toBe(false);
 });
+
+test("only a stale-page refusal may refresh ready page identity without replaying its action", () => {
+  const identity = request().identity;
+  const receipt = browserActionReceipt({ kind: "refused", identity, actionId: "stale_click", code: "stale_page", currentPage: { pageEpoch: 2, documentId: "new_document" } });
+  expect(receipt).toMatchObject({ kind: "refused", code: "stale_page", currentPage: { pageEpoch: 2, documentId: "new_document" } });
+  expect(() => browserActionReceipt({ ...receipt, code: "lease_revoked" })).toThrow();
+  expect(() => browserActionReceipt({ ...receipt, currentPage: { pageEpoch: 0, documentId: "new_document" } })).toThrow();
+  expect(browserActionReceipt({ kind: "refused", identity, actionId: "loading", code: "stale_page" })).not.toHaveProperty("currentPage");
+});
 test("BrowserAutomation exact leaf bundles for browsers without launcher/native/storage authority", async () => {
   const inputs: string[] = [];
   const result = await Bun.build({ entrypoints: ["packages/protocol/src/BrowserAutomation.ts"], target: "browser", plugins: [{ name: "browser-control-closure", setup(build) { build.onLoad({ filter: /./ }, args => { inputs.push(args.path.replaceAll("\\", "/")); return undefined; }); } }] });

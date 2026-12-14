@@ -150,7 +150,7 @@ const ROWS: Row[] = [
     },
     type: EventType.TurnCancelled,
     subject: (s) => s.session.id,
-    keys: ["session_id", "turn_id", "state"],
+    keys: ["session_id", "turn_id", "state", "actor_id", "actor_kind"],
   },
 ];
 

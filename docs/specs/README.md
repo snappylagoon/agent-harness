@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Self-edit Driver dev handoff](reports/2026-12-14-self-edit-driver-dev-handoff.md) | Pending dev checkpoint: committed Driver/storage slices and prior-proof WIP; installed authority, multi-job policy placement, recovery and positive desktop release/publication remain unproved |
 | [Fixed-Host tenant admission](reports/2026-12-14-fixed-host-tenant-admission.md) | Implemented: shared admission, tenant-bound fallback access, event provenance and WS authority revalidation; independent review required |
 | [Durable self-edit jobs](reports/2026-12-13-self-edit-jobs-integration.md) | Reviewed: transactional requested jobs, scoped API/SDK/CLI, cancellation/retry fences and private status; automatic effect execution remains pending |
 | [Trusted preparation integration](reports/2026-12-13-self-edit-preparation-integration.md) | Reviewed: canonical worktree/opaque env adapter and fixed pre-binding Git callbacks; S1/S3 runner wiring remains separate |

@@ -5,7 +5,7 @@ import { AiErrorCode } from "@agent-harness/core";
 import { ISSUE_LABEL_KEY as CORE_ISSUE_LABEL_KEY } from "@agent-harness/sessions/services/DelegateIssues";
 import type { BoardIssue, BoardColumn } from "@agent-harness/app/features/board/Board";
 import {
-  BOARD_COLUMNS, ISSUE_CLOSE_REASON, ISSUE_ERROR, ISSUE_LABEL_KEY, ISSUE_STATE, ISSUE_TRANSITIONS, TASKS_VIEW_KEY, assigneeLabel, assigneeRef, assigneesOf, canMove, columnOf, filterIssues, groupIssues, issueNumberOf, moveTarget, parseAssignee, readTasksView, stateLabel, subtreeOf, targetsOf, writeTasksView,
+  BOARD_COLUMNS, ISSUE_CLOSE_REASON, ISSUE_ERROR, ISSUE_LABEL_KEY, ISSUE_STATE, ISSUE_TRANSITIONS, TASKS_VIEW_KEY, assigneeLabel, assigneeRef, assigneesOf, canMove, columnOf, filterIssues, groupIssues, issueNumberOf, moveTarget, tasksScopeOf, DELEGATE_TASKS, parseAssignee, readTasksView, stateLabel, subtreeOf, targetsOf, writeTasksView,
 } from "@agent-harness/app/features/board/Board";
 
 const issue = (number: number, over: Partial<BoardIssue> = {}): BoardIssue =>
@@ -57,6 +57,15 @@ describe("board logic", () => {
   test("subtreeOf stops on a cycle", () => {
     const issues = [issue(1, { parentId: "i2" }), issue(2, { parentId: "i1" })];
     expect(subtreeOf(issues, 1).map((one) => one.number)).toEqual([1, 2]);
+  });
+
+  test.each([
+    ["a root chat sees everything", false, 3, DELEGATE_TASKS.Own, { kind: "all" }],
+    ["a delegate with its issue starts on its own", true, 3, DELEGATE_TASKS.Own, { kind: "own", ownNumber: 3 }],
+    ["a delegate switched to the whole chat", true, 3, DELEGATE_TASKS.Whole, { kind: "whole", switchable: true }],
+    ["a delegate without an issue label sees the whole chat, nothing to switch to", true, null, DELEGATE_TASKS.Own, { kind: "whole", switchable: false }],
+  ])("tasksScopeOf: %s", (_name, isDelegate, own, choice, scope) => {
+    expect(tasksScopeOf(isDelegate, own, choice)).toEqual(scope);
   });
 
   test.each([

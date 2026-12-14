@@ -23,7 +23,7 @@ export const dockPadding = (height: number): CSSProperties => ({ paddingBottom: 
 export function ComposerDock({ dockRef, children }: { dockRef: (element: HTMLDivElement | null) => void; children: ReactNode }) {
   return (
     <div ref={dockRef} data-slot="composer-dock" className={`pointer-events-none absolute inset-x-0 bottom-0 ${CHAT_GUTTERS}`}>
-      <div className="bg-background pb-4 pt-2 [&>*]:pointer-events-auto">{children}</div>
+      <div className="bg-background pb-4 [&>*]:pointer-events-auto">{children}</div>
     </div>
   );
 }

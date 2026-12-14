@@ -55,7 +55,7 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
       const built = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", source!, join(root, name! + ".js"), "--script", "--minify"], { timeout: 30000, windowsHide: true }); if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
     git(["init", "-qb", "main"], base); git(["config", "user.name", "synthetic"], base); git(["config", "user.email", "synthetic@example.test"], base);
-    writeFileSync(join(base, ".gitignore"), ".env\nartifact.js\n"); git(["add", "."], base); git(["commit", "-qm", "base"], base);
+    writeFileSync(join(base, ".gitignore"), ".env\nartifact.js\nwork/\n"); git(["add", "."], base); git(["commit", "-qm", "base"], base);
     const canary = "synthetic_worker_credential_7683"; writeFileSync(join(base, ".env"), `BUILD_CREDENTIAL=${canary}\n`);
     const before = git(["rev-parse", "HEAD"], base), common = canonicalSelfEditPath(git(["rev-parse", "--path-format=absolute", "--git-common-dir"], base)), sourceOwner = join(common, "self-edit-source-owner");
     const data = join(deployment, "data"), agents = join(root, "agents"); mkdirSync(agents);

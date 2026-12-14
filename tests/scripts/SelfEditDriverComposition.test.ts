@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { composeSelfEditDriverPorts, SELF_EDIT_DRIVER_PORT_NAMES } from "../../scripts/selfedit/DriverComposition";
 
 const ref = (name: string) => ({ path: `C:/driver-fixture/${name}.json`, digest: "a".repeat(64) });
-const execution = { kind: "self_edit", configuration: ref("c"), sourceWorker: ref("d"), runtimeWorker: ref("e"), storageWorker: ref("f") };
+const execution = { kind: "self_edit" as const, configuration: ref("c"), sourceWorker: ref("d"), runtimeWorker: ref("e"), storageWorker: ref("f") };
 const full = () => ({ execution, registration: structuredClone(execution), scope: { tenant: "t", deploymentId: "d" }, discovery: { scan: async () => ({}), subscribe: async function* () {} },
   assertScope: async () => {}, readCanonical: async () => ({}), recover: async () => ({ kind: "none" }), source: async () => ({}), cancel: async () => ({}), swap: async () => ({}),
   prior: { capturePrior: async () => ({ kind: "unavailable" }), assertPriorUnchanged: async () => ({ kind: "unavailable" }) },

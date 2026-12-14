@@ -54,9 +54,9 @@ test.each([
 
 test("scan times out per request and an unreachable server is an unavailable failure", async () => {
   const slow = serve(async () => { await Bun.sleep(500); return Response.json({}); });
-  expect((await bind(slow, { timeoutMs: 50 }).scan(scanInput()).catch((e: Error) => e)).message).toBe(F.Unavailable);
+  expect((await bind(slow, { timeoutMs: 50 }).scan(scanInput()).catch((e: Error) => e) as Error).message).toBe(F.Unavailable);
   const thrower = (async () => { throw new Error(`boom ${capability}`); }) as unknown as typeof fetch;
-  expect((await bind("http://127.0.0.1:1", { fetch: thrower }).scan(scanInput()).catch((e: Error) => e)).message).toBe(F.Unavailable);
+  expect((await bind("http://127.0.0.1:1", { fetch: thrower }).scan(scanInput()).catch((e: Error) => e) as Error).message).toBe(F.Unavailable);
 });
 
 test("events convert frames, pass gap objects through, and send exactly {after}", async () => {

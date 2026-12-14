@@ -24,7 +24,7 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
       const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", out!], { timeout: 20000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
-    for (const [source, name] of [[tier === "baseline" ? "scripts/selfedit/DesktopControllerEntry.ts" : "tests/scripts/fixtures/ManagedControllerCustody.ts", "driver"], [`apps/${HARNESS_NAME}-api/src/Sidecar.ts`, "engine"]]) {
+    for (const [source, name] of [[tier === "controller_custody" ? "tests/scripts/fixtures/ManagedControllerCustody.ts" : "scripts/selfedit/DesktopControllerEntry.ts", "driver"], [`apps/${HARNESS_NAME}-api/src/Sidecar.ts`, "engine"]]) {
       const built = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", source!, join(root, `${name}.js`), "--script", "--minify"], { timeout: 30000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
@@ -33,7 +33,10 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
       return { program: manifest.runtime.program as string, programDigest: manifest.runtime.digest as string, script: path, scriptDigest: manifest.entry.digest as string, assets: manifest.assets as { path: string; digest: string; bytes: number }[] };
     };
     const driver = load("driver"), engine = load("engine"), buildId = JSON.parse(readFileSync(`${engine.script}.manifest.json`, "utf8")).buildId as string;
-    if (tier === "damaged_companion") appendFileSync(join(root, engine.assets[0]!.path), "tampered");
+    if (tier === "damaged_companion") {
+      if (engine.assets.length === 0) throw new Error("actual_engine_companion_required");
+      appendFileSync(join(root, engine.assets[0]!.path), "tampered");
+    }
     child = Bun.spawn([nativeClient, helper, join(root, "source"), deployment], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader(); let pending = "";
     const line = () => withTimeout(20, async () => {

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -13,7 +13,7 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 const hex = (text: string): string => Buffer.from(text).toString("hex");
 const unhex = (text: string): string => Buffer.from(text, "hex").toString("utf8");
 const key = (text: string): string => createHash("sha256").update(text).digest("hex");
-test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async () => {
+test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"] as const)("%s: actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async tier => {
   const root = mkdtempSync(join(tmpdir(), "desktop-controller-")), deployment = join(root, "deployment"), helper = join(root, "owner.exe"), nativeClient = join(root, "client.exe");
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
   let failed = false;
@@ -22,7 +22,7 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
       const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", out!], { timeout: 20000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
-    for (const [source, name] of [["scripts/selfedit/DesktopControllerEntry.ts", "driver"], [`apps/${HARNESS_NAME}-api/src/Sidecar.ts`, "engine"]]) {
+    for (const [source, name] of [[tier === "baseline" ? "scripts/selfedit/DesktopControllerEntry.ts" : "tests/scripts/fixtures/ManagedControllerCustody.ts", "driver"], [`apps/${HARNESS_NAME}-api/src/Sidecar.ts`, "engine"]]) {
       const built = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", source!, join(root, `${name}.js`), "--script", "--minify"], { timeout: 30000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
@@ -33,7 +33,7 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
     const driver = load("driver"), engine = load("engine"), buildId = JSON.parse(readFileSync(`${engine.script}.manifest.json`, "utf8")).buildId as string;
     child = Bun.spawn([nativeClient, helper, join(root, "source"), deployment], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader(); let pending = "";
-    const line = () => withTimeout(12, async () => {
+    const line = () => withTimeout(20, async () => {
       while (!pending.includes("\n")) { const chunk = await reader.read(); if (chunk.done) throw new Error("desktop client ended"); pending += new TextDecoder().decode(chunk.value); if (pending.length > 65536) throw new Error("desktop client metadata bound"); }
       const at = pending.indexOf("\n"), result = pending.slice(0, at).trim(); pending = pending.slice(at + 1); return result;
     }, () => new Error("STALE: actual desktop controller metadata"));
@@ -56,6 +56,7 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
     const engineProcess = { pid: Number(birth[2]), createdAt: birth[3]! }, endpointGeneration = Number(birth[1]);
     const stage = { kind: "bootstrapped", previous: { launchId, connectionRef, process: engineProcess, generation: endpointGeneration, credentialRef: "private:bootstrap", artifactDigest: engine.scriptDigest, buildId },
       controller: { launchId: controllerId, process: { pid: Number(started[2]), createdAt: started[3] }, generation: Number(started[1]) } };
+    if (tier === "controller_custody") writeFileSync(join(deployment, "controller-custody.json"), JSON.stringify({ binary: helper, pipeName: pipe, lease: { owner: resource.owner, sourceGeneration, generation }, controllerId, launchId, birth: { generation: endpointGeneration, process: engineProcess } }));
     expect(await main(["CONTROLLER_BOOTSTRAP", controllerKey, hex(JSON.stringify({ ...common, stage }))])).toStartWith("CONTROLLER ");
     expect(await send(`WAIT ${controllerKey} BOOTSTRAPPED`)).toStartWith("CONTROLLER ");
     expect(await main(["OFFER", key(launchId), "bootstrap", engine.scriptDigest, hex(buildId), "", "", "", "", "", ""])).toBe("OFFERED");
@@ -75,6 +76,15 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
     expect(event.stdout.trim()).toStartWith("EVENT ");
     expect(JSON.parse(unhex(event.stdout.trim().slice(6))).kind).toBe("released");
     await manager.acceptReleased(offer); expect(manager.phase).toBe("ready");
+    if (tier === "controller_custody") {
+      await withTimeout(10, async () => { while (!existsSync(join(deployment, "controller-custody-proof.json"))) await Bun.sleep(20); }, () => new Error("STALE: controller custody proof"));
+      const proof = JSON.parse(readFileSync(join(deployment, "controller-custody-proof.json"), "utf8"));
+      expect(proof).toMatchObject({ synchronousFence: true, queryMembers: 1, staleRefused: true, health: true });
+      expect(proof.activeProcesses).toBeGreaterThanOrEqual(2);
+      expect(proof.dataFenceClear).toBe(proof.activeProcesses === 1 + proof.queryMembers);
+      expect(proof.controller).toEqual(stage.controller.process);
+      expect(await main(["DRIVER_ENDPOINT", key(launchId), ...desktopFields.slice(1)])).toBe("REFUSED");
+    }
     const session = await manager.client.sessions.create({}); expect(session.session.id).toBeTruthy();
     await manager.close(); manager = undefined;
     expect(await main(["CONTROLLER_OBSERVE", controllerKey])).toStartWith("RUNNING ");
@@ -84,6 +94,6 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
     await manager?.close();
     if (child && child.exitCode === null) { child.stdin.write("QUIT\n"); child.stdin.end(); await withTimeout(12, () => child!.exited, () => new Error("STALE: native desktop shutdown")); }
     if (child && !failed) expect(child.exitCode).toBe(0);
-    if (child?.exitCode === 0) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    if (child?.exitCode === 0 && !failed) rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }, 90000);

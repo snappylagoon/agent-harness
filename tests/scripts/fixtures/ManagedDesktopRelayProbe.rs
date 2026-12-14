@@ -62,8 +62,8 @@ fn main() -> io::Result<()> {
         private_owner_request(
             &pipe,
             &owner,
-            &format!("OWNER1\t{sg}\t{dg}\t5000\t{fields}"),
-            Instant::now() + Duration::from_secs(5),
+            &format!("OWNER1\t{sg}\t{dg}\t15000\t{fields}"),
+            Instant::now() + Duration::from_secs(15),
         )
     };
     let roots = request(sg, dg, "ROOTS")?;

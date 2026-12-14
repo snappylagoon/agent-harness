@@ -1,8 +1,8 @@
 /**
  * `MikroStorage`: `IStorage` over one MikroORM instance, whatever SQL driver is under it. A driver package
  * (`storage-mikro-libsql`, `storage-mikro-sqlite`, `storage-mikro-postgres`) opens the instance and says what the database can
- * do; this class is the rest: `createSchema`, the units (one shared unit where the driver is synchronous, one unit per call, each
- * on a connection of its own, where it is not), `close`.
+ * do; this class is the rest: `createSchema`, distinct logical units (leasing one shared connection for synchronous drivers,
+ * pooled connections for asynchronous drivers), `close`.
  */
 
 import type { EntitySchema } from "@mikro-orm/core";
@@ -18,7 +18,7 @@ import { ENTITIES } from "./Entities";
 import { ensureOpenTurnIndex } from "./Indexes";
 import { SCHEMA_VERSION, SchemaTooNewError, addColumnStatements, parseSchemaPlan, readSchemaVersion, writeSchemaVersion } from "./SchemaVersion";
 import type { SchemaChangePlan } from "./SchemaVersion";
-import { MikroUnit } from "./Unit";
+import { ConnectionTransactions, MikroUnit } from "./Unit";
 import type { Dialect } from "./Unit";
 import { MikroSessionUnitOfWork } from "./UnitOfWork";
 
@@ -34,7 +34,7 @@ export type MikroHooks = {
 export class MikroStorage implements IStorage {
   readonly orm = "mikro";
 
-  private unit: MikroSessionUnitOfWork | null = null;
+  private readonly connectionTransactions = new ConnectionTransactions();
 
   private readonly dialect: Dialect;
 
@@ -138,30 +138,25 @@ export class MikroStorage implements IStorage {
     const fork = (): SqlEntityManager => this.mikro.em.fork() as SqlEntityManager;
     const make = (): MikroSessionUnitOfWork =>
       new MikroSessionUnitOfWork(
-        new MikroUnit(fork(), this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, this.dialect === "postgres" ? fork : null),
+        new MikroUnit(fork(), this.options.clock ?? new SystemClock(), this.dialect, this.options.schema ?? null, this.dialect === "postgres" ? fork : null,
+          this.capabilities.concurrentUnits ? null : this.connectionTransactions),
         this.options.clock,
         this.options.vectorIndex === "pgvector" ? { pgvector: { approximate: (this.options.pgvectorDimensions ?? []).length > 0 } } : {},
       );
-    if (this.capabilities.concurrentUnits) {
-      // a connection each, leased at the unit's first statement
-      return make();
-    }
-    // one connection, so one unit: every caller shares it
-    this.unit ??= make();
-    return this.unit;
+    return make();
   }
 
-  /** The event log on a unit of its own (the shared one on SQLite and libSQL); its appends are committed by that unit's `commit()`. */
+  /** The event log on a unit of its own; its appends are committed by that unit's `commit()`. */
   async eventLog(): Promise<IEventLog> {
     return ((await this.unitOfWork()) as MikroSessionUnitOfWork).eventLog;
   }
 
-  /** The notification inbox on a unit of its own (the shared one on SQLite and libSQL). */
+  /** The notification inbox on a unit of its own. */
   async notifications(): Promise<INotificationRepository> {
     return ((await this.unitOfWork()) as MikroSessionUnitOfWork).notifications;
   }
 
-  /** The webhook subscriptions and deliveries, on the same unit as `eventLog()`. */
+  /** The webhook subscriptions and deliveries on a unit of their own. */
   async webhooks(): Promise<IWebhookStore> {
     return ((await this.unitOfWork()) as MikroSessionUnitOfWork).webhooks;
   }

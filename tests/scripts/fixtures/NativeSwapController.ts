@@ -1,18 +1,21 @@
 /** Disposable adapter proof inside real retained controller custody; not an installed job trigger. */
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { withTimeout } from "@agent-harness/core/Async";
 import { AiCallerSchema, AiCallerKind } from "@agent-harness/core";
 import { selfEditProcessIdentity, runSelfEditOwnedProcess } from "@agent-harness/sessions/selfedit/Process";
+import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 import { NativeManagedOwner } from "../../../scripts/selfedit/ManagedOwner";
 import { NativePromotionFence } from "../../../scripts/selfedit/Lock";
 import { NativeSwapOwner } from "../../../scripts/selfedit/NativeSwapOwner";
 import { ManagedDataFence } from "../../../scripts/selfedit/ManagedDataFence";
 import { publishSwapFile } from "../../../scripts/selfedit/SwapFiles";
 import { swapArtifactInvocation } from "../../../scripts/selfedit/Swap";
-import { scriptBundleFiles } from "../../../scripts/selfedit/Artifacts";
 import { swapDigest } from "../../../scripts/selfedit/SwapFiles";
+import { runDriverRuntimeWorker } from "../../../scripts/selfedit/DriverRuntime";
+import { readSourceWorkerReference } from "../../../scripts/selfedit/SourceWorker";
 import type { NativeSwapOwnerOptions } from "../../../scripts/selfedit/NativeSwapOwner";
 import type { ManagedSourceOperation } from "../../../scripts/selfedit/ManagedDataFence";
 
@@ -43,6 +46,7 @@ try {
   if (receipt.activeProcesses !== 0 || receipt.exitCode !== 0) throw new Error("fixture_source_not_stopped");
   stage = "runtime_read";
   const readId = randomUUID(), readDirectory = join(directory, readId); mkdirSync(readDirectory);
+  await trustedSecretFiles.restrictDirectory(readDirectory);
   const readIntent = { ...intent, operationId: readId, jobName: `Local\\selfedit-${readId}` }, intentPath = join(readDirectory, `${readId}.intent.json`);
   publishSwapFile(intentPath, JSON.stringify(readIntent));
   const configuration = join(readDirectory, "config.json"), policy = join(readDirectory, "policy.json"), storageUrl = `libsql:${config.plan.database.path}`;
@@ -50,19 +54,25 @@ try {
   publishSwapFile(configuration, JSON.stringify({ version: 1, storageUrl, hostOptions: { tenant: "default", plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: storageUrl } }] },
     git: { program: config.binary, digest: swapDigest(config.binary) }, source: { repoName: "repo", builder: "builder", reviewer: "reviewer", artifactKind: "bun_script_bundle", artifactRelativePath: "manifest.json", permittedCredentialNames: ["SYNTHETIC"], credentialNames: {},
       sameUserExposureAccepted: true, syncedExposureAccepted: false, policy: { path: policy, digest: swapDigest(policy) } } }));
-  const workerBundle = scriptBundleFiles(`${config.worker}.manifest.json`);
-  for (const file of workerBundle.files) await native.pin(file.path, AbortSignal.timeout(5000));
   const envelope = join(readDirectory, "read.json"), output = join(readDirectory, "result.json");
   publishSwapFile(envelope, JSON.stringify({ version: 1, kind: "read_job", jobId: config.jobId, tenant: "default", deploymentId: config.plan.deploymentId, config: { path: configuration, digest: swapDigest(configuration) },
     custody: { helper: { program: config.binary, digest: swapDigest(config.binary) }, pipeName: config.pipeName, lease: native.receipt, roots: await native.roots(AbortSignal.timeout(5000)), directories: await native.registeredDirectories(AbortSignal.timeout(5000)), controller },
     operation: { directory: readDirectory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, engine: { launchId: config.previous.launchId, ...config.previous.birth }, outputPath: output }));
-  const readReceipt = await runSelfEditOwnedProcess({ owner: identity, jobId: config.jobId, attempt: 1, sessionId: config.sessionId, operationId: readId,
-    executable: processExec(), arguments: ["--no-install", "--no-env-file", workerBundle.entryPath, "--envelope", envelope, "--digest", swapDigest(envelope)], cwd: readDirectory,
-    environment: { SystemRoot: globalThis.process.env.SystemRoot! }, timeoutMs: 20000, receiptPath: join(readDirectory, `${readId}.json`), signal: AbortSignal.timeout(30000), receive: () => {} });
-  if (readReceipt.exitCode !== 0 || readReceipt.activeProcesses !== 0) throw new Error("fixture_runtime_read_failed");
-  const read = JSON.parse(readFileSync(output, "utf8"));
-  if (read.kind !== "job_read" || read.job.jobId !== config.jobId || read.job.phase !== "requested" || read.process.pid !== readReceipt.processId || read.process.createdAt !== readReceipt.creationTime) throw new Error("fixture_runtime_read_identity_changed");
-  if (read.terminalUsage?.state !== "unavailable" || read.terminalUsage.reason !== "descendant_unsettled") throw new Error("fixture_runtime_cost_became_final_before_terminal_job");
+  let manifestRefused = false;
+  try { await runDriverRuntimeWorker({ manifest: { path: `${config.worker}.manifest.json`, digest: "0".repeat(64) },
+    envelope: { path: envelope, digest: swapDigest(envelope) }, signal: AbortSignal.timeout(10000) }); }
+  catch (error) {
+    manifestRefused = error instanceof Error && error.message === "driver_runtime_manifest_unconfirmed";
+    if (!manifestRefused) throw error;
+  }
+  if (!manifestRefused) throw new Error("fixture_runtime_unreviewed_manifest_accepted");
+  if ([output, join(readDirectory, `${readId}.json`), join(readDirectory, `${readId}.runtime.json`)].some(existsSync)) throw new Error("fixture_runtime_refusal_published_completion");
+  const completed = await runDriverRuntimeWorker({ manifest: { path: `${config.worker}.manifest.json`, digest: swapDigest(`${config.worker}.manifest.json`) },
+    envelope: { path: envelope, digest: swapDigest(envelope) }, signal: AbortSignal.timeout(45000) });
+  if (swapDigest(completed.reference.path) !== completed.reference.digest || swapDigest(output) !== completed.completion.references.result.digest ||
+    completed.completion.snapshot.jobId !== config.jobId || completed.completion.snapshot.phase !== "requested") throw new Error("fixture_runtime_completion_changed");
+  z.object({ terminalUsage: z.strictObject({ state: z.literal("unavailable"), reason: z.literal("descendant_unsettled") }) })
+    .parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));
   const source: ManagedSourceOperation = { directory, intent, controller };
   const plan = { ...config.plan, leaseGeneration: fence.receipt.generation };
   const options: NativeSwapOwnerOptions = { native, fence, plan, caller: AiCallerSchema.parse({ id: "fixture" }), controller, source,

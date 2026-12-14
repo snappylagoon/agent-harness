@@ -82,14 +82,15 @@ function below(root: string, path: string): string {
   return resolve(path);
 }
 /** ACL/no-follow owner is shared with capture/secret handling; digest covers these exact bounded bytes. */
-export async function readSourceWorkerReference(reference: { path: string; digest: string }): Promise<unknown> {
+export async function readSourceWorkerReference(reference: { path: string; digest: string }, maximumBytes = 256 * 1024): Promise<unknown> {
   try {
+    if (!Number.isSafeInteger(maximumBytes) || maximumBytes < 1 || maximumBytes > 1024 * 1024) throw new Error();
     reference = file.parse(reference); if (!isAbsolute(reference.path)) throw new Error();
     noLinks(reference.path); await trustedSecretFiles.verify(reference.path, reference.path);
     const fd = openSync(reference.path, constants.O_RDONLY | constants.O_NOFOLLOW);
     try {
       const stat = fstatSync(fd);
-      if (!stat.isFile() || stat.nlink !== 1 || stat.size > 256 * 1024 || process.platform !== "win32" && (stat.mode & 0o777) !== 0o600) throw new Error();
+      if (!stat.isFile() || stat.nlink !== 1 || stat.size > maximumBytes || process.platform !== "win32" && (stat.mode & 0o777) !== 0o600) throw new Error();
       const bytes = readFileSync(fd);
       if (createHash("sha256").update(bytes).digest("hex") !== reference.digest) throw new Error();
       return JSON.parse(bytes.toString("utf8"));

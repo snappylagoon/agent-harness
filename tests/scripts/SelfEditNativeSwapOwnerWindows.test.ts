@@ -8,12 +8,14 @@ import { scriptBundleFiles } from "../../scripts/selfedit/Artifacts";
 import { placeSwapArtifact, swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { createClient } from "@agent-harness/client-sdk";
 import { SCHEMA_VERSION } from "@agent-harness/storage";
+import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 
 test("native S6 adapter requires actual source exit and controller accounting and preserves probation across rehydration", async () => {
   if (process.platform !== "win32") return;
   const container = mkdtempSync(join(tmpdir(), "native-swap-owner-")), root = join(container, "deployment"), common = join(container, "common"), binary = join(container, "owner.exe"); mkdirSync(common);
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, owner: NativeManagedOwner | undefined;
   try {
+    await trustedSecretFiles.restrictDirectory(container);
     const built = Bun.spawnSync(["rustc", "--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 20000, windowsHide: true });
     if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     const members = join(container, "members.exe");

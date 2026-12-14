@@ -126,7 +126,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Open externally" onClick={()=>{try{void native.openExternal(webAddress(text,props.searchUrl)).catch(error=>setNotice(String(error)));}catch(error){setNotice(String(error));}}}><ExternalLinkIcon/></Button>
     </form>
     {notice||snapshot?.error?<p role="status" className="border-b px-2 text-xs">{notice??snapshot?.error}{download.phase==="running"?<Button variant="ghost" onClick={()=>command({kind:"cancel_download",requestId:download.requestId})}>Cancel download</Button>:null}</p>:null}
-    {state.phase==="failed"?<p role="alert" className="p-3 text-sm">{state.error} <Button onClick={()=>setGeneration(newId())}>Retry browser</Button>{props.onPreview?<Button variant="outline" onClick={props.onPreview}>Use local preview</Button>:null}</p>:null}
+    {state.phase==="failed"?<p role="alert" className="p-3 text-sm">{state.error} {props.automation?null:<Button onClick={()=>setGeneration(newId())}>Retry browser</Button>}{props.onPreview?<Button variant="outline" onClick={props.onPreview}>Use local preview</Button>:null}</p>:null}
     <div ref={content} data-native-browser-content className="min-h-0 flex-1" onPointerDown={()=>allocation.current?.focus()}>{state.phase==="live"?<p aria-hidden="true" className="p-3 text-sm text-muted-foreground">Browser content is hidden while an overlay overlaps this pane.</p>:null}</div>
     <Dialog open={request.phase!=="none"} onOpenChange={open=>{if(!open)cancelRequest();}}>
       <DialogContent>

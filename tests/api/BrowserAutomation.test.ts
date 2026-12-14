@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { AiErrorCode } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
-import { authorizeBrowser, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, pendingBrowserActions, getBrowserRecord, cancelBrowserAction, revokeBrowserGrant, reconcileBrowserActions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
+import { authorizeBrowser, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, pendingBrowserActions, getBrowserRecord, cancelBrowserAction, revokeBrowserGrant, reconcileBrowserActions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
 import { createClient } from "@agent-harness/client-sdk";
 import type { BrowserAction } from "@agent-harness/protocol/BrowserAutomation";
 import { BrowserControllerPrivatePath, BROWSER_CONTROLLER_CAPABILITY_HEADER } from "@agent-harness/protocol/BrowserAutomation";
@@ -114,4 +114,29 @@ test("rollback leaves no browser command, grant or transactional notification", 
   await expect(f.host.withEnv(async env => { await authorizeBrowser(env, { caller: ANN, sessionId: session.id, requestId: "rollback", navigation: { kind: "approved_origins", origins: ["https://example.com"] }, screenshots: false, expiresAt: Date.now() + 60_000 }, f.scope); throw new Error("fixture rollback"); })).rejects.toThrow("fixture rollback");
   expect((await bus.read([EventType.BrowserGrantChanged], head, 20)).events).toEqual([]);
   expect(await f.host.withEnv(env => env.uow.browserAutomation.list("grant", session.id, 20))).toEqual([]);
+});
+test.each(["operation", "fixture_generation", "identity"] as const)("foreign cleanup %s cannot release a retained native page", async changed => {
+  const f = await fixture(); await f.claim(f.open.id);
+  const value = { kind: "closed" as const, identity: { ...f.open.request.identity }, cleanupOperationId: f.open.request.cleanupOperationId, fixture: null as null | { fixtureGrantId: string; listenerIdentity: string; listenerGeneration: number } };
+  if (changed === "operation") value.cleanupOperationId = "stale_cleanup";
+  if (changed === "identity") value.identity.instanceId = "replacement";
+  if (changed === "fixture_generation") value.fixture = { fixtureGrantId: "foreign", listenerIdentity: "foreign", listenerGeneration: 2 };
+  expect(await f.host.withEnv(env => acceptBrowserPageRelease(env, value, f.scope))).toBeNull();
+  const page = await f.host.withEnv(env => getBrowserRecord(env, { caller: ANN, id: f.open.pageId }, f.scope));
+  expect(page.kind === "page" ? page.cleanup.phase : "unexpected").toBe("retained");
+});
+test("takeover/cancel revokes input while exact native close remains independently confirmable and idempotent", async () => {
+  const f = await fixture(); await f.claim(f.open.id);
+  await f.host.withEnv(env => cancelBrowserAction(env, { caller: ANN, actionId: f.open.id }, f.scope));
+  await f.host.browserAutomationRelay.closeInputs();
+  const scope = f.host.browserAutomationRelay.authority();
+  expect(scope.controller).toBeNull();
+  const value = { kind: "cleanup_unconfirmed" as const, identity: f.open.request.identity, cleanupOperationId: f.open.request.cleanupOperationId, fixture: null };
+  const unconfirmed = await f.host.withEnv(env => acceptBrowserPageRelease(env, value, scope));
+  expect(unconfirmed?.cleanup.phase).toBe("unconfirmed");
+  const closed = await f.host.withEnv(env => acceptBrowserPageRelease(env, { ...value, kind: "closed" }, scope));
+  expect(closed?.cleanup.phase).toBe("confirmed");
+  const duplicate = await f.host.withEnv(env => acceptBrowserPageRelease(env, { ...value, kind: "closed" }, scope));
+  expect(duplicate?.revision).toBe(closed?.revision);
+  expect((await f.host.withEnv(env => acceptBrowserPageRelease(env, value, scope)))?.cleanup.phase).toBe("confirmed");
 });

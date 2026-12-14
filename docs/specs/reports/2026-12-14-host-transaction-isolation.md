@@ -1,8 +1,9 @@
-Status: Candidate implementation b983e47 rejected by independent review; focused follow-up and re-review pending. No main integration or production acceptance.
+Status: Corrected candidate 6429519 implements both initial review findings; independent re-review and composed backend acceptance pending. No main integration or production acceptance.
 
 # Host transaction ownership, 2026-12-14
 
 Base: `03922a2`. Initial implementation: `b983e47d0bcb6826bc8be813081a338b97fe0296` on `host-transaction-isolation`.
+Initial evidence/rejection report: `22fe4d72e763b6a0dea6d71661cd74b7d9c67284`. Correction: `64295193d7c1f0fce3543ee79db8c7cd768959b8`.
 Shared source boundaries were coordinated with self-edit lead `ctx_dbcf3a52ebff`, validation owner `ctx_a6aa7f210e74`, and automation owner `ctx_82114edd96e4` before edits.
 No feature implementation, guarded prompt/tool description, user database, credential, existing application process, main branch, remote or desktop restart was changed.
 
@@ -67,6 +68,18 @@ Review dispatch `ctx_87bc1361ce0a` examined exact `b983e47` and found two concre
 1. A method extracted from a borrowed repository captures the raw target and outlives revocation of the containing proxy while generation stays active. The disposable `.tmp/isolation-extracted-before.log` proves `escapedWriteSucceeded=true, transactionReopened=true`. A callback-scoped revocable callable and focused regression are required.
 2. Busy-error `abandon()` swallows a failed rollback and releases the shared connection, unlike public `rollback()`'s quarantine. `.tmp/isolation-busy-rollback-before.log` proves `error=fixture busy, reused=true` with disposable fake managers. Both paths must use the same settlement owner and quarantine uncertain rollback.
 
-These findings reject the initial checkpoint; they are not waived by passing tests. The follow-up must be separately committed, validated and independently re-reviewed.
+These findings reject the initial checkpoint; they are not waived by its passing tests. Source was preserved until the exact review completed. Correction `6429519` returns revocable callable proxies from both repository and unit access and revokes them with the callback's other borrows. Extracting a method no longer bypasses callback lifetime. Both public rollback and busy recovery call one private `rollbackNow` under the existing unit queue, including replacement/quarantine and finally cleanup; no swallow-and-release path remains.
+
+`.tmp/prove-review-before.py` restored the two exact `b983e47` owner files, ran the new extracted-method and busy-rollback tests, observed two failures, then restored correction bytes. `.tmp/isolation-review-before.log` preserves those failing regressions. The corrected extracted method succeeds inside its callback, fails after exit and in another callback of the still-active generation, and leaves committed data intact. Busy and explicit rollback failures both refuse already queued statements and committed-log readers without beginning another physical transaction.
+
+| Correction check | Result | Log |
+|---|---|---|
+| Extracted-method disposable probe | `escapedWriteSucceeded=false, transactionReopened=false` | `isolation-extracted-after.log` |
+| Busy rollback failure disposable fake-manager probe | `error=fixture rollback unknown, reused=false` | `isolation-busy-rollback-after.log` |
+| libSQL overlap, registered tool, active cancel/steer, journal, callback lifecycle, unit failures, stored subscribers and transactional facts | 117 pass, 291 assertions | `isolation-correction-regression.log` |
+| SQLite callback lifecycle and stored-bus suite | 30 pass | `isolation-correction-sqlite.log` |
+| Root TypeScript, guards, compiled Windows API | Pass; 49 guards; 126 MB API never launched | `isolation-correction-types.log`, `isolation-correction-guards.log`, `isolation-correction-build.log` |
+
+The correction is separately committed and requires independent re-review; the initial review is not an approval of the corrected source. The expanded-run cap and inherited failure above remain explicit limits, rather than a broad green claim.
 
 Automation owner received the exact API and initial checkpoint by direct mail. Its original pinned overlap probe must be rerun on the composed backend plus reviewed correction before actual HostedTools acceptance. This report does not claim that backend integration, real DeepSeek/browser execution, native isolation or production enablement has passed. Main merge, push and desktop restart remain excluded.

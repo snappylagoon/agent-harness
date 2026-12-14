@@ -31,6 +31,8 @@
   --dv-tab-border-radius: var(--radius-md);
   --dv-border-radius: var(--radius-md);
   --dv-active-sash-transition-delay: 0s;
+  /* The library paints its popovers (the overflow list of the tab strip) at this level; unset, the list sat under the tab strip and was invisible. The dock root isolates, so it never competes with the app's dialogs. */
+  --dv-overlay-z-index: 999;
   color: var(--foreground);
 }
 

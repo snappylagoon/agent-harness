@@ -11,6 +11,7 @@ import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
 import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
 import type { LayoutDoc } from "./Layout";
+import { bindOverflowList } from "./OverflowList";
 import { groupsOf } from "./Layout";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 
@@ -110,6 +111,9 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
     window.addEventListener("dragend",release,true);window.addEventListener("drop",release,true);window.addEventListener("pointercancel",release,true);window.addEventListener("pointerdown",release,true);window.addEventListener("blur",release);window.addEventListener("keydown",key,true);
     return () => { release();window.removeEventListener("dragend",release,true);window.removeEventListener("drop",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("pointerdown",release,true);window.removeEventListener("blur",release);window.removeEventListener("keydown",key,true); };
   }, []);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // The list of hidden tabs floats over the panes, as a menu does: the native browser surfaces step aside while it is open (the next pointerdown, Escape or Enter above also release).
+  useEffect(() => (rootRef.current === null ? undefined : bindOverflowList(rootRef.current, { onOpen: beginMenu, onClose: () => { menuOcclusion.current?.(); menuOcclusion.current = null; } })), []);
   const [nativeLayoutRevision,setNativeLayoutRevision] = useState(0);
   const docRef = useRef(doc);
   docRef.current = doc;
@@ -176,7 +180,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   };
 
   return (
-    <div data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
+    <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
       <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><CloseTab.Provider value={onClosePane ?? null}>
         <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
       </CloseTab.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>

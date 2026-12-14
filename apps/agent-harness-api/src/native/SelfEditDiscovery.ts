@@ -1,5 +1,5 @@
 /** Fixed metadata-only native controller transport. It grants no job or session effects. */
-import { timingSafeEqual } from "node:crypto";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { selfEditDeploymentId, selfEditDiscoveryHintOf, selfEditDiscoveryHintSchema, selfEditDiscoveryPageSchema, selfEditDiscoveryEventSchema } from "@agent-harness/core";
 import type { SelfEditDiscoveryPage, SelfEditDiscoveryEvent } from "@agent-harness/core";
@@ -120,5 +120,12 @@ export function createSelfEditDiscoveryBridge(options: {
       return new Response(stream, { headers: { "content-type": "application/x-ndjson", "cache-control": "no-store" } });
     } catch { operation.abort(); return refused(); }
   }
-  return { install, revoke, handle };
+  /** Secret-free view of the installed registration for currentness checks (same digests as scripts/selfedit/DriverCapability.ts). */
+  const installed = () => {
+    if (!slot) return null;
+    const { capability, ...rest } = slot.registration;
+    const sort = (value: unknown): unknown => Array.isArray(value) ? value.map(sort) : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a < b ? -1 : 1).map(([k, v]) => [k, sort(v)])) : value;
+    return Object.freeze({ scopeId: slot.registration.scopeId, generation: slot.registration.generation, capabilityRef: createHash("sha256").update(`self_edit_capability:${capability}`).digest("hex"), registrationDigest: createHash("sha256").update(JSON.stringify(sort(rest))).digest("hex") });
+  };
+  return { install, revoke, handle, installed };
 }

@@ -4,7 +4,8 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { main, parsePreflight, realPorts, runSwapProcess } from "../../scripts/SelfEditSwap";
-import { SwapEffects } from "../../scripts/selfedit/Swap";
+import { SwapEffects, SwapArtifactKind, swapArtifactInvocation, swapArtifactSchema } from "../../scripts/selfedit/Swap";
+import { PREFLIGHT_EVENT } from "@agent-harness/api/PreflightContract";
 import type { OwnedObservation, SwapOwner, SwapPlan } from "../../scripts/selfedit/Swap";
 import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { SupervisorEffectKind, SupervisorResultKind } from "../../scripts/selfedit/SupervisorContract";
@@ -16,20 +17,26 @@ const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 const identity = { deploymentId: "fixture", jobId: "job", attempt: 1, leaseGeneration: 1 };
 const oldProcess = { pid: 101, createdAt: "12345" };
-function fixture() {
+function fixture(tier: "compiled" | "trusted_bun_script" = SwapArtifactKind.Compiled) {
   const root = mkdtempSync(join(tmpdir(), "swap-effects-")); roots.push(root);
   const database = join(root, "data.sqlite");
   const db = new Database(database);
   db.exec("PRAGMA journal_mode=WAL; CREATE TABLE events(seq INTEGER PRIMARY KEY, id TEXT, data TEXT); CREATE TABLE schema_version(version INTEGER); INSERT INTO schema_version VALUES(1); INSERT INTO events VALUES(1, 'ack-1', 'acknowledged-content')");
   db.close();
-  const previous = join(root, "old.exe"); const candidate = join(root, "new.exe");
-  writeFileSync(previous, "old immutable executable"); writeFileSync(candidate, "new immutable executable");
-  const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: { path: previous, digest: swapDigest(previous), buildId: "old-build", args: [] }, candidate: { path: candidate, digest: swapDigest(candidate), buildId: "new-build", args: [] } };
+  const previous = join(root, tier === SwapArtifactKind.Compiled ? "old.exe" : "old.js"); const candidate = join(root, tier === SwapArtifactKind.Compiled ? "new.exe" : "new.js");
+  const script = `import { Database } from "bun:sqlite";const args=process.argv.slice(2);if(!args.includes("--check"))throw Error("expected application check flag");const db=new Database(args[args.indexOf("--check-database")+1],{readonly:true});const stored=db.query("SELECT MAX(version) AS version FROM schema_version").get().version;db.close();console.log(JSON.stringify({event:${JSON.stringify(PREFLIGHT_EVENT)},old_build_tolerates:stored===1,downgrade_refused:false,stored_version:stored,build_version:1,dropped_columns:[]}));`;
+  writeFileSync(previous, tier === SwapArtifactKind.Compiled ? "old immutable executable" : `${script}\n// previous`);
+  writeFileSync(candidate, tier === SwapArtifactKind.Compiled ? "new immutable executable" : `${script}\n// candidate`);
+  const artifact = (path: string, buildId: string): SwapPlan["candidate"] => tier === SwapArtifactKind.Compiled
+    ? { kind: tier, path, digest: swapDigest(path), buildId, args: [] }
+    : { kind: tier, path, digest: swapDigest(path), buildId, args: [], runtime: { program: process.execPath, digest: swapDigest(process.execPath) } };
+  const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: artifact(previous, "old-build"), candidate: artifact(candidate, "new-build") };
   const request: SupervisorRequest = { ...identity, requestId: "request", deadline: Date.now() + 30000, artifactDigest: plan.candidate.digest, credentialRef: "credential:fixture" };
   const runtime: { previous: OwnedObservation; candidate: OwnedObservation; spawns: number; stops: number; frozen: boolean; health: boolean; compatible: boolean; fence: boolean } = {
     previous: { kind: "running", process: oldProcess, launchId: "initial", admission: "open", acceptedUserWrites: false }, candidate: { kind: "absent" }, spawns: 0, stops: 0, frozen: false, health: true, compatible: true, fence: true,
   };
   const witness = { eventSeq: 1, eventId: "ack-1", schemaVersion: 1 };
+  const invocations: { role: string; program: string; args: readonly string[] }[] = [];
   const owner: SwapOwner = {
     assertLease: () => undefined, assertRestricted: () => undefined,
     assertDataFence: () => { if (!runtime.fence) throw new Error("data_fence_unknown"); },
@@ -41,7 +48,8 @@ function fixture() {
       if (observed.kind !== "running" || observed.process.pid !== expected.pid || observed.process.createdAt !== expected.createdAt) return "unknown";
       runtime.stops++; runtime[role] = { kind: "stopped", process: observed.process, acceptedUserWrites: observed.acceptedUserWrites }; return "stopped";
     },
-    launch: async (role, launchId) => {
+    launch: async (role, launchId, program, args) => {
+      invocations.push({ role, program, args: [...args] });
       const existing = runtime[role];
       if (existing.kind === "running") return existing;
       runtime.spawns++;
@@ -50,7 +58,8 @@ function fixture() {
     },
     endpoint: async () => ({ url: "http://127.0.0.1:1", token: "synthetic-private-canary" }),
   };
-  const io = { ...realPorts({ bunProgram: process.execPath, privateWorkingDirectory: root, sanitizedEnv: {}, timeoutMs: 2000 }), preflight: async () => ({ compatible: runtime.compatible, schemaVersion: 1 }), health: async () => runtime.health };
+  const real = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: root, sanitizedEnv: {}, timeoutMs: 2000 });
+  const io = { ...real, preflight: tier === SwapArtifactKind.Compiled ? async () => ({ compatible: runtime.compatible, schemaVersion: 1 }) : real.preflight, health: async () => runtime.health };
   const effects = new SwapEffects(plan, owner, io);
   const effect = (kind: SupervisorEffectKind): SupervisorEffect => ({ identity, kind, effectId: kind, deadline: Date.now() + 20000 });
   const run = (kind: SupervisorEffectKind) => effects.execute(request, effect(kind), new AbortController().signal);
@@ -60,10 +69,32 @@ function fixture() {
       if (next === kind) break;
     }
   }
-  return { root, database, plan, request, runtime, owner, io, effects, effect, run, through };
+  return { root, database, plan, request, runtime, owner, io, effects, effect, run, through, invocations };
 }
 
 describe("lease-bound Swap effects", () => {
+  test("trusted Bun script uses real SQLite preflight, script placement and the exact runtime for candidate and rollback", async () => {
+    const f = fixture(SwapArtifactKind.TrustedBunScript);
+    await f.through(SupervisorEffectKind.StartNew);
+    const activated = join(f.root, "artifacts", `${f.plan.candidate.digest}.js`);
+    expect(swapDigest(activated)).toBe(f.plan.candidate.digest);
+    expect(existsSync(join(f.root, "artifacts", `${f.plan.candidate.digest}.exe`))).toBe(false);
+    expect(f.invocations[0]).toEqual({ role: "candidate", program: process.execPath, args: ["--no-env-file", activated] });
+    f.runtime.health = false; expect((await f.run(SupervisorEffectKind.Check)).kind).toBe(SupervisorResultKind.Absent);
+    f.runtime.health = true; expect((await f.run(SupervisorEffectKind.Rollback)).kind).toBe(SupervisorResultKind.Applied);
+    expect(f.invocations[1]).toEqual({ role: "previous", program: process.execPath, args: ["--no-env-file", f.plan.previous.path] });
+    expect(swapDigest(f.database)).toBe(swapDigest(join(f.root, "final-snapshot.sqlite")));
+  });
+  test("script runtime digest and explicit tier are mandatory before any launch", () => {
+    const f = fixture(SwapArtifactKind.TrustedBunScript);
+    const artifact = structuredClone(f.plan.candidate);
+    if (artifact.kind !== SwapArtifactKind.TrustedBunScript) throw new Error("fixture tier");
+    artifact.runtime.digest = "0".repeat(64);
+    expect(() => swapArtifactInvocation(artifact)).toThrow("swap_runtime_digest_mismatch");
+    const { kind: _kind, ...untyped } = artifact;
+    expect(swapArtifactSchema.safeParse(untyped).success).toBe(false);
+    expect(f.runtime.spawns).toBe(0);
+  });
   test("supervisor executes the vertical slice in order and preserves the last acknowledged content", async () => {
     const f = fixture();
     const supervisor = new SelfEditSupervisor(new SupervisorJournal(join(f.root, "supervisor.journal"), () => undefined), { pid: 300, createdAt: "123456789" }, f.effects.ports());

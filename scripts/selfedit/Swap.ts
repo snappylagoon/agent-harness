@@ -14,12 +14,27 @@ const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const processIdentity = z.object({ pid: z.number().int().positive(), createdAt: z.string().regex(/^[0-9]+$/) }).strict();
 export const storageWitnessSchema = z.object({ eventSeq: z.number().int().nonnegative(), eventId: id, schemaVersion: z.number().int().nonnegative() }).strict();
 export const snapshotProofSchema = storageWitnessSchema.extend({ digest, bytes: z.number().int().positive() }).strict();
-const artifactSchema = z.object({ path: z.string(), digest, buildId: id, args: z.array(z.string()) }).strict();
+export const SwapArtifactKind = { Compiled: "compiled", TrustedBunScript: "trusted_bun_script" } as const;
+const artifactFields = { path: z.string(), digest, buildId: id, args: z.array(z.string()).max(64) };
+const runtimeSchema = z.object({ program: z.string(), digest }).strict();
+export const swapArtifactSchema = z.discriminatedUnion("kind", [
+  z.object({ ...artifactFields, kind: z.literal(SwapArtifactKind.Compiled) }).strict(),
+  z.object({ ...artifactFields, kind: z.literal(SwapArtifactKind.TrustedBunScript), runtime: runtimeSchema }).strict(),
+]);
+export type SwapArtifact = z.infer<typeof swapArtifactSchema>;
+/** A script stays a script. Its independently pinned trusted runtime is part of every invocation. */
+export function swapArtifactInvocation(artifact: SwapArtifact, path = artifact.path): { program: string; args: string[] } {
+  const saved = swapArtifactSchema.parse(artifact);
+  if (swapDigest(path) !== saved.digest) throw new Error("swap_artifact_digest_mismatch");
+  if (saved.kind === SwapArtifactKind.Compiled) return { program: path, args: ["--no-env-file", ...saved.args] };
+  if (swapDigest(saved.runtime.program) !== saved.runtime.digest) throw new Error("swap_runtime_digest_mismatch");
+  return { program: saved.runtime.program, args: ["--no-env-file", path, ...saved.args] };
+}
 export const swapPlanSchema = z.object({
   deploymentId: id, jobId: id, attempt: z.number().int().positive(), leaseGeneration: z.number().int().positive(),
   sourceMerged: z.literal(true), sourceSha: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/),
   root: z.string(), database: z.object({ provider: z.enum(["sqlite", "libsql"]), path: z.string(), expectedSchemaVersion: z.number().int().nonnegative() }).strict(),
-  previous: artifactSchema, candidate: artifactSchema,
+  previous: swapArtifactSchema, candidate: swapArtifactSchema,
 }).strict();
 export type SwapPlan = z.infer<typeof swapPlanSchema>;
 export type PrivateEndpoint = { url: string; token: string };
@@ -51,7 +66,8 @@ export type SwapIo = {
   health(endpoint: PrivateEndpoint, expectedBuild: string, signal: AbortSignal): Promise<boolean>;
 };
 const freezeSchema = z.object({ process: processIdentity, witness: storageWitnessSchema }).strict();
-const pointerSchema = z.object({ generation: z.number().int().positive(), jobId: id, attempt: z.number().int().positive(), path: z.string(), digest, buildId: id }).strict();
+const executionSchema = z.discriminatedUnion("kind", [z.object({ kind: z.literal(SwapArtifactKind.Compiled) }).strict(), z.object({ kind: z.literal(SwapArtifactKind.TrustedBunScript), runtime: runtimeSchema }).strict()]);
+const pointerSchema = z.object({ generation: z.number().int().positive(), jobId: id, attempt: z.number().int().positive(), path: z.string(), digest, buildId: id, execution: executionSchema }).strict();
 const pointerBeforeSchema = z.object({ before: pointerSchema.nullable() }).strict();
 const completed = z.object({ applied: z.literal(true) }).strict();
 const intentSchema = z.object({ effectId: id, kind: z.enum(SupervisorEffectKind) }).strict();
@@ -75,11 +91,12 @@ export class SwapEffects {
     this.plan = swapPlanSchema.parse(plan);
     this.owner.assertRestricted();
     for (const path of [this.plan.previous.path, this.plan.candidate.path, this.plan.database.path]) assertSwapFile(path);
-    mkdirSync(join(plan.root, "artifacts"), { recursive: true });
-    this.facts = new SwapFacts(plan.root, createHash("sha256").update(JSON.stringify(this.plan)).digest("hex"), () => owner.assertRestricted());
-    this.snapshot = join(plan.root, "final-snapshot.sqlite");
-    this.immutable = join(plan.root, "artifacts", `${plan.candidate.digest}.exe`);
-    this.pointer = join(plan.root, "deployment-active.json");
+    for (const artifact of [this.plan.previous, this.plan.candidate]) swapArtifactInvocation(artifact);
+    mkdirSync(join(this.plan.root, "artifacts"), { recursive: true });
+    this.facts = new SwapFacts(this.plan.root, createHash("sha256").update(JSON.stringify(this.plan)).digest("hex"), () => owner.assertRestricted());
+    this.snapshot = join(this.plan.root, "final-snapshot.sqlite");
+    this.immutable = join(this.plan.root, "artifacts", `${this.plan.candidate.digest}.${this.plan.candidate.kind === SwapArtifactKind.Compiled ? "exe" : "js"}`);
+    this.pointer = join(this.plan.root, "deployment-active.json");
   }
   ports(): SupervisorPorts {
     return { now: Date.now, assertLease: () => { this.owner.assertLease(this.plan); this.owner.assertRestricted(); }, execute: (request, effect, signal) => this.execute(request, effect, signal), reconcile: (request, effect, signal) => this.reconcile(request, effect, signal) };
@@ -144,12 +161,15 @@ export class SwapEffects {
     return pointerSchema.parse(JSON.parse(readFileSync(this.pointer, "utf8")));
   }
   private candidatePointer(): z.infer<typeof pointerSchema> {
-    return { generation: this.plan.leaseGeneration, jobId: this.plan.jobId, attempt: this.plan.attempt, path: this.immutable, digest: this.plan.candidate.digest, buildId: this.plan.candidate.buildId };
+    const candidate = this.plan.candidate;
+    const execution = candidate.kind === SwapArtifactKind.Compiled ? { kind: candidate.kind } : { kind: candidate.kind, runtime: candidate.runtime };
+    return { generation: this.plan.leaseGeneration, jobId: this.plan.jobId, attempt: this.plan.attempt, path: this.immutable, digest: candidate.digest, buildId: candidate.buildId, execution };
   }
   private async perform(request: SupervisorRequest, effect: SupervisorEffect, signal: AbortSignal): Promise<SupervisorEffectResult> {
     switch (effect.kind) {
       case SupervisorEffectKind.Drain: {
         if (swapDigest(this.plan.previous.path) !== this.plan.previous.digest || swapDigest(this.plan.candidate.path) !== this.plan.candidate.digest) return absent();
+        swapArtifactInvocation(this.plan.previous); swapArtifactInvocation(this.plan.candidate);
         this.facts.write("pointer_before", "result", { before: this.activePointer() }, pointerBeforeSchema);
         const frozen = await this.owner.freeze(request.credentialRef, effect.effectId, signal);
         if (frozen.witness.schemaVersion !== this.plan.database.expectedSchemaVersion) return absent();
@@ -189,7 +209,8 @@ export class SwapEffects {
         await this.stopped(request, signal);
         this.authorize(request, effect, signal);
         if (JSON.stringify(this.activePointer()) !== JSON.stringify(this.candidatePointer()) || swapDigest(this.immutable) !== this.plan.candidate.digest) return unknown();
-        const process = await this.owner.launch("candidate", effect.effectId, this.immutable, this.plan.candidate.args, signal);
+        const invocation = swapArtifactInvocation(this.plan.candidate, this.immutable);
+        const process = await this.owner.launch("candidate", effect.effectId, invocation.program, invocation.args, signal);
         return process.kind === "running" && process.launchId === effect.effectId && process.admission === "probation" && !process.acceptedUserWrites ? { kind: SupervisorResultKind.Applied, process: process.process } : unknown();
       }
       case SupervisorEffectKind.Check: return await this.check(request, "candidate", signal);
@@ -204,7 +225,8 @@ export class SwapEffects {
     return saved;
   }
   private async preflight(signal: AbortSignal): Promise<SupervisorEffectResult> {
-    const report = await this.io.preflight(this.plan.candidate.path, this.plan.candidate.args, this.snapshot, signal);
+    const invocation = swapArtifactInvocation(this.plan.candidate);
+    const report = await this.io.preflight(invocation.program, invocation.args, this.snapshot, signal);
     if (!report.compatible || report.schemaVersion < this.plan.database.expectedSchemaVersion) return absent();
     this.facts.write("preflight", "result", { applied: true }, completed);
     return applied();
@@ -258,7 +280,8 @@ export class SwapEffects {
     const launchId = `${effect.effectId}:old`;
     const previous = await this.owner.observe("previous", signal);
     if (previous.kind === "running") return previous.launchId === launchId ? await this.check(request, "previous", signal) : unknown();
-    const started = await this.owner.launch("previous", launchId, this.plan.previous.path, this.plan.previous.args, signal);
+    const invocation = swapArtifactInvocation(this.plan.previous);
+    const started = await this.owner.launch("previous", launchId, invocation.program, invocation.args, signal);
     if (started.kind !== "running" || started.launchId !== launchId || started.admission !== "probation" || started.acceptedUserWrites) return unknown();
     return await this.check(request, "previous", signal);
   }

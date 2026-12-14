@@ -77,7 +77,7 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
     const send = (message: string) => exchangeSupervisorPipe(pipe, message, 10000);
     const identity = { deploymentId: "fixture", jobId: "job", attempt: 1, leaseGeneration: 1 };
     const args = (build: string, probation: boolean) => ["--database", database, "--port", "0", "--build-id", build, ...(probation ? ["--receipt", "fixture-probation"] : [])];
-    const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: { path: oldProgram, digest: swapDigest(oldProgram), buildId: "old-build", args: args("old-build", true) }, candidate: { path: newProgram, digest: swapDigest(newProgram), buildId: "new-build", args: args("new-build", true) } };
+    const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: { kind: "compiled", path: oldProgram, digest: swapDigest(oldProgram), buildId: "old-build", args: args("old-build", true) }, candidate: { kind: "compiled", path: newProgram, digest: swapDigest(newProgram), buildId: "new-build", args: args("new-build", true) } };
     const request: SupervisorRequest = { ...identity, requestId: "request", deadline: Date.now() + 45000, artifactDigest: plan.candidate.digest, credentialRef: "credential:fixture" };
     const io = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: root, sanitizedEnv: {}, timeoutMs: 2000, storageWorker: resolve("scripts/selfedit/SwapStorageWorker.ts") });
     const parse = (text: string): OwnedObservation => {

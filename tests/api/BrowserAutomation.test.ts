@@ -65,7 +65,10 @@ test("private HTTP candidate transport uses the durable host relay without an or
     expect((await post(BrowserControllerPrivatePath.Receipt, candidate)).status).toBe(204);
     const stored = await f.host.withEnv(env => getBrowserRecord(env, { caller: ANN, id: f.open.id }, f.scope));
     expect(stored.state.phase).toBe("terminal");
-  } finally { bridge.revoke(f.scope.controller!); await server.stop(true); }
+  } finally {
+    await f.host.browserAutomationRelay.pageRelease({ identity: f.open.request.identity, cleanupOperationId: f.open.request.cleanupOperationId, fixture: null, kind: "closed" }, { signal: new AbortController().signal, async assertCurrent() {} });
+    bridge.revoke(f.scope.controller!); await server.stop(true);
+  }
 });
 test.each(["queued", "claimed"] as const)("cancel of %s browser work records refusal or uncertainty without a synthetic successful action", async phase => {
   const f = await fixture(); if (phase === "claimed") await f.claim(f.open.id);
@@ -139,4 +142,16 @@ test("takeover/cancel revokes input while exact native close remains independent
   const duplicate = await f.host.withEnv(env => acceptBrowserPageRelease(env, { ...value, kind: "closed" }, scope));
   expect(duplicate?.revision).toBe(closed?.revision);
   expect((await f.host.withEnv(env => acceptBrowserPageRelease(env, value, scope)))?.cleanup.phase).toBe("confirmed");
+});
+test("durable deadline wins over a late successful native candidate before a recovery tick", async () => {
+  const f = await fixture(); await f.claim(f.open.id);
+  await f.host.kernel.replace("clock", { module: "@agent-harness/plugin-clock/Manual", options: { start: new Date(f.open.request.deadlineAt + 1).toISOString() } });
+  const result = await f.receipt(f.open.id, { kind: "opened", pageEpoch: 1, documentId: "late", url: "https://example.com/", title: "late candidate" });
+  expect(result?.state.phase === "terminal" ? result.state.receipt.kind : "unexpected").toBe("uncertain");
+});
+test.each(["queued", "claimed"] as const)("current session access fences %s work after ownership changes", async phase => {
+  const f = await fixture(); if (phase === "claimed") await f.claim(f.open.id);
+  await f.host.withEnv(async env => { const session = (await env.uow.sessions.get(f.session.id))!; session.ownerId = BOB.id; await env.uow.sessions.save(session); });
+  if (phase === "queued") expect(await f.claim(f.open.id)).toBeNull();
+  else expect(await f.receipt(f.open.id, { kind: "opened", pageEpoch: 1, documentId: "d", url: "https://example.com/", title: "candidate" })).toBeNull();
 });

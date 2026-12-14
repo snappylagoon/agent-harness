@@ -1,0 +1,1656 @@
+{
+  "status": "WIP frozen for dev, not accepted for main/release",
+  "base": "03922a2c5114433443b964cc5069cbe68e6b1d23",
+  "sourceCheckpoint": "7dec587974403cfc1170c08c4685913f97ee32f8",
+  "frozenProduct": "37eacdeb8ec66b1d7054e23a57695dba21f57317",
+  "frozenDocs": "5db29fe09dacd5b0fcaa17934f4a5e045abed372",
+  "sourceInventorySha256": "9781650a75ff393a6af4df9bbe0de929810aa6b2049c9040b780af1863c7ec8a",
+  "entries": [
+    {
+      "status": "M",
+      "path": "CHANGELOG.md",
+      "sha256": "a090718f0fb34fec69dcdb935a07fb016843278d861b1bd946d526f84b675608"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/package.json",
+      "sha256": "72dd948bbae9e3f462b5cccf8ee84400ec19b2573284bc670fb75f0e2daeb24c"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Auth.ts",
+      "sha256": "efd09a0f1c5ebb149828eaa5de4f66da7113ea04d475ba30be9b3da77264a10e"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Bindings.ts",
+      "sha256": "e453fd697bc9b9448e7621f92f1266139ab4883af801ad448b506ef31c3959c5"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/DeploymentAdmission.ts",
+      "sha256": "16958373aa65706b2e443c2275d04bf34c947be1f5bef64f24063811bf671216"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/DeploymentControl.ts",
+      "sha256": "3f59bd62831c2860baa6043885831dfedf9a5d4684d466c6c1f324cf1f749c45"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/DesktopProfile.ts",
+      "sha256": "98978dcb9fbf30d2ec6aac83de0b6615e1d3763df384ed9e5816624c4ead0e50"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Dispatcher.ts",
+      "sha256": "7ddff646939acb49dea864712f1657ffb4af05bc6e7d2e2574af38407d6452a4"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/ManagedDesktopEntry.ts",
+      "sha256": "037b0f180e481cef7c0a469aefa5b47dc5a09dce6d7acd8278a39ed7c1ac581e"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Modules.ts",
+      "sha256": "cba5cd632bcf0c5fc0425d0a7b30f11355ffbfecc6c3eea4b7affe5bb103b23d"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Preflight.ts",
+      "sha256": "fd172b5a37c29bd4049121a4a4af87f9c02f0b30ade410d35cae55d6530c88f9"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/PreflightContract.ts",
+      "sha256": "8acfacf37173e5e44036d87bf52f78bebba677169c8058e295b5ed48d13b85ac"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Serve.ts",
+      "sha256": "120dc25cdc0b0ad8e3d3c489a6cf5ea56afafb9212f1d961509229ca6d8c30ed"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Server.ts",
+      "sha256": "3270c88f7564c2577c58851674f263d6fbac86fbdc60deb09144f34520bd9777"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Streams.ts",
+      "sha256": "62df0c285b07ee192fece25bcbd1834d0e194e55d4e414cd53e1bf67d10645af"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Watches.ts",
+      "sha256": "65981f8b3e4335823511c938004c22e174e8109370de2c489d5f17181634ec59"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/Ws.ts",
+      "sha256": "154f62917a54953781cf1db4f9c3628314e4288bf75489e86ee1e83ab21898ee"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-api/src/index.ts",
+      "sha256": "e17ae30b069e581c4b3e88a5bc01d68be194df5bf1abbd68c961bdc2c6e38151"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/native/BrowserController.ts",
+      "sha256": "c32acec66c54cc0d0530dcd9108aef7139e845292c8427ea8ca9edf2c75256e7"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-api/src/native/BrowserCustody.ts",
+      "sha256": "845910b680614d9540d7821054f49af44296f113393d3a62ede6a868b164564c"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/scripts/BuildManagedDesktop.ts",
+      "sha256": "6e27b83284b319bd6b5e4bbe6edaf14bb60ae7108fc97c2114074df85bc432d4"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/scripts/BuildStage.ts",
+      "sha256": "744590ebcc08c9c1dc979223f6890ab39a58053501430ab0b4cd7e7b1f69f9fb"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/scripts/ManagedBuildProcess.ps1",
+      "sha256": "afd532672437847edcdf8b31671718f1023c220ae30f782a05e195ce54e912db"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/scripts/PrepareManagedDesktop.ts",
+      "sha256": "a6c802c47b92391de7b894a9fbb86848eb9d05ef84055550e841378d73bb4fb0"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/scripts/PrepareSidecar.ts",
+      "sha256": "4ce207bb06405240818ec6f63cd8dbae43159a63e87780cdc933e0115eeae55c"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/scripts/RunManagedDesktop.ts",
+      "sha256": "75ed02c43cb99fcd934c585c360ec0b7a9bc5aae00fdb568dc0dc1f400d8ee44"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/scripts/Tauri.ts",
+      "sha256": "eb2b613583eaba8c9a4ccb52c2986bbcf2212ff08ab03a782cd55e146ea1ea2c"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/.gitignore",
+      "sha256": "1c283ba420649071510e2d8072665cc8ade7f7180cfa0f70ac5bad8004a2b5cc"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/build.rs",
+      "sha256": "802704c7ce8cb96367008182cf3f20b3641bf99d3d0d258c118b843f18191137"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/capabilities/default.json",
+      "sha256": "7d4545fdca4d65f832773239a9b982509609a080298f36451372c98179e6b8a8"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/acceptance_credential.rs",
+      "sha256": "a66bf97eb926e8b8997324bc1421d6ca3d6e57448627dfc39481aab09de162f2"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation-request.fixture.json",
+      "sha256": "bc1764de84c3b2d67e63f6f16ab0fe721128f58de791ff525d4442e588f438b0"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation.rs",
+      "sha256": "3ea4aba19c1041bb94f4e5585cb427a99c674eab7cb49349436da467701a5ad8"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_capture.rs",
+      "sha256": "ac97483cd59a271100426e8b4b6bc0d7a53c2c406ff8c2f05e7a4c4dc3e41028"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_cleanup.rs",
+      "sha256": "49f8d056da56c2c84a6766ec99adee61a6cb45f3ada7731528fa274dff46fa4e"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_contract.rs",
+      "sha256": "082c20cdf48d77321dfffaa743a658b8b11b4a10f7fc83f020b1edae801865ea"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_dom.js",
+      "sha256": "05c3e4f9e206310e43c26ab26987652308c03dcb2936d1b6121e9de6431bccfa"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_evidence.rs",
+      "sha256": "518038ac8865663bb91ea7282e3a09930ca3d1a246fa7682ad9eccbd00e21fb6"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_profile.rs",
+      "sha256": "fb47ccbb9b1527c91bfd743944127b3263046afb98f7ab06a37422913ceaa359"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/automation_relay.rs",
+      "sha256": "bbaf1ff5ff65560fb86cf8730acbadb51b3c89413adbf50f10ad940473cd3129"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/mod.rs",
+      "sha256": "ffa9ff1f57f47454beea6f268e7f3d6239d4f9cbcadf10eed2cacfc1be8e3453"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/src/browser/windows.rs",
+      "sha256": "350bb18efa0e1b90af2809cec09040de32a75a03efd673809a00c0b7f0e843c8"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/browser_parent.rs",
+      "sha256": "00fcc524c272a5ed2f695c42b799ca91acb4a09a40e0e45b48d2eb0dde1da3dd"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/desktop_bootstrap.rs",
+      "sha256": "6d1e93d394b9faa941e78fe026f704ba5b4f46a0321bd94caeab26d9a114ef94"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/desktop_installation.rs",
+      "sha256": "e5c5e414fb0411971f7e0d63c5d8d98c6f0c437822d9b8c80432fff3d5005167"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/desktop_scope.rs",
+      "sha256": "0c81ff06fdcf0129088b36da53a6bf8cd5a4cc95485c69651751076efb68d5e6"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/src/lib.rs",
+      "sha256": "1c9997bd844c63796abd43af95e8d0749de005eba5d168386d8a2767b9997107"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/managed_desktop.rs",
+      "sha256": "2564b6df3bff6fef288251d46e88243e7b3ebced7617339cb1efff947a24f51d"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/managed_engine.rs",
+      "sha256": "2f0cdc1cd74b675bd1bae84584ae9b4f3af353fc084bdcfbcc4486dd749364ca"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/native_fixture.rs",
+      "sha256": "72e4411e0e9f3439fed844254da29c3d73e2a86aa6e340a5fb2cda543f7cc4dc"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/native_fixture_evidence.rs",
+      "sha256": "a80b642f3977f426c2d455fe626ce4f33928117ffea44c62f495564edf70a5c5"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/normal_provider.rs",
+      "sha256": "b9f6e7e42c86c7046e753528bbd8d47564cd9451a9b3f8bfb1991e94e2dc032d"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/src/reviewed_artifact.rs",
+      "sha256": "1621c3818a9326409d24f30b987539a40837a97665537a10aafaf2d9b173101e"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src-tauri/src/supervisor.rs",
+      "sha256": "94a4d9c98a61e45215faa4ac3a2920579c7832971f909d36411b449e3e8418da"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src-tauri/tauri.windows.conf.json",
+      "sha256": "757ba41d88c3835557e6410fccb53a5337ad1ebaa85ca45eabfbf7ac52d86c99"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/App.tsx",
+      "sha256": "b55e350ed8fa47045c416d88cc9335f6877f3c09868d6fdeb719f3423d01540f"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/client/Query.ts",
+      "sha256": "3b59d5fbd34f91d5327fdfc694da677c67f56c0d5fb4b303efeda0617e0cc8d5"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/connection/Managed.ts",
+      "sha256": "5a9a40ea94349c3286203dc6d2851bd7d4f7f86d3a1f2ca23cb6507a218d0bf3"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/demo/Automation.ts",
+      "sha256": "4f2e06a9a659496b7ba65ccf1a6d7ec94661bfff0f5366b08ca60354849dad35"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/demo/Backend.ts",
+      "sha256": "a5af04472ec6f397f905b46e091f3f938244aeb3f8f5acdb947d79dd3bd75190"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/AutomationDialog.tsx",
+      "sha256": "9654aaf381f82d6dec7cb480b133a48bf3f2e17ce9b02db1764d4dfec4fcfb75"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/AutomationProvider.tsx",
+      "sha256": "c7a294fa05366ac9a3446cf5973b0e4f03050fa2eb218632cbe108677002b78b"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/CaptureBytes.ts",
+      "sha256": "4e0dbdd5976b7416132962520deeac08472272401d0c28877afa417aeea362fc"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/Captures.tsx",
+      "sha256": "49a1e3be1c9f6c6c523747c04373e6a323f5097ecc8500bd379a05f2a5e8aa03"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/Consent.tsx",
+      "sha256": "18a434c8ca5f5dbdd1dd6f5f589a41b4895862f9dd412055051cbe3225d77fb3"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/Editor.ts",
+      "sha256": "791f73e4530cc7fc4b4363fe1759f1f38e9088b3a2fce0558a6b0f45e11f6f75"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/Source.ts",
+      "sha256": "d2f8cf4e20baf5c00ab7397310e4f60c9bb2e8fbc14f9974e702559722037a57"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/automation/automation.css",
+      "sha256": "ffe4b81d1863aa4d9ed3ccf8f427bddc99102bb844cba0060129be11fc69e7db"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/features/browser/Automation.ts",
+      "sha256": "dcc7ce27555da4c81883ed5f0a9ef27278d3e692a8cbd648ce1a5c962fc42262"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/features/browser/BrowserSurface.tsx",
+      "sha256": "bc3d7dd76b56fb632111e0e838793a8c06c3d342b5355e681a8072e2c9bf23ea"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/features/browser/Contract.ts",
+      "sha256": "f1b7b5d9e1a0e2bf3d83fbba8e526641e1af154facc4946c1fa3a0b1abbd5388"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/features/browser/NativeBrowserPane.tsx",
+      "sha256": "e79273cf52c76b26a57978b2ab712d347a9c82d8afb989d062213b83ef3ba8a4"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/features/events/useBusInvalidation.ts",
+      "sha256": "2f3c57c287821b5d525c0b15d145f0c714bee5b5d0ea7612a729f43dd58327ca"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/features/sessions/SessionMenu.tsx",
+      "sha256": "9e4839aa0bd9d2aa3c67d1149f7708bc392a24b49e2d2c451d65e5c3fb80d9bb"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/locales/browser-consent.messages.json",
+      "sha256": "7aff7baa95a02cb5e2ace34425ac69d9b6ba9866d7d166606f20fd486a0c3666"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/native/Browser.ts",
+      "sha256": "496008c8a06f903d484e38762944cb7feada8e2f0efdea2efec620d291576208"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/native/Managed.ts",
+      "sha256": "f86f24245d5ae3f4177212f976c91bd7bbc2a2a5473a660c001b8022338e1023"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/native/ManagedQuit.ts",
+      "sha256": "49017faef088934c49d5848e072de6696261d412fb1373302540e554f744d624"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/native/Tauri.ts",
+      "sha256": "d550f713a676a8efc2260d9f1e14b081ad622485f1dfe7d18c240f4642e1627e"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/sidecar/Binaries.ts",
+      "sha256": "2e575c20aa48efd50d94e4a12c4e19400e391c07f98a6ca911bc98339d8b404c"
+    },
+    {
+      "status": "A",
+      "path": "apps/agent-harness-app/src/sidecar/Managed.ts",
+      "sha256": "8cb6bcec7c4a0673acd6b25e20fb6c30bbadbc009c270439455365b506be1362"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/sidecar/Manager.ts",
+      "sha256": "75deb3998eee9f51439aa8ca7c1e6136a6a5b739fbeb4143e371e7d6be7d1619"
+    },
+    {
+      "status": "D",
+      "path": "apps/agent-harness-app/src/sidecar/TauriSpawner.ts",
+      "sha256": null
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-app/src/slots/Mirror.generated.ts",
+      "sha256": "a02b9c0a4c1acc8c776eea2a599a2a69d734319d32af2f5c5fb416a91210ad6a"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-client-sdk/src/Types.ts",
+      "sha256": "ee725d807f076ef06900239e69cc6b8da9b401e5eceadf677141c204783bb61b"
+    },
+    {
+      "status": "M",
+      "path": "apps/agent-harness-client-sdk/src/index.ts",
+      "sha256": "373773177442c355c6123ee2842f9c1a4edd42332cc0652b98adfa7a99adf3e6"
+    },
+    {
+      "status": "M",
+      "path": "bun.lock",
+      "sha256": "9b5af1140a928e2267abb47c717218df09aacab10eec891f841fd1553bf0950e"
+    },
+    {
+      "status": "M",
+      "path": "docs/API_SERVER.md",
+      "sha256": "25b01d56a852df07585a8f4e60fd57f53231f4b12db062250ab4ee27578b3cc2"
+    },
+    {
+      "status": "M",
+      "path": "docs/APP.md",
+      "sha256": "9dd0fee5118dfc63ed53785a7ff221465a7d519e97b5b4d4ce8bbdb2fda91226"
+    },
+    {
+      "status": "M",
+      "path": "docs/AUTOMATION.md",
+      "sha256": "6501632d0519f81dcda643ccaa60686f1c637ae8acdb99bb3132362dfad50cc7"
+    },
+    {
+      "status": "M",
+      "path": "docs/BROWSER.md",
+      "sha256": "5d32f3023ece0eb554657d1993c1ca0a145232d7edd6edad5cd7eeef0e0965b7"
+    },
+    {
+      "status": "M",
+      "path": "docs/COMPILED_BUILD.md",
+      "sha256": "1bcd43a3d6be1fb3f5c8bb073d04a80efccc20bb2d504e12d47e5b7fe1f68b78"
+    },
+    {
+      "status": "M",
+      "path": "docs/EVENT_BUS.md",
+      "sha256": "8337865dd60b625af90078b0f93c5cfde87b5398bfda332d38a83bd9f3a7d8e0"
+    },
+    {
+      "status": "M",
+      "path": "docs/GETTING_STARTED.md",
+      "sha256": "ff891b5866f7cc7262806e7ebffc6064a195f0efa690df0c67cd5cdbb3a439d6"
+    },
+    {
+      "status": "M",
+      "path": "docs/HOST.md",
+      "sha256": "ec86e90aaadfd4722737698e845e58ccb91326a187482362bb72dff1b232611d"
+    },
+    {
+      "status": "M",
+      "path": "docs/PUBLIC_API.md",
+      "sha256": "e16b26cb9e0f235759afe947f49728944c6fc5ac21b51848c0357f94c7433a94"
+    },
+    {
+      "status": "M",
+      "path": "docs/README.md",
+      "sha256": "56d5865fa75906e488c6f8ebd43dd52b3d50a3aea25bfaa6986ec618248e656f"
+    },
+    {
+      "status": "M",
+      "path": "docs/SQLITE.md",
+      "sha256": "ddfcfb39a377d1f5520b4191a57854d2af001c95959519a4326a63ed7f067c05"
+    },
+    {
+      "status": "M",
+      "path": "docs/STORAGE.md",
+      "sha256": "eb03834efb85262fd61ee2a01862e9f9e399965d3eb16ed790b0599e914bff32"
+    },
+    {
+      "status": "M",
+      "path": "docs/WEBHOOKS.md",
+      "sha256": "c081ed630ba81553beb560939f337d2f542f9e4963e4ec4a234010dc8008529c"
+    },
+    {
+      "status": "M",
+      "path": "docs/specs/2026-12-13-playwright-runtime-s0-candidate.md",
+      "sha256": "b1cd18d8bde7571917bb0e49834a2878e4a11fb9db733ba9d0a49ff6e1d6d215"
+    },
+    {
+      "status": "M",
+      "path": "docs/specs/PROTOCOL_CATALOGUE.md",
+      "sha256": "8b2a59e7ae75c5f53f450f9437558efc87c194f7d5e18e4bb0c11b0c2b0eb96e"
+    },
+    {
+      "status": "M",
+      "path": "docs/specs/README.md",
+      "sha256": "2bd6cad479052d4217dcf096e7430a69b8379c70290a96470c4b8ac622249160"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-automation-catalogue-tools-benchmark.md",
+      "sha256": "b6d33835da5fbf45a0454863be88f015fa048833df7f7569894ddd567f852fde"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-browser-consent.md",
+      "sha256": "a5c9c4a2867d8ec646dd70274f99a9a1f5bb962c4a5dd5f0806a613a17bfd8f0"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-fixed-host-tenant-admission.md",
+      "sha256": "e36748e34a6dccfe214d4b8189b23e09593b90a3dc83c7ccec35b9b681039f42"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-host-transaction-isolation.md",
+      "sha256": "9446fd0af990f9e419c35a2a7021ca119649d809724c839d5602f225ac65dabf"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-normal-browser-release.md",
+      "sha256": "91cf61fa60ca8d6137827825b13ee33abb86592018c3f0745e311fa8e03c8394"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-playwright-native-bootstrap-design-gate.md",
+      "sha256": "549ef70b97a11047b04b429fa540ce92ed86ea4a4c7d85e64ec337affd15933c"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-playwright-native-containment.md",
+      "sha256": "566412a1813e74098bd8a8dbdc07a1fdc1e08721793047d217eb3f8adf876192"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-visible-browser-native-control-proof.md",
+      "sha256": "1e39ece4c4c5ba59867cf2120ed3037693ac188599cc68e1d55391fa9d025dea"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-visible-browser-tools-benchmark.md",
+      "sha256": "70ac68cd82745f92d288fcbf2ec0f249810e2c5ffc0a857fd5f9cb8d7580c159"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-visible-deepseek-v1-acceptance.md",
+      "sha256": "a5d541864769b9616c4a9e9156211e2f18a9be68ca1833782d42bace1cee0e0e"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/2026-12-14-visible-deepseek-v2-verification.md",
+      "sha256": "047f98e9f1dc56f0c32e23813c10af7164af9f1bc9169b6e43d702be7fd3ca8a"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/assets/2026-12-14-browser-consent-geometry.json",
+      "sha256": "d236608b328e4c994eec07c316443228abbafec348cd6f0dd3d67151e439867f"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/assets/2026-12-14-normal-browser-journal.json",
+      "sha256": "c369b7a112ff1730b5d4b7760bff022afdb3c1bfd67566d06061a5ae992d4358"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/assets/2026-12-14-normal-browser-source-inventory.json",
+      "sha256": "9781650a75ff393a6af4df9bbe0de929810aa6b2049c9040b780af1863c7ec8a"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/assets/2026-12-14-normal-data-restore.json",
+      "sha256": "ab93a66741b97652cc5d440c32285067af2f6f1a4a84bf0d69a227a835d0c15e"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/assets/2026-12-14-normal-production.json",
+      "sha256": "8b084e4483ef017e263e218f166a8a4a385a8fb3e1613af593fbc6787e2d3131"
+    },
+    {
+      "status": "A",
+      "path": "docs/specs/reports/assets/2026-12-14-visible-deepseek-v2-verification.json",
+      "sha256": "102c610ca757bc71cb3650e0456f71d6cba3d9a643118191cb1eb600e65db7d6"
+    },
+    {
+      "status": "M",
+      "path": "package.json",
+      "sha256": "6912bd5f948ce0261ef46edd300825e7bbb85255d1350fcfdb4f4bca6f66e557"
+    },
+    {
+      "status": "M",
+      "path": "packages/agent/package.json",
+      "sha256": "91e50edd7afbd2cd2dc84b07afdf696dec0a470966571595174e8b8e7d6f9180"
+    },
+    {
+      "status": "M",
+      "path": "packages/agent/src/Agent.ts",
+      "sha256": "68e0615c2d44d27ce8673acff90c8d3b1dd226d95f657f0d0497d7c7722ccca4"
+    },
+    {
+      "status": "A",
+      "path": "packages/agent/src/ToolAuthorization.ts",
+      "sha256": "831ae61657fcb28e30f46a7ba7120cfd8908b7d361dd5fc275e8e0216977be88"
+    },
+    {
+      "status": "M",
+      "path": "packages/agent/src/harness/Drive.ts",
+      "sha256": "6c45c7cf3f2760417551a02a4bc7cc4b72b0af1c51d67c9c0fe8a06fe85e626b"
+    },
+    {
+      "status": "M",
+      "path": "packages/agent/src/index.ts",
+      "sha256": "b58008e14ffa6298b1961b63b77ed6d55b01b4fcdf27f89b862290e79dc46eba"
+    },
+    {
+      "status": "M",
+      "path": "packages/agent/src/tools/Hosted.ts",
+      "sha256": "249f7c910fb33f80d2d7665b1722035ee2ecbd955ce6b9477eff1a68695e18ae"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/package.json",
+      "sha256": "45ce9ade2925fce84f04a45bf273c37dedbd9603890add98fd883c3da059f138"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/ErrorCodes.ts",
+      "sha256": "5dcd6ae448d3b067108746d9c96c9e61856e9a39a565ee12f5bb53f4fdd9ef65"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/index.ts",
+      "sha256": "adb8909d5b448d2730dfd94f12b20703cd7db1519038c8bc2d993fa776154e95"
+    },
+    {
+      "status": "A",
+      "path": "packages/core/src/selfedit/Deployment.ts",
+      "sha256": "fb42c8ca957006734adc97e7e7a18b11a6e4f7279f38344357ac2599d982cd7f"
+    },
+    {
+      "status": "M",
+      "path": "packages/event-bus/src/Types.ts",
+      "sha256": "5c6c00284efc8b0064e3f13b570c3a9773a9a24dc4a3c74abe5aa12d6406662b"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/package.json",
+      "sha256": "864436ee4b00318cc195ee62a181a0d3a006d24caccab9164181991f92eebbec"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/BuiltinHooks.ts",
+      "sha256": "629bf9e87cc3a6825d22da32fe984a47c89d11017fbad22f5374840e8f4e9671"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/Host.ts",
+      "sha256": "ff6832542bc0a67c5597b636f5a6a7733f28bb004dfa728bb5a9641a6629fc62"
+    },
+    {
+      "status": "A",
+      "path": "packages/host/src/automation/CatalogueTools.ts",
+      "sha256": "b5f396b5d2e6fa4e8dfc78ab5ff4faaabef6e121e9c17ba9257a74b1ab6dedfe"
+    },
+    {
+      "status": "A",
+      "path": "packages/host/src/automation/Driver.ts",
+      "sha256": "8c67092ae684a05a9b3d3024683b0efe51d48c653a2c258650bb47c534e9dd23"
+    },
+    {
+      "status": "A",
+      "path": "packages/host/src/browser/Fixtures.ts",
+      "sha256": "8cf58bf86f55546102b87e6a3edc77ffcf035146f85f6136d8803425428c6c58"
+    },
+    {
+      "status": "A",
+      "path": "packages/host/src/browser/Relay.ts",
+      "sha256": "0fd8e4ef547593dc43bd192ce4c6ab37e28571e52d464d9e35294d170f5d7923"
+    },
+    {
+      "status": "A",
+      "path": "packages/host/src/browser/Tools.ts",
+      "sha256": "2f481e47477081c81df5c9f3af283e7e225d86025f4692d8b30c0b725a87cbd8"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/Changes.ts",
+      "sha256": "2ecf0ebaa2df54708548a63f169a9626c699ca5e1f76f41c45bf15370fe3559d"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/Events.ts",
+      "sha256": "bf499e592e7e7831e51a7822b8c33c8b89173406ba235e832870adde9ad968e9"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/HostDrain.ts",
+      "sha256": "ee08cc2a124e322fb66639c998958e667800feb4ece442ab17df1faeffce25cf"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/Notifications.ts",
+      "sha256": "97164a4e6dab6d4151b7a958774047432ba96fb750a9ac1f9b087a830416d418"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/PluginsManage.ts",
+      "sha256": "d67335432a8b5300c98c1505025f0f6cecb9872ceac3159ead57e55c6b002d0a"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/Traces.ts",
+      "sha256": "71a1b2ae1d9bc724fa0e13794b472210e44b3234588128c4086785db23633ddc"
+    },
+    {
+      "status": "M",
+      "path": "packages/host/src/methods/TurnChanges.ts",
+      "sha256": "8ee40252d10dec8361ce33fb430ee8fcdf1680e9f6c3d2fc773f7486a19ebd0c"
+    },
+    {
+      "status": "M",
+      "path": "packages/i18n/catalogs/extracted.json",
+      "sha256": "a4af4241adc92321dc9639f89f99791647233651cde88bbe76bca7e1db8c92e2"
+    },
+    {
+      "status": "M",
+      "path": "packages/i18n/src/generated/Types.ts",
+      "sha256": "88d7a8f333a7886dafa4beed13974ce65d7f1ef2de2d58eaf74b4f70ae53e5d5"
+    },
+    {
+      "status": "M",
+      "path": "packages/i18n/src/generated/en-XA.ts",
+      "sha256": "67747cb2dd10941eb996db9e45f2c1eceada2c379c5f62e8d1e1c932028500c3"
+    },
+    {
+      "status": "M",
+      "path": "packages/i18n/src/generated/en.ts",
+      "sha256": "664b264486db53baae5bdc206ccec721d76d0141fbcb20fb805ec47579a3ea4f"
+    },
+    {
+      "status": "M",
+      "path": "packages/notifications/src/Service.ts",
+      "sha256": "bd4f91ec90b5dd4c69ef874174cf2dc282d4f951c5cc6aa3f64fd5e080c3ab7b"
+    },
+    {
+      "status": "M",
+      "path": "packages/playwright-runner/package.json",
+      "sha256": "6f09a0eacf581515c44136b1d2c7a57820232d51f649c3db3e1a722cfbc59712"
+    },
+    {
+      "status": "M",
+      "path": "packages/playwright-runner/src/Admission.ts",
+      "sha256": "a7f4bc26da67980f2a4f2296c81da97ce0114d6216851aa124c3d4e3cf4e8e8a"
+    },
+    {
+      "status": "M",
+      "path": "packages/playwright-runner/src/Contract.ts",
+      "sha256": "ee31e928edc753fbb56a6aa89333f2ba80e72b108183bfbef1d3433405c85d10"
+    },
+    {
+      "status": "M",
+      "path": "packages/playwright-runner/tests/Admission.test.ts",
+      "sha256": "e85aca53c3bdb6ef2b52fa257d6656186c29e2a5682ad71cafd30ac75d12a83c"
+    },
+    {
+      "status": "M",
+      "path": "packages/plugin-agent/src/Host.ts",
+      "sha256": "0f1a08e786da77f6b964a148b6aa3b3a33258f554fc37c84195a178ff391e945"
+    },
+    {
+      "status": "M",
+      "path": "packages/plugin-seams/src/Access.ts",
+      "sha256": "d30b3ce10634d1f77d921eba31812da7e489154cdd62d2f9ac68bf08109373b0"
+    },
+    {
+      "status": "M",
+      "path": "packages/protocol/generated/openapi.json",
+      "sha256": "979d3bb57a08be65d053648894b1357ddd4d996946bb19fb2214558c9ee9c099"
+    },
+    {
+      "status": "M",
+      "path": "packages/protocol/package.json",
+      "sha256": "f276ed75615e38b9bd3f6b7bcacb6459cedae9654546cda386635ab104c6158e"
+    },
+    {
+      "status": "A",
+      "path": "packages/protocol/src/AutomationExecution.ts",
+      "sha256": "38ed9c33d4c737ee5197772375ea6b0837138541f060e09ab2a2d12625b26b68"
+    },
+    {
+      "status": "A",
+      "path": "packages/protocol/src/BrowserAutomation.ts",
+      "sha256": "d77614844777f30169d1f20f51b7fe09fc5b52dbd598481034347c58d103ab73"
+    },
+    {
+      "status": "M",
+      "path": "packages/protocol/src/Scopes.ts",
+      "sha256": "2fdac5ea4ebb878402b39f02f978e9012d195bef3b98aa72c1db1723f2aed9ba"
+    },
+    {
+      "status": "M",
+      "path": "packages/protocol/src/index.ts",
+      "sha256": "ce5fb5eea9f93c06c92a6c2213d818abc59c28ccec59e7cad66bebcc4832c3e2"
+    },
+    {
+      "status": "A",
+      "path": "packages/protocol/src/methods/AutomationRuns.ts",
+      "sha256": "006cd75ef6780688ff0e82c5d079656ecb0b997a415a41f27752c262db3f51a6"
+    },
+    {
+      "status": "A",
+      "path": "packages/protocol/src/methods/Browser.ts",
+      "sha256": "352fb8521827eb9594b60af479feaf1bf0e29fb1b8c7446a5a64352702f75081"
+    },
+    {
+      "status": "M",
+      "path": "packages/protocol/src/methods/index.ts",
+      "sha256": "b51114b716be35547c29afc8b56134e59dc05bff032ec0c922e06d115146d57c"
+    },
+    {
+      "status": "M",
+      "path": "packages/protocol/src/wire/Errors.ts",
+      "sha256": "804ee56a667a2d038a6198052a2cf9d60578e79741e4fdd84526c0a89596a17f"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/package.json",
+      "sha256": "efacb4dee93ac3db287edab496d16cedb06b16a98eccd852d9fb814077cf097b"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/Agents.ts",
+      "sha256": "7650ae33c78e5097b2438d75f37b181b1f8ac5b00a9c7d023bdebb940dee512a"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/Operations.ts",
+      "sha256": "9402b9eb6a932b5bc73f58dcc1a440a1c3e4e6ec9d0a72bb33a34577ca30dae3"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/SessionJournal.ts",
+      "sha256": "82c9bec482e7c5f9d116e8d18cf85e769d797514f8de87904e1c3ae6220b044a"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/TurnServiceUnit.ts",
+      "sha256": "0253c2594749834a24d47392ebaec8a7abb2714aed18fd96c641ed049a2348c1"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/TurnServices.ts",
+      "sha256": "6d81c67349680df5b195e126ea23f55636eaf871347db8b40843ea425c9f5ec7"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/automation/Records.ts",
+      "sha256": "fe7feaa124f4b2654c8e1b70baa68a36d357d3379f8aefff618c8095b1864305"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/automation/State.ts",
+      "sha256": "7b6e5c275e78ca38f8feeb17b6a2e53ad6de50a65ee8c863c1e996223a089cae"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/browser/State.ts",
+      "sha256": "087ca0172c80904a2ae364094c22d0766619a19b8e765c8a0b5e0cbde6f897f5"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/index.ts",
+      "sha256": "e4ed9b3c127826787b8ca5747e840962ae660fd889ac11e4ded4fae6904d42ee"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/repositories/AutomationRuns.ts",
+      "sha256": "b0f681557e302cfd9b91f69974749354f688193675f79140b7bdb0e7140b13d1"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/repositories/BrowserAutomation.ts",
+      "sha256": "1cbbead9f8f85646c18c0cf0c80e5484564ac71af32046b1b846f992001b134c"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/repositories/UnitOfWork.ts",
+      "sha256": "31fc5f687ff82c1cc06a1240dcd5ad3c31c5b8754cd54bee10648afffb5e79ef"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/selfedit/Process.ts",
+      "sha256": "1b4412ccbcd677a9b4b310d5900a1704ee4c6ef7077dcfc1bb36703ab4ec863c"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/selfedit/ProcessIdentity.ts",
+      "sha256": "c3420325548cb375c879d71801e74361af2533c4a708622416cae669a89f0383"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/selfedit/Windows.ts",
+      "sha256": "c408ca049c249004e055a79c2182652994b3bb16292a66755a7a32b31a69b2ed"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/services/AutomationArtifacts.ts",
+      "sha256": "db67acb3d249ed5e9f0eda012b1de1d818e9045c8c5d91d2ed11cc0d3f5145c5"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/services/AutomationRuns.ts",
+      "sha256": "b0490fe0066aafc318f8967d153e3be1c967e0f703f12fde406538fe45e4b7bd"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/services/BrowserAutomation.ts",
+      "sha256": "db4e25622ec47f0000793e85a218ca8225120b74905818e1412a757f0c653982"
+    },
+    {
+      "status": "A",
+      "path": "packages/sessions/src/services/BrowserCaptures.ts",
+      "sha256": "a2feab6e0516d12d02c9ea60de0e34f8f3e8b573d14aa07c20d63f125245417c"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/services/SessionSubAgents.ts",
+      "sha256": "129a06f5dd1fd2f9a0dc150f20866989d57170268273abb63c891d42c820dd73"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/services/SessionTrace.ts",
+      "sha256": "60f165b122c9c63c442cdff918b221095f1539575a02fb0990412160d06d6beb"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/services/Sessions.ts",
+      "sha256": "7d99ba25ac64e1c2bea39ac05ef9e59ab7cd17056303829d3d6c4a62865c443a"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/services/TurnExecute.ts",
+      "sha256": "2e12794fa75fbf23fce8ad819e3f9447dc533c4015168b21ac86355e70046ce4"
+    },
+    {
+      "status": "M",
+      "path": "packages/sessions/src/services/index.ts",
+      "sha256": "ec8282063cb5a30324c089c062849253d286ff2ab92c9c74af31bba160ee9420"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/EventLog.ts",
+      "sha256": "77caf0189b0b27e6d49ab27f1024cff86d7be019d6924d75a52a00142c2990e0"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/Storage.ts",
+      "sha256": "b311ccb5f89b4ad71fd173e35960c4ab0c17fd3c11c0f71e5e86526232545b33"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/EntitiesAutomation.ts",
+      "sha256": "def66df770be87f2222278d27f0fa61b000b383c6d63b118a24df7cfd7161e3e"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/Storage.ts",
+      "sha256": "f18af906d56f4d8ef8d252b5064238a6daead2e46e8dba5f8cf8bc069a1f0b9d"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/Unit.ts",
+      "sha256": "06e111f9101dc02d4097454fdef1015b3dde17b4d649735ab21423e819641af0"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/UnitOfWork.ts",
+      "sha256": "f76e7389f52b729794f5964cdaee078ca643159498d3c6598a00bdbfbc7a24db"
+    },
+    {
+      "status": "A",
+      "path": "packages/storage/src/orm/mikro/repositories/AutomationRuns.ts",
+      "sha256": "1f7fb919a74ce4ff388a9b2722250d5c6848f49e628f2fb887ea2139b42c267a"
+    },
+    {
+      "status": "A",
+      "path": "packages/storage/src/orm/mikro/repositories/BrowserAutomation.ts",
+      "sha256": "c6bda20b2bc61ce25ea7b684d3158dedaa83e82bebf1fd769cb770d057ceda68"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/repositories/Emit.ts",
+      "sha256": "60a4e9691bde8b99dbd17c7d9c892871cda94ffb09daa60438bb35306206d510"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/repositories/EventLog.ts",
+      "sha256": "c39ca30fad29f051f1c33a26c5844bafa3b7422925e3469af0db745cbab54d17"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/repositories/Files.ts",
+      "sha256": "00ec4ccf0e73780066f1e056eefc8ed48a20930628c811057396d77d712807c6"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/repositories/Projects.ts",
+      "sha256": "88dbe8cbd80698385f2804f505cc0f5e2c10e549abeec180ec7e9ad749d7fe08"
+    },
+    {
+      "status": "M",
+      "path": "packages/storage/src/orm/mikro/repositories/Sessions.ts",
+      "sha256": "2191e39d27b659c69d771b8b94822ad47fec28423c13a71ab410a711cfe3228b"
+    },
+    {
+      "status": "M",
+      "path": "packages/webhooks/src/Service.ts",
+      "sha256": "fdde49262466df2642f56e3df011fd7bce310fea3e5038c237c675566ce863cf"
+    },
+    {
+      "status": "M",
+      "path": "scripts/BuildSidecar.ts",
+      "sha256": "fef95348c5c09a6ab79cfe3437e0daa3908d1169a75f0935f0391a4597511d23"
+    },
+    {
+      "status": "M",
+      "path": "scripts/EnsureWorkspace.ts",
+      "sha256": "46f2c6745e5e44bd74b1dbf5555ccd9da0f7c140d09e69e44f85c8b5c8dce666"
+    },
+    {
+      "status": "M",
+      "path": "scripts/SelfEditSwap.ts",
+      "sha256": "42d14804b5fb04e79f2f9731b706d6b979055be0740ae83859e673f53dbd2bc8"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/DesktopController.ts",
+      "sha256": "ebf627a2f31e5df0ef8c1122a809778522d0c0aa3dcb27bf34dba6f45943f1f4"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/DesktopControllerEntry.ts",
+      "sha256": "1f973de13fb8ae9a3991eb0050a055693a2b64c7fa54e900a220d5525811c92e"
+    },
+    {
+      "status": "M",
+      "path": "scripts/selfedit/Lock.ts",
+      "sha256": "95ddedc7182b2637a6eabcbabf899656820ec2b5ff822c9cd71ff7fa11086fd5"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/ManagedBrowser.rs",
+      "sha256": "05b2ab96d7762884e0bb68bd494d66a3e7f1550e38ed2426786337b30f83fe20"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/ManagedDesktopOuter.rs",
+      "sha256": "c8ae9bb1fb9cfd8c8ed88b902ad6f8acf5071c59c819ac8ad5c0ced5adeaa7d3"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/ManagedOwner.rs",
+      "sha256": "02acac2dbdc40dc6bfceb159669d17299bd2b2714afdda1a2e5028246b813914"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/ManagedOwner.ts",
+      "sha256": "b3bf056d6111686bb8fae1f3133846347a234482b3f3f1c5abd95e5a7011e91f"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/PromotionLease.rs",
+      "sha256": "8dbe93fb684cff74db9ff36f0615e22f48e1e98303aaf78cf706e7de02ee0831"
+    },
+    {
+      "status": "A",
+      "path": "scripts/selfedit/SwapFiles.ts",
+      "sha256": "0b2b168d2c0fd3985edb44f66c9bc8f4fe0fd77c40c8a50d07138dfb461ad24d"
+    },
+    {
+      "status": "M",
+      "path": "tests/agent/Agent.test.ts",
+      "sha256": "51b4b1fecd6ddc6c7cb299a61c023337491aec6632c3228b0b8ee8f58b15a843"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/AutomationRuns.test.ts",
+      "sha256": "d51e701d136609e7062c215c3b8ae81860aa7b19f2c4a5ed2d6ffdf862cd133f"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/AutomationScripts.test.ts",
+      "sha256": "c49a952e495b9793939a08b1853ec9760b82c6569edaac4d9bce536a0fc6ce56"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserAcceptanceServe.test.ts",
+      "sha256": "af8c4b74ca132261aad4b4e54a021124ac5ccf8fb0a5cad8408dab67026c4ef9"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserAutomation.test.ts",
+      "sha256": "b3cff3e7714a8c6282fdd425e810859776f2b5dc64654587cbb016f56143b22c"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserCaptures.test.ts",
+      "sha256": "970fe18bbe12265f10a80baeecad9e6cd22d0ee4acd0d271d56d7413357747d7"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserControllerBridge.test.ts",
+      "sha256": "f2afda76ba2a3022d9ef4ac3e1d747183b3b7f2768127d18f15c86ab2ea79b94"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserCustody.test.ts",
+      "sha256": "b78708333a7b2e67c1fbd38c89f77701d97bf231f248b8b3a437554aefd37f3f"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserGrants.test.ts",
+      "sha256": "28a989a3813c045544b5c82d4bebd83f743b5a5ac9646a597af7622966b8913c"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/BrowserStopBarrier.test.ts",
+      "sha256": "b882bee02f36da8ce9f744091e628206c60ddcd7124e790221e6310fbff12562"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/DeploymentAdmission.test.ts",
+      "sha256": "bedf0f7c884582d56b092711d63d4c472e364a40e0b1feb7907c0ceb90f75bc2"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/DeploymentControl.test.ts",
+      "sha256": "63a53d4100cb3dd2412d88cb4060f91077ab864dfc4234e1ca10f9cccdd7d790"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/DesktopProfile.test.ts",
+      "sha256": "5c530f5d9588a8e1307fd5a67d108b787b7ef4816dfe3fbae3639a0f3ea896ad"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/Dispatcher.test.ts",
+      "sha256": "b9656d85eee72abae5db490cb73d04257a559e34b3449d44cdee7bbacd32e570"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/Events.test.ts",
+      "sha256": "41899f01bfaf3cbfa9b8f71dce108977e4a28ff42000fc7a1297d761d85ff74b"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/Preflight.test.ts",
+      "sha256": "67a4dab97a3171b98897e5cef6de1b3acca86f91d7fccce6fbba93ce01116974"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/Support.ts",
+      "sha256": "edd13e8c3de2d5b553173dc118f4c7790cd94cbc55721bfec09c053c294c46fe"
+    },
+    {
+      "status": "A",
+      "path": "tests/api/TenantAdmission.test.ts",
+      "sha256": "13b012bfa6e42c05a9da9304e18fb2dde734f465778c91af43889a67ddad8fbf"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/WatchBus.test.ts",
+      "sha256": "960407ed16a600a697c2c1fc268c9e4b2a049b041cbb060614a0afffd88abc34"
+    },
+    {
+      "status": "M",
+      "path": "tests/api/WebhooksInbound.test.ts",
+      "sha256": "f9248a259a529e4bb35003ecf8d1e08c28106a0524be214b5509e73ba0d825f6"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/AutomationEditor.test.ts",
+      "sha256": "34d060f114669719d52659394abdc03b8ddd795882a308fc206a777d0c93289a"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/AutomationHostUi.test.tsx",
+      "sha256": "fe081afcd9497e61770ed1bbb4463e05dd363e512f7f03faf49b749ef2ac5869"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/AutomationUi.test.tsx",
+      "sha256": "0f1b3734f9ff22085e2ecfaa7906ab9904ec4d0417c334be6d9505afee0e7d04"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/BrowserActionConsumer.test.ts",
+      "sha256": "ea6826e6d18fabbd0dfadbaeff8bad49b6258e1be14ecb915782c4c9c8ffd171"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/BrowserAutomationContract.test.ts",
+      "sha256": "1bdd217b75114d811ffa9a290a2f444933740d7d52fb074d5adf38f80d7094ce"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/BrowserConsentUi.test.tsx",
+      "sha256": "79c3485ebda43fc6cf93c53c31ae211bd78fde28da8ceb4834a238dfadeccb5f"
+    },
+    {
+      "status": "M",
+      "path": "tests/app/BusRefresh.test.ts",
+      "sha256": "3d14d040778d6cf28c65d39e1a3b6c6cca54f0b3c4818a89bcc33772f37942ef"
+    },
+    {
+      "status": "M",
+      "path": "tests/app/BusRefreshHost.test.ts",
+      "sha256": "bb0f9acfce6b4d3a92f276a87ba5546c0b7cf0f0bce889de1f8368be011946c2"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/CaptureBytes.test.ts",
+      "sha256": "b321898588f8186f3e571a93e6ca2e148256352d49c705210ef00485d0d8887f"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/FixtureChatRoute.test.ts",
+      "sha256": "f31dea135dc259f6ef345b9d39fb508299db3ca458c3aac952d20e15e338b12b"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/ManagedQuit.test.ts",
+      "sha256": "f9a9b55b6b5cfe7bdde97c24b4be28379bed2c5ca8566eeb1857443c4f4c5dcc"
+    },
+    {
+      "status": "A",
+      "path": "tests/app/NativeApiGlobals.ts",
+      "sha256": "b29797de426827015ff971a0121ab14818a21d594938edbc0b634b1d9cc17d76"
+    },
+    {
+      "status": "M",
+      "path": "tests/app/NativeBrowserPane.test.tsx",
+      "sha256": "ebb926efbbb49cb106ff3c311ceaa14c80dcebea4e2dc6af34b1ad2fdb8afc6e"
+    },
+    {
+      "status": "M",
+      "path": "tests/app/Packaging.test.ts",
+      "sha256": "7ed3df8e1cd1d639a1d41d9b467db6cf553744836834becc0de31ba7c7fdad54"
+    },
+    {
+      "status": "M",
+      "path": "tests/app/SessionMenuUi.tsx",
+      "sha256": "551e85ebc6dd2a768224a191e2d6dc53f50457e935d78f3e9ca24f4b8e6b9e32"
+    },
+    {
+      "status": "M",
+      "path": "tests/app/Sidecar.test.ts",
+      "sha256": "69bf2dda30a1c0a445f6b818ce1fd2d4d89a70227ddf6def7429882c9f4defe9"
+    },
+    {
+      "status": "M",
+      "path": "tests/conformance/Conformance.test.ts",
+      "sha256": "c14c2e2325630755117b231e74cde7ff075d0816ef620be84c04cbaf6f9719a5"
+    },
+    {
+      "status": "A",
+      "path": "tests/e2e/support/AutomationBounds.ts",
+      "sha256": "0d3f20cdf5a87b7f94af20efc2b0d6271d9042979f1b7dcf97d3a260580f9548"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/Arguments.ts",
+      "sha256": "bbd78663ce3892d8e3ce7d3fcb6d1b61e570db11b2fec3062bfd79df957f7df4"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/Engine.ts",
+      "sha256": "5c4866a666fb05d04d551650f55d25c782602b03aec95b63a1b3cd6051eb5151"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/Evidence.ts",
+      "sha256": "f83311b19dffe6cf4070da4f0d2e0c8fe7c20b3462155ccf38400cafdb30b7dc"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/ModelConfiguration.ts",
+      "sha256": "ea1417e189586111f8399d8fdfb64d6f179d846c848143b5a01b5d31bcdef7d8"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/Profile.ts",
+      "sha256": "4f40143e34b7a4e694f5b76510bba3a5f779733443c635588cda75aa19837265"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/README.md",
+      "sha256": "e189960c7c8a45a1e146fa227f3177287b5801c154ab7336c4cffc8a1f6fab1f"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/ServeProbe.ts",
+      "sha256": "d4e7fc38400d16fa74e538be41bf065bbdda9ab093fb77d2bfba652a438e480c"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/browser-acceptance/Setup.ts",
+      "sha256": "f466c878c2c5f64557c4af8466006fdfedbd50ffc65b5fc8c3c1d6759fe38d37"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/normal-browser/Engine.ts",
+      "sha256": "c9ca80c38177aaf9443c40f33d8068e573a28413efd10473301ee5e36a2d3e62"
+    },
+    {
+      "status": "A",
+      "path": "tests/fixtures/normal-provider/Engine.ts",
+      "sha256": "0456bcb68b66f46a724cb0a089ddc12f9c66a70b9f4ddbf86b971504ad877936"
+    },
+    {
+      "status": "M",
+      "path": "tests/guards/EvidenceGate.test.ts",
+      "sha256": "f32fc1ea5eef41497986d4d8c091fee9026b05341314e74e5f4a8c6508e086bd"
+    },
+    {
+      "status": "M",
+      "path": "tests/guards/WorkspaceLinks.test.ts",
+      "sha256": "447e24fd006469326558e49aef984dbfaaf45892d1337fc26a3e96d925d828e3"
+    },
+    {
+      "status": "M",
+      "path": "tests/guards/evidence-gate.json",
+      "sha256": "6c921e7ea4fdf874c21ad57644a58ed00cb1ba0cb617f26650378ee93814489d"
+    },
+    {
+      "status": "M",
+      "path": "tests/guards/ratchet-exceptions.json",
+      "sha256": "a8a238a00917ea5c76b4b901d5a321f203dd6d3ed79da9e8116c7afb5abbc425"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/AutomationCatalogueTools.test.ts",
+      "sha256": "faff9ae5a5e6df3c19ef61e3495a0e9a91fcbc8691232e22d3438e5281ff6abe"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/BrowserAcceptanceConfiguration.test.ts",
+      "sha256": "076a9e184772abe6f25861139374924a5e0924b96a1eed8196a3b421a351eb1a"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/BrowserAcceptanceEvidence.test.ts",
+      "sha256": "947975cd2b0135a6ffe837deb8af74e2d75fabdf8f6555e861077aeabca84de1"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/BrowserAcceptanceSetup.test.ts",
+      "sha256": "af3c6e0b2aef5965b708c1bc54358fe57a9695e7cb9bb79fab80b84ebbe248c4"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/BrowserFixtureAuthority.test.ts",
+      "sha256": "f218568e66833de4575e831bf6e2320afeab0413d6b7f1962552defb1596eb6e"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/BrowserFixtures.test.ts",
+      "sha256": "7889ef01b7318c8515bc35f5cd7fdac6b9a79ed47066dce4a48df4446be1122c"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/BrowserTools.test.ts",
+      "sha256": "8fe46f7c556358fc632efa25d103b832feb6174b93f9eafa38adf8368bb41154"
+    },
+    {
+      "status": "M",
+      "path": "tests/host/ChangesView.test.ts",
+      "sha256": "55a472cca7015acf6f67f91bffd4ded813d3355be10e75e5fff6da60fa23413a"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/EventVisibility.test.ts",
+      "sha256": "4c867e70867bfdb230540922c437f563a350848f5ce015a5379a9301c36f0be1"
+    },
+    {
+      "status": "A",
+      "path": "tests/host/TransactionIsolation.test.ts",
+      "sha256": "9717835df2a6906203fa4e8a2ee2d823d62e2dc89862780afbbeda1101b17759"
+    },
+    {
+      "status": "M",
+      "path": "tests/host/TurnChanges.test.ts",
+      "sha256": "f60ed252b96d1a3d2c4a7af26a302b8e3a571e7b3ef3709a7c6d2fde5924a78d"
+    },
+    {
+      "status": "M",
+      "path": "tests/host/Turns.test.ts",
+      "sha256": "88113e2579f81bb2efc7e6957db44df9ef5a2ed37deaa3091effa5b83881bb77"
+    },
+    {
+      "status": "A",
+      "path": "tests/protocol/AutomationExecution.test.ts",
+      "sha256": "fcb8d239164a6a820bb4e74acab5fb8ad6f4839f589dfcb928f10491e0219aec"
+    },
+    {
+      "status": "A",
+      "path": "tests/protocol/BrowserAutomation.test.ts",
+      "sha256": "cbd52e112d9868f32b08627b4290b4f0b26b5ca6fc4e0b1bd1d1bd5741ceb9c9"
+    },
+    {
+      "status": "M",
+      "path": "tests/protocol/Guards.test.ts",
+      "sha256": "1c18e1570590c81714d3ffba1bdc7e5663988f4076e5737a9972435eaa21380e"
+    },
+    {
+      "status": "M",
+      "path": "tests/protocol/Registry.test.ts",
+      "sha256": "2f825b4454d8f8d44dc8349f02ec438367aa81b198ca5506607cbbd888fc8817"
+    },
+    {
+      "status": "M",
+      "path": "tests/protocol/Sample.ts",
+      "sha256": "a280eb12dc54e77e81985ce8733447df4153ddd980400e66c0da4ced7a6ae382"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/ManagedBuildStage.test.ts",
+      "sha256": "939a2c647a7a53f60620abed108d6d046bc28d5ab0b2337d4d1d40a3c03e0f39"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/NormalProviderManagedOwnerWindows.test.ts",
+      "sha256": "37234edff259fcc673f61311f8cb335670c2fd0964e678f45460cdcebaeb605a"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/NormalProviderWindows.test.ts",
+      "sha256": "77a3351f3cc834987ea5c08e61b9cb129dd2e6afab5ac5ebaa22692631c7f8ca"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditBrowserDrain.test.ts",
+      "sha256": "c46217b5ae9eb471f59f8fa8ab4d431714ba6c1c076cfd51601c52ccdc708e2a"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditDesktopControllerWindows.test.ts",
+      "sha256": "a5aa32fab38a3d9e6e83c9e79c23bb0b255c1b230f33e50d46e6fa91eac20f1f"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditDesktopDirectoryContract.test.ts",
+      "sha256": "9eef587f356f72a1784144977c4a61949471b74630084cb33746bde7bbe948e9"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditDesktopScopeWindows.test.ts",
+      "sha256": "a798d4680434b5d43d64f643f4db1500a8df5c49dfc167ad7b6017e071e32f44"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditDirectoryContract.test.ts",
+      "sha256": "56b3a2c248a777ed31ba2e005cefa33f5f545670986aac99e7853458a6b87912"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditManagedEngineWindows.test.ts",
+      "sha256": "5be3033a70bef082894059a2d0e8c7a70474e05ebac1196946b8357b386b9645"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditManagedOwnerWindows.test.ts",
+      "sha256": "999d1dbbb07a7b14618ea7d0a79e621e03c1d7d111420a432e94e8237f3d11b7"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditScriptBundle.test.ts",
+      "sha256": "50ce74d8d36c475f75a4ffcc51f2e4eb033b80dad9e371c24e890db9b25ecd2a"
+    },
+    {
+      "status": "M",
+      "path": "tests/scripts/SelfEditSupervisorWindows.test.ts",
+      "sha256": "37c64b9294b60a2427b003032975ef558094e714047bd50c8621a3fa48a63807"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/SelfEditWindowsTools.test.ts",
+      "sha256": "dcb054ce819c6721af478ee80bf2ffa3e4f6715a9732415f5acee251898149f9"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/AcceptanceCredentialProbe.rs",
+      "sha256": "4dc5d2702f92db5761ea8b4fca26978682da53459fafe29421c55b40f8f99cb9"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/DesktopCustodyProbe.rs",
+      "sha256": "940da06a2025798dd145ecf16fc831f68f323d7b0ee9e99f0ef5af94c40e7a4f"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/FixtureChatRoute.json",
+      "sha256": "212c57695040fbb55ef43af8a3d80b7e8a86674c61dc00e4d2e3bc8fb8edda78"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedApiEngine.ts",
+      "sha256": "8fe2cc196b3622e291d271ddb36f72d72ffdc60f1a7b880269f1df8e7d1196ae"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedController.rs",
+      "sha256": "ca6b264e454d6ac6e49181b49f9b1f6f127b4d3a1599100d7227798779e7a25b"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedControllerCustody.ts",
+      "sha256": "398fd69a64813a12fd95eb619c4134dada1edd6673c76f5be1ce00ea28e349fd"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedDebugProxy.rs",
+      "sha256": "7b20eaf55c2b049a0f41727e7f0abd26cc2b459124ed9b61941fa8fccd7d0ad8"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedDesktopRelayProbe.rs",
+      "sha256": "5d9da7e43a5ba8ac709a66f395b16c5df5ee5252b6b613f6f0f96382cedb9f60"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedEngineChild.ts",
+      "sha256": "f05e636fce74fa52f0edc464bed80912b5c48c55f75f3f0b4b5fb3f4a9c2f563"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedEngineProbe.rs",
+      "sha256": "ca6f3fe012fc04ec0b529a02f7ac218774f517b0337dabd040377f5c02a916c3"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedFixtureStop.rs",
+      "sha256": "55eb10b1b6793b1e26b96c1b630858d7fa5b4668eb01bddb4ce6a5fc36f52183"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedJobMembers.rs",
+      "sha256": "01101dc10ef4ecd47a07873cf5d0a83d372f6f7aa22777201ece244ce86a7fc9"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/ManagedLocalQuit.rs",
+      "sha256": "ac31b18b15040a64f9a17da7a1e4885d21a8e6c833b5ae913874da0e3c5d1087"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/NormalProviderOuterFixture.rs",
+      "sha256": "82e4f60271512e94f73afcf1c8975824b2a0474a81da31287537083acef0edb8"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/NormalProviderProbe.rs",
+      "sha256": "521b6787f627ea727d2929547a7dbe83e5c6dba5caae416c847891025e6d4314"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/SupervisorHttpEngine.ts",
+      "sha256": "43f33721c338c99a402160089416e610cf7a63e3c57964cea8e80be38e70f475"
+    },
+    {
+      "status": "A",
+      "path": "tests/scripts/fixtures/WindowsReparse.rs",
+      "sha256": "9871769546db9979c23411e9c5c5b3094a63211686c8e605645eb426971bf2de"
+    },
+    {
+      "status": "M",
+      "path": "tests/sessions/JournalCommit.test.ts",
+      "sha256": "a6f523d9e57641731a2381b48be3b152edb6edba72d03a9ef478dcc3082d0d97"
+    },
+    {
+      "status": "A",
+      "path": "tests/sessions/TurnServices.test.ts",
+      "sha256": "6dc3fbbc8b3685d6b34158da8910c5c44d66dbcb48be45481fcdd5c9f8472ecb"
+    },
+    {
+      "status": "M",
+      "path": "tests/storage/EventsEmitted.test.ts",
+      "sha256": "6a795d5625a7a54ed04fe0ac4aa2506c8348864884e704b7a827b28dcd4de1bb"
+    },
+    {
+      "status": "M",
+      "path": "tests/storage/ProjectFacts.test.ts",
+      "sha256": "610d207ca12783889f1657515402319a62334ae2197147fc43bb3e8b68efae5a"
+    },
+    {
+      "status": "A",
+      "path": "tests/storage/TransactionOwner.test.ts",
+      "sha256": "7bd9e6ca7e6fa497f5be8b839d85671ee1c3f8f2b69f33764987fe297dd37336"
+    },
+    {
+      "status": "A",
+      "path": "tests/tooling/BrowserAcceptanceArguments.test.ts",
+      "sha256": "9a880e82b4fd5a90df93cf1eef58d527bad7fb9f44c039cefcb6061087d9f812"
+    },
+    {
+      "status": "A",
+      "path": "tests/tooling/BrowserAcceptanceTask.test.ts",
+      "sha256": "5a03185ec26e8481130be4fc8ea28fa8c281880e0ea4e1726f376ae37d59acef"
+    },
+    {
+      "status": "M",
+      "path": "tests/webhooks/Service.test.ts",
+      "sha256": "39f3e3b6ed82047d6c02c9afedb4659be4f72ad8e912917f2e3f88afef13c971"
+    },
+    {
+      "status": "M",
+      "path": "tsconfig.base.json",
+      "sha256": "189335425fc1eebf2c8b6f916822a9bb8809cf8aadb784f561e10f1bb3c08092"
+    }
+  ],
+  "excludedMetadataPaths": [
+    "docs/specs/reports/2026-12-14-typed-browser-extraction-wip.md",
+    "docs/specs/reports/assets/2026-12-14-typed-browser-extraction-wip.json"
+  ],
+  "latestBuild": "failed: bun not recognized",
+  "latestControl": {
+    "pass": 6,
+    "fail": 1,
+    "assertions": 12
+  },
+  "nativeAppLaunched": false
+}

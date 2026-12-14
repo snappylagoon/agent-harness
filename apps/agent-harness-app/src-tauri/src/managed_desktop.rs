@@ -63,7 +63,7 @@ impl Offer {
         })
     }
 }
-#[derive(Clone)]
+#[derive(Clone,PartialEq)]
 pub(crate) struct Registration {
     pub pipe_name: String,
     pub owner: Process,
@@ -80,6 +80,7 @@ pub(crate) struct Registration {
 enum DesktopState {
     #[default]
     Unavailable,
+    Closed,
     #[cfg(windows)]
     Installed {
         installation: crate::desktop_bootstrap::DesktopInstall,
@@ -96,8 +97,61 @@ pub struct NativeDesktopState {
     state: Mutex<DesktopState>,
     epoch: Arc<AtomicU64>,
     browser_watcher: std::sync::atomic::AtomicBool,
+    #[cfg(windows)]
+    local_installation:Mutex<Option<LocalInstallation>>,
+    #[cfg(windows)]
+    main_profile:(Mutex<MainProfile>,std::sync::Condvar),
 }
+#[cfg(windows)]
+#[derive(Default)]enum MainProfile{#[default]Unbound,Pending(std::path::PathBuf),Verified(crate::browser::BrowserViewAttestation),Refused}
+#[cfg(windows)]
+struct LocalInstallation{deployment_root:std::path::PathBuf,_directories:Vec<std::fs::File>}
 impl NativeDesktopState {
+    #[cfg(windows)]
+    pub(crate) fn install_default(&self,installation:Self)->Result<(),String>{
+        let mut current=self.state.lock().map_err(|_|"managed_desktop_unavailable")?;
+        if !matches!(*current,DesktopState::Unavailable){return Err("managed_desktop_installation_refused".into())}
+        *self.local_installation.lock().map_err(|_|"managed_desktop_unavailable")?=installation.local_installation.into_inner().map_err(|_|"managed_desktop_unavailable")?;
+        *self.main_profile.0.lock().map_err(|_|"managed_desktop_unavailable")?=installation.main_profile.0.into_inner().map_err(|_|"managed_desktop_unavailable")?;
+        *current=installation.state.into_inner().map_err(|_|"managed_desktop_unavailable")?;
+        Ok(())
+    }
+    #[cfg(windows)]
+    pub(crate) fn expect_main_profile(&self,expected:std::path::PathBuf)->std::io::Result<()>{
+        let mut main=self.main_profile.0.lock().map_err(|_|std::io::Error::other("managed_desktop_main_unavailable"))?;
+        if !matches!(*main,MainProfile::Unbound){return Err(std::io::Error::other("managed_desktop_main_unavailable"))}*main=MainProfile::Pending(expected);Ok(())
+    }
+    #[cfg(windows)]
+    pub(crate) fn expected_main_profile(&self)->Option<std::path::PathBuf>{match &*self.main_profile.0.lock().ok()?{MainProfile::Pending(path)=>Some(path.clone()),MainProfile::Verified(proof)=>Some(proof.user_data_folder.clone()),_=>None}}
+    #[cfg(windows)]
+    pub(crate) fn main_profile_result(&self,result:Result<crate::browser::BrowserViewAttestation,String>)->bool{
+        if let Ok(mut main)=self.main_profile.0.lock(){
+            *main=match (&*main,result){(MainProfile::Pending(expected),Ok(proof))if *expected==proof.user_data_folder=>MainProfile::Verified(proof),(MainProfile::Verified(prior),Ok(proof))if prior.process==proof.process&&prior.user_data_folder==proof.user_data_folder=>MainProfile::Verified(proof),_=>MainProfile::Refused};self.main_profile.1.notify_all();return matches!(*main,MainProfile::Verified(_));
+        }false
+    }
+    #[cfg(windows)]
+    fn wait_main_profile(&self)->Result<(),String>{
+        let main=self.main_profile.0.lock().map_err(|_|"managed_desktop_main_unavailable")?;
+        let (main,_)=self.main_profile.1.wait_timeout_while(main,std::time::Duration::from_secs(10),|phase|matches!(phase,MainProfile::Pending(_))).map_err(|_|"managed_desktop_main_unavailable")?;
+        match *main{MainProfile::Unbound|MainProfile::Verified(_)=>Ok(()),_=>Err("managed_desktop_main_unconfirmed".into())}
+    }
+    #[cfg(windows)]
+    pub(crate) fn retain_local_directories(&self,deployment_root:std::path::PathBuf,directories:Vec<std::fs::File>)->std::io::Result<()>{
+        let mut local=self.local_installation.lock().map_err(|_|std::io::Error::other("managed_desktop_unavailable"))?;
+        if local.is_some(){return Err(std::io::Error::other("managed_desktop_installation_refused"))}
+        *local=Some(LocalInstallation{deployment_root,_directories:directories});Ok(())
+    }
+    #[cfg(windows)]
+    fn is_local(&self)->Result<bool,String>{Ok(self.local_installation.lock().map_err(|_|"managed_desktop_unavailable")?.is_some())}
+    #[cfg(windows)]
+    fn retire_local(&self,expected:&Registration)->Result<(),String>{
+        let mut state=self.state.lock().map_err(|_|"managed_desktop_unavailable")?;
+        let local=self.local_installation.lock().map_err(|_|"managed_desktop_unavailable")?;
+        let Some(local)=local.as_ref()else{return Ok(())};
+        match &*state{DesktopState::Registered{registration,..}if registration==expected=>{},_=>return Err("managed_desktop_exit_unconfirmed".into())}
+        crate::desktop_bootstrap::retire_registration(&local.deployment_root,expected).map_err(|_|"managed_desktop_registration_retirement_unconfirmed")?;
+        *state=DesktopState::Closed;Ok(())
+    }
     #[cfg(windows)]
     pub(crate) fn observed_registration(&self) -> Result<Option<Registration>, String> {
         match &*self
@@ -123,15 +177,18 @@ impl NativeDesktopState {
             }),
             epoch: Arc::new(AtomicU64::new(0)),
             browser_watcher: std::sync::atomic::AtomicBool::new(false),
+            local_installation:Mutex::new(None),
+            main_profile:(Mutex::new(MainProfile::Unbound),std::sync::Condvar::new()),
         })
     }
     fn registration(&self) -> Result<Registration, String> {
+        #[cfg(windows)]self.wait_main_profile()?;
         let mut state = self
             .state
             .lock()
             .map_err(|_| "managed_desktop_unavailable")?;
         match &*state {
-            DesktopState::Unavailable => {
+            DesktopState::Unavailable | DesktopState::Closed => {
                 return Err("managed_desktop_reviewed_driver_unavailable".into())
             }
             DesktopState::Registered { registration, .. } => return Ok(registration.clone()),
@@ -695,14 +752,21 @@ pub async fn managed_desktop_shutdown(
     window: WebviewWindow,
     state: State<'_, NativeDesktopState>,
 ) -> Result<(), String> {
-    blocking(window, state, |registration| {
+    let app=window.app_handle().clone();
+    blocking(window, state, move |registration| {
         #[cfg(windows)]
         {
             let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
             drain_browser(&registration, deadline)?;
             let (scoped, _) = current(&registration)?;
+            let local=app.state::<NativeDesktopState>().is_local()?;
+            let owner=if local{Some(crate::supervisor::windows_owner::DesktopClient::open(&crate::supervisor::windows_owner::ProcessIdentity{pid:scoped.owner.pid,created_at:scoped.owner.created_at.parse().map_err(|_|"managed_desktop_exit_unconfirmed")?}).map_err(|_|"managed_desktop_exit_unconfirmed")?)}else{None};
             if request(&scoped, &["SHUTDOWN".into()])? != "CLOSED" {
                 return Err("managed_desktop_exit_unconfirmed".into());
+            }
+            if let Some(owner)=owner{
+                owner.wait_exited(deadline).map_err(|_|"managed_desktop_exit_unconfirmed")?;
+                app.state::<NativeDesktopState>().retire_local(&registration)?;
             }
             return Ok(());
         }

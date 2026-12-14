@@ -80,6 +80,96 @@ pub(crate) struct DesktopInstall {
     pub working_directory: PathBuf,
     pub engine_args: Vec<String>,
     pub build_id: String,
+    pub startup:DesktopStartup,
+}
+#[derive(Clone)]
+pub(crate) enum DesktopStartup{Ordinary,KeylessNormal(NormalProviderResources),Acceptance(ModelAcceptanceInstall),Normal(NormalProviderInstall)}
+#[derive(Clone)]
+pub(crate) struct NormalProviderResources{pub manifest:ReviewedArtifact,pub outer:ReviewedArtifact,pub outer_bytes:u64,pub runtime_bytes:u64,pub references:crate::supervisor::normal_provider::FixedReferences}
+#[derive(Clone)]
+pub(crate) struct NormalProviderInstall{pub resources:NormalProviderResources,pub data_directory:PathBuf,pub parent:crate::supervisor::normal_provider::NormalParent}
+impl NormalProviderResources{
+    pub(crate) fn closure(&self,engine:&ScriptInstall,build_id:&str,data:&Path)->io::Result<crate::supervisor::normal_provider::NormalClosure>{
+        use crate::supervisor::normal_provider::{NormalClosure,NormalFile};
+        let root=self.manifest.path.parent().ok_or_else(failure)?;
+        if root.join("normal-outer.exe").canonicalize()?!=self.outer.path.canonicalize()?||root.join("runtime/bun.exe").canonicalize()?!=engine.runtime.path.canonicalize()?||root.join("engine/engine.js").canonicalize()?!=engine.script.path.canonicalize()?{return Err(failure())}
+        Ok(NormalClosure{manifest:self.manifest.clone(),build_id:build_id.into(),outer:NormalFile{path:"normal-outer.exe".into(),digest:self.outer.digest.clone(),bytes:self.outer_bytes},runtime:NormalFile{path:"runtime/bun.exe".into(),digest:engine.runtime.digest.clone(),bytes:self.runtime_bytes},entry:NormalFile{path:"engine/engine.js".into(),digest:engine.script.digest.clone(),bytes:std::fs::metadata(&engine.script.path)?.len()},assets:engine.assets.iter().map(|asset|NormalFile{path:format!("engine/{}",asset.path),digest:asset.digest.clone(),bytes:asset.bytes}).collect(),references:self.references,data_directory:data.into()})
+    }
+}
+impl NormalProviderInstall{
+    fn bind(&self,install:&DesktopInstall,resource:&ResourceRecord,launch_key:&str,deadline:Instant)->io::Result<()>{
+        if self.parent.manifest_digest!=self.resources.manifest.digest{return Err(failure())}
+        let current=format!("LEASE {} {} {} {}",resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation);
+        let exact=||->io::Result<()>{if command(resource,&["CURRENT".into()],deadline)?!=current||directories(resource,deadline)?!=[resource.source_directory_file_id.clone(),resource.deployment_directory_file_id.clone(),resource.deployment_id.clone()]{return Err(failure())}Ok(())};exact()?;
+        let closure=self.resources.closure(&install.engine,&install.build_id,&self.data_directory)?;let proof=closure.pin(deadline)?;
+        let mut fields=vec!["NORMAL_PROVIDER_BIND".into(),self.parent.nonce.clone(),launch_key.into(),self.parent.publisher_name.clone(),self.parent.publisher.pid.to_string(),self.parent.publisher.created_at.to_string(),self.parent.outer.pid.to_string(),self.parent.outer.created_at.to_string(),hex(&script_directory(&self.resources.manifest.path)?),self.resources.manifest.digest.clone(),install.build_id.clone(),self.resources.references.wire().into(),hex(&script_directory(&self.data_directory)?)];
+        for file in [&closure.outer,&closure.runtime,&closure.entry]{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}fields.push(closure.assets.len().to_string());for file in &closure.assets{fields.extend([hex(&file.path),file.digest.clone(),file.bytes.to_string()]);}
+        if command(resource,&fields,deadline)?!="NORMAL_KEY_PENDING"{return Err(failure())}
+        println!("NORMAL_ARM1 {} {} {} {} {} {launch_key} {} {} {} {} {}",resource.pipe_name,resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation,resource.source_directory_file_id,resource.deployment_directory_file_id,proof.data_directory_file_id,self.parent.nonce,self.resources.manifest.digest);io::stdout().flush()?;
+        let timeout=deadline.saturating_duration_since(Instant::now()).as_millis().min(25000);if timeout==0{return Err(failure())}
+        let owner=ProcessIdentity{pid:resource.owner.pid,created_at:resource.owner.created_at.parse().map_err(|_|failure())?};
+        let result=private_owner_request(&format!("{}-normal-key",resource.pipe_name),&owner,&format!("NORMAL_KEY_WAIT {} {} {launch_key} {timeout}",resource.source_generation,resource.generation),deadline)?;
+        if !matches!(result.as_str(),"NORMAL_KEY_READY"|"NORMAL_KEY_UNAVAILABLE"){return Err(failure())}exact()
+    }
+    fn consumed(&self,process:&Process,generation:u64,launch_key:&str)->io::Result<()>{println!("NORMAL_CONSUMED {} {} {} {} {generation} {launch_key}",self.parent.nonce,self.resources.manifest.digest,process.pid,process.created_at);io::stdout().flush()}
+}
+#[derive(Clone)]
+pub(crate) struct ModelAcceptanceInstall{
+    pub directory:PathBuf,
+    pub data_directory:PathBuf,
+    pub configuration:ReviewedArtifact,
+    pub manifest:ReviewedArtifact,
+    pub publisher_name:String,
+    pub publisher:ProcessIdentity,
+    pub task_id:String,
+}
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelConfiguration{version:u8,model:String,provider_id:String,credential_ref:String,context_length:u64,max_completion_tokens:u64,max_output_tokens:u64}
+fn validate_model_configuration(bytes:&[u8])->io::Result<()>{
+    let value:ModelConfiguration=serde_json::from_slice(bytes).map_err(|_|failure())?;
+    if bytes.len()>4096||value.version!=1||value.model!="deepseek:deepseek-flash"||value.provider_id!="deepseek"||value.credential_ref!="secret:env:DEEPSEEK_API_KEY"||value.context_length==0||value.context_length>1048576||value.max_completion_tokens==0||value.max_completion_tokens>393216||value.max_completion_tokens>value.context_length||value.max_output_tokens==0||value.max_output_tokens>8192||value.max_output_tokens>value.max_completion_tokens||serde_json::to_vec(&value).map_err(|_|failure())?!=bytes{return Err(failure())}Ok(())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]struct ManifestRuntime{program:PathBuf,digest:String}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct ModelManifest{version:u8,tier:String,build_id:String,runtime:ManifestRuntime,entry:ScriptAsset,assets:Vec<ScriptAsset>}
+impl ModelAcceptanceInstall{
+    fn closure(&self,engine:&ScriptInstall,build_id:&str,deadline:Instant)->io::Result<crate::supervisor::acceptance_credential::EngineClosure>{
+        use crate::supervisor::acceptance_credential::{ClosureEntry,EngineClosure};
+        if self.configuration.path.file_name()!=Some(std::ffi::OsStr::new("configuration.json"))||self.configuration.path.parent().ok_or_else(failure)?.canonicalize()?!=self.directory.canonicalize()?{return Err(failure())}
+        let mut manifest=self.manifest.pin(deadline)?;let mut config=self.configuration.pin(deadline)?;
+        validate_model_configuration(&config.private_bytes(4096)?)?;
+        let manifest:ModelManifest=serde_json::from_slice(&manifest.private_bytes(65536)?).map_err(|_|failure())?;
+        let root=self.manifest.path.parent().ok_or_else(failure)?;
+        if manifest.version!=1||manifest.tier!="trusted_bun_script"||manifest.build_id!=build_id||manifest.runtime.program.canonicalize()?!=engine.runtime.path.canonicalize()?||manifest.runtime.digest!=engine.runtime.digest||root.join(&manifest.entry.path).canonicalize()?!=engine.script.path.canonicalize()?||manifest.entry.digest!=engine.script.digest||manifest.assets!=engine.assets{return Err(failure())}
+        let entry=|value:ScriptAsset|ClosureEntry{path:value.path,digest:value.digest,bytes:value.bytes};
+        Ok(EngineClosure{manifest:self.manifest.clone(),runtime:ReviewedArtifact{path:manifest.runtime.program,digest:manifest.runtime.digest},build_id:manifest.build_id,entry:entry(manifest.entry),assets:manifest.assets.into_iter().map(entry).collect(),configuration:self.configuration.clone(),acceptance_directory:self.directory.clone(),data_directory:self.data_directory.clone()})
+    }
+    fn bind(&self,install:&DesktopInstall,resource:&ResourceRecord,launch_key:&str,deadline:Instant)->io::Result<()>{
+        // READY was observed on the independent controller wait pipe. Re-read native
+        // identity/scope before binding and again after waiting; neither wait owns main.
+        let current=format!("LEASE {} {} {} {}",resource.owner.pid,resource.owner.created_at,resource.source_generation,resource.generation);
+        let exact=||->io::Result<()>{if command(resource,&["CURRENT".into()],deadline)?!=current||directories(resource,deadline)?!=[resource.source_directory_file_id.clone(),resource.deployment_directory_file_id.clone(),resource.deployment_id.clone()]{return Err(failure())}Ok(())};
+        exact()?;
+        let closure=self.closure(&install.engine,&install.build_id,deadline)?;
+        let mut fields=vec!["ACCEPTANCE_KEY_BIND".into(),self.task_id.clone(),launch_key.into(),self.publisher_name.clone(),self.publisher.pid.to_string(),self.publisher.created_at.to_string(),hex(&text(&closure.manifest.path)?),closure.manifest.digest.clone(),hex(&text(&closure.runtime.path)?),closure.runtime.digest.clone(),closure.build_id.clone(),hex(&closure.entry.path),closure.entry.digest.clone(),closure.entry.bytes.to_string(),hex(&text(&closure.configuration.path)?),closure.configuration.digest.clone(),hex(&text(&closure.acceptance_directory)?),hex(&text(&closure.data_directory)?),closure.assets.len().to_string()];
+        for asset in closure.assets{fields.extend([hex(&asset.path),asset.digest,asset.bytes.to_string()]);}
+        if command(resource,&fields,deadline)?!="KEY_PENDING"{return Err(failure())}
+        verify_restricted_root(&self.directory)?;
+        let final_path=self.directory.join("credential.arm.json");if final_path.exists(){return Err(failure())}
+        let data_pins=crate::reviewed_artifact::pin_path(&self.data_directory)?;
+        let data_directory_file_id=crate::supervisor::windows_owner::held_file_identity(data_pins.first().ok_or_else(failure)?)?.1;
+        let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"kind":"acceptance_key_arm","taskId":self.task_id,"owner":resource.owner,"sourceDirectoryFileId":resource.source_directory_file_id,"deploymentDirectoryFileId":resource.deployment_directory_file_id,"dataDirectoryFileId":data_directory_file_id,"sourceGeneration":resource.source_generation,"generation":resource.generation,"launchKey":launch_key,"engineManifestDigest":self.manifest.digest,"configurationDigest":self.configuration.digest})).map_err(|_|failure())?;
+        let temporary=self.directory.join(format!("credential-arm-{}.partial",random_reference()?));
+        let mut file=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(&temporary)?;verify_private_file(&file)?;file.write_all(&bytes)?;file.sync_all()?;drop(file);std::fs::rename(temporary,final_path)?;
+        let timeout=deadline.checked_duration_since(Instant::now()).ok_or_else(failure)?.as_millis().min(25000);
+        if timeout==0{return Err(failure())}
+        let owner=ProcessIdentity{pid:resource.owner.pid,created_at:resource.owner.created_at.parse().map_err(|_|failure())?};
+        let response=private_owner_request(&format!("{}-acceptance-key",resource.pipe_name),&owner,&format!("KEY_WAIT {} {} {launch_key} {timeout}",resource.source_generation,resource.generation),deadline)?;
+        if response!="KEY_READY"{return Err(failure())}exact()
+    }
 }
 impl DesktopInstall {
     pub(crate) fn pin_artifacts(
@@ -95,6 +185,13 @@ impl DesktopInstall {
         let mut artifacts = vec![self.helper.clone()];
         artifacts.extend(driver.artifacts()?);
         artifacts.extend(self.engine.artifacts()?);
+        if let DesktopStartup::Acceptance(model)=&self.startup{
+            // Validate the same complete closure in the desktop before controller READY.
+            let _proof=model.closure(&self.engine,&self.build_id,deadline)?.pin(deadline)?;
+            artifacts.extend([model.manifest.clone(),model.configuration.clone()]);
+        }
+        if let DesktopStartup::Normal(normal)=&self.startup{let _proof=normal.resources.closure(&self.engine,&self.build_id,&normal.data_directory)?.pin(deadline)?;artifacts.extend([normal.resources.manifest.clone(),normal.resources.outer.clone()]);}
+        if let DesktopStartup::KeylessNormal(normal)=&self.startup{let _proof=normal.closure(&self.engine,&self.build_id,&self.source_root)?.pin_resources(deadline)?;artifacts.extend([normal.manifest.clone(),normal.outer.clone()]);}
         let pins = artifacts
             .iter()
             .map(|artifact| artifact.pin(deadline))
@@ -175,6 +272,31 @@ struct Record {
 }
 fn failure() -> io::Error {
     io::Error::other("managed_desktop_bootstrap_unconfirmed")
+}
+/// Only the normal parent's actual CLOSED reply plus retained owner exit calls this.
+/// Delete the verified file object, never an unchecked path or a saved closed boolean.
+pub(crate) fn retire_registration(root:&Path,expected:&Registration)->io::Result<()>{
+    use std::{io::Read,os::windows::io::AsRawHandle};
+    #[link(name="kernel32")]unsafe extern "system"{fn SetFileInformationByHandle(file:*mut std::ffi::c_void,class:u32,data:*const std::ffi::c_void,size:u32)->i32;}
+    verify_restricted_root(root)?;
+    let _ancestors=crate::reviewed_artifact::pin_path(root)?;
+    let path=root.join("native-desktop-registration.json");crate::reviewed_artifact::safe_absolute(&path)?;
+    let mut file=OpenOptions::new().access_mode(0x80000000|0x10000).share_mode(1).custom_flags(0x00200000).open(path)?;
+    verify_private_file(&file)?;
+    if file.metadata()?.len()>16384{return Err(failure())}
+    let mut bytes=Vec::new();Read::by_ref(&mut file).take(16385).read_to_end(&mut bytes)?;
+    let record:Record=serde_json::from_slice(&bytes).map_err(|_|failure())?;
+    if registration(&record.resource)!=*expected||PathBuf::from(&record.resource.deployment_root).canonicalize()?!=root.canonicalize()?{return Err(failure())}
+    let delete:u32=1;
+    if unsafe{SetFileInformationByHandle(file.as_raw_handle(),4,(&delete as *const u32).cast(),4)}==0{return Err(std::io::Error::last_os_error())}Ok(())
+}
+pub(crate) fn script_directory(path:&Path)->io::Result<String>{
+    let value=path.to_str().ok_or_else(failure)?;
+    let normalized=value.strip_prefix("\\\\?\\").unwrap_or(value);
+    let script=PathBuf::from(normalized);
+    crate::reviewed_artifact::safe_absolute(&script)?;
+    if script.canonicalize()?!=path.canonicalize()?{return Err(failure())}
+    Ok(normalized.into())
 }
 fn text(path: &Path) -> io::Result<String> {
     path.to_str().map(str::to_string).ok_or_else(failure)
@@ -301,6 +423,26 @@ fn directories(resource:&ResourceRecord,deadline:Instant)->io::Result<[String;3]
 mod tests {
     use super::*;
     #[test]
+    fn normal_registration_retirement_deletes_only_the_matching_private_file_object(){
+        let temporary=std::env::temp_dir();let root=temporary.join(format!("normal-registration-{}",random_reference().unwrap()));
+        assert_eq!(root.parent(),Some(temporary.as_path()));create_restricted_root(&root).unwrap();
+        let script=||ScriptRecord{program:"C:/fixture/bun.exe".into(),program_digest:"a".repeat(64),script:"C:/fixture/entry.js".into(),script_digest:"b".repeat(64),assets:vec![]};
+        let resource=ResourceRecord{pipe_name:"fixture".into(),owner:Process{pid:1,created_at:"1".into()},source_root:"C:/fixture/source".into(),deployment_root:root.canonicalize().unwrap().to_string_lossy().into(),source_file_id:"a".repeat(48),deployment_file_id:"b".repeat(48),source_directory_file_id:"c".repeat(48),deployment_directory_file_id:"d".repeat(48),deployment_id:format!("deployment:{}","d".repeat(48)),source_generation:1,generation:1};
+        let expected=registration(&resource);
+        let record=Record{version:1,tier:"trusted_bun_script".into(),client_tier:"desktop".into(),helper:ArtifactRecord{program:"C:/fixture/helper.exe".into(),digest:"a".repeat(64)},driver:script(),engine:script(),resource,stage:Stage::Prepared{}};
+        let path=root.join("native-desktop-registration.json");std::fs::write(&path,serde_json::to_vec(&record).unwrap()).unwrap();
+        let mut foreign=expected.clone();foreign.owner.created_at="2".into();
+        assert!(retire_registration(&root,&foreign).is_err());assert!(path.exists());
+        retire_registration(&root,&expected).unwrap();assert!(!path.exists());
+        assert!(root.is_absolute()&&root.parent()==Some(temporary.as_path()));std::fs::remove_dir_all(&root).unwrap();
+    }
+    #[test]
+    fn model_configuration_is_exact_finite_reference_only_json(){
+        let valid=r#"{"version":1,"model":"deepseek:deepseek-flash","provider_id":"deepseek","credential_ref":"secret:env:DEEPSEEK_API_KEY","context_length":128000,"max_completion_tokens":8192,"max_output_tokens":2048}"#;
+        assert!(validate_model_configuration(valid.as_bytes()).is_ok());
+        for value in [valid.replace("secret:env:DEEPSEEK_API_KEY","literal-key"),valid.replace("128000","0"),valid.replace("8192","9999999"),valid.replace("}",",\"provider_id\":\"deepseek\"}"),valid.replace("}",",\"other\":1}"),format!("{valid}\n")]{assert!(validate_model_configuration(value.as_bytes()).is_err())}
+    }
+    #[test]
     fn missing_driver_refuses_before_files_or_processes() {
         let absent = ReviewedArtifact {
             path: PathBuf::from("fixture-must-not-be-inspected"),
@@ -319,6 +461,7 @@ mod tests {
             working_directory: PathBuf::new(),
             engine_args: vec![],
             build_id: "fixture".into(),
+            startup:DesktopStartup::Ordinary,
         };
         let error = match bootstrap(&install, Instant::now()) {
             Ok(_) => panic!("missing driver accepted"),
@@ -662,12 +805,13 @@ pub(crate) fn bootstrap(
     };
     let launch_id = format!("bootstrap-{}", random_reference()?);
     let launch_key = key(&launch_id, deadline)?;
+    match &install.startup{DesktopStartup::Ordinary|DesktopStartup::KeylessNormal(_)=>{},DesktopStartup::Acceptance(model)=>model.bind(install,&record.resource,&launch_key,deadline)?,DesktopStartup::Normal(normal)=>normal.bind(install,&record.resource,&launch_key,deadline)?}
     let connection_ref = format!("native:{}", random_reference()?);
     let credential_ref = format!("native:{}", random_reference()?);
     let token = format!("agha_launch_{}", random_reference()?);
     let mut fields = vec![
         "LAUNCH_BOOTSTRAP".into(),
-        launch_key,
+        launch_key.clone(),
         hex(&text(&install.engine.runtime.path)?),
         hex(&text(&install.working_directory)?),
         hex(&connection_ref),
@@ -696,6 +840,7 @@ pub(crate) fn bootstrap(
         artifact_digest: install.engine.script.digest.clone(),
         build_id: install.build_id.clone(),
     };
+    if let DesktopStartup::Normal(normal)=&install.startup{normal.consumed(&previous.process,previous.generation,&launch_key)?;}
     record.stage = Stage::Bootstrapped {
         previous: previous.clone(),
         controller,

@@ -575,6 +575,9 @@ export interface IHost {
   /** Private native relay injection; no credential and no ordinary catalogue lifecycle setter. */
   readonly browserAutomationRelay: HostBrowserAutomationRelay;
   pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
+  listBrowserGrants(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserGrants>;
+  createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }): Promise<ReturnType<typeof automationCatalogue.browserConsentView>>;
+  revokeBrowserGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }): ReturnType<typeof automationCatalogue.revokePublicBrowserGrant>;
   getBrowserCapture(input: { caller: AiCaller; captureId: string }): Promise<ReturnType<typeof automationCatalogue.browserCaptureView>>;
   listBrowserCaptures(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserCaptures>;
   readBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.readBrowserCapture>;
@@ -1340,6 +1343,18 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 class Host implements IHost {
   readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
   async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }
+  async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
+  async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {
+    const detached = { caller: AiCallerSchema.parse(input.caller), sessionId: input.sessionId, requestId: input.requestId, navigation: { kind: "approved_origins" as const, origins: [...input.origins] }, screenshots: input.screenshots ?? false, expiresAt: input.expiresAt };
+    const scope = this.browserAutomationRelay.authority();
+    return this.withEnv(async env => {
+      const grant = await automationCatalogue.authorizeBrowser(env, detached, scope);
+      const current = this.browserAutomationRelay.authority();
+      if (current.controller === null || current.controller.controllerInstanceId !== scope.controller?.controllerInstanceId || current.controller.controllerEpoch !== scope.controller.controllerEpoch) throw new SessionRefused(AiErrorCode.InvalidInput, "native browser controller changed during consent");
+      return automationCatalogue.browserConsentView(grant, current, env.clock.now().getTime());
+    });
+  }
+  async revokeBrowserGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }) { return this.withEnv(env => automationCatalogue.revokePublicBrowserGrant(env, input, this.browserAutomationRelay.authority())); }
   async getBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(async env => automationCatalogue.browserCaptureView(await automationCatalogue.getBrowserCapture(env, input, this.browserAutomationRelay.authority()))); }
   async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority())); }
   async readBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.readBrowserCapture(env, input, this.browserAutomationRelay.authority())); }

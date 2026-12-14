@@ -42,6 +42,8 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 
 The issue, steer (`turn.cancel_requested`, `turn.steered`) and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
 
+The coverage guard `tests/guards/EventCoverage.test.ts` requires every repository that writes to call `emitEvent` or be listed with a reason in `tests/guards/event-coverage.json`; the list may only shrink.
+
 `data` carries ids and small state only: never message text, tool output or a secret. A subscriber that needs the content reads it by id.
 
 ## Topics

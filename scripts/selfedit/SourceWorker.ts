@@ -89,6 +89,7 @@ export function sourceWorkerHostOptions(config: SourceWorkerConfig, envelope: Pi
   const scan = (value: unknown) => {
     if (value === null || typeof value !== "object") return;
     for (const [key, child] of Object.entries(value)) {
+      if (/^(?:approver|authorize)$/i.test(key)) throw new Error("source_worker_host_configuration_invalid");
       if (/^(?:api_?key|token|password|master_?key|secret|env)$/i.test(key) && !(key === "env" && child && typeof child === "object" && Object.keys(child).length === 0)) throw new Error("source_worker_credential_value_forbidden");
       scan(child);
     }

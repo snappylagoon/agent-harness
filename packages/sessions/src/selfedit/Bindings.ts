@@ -51,6 +51,13 @@ export interface SelfEditBindingsInput {
 }
 export interface SelfEditBoundGateContext { readonly job: SelfEditJob; readonly rootPath: string; readonly deadline: number; readonly signal?: AbortSignal }
 
+export const SelfEditBindingOpenStage = { Redactor: "redactor", Current: "current", Frame: "frame", Credentials: "credentials", Policy: "policy", Recovery: "recovery", Grant: "grant" } as const;
+export type SelfEditBindingOpenStage = (typeof SelfEditBindingOpenStage)[keyof typeof SelfEditBindingOpenStage];
+/** Fixed owner boundary only: underlying exceptions may contain private filesystem or credential data. */
+export class SelfEditBindingOpenRefused extends Error {
+  constructor(readonly stage: SelfEditBindingOpenStage) { super(`self_edit_binding_${stage}_refused`); }
+}
+
 function children(state: SelfEditState): readonly SelfEditChildBinding[] {
   if ("checkpoint" in state) return children(state.checkpoint);
   if ("source" in state) return [state.source.builder, state.source.reviewer, state.source.finalReviewer];
@@ -85,13 +92,19 @@ export class SelfEditBindings {
   }
 
   static async open(input: SelfEditBindingsInput): Promise<SelfEditBindings> {
+    let stage: SelfEditBindingOpenStage = SelfEditBindingOpenStage.Redactor;
+    try {
     if (!input.env.redactor) throw new Error("Trusted redaction owner is required");
+    stage = SelfEditBindingOpenStage.Current;
     const binding = new SelfEditBindings(input);
     const job = await binding.current();
+    stage = SelfEditBindingOpenStage.Frame;
     const frame = input.parent.pending();
     if (!frame || frame.step.emit.turnId !== input.parent.turnId || frame.context.turn.turnId !== input.parent.turnId || frame.step.agent.id !== input.parent.agent.identity.id || frame.step.caller?.id !== input.caller.id || frame.step.caller.kind !== input.caller.kind || ![...input.parent.agent.graph.nodes.values()].some(node => node === frame.approval && node instanceof Approval) || frame.step.cancellation.requested !== null) throw new Error("Original parent invocation is unavailable for capture");
     if (input.recovery && (job.parentPolicy.state !== SelfEditParentPolicyState.Captured || !isDeepStrictEqual(input.recovery.receipt, input.receipt))) throw new Error("Recovery requires the original captured policy and receipt");
+    stage = SelfEditBindingOpenStage.Credentials;
     binding.credentialsOwner = input.recovery ? SelfEditCredentials.screenOnly(input.env.redactor) : await SelfEditCredentials.open(binding.input.receipt, input.env.redactor);
+    stage = SelfEditBindingOpenStage.Policy;
     binding.policy = await SelfEditParentPolicy.open({ directory: join(dirname(input.receipt.rootPath), "storage"), scope: { jobId: job.jobId, callerId: input.caller.id, callerKind: input.caller.kind, sessionId: input.parent.sessionId, parentTurnId: input.parent.turnId, startAttempt: input.parent.startAttempt }, permissions: structuredClone(frame.step.permissions ?? {}), autoApprove: frame.step.autoApprove, safe: text => binding.credentialsOwner.safe(text), reserve: input.reservePolicy,
       readPin: async () => {
         const current = await binding.current();
@@ -118,16 +131,19 @@ export class SelfEditBindings {
       },
     });
     if (input.recovery) {
+      stage = SelfEditBindingOpenStage.Recovery;
       binding.credentialsOwner = await SelfEditPreparationAdapter.openRecovery(input.recovery, input.env.redactor, async () => {
         await binding.current();
         if (frame.step.cancellation.requested !== null) throw new Error("Recovery parent was cancelled");
       });
       binding.policy.assertSafe(text => binding.credentialsOwner.safe(text));
     }
+    stage = SelfEditBindingOpenStage.Grant;
     await binding.current();
     frame.step.permissions = binding.policy.grant(frame.step.permissions ?? {});
     frame.step.autoApprove = binding.policy.autoApprove(frame.step.autoApprove);
     return binding;
+    } catch { throw new SelfEditBindingOpenRefused(stage); }
   }
   private service(unit: ISessionUnitOfWork): SelfEditJobsService { return new SelfEditJobsService({ uow: unit, tenant: this.input.tenant, access: this.input.env.access, now: () => this.input.env.clock.now() }); }
   private async current(activeParent = true): Promise<SelfEditJob> {

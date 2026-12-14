@@ -25,7 +25,7 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
   await trustedSecretFiles.restrictDirectory(deployment);
   const git = trustedWorktreeGit(), caller = AiCallerSchema.parse({ id: "source-worker-fixture", kind: AiCallerKind.User });
   const progress = (step: string) => console.log(`[source-worker] ${step}`);
-  let requests = 0;
+  let requests = 0, advancedBase = false;
   const model = Bun.serve({ hostname: "127.0.0.1", port: 0, async fetch(request) {
     if (new URL(request.url).pathname !== "/v1/chat/completions") return new Response("synthetic route refused", { status: 404 });
     requests++;
@@ -37,7 +37,12 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const count = body.messages.filter(message => message.role === "tool").length;
     if (review) {
       if (count === 0) call = tool(BuiltinTool.ReadFile, { path: "feature.txt" });
-      else { const { role: _role, report_fields: _fields, ...pins } = JSON.parse(review.slice(review.lastIndexOf('{"role":"reviewer"'))); content = JSON.stringify({ ...pins, accepted: true, unresolved_findings: 0 }); }
+      else { const { role: _role, report_fields: _fields, ...pins } = JSON.parse(review.slice(review.lastIndexOf('{"role":"reviewer"')));
+        // A real external commit after the pinned final review must take the owning BaseAdvanced transition.
+        if (typeof pins.merge_sha === "string" && !advancedBase) {
+          writeFileSync(join(base, "base-advance.txt"), "synthetic external base advance\n"); git(["add", "base-advance.txt"], base); git(["commit", "-qm", "synthetic base advance"], base); advancedBase = true;
+        }
+        content = JSON.stringify({ ...pins, accepted: true, unresolved_findings: 0 }); }
     } else if (count === 0) call = tool(BuiltinTool.WriteFile, { path: "feature.txt", content: "synthetic worker change\n" });
     else if (count === 1) call = tool(BuiltinTool.Bash, { command: "git add feature.txt" });
     else if (count === 2) call = tool(BuiltinTool.Bash, { command: "git commit -qm candidate" });
@@ -140,18 +145,39 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const finalJob = await read(); expect(JSON.stringify(final)).not.toContain(canary);
     progress(`resumed worker: ${finalJob.phase}${finalJob.phase === SelfEditPhase.Blocked ? `/${finalJob.checkpoint.phase}/${finalJob.failureCode}` : ""}; requests=${requests}; ${final.diagnostic.trim()}`);
     expect(final.receipt).toMatchObject({ exitCode: 0, activeProcesses: 0, timedOut: false });
-    expect(await host.withEnv(async env => (await env.uow.sessions.childrenOf(session.id)).length)).toBe(3);
+    expect(await host.withEnv(async env => (await env.uow.sessions.childrenOf(session.id)).length)).toBe(4);
     expect((await read()).parentPolicy).toEqual(candidate.parentPolicy); expect(readFileSync(join(base, ".env"), "utf8")).toBe(`BUILD_CREDENTIAL=${canary}\n`);
     expect(existsSync(join(project.rootPath, "workspaces", `selfedit-${made.jobId}`, "repo", ".env"))).toBe(false); expect(JSON.stringify([first, missing, unknown, final])).not.toContain(canary); expect(requests).toBeGreaterThan(4);
-    expect(final.result).toMatchObject({ phase: SelfEditPhase.Handoff, sourceMerged: true, attempt: 2 });
-    expect(finalJob.usageProvenance?.parents.map(parent => parent.attempt)).toEqual([1, 2]);
-    expect(finalJob.usageProvenance?.children.map(child => child.role)).toEqual(["builder", "reviewer", "final_reviewer"]);
-    expect(new Set(finalJob.usageProvenance?.children.map(child => child.binding.childTurnId)).size).toBe(3);
+    expect(final.result).toMatchObject({ phase: SelfEditPhase.Handoff, sourceMerged: true, attempt: 3 });
+    expect(advancedBase).toBe(true);
+    expect(finalJob.usageProvenance?.parents.map(parent => parent.attempt)).toEqual([1, 2, 3]);
+    expect(finalJob.usageProvenance?.parents[2]!.parentTurnId).toBe(finalJob.usageProvenance?.parents[1]!.parentTurnId);
+    expect(finalJob.usageProvenance?.children.map(child => child.role)).toEqual(["builder", "reviewer", "final_reviewer", "final_reviewer"]);
+    expect(new Set(finalJob.usageProvenance?.children.map(child => child.binding.childTurnId)).size).toBe(4);
     if (finalJob.phase !== SelfEditPhase.Handoff) throw new Error("strict_handoff_required");
     const proof = JSON.parse(readFileSync(join(jobRoot, "proofs", `${finalJob.source.proofId}.json`), "utf8"));
-    expect(proof.usage).toMatchObject({ state: "priced", costUsd: "0.000024", totals: { messages: 8, unpricedMessages: 0 },
+    expect(proof.usage).toMatchObject({ state: "priced", costUsd: "0.00003", totals: { messages: 10, unpricedMessages: 0 },
       asOfParentTurnId: finalJob.usageProvenance!.parents[1]!.parentTurnId });
-    expect([...proof.usage.turnIds].sort()).toEqual([...finalJob.usageProvenance!.parents.map(parent => parent.parentTurnId), ...finalJob.usageProvenance!.children.map(child => child.binding.childTurnId)].sort());
+    expect([...proof.usage.turnIds].sort()).toEqual([...new Set([...finalJob.usageProvenance!.parents.map(parent => parent.parentTurnId), ...finalJob.usageProvenance!.children.map(child => child.binding.childTurnId)])].sort());
+    progress("read-only Source completion history across actual retry generations");
+    publishSwapFile(join(deployment, "fixture-history.json"), JSON.stringify({ job: finalJob, first: first.completion, final: final.completion, refused: missing.completion }));
+    let historyLabel = "";
+    await withTimeout(Math.max(1, Math.min(140, (Date.parse(finalJob.deadline) - Date.now()) / 1000)), async () => {
+      while (!existsSync(join(deployment, "fixture-history-done.json"))) {
+        const refusal = join(deployment, "fixture-refusal.json"); if (existsSync(refusal)) throw new Error(readFileSync(refusal, "utf8"));
+        const progressPath = join(deployment, "fixture-history-progress.json");
+        if (existsSync(progressPath)) { const label = JSON.parse(readFileSync(progressPath, "utf8")).label; if (label !== historyLabel) { historyLabel = label; progress(`history: ${label}`); } }
+        await Bun.sleep(50);
+      }
+    }, () => new Error("STALE: Source history read"));
+    const history = JSON.parse(readFileSync(join(deployment, "fixture-history-done.json"), "utf8"));
+    expect(history.first).toMatchObject({ kind: "returned", completion: { result: { phase: SelfEditPhase.Blocked, attempt: 1 } } });
+    expect(history.first.historicalGeneration.deploymentGeneration).toBeLessThan(history.first.currentGeneration.deploymentGeneration);
+    expect(history.final).toMatchObject({ kind: "returned", completion: { result: { phase: SelfEditPhase.Handoff, attempt: 3 },
+      nativeObservation: { dispatch: { attempt: 2 }, sealed: { attempt: 3 } } } });
+    expect(history.refused).toMatchObject({ kind: "stopped", completion: { outcome: "refused", receipt: { activeProcesses: 0, exitCode: 1 } } });
+    expect(history).toMatchObject({ wrongDigestRefused: true, tamperedWriteRefused: true, forgedObservationRefused: true, staleCustodyRefused: true, unchangedLiveLease: true });
+    expect(JSON.stringify(history)).not.toContain(canary);
     writeFileSync(join(deployment, "fixture-finish"), "done");
     await owner.currentLease(AbortSignal.timeout(5000));
     await withTimeout(10, async () => { for (;;) { const current = await owner!.observeController(launchId, AbortSignal.timeout(3000)); if (current.kind === "stopped") break; await Bun.sleep(50); } }, () => new Error("STALE: controller stop"));

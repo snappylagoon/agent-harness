@@ -3,6 +3,13 @@ import { selfEditDriverExecutionSchema, SelfEditDriverExecutionKind } from "./Dr
 import { startSelfEditDriver } from "./Driver";
 import type { SelfEditDriver, SelfEditDriverPorts } from "./Driver";
 import { isDeepStrictEqual } from "node:util";
+import { bindDriverDiscoveryTransport } from "./DriverTransport";
+import type { SelfEditDriverDiscoveryPorts } from "./DriverDiscovery";
+
+/** Injectable composition: the trusted native insertion passes the endpoint and capability it was registered with; nothing here reads argv or env. */
+export function discoveryPortsFromTransport(input: { endpoint: string; capability: string; signal: AbortSignal; fetch?: typeof fetch }): Pick<SelfEditDriverDiscoveryPorts, "scan" | "subscribe"> {
+  return bindDriverDiscoveryTransport(input);
+}
 
 /** Only the trusted native registration insertion may supply these ports; JSON/argv cannot construct native authority. */
 export async function startFullSelfEditDriver(input: { execution: unknown; ports?: SelfEditDriverPorts; signal?: AbortSignal }): Promise<SelfEditDriver> {

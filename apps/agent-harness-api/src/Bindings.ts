@@ -170,6 +170,13 @@ function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void,
 
 export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "browser.actions.pending": async (c, p) => ({ items: await c.host.pendingBrowserActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
+  "browser.captures.get": (c, p) => c.host.getBrowserCapture({ caller: automationCaller(c), captureId: p.captureId }),
+  "browser.captures.list": (c, p) => c.host.listBrowserCaptures({ caller: automationCaller(c), sessionId: p.sessionId }),
+  "browser.captures.read": async (c, p) => {
+    const read = await c.host.readBrowserCapture({ caller: automationCaller(c), captureId: p.captureId });
+    return new Download(new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(read.data); controller.close(); } }), "application/octet-stream", `${read.capture.id}.png`, read.data.byteLength, null);
+  },
+  "browser.captures.promote": (c, p) => c.host.promoteBrowserCapture({ caller: automationCaller(c), captureId: p.captureId }),
   "self_edit.create": async (c, p) => selfEditJobStatus(await c.host.createSelfEditJob({ caller: who(c), requestId: p.requestId, sessionId: p.sessionId, issueId: p.issueId, target: p.target, authorization: p.authorization, deadline: p.deadline })),
   "self_edit.status": async (c, p) => selfEditJobStatus(await c.host.getSelfEditJob({ caller: who(c), jobId: p.jobId })),
   "self_edit.cancel": async (c, p) => selfEditJobStatus(await c.host.cancelSelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),

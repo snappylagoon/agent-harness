@@ -111,3 +111,20 @@ test("probation and normal server shutdown revoke metadata availability without 
   const ended = (await settled)[0]!;
   expect(ended.status === "rejected" || ended.value.done).toBe(true);
 });
+
+test("installed() exposes a secret-free currentness view that follows install and revoke", async () => {
+  const f = await fixture();
+  expect(f.bridge.installed()).toBeNull();
+  await f.install();
+  const view = f.bridge.installed();
+  expect(view).toMatchObject({ scopeId: registration().scopeId, generation: 1 });
+  expect(JSON.stringify(view)).not.toContain(capability);
+  f.bridge.revoke();
+  expect(f.bridge.installed()).toBeNull();
+});
+
+test("bridge digests equal the Driver capability contract digests", async () => {
+  const { capabilityRefOf, registrationDigestOf } = await import("../../scripts/selfedit/DriverCapability");
+  const f = await fixture(); await f.install();
+  expect(f.bridge.installed()).toEqual({ scopeId: registration().scopeId, generation: 1, capabilityRef: capabilityRefOf(capability), registrationDigest: registrationDigestOf(registration()) });
+});

@@ -69,7 +69,7 @@ export function notificationsTests(): void {
       expect(count(demo, "notifications.dismiss")).toBe(1);
 
       fireEvent.click(within(list).getByRole("button", { name: /^Approval needed/ }));
-      await waitFor(() => expect(window.location.hash).toBe("#/sessions/s1"));
+      await waitFor(() => expect(window.location.hash).toBe("#/chats/sessions/s1"));
       expect(count(demo, "notifications.mark_seen")).toBe(1);
     });
   });
@@ -131,7 +131,7 @@ export function notificationsTests(): void {
       const id = await ask("One");
       await waitFor(() => expect(notices).toEqual(["Allow write_note?"]), { timeout: 4_000 });
       clicks[0]!();
-      expect(window.location.hash).toBe(`#/sessions/${id}`);
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${id}`)); // a workspace address is committed once its session resolved
     }, 10_000);
 
     test("two asks in a burst coalesce into one notice", async () => {

@@ -65,7 +65,7 @@ export function landingTests(): void {
       const [id] = await seed(connection, 1);
       const ui = open("#/sessions", connection);
       fireEvent.click(await waitFor(() => within(document.querySelector<HTMLElement>("[data-slot=item-group]")!).getByText("s1")));
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${id}`));
     });
 
     test("All sessions links to the full list", async () => {
@@ -82,9 +82,9 @@ export function landingTests(): void {
       fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
       fireEvent.change(ui.view.getByLabelText("Message"), { target: { value: "hello from the landing" } });
       fireEvent.click(ui.view.getByLabelText("Send"));
-      await waitFor(() => expect(window.location.hash).toMatch(/^#\/sessions\/session-\d+$/));
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/));
       const [created] = (await ui.connection.client.sessions.list({})).items;
-      expect(created!.labels).toEqual({ model: "demo:careful", reasoning: "high" });
+      expect(created!.labels).toEqual({ model: "demo:careful", reasoning: "xhigh" });
       const transcript = await ui.connection.client.sessions.transcript({ sessionId: created!.id });
       expect(transcript.items).toHaveLength(1);
       await waitFor(() => ui.view.getByText("You said: hello from the landing"), { timeout: 3000 });
@@ -107,14 +107,14 @@ export function landingTests(): void {
       await waitFor(async () => expect((await connection.client.sessions.list({})).items).toHaveLength(1));
       failing = false;
       fireEvent.click(ui.view.getByLabelText("Send"));
-      await waitFor(() => expect(window.location.hash).toMatch(/^#\/sessions\/session-\d+$/), { timeout: 3000 });
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/), { timeout: 3000 });
       expect((await connection.client.sessions.list({})).items).toHaveLength(1);
     });
 
     test("the palette's new-session address keeps the landing and drops the query", async () => {
       const ui = open("#/sessions?new=1");
       await ui.view.findByLabelText("Message");
-      await waitFor(() => expect(window.location.hash).toBe("#/sessions"));
+      await waitFor(() => expect(window.location.hash).toBe("#/chats/new"));
     });
   });
 
@@ -131,7 +131,7 @@ export function landingTests(): void {
       fireEvent.change(within(document.body).getByLabelText("Search sessions"), { target: { value: "s1" } });
       await waitUntilGone(() => within(list).queryByText("s2"));
       fireEvent.click(within(list).getByText("s1"));
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${first}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${first}`));
     });
 
     test("the selector's All sessions entry opens the full list", async () => {
@@ -148,7 +148,7 @@ export function landingTests(): void {
       const [id] = await seed(connection, 1);
       const ui = open(`#/sessions/${id}`, connection);
       fireEvent.click(await ui.view.findByRole("button", { name: "New session" }));
-      await waitFor(() => expect(window.location.hash).toBe("#/sessions"));
+      await waitFor(() => expect(window.location.hash).toBe("#/chats/new"));
       await ui.view.findByRole("heading", { name: "Agent Harness", level: 2 });
     });
   });

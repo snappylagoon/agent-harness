@@ -381,6 +381,87 @@ export function sidebarTests(): void {
     });
   });
 
+  describe("row context menu and rows", () => {
+    const rowOf = (title: string): HTMLElement => within(sidebar()).getByText(title).closest("li")!;
+    const menuItems = async (): Promise<string[]> => (await waitFor(() => within(document.body).getAllByRole("menuitem"))).map((item) => item.textContent ?? "");
+
+    test("a row is its title, then the model and the time: no avatar", async () => {
+      const { connection } = await seed();
+      open("#/models", connection);
+      const link = await waitFor(() => within(sidebar()).getByText("Alpha").closest("a")!);
+      expect(link.children).toHaveLength(2);
+      expect(link.children[1]!.textContent).toContain("demo:fast");
+      expect(link.querySelector("time")).not.toBeNull();
+    });
+
+    test("the right button on a chat row opens the chat options at the pointer, and Open follows the chat", async () => {
+      const { connection, ids } = await seed();
+      open("#/models", connection);
+      await waitFor(() => rowOf("Alpha"));
+      expect(fireEvent.contextMenu(within(rowOf("Alpha")).getByRole("link"), { clientX: 40, clientY: 60 })).toBe(false); // default prevented
+      expect(await menuItems()).toEqual(["Open", "Open in split", "Rename", "Settings", "Automation scripts", "Copy session id", "Archive"]);
+      expect(within(document.body).getByRole("menu", { name: "Actions for Alpha" })).toBeTruthy();
+      fireEvent.click(within(document.body).getByRole("menuitem", { name: "Open" }));
+      await waitFor(() => expect(window.location.hash).toContain(ids["Alpha"]!));
+    });
+
+    test("Escape closes the context menu", async () => {
+      const { connection } = await seed();
+      open("#/models", connection);
+      await waitFor(() => rowOf("Alpha"));
+      fireEvent.contextMenu(within(rowOf("Alpha")).getByRole("link"));
+      fireEvent.keyDown(await waitFor(() => within(document.body).getByRole("menu")), { key: "Escape" });
+      await waitUntilGone(() => within(document.body).queryByRole("menu"));
+    });
+
+    test("Rename from the context menu opens the rename dialog", async () => {
+      const { connection } = await seed();
+      open("#/models", connection);
+      await waitFor(() => rowOf("Beta"));
+      fireEvent.contextMenu(within(rowOf("Beta")).getByRole("link"));
+      fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitem", { name: "Rename" })));
+      expect(await waitFor(() => within(document.body).getByRole("dialog"))).toBeTruthy();
+    });
+
+    test("a project row offers Open tasks (orchestrator), a sub-agent row the parent and no chat edits", async () => {
+      const { connection } = await seed();
+      const { client } = connection;
+      const project = await client.projects.create({ name: "Menus" });
+      const lead = (await client.sessions.create({ title: "Lead", project: project.id })).session.id;
+      await client.turns.start({ sessionId: lead, message: "delegate it" });
+      await waitFor(async () => expect((await client.sessions.delegates({ sessionId: lead })).items.length).toBe(1), { timeout: 3000 });
+      open(`#/projects/${project.id}/sessions/${lead}`, connection);
+      const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
+      fireEvent.contextMenu(within(nested.closest("li")!).getAllByRole("link")[0]!);
+      expect(await menuItems()).toContain("Open tasks");
+      fireEvent.keyDown(within(document.body).getByRole("menu"), { key: "Escape" });
+      await waitUntilGone(() => within(document.body).queryByRole("menu"));
+      fireEvent.contextMenu(nested.querySelector("[data-slot=nested-agent]")!.querySelector("button")!);
+      const items = await menuItems();
+      expect(items).toEqual(expect.arrayContaining(["Open", "Open orchestrator", "Copy session id"]));
+      expect(items).not.toContain("Rename");
+      expect(items).not.toContain("Open tasks");
+    });
+
+    test.each([
+      ["#/chats", "New session", "chat"],
+      ["#/projects", "Choose a project to start an orchestrator session", "pick_project"],
+    ])("at %s the rail button reads %s", async (hash, name, kind) => {
+      open(hash);
+      const button = await waitFor(() => within(document.body).getByRole("link", { name }));
+      expect(button.getAttribute("data-new-session")).toBe(kind);
+    });
+
+    test("in a project the rail button starts an orchestrator session, and Projects shows the box icon", async () => {
+      const { connection } = await seed();
+      const project = await connection.client.projects.create({ name: "Rail" });
+      open(`#/projects/${project.id}`, connection);
+      const button = await waitFor(() => within(document.body).getByRole("link", { name: "New orchestrator session" }));
+      expect(button.getAttribute("href")).toContain(`/projects/${project.id}/new`);
+      expect(within(document.body).getByRole("button", { name: "Projects" }).querySelector("svg.lucide-box")).not.toBeNull();
+    });
+  });
+
   describe("nested sub-agents", () => {
     test.each(["Chats", "Projects"])("in %s the disclosure leaves parent navigation intact and the expanded child opens its chat", async (segment) => {
       const { connection } = await seed();

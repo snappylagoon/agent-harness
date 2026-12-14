@@ -1,12 +1,17 @@
 import { ChevronDownIcon, GitBranchIcon } from "lucide-react";
 import { useId, useState } from "react";
 
+import { DelegateState } from "@agent-harness/client-sdk";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { StateBadge } from "../subagents/StateBadge";
 import { countLabel, rollup } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
+import { useFlag } from "../settings/Flags";
 import { rowView } from "./Agents";
+import { useRowActionRunner } from "./RowActions";
+import { RowContextMenu } from "./RowContextMenu";
+import { RowKind, rowActions } from "./RowMenu";
 
 // Shared by the Chats and Projects lists. Only the visible root reads its whole delegate tree; the disclosure is a sibling of the parent link.
 
@@ -15,6 +20,8 @@ export function NestedChildren({ rootId, currentId, title }: { rootId: string; c
   const children = (query.data ?? []).map(rowView);
   const [expanded, setExpanded] = useState(true);
   const listId = useId();
+  const dock = useFlag("dockEnabled");
+  const run = useRowActionRunner();
   if (query.isPending) {
     return <p role="status" className="px-4 py-1 text-xs text-muted-foreground">Loading sub-agents...</p>;
   }
@@ -50,6 +57,11 @@ export function NestedChildren({ rootId, currentId, title }: { rootId: string; c
       <ul id={listId} aria-label="Sub-agents" hidden={!expanded} className={expanded ? "ml-5 flex flex-col pt-1" : "hidden"}>
         {expanded ? children.map((child) => (
           <li key={child.id} data-slot="nested-agent" data-session={child.id} data-state={child.view.state} className="relative pl-4 before:absolute before:top-0 before:bottom-0 before:left-0 before:border-l before:border-sidebar-border last:before:hidden after:absolute after:top-0 after:left-0 after:h-4 after:w-3 after:rounded-bl-lg after:border-b after:border-l after:border-sidebar-border">
+            <RowContextMenu
+              label={`Actions for ${child.name}`}
+              actions={rowActions(RowKind.SubAgent, { dock, running: child.view.state === DelegateState.Working || child.view.state === DelegateState.Blocked, unseen: child.view.state === DelegateState.Done })}
+              run={(action) => run(action, { id: child.id, rootId })}
+            >
             <button
               type="button"
               aria-current={child.id === currentId ? "page" : undefined}
@@ -59,6 +71,7 @@ export function NestedChildren({ rootId, currentId, title }: { rootId: string; c
               <span className="min-w-0 flex-1 truncate">{child.name}</span>
               <StateBadge view={child.view} />
             </button>
+            </RowContextMenu>
           </li>
         )) : null}
       </ul>

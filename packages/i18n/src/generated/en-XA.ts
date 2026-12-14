@@ -379,6 +379,12 @@ export const messages: Messages = {
   "app.shell.navigation": [
     "Shëëll"
   ],
+  "app.shell.newOrchestratorPickProject": [
+    "Chôôôôsëë áá prôôjëëct tôô stáárt áán ôôrchëëstráátôôr sëëssïïôôn"
+  ],
+  "app.shell.newOrchestratorSession": [
+    "Nëëw ôôrchëëstráátôôr sëëssïïôôn"
+  ],
   "app.shell.newSession": [
     "Nëëw sëëssïïôôn"
   ],

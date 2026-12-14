@@ -141,6 +141,16 @@ export function axeTests(): void {
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
+    test("a sidebar row's context menu, open, has no violation", async () => {
+      const world = await seeded();
+      window.location.hash = "#/sessions";
+      const view = render(<App connection={world.connection} />);
+      fireEvent.contextMenu((await view.findByText("Pets")).closest("a")!, { clientX: 40, clientY: 60 });
+      await waitFor(() => within(document.body).getAllByRole("menuitem"));
+      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
+    });
+
     test("the composer's + menu, open on its Attachments sub-menu, has no violation (the running composer is the chat screen above)", async () => {
       const world = await seeded();
       window.location.hash = `#/sessions/${world.sessionId}`;

@@ -1,12 +1,13 @@
 import { useLocalization } from "@agent-harness/i18n/react";
-import { FolderClosed, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
+import { BoxIcon, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { RAIL_COLLAPSED_WIDTH, RAIL_EXPANDED_WIDTH, clampRailWidth, railWidthAfterKey, readRailWidth, saveRailWidth } from "@/components/ui/lib/shell-navigation-width";
 import { useSidebar } from "@/components/ui/sidebar";
-import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH, newSessionPath } from "../features/navigation/Routes";
+import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH } from "../features/navigation/Routes";
+import { newSessionLabelId, newSessionPlan } from "../features/navigation/NewSession";
 import { useResolvedWorkspace, useWorkspaceNavigation } from "../features/navigation/WorkspaceNavigation";
 import { InboxButton } from "../features/notifications/Inbox";
 import { focusComposer } from "../features/sidebar/FocusComposer";
@@ -30,6 +31,8 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
   const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
   const drag = useRef<{ x: number; width: number } | null>(null);
+  const newSession = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
+  const newSessionLabel = engine.t(newSessionLabelId(newSession.kind));
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;
   const label = (text: string) => expanded ? <span className="min-w-0 truncate pr-2" title={text}>{text}</span> : null;
   const settings = routes.find((route) => route.id === "settings");
@@ -47,8 +50,8 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
           {tip(engine.t("app.shell.home"), <Link to={home} aria-label={engine.t("app.shell.home")} onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label(engine.t("app.shell.home"))}</Link>)}
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-1">
-          {tip(engine.t("app.shell.newSession"), <Link to={newSessionPath(workspace?.scope ?? GLOBAL_WORKSPACE)} aria-label={engine.t("app.shell.newSession")} onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label(engine.t("app.shell.newSession"))}</Link>)}
-          {[{ path: CHATS_PATH, label: engine.t("app.shell.chats"), Icon: MessageCircle }, { path: PROJECTS_PATH, label: engine.t("app.shell.projects"), Icon: FolderClosed }].map((one) => {
+          {tip(newSessionLabel, <Link to={newSession.path} aria-label={newSessionLabel} data-new-session={newSession.kind} onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label(newSessionLabel)}</Link>)}
+          {[{ path: CHATS_PATH, label: engine.t("app.shell.chats"), Icon: MessageCircle }, { path: PROJECTS_PATH, label: engine.t("app.shell.projects"), Icon: BoxIcon }].map((one) => {
             const Icon = one.Icon;
             return <div key={one.path}>{tip(one.label, <Button variant="ghost" aria-label={one.label} aria-pressed={navigation?.state.phase === "ready" && (navigation.state.target === one.path || navigation.state.target.startsWith(`${one.path}/`) || navigation.state.target.startsWith(`${one.path}?`))} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
               if (isMobile) keepSheetForNextArrivalAt(one.path);

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { agentInitials, groupSessions, matchesQuery } from "@agent-harness/app/features/sidebar/Grouping";
+import { groupSessions, matchesQuery } from "@agent-harness/app/features/sidebar/Grouping";
 import type { SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
 import { formatShort } from "@agent-harness/app/lib/Format";
 
@@ -45,17 +45,6 @@ describe("matchesQuery", () => {
 
   test("an untitled session is found as such", () => {
     expect(matchesQuery(row("x", null, 1), "untitled")).toBe(true);
-  });
-});
-
-describe("agentInitials", () => {
-  test.each([
-    ["agent-harness", "AA"],
-    ["researcher", "RE"],
-    ["a", "A"],
-    ["--", "?"],
-  ])("%s is %s", (agent, letters) => {
-    expect(agentInitials(agent)).toBe(letters);
   });
 });
 

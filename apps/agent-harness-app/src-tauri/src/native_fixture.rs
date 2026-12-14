@@ -31,22 +31,24 @@ fn requested(args: &[std::ffi::OsString], debug: bool) -> io::Result<Option<Path
 }
 pub(crate) struct Selection {
     pub state: NativeDesktopState,
-    pub fixture: bool,
+    pub window: Option<FixtureWindow>,
+}
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>}
+fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool)->io::Result<FixtureWindow>{
+    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port})
 }
 pub(crate) fn select() -> io::Result<Selection> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let Some(path) = requested(&args, cfg!(debug_assertions))? else {
         return Ok(Selection {
             state: NativeDesktopState::default(),
-            fixture: false,
+            window: None,
         });
     };
     #[cfg(all(windows, debug_assertions))]
     {
-        return Ok(Selection {
-            state: load(&path)?,
-            fixture: true,
-        });
+        let(state,window)=load(&path)?;
+        return Ok(Selection {state,window:Some(window)});
     }
     #[cfg(not(all(windows, debug_assertions)))]
     {
@@ -89,6 +91,8 @@ mod record {
         pub build_id: String,
         #[serde(default)]
         pub acceptance: Option<Acceptance>,
+        #[serde(default)]
+        pub debug_port:Option<u16>,
     }
     impl Script {
         pub fn installation(self) -> crate::desktop_bootstrap::ScriptInstall {
@@ -127,7 +131,7 @@ fn private_child(raw_root:&Path,root:&Path,path:&Path)->io::Result<PathBuf>{
     verify_restricted_root(&result)?;Ok(result)
 }
 #[cfg(all(windows, debug_assertions))]
-fn load(path: &Path) -> io::Result<NativeDesktopState> {
+fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
     use crate::{
         reviewed_artifact::{safe_absolute, ReviewedArtifact},
         supervisor::windows_owner::{
@@ -148,6 +152,8 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     let record: record::Install = serde_json::from_slice(&bytes).map_err(|_| failure())?;
+    let overridden=std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some()||std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some();
+    if overridden{return Err(failure())}
     if record.version != 1 || record.build_id.is_empty() || record.build_id.len() > 128 {
         return Err(failure());
     }
@@ -163,10 +169,7 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let data = scoped(&record.root.join("data"))?;
     let deployment = scoped(&record.root.join("deployment"))?;
     let working = scoped(&record.root.join("deployment/work"))?;
-    for (name, expected) in [
-        ("AGENT_HARNESS_DATA_DIR", &data),
-        ("WEBVIEW2_USER_DATA_FOLDER", &profile),
-    ] {
+    for (name, expected) in [("AGENT_HARNESS_DATA_DIR", &data)] {
         let supplied = std::env::var_os(name).ok_or_else(failure)?;
         if PathBuf::from(supplied).canonicalize()? != *expected {
             return Err(failure());
@@ -180,7 +183,8 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
         engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
     }
-    NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
+    let window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden)?;
+    let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
         helper: ReviewedArtifact {
             path: record.helper.program,
             digest: record.helper.digest,
@@ -192,7 +196,7 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         working_directory: working,
         engine_args,
         build_id: record.build_id,
-    })
+    })?;Ok((state,window))
 }
 #[cfg(test)]
 mod tests {
@@ -204,6 +208,11 @@ mod tests {
         assert!(requested(&args, false).is_err());
         assert!(requested(&args, true).unwrap().is_some());
         assert!(requested(&[FLAG.into(), "relative.json".into()], true).is_err());
+    }
+    #[test]fn main_window_profile_and_debugging_refuse_global_overrides(){
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),false).is_ok());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),true).is_err());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(0),false).is_err());
     }
     #[test]
     fn scoped_paths_refuse_escape_before_creating_any_directory() {

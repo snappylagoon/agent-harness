@@ -483,7 +483,7 @@ export async function drive(
   const turn = new Turn(await recallInto(context, step, options.name), step, options.name);
   const end = await consume(signals, turn, options.held ?? ((): number => 0), options.grace ?? 0, options.stop ?? null);
   await turn.flush();
-  return await finish(turn, end, options.closer);
+  return await finishHarness(turn.context, turn.step, turn.name, end, options.closer);
 }
 
 /**
@@ -662,9 +662,7 @@ async function consume(
 }
 
 /** The closer answers every open call, the cancel is settled, and the result is built. */
-async function finish(turn: Turn, end: AiHarnessEnd, closer: AiNode): Promise<AiGraphResult> {
-  const step = turn.step;
-  const context = turn.context;
+export async function finishHarness(context: AiAgentContext, step: AiGraphStep, name: string, end: AiHarnessEnd, closer: AiNode): Promise<AiGraphResult> {
   const status = end.status;
   let error: AiCallError | null = end.error;
   let reason: string | null = end.reason;
@@ -683,7 +681,7 @@ async function finish(turn: Turn, end: AiHarnessEnd, closer: AiNode): Promise<Ai
         aiCallError({
           kind: AiCallErrorKind.Request,
           code: AiErrorCode.Failed,
-          message: `${turn.name} ended the turn`,
+          message: `${name} ended the turn`,
           retryable: false,
         });
       break;
@@ -695,7 +693,7 @@ async function finish(turn: Turn, end: AiHarnessEnd, closer: AiNode): Promise<Ai
   const cause =
     end.cause ??
     safeCauseOfEnd(status, {
-      source: `harness:${turn.name}`,
+      source: `harness:${name}`,
       exhaustedBy: exhausted,
       error,
       reason,
@@ -703,7 +701,7 @@ async function finish(turn: Turn, end: AiHarnessEnd, closer: AiNode): Promise<Ai
       now: aiGraphStepNow(step),
     });
   const why = reason || error?.message || status;
-  const edge = `${turn.name}.${status}`;
+  const edge = `${name}.${status}`;
   const closing: AiGraphStep = {
     ...step,
     enteredBy: edge,

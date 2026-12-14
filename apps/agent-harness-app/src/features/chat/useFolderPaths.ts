@@ -46,6 +46,8 @@ export type FolderPaths = {
   readonly notices: PathNotices;
   /** Look at the folder paths written in `text`: `pasted` for a paste (a path the person took back is asked anew), false for the message about to be sent. Resolves when each has an outcome. */
   readonly link: (text: string, pasted: boolean) => Promise<void>;
+  /** Whether `link(text, false)` has anything to do: a path to look at, or work on the way. A send with nothing to wait for does not wait (not even a tick). */
+  readonly waits: (text: string) => boolean;
   /** Give one folder (the one a `path` question was answered with); resolves when it has an outcome. */
   readonly linkOne: (path: string) => Promise<void>;
   readonly undo: (undo: UndoRef) => Promise<void>;
@@ -82,6 +84,7 @@ export function useFolderPaths(): FolderPaths {
   }, [queries]);
   // the work is one line: a send waits for the paste before it, and the second path may lie inside the first
   const line = useRef<Promise<void>>(Promise.resolve());
+  const working = useRef(0);
   const give = useCallback(
     (paths: readonly string[]): Promise<void> => {
       if (paths.length > 0) {
@@ -89,9 +92,14 @@ export function useFolderPaths(): FolderPaths {
         for (const path of paths) {
           emit({ type: PathEventType.Detected, path });
         }
+        working.current += 1;
         line.current = line.current.then(async () => {
-          await linkPaths(linker, scope, paths, emit);
-          await refresh();
+          try {
+            await linkPaths(linker, scope, paths, emit);
+            await refresh();
+          } finally {
+            working.current -= 1;
+          }
         });
       }
       return line.current;
@@ -102,6 +110,7 @@ export function useFolderPaths(): FolderPaths {
   return {
     notices,
     link: (text, pasted) => give(pathsToCheck(current.current, text, pasted)),
+    waits: (text) => working.current > 0 || pathsToCheck(current.current, text, false).length > 0,
     // a path the person picked in a dialog is the operating system's own, so it is not read for the Windows shapes of `pathsIn`
     linkOne: (path) => give(current.current.some((notice) => keyOf(notice.path) === keyOf(path) && notice.phase !== PathPhase.Undone) ? [] : [path]),
     undo: async (undo) => {

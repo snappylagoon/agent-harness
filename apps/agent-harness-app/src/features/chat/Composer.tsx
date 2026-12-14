@@ -354,7 +354,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     dispatch({ type: PendingEventType.Begin, running });
     try {
       // a folder named in the message is given before it goes, so the model can reach it on this turn; it never fails the send
-      await folderPaths.link(text, false);
+      if (folderPaths.waits(text)) await folderPaths.link(text, false);
       await sendBox(boxId, text, chips.map((chip) => chip.file), onSend);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch {

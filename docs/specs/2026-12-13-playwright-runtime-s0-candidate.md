@@ -1,6 +1,14 @@
-Status: S0 feasibility completed with a negative release gate on 2026-12-13; dependency-free admission implemented; managed execution unavailable.
+Status: Native Windows compatibility work continuing on 2026-12-14; diagnostic milestones only; managed execution unavailable pending complete runtime and adversarial acceptance.
 
 # Managed Playwright runtime candidate
+
+## Native Windows requirement
+
+The user requires native Windows desktop execution with **no Docker installation dependency**. Docker, WSL, virtual machines, an unrestricted trusted mode and disabling Chromium's sandbox are not desktop fallbacks. No main integration or restart is authorized until the complete runner feature passes acceptance. A diagnostic milestone is not delivery of browser execution.
+
+Implementation may use supported Windows primitives other than the incompatible outer AppContainer only if it proves equivalent filesystem, network, process and private-resource boundaries against executable script and hostile web content. Dropped privileges, low integrity, a JobObject or application-level origin checks alone cannot establish that equivalence. Strict restricting-SID primary-token Node startup failed before JavaScript. Microsoft MXC BaseContainer now provides positive disposable Node/file/network/termination controls on this host, but Chromium still fails before context creation. The [native compatibility evidence](reports/2026-12-14-playwright-native-containment.md) records those distinct results and the nested window-station prerequisite; a weaker token is not an implicit alternative.
+
+The canonical policy/artifact contract is coordinated with the durable execution owner as a pure protocol `AutomationExecution` leaf, with core and runner compatibility re-exports. Immutable exact-origin/file/capture/limit policy, opaque upload/artifact byte ports and durable grant correlation must be explicit before any started receipt. Required API changes are reviewed before implementation; this branch's diagnostic work does not grant run authority.
 
 This candidate implements only the safe boundary that can be verified before the platform gate. The [runner plan](2026-12-13-playwright-runner-plan.md) requires stopping at S0 when Windows isolation does not pass. The [evidence report](reports/2026-12-13-playwright-runtime-s0.md) records the positive Node containment/termination probes and the browser/Linux blockers. This is not a supported managed browser runner.
 
@@ -22,6 +30,9 @@ The [startup diagnostic follow-up](reports/2026-12-13-playwright-runtime-startup
 | [Process diagnostics](../../scripts/spikes/playwright-runtime/ProcessDiagnostics.cs) | Bounded read-only metadata for processes proved to belong to the probe job |
 | [Native pipe comparison](../../scripts/spikes/playwright-runtime/NamedPipeProbe.cs) / [LOCAL stdio fixture](../../scripts/spikes/playwright-runtime/LocalStdio.cjs) | Raw namespace denial/local success and narrowly scoped transport experiment |
 | [Crash identity](../../scripts/spikes/playwright-runtime/CrashIdentity.py) | Known browser binary digest and bounded PE/PDB identity extraction |
+| [Strict-token experiment](../../scripts/spikes/playwright-runtime/RestrictedToken.cs) | Separate restricting SID, private desktop/Win32k controls and explicit failed primary-token startup |
+| [Explicit MXC bootstrap](../../scripts/spikes/playwright-runtime/BootstrapMxc.py) | Exact task-local SDK/FFI packages, archive hashes and Microsoft native signature; no lifecycle scripts |
+| [MXC probe](../../scripts/spikes/playwright-runtime/ProbeMxc.py) / [native owner](../../scripts/spikes/playwright-runtime/ProbeMxc.mjs) / [fixed worker](../../scripts/spikes/playwright-runtime/MxcWorker.cjs) | BaseContainer-only disposable native cold launch, denial controls, retained process-identity cancellation and failed browser startup |
 
 ## Adapter ownership
 

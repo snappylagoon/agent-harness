@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 import { consumerRows } from "@agent-harness/api/ConsumerPlugins";
-import { PreflightNotToleratedError } from "@agent-harness/api/Preflight";
+import { PreflightNotToleratedError, preflight } from "@agent-harness/api/Preflight";
 import { serve } from "@agent-harness/api/Serve";
 import { SCHEMA_VERSION } from "@agent-harness/storage";
 import { openStorage } from "@agent-harness/storage/Storage";
@@ -24,6 +24,9 @@ afterAll(() => {
 });
 afterEach(() => {
   delete process.env["AGENT_HARNESS_ALLOW_DOWNGRADE"];
+});
+test.each([undefined, "postgres://synthetic.invalid/fixture", "libsql://synthetic.invalid/fixture", "sqlite::memory:"])("unsupported preflight %s is refused without network access", async (url) => {
+  expect(await preflight(url, false)).toMatchObject({ database: "unsupported", old_build_tolerates: false, stored_version: null });
 });
 
 const sha = (file: string): string => createHash("sha256").update(readFileSync(file)).digest("hex");

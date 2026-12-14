@@ -30,3 +30,22 @@ test("SystemRoot-only trusted helpers preserve exact process env, secret permiss
     expect(existsSync(join(root, "%SystemDrive%"))).toBe(false);
   } finally { if (child.exitCode === null) { child.kill(); await child.exited; } rmSync(root, { recursive: true, force: true }); }
 }, 30000);
+
+test("private compiler temp works from an OS-owned cwd and preserves distinct declared candidate TEMP/TMP", async () => {
+  if (process.platform !== "win32") return;
+  const root = mkdtempSync(join(tmpdir(), "selfedit-compiler-"));
+  const script = [
+    'import{selfEditProcessIdentity,runSelfEditOwnedProcess}from ' + JSON.stringify(resolve("packages/sessions/src/selfedit/Process.ts")) + ';',
+    'const root=' + JSON.stringify(root) + ',owner=selfEditProcessIdentity();let output="";',
+    'const environment={SystemRoot:process.env.SystemRoot,TEMP:"synthetic_candidate_TEMP",TMP:"synthetic_candidate_TMP"};',
+    'const receipt=await runSelfEditOwnedProcess({owner,operationId:"compiler-temp",jobId:"fixture",attempt:1,sessionId:"fixture",executable:process.execPath,arguments:["--no-env-file","-e","console.log(JSON.stringify(process.env))"],cwd:root,environment,timeoutMs:10000,signal:AbortSignal.timeout(15000),receiptPath:root+"/completion.json",receive:(chunk,stream)=>{if(stream==="stdout")output+=chunk.toString()}});',
+    'console.log(JSON.stringify({receipt,environment:JSON.parse(output.trim())}));',
+  ].join("");
+  const child = Bun.spawn([process.execPath, "--no-env-file", "-e", script], { cwd: process.env.SystemRoot!, env: { SystemRoot: process.env.SystemRoot! }, stdout: "pipe", stderr: "pipe", timeout: 25000 });
+  try {
+    const [exit, stdout] = await Promise.all([child.exited, new Response(child.stdout).text()]); expect(exit).toBe(0);
+    const observed = JSON.parse(stdout.trim()); expect(observed.receipt).toMatchObject({ exitCode: 0, activeProcesses: 0, timedOut: false });
+    expect(observed.environment).toEqual({ SystemRoot: process.env.SystemRoot!, TEMP: "synthetic_candidate_TEMP", TMP: "synthetic_candidate_TMP" });
+    expect(readFileSync(join(root, "completion.json"), "utf8")).not.toContain("synthetic_candidate_");
+  } finally { if (child.exitCode === null) { child.kill(); await child.exited; } rmSync(root, { recursive: true, force: true }); }
+}, 30000);

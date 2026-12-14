@@ -17,7 +17,7 @@ import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Proces
 import type { CapturedPreparation, SelfEditPreparationAdapter, SelfEditPreparationRecovery } from "@agent-harness/sessions/selfedit";
 import type { IHost } from "@agent-harness/host";
 import type { IStorage } from "@agent-harness/storage";
-import { SelfEditIntegrationAdapter } from "./Integrate";
+import { SelfEditIntegrationAdapter, IntegrationPromotionRefused, IntegrationPromotionStep } from "./Integrate";
 import { finalReviewReport } from "./Review";
 import { NativePromotionFence, reserveSelfEditChild, canonicalSelfEditPath } from "./Lock";
 import { NativeManagedOwner } from "./ManagedOwner";
@@ -40,10 +40,26 @@ export const SelfEditSourceFailureCode = {
   PromotionRootsMismatch: "source_promotion_roots_mismatch", PromotionRootsChanged: "source_promotion_roots_changed", PromotionLeaseChanged: "source_promotion_lease_changed",
   PromotionNativeRefused: "source_promotion_native_refused", PromotionFenceMismatch: "source_promotion_fence_mismatch", PromotionProofRefused: "source_promotion_proof_refused", PromotionGitScopeRefused: "source_promotion_git_scope_refused",
   PromotionDirtyCheckout: "source_promotion_dirty_checkout",
+  PromotionFenceRefused: "source_promotion_fence_refused", PromotionLockRefused: "source_promotion_lock_refused", PromotionReadProofRefused: "source_promotion_read_proof_refused", PromotionPinRefused: "source_promotion_pin_refused", PromotionValidateRefused: "source_promotion_validate_refused", PromotionBaseRefused: "source_promotion_base_refused", PromotionPrepareRefused: "source_promotion_prepare_refused", PromotionAuthorizeRefused: "source_promotion_authorize_refused", PromotionConfirmRefused: "source_promotion_confirm_refused", PromotionExecuteRefused: "source_promotion_execute_refused", PromotionSettleRefused: "source_promotion_settle_refused",
 } as const;
 /** Only owner-defined constant refusals may cross into a canonical failure fact. Never return arbitrary diagnostics. */
 export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourceFailureCode)[keyof typeof SelfEditSourceFailureCode] {
   if (error instanceof AiToolAuthorizationRefused) return SelfEditSourceFailureCode.ParentApprovalRefused;
+  if (error instanceof IntegrationPromotionRefused) {
+    switch (error.step) {
+      case IntegrationPromotionStep.Fence: return SelfEditSourceFailureCode.PromotionFenceRefused;
+      case IntegrationPromotionStep.GoldenLock: return SelfEditSourceFailureCode.PromotionLockRefused;
+      case IntegrationPromotionStep.Proof: return SelfEditSourceFailureCode.PromotionReadProofRefused;
+      case IntegrationPromotionStep.Pin: return SelfEditSourceFailureCode.PromotionPinRefused;
+      case IntegrationPromotionStep.Validate: return SelfEditSourceFailureCode.PromotionValidateRefused;
+      case IntegrationPromotionStep.Base: return SelfEditSourceFailureCode.PromotionBaseRefused;
+      case IntegrationPromotionStep.Prepare: return SelfEditSourceFailureCode.PromotionPrepareRefused;
+      case IntegrationPromotionStep.Authorize: return SelfEditSourceFailureCode.PromotionAuthorizeRefused;
+      case IntegrationPromotionStep.Confirm: return SelfEditSourceFailureCode.PromotionConfirmRefused;
+      case IntegrationPromotionStep.Execute: return SelfEditSourceFailureCode.PromotionExecuteRefused;
+      case IntegrationPromotionStep.Settle: return SelfEditSourceFailureCode.PromotionSettleRefused;
+    }
+  }
   if (!(error instanceof Error)) return SelfEditSourceFailureCode.DriverRefused;
   switch (error.message) {
     case "self_edit_promotion_attach_refused": return SelfEditSourceFailureCode.PromotionAttachRefused;

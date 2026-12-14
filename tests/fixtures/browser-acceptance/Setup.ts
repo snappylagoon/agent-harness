@@ -1,15 +1,18 @@
 import { AiErrorCode, type AiCaller } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { BrowserRefusalCode, BrowserUncertainCode, type BrowserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
+import { ACCEPTANCE_PROFILE } from "./Profile";
 
 export const AcceptanceStage = {
-  Initializing: "initializing", Serving: "serving", Authenticating: "authenticating", ModelSetup: "model_setup", SessionSetup: "session_setup",
+  Initializing: "initializing", Configuration: "captured_configuration", Serving: "serving", Authenticating: "authenticating", ModelSetup: "model_setup", SessionSetup: "session_setup",
   WaitingVisibleChat: "waiting_visible_chat", IssuingFixture: "issuing_post_release_fixture", FixtureReady: "post_release_fixture_ready",
   PreparingOpen: "preparing_open", WaitingOpen: "waiting_native_open", Opened: "native_opened", ModelRunning: "model_running", ReadingEvidence: "reading_evidence",
   Closing: "closing_inputs", Draining: "draining_host_custody", Verified: "verified_host_custody", WaitingParent: "waiting_parent_stop",
 } as const;
 export type AcceptanceStage = (typeof AcceptanceStage)[keyof typeof AcceptanceStage];
 export const AcceptanceFailureCode = {
+  ActivationRefused: "fixed_acceptance_activation_refused", ConfigurationRefused: "captured_configuration_refused", SecretUnavailable: "configured_engine_secret_reference_unavailable",
+  ProviderMismatch: "configured_provider_mismatch", ModelLimit: "acceptance_model_call_ceiling", EvidenceIncomplete: "positive_native_model_evidence_incomplete",
   ControllerUnavailable: "retained_native_controller_unavailable", ControllerChanged: "post_release_controller_changed",
   FixtureUnavailable: "post_release_fixture_not_current",
   ChatUnconfirmed: "visible_chat_start_unconfirmed", OpenUnconfirmed: "real_native_probe_open_unconfirmed",
@@ -28,7 +31,7 @@ export function acceptanceFailure(error: unknown) {
   return { error_type: fixtureCode !== null ? "fixture_error" : typeof code === "string" && domainCodes.has(code) ? "domain_error" : "unexpected_error", error_code: typeof code === "string" && domainCodes.has(code) ? code : null, fixture_code: fixtureCode, native_code: fixtureCode !== null && typeof native === "string" && nativeCodes.has(native) ? native : null };
 }
 export function acceptanceReady(sessionId: string, mode: "model" | "cleanup_probe", tools: readonly string[]) {
-  return { session_id: sessionId, mode, model: mode === "model" ? "deepseek:deepseek-flash" : null, state: "select_this_chat_then_create_start_once", tools: [...tools] };
+  return { session_id: sessionId, mode, model: mode === "model" ? ACCEPTANCE_PROFILE.model : null, state: "select_this_chat_then_create_start_once", tools: [...tools] };
 }
 type Host = Pick<IHost, "browserAutomationRelay">;
 export function assertAcceptanceController(host: Host, expected?: BrowserControllerReference): BrowserControllerReference {

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { createClient } from "@agent-harness/client-sdk";
 import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { withTimeout } from "@agent-harness/core/Async";
-import { HARNESS_NAME } from "@agent-harness/core";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 test("relocated trusted script closure opens real SQLite and SDK without workspace imports", async () => {
   if (process.platform !== "win32") return;

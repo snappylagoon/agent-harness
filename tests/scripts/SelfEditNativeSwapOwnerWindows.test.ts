@@ -67,7 +67,7 @@ test("native S6 adapter requires actual source exit and controller accounting an
     const result = JSON.parse(readFileSync(output, "utf8"));
     if (result.error) console.info(JSON.stringify(result));
     expect(result).not.toHaveProperty("error");
-    expect(result).toMatchObject({ privateHealth: true, oldStopped: true, extraRefused: true, missingRefused: true, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, sourceActiveProcesses: 0 });
+    expect(result).toMatchObject({ privateHealth: true, oldStopped: true, extraRefused: true, missingRefused: true, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, rollbackWorker: true, sourceActiveProcesses: 0 });
     expect(result.witness.eventSeq).toBeGreaterThan(0);
     expect(JSON.stringify(result)).not.toContain("synthetic-native-swap-token");
   } finally {

@@ -238,7 +238,7 @@ export function verdictFor(
  */
 export const HIGH_RISK_TOOLS = Object.freeze({
   /** Tools that run a command line (fnmatch over the tool's name, an MCP server's prefix included). */
-  shell: ["bash", "shell", "sh", "exec", "exec_*", "execute*", "run_command", "run_shell*", "run_script", "terminal", "terminal_send", "*___bash", "*___shell", "*___exec*"],
+  shell: ["bash", "shell", "sh", "exec", "exec_*", "execute*", "run_command", "run_shell*", "run_script", "terminal", "terminal_send", "terminal_run", "*___bash", "*___shell", "*___exec*"],
   /** Programs that reach the network. */
   network: ["curl", "wget", "nc", "ncat", "ssh", "scp", "sftp", "ftp", "rsync", "telnet", "git push", "git clone", "git fetch", "git pull", "npm publish"],
   /** Programs and flags that remove, overwrite or reconfigure. */

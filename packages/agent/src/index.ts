@@ -290,7 +290,7 @@ export { ProcessRegistry } from "./tools/Processes";
 export { BuiltinTool, CANDIDATE_TOOLS, DEFAULT_BUILTIN_TOOLS, FILE_TOOLS, FOLDER_TOOLS, PROCESS_TOOLS, TERMINAL_TOOLS } from "./tools/BuiltinNames";
 export { ASK_USER_QUESTION } from "./tools/Ask";
 export type { AgentTerminalPort } from "@agent-harness/core";
-export { TerminalReadMode, registerTerminalTools, terminalSendUnasked } from "./tools/Terminals";
+export { TerminalReadMode, registerTerminalTools, terminalRunUnasked, terminalSendUnasked } from "./tools/Terminals";
 export { CandidateRegistry } from "./tools/Candidates";
 export type { CandidateOptions } from "./tools/Candidates";
 export type { BrowserDriver } from "./tools/CandidateView";

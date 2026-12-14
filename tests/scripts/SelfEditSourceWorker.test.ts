@@ -80,6 +80,15 @@ test("private reference detaches caller mutation while native ACL verification i
   reference.path = replacement; reference.digest = hash('{"version":2}');
   expect(await pending).toEqual({ version: 1 });
 }, 10000);
+
+test("Runtime result reference bound can expand to one MiB without expanding default metadata reads", async () => {
+  const { root } = scope(); await trustedSecretFiles.restrictDirectory(root);
+  const path = join(root, "bounded-result.json"), value = "x".repeat(256 * 1024), bytes = JSON.stringify(value);
+  writeFileSync(path, bytes, { mode: 0o600 }); const reference = { path, digest: hash(bytes) };
+  await expect(readSourceWorkerReference(reference)).rejects.toThrow("source_worker_private_reference_invalid");
+  expect(await readSourceWorkerReference(reference, 1024 * 1024)).toBe(value);
+  for (const limit of [0, -1, 1.5, 1024 * 1024 + 1]) await expect(readSourceWorkerReference(reference, limit)).rejects.toThrow("source_worker_private_reference_invalid");
+}, 10000);
 test("source results contain only sanitized canonical identity and outcome references", () => {
   const result = { version: 1, kind: "source_result", jobId: "fixture", attempt: 1, revision: 3, phase: "blocked", sourceMerged: false, process: { pid: 123, createdAt: "123" } } as const;
   expect(sourceWorkerResultSchema.parse(result)).toEqual(result);

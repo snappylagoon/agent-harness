@@ -1,0 +1,92 @@
+[
+  {
+    "name": "crashpad_win",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/components/crash/core/app/crashpad_win.cc?format=TEXT",
+    "sha256": "27cd25038fa627db493c343edda83be7a42340f77e3c471447315aaec6bb4917",
+    "bytes": 9098
+  },
+  {
+    "name": "headless_main",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/headless/app/headless_shell_main.cc?format=TEXT",
+    "sha256": "e8a7796e69e0bf2584a56e93a521cc605e9657821fe84c19021f64788e10d778",
+    "bytes": 1656
+  },
+  {
+    "name": "chrome_main",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/chrome/app/chrome_main_delegate.cc?format=TEXT",
+    "sha256": "783eb3f3feb7b8029c323f94bc8cfc85c2fe70b40cd80ac40c043e8234cd33f2",
+    "bytes": 85095
+  },
+  {
+    "name": "deps",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/DEPS?format=TEXT",
+    "sha256": "1af90347ea5a4d45c0cb1031af3abc9e18c3c1204629e521f297348edf08b24a",
+    "bytes": 192586
+  },
+  {
+    "name": "crashpad_client",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/third_party/crashpad/crashpad/client/crashpad_client_win.cc?format=TEXT",
+    "sha256": "9076442e7cfde31b95223526537e7ae7de5164235a4229e91e5cc011e280362c",
+    "bytes": 44506
+  },
+  {
+    "name": "crashpad_server",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/third_party/crashpad/crashpad/util/win/registration_protocol_win.cc?format=TEXT",
+    "sha256": "296077cd4ea0735769b8b8a8a06d1048bd07fb11847e5d7d262a9eaca62aa46f",
+    "bytes": 9198
+  },
+  {
+    "name": "crashpad_deps",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/third_party/crashpad/DEPS?format=TEXT",
+    "sha256": "538fafb49e27837ceb2a4acff76ca932626d4bba0fa978da104853ddeb214b9b",
+    "bytes": 255
+  },
+  {
+    "name": "elf_crash",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/chrome/chrome_elf/third_party_dlls/main.cc?format=TEXT",
+    "sha256": "cb1ce39a50dc2f79503e4181e791877b72665ef139cc650a0fc735765e1bd2b5",
+    "bytes": 4804
+  },
+  {
+    "name": "elf_main",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/chrome/chrome_elf/chrome_elf_main.cc?format=TEXT",
+    "sha256": "b3f4ef0b8c5e274335fa5b9a2542776746ed5d41e0d4ee13694bd712665777cd",
+    "bytes": 4251
+  },
+  {
+    "name": "elf_helper",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/chrome/chrome_elf/crash/crash_helper.cc?format=TEXT",
+    "sha256": "80705362263c72aba3f2d482203d143b43df241f262350af69608db8f692a751",
+    "bytes": 4932
+  },
+  {
+    "name": "headless_delegate",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/headless/lib/headless_content_main_delegate.cc?format=TEXT",
+    "sha256": "e871613cacddcf0bce0162cd9677f20b3dd2b09dd408f8a370961ad1dfc1a8a1",
+    "bytes": 23584
+  },
+  {
+    "name": "headless_client",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/headless/lib/headless_crash_reporter_client.cc?format=TEXT",
+    "sha256": "36c518570b5cc8072f31b77fa099807277317124610e770a6c7cdf724a9706ab",
+    "bytes": 2310
+  },
+  {
+    "name": "chrome_client",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/chrome/app/chrome_crash_reporter_client_win.cc?format=TEXT",
+    "sha256": "00788cd6370ce83bedbe6cc626543aca77e8f7287f6516958bd7ee7702940621",
+    "bytes": 8521
+  },
+  {
+    "name": "headless_shell",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/headless/app/headless_shell.cc?format=TEXT",
+    "sha256": "ce10693e4a96e92eeab8189716195d2722d01efa09c59451dfe966d12cdfde4c",
+    "bytes": 8644
+  },
+  {
+    "name": "crashpad_header",
+    "url": "https://chromium.googlesource.com/chromium/src/+/160.0.8195.19/third_party/crashpad/crashpad/client/crashpad_client.h?format=TEXT",
+    "sha256": "043482eb9dbe2882c6900aaa30026118f4d87bee5543f93f0037b56f8b511b88",
+    "bytes": 42399
+  }
+]

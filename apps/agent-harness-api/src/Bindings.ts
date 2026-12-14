@@ -1,4 +1,5 @@
 import type { CommandHolds } from "@agent-harness/host";
+import { selfEditJobStatus } from "@agent-harness/host";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
 import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
 
@@ -162,6 +163,10 @@ function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void,
 }
 
 export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
+  "self_edit.create": async (c, p) => selfEditJobStatus(await c.host.createSelfEditJob({ caller: who(c), requestId: p.requestId, sessionId: p.sessionId, issueId: p.issueId, target: p.target, authorization: p.authorization, deadline: p.deadline })),
+  "self_edit.status": async (c, p) => selfEditJobStatus(await c.host.getSelfEditJob({ caller: who(c), jobId: p.jobId })),
+  "self_edit.cancel": async (c, p) => selfEditJobStatus(await c.host.cancelSelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),
+  "self_edit.retry": async (c, p) => selfEditJobStatus(await c.host.retrySelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),
   "automation.scripts.create": (c, p) => c.host.createAutomationScript({ caller: who(c), sessionId: p.sessionId, name: p.name, source: p.source, manifest: p.manifest }),
   "automation.scripts.update": (c, p) => c.host.updateAutomationScript({ caller: who(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision, name: p.name, source: p.source, manifest: p.manifest }),
   "automation.scripts.get": (c, p) => c.host.getAutomationScript({ caller: who(c), scriptId: p.scriptId, ...(p.revision === undefined ? {} : { revision: p.revision }) }),

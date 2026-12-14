@@ -9,7 +9,7 @@ function fixture(){
   return{manager:new ManagedSidecarManager(port),resume:()=>resume(),observed:()=>observed,counts:()=>({resolveCalls,shutdownCalls,ackCalls})};
 }
 test("duplicate connection verification shares work and snapshots nested native owner identity",async()=>{
-  const f=fixture();const input=offer();const first=f.manager.verify(input);const second=f.manager.verify(input);const results=Promise.allSettled([first,second]);await Promise.resolve();
+  const f=fixture();const original=offer();const input={...original,owner:{...original.owner},process:{...original.process}};const first=f.manager.verify(input);const second=f.manager.verify(input);const results=Promise.allSettled([first,second]);await Promise.resolve();
   input.owner.createdAt="forged";input.process.pid=99;
   f.resume();expect((await results).map(result=>result.status)).toEqual(["rejected","rejected"]);
   expect(f.observed()?.owner.createdAt).toBe("122");expect(f.observed()?.process.pid).toBe(2);expect(f.counts()).toEqual({resolveCalls:1,shutdownCalls:0,ackCalls:0});await f.manager.close();

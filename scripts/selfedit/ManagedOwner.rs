@@ -718,6 +718,7 @@ impl Owner<'_> {
                 self.dg = advance_counter(self.deployment)?;
                 if let Some(live) = &mut self.live {
                     live.client_offer = None;
+                    if !live.listening.is_empty(){self.browser.publish_cleanup_scope(self.sg,self.dg,&live.connection_ref,live.generation,&live.listening)?;}
                 }
                 let mut file = OpenOptions::new()
                     .write(true)
@@ -872,6 +873,7 @@ impl Owner<'_> {
                 });
                 let live = self.live.as_mut().unwrap();
                 live.listening = live.engine.read_metadata(deadline)?;
+                self.browser.publish_cleanup_scope(self.sg,self.dg,&live.connection_ref,live.generation,&live.listening)?;
                 Ok(format!(
                     "STARTED {generation} {} {} {}",
                     live.engine.identity().pid,

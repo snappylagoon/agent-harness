@@ -104,6 +104,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     if(!props.url||props.url===pageUrl.current)return;
     try{command({kind:"navigate",url:webAddress(props.url)});}catch(error){setNotice(String(error));}
   },[props.url]);
+  const takeover=():void=>{if(props.automation)void props.adapter.automation?.takeover(props.automation.instanceId).catch(error=>setNotice(String(error)));};
   const snapshot=state.phase==="live"?state.snapshot:null;
   const navigate=():void=>{try{command({kind:"navigate",url:webAddress(text,props.searchUrl)});setField({kind:"page",text:webAddress(text,props.searchUrl)});setNotice(null);}catch(error){setNotice(String(error));}};
   const cancelRequest=():void=>{if(request.phase!=="none")command({kind:"cancel_request",requestId:request.prompt.requestId});};
@@ -115,7 +116,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     if(!props.adapter.saveDownload){cancelRequest();setNotice("Saving downloads is unavailable in this runtime");return;}
     void props.adapter.saveDownload(identity,prompt.requestId,prompt.filename).catch(error=>{setNotice(String(error));command({kind:"cancel_request",requestId:prompt.requestId});});
   };
-  return <section aria-label="Browser" data-native-browser-pane data-native-browser-phase={state.phase} data-native-browser-title={snapshot?.title ?? ""} data-native-browser-visible={props.visible} className="flex h-full min-h-0 min-w-0 flex-col" onFocusCapture={event=>{if(event.currentTarget.contains(event.target)){nativeFocused.current=false;allocation.current?.cancelFocus();void props.adapter.command({...identity,kind:"focus_shell"}).catch(()=>undefined);}}} onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="l"){event.preventDefault();address.current?.select();}if(event.key==="Escape")command({kind:"stop"});}}>
+  return <section aria-label="Browser" data-native-browser-pane data-native-browser-phase={state.phase} data-native-browser-title={snapshot?.title ?? ""} data-native-browser-visible={props.visible} className="flex h-full min-h-0 min-w-0 flex-col" onPointerDownCapture={takeover} onKeyDownCapture={takeover} onFocusCapture={event=>{if(event.currentTarget.contains(event.target)){nativeFocused.current=false;allocation.current?.cancelFocus();void props.adapter.command({...identity,kind:"focus_shell"}).catch(()=>undefined);}}} onKeyDown={event=>{if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==="l"){event.preventDefault();address.current?.select();}if(event.key==="Escape")command({kind:"stop"});}}>
     <form className="flex h-(--chrome-height) shrink-0 items-center gap-1 overflow-x-auto [scrollbar-width:none] border-b px-1 [&_button]:size-(--chrome-control-height) [&_button]:shrink-0" onSubmit={event=>{event.preventDefault();navigate();}}>
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Back" disabled={!snapshot?.canBack} onClick={()=>command({kind:"back"})}><ArrowLeftIcon/></Button>
       <Button type="button" variant="ghost" size="icon-sm" aria-label="Forward" disabled={!snapshot?.canForward} onClick={()=>command({kind:"forward"})}><ArrowRightIcon/></Button>

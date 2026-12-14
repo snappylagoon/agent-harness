@@ -46,7 +46,10 @@ struct Assertion {
     capability: Option<String>,
     engine: Option<ProcessGuard>,
     phase: BrowserPhase,
+    endpoint: Option<CleanupEndpoint>,
 }
+#[derive(Clone)]
+struct CleanupEndpoint { sg:u64, dg:u64, connection:String, generation:u64, listening:String }
 #[derive(Clone, Copy, PartialEq)]
 enum BrowserPhase {
     Revoked,
@@ -315,6 +318,7 @@ impl BrowserCustody {
             capability: None,
             engine: None,
             phase: BrowserPhase::Revoked,
+            endpoint: None,
         }));
         let guard = assertion.clone();
         let desktop = client.clone();
@@ -366,6 +370,24 @@ impl BrowserCustody {
                 },
             );
         });
+        // Cleanup never recurses into the main pipe while that owner awaits Host drain.
+        let mut cleanup_endpoint=RestrictedPipe::create(&format!("{pipe}-browser-cleanup"))?;
+        let cleanup_guard=assertion.clone();let cleanup_desktop=client.clone();
+        thread::spawn(move||loop{
+            let _=cleanup_endpoint.exchange_from(Instant::now()+Duration::from_secs(31),|frame,caller|{
+                let p:Vec<_>=frame.split(' ').collect();
+                let Ok(client)=cleanup_desktop.lock()else{return "REFUSED".into()};
+                let Ok(state)=cleanup_guard.lock()else{return "REFUSED".into()};
+                if !state.phase.permits(true)||!client.as_ref().is_some_and(|c|c.is_running()&&c.accepts(&caller)){return "REFUSED".into()}
+                let Some(engine)=state.engine.as_ref().filter(|e|e.is_running())else{return "REFUSED".into()};
+                let(Some(endpoint),Some((reference,epoch)),Some(capability))=(&state.endpoint,&state.reference,&state.capability)else{return "REFUSED".into()};
+                let birth=engine.identity();
+                let scope=format!("{} {} {} {} {} {} {} {}",endpoint.sg,endpoint.dg,hex(&endpoint.connection),endpoint.generation,birth.pid,birth.created_at,hex(reference),epoch);
+                if p.len()==1&&p[0]=="OBSERVE"{return format!("SCOPE {scope}")}
+                if frame!=format!("PRIVATE {scope}"){return "REFUSED".into()}
+                format!("BROWSER {} {} {} {} {} {}",hex(reference),epoch,capability,hex(&endpoint.listening),birth.pid,birth.created_at)
+            });
+        });
         let program = std::env::current_exe()?;
         let mut image = OpenOptions::new().read(true).share_mode(1).open(&program)?;
         let hash = digest(&mut image, Instant::now() + Duration::from_secs(5))?;
@@ -407,6 +429,7 @@ impl BrowserCustody {
     }
     pub fn bind(&self, engine: &ManagedEngine) -> io::Result<()> {
         let mut state = self.assertion.lock().map_err(|_| failure())?;
+        if !state.engine.as_ref().is_some_and(|prior|prior.identity()==engine.identity()){state.endpoint=None;}
         state.engine = Some(engine.guard()?);
         state.phase = if self.bootstrap.is_some() {
             BrowserPhase::Active
@@ -414,6 +437,10 @@ impl BrowserCustody {
             BrowserPhase::Revoked
         };
         Ok(())
+    }
+    pub fn publish_cleanup_scope(&self,sg:u64,dg:u64,connection:&str,generation:u64,listening:&str)->io::Result<()> {
+        if sg==0||dg==0||generation==0||connection.is_empty()||connection.len()>128||listening.is_empty()||listening.len()>32768{return Err(failure())}
+        self.assertion.lock().map_err(|_|failure())?.endpoint=Some(CleanupEndpoint{sg,dg,connection:connection.into(),generation,listening:listening.into()});Ok(())
     }
     pub fn revoke(&mut self) -> io::Result<Option<String>> {
         let mut state = self.assertion.lock().map_err(|_| failure())?;

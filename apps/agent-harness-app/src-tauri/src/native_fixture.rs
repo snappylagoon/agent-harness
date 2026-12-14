@@ -134,7 +134,9 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         if !scoped_path(&record.root, path) {
             return Err(failure());
         }
-        create_restricted_root(path)?;
+        if !path.exists() {
+            create_restricted_root(path)?;
+        }
         safe_absolute(path)?;
         let result = path.canonicalize()?;
         if !result.starts_with(&root) || result == root {
@@ -147,7 +149,7 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let profile = scoped(&record.profile_root)?;
     let data = scoped(&record.root.join("data"))?;
     let deployment = scoped(&record.root.join("deployment"))?;
-    let working = scoped(&record.root.join("work"))?;
+    let working = scoped(&record.root.join("deployment/work"))?;
     for (name, expected) in [
         ("AGENT_HARNESS_DATA_DIR", &data),
         ("WEBVIEW2_USER_DATA_FOLDER", &profile),

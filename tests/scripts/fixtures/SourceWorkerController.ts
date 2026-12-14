@@ -35,9 +35,13 @@ try {
       custody: { helper: { program: config.helper, digest: swapDigest(config.helper) }, pipeName: config.pipe, lease: await owner.currentLease(AbortSignal.timeout(10000)), roots: await owner.roots(AbortSignal.timeout(10000)), directories, controller: registration.controller },
       operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, mode: step.mode, outputPath: join(directory, "result.json") };
     const envelopePath = join(directory, "envelope.json"); publishSwapFile(envelopePath, JSON.stringify(envelope));
-    const completed = await runDriverSourceWorker({ execution: { configuration: { path: config.sourceConfig, digest: swapDigest(config.sourceConfig) }, sourceWorker: envelope.launch.manifest },
+    const launch = { execution: { configuration: { path: config.sourceConfig, digest: swapDigest(config.sourceConfig) }, sourceWorker: { ...envelope.launch.manifest } },
       envelope: { path: envelopePath, digest: swapDigest(envelopePath) }, deadline: step.deadline,
-      signal: AbortSignal.timeout(sourceTimeoutMs + 5000) });
+      signal: AbortSignal.timeout(sourceTimeoutMs + 5000) };
+    const pendingSource = runDriverSourceWorker(launch);
+    // Mutating the caller's object after dispatch must not replace its captured runtime, deadline or cancellation signal.
+    launch.deadline = 0; launch.signal = AbortSignal.abort(); launch.execution.sourceWorker.path = "caller-mutated-manifest";
+    const completed = await pendingSource;
     const result = completed.completion.outcome === DriverSourceOutcome.Returned ? completed.completion.result : null;
     publishSwapFile(join(config.root, `fixture-done-${index}.json`), JSON.stringify({ receipt: completed.completion.receipt, diagnostic: completed.completion.outcome,
       completion: completed.reference, directory, intent: { path: intentPath, digest: swapDigest(intentPath) }, controller: registration.controller, result }));

@@ -36,10 +36,11 @@ export async function runDriverSourceWorker(input: { execution: Pick<Extract<Sel
   deadline: number; signal: AbortSignal }): Promise<{ reference: Reference; completion: DriverSourceCompletion }> {
   let stage: "input" | "custody" | "manifest" | "launch" | "stop" | "result" | "publish" = "input";
   try {
+    const deadline = input.deadline, callerSignal = input.signal;
     const execution = z.object({ configuration: sourceWorkerFileReferenceSchema, sourceWorker: sourceWorkerFileReferenceSchema }).parse(input.execution);
     const reference = sourceWorkerFileReferenceSchema.parse(input.envelope);
-    if (!Number.isSafeInteger(input.deadline) || input.deadline <= Date.now()) throw new Error();
-    const signal = AbortSignal.any([input.signal, AbortSignal.timeout(Math.max(1, Math.min(210000, input.deadline - Date.now())))]);
+    if (!Number.isSafeInteger(deadline) || deadline <= Date.now()) throw new Error();
+    const signal = AbortSignal.any([callerSignal, AbortSignal.timeout(Math.max(1, Math.min(210000, deadline - Date.now())))]);
     signal.throwIfAborted();
     const envelope = sourceWorkerEnvelopeSchema.parse(await readSourceWorkerReference(reference));
     if (!isDeepStrictEqual(envelope.launch.manifest, execution.sourceWorker) || envelope.config.digest !== execution.configuration.digest) throw new Error();
@@ -63,7 +64,7 @@ export async function runDriverSourceWorker(input: { execution: Pick<Extract<Sel
     for (const file of [...bundle.files, reference, envelope.config, envelope.operation.intent]) {
       await native.pin(file.path, signal); if (swapDigest(file.path) !== file.digest) throw new Error();
     }
-    const timeoutMs = Math.min(180000, input.deadline - Date.now()), systemRoot = process.env["SystemRoot"];
+    const timeoutMs = Math.min(180000, deadline - Date.now()), systemRoot = process.env["SystemRoot"];
     if (timeoutMs < 1 || !systemRoot) throw new Error();
     signal.throwIfAborted(); native.assertLeaseSync(envelope.custody.lease);
     stage = "launch";
@@ -77,7 +78,7 @@ export async function runDriverSourceWorker(input: { execution: Pick<Extract<Sel
     if (!isDeepStrictEqual(await readSourceWorkerReference(nativeReceipt), receipt)) throw new Error();
     const references = { manifest: execution.sourceWorker, envelope: reference, config: envelope.config, intent: envelope.operation.intent, nativeReceipt };
     let completion: DriverSourceCompletion;
-    if (receipt.timedOut || input.signal.aborted) completion = { version: 1, kind: "source_completion", outcome: DriverSourceOutcome.Cancelled, receipt, references };
+    if (receipt.timedOut || callerSignal.aborted) completion = { version: 1, kind: "source_completion", outcome: DriverSourceOutcome.Cancelled, receipt, references };
     else if (receipt.exitCode !== 0) completion = { version: 1, kind: "source_completion", outcome: DriverSourceOutcome.Refused, receipt, references };
     else {
       stage = "result"; const resultReference = { path: envelope.outputPath, digest: "" };

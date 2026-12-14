@@ -1,6 +1,8 @@
 mod browser;
 mod managed_desktop;
 #[cfg(windows)]
+mod desktop_scope;
+#[cfg(windows)]
 mod browser_parent;
 mod supervisor;
 #[cfg(windows)]
@@ -278,7 +280,7 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+        .invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
         .on_page_load(|view,payload|{
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}

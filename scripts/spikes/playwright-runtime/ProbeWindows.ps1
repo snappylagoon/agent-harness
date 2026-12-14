@@ -1,4 +1,4 @@
-param([ValidateSet('node', 'browser', 'browser_local', 'browser_local_no_crashpad', 'browser_direct', 'browser_native', 'browser_native_full', 'browser_native_full_no_crashpad', 'deadline', 'cancel', 'spawn_ignore', 'spawn_pipe', 'spawn_files', 'spawn_local', 'native_pipe')][string]$Mode = 'browser')
+param([ValidateSet('node', 'restricted_setup', 'restricted_setup_desktop', 'restricted_access', 'restricted_version_warmup', 'restricted_node', 'restricted_node_desktop', 'restricted_node_win32k', 'browser', 'browser_local', 'browser_local_no_crashpad', 'browser_local_disable_reporter', 'browser_direct', 'browser_native', 'browser_native_full', 'browser_native_full_no_crashpad', 'deadline', 'cancel', 'spawn_ignore', 'spawn_pipe', 'spawn_files', 'spawn_local', 'native_pipe')][string]$Mode = 'browser')
 $ErrorActionPreference = 'Stop'
 $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $fixtureRoot = Join-Path $repoRoot '.tmp/playwright-runtime-fixture'
@@ -59,7 +59,7 @@ async function main() {
       progress('nested child spawned ' + child.pid);
       while (true) {}
     }
-    if (mode === 'node') {
+    if (mode === 'node' || mode.startsWith('restricted_node')) {
       const portFile = path.join(root, 'network-port.txt');
       if (fs.existsSync(portFile)) {
         result.loopback_connect = await new Promise(resolve => {
@@ -92,7 +92,7 @@ async function main() {
       restoreStdio = await require('./LocalStdio.cjs').installBrowserLocalStdio(executablePath, progress);
       progress('AppContainer LOCAL stdio pairs prepared');
     }
-    browser = await require('playwright').chromium.launch({ headless: true, chromiumSandbox: true, timeout: 10000, ...(mode.startsWith('browser_local') ? { executablePath } : {}), ...(mode.endsWith('_no_crashpad') ? { args: ['--disable-crashpad-for-testing'] } : {}) });
+    browser = await require('playwright').chromium.launch({ headless: true, chromiumSandbox: true, timeout: 10000, ...(mode.startsWith('browser_local') ? { executablePath } : {}), ...(mode.endsWith('_no_crashpad') ? { args: ['--disable-crashpad-for-testing'] } : {}), ...(mode.endsWith('_disable_reporter') ? { args: ['--disable-crash-reporter'] } : {}) });
     progress('browser launched');
     result.browser_version = browser.version();
     const context = await browser.newContext({ serviceWorkers: 'block' });
@@ -115,29 +115,68 @@ Set-Content -LiteralPath (Join-Path $fixtureRoot 'mode.txt') -Value $Mode -Encod
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'LocalStdio.cjs') -Destination (Join-Path $fixtureRoot 'LocalStdio.cjs')
 $phaseLog = Join-Path $scratchRoot 'phase.log'
 if (Test-Path -LiteralPath $phaseLog) { Remove-Item -LiteralPath $phaseLog }
-Add-Type -Path @((Join-Path $PSScriptRoot 'AppContainer.cs'), (Join-Path $PSScriptRoot 'ProcessDiagnostics.cs'))
+Add-Type -Path @((Join-Path $PSScriptRoot 'AppContainer.cs'), (Join-Path $PSScriptRoot 'ProcessDiagnostics.cs'), (Join-Path $PSScriptRoot 'RestrictedToken.cs'))
+if ($Mode.StartsWith('restricted_')) { [PlaywrightAppContainerProbe]::Isolation = [ProbeIsolationMode]::RestrictedToken }
+if ($Mode.EndsWith('_desktop')) { [PlaywrightAppContainerProbe]::UiIsolation = [ProbeUiIsolationMode]::PrivateDesktopWithJobUi }
+if ($Mode.EndsWith('_win32k') -or $Mode -eq 'restricted_access') { [PlaywrightAppContainerProbe]::UiIsolation = [ProbeUiIsolationMode]::Win32kDisabledWithJobUi }
+if ($Mode -eq 'restricted_version_warmup') { [PlaywrightAppContainerProbe]::UiIsolation = [ProbeUiIsolationMode]::Win32kDisabledWithJobUi; [PlaywrightAppContainerProbe]::Bootstrap = [ProbeBootstrapMode]::TrustedVersionOnly }
 if ($Mode -eq 'native_pipe') {
     $nativePipeExe = Join-Path $fixtureRoot 'native-pipe-probe.exe'
     if (Test-Path -LiteralPath $nativePipeExe) { Remove-Item -LiteralPath $nativePipeExe }
     Add-Type -Path (Join-Path $PSScriptRoot 'NamedPipeProbe.cs') -OutputAssembly $nativePipeExe -OutputType ConsoleApplication
 }
 $created = $false
+$aclStarted = $false
+function Set-TaskSidAccess([string]$RootPath, [string]$SidValue, [string]$Rights, [bool]$Remove) {
+    $resolvedRoot = (Resolve-Path -LiteralPath $RootPath).Path
+    if ($resolvedRoot -ne $fixtureRoot -and !$resolvedRoot.StartsWith($fixtureRoot + [System.IO.Path]::DirectorySeparatorChar, [System.StringComparison]::OrdinalIgnoreCase)) { throw 'ACL target outside owned fixture' }
+    $identity = [System.Security.Principal.SecurityIdentifier]::new($SidValue)
+    $entries = @((Get-Item -LiteralPath $resolvedRoot)) + @(Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force)
+    $aclStart = [System.Diagnostics.Stopwatch]::StartNew()
+    $processed = 0
+    foreach ($entry in $entries) {
+        if (($entry.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'ACL reparse point rejected' }
+        $acl = Get-Acl -LiteralPath $entry.FullName
+        if ($Remove) {
+            foreach ($rule in @($acl.GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]))) {
+                if ($rule.IdentityReference.Value -eq $SidValue) { $acl.RemoveAccessRuleSpecific($rule) }
+            }
+        } else {
+            $inheritance = if ($entry.PSIsContainer) { [System.Security.AccessControl.InheritanceFlags]'ContainerInherit,ObjectInherit' } else { [System.Security.AccessControl.InheritanceFlags]::None }
+            $rule = [System.Security.AccessControl.FileSystemAccessRule]::new($identity, [System.Security.AccessControl.FileSystemRights]$Rights, $inheritance, [System.Security.AccessControl.PropagationFlags]::None, [System.Security.AccessControl.AccessControlType]::Allow)
+            $acl.AddAccessRule($rule)
+        }
+        Set-Acl -LiteralPath $entry.FullName -AclObject $acl
+        $processed++
+        if ($processed % 100 -eq 0) { Write-Output ('[' + [math]::Round($aclStart.Elapsed.TotalSeconds, 1) + 's] owned numeric SID ACL entries=' + $processed) }
+    }
+    Write-Output ('Owned numeric SID ACL operation complete: ' + $entries.Count + ' entries')
+}
 try {
     $sid = [PlaywrightAppContainerProbe]::Create($profileName)
     $created = $true
-    Write-Output ('AppContainer profile created: ' + $profileName)
-    & icacls.exe $fixtureRoot /grant ('*' + $sid + ':(OI)(CI)(RX)') /T /Q
-    if ($LASTEXITCODE -ne 0) { throw 'Task bundle ACL grant failed' }
-    & icacls.exe $scratchRoot /grant ('*' + $sid + ':(OI)(CI)(M)') /T /Q
-    if ($LASTEXITCODE -ne 0) { throw 'Task scratch ACL grant failed' }
+    Write-Output ('Disposable isolation identity created: ' + $profileName + '; mechanism=' + [PlaywrightAppContainerProbe]::Isolation)
+    if ($Mode -eq 'restricted_setup') { [PlaywrightAppContainerProbe]::ReadBrokerJobDiagnostics(); [PlaywrightAppContainerProbe]::VerifyWindowStationControl($profileName); [PlaywrightAppContainerProbe]::VerifyStrictSetup($profileName); return }
+    if ($Mode -eq 'restricted_setup_desktop') { [PlaywrightAppContainerProbe]::ReadBrokerJobDiagnostics(); [PlaywrightAppContainerProbe]::VerifyStrictSetup($profileName); return }
+    $aclStarted = $true
+    if ($Mode.StartsWith('restricted_')) {
+        Set-TaskSidAccess $fixtureRoot $sid 'ReadAndExecute' $false
+        Set-TaskSidAccess $scratchRoot $sid 'Modify' $false
+    } else {
+        & icacls.exe $fixtureRoot /grant ('*' + $sid + ':(OI)(CI)(RX)') /T /Q
+        if ($LASTEXITCODE -ne 0) { throw 'Task bundle ACL grant failed' }
+        & icacls.exe $scratchRoot /grant ('*' + $sid + ':(OI)(CI)(M)') /T /Q
+        if ($LASTEXITCODE -ne 0) { throw 'Task scratch ACL grant failed' }
+    }
     & icacls.exe $scratchRoot /setintegritylevel '(OI)(CI)L' /T /Q
     if ($LASTEXITCODE -ne 0) { throw 'Task scratch integrity label failed' }
     $diagnosticPaths = @((Join-Path $fixtureRoot 'node.exe'), (Join-Path $fixtureRoot 'browsers/chromium_headless_shell-1259/chrome-headless-shell-win64/chrome-headless-shell.exe'), $scratchRoot)
     foreach ($diagnosticPath in $diagnosticPaths) {
         if (!(Test-Path -LiteralPath $diagnosticPath)) { continue }
         $ownRules = @((Get-Acl -LiteralPath $diagnosticPath).Access | Where-Object { $_.IdentityReference.Value -eq $sid } | ForEach-Object { [string]$_.AccessControlType + ':' + [string]$_.FileSystemRights })
-        Write-Output ('Owned AppContainer ACL ' + [System.IO.Path]::GetFileName($diagnosticPath) + ': ' + ($ownRules -join ','))
+        Write-Output ('Owned isolation SID ACL ' + [System.IO.Path]::GetFileName($diagnosticPath) + ': ' + ($ownRules -join ','))
     }
+    if ($Mode -eq 'restricted_access') { [PlaywrightAppContainerProbe]::VerifyRestrictedObjectAccess($profileName, $fixtureRoot, $canaryPath, [int](Get-Content -LiteralPath (Join-Path $fixtureRoot 'network-port.txt'))); return }
     $deadlineMs = if ($Mode -eq 'deadline') { 1500 } else { 15000 }
     try {
         if ($Mode -in @('browser_native', 'browser_native_full', 'browser_native_full_no_crashpad')) {
@@ -150,7 +189,12 @@ try {
             if ((Get-Content -LiteralPath (Join-Path $scratchRoot 'native-output.log') -Raw) -notlike '*Synthetic fixture*') { throw 'Native browser did not produce synthetic DOM' }
             return
         }
-        Write-Output ([PlaywrightAppContainerProbe]::Launch((Join-Path $fixtureRoot 'node.exe'), (Join-Path $fixtureRoot 'probe.cjs'), $fixtureRoot, $scratchRoot, $profileName, $deadlineMs, $cancelPath))
+        $nativeReceipt = [PlaywrightAppContainerProbe]::Launch((Join-Path $fixtureRoot 'node.exe'), (Join-Path $fixtureRoot 'probe.cjs'), $fixtureRoot, $scratchRoot, $profileName, $deadlineMs, $cancelPath)
+        Write-Output $nativeReceipt
+        if ($Mode -eq 'restricted_version_warmup') {
+            if ($nativeReceipt -notlike '*exit_code=0' -or (Get-Content -LiteralPath (Join-Path $scratchRoot 'native-output.log') -Raw).Trim() -ne 'v24.24.0') { throw 'Trusted version-only bootstrap control failed; no user execution tested' }
+            return
+        }
     } catch {
         $expectedStop = ($Mode -eq 'deadline' -and $_.Exception.Message -like '*exceeded 1500ms*') -or ($Mode -eq 'cancel' -and $_.Exception.Message -like '*cancelled: owned*')
         if (!$expectedStop) { throw }
@@ -166,7 +210,7 @@ try {
         $receipt = Get-Content -LiteralPath $proof -Raw | ConvertFrom-Json
         if ($receipt.node -ne 'v24.24.0' -or $receipt.playwright_import -ne 'ok') { throw 'Pinned Node/Playwright cold import failed' }
         if ($receipt.outside_read -notin @('EPERM', 'EACCES') -or $receipt.outside_write -notin @('EPERM', 'EACCES')) { throw 'Synthetic filesystem containment failed' }
-        if ($Mode -eq 'node' -and $receipt.loopback_connect -eq 'ALLOWED') { throw 'Synthetic loopback containment failed' }
+        if (($Mode -eq 'node' -or $Mode.StartsWith('restricted_node')) -and $receipt.loopback_connect -eq 'ALLOWED') { throw 'Synthetic loopback containment failed' }
         if (($Mode.StartsWith('spawn_') -or $Mode -eq 'native_pipe') -and $receipt.child_exit -ne 0) { throw 'Minimal child exit was unsuccessful' }
         if ($Mode -eq 'spawn_local' -and $receipt.local_pipe_output -ne 'synthetic-child') { throw 'AppContainer-local stdio did not deliver the child marker' }
         if ($Mode -eq 'native_pipe' -and ($receipt.native_pipe -notlike '*libuv_namespace_win32_error=5*' -or $receipt.native_pipe -notlike '*app_container_local_win32_error=0*')) { throw 'Native pipe namespace comparison did not match' }
@@ -178,10 +222,13 @@ try {
     if (Test-Path -LiteralPath $phaseLog) { Get-Content -LiteralPath $phaseLog -Tail 12 }
     if (Test-Path -LiteralPath (Join-Path $scratchRoot 'cleanup-proof.json')) { Get-Content -LiteralPath (Join-Path $scratchRoot 'cleanup-proof.json') }
     if ($created) {
-        & icacls.exe $fixtureRoot /remove:g ('*' + $sid) /T /Q
-        if ($LASTEXITCODE -ne 0) { Write-Output 'CLEANUP DEBT: task ACL removal failed' }
+        if ($aclStarted -and $Mode.StartsWith('restricted_')) { Set-TaskSidAccess $fixtureRoot $sid '' $true }
+        elseif ($aclStarted) {
+            & icacls.exe $fixtureRoot /remove:g ('*' + $sid) /T /Q
+            if ($LASTEXITCODE -ne 0) { Write-Output 'CLEANUP DEBT: task ACL removal failed' }
+        }
         [PlaywrightAppContainerProbe]::Remove($profileName)
-        Write-Output 'AppContainer profile removed; owned job terminated'
+        Write-Output 'Disposable isolation identity removed; owned job terminated'
     }
     Remove-Item -LiteralPath $canaryPath -ErrorAction SilentlyContinue
     $outsideWrite = Join-Path $repoRoot '.tmp/playwright-runtime-outside-write.txt'

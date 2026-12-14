@@ -13,13 +13,15 @@ import { browserTransition } from "./Contract";
 import { registerBrowserSurface } from "./Surface";
 import {browserClip} from "./Geometry";
 import { webAddress,browserTitle,BROWSER_HOME_URL } from "./WebAddress";
-export type NativeBrowserPaneProps = { adapter: BrowserAdapter; scopeKey: string; paneId: string; apiOrigin: string; url?: string; visible: boolean; layoutRevision?: number; focused?:boolean; searchUrl?:string; homeUrl?:string; settings?:ReactNode; shellKeys?:readonly string[]; onNavigate: (url: string) => void; onTitle: (title: string) => void; onNewTab: (url: string) => void; onFocus?: () => void; onClose?: () => void; onPreview?:()=>void };
+import {automationAllocated} from "./Automation";
+import type {AutomationBinding} from "./Automation";
+export type NativeBrowserPaneProps = { automation?:AutomationBinding; adapter: BrowserAdapter; scopeKey: string; paneId: string; apiOrigin: string; url?: string; visible: boolean; layoutRevision?: number; focused?:boolean; searchUrl?:string; homeUrl?:string; settings?:ReactNode; shellKeys?:readonly string[]; onNavigate: (url: string) => void; onTitle: (title: string) => void; onNewTab: (url: string) => void; onFocus?: () => void; onClose?: () => void; onPreview?:()=>void };
 type RequestState = {phase:"none"}|{phase:"prompt";prompt:BrowserPrompt}|{phase:"choosing";prompt:Extract<BrowserPrompt,{kind:"download"}>};
 export function NativeBrowserPane(props: NativeBrowserPaneProps) {
   return <NativeBrowserInstance key={JSON.stringify([props.scopeKey,props.paneId,props.apiOrigin])} {...props}/>;
 }
 function NativeBrowserInstance(props: NativeBrowserPaneProps) {
-  const [generation,setGeneration] = useState(newId);
+  const [generation,setGeneration] = useState(()=>props.automation?.instanceId??newId());
   const [state,setState] = useState<BrowserState>({ phase: "creating", instanceId: generation, seq: 0 });
   const [field,setField] = useState<{kind:"page"|"draft";text:string}>({kind:"page",text:props.url ?? ""});
   const text=field.text;
@@ -86,7 +88,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     measureCurrent.current=measure;
     let initialUrl=current.current.homeUrl??BROWSER_HOME_URL;
     try { initialUrl=webAddress(current.current.url || initialUrl); } catch(error) { setNotice(String(error)); }
-    void props.adapter.command({ ...identity, kind: "create", url: initialUrl, apiOrigin: props.apiOrigin,shellKeys:props.shellKeys, geometry:{x:0,y:0,width:0,height:0,scale:window.devicePixelRatio,revision:0,visible:false} }).then(measure).catch(error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();surface.close();setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}});
+    void props.adapter.command({ ...identity, kind: "create", url: initialUrl, apiOrigin: props.apiOrigin,shellKeys:props.shellKeys,automationActionId:props.automation?.actionId, geometry:{x:0,y:0,width:0,height:0,scale:window.devicePixelRatio,revision:0,visible:false} }).then(()=>{measure();if(props.automation)automationAllocated(props.automation.actionId);}).catch(error=>{if(lifecycle==="active"){lifecycle="failed";shellCommands.stop();surface.close();setState({phase:"failed",instanceId:generation,seq:0,error:String(error)});}});
     const observer=new ResizeObserver(measure);if(content.current){observer.observe(content.current);const owner=content.current.closest(".main-surface");if(owner)observer.observe(owner);}
     const styles=new MutationObserver(measure);for(let owner=content.current?.parentElement;owner;owner=owner.parentElement)styles.observe(owner,{attributes:true,attributeFilter:["class","style"]});
     let scaleQuery=window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
@@ -95,7 +97,7 @@ function NativeBrowserInstance(props: NativeBrowserPaneProps) {
     window.addEventListener("resize",measure);window.addEventListener("scroll",measure,true);document.addEventListener("visibilitychange",measure);
     return ()=>{lifecycle="disposed";if(allocation.current===surface)allocation.current=null;shellCommands.stop();measureCurrent.current=()=>undefined;unsubscribe();observer.disconnect();styles.disconnect();scaleQuery.removeEventListener("change",scaleChanged);window.removeEventListener("resize",measure);window.removeEventListener("scroll",measure,true);document.removeEventListener("visibilitychange",measure);surface.close();};
   },[props.adapter,props.scopeKey,props.paneId,props.apiOrigin,generation]);
-  useEffect(()=>{if(!props.focused||!props.visible||state.phase!=="live"){allocation.current?.cancelFocus();return;}const frame=requestAnimationFrame(()=>allocation.current?.focus());return()=>cancelAnimationFrame(frame);},[props.focused,props.visible,state.phase,generation]);
+  useEffect(()=>{if(props.automation||!props.focused||!props.visible||state.phase!=="live"){allocation.current?.cancelFocus();return;}const frame=requestAnimationFrame(()=>allocation.current?.focus());return()=>cancelAnimationFrame(frame);},[props.focused,props.visible,state.phase,generation,props.automation]);
   useEffect(()=>{if(props.shellKeys)command({kind:"keys",shellKeys:props.shellKeys});},[props.shellKeys,generation]);
   useEffect(()=>{
     if(props.url===observedUrl.current)return;observedUrl.current=props.url;

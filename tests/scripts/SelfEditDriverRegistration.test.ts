@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { selfEditDriverExecutionSchema } from "../../scripts/selfedit/DriverRegistration";
 
 const reference = { path: "C:/disposable/registered/manifest.json", digest: "a".repeat(64) };
-const execution = { kind: "self_edit", configuration: reference, sourceWorker: reference, runtimeWorker: reference };
+const execution = { kind: "self_edit" as const, configuration: reference, sourceWorker: reference, runtimeWorker: reference };
 
 test("self-edit registration retains all three immutable references", () => {
   expect(selfEditDriverExecutionSchema.parse(execution)).toEqual(execution);

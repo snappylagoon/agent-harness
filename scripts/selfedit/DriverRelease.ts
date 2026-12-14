@@ -19,6 +19,7 @@ import { SwapFacts, swapDigest } from "./SwapFiles";
 const releaseScopeSchema = z.strictObject({ fence: driverStoppedScopeSchema.shape.fence, commit: sourceWorkerFileReferenceSchema,
   offer: z.unknown().transform(input => managedDesktopOffer(input as Parameters<typeof managedDesktopOffer>[0])),
   lease: driverStoppedScopeSchema.shape.lease });
+export { releaseScopeSchema as driverReleaseScopeSchema };
 const intentSchema = z.strictObject({ scope: releaseScopeSchema, commandId: z.string().uuid() });
 export const DriverReleaseIntent = { Missing: "missing", Matching: "matching", Mismatched: "mismatched" } as const;
 export const DriverReleaseDecision = { Dispatch: "dispatch", Confirmed: "confirmed", Unknown: "unknown" } as const;

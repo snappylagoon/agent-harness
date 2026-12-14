@@ -101,6 +101,21 @@ function safeName(name: string): void {
 
 function samePath(a: string, b: string): boolean { return normalizePath(a) === normalizePath(b); }
 
+/** Conservative supported adapter budget, not a universal Git/NTFS capability limit.
+ * Git for Windows 2.45.2 can reject administrative paths even with longpaths=true.
+ * Leave room below legacy MAX_PATH for Git-generated lock/collision suffixes.
+ */
+function supportedAdministrativePaths(capture: SelfEditPreparationRequest, repoIdentity: string): void {
+  if (process.platform !== "win32") return;
+  const root = join(capture.workspacesRoot, `selfedit-${capture.jobId}`, capture.repoName);
+  const administrativePaths = [
+    join(root, ".git"),
+    join(repoIdentity, "worktrees", capture.repoName, "gitdir"),
+    join(repoIdentity, "refs", "heads", "selfedit", `${capture.jobId}.lock`),
+  ];
+  if (administrativePaths.some((path) => path.length >= 240)) throw new Error("Self-edit Windows administrative path exceeds the supported 240-character budget");
+}
+
 function entryExists(path: string): boolean {
   try { lstatSync(path); return true; }
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error; }
@@ -161,6 +176,7 @@ export class SelfEditPreparationAdapter {
     this.cleanBase(baseCheckout, request.baseRef);
     this.ignored(baseCheckout);
     const repoIdentity = realpathSync(this.git(["rev-parse", "--path-format=absolute", "--git-common-dir"], baseCheckout));
+    supportedAdministrativePaths(request, repoIdentity);
     const matches = listWorktrees(baseCheckout, this.git).filter((entry) => entry.branch === request.baseRef.slice("refs/heads/".length));
     if (matches.length !== 1 || !samePath(matches[0]!.path, baseCheckout)) throw new Error("Ambiguous branch checkout");
     const capturedBaseSha = this.git(["rev-parse", "--verify", "HEAD^{commit}"], baseCheckout);
@@ -173,6 +189,7 @@ export class SelfEditPreparationAdapter {
     return this.ports.exclusive(capture.jobId, async () => {
       const check = () => { if (signal?.aborted) throw new Error("Preparation cancelled"); };
       check();
+      supportedAdministrativePaths(capture, capture.repoIdentity);
       await this.ports.assertCapture?.(capture, SelfEditPreparationOperation.Prepare);
       const current = this.capture(capture);
       if (!samePath(current.repoIdentity, capture.repoIdentity)) throw new Error("Repository identity changed");

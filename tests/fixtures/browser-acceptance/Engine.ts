@@ -24,7 +24,7 @@ try {
   const argv = process.argv.slice(2);
   if (argv.includes("--check") || argv.includes("--help")) {
     // Preserve the actual managed engine preflight contract without seeding a fixture or reading provider secrets.
-    await serve(argv, process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never, browserControllerRelay: host => host.browserAutomationRelay });
+    await serve(argv, process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
     clearInterval(heartbeat); process.exit(0);
   }
   const mode = process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] ?? "model";
@@ -37,7 +37,7 @@ try {
   if (mode === "model" && !process.env["DEEPSEEK_API_KEY"]) throw new Error("configured_engine_secret_reference_unavailable");
   process.env["AGENT_HARNESS_EXIT_ON_STDIN_CLOSE"] ??= "1";
   if (argv.some(value => value === "--agent-model" || value.startsWith("--agent-model="))) throw new Error("fixture_model_selected_by_fixed_entry_only");
-  running = await serve(argv, { ...process.env, AGENT_HARNESS_AGENT_MODEL: mode === "model" ? model : "fake:scripted" }, line => console.log(line), { ...bundledOptions(), defaultAgentModel: mode === "model" ? model : "fake:scripted", defaultPlugins: dir => consumerRows(dir) as never, browserControllerRelay: host => host.browserAutomationRelay });
+  running = await serve(argv, { ...process.env, AGENT_HARNESS_AGENT_MODEL: mode === "model" ? model : "fake:scripted" }, line => console.log(line), { ...bundledOptions(), defaultAgentModel: mode === "model" ? model : "fake:scripted", defaultPlugins: dir => consumerRows(dir) as never });
   if (running === null) throw new Error("acceptance_requires_listening_engine");
   const { host } = running;
   const launchToken = process.env[LAUNCH_TOKEN_ENV];

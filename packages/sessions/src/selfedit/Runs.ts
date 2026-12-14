@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
 import { realpathSync } from "node:fs";
 import { AiTurnOutcome, BuiltinTool, aiAgentResponseOutputText } from "@agent-harness/agent";
-import type { AiPermissionSettings } from "@agent-harness/agent";
+import type { AiPermissionSettings, AiToolAccess } from "@agent-harness/agent";
 import { SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditPhase, newId } from "@agent-harness/core";
 import type { AiCaller, SelfEditChildBinding, SelfEditEvent, SelfEditJob, SelfEditWorkspace, SelfEditTrialWorkspace } from "@agent-harness/core";
 import { normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
@@ -12,9 +12,10 @@ import type { SubAgentTurns } from "../services/SessionSubAgents";
 import type { SessionEnv } from "../services/Support";
 import type { CapturedPreparation, SelfEditPreparationAdapter, SelfEditPreparationReceipt } from "./Prepare";
 import { SelfEditCredentials } from "./Credentials";
-import { SelfEditExecution, SelfEditRunRole, type SelfEditOperationOwner } from "./Execution";
+import { SelfEditExecution, SelfEditRunRole, type SelfEditOperationOwner, type SelfEditCredentialPort } from "./Execution";
 import type { SelfEditProcessIdentity } from "./NativeProcess";
 import { noLinks } from "./SecretFiles";
+import type { SelfEditRead } from "./ReadOwner";
 
 export { SelfEditRunRole } from "./Execution";
 export type { SelfEditOperationOwner } from "./Execution";
@@ -27,6 +28,9 @@ export interface SelfEditRunPorts {
   readonly reserveChild: (jobId: string) => Promise<() => void | Promise<void>>;
   readonly preparation: Pick<SelfEditPreparationAdapter, "prepare" | "cleanup">;
   readonly turns: SubAgentTurns;
+  readonly read?: SelfEditRead;
+  /** Trusted binding may retain its verified ephemeral credential owner for later authorized gates. */
+  readonly credentials?: (receipt: SelfEditPreparationReceipt) => Promise<SelfEditCredentialPort>;
   /** Existing committed job event/invalidation owner calls this; replay is checked against canonical storage. */
   readonly watch: (jobId: string, changed: () => void) => () => void;
   /** Process owner must prove all consumers it authorized stopped; direct parent exit alone is insufficient. */
@@ -39,6 +43,7 @@ interface SelfEditChildRunCommon {
   readonly parentTurnId: string;
   /** Effective grant from the existing trusted parent invocation, including turn-only caps. */
   readonly parentPermissions: AiPermissionSettings;
+  readonly parentAutoApprove?: AiToolAccess | null;
   readonly delegate: DelegateInput;
 }
 export type SelfEditChildRunInput = SelfEditChildRunCommon & (
@@ -59,8 +64,11 @@ export class SelfEditRuns {
   constructor(private readonly env: SessionEnv, private readonly caller: AiCaller, private readonly ports: SelfEditRunPorts) {}
   private service(env = this.env): SelfEditJobsService { return new SelfEditJobsService({ uow: env.uow, access: env.access, tenant: this.ports.tenant, now: () => env.clock.now() }); }
 
-  private async load(fence: SelfEditRunFence): Promise<SelfEditJob> {
-    const job = await this.service().get(this.caller, fence.jobId);
+  private inspect<T>(read: (env: SessionEnv) => Promise<T>): Promise<T> {
+    return this.ports.read ? this.ports.read(unit => read({ ...this.env, uow: unit })) : read(this.env);
+  }
+  private async load(fence: SelfEditRunFence, scope?: SessionEnv): Promise<SelfEditJob> {
+    const job = scope ? await this.service(scope).get(this.caller, fence.jobId) : await this.inspect(env => this.service(env).get(this.caller, fence.jobId));
     if (!job || job.callerId !== this.caller.id || job.attempt !== fence.attempt || job.revision !== fence.revision || job.leaseGeneration !== fence.leaseGeneration || Date.parse(job.deadline) <= this.env.clock.now().getTime()) throw new Error("Stale or unauthorized self-edit run");
     return job;
   }
@@ -108,15 +116,15 @@ export class SelfEditRuns {
       inheritEnvironment: false as const, allowedHostEnvironmentNames: [], bunArgs: ["--no-env-file"] as const, dotenvLoaders: "disabled" as const,
       provider: "fake" as const, storagePath: join(input.capture.workspacesRoot, workspace.workspaceId, "storage", "candidate.db"), network: job.authorization.executionMode,
     } };
-    const parent = await this.env.uow.sessions.get(job.sessionId);
-    const parentTurn = await this.env.uow.turns.get(input.parentTurnId);
-    const parentBinding = await this.env.uow.sessionProjects.get(job.sessionId);
-    const issue = job.issueId === null ? null : await this.env.uow.issues.get(job.tenant, job.issueId);
+    const { parent, parentTurn, parentBinding, issue } = await this.inspect(async env => ({
+      parent: await env.uow.sessions.get(job.sessionId), parentTurn: await env.uow.turns.get(input.parentTurnId),
+      parentBinding: await env.uow.sessionProjects.get(job.sessionId), issue: job.issueId === null ? null : await env.uow.issues.get(job.tenant, job.issueId),
+    }));
     if (!parent || !parentTurn || parentTurn.sessionId !== parent.id || !parentBinding || parentBinding.projectId !== input.capture.projectId || !issue || issue.sessionId !== parent.id || issue.projectId !== parentBinding.projectId || input.delegate.issue !== issue.number) throw new Error("Job parent/project/issue identity is unresolved");
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), Math.min(2147483647, Math.max(0, Date.parse(job.deadline) - this.env.clock.now().getTime())));
-    const validate = async () => {
-      const current = await this.load(job);
+    const validateInUnit = async (env?: SessionEnv) => {
+      const current = await this.load(job, env);
       if (current.phase !== job.phase || controller.signal.aborted) throw new Error("Self-edit child is no longer current");
       const git = trustedWorktreeGit();
       noLinks(workspace.rootPath);
@@ -128,17 +136,18 @@ export class SelfEditRuns {
         if (current.phase === SelfEditPhase.Proving && git(["rev-parse", "HEAD^{tree}"], workspace.rootPath) !== current.integration.treeSha) throw new Error("Final review tree changed");
       }
     };
+    const validate = () => validateInUnit();
     const abort = () => controller.abort();
     input.delegate.signal?.addEventListener("abort", abort, { once: true });
     if (input.delegate.signal?.aborted) abort();
     let unwatch = () => {};
     let execution: SelfEditExecution | undefined, binding: SelfEditChildBinding | undefined;
     try {
-      unwatch = this.ports.watch(job.jobId, () => { void validate().catch(abort); });
+      unwatch = this.ports.watch(job.jobId, () => { void this.load(job).catch(abort); });
       if (this.env.redactor === null) throw new Error("Trusted sensitive-output owner is required");
-      let credentials = SelfEditCredentials.screenOnly(this.env.redactor);
+      let credentials: SelfEditCredentialPort = SelfEditCredentials.screenOnly(this.env.redactor);
       if (builder) {
-        credentials = await SelfEditCredentials.open(input.receipt, this.env.redactor);
+        credentials = this.ports.credentials ? await this.ports.credentials(input.receipt) : await SelfEditCredentials.open(input.receipt, this.env.redactor);
         await validate();
         // The copied file is consumed only here. No implicit Bun/Vite/dotenv loader can read it in the child's cwd.
         await this.ports.preparation.cleanup(input.capture, input.receipt);
@@ -149,10 +158,11 @@ export class SelfEditRuns {
       const env: SessionEnv = { ...this.env, scrubText: text => this.env.redactor!.scrub(this.env.scrubText?.(text) ?? text) };
       const runner = new SessionDelegateRunner(env, this.ports.turns, parent.id, input.parentTurnId, input.delegate.approver, input.parentPermissions, {
         projectId: parentBinding.projectId, workspaceId: workspace.workspaceId, issueId: issue.id,
-        runtime, permissions: builder ? {} : { deny: [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash] }, validate,
+        runtime, permissions: builder ? {} : { deny: [BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash] }, autoApprove: input.parentAutoApprove ?? null, validate, validateInUnit,
         afterCommit: releaseSlot,
         beforeExecute: async ({ env: childEnv, child, childTurnId }) => {
-          await validate();
+          await this.load(job, childEnv);
+          if (controller.signal.aborted) throw new Error("Child binding cancelled");
           binding = { childSessionId: child.id, childTurnId, parentTurnId: input.parentTurnId, parentCallId: input.delegate.callId, projectId: parentBinding.projectId, workspaceId: workspace.workspaceId, issueId: issue.id };
           job = await this.service(childEnv).apply(this.event(job, { kind: builder ? SelfEditEventKind.BuilderBound : SelfEditEventKind.ReviewerBound, payload: binding }));
           runtime.bind(child.id);
@@ -177,7 +187,7 @@ export class SelfEditRuns {
       }
       return { jobId: job.jobId, attempt: job.attempt, childSessionId: binding.childSessionId, workspaceId: workspace.workspaceId, candidateSha, sourceMerged: false, role: input.role, output: aiAgentResponseOutputText(result.response), executionMode: SelfEditExecutionMode.TrustedSameUser };
     } catch {
-      const current = await this.env.uow.selfEditJobs.get(job.tenant, job.jobId);
+      const current = await this.inspect(env => env.uow.selfEditJobs.get(job.tenant, job.jobId));
       if (current?.attempt === job.attempt && (current.phase === SelfEditPhase.Editing || current.phase === SelfEditPhase.Reviewing || current.phase === SelfEditPhase.Proving)) {
         await this.service().apply(this.event(current, { kind: SelfEditEventKind.StepFailed, payload: { failureCode: "child_run_failed" } }));
         await this.env.uow.commit();
@@ -188,7 +198,7 @@ export class SelfEditRuns {
       clearTimeout(deadline);
       if (execution) await execution.aclose();
       if (binding && execution?.consumersStopped && await this.ports.confirmConsumersStopped(binding, execution)) {
-        const current = await this.env.uow.selfEditJobs.get(job.tenant, job.jobId);
+        const current = await this.inspect(env => env.uow.selfEditJobs.get(job.tenant, job.jobId));
         if (current?.attempt === job.attempt && current.phase === SelfEditPhase.Cancelling) {
           if (input.role === SelfEditRunRole.Builder) await this.ports.preparation.cleanup(input.capture, input.receipt);
           await this.service().apply(this.event(current, { kind: SelfEditEventKind.CancellationVerified, payload: { resultReceiptId: `stopped:${binding.childTurnId}`, sourceMerged: false } }));

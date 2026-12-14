@@ -3,9 +3,12 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NativeManagedOwner } from "../../scripts/selfedit/ManagedOwner";
-import { NativePromotionFence } from "../../scripts/selfedit/Lock";
+import { NativePromotionFence, canonicalSelfEditPath } from "../../scripts/selfedit/Lock";
 
 describe.skipIf(process.platform !== "win32")("canonical fence attaches retained native resource custody", () => {
+  test.each(["\\\\unreachable-fixture.invalid\\share\\repo", "\\\\?\\UNC\\unreachable-fixture.invalid\\share\\repo"])("remote root %s refuses before filesystem lookup", path => {
+    expect(() => canonicalSelfEditPath(path)).toThrow("promotion_nonlocal_path");
+  });
   let build: string; let binary: string;
   beforeAll(() => {
     build = mkdtempSync(join(tmpdir(), "managed-fence-build-")); binary = join(build, "owner.exe");

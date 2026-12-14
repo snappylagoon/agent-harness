@@ -817,6 +817,8 @@ The order (`SidecarManager.start`):
 
 Browser automation has a separate native-only capability. The guarded relay exposes only claim, receipt, bounded PNG capture and release against fixed private routes; it verifies the exact established loopback server process before sending the capability. No generic URL, headers, signer or capability getter is exposed to JavaScript. The session-owned host relay and actual native controller integration must be composed before this tier is available.
 
+Each browser custody lookup refreshes the resource generations under the retained owner birth and root file identities. Its final native request checks that scope together with the exact engine reference, endpoint generation and creation identity in one operation. An old generation or engine binding refuses; reconnect does not retain bootstrap generations as current authority.
+
 ### Building the sidecar
 
 `bun run sidecar` copies `config/plugins.consumer.yaml` to `src-tauri/resources/plugins.yaml` and builds the API program with `scripts/BuildSidecar.ts` ([COMPILED_BUILD.md](COMPILED_BUILD.md)) to `src-tauri/binaries/agent-harness-api-<target triple>[.exe]`, the name Tauri's `externalBin` requires (`apps/agent-harness-app/scripts/Triple.ts`, tested; `rustc --print host-tuple` gives the same answer on a machine with Rust). **Gap:** a compiled program cannot import a plugin by name, so the program must be handed the modules (`modules` on `createHost`, as `tests/host/compiled/Hello.ts` does). The API program's `bin.ts` does not; a sidecar entry that imports the modules the plugins file names and passes them is the missing piece, and `--entry` takes it. Until then the compile succeeds and the program fails at boot.

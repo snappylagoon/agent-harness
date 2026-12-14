@@ -1,7 +1,7 @@
 //! Browser-only private relay to the retained engine. No endpoint, headers or capability cross IPC.
 use crate::{
     browser::{BrowserControllerReference as Reference, BrowserRelay},
-    managed_desktop::{request_at, NativeDesktopState},
+    managed_desktop::NativeDesktopState,
 };
 use serde_json::{json, Value};
 use std::{
@@ -54,6 +54,7 @@ struct Custody {
     capability: String,
     port: u16,
     process: crate::supervisor::windows_owner::ProcessIdentity,
+    scope: Option<String>,
 }
 pub(crate) struct RetainedBrowserRelay {
     app: AppHandle,
@@ -63,6 +64,9 @@ impl RetainedBrowserRelay {
         Self { app }
     }
     fn custody(&self, deadline: Instant) -> Result<Option<Custody>, String> {
+        self.custody_for(deadline, false)
+    }
+    fn custody_for(&self, deadline: Instant, cleanup: bool) -> Result<Option<Custody>, String> {
         remaining(deadline)?;
         let Some(registration) = self
             .app
@@ -71,7 +75,39 @@ impl RetainedBrowserRelay {
         else {
             return Ok(None);
         };
-        let reply = request_at(&registration, &["BROWSER_PRIVATE".into()], deadline)?;
+        let scope = crate::desktop_scope::RetainedScope {
+            pipe_name: &registration.pipe_name,
+            owner: crate::supervisor::windows_owner::ProcessIdentity {
+                pid: registration.owner.pid,
+                created_at: registration
+                    .owner
+                    .created_at
+                    .parse()
+                    .map_err(|_| failure())?,
+            },
+            source_file_id: &registration.source_file_id,
+            deployment_file_id: &registration.deployment_file_id,
+            source_generation: registration.source_generation,
+            generation: registration.generation,
+        };
+        let (reply,cleanup_scope)=if cleanup {
+            let pipe=format!("{}-browser-cleanup",registration.pipe_name);
+            let observed=crate::supervisor::windows_owner::private_owner_request(&pipe,&scope.owner,"OBSERVE",deadline).map_err(|_|failure())?;
+            let fields:Vec<_>=observed.split(' ').collect();
+            if fields.len()!=9||fields[0]!="SCOPE"||fields[1].parse::<u64>().ok().filter(|n|*n>=registration.source_generation).is_none()||fields[2].parse::<u64>().ok().filter(|n|*n>=registration.generation).is_none(){return Err(failure())}
+            let exact=observed.strip_prefix("SCOPE ").ok_or_else(failure)?;
+            let reply=crate::supervisor::windows_owner::private_owner_request(&pipe,&scope.owner,&format!("PRIVATE {exact}"),deadline).map_err(|_|failure())?;
+            (reply,Some(exact.to_string()))
+        }else{
+        let (_, offer) = crate::managed_desktop::current_at(&registration, deadline)?;
+        (crate::desktop_scope::browser_custody_for(
+            &scope,
+            &offer.engine_binding()?,
+            deadline,
+            cleanup,
+        )
+        .map_err(|_| failure())?,None)
+        };
         let p: Vec<_> = reply.split(' ').collect();
         if p.len() != 7 || p[0] != "BROWSER" {
             return Err(failure());
@@ -108,10 +144,19 @@ impl RetainedBrowserRelay {
                 pid: p[5].parse().map_err(|_| failure())?,
                 created_at: p[6].parse().map_err(|_| failure())?,
             },
+            scope: cleanup_scope,
         }))
     }
     fn matching(&self, reference: &Reference, deadline: Instant) -> Result<Custody, String> {
-        let custody = self.custody(deadline)?.ok_or_else(failure)?;
+        self.matching_for(reference, deadline, false)
+    }
+    fn matching_for(
+        &self,
+        reference: &Reference,
+        deadline: Instant,
+        cleanup: bool,
+    ) -> Result<Custody, String> {
+        let custody = self.custody_for(deadline, cleanup)?.ok_or_else(failure)?;
         if custody.reference.controller_instance_id != reference.controller_instance_id
             || custody.reference.controller_epoch != reference.controller_epoch
         {
@@ -131,7 +176,8 @@ impl RetainedBrowserRelay {
         if body.len() > if binary { MAX_PNG } else { 128 * 1024 } {
             return Err(failure());
         }
-        let custody = self.matching(reference, deadline)?;
+        let cleanup = matches!(verb, "release" | "page-release");
+        let custody = self.matching_for(reference, deadline, cleanup)?;
         let address = SocketAddr::from((Ipv4Addr::LOCALHOST, custody.port));
         let mut stream =
             TcpStream::connect_timeout(&address, remaining(deadline)?).map_err(|_| failure())?;
@@ -178,8 +224,8 @@ impl RetainedBrowserRelay {
             response.extend_from_slice(&chunk[..count]);
         }
         // Refuse a response from a retired registration, even when the old connection completed.
-        let current = self.matching(reference, deadline)?;
-        if current.process != custody.process || current.port != custody.port {
+        let current = self.matching_for(reference, deadline, cleanup)?;
+        if current.process != custody.process || current.port != custody.port || current.scope!=custody.scope {
             return Err(failure());
         }
         decode_response(&response)
@@ -344,6 +390,17 @@ impl BrowserRelay for RetainedBrowserRelay {
         let body = serde_json::to_vec(value).map_err(|_| failure())?;
         if self
             .post(&reference, "release", "", &body, false, deadline)?
+            .is_some()
+        {
+            return Err(failure());
+        }
+        Ok(())
+    }
+    fn page_release(&self, value: &Value, deadline: Instant) -> Result<(), String> {
+        let reference = Self::reference_of(value)?;
+        let body = serde_json::to_vec(value).map_err(|_| failure())?;
+        if self
+            .post(&reference, "page-release", "", &body, false, deadline)?
             .is_some()
         {
             return Err(failure());

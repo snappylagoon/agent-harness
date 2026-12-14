@@ -20,6 +20,84 @@ use std::{
 fn refused() -> io::Error {
     io::Error::other("managed_owner_refused")
 }
+// The engine still owns full schema parsing. This closed tag reader rejects escaped
+// or duplicate root property names so a native freeze cannot be disguised as observe.
+fn control_kind(input: &str) -> io::Result<&str> {
+    let b = input.as_bytes();
+    let mut i = 0;
+    let mut depth = 0u32;
+    let mut kind = None;
+    while i < b.len() {
+        match b[i] {
+            b'{' => {
+                depth += 1;
+                i += 1;
+            }
+            b'}' => {
+                depth = depth.checked_sub(1).ok_or_else(refused)?;
+                i += 1;
+            }
+            b'"' => {
+                let start = i + 1;
+                i += 1;
+                let mut escaped = false;
+                while i < b.len() {
+                    if b[i] == b'\\' {
+                        escaped = true;
+                        i += 2;
+                    } else if b[i] == b'"' {
+                        break;
+                    } else {
+                        i += 1;
+                    }
+                }
+                if i >= b.len() {
+                    return Err(refused());
+                }
+                let end = i;
+                i += 1;
+                let mut next = i;
+                while next < b.len() && b[next].is_ascii_whitespace() {
+                    next += 1;
+                }
+                if depth == 1 && b.get(next) == Some(&b':') {
+                    if escaped {
+                        return Err(refused());
+                    }
+                    if &input[start..end] == "kind" {
+                        if kind.is_some() {
+                            return Err(refused());
+                        }
+                        next += 1;
+                        while next < b.len() && b[next].is_ascii_whitespace() {
+                            next += 1;
+                        }
+                        if b.get(next) != Some(&b'"') {
+                            return Err(refused());
+                        }
+                        let value = next + 1;
+                        next = value;
+                        while next < b.len() && b[next] != b'"' {
+                            if b[next] == b'\\' {
+                                return Err(refused());
+                            }
+                            next += 1;
+                        }
+                        if next >= b.len() {
+                            return Err(refused());
+                        }
+                        kind = Some(&input[value..next]);
+                    }
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    if depth != 0 {
+        return Err(refused());
+    }
+    kind.ok_or_else(refused)
+}
 fn id(value: &str) -> io::Result<&str> {
     if value.is_empty()
         || value.len() > 100
@@ -152,6 +230,15 @@ type ControllerPublisher = Arc<(Mutex<Option<ControllerStatus>>, Condvar)>;
 struct DesktopEvents {
     revision: u64,
     event: Option<String>,
+    acknowledged: Option<DesktopAck>,
+}
+struct DesktopAck {
+    sg: u64,
+    dg: u64,
+    connection: String,
+    generation: u64,
+    birth: ProcessIdentity,
+    metadata: String,
 }
 type DesktopPublisher = Arc<(Mutex<DesktopEvents>, Condvar)>;
 fn publish_desktop(publisher: &DesktopPublisher, kind: &str, metadata: &str) -> io::Result<()> {
@@ -165,6 +252,7 @@ fn publish_desktop(publisher: &DesktopPublisher, kind: &str, metadata: &str) -> 
         "{{\"kind\":\"{kind}\",\"revision\":{},\"offer\":{metadata}}}",
         state.revision
     ));
+    state.acknowledged = None;
     publisher.1.notify_all();
     Ok(())
 }
@@ -231,6 +319,53 @@ struct Owner<'a> {
     pins: Vec<File>,
 }
 impl Owner<'_> {
+    fn begin_browser_cleanup(&mut self, deadline: Instant) -> io::Result<String> {
+        let Some(live) = self.live.as_ref() else {
+            return if self.browser.bootstrap().is_none() {
+                Ok("CLEAN".into())
+            } else {
+                Err(refused())
+            };
+        };
+        let retiring = self.browser.bootstrap();
+        let Some(id) =
+            self.browser
+                .begin_cleanup(&live.engine, self.sg, self.dg, live.generation)?
+        else {
+            return Ok("CLEAN".into());
+        };
+        if let Some(retiring) = retiring {
+            let request_id = format!(
+                "browser-close-{}",
+                super::native::reviewed_artifact::random_reference()?
+            );
+            let expires = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|_| refused())?
+                .as_millis()
+                + deadline
+                    .checked_duration_since(Instant::now())
+                    .ok_or_else(refused)?
+                    .as_millis();
+            live.engine.write_control(&format!("{{\"request_id\":\"{request_id}\",\"receipt_id\":\"{}\",\"generation\":{},\"deadline\":{expires},\"kind\":\"browser_controller_close_inputs\",\"native_drain_id\":\"{id}\",\"reference\":{}}}",live.connection_ref,live.generation,retiring.reference_json()),deadline)?;
+            let correlation = format!("\"request_id\":\"{request_id}\"");
+            loop {
+                let reply = live.engine.read_metadata(deadline)?;
+                if reply.contains(&correlation) {
+                    if !reply.contains("\"ok\":true") {
+                        return Err(refused());
+                    }
+                    self.browser.host_closed(&id)?;
+                    break;
+                }
+            }
+        }
+        if self.browser.cleanup_completed(&id)? {
+            Ok("CLEAN".into())
+        } else {
+            Ok(format!("DRAIN {id}"))
+        }
+    }
     fn birth(&self, launch: &str) -> io::Result<(u64, ProcessIdentity, String)> {
         self.named_birth("engine", launch)
     }
@@ -316,30 +451,67 @@ impl Owner<'_> {
                     | "OBSERVE"
                     | "LISTEN"
                     | "CONTROLLER_OBSERVE"
+                    | "CONTROLLER_ACCOUNTING"
                     | "CLIENT_ACK_QUERY"
                     | "CLIENT_OBSERVE"
                     | "CLIENT_REBIND"
             );
             if let Some(client) = slot.as_ref() {
                 if !read_only && !client.accepts(caller) {
-                    let controller = self.controller.as_ref().ok_or_else(refused)?;
-                    if !controller.engine.contains_process(caller)?
-                        || (!matches!(controller.phase()?, ControllerPhase::Bootstrapped)
-                            && p[4] != "PIN")
+                    if p[4] == "BROWSER_DRAIN"
+                        && self.live.as_ref().is_some_and(|live| {
+                            live.engine.contains_process(caller).unwrap_or(false)
+                        })
                     {
-                        return Err(refused());
+                    } else {
+                        let controller = self.controller.as_ref().ok_or_else(refused)?;
+                        if !controller.engine.contains_process(caller)?
+                            || (!matches!(controller.phase()?, ControllerPhase::Bootstrapped)
+                                && p[4] != "PIN")
+                        {
+                            return Err(refused());
+                        }
                     }
                 }
             }
         }
         match p[4] {
+            "DRIVER_ENDPOINT" if p.len() == 9 => {
+                let controller = self.controller.as_ref().ok_or_else(refused)?;
+                if !matches!(controller.phase()?, ControllerPhase::Bootstrapped)
+                    || !controller.engine.contains_process(caller)?
+                {
+                    return Err(refused());
+                }
+                let live = self
+                    .live
+                    .as_ref()
+                    .filter(|live| live.launch_id == p[5] && live.engine.main_running())
+                    .ok_or_else(refused)?;
+                let birth = live.engine.identity();
+                if number(p[6])? != live.generation
+                    || number(p[7])? != u64::from(birth.pid)
+                    || birth_number(p[8])? != birth.created_at
+                {
+                    return Err(refused());
+                }
+                Ok(format!(
+                    "CONNECTION {} {}",
+                    hex(&live.listening),
+                    hex(&live.private_token)
+                ))
+            }
+            "BROWSER_DRAIN" if p.len() == 5 => self.begin_browser_cleanup(deadline),
             "BROWSER_REVOKE" if p.len() == 5 => {
                 self.browser.assert_desktop(caller)?;
-                self.browser.revoke()?;
+                self.browser.close_inputs()?;
                 Ok("BROWSER_REVOKED".into())
             }
             "BROWSER_ROTATE" if p.len() == 5 => {
                 self.browser.assert_desktop(caller)?;
+                if self.browser.requires_cleanup()? {
+                    return Err(refused());
+                }
                 let live = self
                     .live
                     .as_mut()
@@ -354,6 +526,25 @@ impl Owner<'_> {
                                 .is_some_and(|count| count > 0)
                     })
                     .ok_or_else(refused)?;
+                if let Some(retiring) = self.browser.bootstrap() {
+                    let request_id = format!("browser-retire-{}", retiring.epoch);
+                    let expires = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_err(|_| refused())?
+                        .as_millis()
+                        + u128::from(timeout);
+                    live.engine.write_control(&format!("{{\"request_id\":\"{request_id}\",\"receipt_id\":\"{}\",\"generation\":{},\"deadline\":{expires},\"kind\":\"browser_controller_revoke\",\"reference\":{}}}",live.connection_ref,live.generation,retiring.reference_json()),deadline)?;
+                    let correlation = format!("\"request_id\":\"{request_id}\"");
+                    loop {
+                        let reply = live.engine.read_metadata(deadline)?;
+                        if reply.contains(&correlation) {
+                            if !reply.contains("\"ok\":true") {
+                                return Err(refused());
+                            }
+                            break;
+                        }
+                    }
+                }
                 let bootstrap = self.browser.rotate()?.ok_or_else(refused)?;
                 self.browser.bind(&live.engine)?;
                 let request_id = format!(
@@ -379,8 +570,10 @@ impl Owner<'_> {
                 }
                 Ok("BROWSER_ROTATED".into())
             }
-            "BROWSER_PRIVATE" if p.len() == 5 => {
-                let (bootstrap, birth) = self.browser.private(caller)?;
+            "BROWSER_PRIVATE" | "BROWSER_PRIVATE_CLEANUP" if p.len() == 9 => {
+                let (bootstrap, birth) = self
+                    .browser
+                    .private_for(caller, p[4] == "BROWSER_PRIVATE_CLEANUP")?;
                 let live = self
                     .live
                     .as_ref()
@@ -392,6 +585,13 @@ impl Owner<'_> {
                                 .is_some_and(|offer| offer.release_fact)
                     })
                     .ok_or_else(refused)?;
+                if unhex(p[5])? != live.connection_ref
+                    || number(p[6])? != live.generation
+                    || number(p[7])? != u64::from(birth.pid)
+                    || birth_number(p[8])? != birth.created_at
+                {
+                    return Err(refused());
+                }
                 Ok(format!(
                     "BROWSER {} {} {} {}",
                     bootstrap.private_frame(),
@@ -409,7 +609,8 @@ impl Owner<'_> {
                     changed
                 };
                 if changed {
-                    self.browser.revoke()?;
+                    self.browser.close_inputs()?;
+                    self.desktop.0.lock().map_err(|_| refused())?.acknowledged = None;
                 }
                 if changed {
                     if let Some(live) = &mut self.live {
@@ -448,6 +649,9 @@ impl Owner<'_> {
                 self.identity.pid, self.identity.created_at, self.sg, self.dg
             )),
             "BEGIN" | "BEGIN_RESULT" if p.len() == 8 => {
+                if p[4] == "BEGIN" && self.browser.pending_cleanup()? {
+                    return Err(refused());
+                }
                 let controller = self.controller.as_ref().ok_or_else(refused)?;
                 let controller_birth = controller.engine.identity();
                 let controller_generation = controller.generation;
@@ -514,6 +718,7 @@ impl Owner<'_> {
                 self.dg = advance_counter(self.deployment)?;
                 if let Some(live) = &mut self.live {
                     live.client_offer = None;
+                    if !live.listening.is_empty(){self.browser.publish_cleanup_scope(self.sg,self.dg,&live.connection_ref,live.generation,&live.listening)?;}
                 }
                 let mut file = OpenOptions::new()
                     .write(true)
@@ -668,6 +873,7 @@ impl Owner<'_> {
                 });
                 let live = self.live.as_mut().unwrap();
                 live.listening = live.engine.read_metadata(deadline)?;
+                self.browser.publish_cleanup_scope(self.sg,self.dg,&live.connection_ref,live.generation,&live.listening)?;
                 Ok(format!(
                     "STARTED {generation} {} {} {}",
                     live.engine.identity().pid,
@@ -680,6 +886,14 @@ impl Owner<'_> {
                 if number(p[6])? != u64::from(birth.pid) || birth_number(p[7])? != birth.created_at
                 {
                     return Err(refused());
+                }
+                if self
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| live.launch_id == p[5])
+                    && self.browser.requires_cleanup()?
+                {
+                    return self.begin_browser_cleanup(deadline);
                 }
                 if let Some(live) = &mut self.live {
                     if live.launch_id == p[5] {
@@ -860,7 +1074,7 @@ impl Owner<'_> {
                                 return Err(refused());
                             }
                         }
-                        if live.bootstrap {
+                        if live.bootstrap && !offer.release_fact {
                             let request_id = format!(
                                 "bootstrap-ack-{}",
                                 std::time::SystemTime::now()
@@ -888,6 +1102,16 @@ impl Owner<'_> {
                             }
                         }
                         offer.acknowledged = true;
+                        self.desktop.0.lock().map_err(|_| refused())?.acknowledged =
+                            Some(DesktopAck {
+                                sg: self.sg,
+                                dg: self.dg,
+                                connection: live.connection_ref.clone(),
+                                generation: live.generation,
+                                birth: live.engine.identity(),
+                                metadata: offer.metadata.clone(),
+                            });
+                        self.desktop.1.notify_all();
                         Ok(format!("ACK {}", hex(&offer.metadata)))
                     }
                     _ if offer.acknowledged
@@ -905,7 +1129,27 @@ impl Owner<'_> {
                 }
             }
             "CONTROL" if p.len() == 8 => {
-                self.browser.revoke()?;
+                let mut input = unhex(p[7])?;
+                if !self
+                    .live
+                    .as_ref()
+                    .is_some_and(|live| live.launch_id == p[5] && live.engine.main_running())
+                {
+                    return Err(refused());
+                }
+                let cleanup = if control_kind(&input)? == "freeze" {
+                    let live = self.live.as_ref().unwrap();
+                    self.browser
+                        .begin_cleanup(&live.engine, self.sg, self.dg, live.generation)?
+                } else {
+                    None
+                };
+                if let Some(id) = &cleanup {
+                    input = format!(
+                        "{},\"browser_cleanup_id\":\"{id}\"}}",
+                        input.trim_end().strip_suffix('}').ok_or_else(refused)?
+                    );
+                }
                 let live = self
                     .live
                     .as_mut()
@@ -922,12 +1166,16 @@ impl Owner<'_> {
                 {
                     return Err(refused());
                 }
-                let input = unhex(p[7])?;
                 live.engine.write_control(&input, deadline)?;
                 let correlation = format!("\"request_id\":\"{}\"", p[6]);
                 loop {
                     let reply = live.engine.read_metadata(deadline)?;
                     if reply.contains(&correlation) {
+                        if reply.contains("\"ok\":true") {
+                            if let Some(id) = &cleanup {
+                                self.browser.host_closed(id)?;
+                            }
+                        }
                         if reply.contains("\"ok\":true") && reply.contains("\"kind\":\"release\"") {
                             if let Some(offer) = &mut live.client_offer {
                                 offer.release_fact = true;
@@ -939,6 +1187,9 @@ impl Owner<'_> {
                 }
             }
             "SHUTDOWN" if p.len() == 5 => {
+                if self.browser.requires_cleanup()? {
+                    return self.begin_browser_cleanup(deadline);
+                }
                 self.browser.revoke()?;
                 if let Some(live) = &mut self.live {
                     live.engine.stop(&live.engine.identity(), deadline)?;
@@ -1160,17 +1411,38 @@ impl Owner<'_> {
                     controller.generation, birth.pid, birth.created_at
                 ))
             }
-            "CONTROLLER_OBSERVE" if p.len() == 6 => {
+            "CONTROLLER_OBSERVE" | "CONTROLLER_ACCOUNTING" if p.len() == 6 => {
                 let (generation, birth, job) = self.named_birth("controller", p[5])?;
                 match observe_recorded_job(&job) {
                     JobObservation::Stopped => Ok(format!(
                         "STOPPED {generation} {} {}",
                         birth.pid, birth.created_at
                     )),
-                    JobObservation::Running(count) => Ok(format!(
-                        "RUNNING {generation} {} {} {count}",
-                        birth.pid, birth.created_at
-                    )),
+                    JobObservation::Running(_)
+                        if self.controller.as_ref().is_some_and(|controller| {
+                            controller.launch_id == p[5] && !controller.engine.main_running()
+                        }) =>
+                    {
+                        Ok("UNKNOWN".into())
+                    }
+                    JobObservation::Running(count) => {
+                        if p[4] == "CONTROLLER_OBSERVE" {
+                            return Ok(format!(
+                                "RUNNING {generation} {} {} {count}",
+                                birth.pid, birth.created_at
+                            ));
+                        }
+                        let controller = self
+                            .controller
+                            .as_ref()
+                            .filter(|c| c.launch_id == p[5])
+                            .ok_or_else(refused)?;
+                        let included = u8::from(controller.engine.contains_process(caller)?);
+                        Ok(format!(
+                            "RUNNING {generation} {} {} {count} {included} {} {}",
+                            birth.pid, birth.created_at, caller.pid, caller.created_at
+                        ))
+                    }
                     JobObservation::Unknown => Ok("UNKNOWN".into()),
                 }
             }
@@ -1243,6 +1515,74 @@ pub fn serve(
     let desktop: DesktopPublisher =
         Arc::new((Mutex::new(DesktopEvents::default()), Condvar::new()));
     let subscriber = desktop.clone();
+    let mut ack_pipe = RestrictedPipe::create(&format!("{name}-desktop-ack"))?;
+    let ack = desktop.clone();
+    thread::spawn(move || loop {
+        let _ =
+            ack_pipe.exchange_from(Instant::now() + Duration::from_secs(31), |frame, caller| {
+                let p: Vec<_> = frame.split(' ').collect();
+                if p.len() != 7 || p[0] != "WAIT" {
+                    return "REFUSED".into();
+                }
+                let parsed = (|| -> io::Result<_> {
+                    Ok((
+                        number(p[1])?,
+                        number(p[2])?,
+                        unhex(p[3])?,
+                        number(p[4])?,
+                        number(p[5])?,
+                        birth_number(p[6])?,
+                    ))
+                })();
+                let Ok((sg, dg, connection, generation, pid, birth)) = parsed else {
+                    return "REFUSED".into();
+                };
+                let matches = |state: &DesktopEvents| {
+                    state.acknowledged.as_ref().is_some_and(|a| {
+                        a.sg == sg
+                            && a.dg == dg
+                            && a.connection == connection
+                            && a.generation == generation
+                            && u64::from(a.birth.pid) == pid
+                            && a.birth.created_at == birth
+                    })
+                };
+                let cancelled = Arc::new(std::sync::atomic::AtomicBool::new(false));
+                let monitor = cancelled.clone();
+                let notify = ack.clone();
+                thread::spawn(move || {
+                    if super::native::windows_owner::wait_process_exit(
+                        &caller,
+                        Instant::now() + Duration::from_secs(26),
+                    )
+                    .unwrap_or(true)
+                    {
+                        if let Ok(_state) = notify.0.lock() {
+                            monitor.store(true, std::sync::atomic::Ordering::SeqCst);
+                            notify.1.notify_all();
+                        }
+                    }
+                });
+                let Ok(state) = ack.0.lock() else {
+                    return "REFUSED".into();
+                };
+                let Ok((state, _)) =
+                    ack.1
+                        .wait_timeout_while(state, Duration::from_secs(25), |state| {
+                            !cancelled.load(std::sync::atomic::Ordering::SeqCst) && !matches(state)
+                        })
+                else {
+                    return "REFUSED".into();
+                };
+                if cancelled.load(std::sync::atomic::Ordering::SeqCst) || !matches(&state) {
+                    return "REFUSED".into();
+                }
+                format!(
+                    "ACK {}",
+                    hex(&state.acknowledged.as_ref().unwrap().metadata)
+                )
+            });
+    });
     thread::spawn(move || loop {
         let _ = desktop_pipe.exchange(Instant::now() + Duration::from_secs(31), |frame| {
             let Some(after) = frame
@@ -1328,5 +1668,29 @@ pub fn serve(
             return Ok(());
         }
         // Client/session disappearance does not drop the kernel leases or engine stdio owner.
+    }
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn native_control_tag_is_root_exact_and_cannot_hide_a_freeze() {
+        for value in [
+            r#"{"kind":"freeze"}"#,
+            r#"{ "caller":{"kind":"agent"}, "kind" : "freeze" }"#,
+        ] {
+            assert_eq!(control_kind(value).unwrap(), "freeze");
+        }
+        for value in [
+            r#"{"kind":"observe","kind":"freeze"}"#,
+            r#"{"kind":"observe","\u006bind":"freeze"}"#,
+            r#"{"kind":"free\u007ae"}"#,
+        ] {
+            assert!(control_kind(value).is_err());
+        }
+        assert_eq!(
+            control_kind(r#"{"message":"\"kind\":\"freeze\"","kind":"observe"}"#).unwrap(),
+            "observe"
+        );
     }
 }

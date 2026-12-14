@@ -10,6 +10,7 @@
     "./selfedit": "./src/selfedit/Prepare.ts",
     "./selfedit/Runs": "./src/selfedit/Runs.ts",
     "./selfedit/Process": "./src/selfedit/Process.ts",
+    "./selfedit/Bindings": "./src/selfedit/Bindings.ts",
     "./files/Extractor": "./src/files/Extractor.ts",
     "./files/ExtractWorker": "./src/files/ExtractWorker.ts",
     "./auth/Authenticator": "./src/auth/Authenticator.ts",

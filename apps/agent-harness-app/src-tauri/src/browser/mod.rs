@@ -8,6 +8,8 @@ mod automation;
 #[cfg(windows)]
 mod automation_cleanup;
 #[cfg(windows)]
+mod automation_capture;
+#[cfg(windows)]
 pub(crate) use automation::{close_automation,BrowserPageDrain};
 pub(crate) use automation_contract::Reference as BrowserControllerReference;
 pub(crate) use automation_relay::{install_relay, BrowserRelay};

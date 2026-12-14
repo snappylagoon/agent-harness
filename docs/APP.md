@@ -980,3 +980,5 @@ The pilot passes focused locale, preference, rapid-selection, draft, formatter a
 
 
 Message bubbles retain ordered attachment references from each user message in both live feeds and stored history, including attachment-only messages and later user messages. Raster images show previews; text has a plain-text preview, and other supported files have metadata cards and file-detail links. Preview reads use the authenticated SDK, with mount-owned object URLs, cancellation and unavailable-file states. They do not infer ownership from the session file listing. See FILES.md.
+
+**The BDD scenarios in their own process.** `tests/bdd/Fake.bdd.test.ts` runs about 460 scenarios in one file, one after the other. Behind the rest of the suite in one process, the run passed 25 minutes before the last 100 scenarios (search on libSQL and PostgreSQL) had started, so a 1500 s ceiling cut it off without totals. `bun run test` therefore ignores that file in the first run and runs it as its own step (`bun run bdd` runs it alone); give the whole `bun run test` a ceiling of at least 3000 s, and read the `[n/460]` progress lines of the log.

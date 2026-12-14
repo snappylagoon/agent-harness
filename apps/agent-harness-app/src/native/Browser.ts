@@ -16,6 +16,10 @@ export function nativeBrowser(): BrowserAdapter {
   const adapter: BrowserAdapter = {
     automation:{
       async prepare(actionId){
+        // A renderer channel rebind retires native surfaces and claims. Bind it
+        // before obtaining the first private claim, never during its allocation.
+        connection ??= invoke<void>("browser_connect", { adapterId, facts });
+        await connection;
         const value=await invoke<{identity:unknown;action_id:string;action:unknown;scope_key:string;deadline_at:number}>("browser_control",{operation:{kind:"prepare",action_id:actionId}});
         const identity=fromWire(BrowserControllerIdentityWireSchema,BrowserControllerIdentityWireSchema.parse(value.identity));
         const action=fromWire(BrowserActionWireSchema,BrowserActionWireSchema.parse(value.action));
@@ -27,6 +31,7 @@ export function nativeBrowser(): BrowserAdapter {
         return browserActionReceipt(fromWire(BrowserActionReceiptWireSchema,BrowserActionReceiptWireSchema.parse(value)));
       },
       async cancel(actionId){await invoke("browser_control",{operation:{kind:"cancel",action_id:actionId}});},
+      async revokeGrant(grantId){await invoke("browser_control",{operation:{kind:"revoke_grant",grant_id:grantId}});},
       async reset(){await invoke("browser_control",{operation:{kind:"reset"}});},
     },
     command(command) {

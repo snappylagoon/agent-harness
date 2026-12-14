@@ -81,6 +81,33 @@ struct Surface {
     command: Command,
     revision: Cell<u64>,
     facts: Rc<Facts>,
+    close_status:Cell<ControllerClosure>,
+}
+#[derive(Clone,Copy)]
+enum ControllerClosure { Open, Closed, Unconfirmed }
+impl Surface{
+    fn close_automation(&self)->bool{
+        if !matches!(&self.command.action,Action::Create{automation_action_id:Some(_),..}){return true;}
+        let closed=match self.close_status.get(){
+            ControllerClosure::Closed=>true,ControllerClosure::Unconfirmed=>false,
+            ControllerClosure::Open=>{self.close_status.set(ControllerClosure::Unconfirmed);let closed=unsafe{self.view.controller().Close().is_ok()};if closed{self.close_status.set(ControllerClosure::Closed);}closed}
+        };
+        super::automation::closing(&self.command.instance_id,closed);closed
+    }
+}
+impl Drop for Surface{
+    fn drop(&mut self){
+        if matches!(&self.command.action,Action::Create{automation_action_id:Some(_),..}){
+            self.close_automation();
+            super::automation::disposed(&self.command.instance_id);
+        }
+    }
+}
+struct CreatingAutomation {instance:Option<String>,controller:ICoreWebView2Controller}
+impl Drop for CreatingAutomation{
+    fn drop(&mut self){if let Some(instance)=&self.instance{
+        let closed=unsafe{self.controller.Close().is_ok()};super::automation::closing(instance,closed);super::automation::disposed(instance);
+    }}
 }
 #[derive(Clone, Debug)]
 enum Navigation {
@@ -377,6 +404,8 @@ fn create(
         })
         .build_as_child(window)
         .map_err(|e| e.to_string())?;
+    let mut allocation=CreatingAutomation{instance:automation_action_id.as_ref().map(|_|command.instance_id.clone()),controller:view.controller()};
+    if automation_action_id.is_some(){super::automation::retain(&command.instance_id,&view)?;}
     unsafe {
         let controller = view.controller();
         let mut focus_token = 0;
@@ -659,11 +688,13 @@ fn create(
     geometry(&view, initial_geometry)?;
     super::automation::visibility(&command.instance_id,initial_geometry.visible&&initial_geometry.width>0.&&initial_geometry.height>0.);
     view.load_url(url).map_err(|e| e.to_string())?;
+    allocation.instance=None;
     Ok(Surface {
         view,
         command: command.clone(),
         revision: Cell::new(initial_geometry.revision),
         facts,
+        close_status:Cell::new(ControllerClosure::Open),
     })
 }
 /// Wry construction and COM calls pump the Windows message loop. Never hold a registry borrow across one.
@@ -884,25 +915,29 @@ pub(crate) fn close_all() {
 }
 
 pub(super) fn automation_core(instance:&str)->Result<ICoreWebView2,String>{
-    REGISTRY.with(|all|match all.borrow().get(instance){Some(Slot::Live(s))=>Ok(s.view.webview()),_=>Err("Owned browser not ready".into())})
+    Ok(automation_surface(instance)?.view.webview())
+}
+fn automation_surface(instance:&str)->Result<Rc<Surface>,String>{
+    REGISTRY.with(|all|match all.borrow().get(instance){Some(Slot::Live(s))=>Ok(s.clone()),_=>Err("Owned browser not ready".into())})
 }
 pub(super) fn automation_location(instance:&str)->Result<(String,String),String>{unsafe{
     let core=automation_core(instance)?;let mut url=PWSTR::null();core.Source(&mut url).map_err(|e|e.to_string())?;
     let url=take_pwstr(url);let mut title=PWSTR::null();core.DocumentTitle(&mut title).map_err(|e|e.to_string())?;Ok((url,take_pwstr(title)))
 }}
 pub(super) fn automation_viewport(instance:&str)->Result<(f64,f64),String>{
-    REGISTRY.with(|all|match all.borrow().get(instance){Some(Slot::Live(s))=>unsafe{
+    let s=automation_surface(instance)?;unsafe{
         let mut visible=Default::default();s.view.controller().IsVisible(&mut visible).map_err(|e|e.to_string())?;if !visible.as_bool(){return Err("Hidden owned browser".into());}
         let mut bounds=::windows::Win32::Foundation::RECT::default();s.view.controller().Bounds(&mut bounds).map_err(|e|e.to_string())?;
         // CDP input uses CSS pixels; WebView2 bounds are physical pixels.
         let mut scale=1.;s.view.controller().cast::<ICoreWebView2Controller3>().and_then(|c|c.RasterizationScale(&mut scale)).map_err(|e|e.to_string())?;
         Ok(((bounds.right-bounds.left) as f64/scale,(bounds.bottom-bounds.top) as f64/scale))
-    },_=>Err("Owned browser unavailable".into())})
+    }
 }
 pub(super) fn automation_close(instance:&str)->Result<(),String>{
     let removed=REGISTRY.with(|all|all.borrow_mut().remove(instance));
-    if let Some(Slot::Live(s))=&removed{s.facts.requests.close(&s.facts);s.facts.send(serde_json::json!({"kind":"closed"}));}
-    drop(removed);super::automation::disposed(instance);Ok(())
+    let mut closed=true;
+    if let Some(Slot::Live(s))=&removed{closed=s.close_automation();s.facts.requests.close(&s.facts);s.facts.send(serde_json::json!({"kind":"closed"}));}
+    drop(removed);super::automation::disposed(instance);if closed{Ok(())}else{Err("Owned native controller close unconfirmed".into())}
 }
 
 pub(super) fn expire_request(instance: &str, request_id: &str) {

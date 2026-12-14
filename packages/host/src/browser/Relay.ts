@@ -1,14 +1,15 @@
-import type { BrowserControllerRelay, BrowserControllerReference, BrowserControllerOperation, BrowserActionReceipt, BrowserCaptureRelease } from "@agent-harness/protocol/BrowserAutomation";
-import { claimBrowserAction, acceptBrowserReceipt, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
+import type { BrowserControllerRelay, BrowserControllerReference, BrowserControllerOperation, BrowserActionReceipt, BrowserCaptureRelease, BrowserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
+import { claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
 /** Host-only relay. Native credentials stay in the API bridge; this owner receives detached controller references only. */
 export class HostBrowserAutomationRelay implements BrowserControllerRelay {
-  private reference: BrowserControllerReference | null = null;
+  private binding: { phase: "active" | "closing"; reference: BrowserControllerReference } | null = null;
   constructor(private readonly transaction: AutomationTransactions, private readonly tenant: () => string) {}
-  readonly bindController = (reference: BrowserControllerReference | null): void => { this.reference = reference === null ? null : Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }); };
-  authority(): BrowserServiceAuthority { return { tenant: this.tenant(), controller: this.reference, fixtureLive: () => false }; }
-  private check(reference: BrowserControllerReference, operation: BrowserControllerOperation) {
+  readonly bindController = (reference: BrowserControllerReference | null): void => { this.binding = reference === null ? null : { phase: "active", reference: Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }) }; };
+  readonly closeInputs = async (): Promise<void> => { if (this.binding !== null) this.binding = { ...this.binding, phase: "closing" }; };
+  authority(): BrowserServiceAuthority { return { tenant: this.tenant(), controller: this.binding?.phase === "active" ? this.binding.reference : null, cleanupController: this.binding?.reference ?? null, fixtureLive: () => false }; }
+  private check(reference: BrowserControllerReference, operation: BrowserControllerOperation, cleanup = false) {
     operation.signal.throwIfAborted();
-    if (this.reference?.controllerInstanceId !== reference.controllerInstanceId || this.reference.controllerEpoch !== reference.controllerEpoch) throw new Error("browser controller reference unavailable");
+    if (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch || !cleanup && this.binding.phase !== "active") throw new Error("browser controller reference unavailable");
   }
   async claim(reference: BrowserControllerReference, actionId: string, operation: BrowserControllerOperation) {
     await operation.assertCurrent(); this.check(reference, operation);
@@ -33,4 +34,12 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
     throw new Error("browser capture persistence unavailable");
   }
   async release(_receipt: BrowserCaptureRelease, _operation: BrowserControllerOperation): Promise<void> { throw new Error("browser capture persistence unavailable"); }
+  async pageRelease(receipt: BrowserPageRelease, operation: BrowserControllerOperation): Promise<void> {
+    await operation.assertCurrent(); this.check(receipt.identity, operation, true);
+    await this.transaction(async env => {
+      this.check(receipt.identity, operation, true);
+      if (await acceptBrowserPageRelease(env, receipt, this.authority()) === null) throw new Error("browser page cleanup refused");
+      this.check(receipt.identity, operation, true);
+    });
+  }
 }

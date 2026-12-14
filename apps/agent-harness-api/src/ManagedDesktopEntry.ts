@@ -3,6 +3,15 @@ import { desktopArguments, desktopRows } from "./DesktopProfile";
 import { bundledOptions } from "./Modules";
 import { serve } from "./Serve";
 
+declare const __DEV_AWS__: string | undefined;
+// Opt-in dev build only: the engine starts with a cleared environment, so the AWS SSO profile and the home folder that holds
+// ~/.aws are restored here from values baked in at build time. Empty (the default) leaves the environment untouched.
+if (typeof __DEV_AWS__ === "string" && __DEV_AWS__ !== "") {
+  const [profile, home] = __DEV_AWS__.split("\n");
+  if (profile) process.env["AWS_PROFILE"] = profile;
+  if (home) process.env["USERPROFILE"] = home;
+}
+
 try {
   const input = desktopArguments(process.argv.slice(2), import.meta.dir);
   const running = await serve(input.args, process.env, line => console.log(line), {

@@ -344,9 +344,9 @@ pub(super) fn reset() {
         revoke_pane(&p);
     }
 }
-pub(super) fn retain(instance: &str, view: &wry::WebView) -> Result<(), String> {
+pub(super) fn retain(instance: &str, view: &wry::WebView,proof:super::automation_profile::BrowserViewAttestation) -> Result<(), String> {
     if let Some(p) = pane(instance) {
-        *p.cleanup.borrow_mut() = Some(PageCleanup::retain(view)?);
+        *p.cleanup.borrow_mut() = Some(PageCleanup::retain(view,proof)?);
     }
     Ok(())
 }

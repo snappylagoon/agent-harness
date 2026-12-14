@@ -45,7 +45,8 @@ const normalizedKey = (key: string): string => (key.length === 1 ? key.toUpperCa
 
 /** The chord of an event as the tables spell it (`Ctrl+Alt+Shift+Key`), or null when it has neither Ctrl nor Alt, or has Meta. */
 export function chordOf(event: DockKeyEvent): string | null {
-  if ((!event.ctrlKey && !event.altKey) || event.metaKey) {
+  // Synthetic key events (autofill, some IMEs) can arrive with no `key`.
+  if ((!event.ctrlKey && !event.altKey) || event.metaKey || typeof event.key !== "string") {
     return null;
   }
   return `${event.ctrlKey ? "Ctrl+" : ""}${event.altKey ? "Alt+" : ""}${event.shiftKey ? "Shift+" : ""}${normalizedKey(event.key)}`;

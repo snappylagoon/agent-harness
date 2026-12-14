@@ -1,0 +1,72 @@
+Status: Candidate implementation b983e47 rejected by independent review; focused follow-up and re-review pending. No main integration or production acceptance.
+
+# Host transaction ownership, 2026-12-14
+
+Base: `03922a2`. Initial implementation: `b983e47d0bcb6826bc8be813081a338b97fe0296` on `host-transaction-isolation`.
+Shared source boundaries were coordinated with self-edit lead `ctx_dbcf3a52ebff`, validation owner `ctx_a6aa7f210e74`, and automation owner `ctx_82114edd96e4` before edits.
+No feature implementation, guarded prompt/tool description, user database, credential, existing application process, main branch, remote or desktop restart was changed.
+
+## Demonstrated cause and correction
+
+The original single-connection storage cached one unit for all callers. `Host.withEnv` counted concurrent callers but committed the shared unit on every success and suppressed rollback when another caller was present. A second request could therefore read and commit another request's staged rows and transactional facts. Statement-level serialization did not establish transaction ownership.
+
+Every storage `unitOfWork()` now returns a distinct logical unit. On libSQL and SQLite its first statement leases the shared physical connection until commit or rollback; other owners wait asynchronously. PostgreSQL retains its pooled-unit behavior. Each logical unit keeps its own remembered records and commit hooks. Idle generation units hold no lease, and journal events and heartbeat settle separately. `concurrentUnits` remains false and `SessionEnv.openUnit` remains null on single-connection storage.
+
+`Host.withEnv` always settles and disposes its own unit. Generation project-binding preparation uses the existing journal reading guard instead of recursively entering `Host.withEnv` while holding a read lease. A duplicate journal event commits its deduplication read before returning. Trace streaming resolves authorization and span rows inside `withEnv`, settles them, then reads blobs without holding a database transaction. These last two boundaries were required when logical units ceased sharing transactions.
+
+## Generation service API handoff
+
+`AgentForOptions.services?: TurnServices` is exported from `@agent-harness/sessions`. An agent source captures the per-generation port while binding its trusted tools:
+
+```ts
+await services.run(
+  { sessionId: services.sessionId, turnId: services.turnId, signal: toolContext.signal },
+  async env => service(env, input),
+);
+```
+
+The tool registration must validate its actual calling session against the captured port. The feature service still owns caller/input authorization. The port activates for agent iteration and closes before generation unwinding. It checks exact session/turn identity and cancellation, serializes short callbacks with journal events and heartbeat, and owns commit/rollback. Borrowed units cannot commit, roll back, register lifecycle hooks or open a second unit. Await all repository work inside the callback; do not retain references, recursively call `Host.withEnv`, or wait for models, native execution or approval inside it. Standalone commands continue to use normal isolated `Host.withEnv`.
+
+Failure and cancellation roll back before an explicit retry. Preparing, mismatched and closed scopes are refused. Closure rolls back an in-flight callback when its awaited work returns and refuses queued stale callbacks. This is a trusted service integration port, not a sandbox for hostile JavaScript.
+
+## Before and after evidence
+
+The originating automation probe is pinned to backend `d9ac79cb35c82729c10c6c9386d1230c5bb38956`, with report and reproduction under sibling `playwright-catalogue/.tmp`: `playwright-durable-backend-report.md`, `automation-overlap-probe.ts`, and `automation-overlap-before.log`. Its exact original result was `mutation=rollback_requested, concurrentRead=visible, afterRollback=visible`.
+
+The committed generic regression exercises the same shared owner with real disposable libSQL sessions and bus facts. `.tmp/prove-before.py` temporarily restored only the three original Host/storage lifecycle files from `03922a2`, ran the regression, then restored candidate bytes in `finally`. `.tmp/isolation-before.log` records:
+
+| Writer ending | Before: reader waited | Before: staged row survives | Before: staged fact survives | After: reader waited | After: staged row/fact survive |
+|---|---|---|---|---|---|
+| Commit | false | true | true | true | true / true |
+| Rollback | false | true | true | true | false / false |
+| Cancellation | false | true | true | true | false / false |
+
+The unrelated overlapping command commits successfully in all cases. Existing bus subscriber regressions also cover replay during staged work, rollback, cancellation and close without settling the writer.
+
+## Validation and limits
+
+Logs below are ignored local evidence in this worktree's `.tmp/`; the regression tests are committed. Bun's default named reporter was used because installed Bun 1.4.5 rejects `--reporter=verbose`. The task runner writes logs, prints elapsed progress, caps no-growth at 120 seconds and total execution at 600 seconds, and stops only the process tree it starts.
+
+| Check | Result | Log |
+|---|---|---|
+| Final libSQL Host, disposal, turns, active cancel/steer, real registered fixture tool, traces, service states and unit failures | 110 pass, 240 assertions | `isolation-final-host.log` |
+| Focused host/turn, transactional storage facts and event-bus suite | 201 pass, 387 assertions | `isolation-focused.log` |
+| Journal commit/replay and initial tool integration | 24 pass, 77 assertions | `isolation-services.log` |
+| SQLite service-state and stored-bus regressions | 29 pass, 76 assertions | `isolation-sqlite.log` |
+| Root and host package TypeScript | Pass | `isolation-final-types.log`, `isolation-host-types.log` |
+| Guards, without exception growth | 49 pass | `isolation-final-guards.log` |
+| Compiled Windows API with extractor worker | Pass, 126 MB; executable never launched | `isolation-final-build.log` |
+| Documentation | 61 files, no problem | `isolation-docs.log` |
+
+The expanded sessions run is **not green**: it reached its 600-second total cap while logs were still growing and the runner stopped its owned process tree (`STALE: isolation-sessions`). Its registry project-binding deadlock was corrected and the final Host suite passes. `ReferencePaths.test.ts`'s “a lead with none gives the child no layer” expectation also fails on unchanged `03922a2` (9 pass, 1 fail), proved separately in `isolation-reference-baseline.log`; no reference-path implementation was changed. The initial overlap test setup also hit its per-test timeout because it omitted required `agentRef`; the fixture was corrected and now fails fast before staging if setup throws. No complete suite success is claimed.
+
+## Independent review and remaining gate
+
+Review dispatch `ctx_87bc1361ce0a` examined exact `b983e47` and found two concrete lifecycle gaps:
+
+1. A method extracted from a borrowed repository captures the raw target and outlives revocation of the containing proxy while generation stays active. The disposable `.tmp/isolation-extracted-before.log` proves `escapedWriteSucceeded=true, transactionReopened=true`. A callback-scoped revocable callable and focused regression are required.
+2. Busy-error `abandon()` swallows a failed rollback and releases the shared connection, unlike public `rollback()`'s quarantine. `.tmp/isolation-busy-rollback-before.log` proves `error=fixture busy, reused=true` with disposable fake managers. Both paths must use the same settlement owner and quarantine uncertain rollback.
+
+These findings reject the initial checkpoint; they are not waived by passing tests. The follow-up must be separately committed, validated and independently re-reviewed.
+
+Automation owner received the exact API and initial checkpoint by direct mail. Its original pinned overlap probe must be rerun on the composed backend plus reviewed correction before actual HostedTools acceptance. This report does not claim that backend integration, real DeepSeek/browser execution, native isolation or production enablement has passed. Main merge, push and desktop restart remain excluded.

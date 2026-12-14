@@ -132,6 +132,20 @@ const costUsd = priced.unpriced ? null : priced.usd;          // SessionMessageU
 
 Haiku 5.5 also has a long-context override from 100,000 prompt tokens: `eu.` 0.55 / 2.75 / 0.055 / 0.6875 / 1.10 and `global.` 0.50 / 2.50 / 0.05 / 0.625 / 1.00. Haiku 4.5 has none. Batch, provisioned throughput and the other tiers are not modelled.
 
+## The `pc-aws-sso` Sonnet and GLM prices
+
+Same source and date as above for the Claude rows (AWS Price List API, `AmazonBedrockFoundationModels`, effective 2026-11-01; Sonnet 5.5 and 4.6 read again 2026-12-14). USD per 1M tokens (prompt / completion / cache read / 5-minute write / 1-hour write):
+
+| Offering (bedrock-eu) | Scope | Prompt | Completion | Cache read | 5-min write | 1-h write |
+|---|---|---|---|---|---|---|
+| `eu.anthropic.claude-sonnet-5-5` | regional (eu-west-1) | 2.20 | 11 | 0.11 | 2.75 | 4.40 |
+| `global.anthropic.claude-sonnet-5-5` (no offering) | global | 2.00 | 10 | 0.10 | 2.50 | 4.00 |
+| `eu.anthropic.claude-sonnet-4-6` | regional (eu-west-1) | 3.30 | 16.50 | 0.33 | 4.125 | 6.60 |
+| `global.anthropic.claude-sonnet-4-6` (no offering) | global | 3.00 | 15 | 0.30 | 3.75 | 6.00 |
+| `global.zai.glm-5.3` | Global CRIS | 1.68 | 5.28 | 0.312 | 2.10 (30-minute) | - |
+
+GLM 5.3 is not in the AWS Price List API (`AmazonBedrock` lists GLM 4.7, 4.7 Flash and 5 only; its `Z AI` provider has no 5.3 or 5.4 row). Its rate is read from the Bedrock pricing page (aws.amazon.com/bedrock/pricing, Standard tier, read 2026-12-14): Global CRIS 1.68 / 5.28, cache read 0.312, cache write 2.10; the US CRIS rate is 1.848 / 5.808 / 0.3432 / 2.31 (no `us.` GLM 5.3 profile exists in eu-west-1, and EU CRIS is not listed). The page was read through a page-to-text summariser, not the API, so those numbers are less firmly verified than the Price List ones (the same page's GLM 5 Stockholm row, 1.20 / 3.84, matches the Price List). Batch, flex and priority tiers are not modelled.
+
 ## The shipped Bedrock price list
 
 Historical USD per 1M tokens, preserved in `tests/fixtures/model-catalogue/bedrock-model_providers.yaml` (per token there). These are not the current enabled offerings. Source: the AWS Price List API (`AmazonBedrockFoundationModels` for Claude and Cohere Embed, `AmazonBedrock` for the rest; on-demand, standard tier), read 2026-12-12; effective 2026-11-01 (Claude), 2026-07-01 (Cohere Embed), 2026-12-01 (the rest). Claude's global rates match Anthropic's pricing page (platform.claude.com/docs/en/about-claude/pricing) and its note that regional endpoints carry a 10 percent premium. The `eu.` / `us.` (geo) profile is priced at the regional rate and `global.` at the global rate; that mapping of a profile to a rate is AWS's naming (`..._global_...` against plain usage types), not checked against a billed line. Batch, flex, priority and provisioned throughput are not modelled.
@@ -155,4 +169,4 @@ Historical USD per 1M tokens, preserved in `tests/fixtures/model-catalogue/bedro
 
 For reference, the global rates of the Claude models (the `global.anthropic.<id>` profile) and one the shipped files have no offering for: Sonnet 5.5 2 / 10 / 0.10 / 2.50 / 4; Haiku 5.5 0.10 / 0.50 / 0.01 / 0.125 / 0.20 (over 100,000 prompt tokens 0.50 / 2.50 / 0.05 / 0.625 / 1.00); Opus 5.5 4 / 20 / 0.20 / 5 / 8; Sonnet 4.6 3 / 15 / 0.30 / 3.75 / 6; Haiku 4.5 1 / 5 / 0.10 / 1.25 / 2; **Fable 5.2** 8 / 40 / 0.20 / 10 / 16 global, 8.80 / 44 / 0.22 / 11 / 17.60 regional (no card in the shipped files, so no offering: its capabilities are not verified here).
 
-**Unpriced on purpose** (cost `null`): `global.zai.glm-5.3` (not in the AWS price list) and `amazon.titan-embed-image-v1` (the list has per-image and per-1K-token rows whose text and image units were not reconciled). Test: `tests/core/ModelCatalogueFile.test.ts` (one row per offering, plus a known Haiku 5.5 usage: 10,000 input, 2,000 output, 50,000 cache read and 5,000 cache write cost exactly `0.0034375` USD).
+**Unpriced on purpose** (cost `null`): in the shipped fixture `global.zai.glm-5.3` (not in the AWS price list; the `pc-aws-sso` profile prices it from the pricing page, above) and `amazon.titan-embed-image-v1` (the list has per-image and per-1K-token rows whose text and image units were not reconciled). Test: `tests/core/ModelCatalogueFile.test.ts` (one row per offering, plus a known Haiku 5.5 usage: 10,000 input, 2,000 output, 50,000 cache read and 5,000 cache write cost exactly `0.0034375` USD).

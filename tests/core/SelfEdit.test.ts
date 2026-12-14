@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { nextSelfEditState, selfEditSourceMerged, SelfEditChildState as C, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditChildBinding } from "@agent-harness/core/selfedit/State";
 export const initial = (): SelfEditJob => ({ jobId: "j", requestId: "r", tenant: "default", callerId: "ann", sessionId: "s", issueId: "issue",
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
-  authorization: { executionMode: "trusted_same_user" as const, commands: [{ argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z",
+  authorization: { executionMode: "trusted_same_user" as const, commands: [{ purpose: "gate" as const, argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z",
   attempt: 1, revision: 0, leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [], phase: P.Requested });
 export function event(job: SelfEditJob, fact: SelfEditFact, eventId = `e${job.revision}`): SelfEditEvent {
   return { ...fact, eventId, jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: "2026-12-13T23:00:00.000Z" };

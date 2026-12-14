@@ -258,6 +258,13 @@
                         "items": {
                           "type": "object",
                           "properties": {
+                            "purpose": {
+                              "type": "string",
+                              "enum": [
+                                "candidate",
+                                "gate"
+                              ]
+                            },
                             "argv": {
                               "minItems": 1,
                               "maxItems": 64,
@@ -275,6 +282,7 @@
                             }
                           },
                           "required": [
+                            "purpose",
                             "argv",
                             "timeout_ms"
                           ],

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { appendFileSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
@@ -13,7 +13,8 @@ import { HARNESS_NAME } from "@agent-harness/core/Identity";
 const hex = (text: string): string => Buffer.from(text).toString("hex");
 const unhex = (text: string): string => Buffer.from(text, "hex").toString("utf8");
 const key = (text: string): string => createHash("sha256").update(text).digest("hex");
-test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async () => {
+test.each(["desktop_ack", "damaged_companion"] as const)("actual bundled bootstrap controller: %s", async scenario => {
+  if (process.platform !== "win32") return;
   const root = mkdtempSync(join(tmpdir(), "desktop-controller-")), deployment = join(root, "deployment"), helper = join(root, "owner.exe"), nativeClient = join(root, "client.exe");
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
   try {
@@ -30,6 +31,7 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
       return { program: manifest.runtime.program as string, programDigest: manifest.runtime.digest as string, script: path, scriptDigest: manifest.entry.digest as string, assets: manifest.assets as { path: string; digest: string; bytes: number }[] };
     };
     const driver = load("driver"), engine = load("engine"), buildId = JSON.parse(readFileSync(`${engine.script}.manifest.json`, "utf8")).buildId as string;
+    if (scenario === "damaged_companion") appendFileSync(join(root, engine.assets[0]!.path), "tampered");
     child = Bun.spawn([nativeClient, helper, join(root, "source"), deployment], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader(); let pending = "";
     const line = () => withTimeout(12, async () => {
@@ -48,6 +50,18 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
     const started = (await main(["CONTROLLER_START", controllerKey, hex(driver.program), hex(deployment), String(args.length), ...args.map(hex), hex(JSON.stringify({ ...common, stage: { kind: "prepared" } }))])).split(" ");
     expect(started[0]).toBe("CONTROLLER");
     const ready = await send(`WAIT ${controllerKey} READY`);
+    if (scenario === "damaged_companion") {
+      expect(ready).toBe("REFUSED");
+      const failures = readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => JSON.parse(readFileSync(join(deployment,name),"utf8")));
+      expect(failures).toEqual([{ event: "desktop_controller_refused", code: "desktop_artifact_digest_invalid" }]);
+      const stopped = await withTimeout(3, async () => {
+        for (;;) { const observation = await main(["CONTROLLER_OBSERVE", controllerKey]); if (!observation.startsWith("RUNNING ")) return observation; await Bun.sleep(10); }
+      }, () => new Error("STALE: refused controller stop"));
+      expect(stopped).toStartWith("STOPPED ");
+      expect(await main(["OBSERVE", key("actual-script-engine")])).toBe("REFUSED");
+      expect(readdirSync(deployment).some(name => name.startsWith("engine-"))).toBe(false);
+      reader.releaseLock(); return;
+    }
     if (!ready.startsWith("CONTROLLER ")) throw new Error(readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => readFileSync(join(deployment,name),"utf8")).join(";") || "controller_ready_refused_without_diagnostic");
     const launchId = "actual-script-engine", connectionRef = "native:actual-script", engineArgs = ["--no-env-file", engine.script, "--data", join(deployment, "data")];
     const birth = (await main(["LAUNCH_BOOTSTRAP", key(launchId), hex(engine.program), hex(deployment), hex(connectionRef), hex("agha_launch_synthetic_controller_6159"), "", String(engineArgs.length), ...engineArgs.map(hex)])).split(" ");

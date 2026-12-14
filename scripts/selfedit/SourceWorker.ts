@@ -42,7 +42,7 @@ export const sourceWorkerCustodySchema = z.strictObject({ helper: z.strictObject
   roots: z.strictObject({ sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/) }), directories, controller });
 export { file as sourceWorkerFileReferenceSchema, processIdentity as sourceWorkerProcessSchema, sourceOperation as sourceWorkerOperationSchema };
 export const sourceWorkerEnvelopeSchema = z.strictObject({ version: z.literal(1), kind: z.literal("source_job"), jobId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/), startAttempt: positive,
-  tenant: text, deploymentId: text, config: file, launch: z.strictObject({ manifest: file }),
+  tenant: text, deploymentId: text, config: file, policy: file, launch: z.strictObject({ manifest: file }),
   custody: sourceWorkerCustodySchema,
   operation: sourceOperation,
   mode: z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("initial") }), z.strictObject({ kind: z.literal("resume"), priorSource: sourceOperation.extend({ controller }) })]), outputPath: text })
@@ -289,8 +289,10 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   if (!isDeepStrictEqual(await verifiedLaunch(envelope.launch.manifest), launch)) throw new Error("source_worker_launch_identity_invalid");
   const own = selfEditProcessIdentity();
   const config = sourceWorkerConfigSchema.parse(await readSourceWorkerReference(envelope.config));
-  const options = sourceWorkerHostOptions(config, envelope), policy = validatePolicy(await readSourceWorkerReference(config.source.policy));
-  below(jobRoot, config.source.policy.path);
+  const options = sourceWorkerHostOptions(config, envelope), policy = validatePolicy(await readSourceWorkerReference(envelope.policy));
+  // Only the private per-job copy is read and pinned; the registered global path is never opened by the Worker.
+  if (envelope.policy.digest !== config.source.policy.digest) throw new Error("source_worker_policy_digest_invalid");
+  below(jobRoot, envelope.policy.path);
   const helper = canonicalSelfEditPath(envelope.custody.helper.program), git = canonicalSelfEditPath(config.git.program);
   if (swapDigest(helper) !== envelope.custody.helper.digest || swapDigest(git) !== config.git.digest || !/^git(?:\.exe)?$/i.test(basename(git))) throw new Error("source_worker_program_digest_invalid");
   const root = process.env["SystemRoot"]; if (!root || !isAbsolute(root)) throw new Error("source_worker_system_root_required");
@@ -298,7 +300,7 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
   process.env["SystemRoot"] = root; process.env["SystemDrive"] = resolve(root).slice(0, 2); process.env["PATH"] = dirname(git); process.env["PATHEXT"] = ".EXE";
   const resolvedGit = Bun.which("git", { PATH: dirname(git) });
   if (!resolvedGit || canonicalSelfEditPath(resolvedGit).toLowerCase() !== git.toLowerCase()) throw new Error("source_worker_git_resolution_invalid");
-  for (const [path, expected] of [[envelopeReference.path, envelopeReference.digest], [envelope.config.path, envelope.config.digest], [envelope.operation.intent.path, envelope.operation.intent.digest], [config.source.policy.path, config.source.policy.digest], [helper, envelope.custody.helper.digest], [git, config.git.digest]] as const) {
+  for (const [path, expected] of [[envelopeReference.path, envelopeReference.digest], [envelope.config.path, envelope.config.digest], [envelope.operation.intent.path, envelope.operation.intent.digest], [envelope.policy.path, envelope.policy.digest], [helper, envelope.custody.helper.digest], [git, config.git.digest]] as const) {
     await native.pin(path, signal); if (swapDigest(path) !== expected) throw new Error("source_worker_pinned_reference_changed");
   }
   let runtime: SelfEditRuntime | undefined, observer: Awaited<ReturnType<typeof observeSelfEditJobs>> | undefined, observedFailure: unknown;

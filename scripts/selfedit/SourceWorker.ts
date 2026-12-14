@@ -22,12 +22,15 @@ import { reserveSelfEditChild, canonicalSelfEditPath } from "./Lock";
 import { observeSelfEditJobs } from "./Observe";
 import { busApprovalChannel } from "./Approval";
 import { validatePolicy } from "./Policy";
-import { SelfEditArtifactKind, scriptBundleFiles } from "./Artifacts";
+import { scriptBundleFiles } from "./Artifacts";
+import { sourceWorkerFileReferenceSchema as file, sourceWorkerConfigSchema } from "./WorkerConfiguration";
+import type { SourceWorkerConfig } from "./WorkerConfiguration";
+export { sourceWorkerConfigSchema } from "./WorkerConfiguration";
+export type { SourceWorkerConfig } from "./WorkerConfiguration";
 import { swapDigest } from "./SwapFiles";
 import { runSelfEditSource, SELF_EDIT_CONFIGURATION_DIGEST_METADATA } from "./Source";
 
 const text = z.string().min(1).max(2048).regex(/^[^\x00-\x1f\x7f]+$/), digest = z.string().regex(/^[a-f0-9]{64}$/), positive = z.number().int().positive().safe();
-const file = z.strictObject({ path: text, digest });
 const processIdentity = z.strictObject({ pid: positive, createdAt: z.string().regex(/^[0-9]{1,24}$/) });
 const controller = z.strictObject({ launchId: text, generation: positive, process: processIdentity });
 const sourceOperation = z.strictObject({ directory: text, intent: file });
@@ -67,12 +70,6 @@ export async function closeSourceWorkerResources(observer: { close(): Promise<vo
 }
 const operationIntent = z.strictObject({ operationId: z.string().regex(/^[A-Za-z0-9-]{1,128}$/), jobName: text, jobId: text, attempt: positive, sessionId: text,
   owner: z.strictObject({ processId: positive, creationTime: z.string().regex(/^[0-9]{1,24}$/) }) });
-const credentialName = z.string().regex(/^[A-Z_][A-Z0-9_]*$/);
-export const sourceWorkerConfigSchema = z.strictObject({ version: z.literal(1), hostOptions: z.record(z.string(), z.unknown()), storageUrl: text,
-  git: z.strictObject({ program: text, digest }), source: z.strictObject({ repoName: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,100}$/), builder: text, reviewer: text,
-    artifactKind: z.enum(SelfEditArtifactKind), artifactRelativePath: text, permittedCredentialNames: z.array(credentialName).min(1).max(64),
-    credentialNames: z.record(digest, z.array(credentialName).max(64)), sameUserExposureAccepted: z.literal(true), syncedExposureAccepted: z.boolean(), policy: file }) });
-export type SourceWorkerConfig = z.infer<typeof sourceWorkerConfigSchema>;
 const configAnchorSchema = z.strictObject({ version: z.literal(1), jobId: text, sessionId: text, callerId: text, callerKind: z.enum(AiCallerKind), digest });
 
 function below(root: string, path: string): string {

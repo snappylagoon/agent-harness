@@ -40,3 +40,23 @@
     pointer-events: none;
   }
 }
+
+/* The top apron: the same fade at the head of the history, under the header, as wide as the composer (the same gutters as `CHAT_GUTTERS`) and for the same
+   panes (at least 36rem). It is decorative and never takes input; the header (z-20) stays above it. */
+@container chat (min-width: 36rem) {
+  .chat-transcript-column::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    inset-inline: calc(var(--spacing) * 6);
+    height: calc(var(--spacing) * 8);
+    z-index: 10;
+    background: linear-gradient(to top, transparent, var(--background));
+    pointer-events: none;
+  }
+}
+@container chat (min-width: 48rem) {
+  .chat-transcript-column::before {
+    inset-inline: calc(var(--spacing) * 8);
+  }
+}

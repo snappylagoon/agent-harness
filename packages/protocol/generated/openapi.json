@@ -52544,7 +52544,7 @@
     "/api/v1/harness/presence": {
       "put": {
         "operationId": "presence_set",
-        "summary": "A client reports whether it is visible and which session it has focused (a heartbeat every 15 s; the server forgets it after 45 s or when its socket closes)",
+        "summary": "A client reports whether it is visible, which session it has focused and whether the person is typing there (a heartbeat every 15 s; the server forgets it after 45 s or when its socket closes; typing lapses after 5 s; a client id belongs to the first person that reports it)",
         "tags": [
           "presence"
         ],
@@ -52584,6 +52584,10 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "typing": {
+                    "default": false,
+                    "type": "boolean"
                   }
                 },
                 "required": [
@@ -52655,7 +52659,7 @@
             ]
           },
           "403": {
-            "description": "Error: forbidden_scope",
+            "description": "Error: forbidden_scope, presence_client_bound",
             "content": {
               "application/json": {
                 "schema": {
@@ -52664,7 +52668,8 @@
               }
             },
             "x-error-codes": [
-              "forbidden_scope"
+              "forbidden_scope",
+              "presence_client_bound"
             ]
           },
           "500": {
@@ -54982,6 +54987,7 @@
           "path_not_granted",
           "pattern_too_long",
           "payload_too_large",
+          "presence_client_bound",
           "project_clone_failed",
           "project_conflict",
           "project_forbidden",

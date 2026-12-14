@@ -11,6 +11,7 @@ enum Phase {
     HeldPrivate,
     HeldPublishing,
     Released,
+    Releasing,
 }
 struct Entry {
     phase: Phase,
@@ -77,26 +78,46 @@ impl Custody {
         if Instant::now() >= deadline {
             return Err("Native capture cleanup deadline expired".into());
         }
-        let receipt = {
-            let state = self
+        let receipt = loop {
+            if Instant::now() >= deadline {
+                return Err("Native capture cleanup deadline expired".into());
+            }
+            let mut state = self
                 .state
                 .lock()
                 .map_err(|_| "Native capture custody unavailable")?;
-            match state.entries.get(&id) {
+            match state.entries.get_mut(&id) {
                 None => return Ok(()),
-                Some(e) if matches!(e.phase, Phase::Released) => e.receipt.clone(),
+                Some(e) if matches!(e.phase, Phase::Released) => {
+                    e.phase = Phase::Releasing;
+                    break e.receipt.clone();
+                }
+                Some(e) if matches!(e.phase, Phase::Releasing) => {
+                    let (_state, timeout) = self
+                        .changed
+                        .wait_timeout(state, deadline.saturating_duration_since(Instant::now()))
+                        .map_err(|_| "Native capture custody unavailable")?;
+                    if timeout.timed_out() {
+                        return Err("Native capture release pending".into());
+                    }
+                }
                 _ => return Err("Native PNG buffer still retained".into()),
             }
         };
-        // Only a native-produced, identity-fenced release; duplicate delivery is
-        // idempotent. Never replay a browser operation or PNG upload here.
-        relay.release(&receipt, deadline)?;
+        // Reserve one transport owner. Unknown completion can retry only this
+        // idempotent native release, never PNG upload or browser effects.
+        let result = relay.release(&receipt, deadline);
         let mut state = self
             .state
             .lock()
             .map_err(|_| "Native capture custody unavailable")?;
-        state.entries.remove(&id);
+        if result.is_ok() {
+            state.entries.remove(&id);
+        } else if let Some(e) = state.entries.get_mut(&id) {
+            e.phase = Phase::Released;
+        }
         self.changed.notify_all();
+        result?;
         Ok(())
     }
     fn drain(&self, relay: Option<&dyn BrowserRelay>, deadline: Instant) -> usize {
@@ -230,6 +251,10 @@ mod tests {
     struct Relay {
         calls: AtomicUsize,
         accept: bool,
+        block: Option<(
+            std::sync::mpsc::SyncSender<()>,
+            Mutex<std::sync::mpsc::Receiver<()>>,
+        )>,
     }
     impl BrowserRelay for Relay {
         fn reference(&self, _: Instant) -> Result<Option<Reference>, String> {
@@ -260,6 +285,14 @@ mod tests {
         fn release(&self, r: &Value, _: Instant) -> Result<(), String> {
             assert_eq!(r["artifact_id"], "owned");
             self.calls.fetch_add(1, Ordering::SeqCst);
+            if let Some((entered, finish)) = &self.block {
+                let _ = entered.try_send(());
+                finish
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(2))
+                    .map_err(|_| "Blocked release deadline")?;
+            }
             if self.accept {
                 Ok(())
             } else {
@@ -273,6 +306,7 @@ mod tests {
         let relay = Relay {
             calls: AtomicUsize::new(0),
             accept: false,
+            block: None,
         };
         let bytes = owner
             .retain(json!({"artifact_id":"owned"}), vec![1, 2, 3])
@@ -289,6 +323,7 @@ mod tests {
         let confirmed = Relay {
             calls: AtomicUsize::new(0),
             accept: true,
+            block: None,
         };
         assert_eq!(
             owner.drain(Some(&confirmed), Instant::now() + Duration::from_secs(1)),
@@ -316,6 +351,7 @@ mod tests {
         let relay = Arc::new(Relay {
             calls: AtomicUsize::new(0),
             accept: true,
+            block: None,
         });
         let callback = relay.clone();
         let waiter = std::thread::spawn(move || {
@@ -327,6 +363,38 @@ mod tests {
         drop(bytes);
         assert_eq!(waiter.join().unwrap(), 0);
         assert_eq!(relay.calls.load(Ordering::SeqCst), 1);
+        assert_eq!(owner.drain(Some(relay.as_ref()), Instant::now()), 0);
+        assert_eq!(relay.calls.load(Ordering::SeqCst), 1);
+    }
+    #[test]
+    fn publisher_and_shutdown_share_one_in_flight_release_transport() {
+        let owner = Arc::new(Custody::default());
+        let bytes = owner
+            .retain(json!({"artifact_id":"owned"}), vec![1])
+            .unwrap();
+        bytes.publishing().unwrap();
+        let (entered, observed) = std::sync::mpsc::sync_channel(1);
+        let (finish, completion) = std::sync::mpsc::sync_channel(1);
+        let relay = Arc::new(Relay {
+            calls: AtomicUsize::new(0),
+            accept: true,
+            block: Some((entered, Mutex::new(completion))),
+        });
+        let publisher = relay.clone();
+        let sending = std::thread::spawn(move || {
+            bytes.release(publisher.as_ref(), Instant::now() + Duration::from_secs(2))
+        });
+        observed.recv_timeout(Duration::from_secs(1)).unwrap();
+        assert_eq!(
+            owner.drain(
+                Some(relay.as_ref()),
+                Instant::now() + Duration::from_millis(10)
+            ),
+            1
+        );
+        assert_eq!(relay.calls.load(Ordering::SeqCst), 1);
+        finish.send(()).unwrap();
+        sending.join().unwrap().unwrap();
         assert_eq!(owner.drain(Some(relay.as_ref()), Instant::now()), 0);
         assert_eq!(relay.calls.load(Ordering::SeqCst), 1);
     }

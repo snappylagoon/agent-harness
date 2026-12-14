@@ -4,6 +4,8 @@ import { Suspense, lazy, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { navigate } from "../../router/Router";
+import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import { closeSubAgentMenu, openSubAgentMenu, useSubAgentMenuOpen } from "./OpenStore";
 import { MarkIcon } from "./StateBadge";
 import { Mark, countLabel, labelOf, markOf } from "./States";
@@ -11,7 +13,7 @@ import type { AgentView } from "./States";
 import { useSubAgents } from "./useSubAgents";
 
 // The chip in the composer's footer: "2 sub-agents" with the mark of how the group stands (a turning one while any runs, a shield while one
-// waits for an approval, a cross when one failed), shown only when the session has sub-agents. It opens the tree (SubAgentMenu, loaded on the
+// waits for an approval, a cross when one failed), shown only when the session has sub-agents. When only archived ones remain it reads "Archived (n)" and opens Settings > Sessions > Archived, where they are restored or deleted. It opens the tree (SubAgentMenu, loaded on the
 // first open). Its open state is the store's (OpenStore.ts), so the `/delegates` command can open it.
 
 const SubAgentMenu = lazy(() => import("./SubAgentMenu"));
@@ -45,13 +47,21 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   if (found.state === null && found.archived.length === 0) {
     return null;
   }
+  if (found.state === null) {
+    return (
+      <Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state="archived" className="text-muted-foreground" onClick={() => navigate(ARCHIVED_SESSIONS_ADDRESS)}>
+        <ArchiveIcon />
+        {`Archived (${found.archived.length})`}
+      </Button>
+    );
+  }
   return (
     <Popover open={open} onOpenChange={(next) => (next ? openSubAgentMenu() : closeSubAgentMenu())}>
       <PopoverTrigger
-        render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state?.state ?? "archived"} className={found.state === null ? "text-muted-foreground" : toneOf(found.state)} />}>
-        {found.state === null ? <ArchiveIcon /> : <MarkIcon mark={markOf(found.state)} />}
-        {found.state === null ? `Archived (${found.archived.length})` : countLabel(count)}
-        {found.state === null ? null : <span className="sr-only">{`, ${labelOf(found.state)}`}</span>}
+        render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state.state} className={toneOf(found.state)} />}>
+        <MarkIcon mark={markOf(found.state)} />
+        {countLabel(count)}
+        <span className="sr-only">{`, ${labelOf(found.state)}`}</span>
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents">
         <Suspense fallback={null}>

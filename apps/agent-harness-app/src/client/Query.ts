@@ -54,6 +54,8 @@ export const keys = {
   sessions: {
     all: ["sessions"] as const,
     list: (filter: { readonly search?: string; readonly project?: string } = {}) => ["sessions", "list", filter] as const,
+    /** Every archived (closed) session with the project each is bound to: the Archived page of the Sessions settings. */
+    archived: ["sessions", "archived"] as const,
     get: (sessionId: string) => ["sessions", "get", sessionId] as const,
     root: (sessionId: string | null) => ["sessions", "root", sessionId] as const,
     /** A session's own settings layer and what it runs with (`sessions.settings.get`). */

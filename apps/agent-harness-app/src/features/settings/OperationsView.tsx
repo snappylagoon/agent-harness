@@ -18,7 +18,7 @@ import type { Dict as Draft } from "./TypeSettings";
 // The Operations view of the Sessions page (the second of its two views, `?tab=types&view=operations`): the model operations run on when they name none, then
 // one card per aspect of the catalogue the host serves. The draft is the one of the General view, so one Save settings keeps both.
 
-const VIEW_LABEL: Readonly<Record<SessionsView, string>> = { [SessionsView.General]: "General", [SessionsView.Operations]: "Operations" };
+const VIEW_LABEL: Readonly<Record<SessionsView, string>> = { [SessionsView.General]: "General", [SessionsView.Operations]: "Operations", [SessionsView.Archived]: "Archived" };
 const OPERATIONS_PATH = "operations";
 
 /** The segmented control that picks the view; the choice is the address, so a link opens the same view. */

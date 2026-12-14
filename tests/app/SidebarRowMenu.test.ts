@@ -11,10 +11,9 @@ const FACTS = { dock: true, running: false, unseen: false };
 
 describe("rowKind", () => {
   test.each([
-    [{ archived: true, subAgent: false, inProject: true }, RowKind.Archived],
-    [{ archived: false, subAgent: true, inProject: true }, RowKind.SubAgent],
-    [{ archived: false, subAgent: false, inProject: true }, RowKind.Orchestrator],
-    [{ archived: false, subAgent: false, inProject: false }, RowKind.Chat],
+    [{ subAgent: true, inProject: true }, RowKind.SubAgent],
+    [{ subAgent: false, inProject: true }, RowKind.Orchestrator],
+    [{ subAgent: false, inProject: false }, RowKind.Chat],
   ])("%j is %s", (row, kind) => {
     expect(rowKind(row)).toBe(kind);
   });
@@ -28,7 +27,6 @@ describe("rowActions", () => {
     [RowKind.SubAgent, FACTS, ["open", "open_split", "open_parent", "copy_id"]],
     [RowKind.SubAgent, { ...FACTS, running: true }, ["open", "open_split", "open_parent", "stop", "copy_id"]],
     [RowKind.SubAgent, { ...FACTS, unseen: true }, ["open", "open_split", "open_parent", "mark_seen", "copy_id"]],
-    [RowKind.Archived, FACTS, ["restore", "copy_id", "delete"]],
   ] as const)("%s with %j offers %j", (kind, facts, expected) => {
     expect(rowActions(kind, facts)).toEqual([...expected]);
   });

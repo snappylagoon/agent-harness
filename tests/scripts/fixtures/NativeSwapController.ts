@@ -17,6 +17,8 @@ import { swapDigest } from "../../../scripts/selfedit/SwapFiles";
 import { runDriverRuntimeWorker } from "../../../scripts/selfedit/DriverRuntime";
 import { readSourceWorkerReference } from "../../../scripts/selfedit/SourceWorker";
 import { bindDriverCanonicalRead } from "../../../scripts/selfedit/DriverRead";
+import { runtimeWorkerEnvelopeSchema } from "../../../scripts/selfedit/RuntimeWorker";
+import { sourceWorkerConfigSchema } from "../../../scripts/selfedit/SourceWorker";
 import type { NativeSwapOwnerOptions } from "../../../scripts/selfedit/NativeSwapOwner";
 import type { ManagedSourceOperation } from "../../../scripts/selfedit/ManagedDataFence";
 
@@ -78,6 +80,32 @@ try {
     completed.job.jobId !== config.jobId || completed.job.phase !== "requested") throw new Error("fixture_runtime_completion_changed");
   z.object({ terminalUsage: z.strictObject({ state: z.literal("unavailable"), reason: z.literal("descendant_unsettled") }) })
     .parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));
+  // Real worker refusal before storage, without a TS substitute for a native desktop ACK.
+  stage = "api_fixture_metadata"; writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage }));
+  const badId = randomUUID(), badDirectory = join(directory, badId); mkdirSync(badDirectory); await trustedSecretFiles.restrictDirectory(badDirectory);
+  const badIntent = { ...intent, operationId: badId, jobName: `Local\\selfedit-${badId}` }, badIntentPath = join(badDirectory, `${badId}.intent.json`);
+  publishSwapFile(badIntentPath, JSON.stringify(badIntent));
+  const witness = join(config.root, "data", `${badId}-must-not-open.db`), witnessUrl = `libsql:${witness}`;
+  const badConfig = sourceWorkerConfigSchema.parse(await readSourceWorkerReference({ path: configuration, digest: swapDigest(configuration) }));
+  badConfig.storageUrl = witnessUrl; badConfig.hostOptions = { tenant: "default", plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: witnessUrl } }] };
+  const badConfigPath = join(badDirectory, "config.json"), badJournal = join(badDirectory, "journal.json"), badEnvelope = join(badDirectory, "envelope.json"), badOutput = join(badDirectory, "result.json");
+  publishSwapFile(badConfigPath, JSON.stringify(badConfig)); publishSwapFile(badJournal, "");
+  const readEnvelope = runtimeWorkerEnvelopeSchema.parse(await readSourceWorkerReference({ path: envelope, digest: swapDigest(envelope) }));
+  const fixtureOffer = { version: 1, clientTier: "api_fixture", owner: readEnvelope.custody.lease.owner, sourceGeneration: readEnvelope.custody.lease.sourceGeneration,
+    leaseGeneration: readEnvelope.custody.lease.generation, connectionRef: config.previous.connectionRef, generation: config.previous.birth.generation, process: config.previous.birth.process,
+    artifactDigest: config.plan.previous.digest, buildId: config.plan.previous.buildId,
+    context: { kind: "job", jobId: config.jobId, attempt: 1, supervisorReceiptId: "fixture-no-ack", sessionId: config.sessionId, cursor: 0, turnIds: [], approvalIds: [] } };
+  const rejected = { ...readEnvelope, kind: "commit_runtime", config: { path: badConfigPath, digest: swapDigest(badConfigPath) },
+    operation: { directory: badDirectory, intent: { path: badIntentPath, digest: swapDigest(badIntentPath) } }, outputPath: badOutput,
+    journal: { path: badJournal, digest: swapDigest(badJournal) }, offer: fixtureOffer };
+  if (!runtimeWorkerEnvelopeSchema.safeParse({ ...rejected, offer: { ...fixtureOffer, clientTier: "desktop" } }).success || runtimeWorkerEnvelopeSchema.safeParse(rejected).success) throw new Error("fixture_catch_up_tier_control_invalid");
+  publishSwapFile(badEnvelope, JSON.stringify(rejected));
+  stage = "api_fixture_child"; writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage }));
+  const badReceipt = await runSelfEditOwnedProcess({ owner: identity, jobId: config.jobId, attempt: 1, sessionId: config.sessionId, operationId: badId,
+    executable: processExec(), arguments: ["--no-install", "--no-env-file", config.worker, "--envelope", badEnvelope, "--digest", swapDigest(badEnvelope)], cwd: badDirectory,
+    environment: { SystemRoot: globalThis.process.env.SystemRoot! }, timeoutMs: 10000, receiptPath: join(badDirectory, `${badId}.json`), signal: AbortSignal.timeout(20000), receive: () => {} });
+  if (badReceipt.exitCode !== 1 || badReceipt.activeProcesses !== 0 || badReceipt.timedOut || existsSync(badOutput) || existsSync(witness)) throw new Error("fixture_api_tier_reached_storage");
+  stage = "native_swap"; writeFileSync(join(config.root, "fixture-progress.json"), JSON.stringify({ stage }));
   const source: ManagedSourceOperation = { directory, intent, controller };
   const plan = { ...config.plan, leaseGeneration: fence.receipt.generation };
   const options: NativeSwapOwnerOptions = { native, fence, plan, caller: AiCallerSchema.parse({ id: "fixture" }), controller, source,

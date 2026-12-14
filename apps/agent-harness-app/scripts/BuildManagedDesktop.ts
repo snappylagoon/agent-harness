@@ -12,7 +12,13 @@ for(const [step,args] of [
   console.log(`START ${step}`);
   const child=Bun.spawn([process.execPath,...args],{cwd:step==="prepare"?root:app,env,stdin:"ignore",stdout:"inherit",stderr:"inherit",windowsHide:true});
   const progress=setInterval(()=>console.log(`PROGRESS ${step} elapsed=${Math.round((Date.now()-started)/1000)}s`),10000);
-  const timeout=setTimeout(()=>{console.error(`STALE: ${step}`);child.kill()},240000);
+  // A clean checkout compiles the complete Rust dependency graph; retain a bounded cold-build window.
+  const timeout=setTimeout(()=>{
+    console.error(`STALE: ${step}`);
+    if(child.exitCode!==null)return;
+    const stopped=Bun.spawnSync([join(env.SystemRoot,"System32/taskkill.exe"),"/PID",String(child.pid),"/T","/F"],{env,stdin:"ignore",stdout:"ignore",stderr:"inherit",windowsHide:true,timeout:10000});
+    if(stopped.exitCode!==0){console.error(`build process tree stop unconfirmed: ${step}`);child.kill();}
+  },step==="embedded build"?600000:240000);
   try{const code=await child.exited;if(code!==0)throw new Error(`managed_desktop_build_failed_${step}`)}finally{clearInterval(progress);clearTimeout(timeout)}
   console.log(`END ${step}`);
 }

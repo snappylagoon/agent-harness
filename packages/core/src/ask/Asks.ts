@@ -37,15 +37,43 @@ export const AiAskOptionSchema = z
   .readonly();
 export type AiAskOption = z.infer<typeof AiAskOptionSchema>;
 
+/** What a question asks for: a choice among options (and the person's own words), or a place on disk. */
+export const AiQuestionKind = {
+  Choice: "choice",
+  /** A folder or a file the person picks (a native dialog where there is one, else typed). The path comes back as the reply's own text. */
+  Path: "path",
+} as const;
+export type AiQuestionKind = (typeof AiQuestionKind)[keyof typeof AiQuestionKind];
+
+/** What a `path` question asks the person to pick. */
+export const AiPathKind = { Folder: "folder", File: "file" } as const;
+export type AiPathKind = (typeof AiPathKind)[keyof typeof AiPathKind];
+
+/** The params of a `path` question (snake_case: they are what the model writes). */
+export const AiPathParamsSchema = z
+  .strictObject({
+    kind: z.enum([AiPathKind.Folder, AiPathKind.File]).describe("`folder` or `file`: what the person picks."),
+    title: z.string().min(1).optional().describe("The title of the picker, e.g. `Choose the images folder`."),
+    default_path: z.string().min(1).optional().describe("Where the picker starts, when you know a likely place."),
+  })
+  .readonly();
+export type AiPathParams = z.infer<typeof AiPathParamsSchema>;
+
 /**
  * One question. `multiple` lets the person pick any number of options; otherwise one. A required question must be
- * answered, and the person's own text always counts as an answer.
+ * answered, and the person's own text always counts as an answer. A `path` question (`params` says folder or file) is
+ * answered with the path as the person's own text; the person may always decline it (no reply), and the model is told so.
  */
 export const AiQuestionSchema = z
   .strictObject({
     id: idField(),
     title: z.string().min(1),
     description: z.string().default(""),
+    kind: z
+      .enum([AiQuestionKind.Choice, AiQuestionKind.Path])
+      .default(AiQuestionKind.Choice)
+      .describe("`choice` (default), or `path` to ask for a folder or a file you cannot find (give `params`). Never guess a location: ask."),
+    params: AiPathParamsSchema.optional().describe("For `path`: `{ kind: \"folder\" | \"file\", title?, default_path? }`."),
     multiple: z.boolean().default(false),
     required: z.boolean().default(true),
     options: z
@@ -57,6 +85,15 @@ export const AiQuestionSchema = z
     const ids = question.options.map((option) => option.id);
     if (new Set(ids).size !== ids.length) {
       ctx.addIssue({ code: "custom", message: `question ${repr(question.id)} has two options with the same id` });
+    }
+    if (question.kind === AiQuestionKind.Path && question.params === undefined) {
+      ctx.addIssue({ code: "custom", message: `question ${repr(question.id)} is a path question: give params.kind (folder or file)` });
+    }
+    if (question.kind === AiQuestionKind.Path && (question.options.length > 0 || question.multiple)) {
+      ctx.addIssue({ code: "custom", message: `question ${repr(question.id)} is a path question: it has no options and takes one path` });
+    }
+    if (question.kind === AiQuestionKind.Choice && question.params !== undefined) {
+      ctx.addIssue({ code: "custom", message: `question ${repr(question.id)}: params belong to a path question` });
     }
   })
   .readonly();

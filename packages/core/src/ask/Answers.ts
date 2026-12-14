@@ -4,6 +4,7 @@ import { repr } from "../Base";
 import {
   AiApprovalDurationSchema,
   AiAskLimitsSchema,
+  AiQuestionKind,
   aiApprovalDuration,
   durationWidth,
   type AiApprovalAsk,
@@ -166,7 +167,8 @@ function replyProblems(ask: AiQuestionAsk, answer: AiAnswer, limits: AiAskLimits
     }
   }
   for (const question of ask.questions) {
-    if (question.required && !replied.has(question.id)) {
+    // a place on disk may always be declined: the person may have no such folder, or not want to say
+    if (question.required && question.kind !== AiQuestionKind.Path && !replied.has(question.id)) {
       problems.push(`${repr(question.id)} is required and not answered`);
     }
   }

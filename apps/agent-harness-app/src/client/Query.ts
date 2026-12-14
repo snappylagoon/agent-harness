@@ -65,6 +65,8 @@ export const keys = {
     /** What each turn changed in the working folder (`sessions.turn_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
     turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,
     transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
+    /** The chat's whole thread of a timeline (`null`: the active one), every page of `sessions.transcript`: its own key, the sub-agent rows read the first page of the same session under `transcript`. */
+    thread: (sessionId: string, timelineId: string | null) => ["sessions", "thread", sessionId, timelineId] as const,
     turns: (sessionId: string, timelineId: string) => ["sessions", "turns", sessionId, timelineId] as const,
     /** The messages waiting behind the running turn (`turns.queue.list`). */
     queue: (sessionId: string) => ["sessions", "queue", sessionId] as const,

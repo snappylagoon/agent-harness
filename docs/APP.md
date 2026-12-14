@@ -396,6 +396,8 @@ Under the visible root/orchestrator row (also resolved when a child is open), `N
 
 The stored turns come from `sessions.transcript` (on the active timeline, or the one picked in the session settings dialog (Branches, Show)); the running turn comes from `turns.follow`. `src/feed/TurnView.ts` turns both into one `TurnView`, so a turn looks the same while it runs and after it is stored. The feed hides every leading `<note name="...">` text part of a user message (`textOf` in `src/feed/Reducer.ts`), not only the first.
 
+**Opening a long session** (`src/features/chat/Transcript.ts`, `src/features/chat/useNearViewport.ts`; measured by `tests/app/SessionLoadDom.test.tsx`). The thread is read at once with `sessions.get` (the host answers with the active timeline when none is named) and is every page of `sessions.transcript` (200 turns a page, `limit` and `cursor`), so a session longer than a page is shown whole; a refresh after a change reads only after the last turn that had ended (`readTranscript`). Only the newest 30 turns are drawn (`TRANSCRIPT_WINDOW`); "Show earlier turns (N)" draws 50 more. A `TurnCard` is `memo`ized and draws again only when its own turn, the model names or its flags change (`actions` is left out of the comparison), and the view of a stored turn is made once per item (`viewOfStored`). The caller's rating of an answer (`turns.feedback.get`, one call per turn) is read when the card is within 600 px of the visible part of the thread, not for every turn at once. Numbers are in docs/STORAGE.md, "Opening a session".
+
 | Action | Call |
 |---|---|
 | Send | `turns.start`, then follow the returned turn |

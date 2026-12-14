@@ -70,6 +70,7 @@ export function requestData(request: ApprovalRequest): Record<string, unknown> {
 }
 
 export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutcome> {
+  if (deps.context !== undefined && (!deps.context.sessionId.trim() || !deps.context.jobId.trim() || !Number.isSafeInteger(deps.context.attempt) || deps.context.attempt < 1)) throw new Error("approval_scope_required");
   const { bundle } = deps;
   const result = evaluate(deps.policy, bundle);
   let approval: Approval;

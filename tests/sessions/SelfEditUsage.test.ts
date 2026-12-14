@@ -11,7 +11,7 @@ import { SessionJournal, newJournalPolicy } from "@agent-harness/sessions/Journa
 import { SessionTurnState, TurnEventKind, newProject, newSessionProject } from "@agent-harness/sessions/records";
 import type { Session, SessionTimeline, SessionTurn } from "@agent-harness/sessions/records";
 import { settleTurn } from "@agent-harness/sessions/Usage";
-import { readSelfEditUsage, SelfEditUsageState, SelfEditUsageUnavailable } from "@agent-harness/sessions/selfedit/Usage";
+import { readSelfEditUsage, readSelfEditTerminalUsage, SelfEditUsageScope, SelfEditUsageState, SelfEditUsageUnavailable } from "@agent-harness/sessions/selfedit/Usage";
 import { selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
 import { openTestStore } from "../event-bus/StoreSupport";
 import { seedSession, seedTurn, START } from "../db/support";
@@ -199,5 +199,99 @@ test.each(["intact", "deleted", "inconsistent", "unpriced"] as const)("held pare
     const result = await w.read();
     if (control === "intact") expect(result).toMatchObject({ state: SelfEditUsageState.Priced, costUsd: "0.700000000000000001", totals: { messages: 4 } });
     else { expect(result).toEqual({ state: SelfEditUsageState.Unavailable, reason: control === "unpriced" ? SelfEditUsageUnavailable.Unpriced : SelfEditUsageUnavailable.Ledger }); expect(Object.hasOwn(result, "costUsd")).toBe(false); }
+  } finally { await w.close(); }
+});
+
+type SettledPhase = typeof SelfEditPhase.Completed | typeof SelfEditPhase.Cancelled | typeof SelfEditPhase.RolledBack;
+async function terminalJob(w: Awaited<ReturnType<typeof world>>, phase: SettledPhase = SelfEditPhase.Completed) {
+  const job: Extract<SelfEditJob, { phase: SettledPhase }> = { ...w.job, phase, sourceMerged: true, resultReceiptId: "synthetic-terminal-receipt", revision: w.job.revision + 1 };
+  await w.unit.selfEditJobs.update(job, w.job.revision); await w.unit.commit();
+  return job;
+}
+
+test.each([SelfEditPhase.Completed, SelfEditPhase.Cancelled, SelfEditPhase.RolledBack] as const)("terminal ledger reports settled lifetime usage without selecting latest root work: %s", async (phase) => {
+  const w = await world();
+  const calls = w.unit.usage.callsOfTurns.bind(w.unit.usage);
+  try {
+    await w.parent.operation(); await w.parent.close(); const job = await terminalJob(w, phase);
+    const unrelated = await w.make(w.root.session, w.root.timeline, { externalRef: "unrelated-new-root-work" }, "999");
+    expect(await w.unit.turns.current(w.root.session.id)).toMatchObject({ id: unrelated.turn.id });
+    // Repository rows have no order contract: equivalent reads must remain priced.
+    let reads = 0;
+    w.unit.usage.callsOfTurns = async ids => { const rows = await calls(ids); return ++reads % 2 ? rows : rows.reverse(); };
+    const result = await readSelfEditTerminalUsage(w.unit, job);
+    expect(result).toMatchObject({ state: SelfEditUsageState.Priced, scope: SelfEditUsageScope.Terminal, costUsd: "0.700000000000000001", totals: { messages: 4 } });
+    if (result.state !== SelfEditUsageState.Priced) throw new Error(result.reason);
+    expect(result.turnIds).toEqual([w.parent.turn.id, w.child.turn.id, w.nested.turn.id].sort());
+    expect(result.turnSequences).toEqual(await Promise.all(result.turnIds.map(async turnId => ({ turnId, seq: await w.unit.events.last(turnId) }))));
+    expect(Object.hasOwn(result, "asOfParentTurnId")).toBe(false); expect(await readSelfEditTerminalUsage(w.unit, job)).toEqual(result);
+    await unrelated.close();
+  } finally { w.unit.usage.callsOfTurns = calls; await w.close(); }
+});
+
+test("terminal lifetime ledger deduplicates base advance and timeline replay across retained retry parents", async () => {
+  const w = await world();
+  try {
+    await w.parent.operation(); await w.parent.close();
+    w.history.parents.push({ ...w.history.parents[0]!, attempt: 2 });
+    const retry = await w.make(w.root.session, w.root.timeline, { externalRef: selfEditParentRef(w.job.jobId, 3), metadata: { [M.JobId]: w.job.jobId, [M.StartAttempt]: "3", [M.ConfigurationDigest]: "c".repeat(64) } }, "0.1");
+    Object.assign(w.job, { attempt: 3, revision: 3, leaseGeneration: 3 });
+    w.history.parents.push({ ...w.history.parents[0]!, attempt: 3, startAttempt: 3, parentTurnId: retry.turn.id });
+    const replacement = await w.delegate(retry, "0.4", true); await replacement.close(); await retry.close();
+    const branch = { ...w.child.timeline, id: randomUUID(), parentTimelineId: w.child.timeline.id }; await w.unit.timelines.add(branch); await w.unit.timelines.copyMembership(w.child.timeline.id, branch.id, { throughDepth: w.child.turn.depth });
+    await w.unit.selfEditJobs.update(w.job, 1); await w.unit.commit();
+    const result = await readSelfEditTerminalUsage(w.unit, await terminalJob(w));
+    expect(result).toMatchObject({ state: SelfEditUsageState.Priced, scope: SelfEditUsageScope.Terminal, costUsd: "1.200000000000000001", totals: { messages: 6 } });
+    if (result.state === SelfEditUsageState.Priced) { expect(result.turnIds).toHaveLength(5); expect(result.turnSequences).toHaveLength(5); }
+  } finally { await w.close(); }
+});
+
+const terminalRefusals = {
+  parent_inflight: SelfEditUsageUnavailable.Unsettled, operation_inflight: SelfEditUsageUnavailable.Unsettled,
+  missing_operation: SelfEditUsageUnavailable.Ledger, unpriced_operation: SelfEditUsageUnavailable.Unpriced,
+  missing_history: SelfEditUsageUnavailable.History, deleted_parent_session: SelfEditUsageUnavailable.Parent,
+  revision_changed: SelfEditUsageUnavailable.Fence, sequence_changed: SelfEditUsageUnavailable.Fence,
+  ledger_changed: SelfEditUsageUnavailable.Ledger, terminal_revoked: SelfEditUsageUnavailable.Fence,
+} as const;
+test.each(Object.entries(terminalRefusals))("terminal lifetime ledger refuses incomplete or changed evidence: %s", async (control, reason) => {
+  const w = await world();
+  const calls = w.unit.usage.callsOfTurns.bind(w.unit.usage);
+  try {
+    const operation = await w.parent.operation(control === "unpriced_operation");
+    if (control !== "parent_inflight") await w.parent.close();
+    const job = await terminalJob(w);
+    if (control !== "parent_inflight" && control !== "unpriced_operation") expect((await readSelfEditTerminalUsage(w.unit, job)).state).toBe(SelfEditUsageState.Priced);
+    if (control === "missing_operation") await w.unit.usage.remove(w.parent.turn.id, operation.messageId);
+    if (control === "missing_history") { Reflect.deleteProperty(job, "usageProvenance"); await w.unit.selfEditJobs.update(job, job.revision); }
+    if (control === "deleted_parent_session") await w.unit.sessions.delete(w.root.session.id);
+    if (control === "operation_inflight") {
+      const run = await w.unit.operationRuns.get(operation.id); if (!run) throw new Error("fixture operation missing");
+      await w.unit.operationRuns.insertRun({ ...run, id: newRunId(), finishedAt: null }, []);
+    }
+    await w.unit.commit();
+    let injected = false;
+    w.unit.usage.callsOfTurns = async ids => {
+      const rows = await calls(ids);
+      if (!injected) {
+        injected = true;
+        if (control === "revision_changed") await w.unit.selfEditJobs.update({ ...job, revision: job.revision + 1 }, job.revision);
+        if (control === "terminal_revoked") await w.unit.selfEditJobs.update({ ...job, revision: job.revision + 1, phase: SelfEditPhase.RecoveryRequired, sourceMerged: null }, job.revision);
+        if (control === "sequence_changed") await w.nested.append(AiRole.ASSISTANT, [{ kind: "text", text: "synthetic late journal event" }]);
+        if (control === "ledger_changed") await w.unit.usage.remove(w.parent.turn.id, operation.messageId);
+        await w.unit.commit();
+      }
+      return rows;
+    };
+    const result = await readSelfEditTerminalUsage(w.unit, job);
+    expect(result).toEqual({ state: SelfEditUsageState.Unavailable, reason }); expect(Object.hasOwn(result, "costUsd")).toBe(false);
+  } finally { w.unit.usage.callsOfTurns = calls; await w.close(); }
+});
+
+test.each([SelfEditPhase.Requested, SelfEditPhase.Blocked, SelfEditPhase.Handoff, SelfEditPhase.RecoveryRequired] as const)("terminal ledger refuses unsettled canonical job phase: %s", async phase => {
+  const w = await world();
+  try {
+    await w.parent.close(); const job = await terminalJob(w);
+    Object.assign(job, { phase }); await w.unit.selfEditJobs.update(job, job.revision); await w.unit.commit();
+    expect(await readSelfEditTerminalUsage(w.unit, job)).toEqual({ state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Unsettled });
   } finally { await w.close(); }
 });

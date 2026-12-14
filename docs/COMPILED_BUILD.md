@@ -71,6 +71,8 @@ For private self-edit proof and swap, a trusted script artifact's path and SHA25
 
 `SelfEditDesktopControllerWindows.test.ts` exercises that actual bundled entry and sidecar with the native retained desktop client, SDK ACK, release notification and zero-process shutdown. This is native/module integration evidence, not full Tauri shell, installer or self-edit swap acceptance. The baseline controller performs no job dispatch; full source/recovery/promotion wiring remains a separate feature gate.
 
+The private `scripts/selfedit/RuntimeWorker.ts` entry performs short canonical job reads or supervisor-journal catch-up in a separate owned process. It verifies private references and actual retained controller membership before opening storage, closes storage before publishing its result, and requires `--no-install --no-env-file`. The surviving controller must also confirm the worker's native process tree has exited before taking a snapshot or releasing admission. Catch-up requires the original configuration anchor, saved desktop ACK and matching engine probation; the worker does not release admission. A disposable native test covers canonical reads and process exit. Positive desktop catch-up and full driver acceptance remain pending, as does installed deployment scope binding to a retained directory identity; current generation-file identities cannot supply that authority.
+
 ## Check
 
 `COMPILED_BUILD=1 bun test tests/host/CompiledBuild.test.ts` builds `tests/host/compiled/Hello.ts` and runs it (a turn that ends `final_answer`, and a docx extracted in the compiled worker). It is skipped without the flag: it writes a 120 MB file and takes 10 to 60 s.

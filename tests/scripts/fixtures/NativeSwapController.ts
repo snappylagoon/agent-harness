@@ -1,5 +1,5 @@
 /** Disposable adapter proof inside real retained controller custody; not an installed job trigger. */
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { withTimeout } from "@agent-harness/core/Async";
@@ -11,6 +11,8 @@ import { NativeSwapOwner } from "../../../scripts/selfedit/NativeSwapOwner";
 import { ManagedDataFence } from "../../../scripts/selfedit/ManagedDataFence";
 import { publishSwapFile } from "../../../scripts/selfedit/SwapFiles";
 import { swapArtifactInvocation } from "../../../scripts/selfedit/Swap";
+import { scriptBundleFiles } from "../../../scripts/selfedit/Artifacts";
+import { swapDigest } from "../../../scripts/selfedit/SwapFiles";
 import type { NativeSwapOwnerOptions } from "../../../scripts/selfedit/NativeSwapOwner";
 import type { ManagedSourceOperation } from "../../../scripts/selfedit/ManagedDataFence";
 
@@ -30,15 +32,36 @@ let stage = "bootstrap";
 try {
   // The native handshake waiter, rather than a fabricated readiness fact, changes Starting to Bootstrapped.
   await withTimeout(5, async () => { for (;;) { try { await native.assert(AbortSignal.timeout(1000)); return; } catch { await Bun.sleep(10); } } }, () => new Error("STALE: native controller bootstrap"));
-  const fence = await NativePromotionFence.attachManaged(native, config.common, config.root, { jobId: "job", attempt: 1, deploymentId: "fixture" }, AbortSignal.timeout(10000));
+  const fence = await NativePromotionFence.attachManaged(native, config.common, config.root, { jobId: config.jobId, attempt: 1, deploymentId: "fixture" }, AbortSignal.timeout(10000));
   const controller = { launchId: config.controllerId, process, generation: bootstrap.generation };
-  const directory = join(config.root, "jobs", "job", "source", "1"); mkdirSync(directory, { recursive: true });
-  const operationId = randomUUID(), intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: "job", attempt: 1, sessionId: "fixture-session", owner: identity };
+  const directory = join(config.root, "jobs", config.jobId, "source", "1"); mkdirSync(directory, { recursive: true });
+  const operationId = randomUUID(), intent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: config.jobId, attempt: 1, sessionId: config.sessionId, owner: identity };
   publishSwapFile(join(directory, `${operationId}.intent.json`), JSON.stringify(intent));
-  const receipt = await runSelfEditOwnedProcess({ owner: identity, jobId: "job", attempt: 1, sessionId: intent.sessionId, operationId,
+  const receipt = await runSelfEditOwnedProcess({ owner: identity, jobId: config.jobId, attempt: 1, sessionId: intent.sessionId, operationId,
     executable: processExec(), arguments: ["--no-env-file", "-e", "process.exit(0)"], cwd: directory,
     environment: { SystemRoot: globalThis.process.env.SystemRoot! }, timeoutMs: 3000, receiptPath: join(directory, `${operationId}.json`), signal: AbortSignal.timeout(10000), receive: () => {} });
   if (receipt.activeProcesses !== 0 || receipt.exitCode !== 0) throw new Error("fixture_source_not_stopped");
+  stage = "runtime_read";
+  const readId = randomUUID(), readDirectory = join(directory, readId); mkdirSync(readDirectory);
+  const readIntent = { ...intent, operationId: readId, jobName: `Local\\selfedit-${readId}` }, intentPath = join(readDirectory, `${readId}.intent.json`);
+  publishSwapFile(intentPath, JSON.stringify(readIntent));
+  const configuration = join(readDirectory, "config.json"), policy = join(readDirectory, "policy.json"), storageUrl = `libsql:${config.plan.database.path}`;
+  publishSwapFile(policy, JSON.stringify({ protectedPaths: [], maxUsd: 0, autoApprove: { enabled: false } }));
+  publishSwapFile(configuration, JSON.stringify({ version: 1, storageUrl, hostOptions: { tenant: "default", plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: storageUrl } }] },
+    git: { program: config.binary, digest: swapDigest(config.binary) }, source: { repoName: "repo", builder: "builder", reviewer: "reviewer", artifactKind: "bun_script_bundle", artifactRelativePath: "manifest.json", permittedCredentialNames: ["SYNTHETIC"], credentialNames: {},
+      sameUserExposureAccepted: true, syncedExposureAccepted: false, policy: { path: policy, digest: swapDigest(policy) } } }));
+  const workerBundle = scriptBundleFiles(`${config.worker}.manifest.json`);
+  for (const file of workerBundle.files) await native.pin(file.path, AbortSignal.timeout(5000));
+  const envelope = join(readDirectory, "read.json"), output = join(readDirectory, "result.json");
+  publishSwapFile(envelope, JSON.stringify({ version: 1, kind: "read_job", jobId: config.jobId, tenant: "default", deploymentId: "fixture", config: { path: configuration, digest: swapDigest(configuration) },
+    custody: { helper: { program: config.binary, digest: swapDigest(config.binary) }, pipeName: config.pipeName, lease: native.receipt, roots: await native.roots(AbortSignal.timeout(5000)), controller },
+    operation: { directory: readDirectory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, engine: { launchId: config.previous.launchId, ...config.previous.birth }, outputPath: output }));
+  const readReceipt = await runSelfEditOwnedProcess({ owner: identity, jobId: config.jobId, attempt: 1, sessionId: config.sessionId, operationId: readId,
+    executable: processExec(), arguments: ["--no-install", "--no-env-file", workerBundle.entryPath, "--envelope", envelope, "--digest", swapDigest(envelope)], cwd: readDirectory,
+    environment: { SystemRoot: globalThis.process.env.SystemRoot! }, timeoutMs: 20000, receiptPath: join(readDirectory, `${readId}.json`), signal: AbortSignal.timeout(30000), receive: () => {} });
+  if (readReceipt.exitCode !== 0 || readReceipt.activeProcesses !== 0) throw new Error("fixture_runtime_read_failed");
+  const read = JSON.parse(readFileSync(output, "utf8"));
+  if (read.kind !== "job_read" || read.job.jobId !== config.jobId || read.job.phase !== "requested" || read.process.pid !== readReceipt.processId || read.process.createdAt !== readReceipt.creationTime) throw new Error("fixture_runtime_read_identity_changed");
   const source: ManagedSourceOperation = { directory, intent, controller };
   const plan = { ...config.plan, leaseGeneration: fence.receipt.generation };
   const options: NativeSwapOwnerOptions = { native, fence, plan, caller: AiCallerSchema.parse({ id: "fixture" }), controller, source,
@@ -79,7 +102,7 @@ try {
   let missingRefused = false;
   try { await owner.assertDataFence(request); } catch { missingRefused = true; }
   if (!missingRefused) throw new Error("fixture_missing_completion_accepted");
-  writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, sourceActiveProcesses: receipt.activeProcesses }));
+  writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, sourceActiveProcesses: receipt.activeProcesses }));
 } catch (error) {
   const members = Bun.spawnSync([config.members, `Local\\self-edit-engine-controller-${config.lease.owner.pid}-${config.lease.owner.createdAt}-${bootstrap.generation}`], { env: {}, timeout: 5000, windowsHide: true });
   writeFileSync(config.output, JSON.stringify({ error: error instanceof Error ? error.message : "fixture_failed", stage, members: members.stdout.toString() })); globalThis.process.exitCode = 1;

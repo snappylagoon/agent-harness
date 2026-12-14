@@ -648,12 +648,14 @@ fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
                 Action::Click { .. } => ("click", ""),
                 _ => return Err("unsupported_target".into()),
             };
+            // null: any public http(s) origin (the page script then checks only the scheme)
             let origins = match &op.pane.authority.navigation {
                 super::automation_contract::Navigation::ApprovedOrigins { origins } => {
-                    origins.clone()
+                    Some(origins.clone())
                 }
+                super::automation_contract::Navigation::AnyPublic => None,
                 super::automation_contract::Navigation::OwnedLocalFixture { origin, .. } => {
-                    vec![origin.clone()]
+                    Some(vec![origin.clone()])
                 }
             };
             (

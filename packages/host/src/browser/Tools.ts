@@ -30,10 +30,12 @@ const schemas = {
   browser_screenshot: z.strictObject({ ...page, document_id: id }), browser_capture_get: z.strictObject({ capture_id: id }), browser_close: z.strictObject(page),
 };
 export interface BrowserToolsPort { readonly relay: HostBrowserAutomationRelay; bus(): Promise<Bus> }
+/** `https://www.google.com` and `https://www.google.com/` are the same page: the controller wants the canonical (WHATWG) form, so the model need not know it. */
+function canonicalUrl(value: string): string { try { return new URL(value).href; } catch { return value; } }
 function command(name: keyof typeof schemas, raw: Record<string, unknown>): { pageId?: string; action: BrowserAction } {
   switch (name) {
-    case "browser_open": { const input = schemas.browser_open.parse(raw); return { action: { kind: "open", url: input.url } }; }
-    case "browser_navigate": { const input = schemas.browser_navigate.parse(raw); return { pageId: input.page_id, action: { kind: "navigate", url: input.url, expectedPageEpoch: input.expected_page_epoch } }; }
+    case "browser_open": { const input = schemas.browser_open.parse(raw); return { action: { kind: "open", url: canonicalUrl(input.url) } }; }
+    case "browser_navigate": { const input = schemas.browser_navigate.parse(raw); return { pageId: input.page_id, action: { kind: "navigate", url: canonicalUrl(input.url), expectedPageEpoch: input.expected_page_epoch } }; }
     case "browser_snapshot": { const input = schemas.browser_snapshot.parse(raw); return { pageId: input.page_id, action: { kind: "snapshot", expectedPageEpoch: input.expected_page_epoch, maxNodes: 100, maxTextChars: 10000 } }; }
     case "browser_click": { const input = schemas.browser_click.parse(raw); return { pageId: input.page_id, action: { kind: "click", expectedPageEpoch: input.expected_page_epoch, documentId: input.document_id, snapshotId: input.snapshot_id, elementRef: input.element_ref } }; }
     case "browser_type": { const input = schemas.browser_type.parse(raw); return { pageId: input.page_id, action: { kind: "type", expectedPageEpoch: input.expected_page_epoch, documentId: input.document_id, snapshotId: input.snapshot_id, elementRef: input.element_ref, text: input.text } }; }
@@ -56,6 +58,15 @@ export function browserActionToolView(action: BrowserActionRecord) {
     case "refused": return { ...base, outcome: receipt.kind, code: receipt.code, ...(receipt.currentPage ? { current_page: { page_epoch: receipt.currentPage.pageEpoch, document_id: receipt.currentPage.documentId } } : {}) };
     case "uncertain": return { ...base, outcome: receipt.kind, code: receipt.code };
   }
+}
+/** What a refused or stopped browser call says: the rule that refused (the error's own message, which never carries input or secrets) and what the person can do. No successful action is implied. */
+export function browserRefusalText(error: unknown): string {
+  let rule = error instanceof Error && error.message !== "" ? error.message : "unknown rule";
+  const issues = error !== null && typeof error === "object" && "issues" in error && Array.isArray(error.issues) ? (error.issues as { path?: unknown[]; message?: string }[]) : null;
+  if (issues?.[0]) rule = `invalid input ${(issues[0].path ?? []).join(".")}: ${issues[0].message ?? ""}`;
+  rule = rule.replace(/^rule: /, "").slice(0, 240);
+  const hint = /grant|origin|consent/i.test(rule) ? "approve this exact origin in Automation scripts > Browser consent" : /controller|native/i.test(rule) ? "the app's native browser is not connected; restart the app" : "take a fresh snapshot, or tell the person what was refused";
+  return `Visible browser request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
 /** One private runtime per active generation. Bus waits and native effects never hold the journal unit. */
 export async function browserTools(session: Session, services: TurnServices, port: BrowserToolsPort, only?: readonly string[]) {
@@ -93,7 +104,7 @@ export async function browserTools(session: Session, services: TurnServices, por
           return JSON.stringify({ capture_id: capture.id, sha256: capture.candidate.sha256, bytes: capture.candidate.bytes, width: capture.candidate.width, height: capture.candidate.height, media_type: capture.candidate.mediaType });
         }
         const bus = await port.bus(), after = await bus.head();
-        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), ...command(name, raw) }, port.relay.authority()); });
+        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...command(name, raw) }, port.relay.authority()); });
         actionId = action.id; active.set(action.id, caller);
         let current = await read(action.id, caller, where.signal);
         if (current.state.phase !== "terminal") await withTimeout(32, async timeout => {
@@ -112,7 +123,7 @@ export async function browserTools(session: Session, services: TurnServices, por
       } catch (error) {
         if (actionId !== null && active.has(actionId)) await cancel(actionId, caller).catch(() => undefined); // deadline reconciliation retains any unconfirmed native custody
         const code = error !== null && typeof error === "object" && "code" in error ? String(error.code) : AiErrorCode.InvalidInput;
-        return aiToolError(AiToolErrorKind.Denied, code, "Visible browser request refused or stopped; no successful action is implied", false);
+        return aiToolError(AiToolErrorKind.Denied, code, browserRefusalText(error), false);
       }
     });
   });

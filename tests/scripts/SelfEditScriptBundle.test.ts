@@ -20,7 +20,7 @@ test("relocated trusted script closure opens real SQLite and SDK without workspa
     for (const artifact of [manifest.entry, ...manifest.assets]) expect(swapDigest(join(root, artifact.path))).toBe(artifact.digest);
     expect(swapDigest(manifest.runtime.program)).toBe(manifest.runtime.digest);
     const env = { SystemRoot: process.env["SystemRoot"]!, AGENT_HARNESS_LAUNCH_TOKEN: "agha_launch_synthetic_bundle_6159" };
-    child = Bun.spawn([manifest.runtime.program, "--no-env-file", entry, "--data", join(root, "data")], { cwd: root, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
+    child = Bun.spawn([manifest.runtime.program, "--no-install", "--no-env-file", entry, "--data", join(root, "data")], { cwd: root, env, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader(); let pending = "", port = 0;
     try {
       await withTimeout(20, async () => {

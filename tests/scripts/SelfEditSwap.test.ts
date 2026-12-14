@@ -91,11 +91,11 @@ describe("lease-bound Swap effects", () => {
     expect(existsSync(join(f.root, "artifacts", `${f.plan.candidate.digest}.exe`))).toBe(false);
     const manifest = JSON.parse(readFileSync(activated, "utf8"));
     expect(readFileSync(join(dirname(activated), manifest.assets[0].path), "utf8")).toBe("owned companion of new-build");
-    expect(f.invocations[0]).toEqual({ role: "candidate", program: process.execPath, args: ["--no-env-file", join(dirname(activated), manifest.entry.path)] });
+    expect(f.invocations[0]).toEqual({ role: "candidate", program: process.execPath, args: ["--no-install", "--no-env-file", join(dirname(activated), manifest.entry.path)] });
     f.runtime.health = false; expect((await f.run(SupervisorEffectKind.Check)).kind).toBe(SupervisorResultKind.Absent);
     f.runtime.health = true; expect((await f.run(SupervisorEffectKind.Rollback)).kind).toBe(SupervisorResultKind.Applied);
     const old = JSON.parse(readFileSync(f.plan.previous.path, "utf8"));
-    expect(f.invocations[1]).toEqual({ role: "previous", program: process.execPath, args: ["--no-env-file", join(dirname(f.plan.previous.path), old.entry.path)] });
+    expect(f.invocations[1]).toEqual({ role: "previous", program: process.execPath, args: ["--no-install", "--no-env-file", join(dirname(f.plan.previous.path), old.entry.path)] });
     expect(swapDigest(f.database)).toBe(swapDigest(join(f.root, "final-snapshot.sqlite")));
   });
   test("script runtime digest and explicit tier are mandatory before any launch", async () => {

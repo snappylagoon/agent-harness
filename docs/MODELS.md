@@ -184,6 +184,10 @@ A model can be asked for by its card id (`vendor/slug`) with an optional `provid
 and `config/model_providers.yaml` under the working directory, else the copies beside the source. A missing file is empty; with no providers file a process has no implicit providers. `OLLAMA_BASE_URL` and `OLLAMA_CONTEXT_LENGTH`, when set,
 replace the connection of the provider called `ollama`.
 
+### Profiles
+
+`config/profiles/<name>/` holds a pair of these files for one machine; point the two variables above at them to use it. `pc-aws-sso` is this PC's: the DeepSeek and OpenRouter providers of `config/`, plus the three Bedrock providers (`bedrock-eu`, `bedrock-us`, `bedrock-eu-north`) with the AWS SSO login named in `connection.profile` (`apex-dev`; run `aws sso login --profile apex-dev` first). The shipped files in `config/` are unchanged.
+
 
 ### Edit it from the app, the host or the agent
 

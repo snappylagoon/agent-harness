@@ -20,6 +20,13 @@ export type ApiCaller = {
 /** The caller of a program that is its own server: everything the access policy allows. */
 export const localCaller = (caller: AiCaller, tenant: string): ApiCaller => ({ caller, tenant, scopes: [Scope.Any], tokenId: null });
 
+/** Protected harness APIs serve one fixed Host tenant. Model/provider routes carry their own tenant context instead. */
+export function admitHostTenant(host: Pick<IHost, "tenant">, caller: ApiCaller): void {
+  if (caller.tenant !== host.tenant) {
+    throw new ApiError(WireErrorCode.ForbiddenScope, "this token cannot access this Host");
+  }
+}
+
 /** Whether a token with `granted` scopes may call a method that declares `needed` (docs/PROTOCOL.md, "Scopes"). */
 export function scopeAllows(granted: readonly string[], needed: string): boolean {
   return needed === Scope.Public || needed === Scope.Any || granted.includes(Scope.Any) || granted.includes(needed);

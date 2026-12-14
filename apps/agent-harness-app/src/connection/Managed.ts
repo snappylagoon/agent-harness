@@ -8,7 +8,7 @@ export async function connectManagedDesktop(native:ManagedDesktopConnectionPort,
   const manager=new ManagedSidecarManager(native,{timeoutMs:30000});
   const start=deferred<boolean>();const ready=deferred<Error|null>();
   const lifetime=new AbortController();let revision=0;let events=Promise.resolve();let disconnect:(()=>Promise<void>)|null=null;
-  const failed=()=>{progress({phase:"failed",reason:"Managed desktop continuity is unconfirmed",log:[]});ready.resolve(new Error("managed_desktop_unconfirmed"));};
+  const failed=()=>{progress({phase:"failed",reason:"Managed desktop continuity is unconfirmed",log:manager.failureStep?[`Continuity check: ${manager.failureStep}`]:[]});ready.resolve(new Error("managed_desktop_unconfirmed"));};
   const dispose=async()=>{lifetime.abort();await withTimeout(3,async()=>await disconnect?.()).catch(()=>undefined);disconnect=null;await manager.close();};
   try{
     progress({phase:"starting",step:"spawn"});

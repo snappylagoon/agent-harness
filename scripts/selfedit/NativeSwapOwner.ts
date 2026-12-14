@@ -21,9 +21,9 @@ const id = z.string().regex(/^[A-Za-z0-9_.:-]{1,128}$/);
 const processSchema = z.strictObject({ pid: z.number().int().positive().safe(), createdAt: z.string().regex(/^[0-9]{1,24}$/) });
 const birthSchema = z.strictObject({ generation: z.number().int().positive().safe(), process: processSchema });
 const bindingSchema = z.strictObject({ launchId: id, connectionRef: id, credentialRef: id, birth: birthSchema });
-const launchSchema = bindingSchema.omit({ birth: true }).extend({ program: z.string(), args: z.array(z.string()), workingDirectory: z.string() }).strict();
+const launchSchema = bindingSchema.omit({ birth: true }).extend({ program: z.string(), args: z.array(z.string()), workingDirectory: z.string(), previousWorker: id }).strict();
 const stopSchema = z.strictObject({ birth: birthSchema, acceptedUserWrites: z.boolean() });
-const freezeSchema = z.strictObject({ process: processSchema, witness: storageWitnessSchema });
+const freezeSchema = z.strictObject({ process: processSchema, witness: storageWitnessSchema, workerId: id });
 const freezeIntentSchema = z.strictObject({ requestId: id, deadline: z.number().int().positive().safe() });
 type Role = "previous" | "candidate";
 type Binding = z.infer<typeof bindingSchema>;
@@ -134,14 +134,16 @@ export class NativeSwapOwner implements SwapOwner {
     if (credentialRef !== this.credentialRef) throw new Error("native_swap_credential_reference_invalid");
     const savedRequest = this.facts.read("freeze", "intent", freezeIntentSchema);
     if (savedRequest && savedRequest.requestId !== operationId) throw new Error("native_swap_freeze_identity_changed");
-    const before = this.facts.read("freeze", "result", freezeSchema); if (before) return before;
+    const before = this.facts.read("freeze", "result", freezeSchema); if (before) return { process: before.process, witness: before.witness };
     const binding = await this.connection("previous", signal); if (!binding) throw new Error("native_swap_previous_unknown");
     const request = savedRequest ?? this.facts.write("freeze", "intent", { requestId: id.parse(operationId), deadline: Date.now() + 30000 }, freezeIntentSchema);
     const reply = await this.native.control(binding.launchId, { request_id: request.requestId, receipt_id: binding.connectionRef, generation: binding.birth.generation,
       deadline: request.deadline, kind: "freeze", caller: this.caller, artifact_digest: this.plan.candidate.digest }, signal);
     if (!reply.ok || reply.kind !== "freeze") throw new Error("native_swap_freeze_unconfirmed");
     const witness = reply.data.witness;
-    return this.facts.write("freeze", "result", { process: binding.birth.process, witness: { eventSeq: witness.event_seq, eventId: witness.event_id, schemaVersion: witness.schema_version } }, freezeSchema);
+    const frozen = this.facts.write("freeze", "result", { process: binding.birth.process, workerId: reply.data.worker_id,
+      witness: { eventSeq: witness.event_seq, eventId: witness.event_id, schemaVersion: witness.schema_version } }, freezeSchema);
+    return { process: frozen.process, witness: frozen.witness };
   }
   async frozen(operationId: string, signal: AbortSignal): Promise<FreezeProof | null> {
     const request = this.facts.read("freeze", "intent", freezeIntentSchema);
@@ -153,9 +155,11 @@ export class NativeSwapOwner implements SwapOwner {
       ? join(this.plan.root, "artifacts", `${this.plan.candidate.digest}.exe`) : join(this.plan.root, "artifacts", this.plan.candidate.digest, basename(this.plan.candidate.path));
     const invocation = swapArtifactInvocation(this.plan[role], path);
     if (program !== invocation.program || !isDeepStrictEqual([...args], invocation.args)) throw new Error("native_swap_launch_scope_invalid");
+    const frozen = this.facts.read("freeze", "result", freezeSchema);
+    if (!frozen) throw new Error("native_swap_retiring_worker_unconfirmed");
     const operation = `${role}_launch`;
     const intent = this.facts.write(operation, "intent", { launchId: id.parse(launchId), program, args: [...args], workingDirectory: this.cwd,
-      connectionRef: `launch:${createHash("sha256").update(launchId).digest("hex")}`, credentialRef: this.credentialRef }, launchSchema);
+      connectionRef: `launch:${createHash("sha256").update(launchId).digest("hex")}`, credentialRef: this.credentialRef, previousWorker: frozen.workerId }, launchSchema);
     if (!this.facts.read(operation, "result", bindingSchema)) {
       const birth = await this.native.launch({ ...intent, purpose: "job" }, signal);
       this.facts.write(operation, "result", { launchId: intent.launchId, connectionRef: intent.connectionRef, credentialRef: intent.credentialRef,

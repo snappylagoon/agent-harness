@@ -75,6 +75,9 @@ try {
   const endpoint = await owner.endpoint("fixture-secret", "previous", AbortSignal.timeout(5000));
   const response = await fetch(new URL("/healthz", endpoint.url), { headers: { authorization: `Bearer ${endpoint.token}` }, signal: AbortSignal.timeout(5000) });
   if (!response.ok) throw new Error("fixture_private_health_refused"); await response.arrayBuffer();
+  const retiring = await native.control(config.previous.launchId, { request_id: "retiring-worker", receipt_id: config.previous.connectionRef,
+    generation: config.previous.birth.generation, deadline: Date.now() + 5000, kind: "observe" }, AbortSignal.timeout(5000));
+  if (!retiring.ok || retiring.kind !== "observe") throw new Error("fixture_retiring_worker_unknown");
   const freeze = await owner.freeze("fixture-secret", "freeze", AbortSignal.timeout(35000));
   if (JSON.stringify(await owner.frozen("freeze", AbortSignal.timeout(3000))) !== JSON.stringify(freeze)) throw new Error("fixture_freeze_not_durable");
   owner = await NativeSwapOwner.open(options, AbortSignal.timeout(5000));
@@ -91,6 +94,8 @@ try {
   stage = "candidate_launch"; const invocation = swapArtifactInvocation(plan.candidate, config.activated);
   const candidate = await owner.launch("candidate", "candidate-launch", invocation.program, invocation.args, AbortSignal.timeout(15000));
   if (candidate.kind !== "running" || candidate.admission !== "probation" || candidate.acceptedUserWrites) throw new Error("fixture_candidate_admission_invalid");
+  const launchIntent = JSON.parse(readFileSync(join(plan.root, "native-owner", "candidate_launch.intent.json"), "utf8")).value;
+  if (launchIntent.previousWorker !== retiring.data.worker_id) throw new Error("fixture_retiring_worker_changed");
   const candidateRef = await owner.connection("candidate", AbortSignal.timeout(2000));
   if (candidateRef?.connectionRef === config.previous.connectionRef || candidateRef?.birth.generation === config.previous.birth.generation) throw new Error("fixture_candidate_identity_reused");
   if (await owner.stop("candidate", candidate.process, AbortSignal.timeout(10000)) !== "stopped") throw new Error("fixture_candidate_stop_unconfirmed");
@@ -102,7 +107,7 @@ try {
   let missingRefused = false;
   try { await owner.assertDataFence(request); } catch { missingRefused = true; }
   if (!missingRefused) throw new Error("fixture_missing_completion_accepted");
-  writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, sourceActiveProcesses: receipt.activeProcesses }));
+  writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, sourceActiveProcesses: receipt.activeProcesses }));
 } catch (error) {
   const members = Bun.spawnSync([config.members, `Local\\self-edit-engine-controller-${config.lease.owner.pid}-${config.lease.owner.createdAt}-${bootstrap.generation}`], { env: {}, timeout: 5000, windowsHide: true });
   writeFileSync(config.output, JSON.stringify({ error: error instanceof Error ? error.message : "fixture_failed", stage, members: members.stdout.toString() })); globalThis.process.exitCode = 1;

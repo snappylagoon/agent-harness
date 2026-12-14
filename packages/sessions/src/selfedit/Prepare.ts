@@ -15,6 +15,7 @@ import { SelfEditCredentials } from "./Credentials";
 import { SelfEditParentPolicy } from "./ParentPolicy";
 import type { ISecretRedactor } from "../secrets/SecretStore";
 export { SelfEditCaptureStore } from "./Capture";
+export { noLinks, trustedSecretFiles } from "./SecretFiles";
 
 /** Effect inputs, not a second job state machine. Persist capture before calling prepare. */
 export interface SelfEditPreparationRequest {

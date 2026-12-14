@@ -28,7 +28,7 @@ async function fixture(rollback = false, unknown = false) {
     phase: P.Handoff, source: { workspace: { workspaceId: "w", rootPath: "private-candidate-canary", branch: "candidate", receiptId: "prepared" },
       candidateSha: "b".repeat(40), builder: binding, reviewer: { ...binding, childSessionId: "reviewer" }, integrationBaseSha: "a".repeat(40), mergeSha: "c".repeat(40), treeSha: "d".repeat(40),
       trialWorkspace: { workspaceId: "trial", rootPath: "private-trial-canary", branch: null, receiptId: "trial" }, finalReviewer: { ...binding, childSessionId: "final-reviewer", workspaceId: "trial" },
-      proofId: "proof", reviewId: "review", artifactDigest: "e".repeat(64), expiresAt: new Date(Date.now() + 60000).toISOString(), sourceMergeReceiptId: "ff" } };
+      proofId: "proof", reviewId: "review", artifactDigest: "e".repeat(64), expiresAt: new Date(Date.now() + 60000).toISOString(), sourceIntentId: "source-intent", sourceMergeReceiptId: "ff" } };
   await uow.selfEditJobs.add(job); await uow.commit();
   const journal = new SupervisorJournal(join(root, "journal"), () => undefined);
   const process = { pid: 12345, createdAt: "123456789" };

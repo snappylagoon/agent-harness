@@ -56,7 +56,7 @@ export type SelfEditCandidate = { readonly workspace: SelfEditWorkspace; readonl
 export type SelfEditReviewedCandidate = SelfEditCandidate & { readonly reviewer: SelfEditChildBinding };
 export type SelfEditIntegration = SelfEditReviewedCandidate & { readonly integrationBaseSha: string; readonly mergeSha: string; readonly treeSha: string; readonly trialWorkspace: SelfEditTrialWorkspace };
 export type SelfEditProof = SelfEditIntegration & { readonly proofId: string; readonly reviewId: string; readonly artifactDigest: string; readonly expiresAt: string; readonly finalReviewer: SelfEditChildBinding };
-export type SelfEditSource = SelfEditProof & { readonly sourceMergeReceiptId: string };
+export type SelfEditSource = SelfEditProof & { readonly sourceIntentId: string; readonly sourceMergeReceiptId: string };
 export type SelfEditRuntime = SelfEditSource & { readonly supervisorReceiptId: string };
 export type SelfEditState =
   | { readonly phase: typeof SelfEditPhase.Requested }
@@ -66,7 +66,8 @@ export type SelfEditState =
   | { readonly phase: typeof SelfEditPhase.Reviewing; readonly candidate: SelfEditCandidate; readonly reviewer: SelfEditChild }
   | { readonly phase: typeof SelfEditPhase.Integrating; readonly candidate: SelfEditReviewedCandidate }
   | { readonly phase: typeof SelfEditPhase.Proving; readonly integration: SelfEditIntegration; readonly finalReviewer: SelfEditChild }
-  | { readonly phase: typeof SelfEditPhase.AwaitingPromotion | typeof SelfEditPhase.Promoting; readonly proof: SelfEditProof }
+  | { readonly phase: typeof SelfEditPhase.AwaitingPromotion; readonly proof: SelfEditProof }
+  | { readonly phase: typeof SelfEditPhase.Promoting; readonly proof: SelfEditProof; readonly sourceIntentId: string }
   | { readonly phase: typeof SelfEditPhase.Handoff; readonly source: SelfEditSource }
   | { readonly phase: typeof SelfEditPhase.Draining | typeof SelfEditPhase.Activating | typeof SelfEditPhase.Checking | typeof SelfEditPhase.RollingBack; readonly runtime: SelfEditRuntime }
   | { readonly phase: typeof SelfEditPhase.Blocked; readonly checkpoint: SelfEditCheckpoint; readonly failureCode: string; readonly retry: SelfEditRetry }
@@ -87,7 +88,7 @@ export type SelfEditFact =
   | Fact<"gates_passed"> | Fact<"review_accepted"> | Fact<"changes_requested">
   | Fact<"integration_committed", { readonly integrationBaseSha: string; readonly mergeSha: string; readonly treeSha: string; readonly trialWorkspace: SelfEditTrialWorkspace }>
   | Fact<"final_proof_accepted", { readonly proofId: string; readonly reviewId: string; readonly artifactDigest: string; readonly expiresAt: string }>
-  | Fact<"base_advanced"> | Fact<"promotion_authorized", { readonly leaseGeneration: number; readonly leaseReceiptId: string }>
+  | Fact<"base_advanced"> | Fact<"promotion_authorized", { readonly leaseGeneration: number; readonly leaseReceiptId: string; readonly sourceIntentId: string }>
   | Fact<"base_fast_forwarded", { readonly sourceMergeReceiptId: string }>
   | Fact<"supervisor_accepted", { readonly supervisorReceiptId: string }>
   | Fact<"supervisor_recovery_required", { readonly resultReceiptId: string }>
@@ -123,7 +124,7 @@ const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
   [SelfEditEventKind.IntegrationCommitted]: z.strictObject({ integrationBaseSha: sha, mergeSha: sha, treeSha: sha, trialWorkspace: workspaceSchema.extend({ branch: z.null() }) }),
   [SelfEditEventKind.FinalProofAccepted]: z.strictObject({ proofId: receipt, reviewId: receipt, artifactDigest: receipt, expiresAt: z.iso.datetime() }),
   [SelfEditEventKind.BaseAdvanced]: empty,
-  [SelfEditEventKind.PromotionAuthorized]: z.strictObject({ leaseGeneration: z.number().int().positive(), leaseReceiptId: receipt }),
+  [SelfEditEventKind.PromotionAuthorized]: z.strictObject({ leaseGeneration: z.number().int().positive(), leaseReceiptId: receipt, sourceIntentId: receipt }),
   [SelfEditEventKind.BaseFastForwarded]: z.strictObject({ sourceMergeReceiptId: receipt }),
   [SelfEditEventKind.SupervisorAccepted]: z.strictObject({ supervisorReceiptId: receipt }),
   [SelfEditEventKind.SupervisorRecoveryRequired]: resultReceipt,
@@ -211,13 +212,13 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
     case SelfEditEventKind.PromotionAuthorized:
       if (job.phase === SelfEditPhase.AwaitingPromotion && job.authorization.localMerge && event.payload.leaseGeneration > job.leaseGeneration) {
         if (Date.parse(event.occurredAt) >= Math.min(Date.parse(job.proof.expiresAt), Date.parse(job.deadline))) return { accepted: false, reason: "expired" };
-        state = { phase: SelfEditPhase.Promoting, proof: job.proof };
+        state = { phase: SelfEditPhase.Promoting, proof: job.proof, sourceIntentId: event.payload.sourceIntentId };
         leaseGeneration = event.payload.leaseGeneration;
         leaseReceiptId = event.payload.leaseReceiptId;
       }
       break;
     case SelfEditEventKind.BaseFastForwarded:
-      if (job.phase === SelfEditPhase.Promoting) state = { phase: SelfEditPhase.Handoff, source: { ...job.proof, ...event.payload } };
+      if (job.phase === SelfEditPhase.Promoting) state = { phase: SelfEditPhase.Handoff, source: { ...job.proof, sourceIntentId: job.sourceIntentId, ...event.payload } };
       break;
     case SelfEditEventKind.SupervisorAccepted:
       if (job.phase === SelfEditPhase.Handoff && job.authorization.restart) state = { phase: SelfEditPhase.Draining, runtime: { ...job.source, ...event.payload } };
@@ -268,14 +269,17 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       }
       break;
     case SelfEditEventKind.SourceReconciled: {
-      const source = job.phase === SelfEditPhase.Promoting ? job : job.phase === SelfEditPhase.Blocked && job.checkpoint.phase === SelfEditPhase.Promoting ? job.checkpoint : null;
+      const source = job.phase === SelfEditPhase.Promoting ? job : (job.phase === SelfEditPhase.Blocked || job.phase === SelfEditPhase.Cancelling) && job.checkpoint.phase === SelfEditPhase.Promoting ? job.checkpoint : null;
       if (!source || event.payload.leaseGeneration <= job.leaseGeneration) break;
       leaseGeneration = event.payload.leaseGeneration; leaseReceiptId = event.payload.leaseReceiptId;
-      if (event.payload.outcome === "merged") state = { phase: SelfEditPhase.Handoff, source: { ...source.proof, sourceMergeReceiptId: event.payload.receiptId } };
+      if (event.payload.outcome === "merged") {
+        const checkpoint: SelfEditCheckpoint = { phase: SelfEditPhase.Handoff, source: { ...source.proof, sourceIntentId: source.sourceIntentId, sourceMergeReceiptId: event.payload.receiptId } };
+        state = job.phase === SelfEditPhase.Cancelling ? { phase: SelfEditPhase.Cancelling, checkpoint } : checkpoint;
+      }
       else if (event.payload.outcome === "unknown") state = { phase: SelfEditPhase.RecoveryRequired, sourceMerged: null, resultReceiptId: event.payload.receiptId };
       else {
         const checkpoint: SelfEditRetryCheckpoint = { phase: SelfEditPhase.Integrating, candidate: reviewedCandidateOf(source.proof) };
-        state = { phase: SelfEditPhase.Blocked, checkpoint, failureCode: "promotion_not_applied", retry: { kind: "ready", receiptId: event.payload.receiptId, checkpoint } };
+        state = job.phase === SelfEditPhase.Cancelling ? { phase: SelfEditPhase.Cancelling, checkpoint } : { phase: SelfEditPhase.Blocked, checkpoint, failureCode: "promotion_not_applied", retry: { kind: "ready", receiptId: event.payload.receiptId, checkpoint } };
       }
       break;
     }

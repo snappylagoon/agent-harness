@@ -714,6 +714,7 @@ impl Owner<'_> {
                 }
                 // Caller durably pins its canonical job before requesting a fresh resource generation.
                 // A torn counter is never guessed or reset. Existing managed engine custody stays here.
+                self.browser.invalidate_cleanup_scope()?;
                 self.sg = advance_counter(self.source)?;
                 self.dg = advance_counter(self.deployment)?;
                 if let Some(live) = &mut self.live {
@@ -872,7 +873,13 @@ impl Owner<'_> {
                     bootstrap: p[4] == "LAUNCH_BOOTSTRAP",
                 });
                 let live = self.live.as_mut().unwrap();
-                live.listening = live.engine.read_metadata(deadline)?;
+                live.listening = match live.engine.read_metadata(deadline){Ok(value)=>value,Err(error)=>{
+                    // Closed fixed classifier only; raw child stderr and credentials are never durable.
+                    if let Ok(mut result)=OpenOptions::new().write(true).create_new(true).share_mode(1).open(self.root.join(format!("engine-{}.startup-refusal",live.launch_id))){
+                        let _=result.write_all(live.engine.startup_failure().unwrap_or("startup_unconfirmed").as_bytes());let _=result.sync_all();
+                    }
+                    return Err(error);
+                }};
                 self.browser.publish_cleanup_scope(self.sg,self.dg,&live.connection_ref,live.generation,&live.listening)?;
                 Ok(format!(
                     "STARTED {generation} {} {} {}",

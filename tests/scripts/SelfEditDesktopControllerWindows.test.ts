@@ -18,7 +18,7 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
   let failed = false;
   try {
-    for (const [source, out] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", nativeClient]]) {
+    for (const [source, out] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", nativeClient], ["tests/scripts/fixtures/ManagedJobMembers.rs",join(root,"members.exe")]]) {
       const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", out!], { timeout: 20000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
@@ -45,18 +45,18 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     const resource = { pipeName: pipe, owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceRoot: unhex(roots[1]!), deploymentRoot: unhex(roots[2]!), sourceFileId: roots[3], deploymentFileId: roots[4], sourceGeneration, generation };
     const common = { version: 1, tier: "trusted_bun_script", clientTier: "desktop", helper: { program: helper, digest: swapDigest(helper) }, driver, engine, resource };
     const controllerId = "actual-script-controller", controllerKey = key(controllerId);
-    const args = ["--no-env-file", driver.script];
+    const args = ["--no-install", "--no-env-file", driver.script];
     const started = (await main(["CONTROLLER_START", controllerKey, hex(driver.program), hex(deployment), String(args.length), ...args.map(hex), hex(JSON.stringify({ ...common, stage: { kind: "prepared" } }))])).split(" ");
     expect(started[0]).toBe("CONTROLLER");
     const ready = await send(`WAIT ${controllerKey} READY`);
     if (!ready.startsWith("CONTROLLER ")) throw new Error(readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => readFileSync(join(deployment,name),"utf8")).join(";") || "controller_ready_refused_without_diagnostic");
-    const launchId = "actual-script-engine", connectionRef = "native:actual-script", engineArgs = ["--no-env-file", engine.script, "--data", join(deployment, "data")];
+    const launchId = "actual-script-engine", connectionRef = "native:actual-script", engineArgs = ["--no-install", "--no-env-file", engine.script, "--data", join(deployment, "data")];
     const birth = (await main(["LAUNCH_BOOTSTRAP", key(launchId), hex(engine.program), hex(deployment), hex(connectionRef), hex("agha_launch_synthetic_controller_6159"), "", String(engineArgs.length), ...engineArgs.map(hex)])).split(" ");
     expect(birth[0]).toBe("STARTED");
     const engineProcess = { pid: Number(birth[2]), createdAt: birth[3]! }, endpointGeneration = Number(birth[1]);
     const stage = { kind: "bootstrapped", previous: { launchId, connectionRef, process: engineProcess, generation: endpointGeneration, credentialRef: "private:bootstrap", artifactDigest: engine.scriptDigest, buildId },
       controller: { launchId: controllerId, process: { pid: Number(started[2]), createdAt: started[3] }, generation: Number(started[1]) } };
-    if (tier === "controller_custody") writeFileSync(join(deployment, "controller-custody.json"), JSON.stringify({ binary: helper, pipeName: pipe, lease: { owner: resource.owner, sourceGeneration, generation }, controllerId, launchId, birth: { generation: endpointGeneration, process: engineProcess } }));
+    if (tier === "controller_custody") writeFileSync(join(deployment, "controller-custody.json"), JSON.stringify({ binary: helper, pipeName: pipe, lease: { owner: resource.owner, sourceGeneration, generation }, controllerId, controllerGeneration:Number(started[1]), accountingProbe:join(root,"members.exe"), launchId, birth: { generation: endpointGeneration, process: engineProcess } }));
     expect(await main(["CONTROLLER_BOOTSTRAP", controllerKey, hex(JSON.stringify({ ...common, stage }))])).toStartWith("CONTROLLER ");
     expect(await send(`WAIT ${controllerKey} BOOTSTRAPPED`)).toStartWith("CONTROLLER ");
     expect(await main(["OFFER", key(launchId), "bootstrap", engine.scriptDigest, hex(buildId), "", "", "", "", "", ""])).toBe("OFFERED");
@@ -79,9 +79,9 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     if (tier === "controller_custody") {
       await withTimeout(10, async () => { while (!existsSync(join(deployment, "controller-custody-proof.json"))) await Bun.sleep(20); }, () => new Error("STALE: controller custody proof"));
       const proof = JSON.parse(readFileSync(join(deployment, "controller-custody-proof.json"), "utf8"));
-      expect(proof).toMatchObject({ synchronousFence: true, queryMembers: 1, staleRefused: true, health: true });
-      expect(proof.activeProcesses).toBeGreaterThanOrEqual(2);
+      expect(proof).toMatchObject({ synchronousFence: true, activeProcesses:2, queryMembers: 1, dataFenceClear:true, staleRefused: true, health: true });
       expect(proof.dataFenceClear).toBe(proof.activeProcesses === 1 + proof.queryMembers);
+      console.log("CONTROLLER_NATIVE_MEMBERS",proof.members);
       expect(proof.controller).toEqual(stage.controller.process);
       expect(await main(["DRIVER_ENDPOINT", key(launchId), ...desktopFields.slice(1)])).toBe("REFUSED");
     }

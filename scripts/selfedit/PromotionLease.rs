@@ -1,3 +1,4 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
 //! Narrow stdio bridge over the existing protected Windows kernel lease and process-birth owner.
 #[cfg(windows)]
 #[path = "ManagedBrowser.rs"]

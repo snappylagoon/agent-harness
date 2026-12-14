@@ -274,6 +274,14 @@ async fn frame_headers(url: String) -> Result<Vec<(String, String)>, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let selection=match native_fixture::select(){Ok(value)=>value,Err(_)=>{eprintln!("Managed desktop fixture provisioning refused");std::process::exit(2);}};
+    let fixture=selection.window.is_some();
+    let mut context=tauri::generate_context!();
+    if let Some(window)=selection.window{
+        let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
+        if main.len()!=1{eprintln!("Managed desktop fixture window refused");std::process::exit(2);}
+        let main=main.into_iter().next().unwrap();main.data_directory=Some(window.data_directory);
+        main.additional_browser_args=window.debug_port.map(|port|format!("--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"));
+    }
     let builder=tauri::Builder::default()
         .manage(selection.state)
         .register_uri_scheme_protocol(UI_SCHEME, serve_ui_file)
@@ -281,7 +289,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
-    let builder=if selection.fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
+    let builder=if fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
     builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
         .on_page_load(|view,payload|{
             #[cfg(windows)]
@@ -336,7 +344,7 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running the Agent Harness app");
 }
 

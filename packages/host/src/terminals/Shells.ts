@@ -174,3 +174,38 @@ export function shellLaunch(shell: DetectedShell, cwd: string): { readonly file:
   }
   return { file: shell.executable, args: shell.args };
 }
+
+/** What a shell needs to emit OSC 633 marks (`Marks.ts`): extra launch arguments and environment. */
+export type ShellIntegration = {
+  readonly args: readonly string[];
+  readonly env: Readonly<Record<string, string>>;
+};
+
+// PowerShell: wrap `prompt` so each prompt reports the last command's exit code (D) and starts a prompt (A). There is no cheap pre-execution hook,
+// so a PowerShell command's output start is the end of what was typed (`Registry.runCommand`).
+const POWERSHELL_SNIPPET =
+  "$global:__ahPrompt = $function:prompt; " +
+  "function global:prompt { $ok = $?; $code = $global:LASTEXITCODE; $esc = [char]27; $bel = [char]7; $exit = if ($ok) { 0 } elseif ($code) { $code } else { 1 }; " +
+  "\"$esc]633;D;$exit$bel$esc]633;A$bel\" + (& $global:__ahPrompt) }";
+
+// bash: PROMPT_COMMAND reports D and A before each prompt; PS0 (bash 4.4+) prints C when a command is about to run.
+const BASH_PROMPT_COMMAND = String.raw`printf '\033]633;D;%s\007\033]633;A\007' "$?"`;
+const BASH_PS0 = String.raw`\e]633;C\a`;
+
+/**
+ * The opt-in launch changes that make `shell` emit marks, or null when it cannot cheaply and safely (cmd, fish, sh, WSL, zsh: no hook can be set
+ * from the launch alone; a command line there is run without marks). A user's rc file that replaces `PROMPT_COMMAND` or `prompt` turns the
+ * marks off again, which `terminal_run` notices (no mark arrives) and answers `marks: false`.
+ */
+export function shellIntegration(shell: DetectedShell): ShellIntegration | null {
+  switch (shell.kind) {
+    case TerminalShellKind.Pwsh:
+    case TerminalShellKind.Powershell:
+      return { args: ["-NoExit", "-EncodedCommand", Buffer.from(POWERSHELL_SNIPPET, "utf16le").toString("base64")], env: {} };
+    case TerminalShellKind.Bash:
+    case TerminalShellKind.GitBash:
+      return { args: [], env: { PROMPT_COMMAND: BASH_PROMPT_COMMAND, PS0: BASH_PS0 } };
+    default:
+      return null;
+  }
+}

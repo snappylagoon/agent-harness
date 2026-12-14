@@ -49,6 +49,7 @@ export { holdsSecrets };
  * | `http_get(url)` | read | **call**: what it fetches is the model's choice |
  * | `terminal_open(cwd, shell, title)` | **delete** (it starts a shell) | **call** (`Terminals.ts`); served only with the `terminals` option |
  * | `terminal_send(id, text, enter, interrupt)` | **delete** (it types into a shell) | **call**; a read-only command runs unasked (`terminalSendUnasked`) |
+ * | `terminal_run(id, command, timeout_seconds)` | **delete** (it types into a shell) | **call**; a read-only command runs unasked (`terminalRunUnasked`) |
  * | `terminal_list()`, `terminal_read(id, ...)`, `terminal_wait(id, until, ...)` | read | none |
  *
  * The tools served by default are `DEFAULT_BUILTIN_TOOLS` (`BuiltinNames.ts`): `bash`. The file tools, `http_get` and `current_time` only when listed in `tools`.

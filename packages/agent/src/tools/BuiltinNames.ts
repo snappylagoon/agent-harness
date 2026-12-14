@@ -31,6 +31,7 @@ export const BuiltinTool = {
   TerminalRead: "terminal_read",
   TerminalSend: "terminal_send",
   TerminalWait: "terminal_wait",
+  TerminalRun: "terminal_run",
 } as const;
 export type BuiltinTool = (typeof BuiltinTool)[keyof typeof BuiltinTool];
 
@@ -71,6 +72,7 @@ export const TERMINAL_TOOLS: readonly BuiltinTool[] = [
   BuiltinTool.TerminalRead,
   BuiltinTool.TerminalSend,
   BuiltinTool.TerminalWait,
+  BuiltinTool.TerminalRun,
 ];
 
 /** The built-in tools that work in the session's working folder: the ones the model is told its folder for (the file tools and the shell). */

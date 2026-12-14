@@ -1,13 +1,14 @@
-import { AiErrorCode, MAX_TERMINALS_PER_SESSION, MAX_TERMINALS_TOTAL, TERMINAL_COALESCE_MS, TERMINAL_MAX_INPUT_BYTES, TERMINAL_PAUSE_ABOVE, TERMINAL_READ_LINES, TERMINAL_READ_LINES_MAX, TERMINAL_RESUME_BELOW, TERMINAL_RING_BYTES, TERMINAL_WAIT_IDLE_MS, TERMINAL_WAIT_MAX_MS, TerminalChange, TerminalCwdSource, TerminalEventKind, TerminalIntent, TerminalOpener, TerminalRestore, TerminalStatus, TerminalWaitReason, TerminalWaitUntil } from "@agent-harness/core";
+import { AiErrorCode, MAX_TERMINALS_PER_SESSION, MAX_TERMINALS_TOTAL, TERMINAL_COALESCE_MS, TERMINAL_MAX_INPUT_BYTES, TERMINAL_PAUSE_ABOVE, TERMINAL_READ_LINES, TERMINAL_READ_LINES_MAX, TERMINAL_RESUME_BELOW, TERMINAL_RING_BYTES, TERMINAL_RUN_MARKS_GRACE_MS, TERMINAL_RUN_OUTPUT_CHARS, TERMINAL_WAIT_IDLE_MS, TERMINAL_WAIT_MAX_MS, TerminalChange, TerminalCwdSource, TerminalEventKind, TerminalIntent, TerminalOpener, TerminalRestore, TerminalStatus, TerminalRunReason, TerminalWaitReason, TerminalWaitUntil } from "@agent-harness/core";
 import { SECRET_ENV_NAMES, scrubbedEnvironment } from "@agent-harness/agent";
 
 import { TerminalError } from "./Errors";
-import { countNewlines, readLineWindow, stripEscapes } from "./Lines";
+import { countNewlines, logicalLines, readLineWindow, stripEscapes } from "./Lines";
+import { CommandTracker, MarkScanner } from "./Marks";
 import { ScreenEmulator } from "./Screen";
 import type { ScreenRead } from "./Screen";
 import type { PtyDriver, PtyHandle } from "./PtyDriver";
 import { Ring } from "./Ring";
-import { shellLaunch } from "./Shells";
+import { shellIntegration, shellLaunch } from "./Shells";
 import type { DetectedShell } from "./Shells";
 
 /**
@@ -84,6 +85,17 @@ export type WaitInput = {
   readonly signal?: AbortSignal;
 };
 
+/** What `runCommand` answers (the port's `AgentTerminalRun`). */
+export type RunResult = {
+  readonly reason: TerminalRunReason;
+  readonly exitCode: number | null;
+  readonly output: string;
+  readonly truncated: boolean;
+  readonly marks: boolean;
+  readonly status: TerminalStatus;
+  readonly waitedMs: number;
+};
+
 export type WaitResult = { readonly reason: TerminalWaitReason; readonly status: TerminalStatus; readonly exitCode: number | null; readonly waitedMs: number };
 
 export type TerminalListFilter = { readonly sessionId?: string; readonly projectId?: string; readonly status?: TerminalStatus };
@@ -144,6 +156,11 @@ type Entry = {
   readonly ownerId: string;
   readonly idempotencyKey: string | null;
   readonly screen: ScreenEmulator;
+  /** OSC 633 marks in the output (`Marks.ts`): the scanner finds them, the tracker follows the command. */
+  readonly scanner: MarkScanner;
+  readonly tracker: CommandTracker;
+  /** The shell was started with the changes that make it emit marks (`shellIntegration`). */
+  readonly integrated: boolean;
   readonly waiters: Set<() => void>;
   /** How many \n the pty ever wrote: line numbers count from the start of the terminal, whatever the ring dropped. */
   lineBreaks: number;
@@ -194,12 +211,14 @@ export class TerminalRegistry {
     if (input.sessionId !== undefined && [...this.entries.values()].filter((entry) => entry.view.sessionId === input.sessionId).length >= perSession) {
       throw new TerminalError(AiErrorCode.TerminalLimitReached, `this chat has ${perSession} terminals: close one first`, { limit: perSession, scope: "session" });
     }
+    // marks are opt-in: only the agent's terminals ask for them, the person's shell is left as it is
+    const integration = input.agentEnv === true ? shellIntegration(input.shell) : null;
     const launch = shellLaunch(input.shell, input.cwd);
     const handle = this.options.driver.spawn({
       file: launch.file,
-      args: launch.args,
+      args: [...launch.args, ...(integration?.args ?? [])],
       cwd: input.cwd,
-      env: input.agentEnv === true ? { ...scrubbedEnvironment((this.options.env ?? (() => process.env))()), TERM: "xterm-256color", COLORTERM: "truecolor" } : terminalEnvironment((this.options.env ?? (() => process.env))()),
+      env: { ...(input.agentEnv === true ? { ...scrubbedEnvironment((this.options.env ?? (() => process.env))()), TERM: "xterm-256color", COLORTERM: "truecolor" } : terminalEnvironment((this.options.env ?? (() => process.env))())), ...integration?.env },
       cols: input.cols,
       rows: input.rows,
       interruptKillsChildren: input.shell.interruptKillsChildren,
@@ -232,6 +251,9 @@ export class TerminalRegistry {
       ownerId: input.ownerId,
       idempotencyKey: key,
       screen: new ScreenEmulator(input.cols, input.rows),
+      scanner: new MarkScanner(),
+      tracker: new CommandTracker(),
+      integrated: integration !== null,
       waiters: new Set(),
       lineBreaks: 0,
       inputHead: null,
@@ -396,6 +418,101 @@ export class TerminalRegistry {
       entry.waiters.add(check);
       input.signal?.addEventListener("abort", abort, { once: true });
       if (input.signal?.aborted === true) {
+        abort();
+        return;
+      }
+      check();
+    });
+  }
+
+  /**
+   * Type one command line and wait for its end mark (OSC 633 `D`), at most `timeoutMs` (clamped as a wait is). The answer is the exit code and the output between the
+   * command's start and end marks (the typed text's echo is dropped when the shell sends no start mark). A shell that sends no marks (none was set up, or its rc file
+   * removed them) answers `marks: false`: the call waits for quiet output instead, and the exit code is null.
+   */
+  async runCommand(id: string, input: { readonly command: string; readonly timeoutMs?: number; readonly signal?: AbortSignal }): Promise<RunResult> {
+    const entry = this.entry(id);
+    const started = Date.now();
+    const timeoutMs = Math.min(Math.max(1, input.timeoutMs ?? TERMINAL_WAIT_MAX_MS), TERMINAL_WAIT_MAX_MS);
+    if (entry.view.status !== TerminalStatus.Running) {
+      return this.runResult(entry, TerminalRunReason.Exit, null, this.outputOf(entry, entry.ring.head, entry.ring.head, null), false, started);
+    }
+    if (!entry.tracker.seen && entry.integrated) {
+      // the shell was set up for marks and has not shown its first prompt yet
+      await this.until(entry, () => (entry.tracker.seen ? true : null), Math.min(TERMINAL_RUN_MARKS_GRACE_MS, timeoutMs), input.signal);
+    }
+    const marks = entry.tracker.seen;
+    const from = entry.ring.head;
+    this.input(id, new TextEncoder().encode(`${input.command}\r`));
+    if (!marks) {
+      const waited = await this.waitFor(id, { until: TerminalWaitUntil.Idle, timeoutMs: Math.max(1, timeoutMs - (Date.now() - started)), sinceOffset: from, ...(input.signal === undefined ? {} : { signal: input.signal }) });
+      const reason = waited.reason === TerminalWaitReason.Idle ? TerminalRunReason.Idle : waited.reason === TerminalWaitReason.Exit ? TerminalRunReason.Exit : TerminalRunReason.Timeout;
+      return this.runResult(entry, reason, null, this.outputOf(entry, from, entry.ring.head, input.command), false, started);
+    }
+    const finished = await this.until(entry, () => (entry.tracker.last !== null && entry.tracker.last.endOffset >= from ? entry.tracker.last : null), Math.max(1, timeoutMs - (Date.now() - started)), input.signal);
+    if (finished === null) {
+      const gone = (entry.view.status as TerminalStatus) === TerminalStatus.Exited || !this.entries.has(entry.view.id);
+      return this.runResult(entry, gone ? TerminalRunReason.Exit : TerminalRunReason.Timeout, null, this.outputOf(entry, from, entry.ring.head, input.command), true, started);
+    }
+    const start = finished.startOffset !== null && finished.startOffset >= from ? finished.startOffset : from;
+    return this.runResult(entry, TerminalRunReason.Finished, finished.exitCode, this.outputOf(entry, start, finished.endOffset, finished.startOffset === null ? input.command : null), true, started);
+  }
+
+  /** The last finished command's output and exit code, or null when no command finished yet or the shell sends no marks. Its output may start before the ring (`truncated`). */
+  readLastCommand(id: string): { readonly exitCode: number | null; readonly output: string; readonly truncated: boolean; readonly commandLine: string | null } | null {
+    const entry = this.entry(id);
+    const last = entry.tracker.last;
+    if (last === null) {
+      return null;
+    }
+    const text = this.outputOf(entry, last.startOffset ?? last.endOffset, last.endOffset, null);
+    return { exitCode: last.exitCode, output: text.output, truncated: text.truncated || (last.startOffset !== null && last.startOffset < entry.ring.floor), commandLine: last.commandLine };
+  }
+
+  /** Whether the terminal's shell has sent marks. */
+  hasMarks(id: string): boolean {
+    return this.entry(id).tracker.seen;
+  }
+
+  private runResult(entry: Entry, reason: TerminalRunReason, exitCode: number | null, text: { readonly output: string; readonly truncated: boolean }, marks: boolean, started: number): RunResult {
+    return { reason, exitCode, output: text.output, truncated: text.truncated, marks, status: entry.view.status, waitedMs: Date.now() - started };
+  }
+
+  /** The text of the ring from `from` to `to` (escapes removed, last `TERMINAL_RUN_OUTPUT_CHARS` kept); `echo` is the typed line whose echo, if it is the first line, is dropped. */
+  private outputOf(entry: Entry, from: number, to: number, echo: string | null): { readonly output: string; readonly truncated: boolean } {
+    const read = entry.ring.read(from);
+    const bytes = Buffer.concat(read.chunks.map((chunk) => chunk.data)).subarray(0, Math.max(0, to - Math.max(from, read.floor)));
+    let lines = logicalLines(new TextDecoder().decode(bytes));
+    if (echo !== null && lines.length > 0 && (lines[0] ?? "").includes(echo.trim())) {
+      lines = lines.slice(1);
+    }
+    const output = lines.join("\n").replace(/^\n+/, "").trimEnd();
+    const cut = output.length > TERMINAL_RUN_OUTPUT_CHARS;
+    return { output: cut ? output.slice(output.length - TERMINAL_RUN_OUTPUT_CHARS) : output, truncated: read.gap || cut };
+  }
+
+  /** Resolve with what `test` returns once it is not null (checked at every output and at the terminal's end), or null at the timeout, the abort, or the terminal's end. */
+  private until<T>(entry: Entry, test: () => T | null, timeoutMs: number, signal?: AbortSignal): Promise<T | null> {
+    return new Promise<T | null>((resolve) => {
+      const done = (value: T | null): void => {
+        clearTimeout(timer);
+        entry.waiters.delete(check);
+        signal?.removeEventListener("abort", abort);
+        resolve(value);
+      };
+      const abort = (): void => done(null);
+      const check = (): void => {
+        const value = test();
+        if (value !== null) {
+          done(value);
+        } else if (entry.view.status === TerminalStatus.Exited || !this.entries.has(entry.view.id)) {
+          done(null);
+        }
+      };
+      const timer = setTimeout(() => done(null), timeoutMs);
+      entry.waiters.add(check);
+      signal?.addEventListener("abort", abort, { once: true });
+      if (signal?.aborted === true) {
         abort();
         return;
       }
@@ -618,6 +735,9 @@ export class TerminalRegistry {
   private feed(entry: Entry, chunk: Uint8Array): void {
     const offset = entry.ring.append(chunk);
     entry.screen.write(chunk);
+    for (const mark of entry.scanner.feed(chunk)) {
+      entry.tracker.apply(mark);
+    }
     entry.lineBreaks += countNewlines(chunk);
     entry.lastOutputAt = Date.now();
     if (entry.pending.length === 0) {

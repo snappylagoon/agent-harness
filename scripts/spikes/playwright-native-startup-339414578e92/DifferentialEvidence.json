@@ -1,0 +1,52 @@
+[
+  {
+    "mode": "handles",
+    "desktopSystemControl": false,
+    "result": {
+      "exitCode": 0,
+      "timedOut": false
+    },
+    "operations": [
+      {
+        "operation": "CreateWindowStationW",
+        "access": 2147483656,
+        "error": 5,
+        "handleClosed": false
+      },
+      {
+        "operation": "CreateWindowStationW",
+        "access": 10,
+        "error": 5,
+        "handleClosed": false
+      }
+    ],
+    "outsideReadDenied": true,
+    "stderr": "",
+    "warnings": []
+  },
+  {
+    "mode": "handles",
+    "desktopSystemControl": true,
+    "result": {
+      "exitCode": 0,
+      "timedOut": false
+    },
+    "operations": [
+      {
+        "operation": "CreateWindowStationW",
+        "access": 2147483656,
+        "error": 5,
+        "handleClosed": false
+      },
+      {
+        "operation": "CreateWindowStationW",
+        "access": 10,
+        "error": 5,
+        "handleClosed": false
+      }
+    ],
+    "outsideReadDenied": true,
+    "stderr": "",
+    "warnings": []
+  }
+]

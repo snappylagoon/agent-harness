@@ -1,0 +1,30 @@
+[
+  {
+    "name": "@microsoft/mxc-sdk",
+    "version": "1.2.0",
+    "integrity": "sha512-8WxW0V+vEEMhINVF5/qxKqIwSPk97QoqMRYHiFfTDp5MiFG1RUVPufFpik1elGchxxZQpYKe+8gqz2l8ZDTdAg==",
+    "git_head": null,
+    "archive_sha256": "558cf66934a8f0c7f20f5dfd22821ce0f1f65dba0de169cba88defb77135e40d"
+  },
+  {
+    "name": "koffi",
+    "version": "3.2.1",
+    "integrity": "sha512-0qE3lZ8jllRqPN4Ob6Ajl7c2bJSJDhQWuKLGP5hIEpHLllJWv1ydHFMhHmHc5p/W9GticKVDbYzZd7TBoQ4CZg==",
+    "git_head": null,
+    "archive_sha256": "9da0daf695cfdabcdcb36f3e4d1e26456522d6c4efb53f114f83474cd5d35373"
+  },
+  {
+    "name": "@koromix/koffi-win32-x64",
+    "version": "3.2.1",
+    "integrity": "sha512-ZmZNiBO6bkOSh3QNzgfvb1cMY0yMobn6ZQrSMqbAce21qyYL8niIbyipz9N/PIRDciGhsV0wUxnZsxIO+yWsHQ==",
+    "git_head": null,
+    "archive_sha256": "53254aaefc38c53013793d915f557883412d297112898cac29f0cf81089cdd27"
+  },
+  {
+    "name": "semver",
+    "version": "7.7.4",
+    "integrity": "sha512-vFKC2IEtQnVhpT78h1Yp8wzwrf8CM+MzKMHGJZfBtzhZNycRFnXsHk6E5TxIkkMsgNS7mdX3AGB7x2QM2di4lA==",
+    "git_head": "5993c2e42bdf17c5f03e6360da51bc707fcee460",
+    "archive_sha256": "09267ad08cfe300e6790c9b8dc3db079103b4700cc465a67779b15662fe9418c"
+  }
+]

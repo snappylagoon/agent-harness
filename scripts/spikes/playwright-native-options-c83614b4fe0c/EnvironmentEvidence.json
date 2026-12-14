@@ -1,0 +1,9 @@
+{
+  "os_build": 26300,
+  "dll": "processmodel.dll",
+  "loaded": true,
+  "load_error": 0,
+  "experimental_create_process_in_sandbox": true,
+  "experimental_create_process_as_user_in_sandbox": true,
+  "launched_process": false
+}

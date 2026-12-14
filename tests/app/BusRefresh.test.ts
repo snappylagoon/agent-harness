@@ -26,7 +26,19 @@ afterEach(() => {
 });
 
 const ids = (list: readonly (readonly unknown[])[]): string[] => list.map((key) => JSON.stringify(key)).sort();
-const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all]);
+test("visible browser facts use the existing single app subscription",async()=>{
+ const demo=createDemoBackend({validate:true});let subscriptions=0,sync=0,disconnects=0,stopped=0;const facts:unknown[]=[];
+ const events=Object.create(demo.client.events) as AgentClient["events"];
+ events.subscribe=(params,options)=>{subscriptions++;return demo.client.events.subscribe(params,options);};
+ const stop=startBusInvalidation({...demo.client,events} as AgentClient,()=>undefined,{browser:{fact:item=>facts.push(item),reconcile:()=>{sync++;},disconnect:()=>{disconnects++;},stop:()=>{stopped++;}}});
+ try{
+  await until(()=>sync===1,"initial browser reconciliation");
+  await demo.bus.publish({type:EventType.BrowserActionChanged,source:"host",subject:"owned",data:{session_id:"owned-session",action_id:"owned",revision:1,state:"queued"}});
+  await until(()=>facts.length===1,"one browser fact");expect(subscriptions).toBe(1);
+ }finally{stop();}
+ expect(stopped).toBe(1);expect(disconnects).toBe(0);
+});
+const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
 
 /** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */
 async function world(options: DemoOptions = {}) {
@@ -84,7 +96,13 @@ describe("what an event invalidates", () => {
     [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
-  ] as const)("%s refreshes project navigation snapshots", async (type, wanted) => {
+    [EventType.BrowserActionChanged, [keys.browser.all]],
+    [EventType.BrowserGrantChanged, [keys.browser.all]],
+    [EventType.AutomationScriptChanged, [keys.automation.all]],
+    [EventType.AutomationRunChanged, [keys.automation.all]],
+    [EventType.AutomationGrantChanged, [keys.automation.all]],
+    [EventType.AutomationArtifactChanged, [keys.automation.all]],
+  ] as const)("%s refreshes its owned snapshots", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();
     await put(type);

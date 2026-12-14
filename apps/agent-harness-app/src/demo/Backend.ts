@@ -10,6 +10,7 @@ import type { Retention } from "@agent-harness/event-bus";
 
 import { FeedKind } from "../feed/Kinds";
 import { createDemoBus, dropped } from "./Bus";
+import { createAutomation } from "./Automation";
 import type { DemoBus } from "./Bus";
 import { createAdmin, DEMO_PRICES } from "./Admin";
 import { createAgents } from "./Agents";
@@ -858,6 +859,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const terminals = createTerminals(context);
 
   const raw: Script = {
+    ...createAutomation(context, publish),
     ...files.script,
     ...commands.script,
     ...createMarketplace(context, SKILLS).script,

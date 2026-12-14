@@ -1,5 +1,11 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
+import { createManagedExecutor } from "@agent-harness/playwright-runner";
+import { AutomationRunDriver } from "./automation/Driver";
+import { automationCatalogueTools } from "./automation/CatalogueTools";
+import { HostBrowserAutomationRelay } from "./browser/Relay";
+import { browserTools, type BrowserToolsPort } from "./browser/Tools";
+import { AiToolUnion } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -290,6 +296,7 @@ import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelIn
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
 import { lazyUnit } from "@agent-harness/storage/LazyUnit";
+import type { ReadingSink } from "@agent-harness/sessions";
 import { createDbSecretProvider, defaultMasterKey, deleteSecret, listSecrets, rotateDataKey, rotateMasterKey, setSecret } from "@agent-harness/plugin-secrets/Db";
 import type { DeleteSecretInput, ListSecretsInput, MasterKeyFn, RotateDataKeyOutput, RotateMasterKeyInput, RotateMasterKeyOutput, SecretListing, SetSecretInput } from "@agent-harness/plugin-secrets/Db";
 
@@ -352,7 +359,7 @@ import { InboundWebhooks, WebhookService } from "@agent-harness/webhooks";
 import type { FetchLike, Resolver, WebhookServiceOptions } from "@agent-harness/webhooks";
 import type { IWebhookStore } from "@agent-harness/storage";
 import { EventType } from "@agent-harness/event-bus";
-import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
+import type { Bus, BusEvent, BusGap, ConsumerHandle } from "@agent-harness/event-bus";
 import { createStoredBus } from "@agent-harness/storage";
 import type { StoredBus } from "@agent-harness/storage";
 import { hostCancelJob, hostGetJob, hostListJobs } from "./methods/Jobs";
@@ -565,6 +572,16 @@ export interface IHostDescription {
 }
 
 export interface IHost {
+  /** Private native relay injection; no credential and no ordinary catalogue lifecycle setter. */
+  readonly browserAutomationRelay: HostBrowserAutomationRelay;
+  pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
+  listBrowserGrants(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserGrants>;
+  createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }): Promise<ReturnType<typeof automationCatalogue.browserConsentView>>;
+  revokeBrowserGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }): ReturnType<typeof automationCatalogue.revokePublicBrowserGrant>;
+  getBrowserCapture(input: { caller: AiCaller; captureId: string }): Promise<ReturnType<typeof automationCatalogue.browserCaptureView>>;
+  listBrowserCaptures(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserCaptures>;
+  readBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.readBrowserCapture>;
+  promoteBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.promoteBrowserCapture>;
   readonly kernel: IKernel;
   readonly worker: string;
   /** The tenant of what names none, as it is now. */
@@ -585,6 +602,20 @@ export interface IHost {
   getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument>;
   listAutomationScripts(input: automationCatalogue.ListAutomationScriptsInput): Promise<{ items: AutomationScriptSummary[]; nextCursor: string | null }>;
   deleteAutomationScript(input: automationCatalogue.DeleteAutomationScriptInput): Promise<{ deleted: boolean }>;
+  requestAutomationGrant(input: automationCatalogue.RequestAutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  getAutomationGrant(input: automationCatalogue.AutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  listAutomationGrants(input: automationCatalogue.ListAutomationGrantsInput): Promise<{ items: ReturnType<typeof automationCatalogue.automationGrantView>[] }>;
+  decideAutomationGrant(input: automationCatalogue.DecideAutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  revokeAutomationGrant(input: automationCatalogue.RevokeAutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  startAutomationRun(input: automationCatalogue.StartAutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  getAutomationRun(input: automationCatalogue.AutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  listAutomationRuns(input: automationCatalogue.ListAutomationRunsInput): Promise<{ items: ReturnType<typeof automationCatalogue.automationRunView>[]; nextCursor: string | null }>;
+  cancelAutomationRun(input: automationCatalogue.CancelAutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  retryAutomationRun(input: automationCatalogue.RetryAutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  listAutomationArtifacts(input: automationCatalogue.AutomationRunInput): ReturnType<typeof automationCatalogue.listAutomationArtifacts>;
+  readAutomationArtifact(input: automationCatalogue.AutomationArtifactInput): ReturnType<typeof automationCatalogue.readAutomationArtifact>;
+  getAutomationArtifact(input: automationCatalogue.AutomationArtifactInput): ReturnType<typeof automationCatalogue.getAutomationArtifact>;
+  promoteAutomationArtifact(input: automationCatalogue.AutomationArtifactInput): ReturnType<typeof automationCatalogue.promoteAutomationArtifact>;
   /** The agent ref a session of `sessionType` (default `chat`) gets when it is made with none (`sessionAgents`). */
   agentRefFor(sessionType?: string): string;
   /** `createSession` in its own unit, with `agentRef` taken from `sessionAgents` when the input names none. */
@@ -1138,11 +1169,16 @@ export function registryAgentSource(
   onNoteSkipped?: (name: string, error: unknown) => void,
   /** The meter note's reader of a session (methods/MeterReader.ts); absent: the meter tells nothing. */
   meterOf?: (session: Session) => () => Promise<MeterReading | null>,
+  browser?: BrowserToolsPort,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
       // read the session's project binding now, before the file tools resolve its folder (they read the map, they cannot wait on the database)
-      const project = bindings === undefined ? null : await bindings.refresh(session);
+      const reading = (options.commit as Partial<ReadingSink>).reading;
+      const project = bindings === undefined ? null : reading === undefined
+        ? await bindings.refresh(session)
+        : await reading(async (uow) => await loadBinding(uow, session)) as Awaited<ReturnType<typeof loadBinding>>;
+      bindings?.set(session.id, project);
       bindings?.setReferences(session.id, referencePathsOf(config));
       // a session bound to an agent of the catalog: its overlay (`BoundAgent.ts`: instructions, skill and server selection, revision); null runs as before
       const bound = overlay === undefined ? null : await overlay(session, options);
@@ -1173,6 +1209,10 @@ export function registryAgentSource(
         { session, settings: config, folders: folder === null ? null : sessionFolders(root, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
         { onSkip: onNoteSkipped },
       );
+      const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
+      const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools);
+      const sources = [agent.turnTools, catalogue, visibleBrowser].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       const made = await registryAgent(root, {
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
@@ -1180,6 +1220,7 @@ export function registryAgentSource(
         ...(delegates === undefined ? {} : { delegates }),
         ...(instructions === "" ? {} : { instructions }),
         ...(tools === undefined ? {} : { tools }),
+        ...(turnTools === undefined ? {} : { turnTools }),
         ...(bound === null ? {} : { skillNames: bound.skillNames, skills: [...(agent.skills ?? []), ...bound.inlineSkills] }),
         ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(notes.length === 0 ? {} : { note: notes }),
@@ -1187,15 +1228,15 @@ export function registryAgentSource(
         settings: withLayerPermissions(withTypeLimits(agent.settings, config), config),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
-      });
+      }).catch(async error => { await catalogue?.aclose(); throw error; });
       return bound === null ? made : builtAgent(made, { revision: bound.revision, definition: bound.definition });
     },
   };
 }
 
 /** `registryAgentSource` with the host's overlay: a session bound to an agent of the catalog runs as it (`BoundAgent.ts`), any other as before. */
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, browser?: BrowserToolsPort): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, browser);
 }
 
 /** The one dispatcher of the host: the one given, or a new one holding the hooks given. It always holds the built-in guards (`BuiltinHooks.ts`), ahead of the others. */
@@ -1300,6 +1341,38 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 }
 
 class Host implements IHost {
+  readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
+  async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }
+  async listBrowserGrants(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserGrants(env, input, this.browserAutomationRelay.authority())); }
+  async createBrowserGrant(input: { caller: AiCaller; sessionId: string; requestId: string; origins: readonly string[]; screenshots?: boolean; expiresAt: number }) {
+    const detached = { caller: AiCallerSchema.parse(input.caller), sessionId: input.sessionId, requestId: input.requestId, navigation: { kind: "approved_origins" as const, origins: [...input.origins] }, screenshots: input.screenshots ?? false, expiresAt: input.expiresAt };
+    const scope = this.browserAutomationRelay.authority();
+    return this.withEnv(async env => {
+      const grant = await automationCatalogue.authorizeBrowser(env, detached, scope);
+      const current = this.browserAutomationRelay.authority();
+      if (current.controller === null || current.controller.controllerInstanceId !== scope.controller?.controllerInstanceId || current.controller.controllerEpoch !== scope.controller.controllerEpoch) throw new SessionRefused(AiErrorCode.InvalidInput, "native browser controller changed during consent");
+      return automationCatalogue.browserConsentView(grant, current, env.clock.now().getTime());
+    });
+  }
+  async revokeBrowserGrant(input: { caller: AiCaller; grantId: string; expectedRevision: number }) { return this.withEnv(env => automationCatalogue.revokePublicBrowserGrant(env, input, this.browserAutomationRelay.authority())); }
+  async getBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(async env => automationCatalogue.browserCaptureView(await automationCatalogue.getBrowserCapture(env, input, this.browserAutomationRelay.authority()))); }
+  async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority())); }
+  async readBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.readBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
+  async promoteBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.promoteBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
+  private automationDriver: AutomationRunDriver | undefined;
+  private automationConsumer: ConsumerHandle | undefined;
+  private async openAutomation(): Promise<void> {
+    this.automationDriver ??= new AutomationRunDriver({ transaction: work => this.withEnv(work), executor: createManagedExecutor(), activatedBundleSha256: null, workerId: this.worker, tenant: this.tenant, report: () => this.report({ kind: "failed", loop: HostLoop.Recovery, error: new Error("Automation effect reconciliation failed; inspect the session run status") }) });
+    const driver = this.automationDriver;
+    const bus = await this.bus() as StoredBus;
+    this.automationConsumer ??= await bus.consumer(`automation-${this.worker}`, [EventType.AutomationRunChanged, EventType.AutomationGrantChanged, EventType.BrowserGrantChanged, EventType.SessionDeleted], async event => {
+      if (event.type === EventType.BrowserGrantChanged || event.type === EventType.SessionDeleted) { await this.browserAutomationRelay.reconcileFixtures(); return; }
+      const runId = event.data["run_id"];
+      if (typeof runId === "string") return driver.sync(runId);
+      return driver.reconcile();
+    }, { startAt: "start" });
+    await driver.reconcile();
+  }
   readonly worker: string;
 
   readonly client: AiClient;
@@ -1330,7 +1403,6 @@ class Host implements IHost {
   private readonly feed: ITurnFeed | null;
 
   /** Flows (requests, detached turns) on the one unit a store without concurrent units shares: a failure rolls the unit back only when it is alone on it. */
-  private sharing = 0;
   // SQLite shares a unit: project setup/savepoints and deletion must finish before
   // the next workspace command starts. PostgreSQL also locks the project row.
   private projectWorkspaceTail: Promise<unknown> = Promise.resolve();
@@ -1498,7 +1570,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session))),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() })),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,
@@ -1523,28 +1595,15 @@ class Host implements IHost {
     this.assertOpen("work");
     const service = this.storage;
     const unit = await service.unitOfWork();
-    const own = service.capabilities.concurrentUnits;
-    // a store without concurrent units has one unit for every flow: a turn running in it, and this request, share its transaction
-    if (!own) {
-      this.sharing += 1;
-    }
     let result: T;
     try {
       result = await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides));
       await unit.commit();
     } catch (error) {
-      // a rollback of the shared unit would also drop what a turn running beside this request has written and not committed: it is
-      // done only by a flow that is alone on the unit (the services refuse before they write, so a failed request leaves little behind)
-      if (own || this.sharing === 1) {
-        await unit.rollback();
-      }
+      await unit.rollback();
       throw error;
     } finally {
-      if (own) {
-        await unit[Symbol.asyncDispose]();
-      } else {
-        this.sharing -= 1;
-      }
+      await unit[Symbol.asyncDispose]();
     }
     // what the work wrote may have queued embeddings: the drain goes now rather than at its next interval
     this.runner.nudge(HostLoop.Embedding);
@@ -1602,6 +1661,20 @@ class Host implements IHost {
   async getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument> { return this.withEnv((env) => automationCatalogue.getAutomationScript(env, input)); }
   async listAutomationScripts(input: automationCatalogue.ListAutomationScriptsInput): Promise<{ items: AutomationScriptSummary[]; nextCursor: string | null }> { return this.withEnv((env) => automationCatalogue.listAutomationScripts(env, input)); }
   async deleteAutomationScript(input: automationCatalogue.DeleteAutomationScriptInput): Promise<{ deleted: boolean }> { return this.withEnv((env) => automationCatalogue.deleteAutomationScript(env, input)); }
+  async requestAutomationGrant(input: automationCatalogue.RequestAutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.requestAutomationGrant(env, input))); }
+  async getAutomationGrant(input: automationCatalogue.AutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.getAutomationGrant(env, input))); }
+  async listAutomationGrants(input: automationCatalogue.ListAutomationGrantsInput) { return this.withEnv(async env => ({ items: (await automationCatalogue.listAutomationGrants(env, input)).items.map(automationCatalogue.automationGrantView) })); }
+  async decideAutomationGrant(input: automationCatalogue.DecideAutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.decideAutomationGrant(env, input))); }
+  async revokeAutomationGrant(input: automationCatalogue.RevokeAutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.revokeAutomationGrant(env, input))); }
+  async startAutomationRun(input: automationCatalogue.StartAutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.startAutomationRun(env, input, { runtimeBundleSha256: null }))); }
+  async getAutomationRun(input: automationCatalogue.AutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.getAutomationRun(env, input))); }
+  async listAutomationRuns(input: automationCatalogue.ListAutomationRunsInput) { return this.withEnv(async env => { const result = await automationCatalogue.listAutomationRuns(env, input); return { ...result, items: result.items.map(automationCatalogue.automationRunView) }; }); }
+  async cancelAutomationRun(input: automationCatalogue.CancelAutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.cancelAutomationRun(env, input))); }
+  async retryAutomationRun(input: automationCatalogue.RetryAutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.retryAutomationRun(env, input, { runtimeBundleSha256: null }))); }
+  async listAutomationArtifacts(input: automationCatalogue.AutomationRunInput) { return this.withEnv(env => automationCatalogue.listAutomationArtifacts(env, input)); }
+  async readAutomationArtifact(input: automationCatalogue.AutomationArtifactInput) { return this.withEnv(env => automationCatalogue.readAutomationArtifact(env, input)); }
+  async getAutomationArtifact(input: automationCatalogue.AutomationArtifactInput) { return this.withEnv(env => automationCatalogue.getAutomationArtifact(env, input)); }
+  async promoteAutomationArtifact(input: automationCatalogue.AutomationArtifactInput) { return this.withEnv(env => automationCatalogue.promoteAutomationArtifact(env, input)); }
 
   async setSecret(input: HostSetSecretInput): Promise<SecretListing> {
     return await this.withEnv((env) => setSecret(env, this.secretDeps(), { ...input, tenant: input.tenant ?? this.tenant }));
@@ -1785,6 +1858,7 @@ class Host implements IHost {
       );
     }
     this.advance("start");
+    await this.openAutomation();
     if (loops.embedding !== false && (this.embedding() !== null || liveExtractors(this.kernel.root) !== null)) {
       this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
       this.running.push(HostLoop.Embedding);
@@ -1808,12 +1882,16 @@ class Host implements IHost {
         name: HostLoop.Recovery,
         everySeconds: loops.recovery?.everySeconds ?? 60,
         // a queue held by an edit lease that ran out drains here too: the turn it starts is `pending`, and the turns loop (or a worker) takes it
-        tick: () =>
-          this.withEnv(async (env) => {
+        tick: async () => {
+          const result = await this.withEnv(async (env) => {
             const recovered = await recoverStaleTurns(env, { idleForSeconds: idle, workerGone });
             await releaseExpiredLeases(env);
             return recovered;
-          }),
+          });
+          await this.automationDriver?.reconcile();
+          await this.browserAutomationRelay.reconcileFixtures();
+          return result;
+        },
       });
       this.running.push(HostLoop.Recovery);
     }
@@ -2029,11 +2107,22 @@ class Host implements IHost {
 
   /** Idempotent: every caller, concurrent or later, gets the same promise and none returns before the disposal is done. */
   dispose(): Promise<void> {
+    if (this.disposal === null) {
+      const browser = this.browserAutomationRelay.cleanupStatus();
+      if (browser.retainedListeners > 0 || browser.retainedNativePages > 0 || browser.retainedNativeCaptures > 0) return this.browserAutomationRelay.closeInputs().then(() => {
+        const remaining = this.browserAutomationRelay.cleanupStatus();
+        if (remaining.retainedListeners > 0 || remaining.retainedNativePages > 0 || remaining.retainedNativeCaptures > 0) throw new Error("browser cleanup unconfirmed; host disposal refused while exact native pages, captures or fixture listeners remain");
+        return this.dispose();
+      });
+    }
     this.disposal ??= this.tearDown();
     return this.disposal;
   }
 
   private async tearDown(): Promise<void> {
+    await this.browserAutomationRelay.closeInputs();
+    await this.automationConsumer?.stop();
+    await this.automationDriver?.stopOwned();
     this.advance("dispose");
     this.stopConfigHooks();
     this.stopUiWatch();
@@ -2803,16 +2892,16 @@ class Host implements IHost {
     void run.finally(() => this.detached.delete(run));
   }
 
-  /** An env for a stream: a unit of its own where the store has them, else the shared one; `release` ends it. */
+  /** An env for a stream, with its own logical unit; `release` settles and disposes it. */
   private async streamEnv(): Promise<{ readonly env: SessionEnv; release(): Promise<void> }> {
     const service = this.storage;
     const unit = await service.unitOfWork();
-    const own = service.capabilities.concurrentUnits;
     return {
       env: liveSessionEnv(this.kernel.root, unit, this.fixed(), {}),
       release: async () => {
-        await unit.commit();
-        if (own) {
+        try {
+          await unit.commit();
+        } finally {
           await unit[Symbol.asyncDispose]();
         }
       },

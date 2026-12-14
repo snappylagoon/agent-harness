@@ -1,4 +1,5 @@
 import type { CommandHolds } from "@agent-harness/host";
+import { AiErrorCode } from "@agent-harness/core";
 import { selfEditJobStatus } from "@agent-harness/host";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
 import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
@@ -36,6 +37,11 @@ export type Binding = (c: CallContext, p: Params) => unknown;
 export type StreamBinding = (c: CallContext, p: Params) => AsyncGenerator<StreamItem, void, undefined>;
 
 const who = (c: CallContext) => c.caller.caller;
+/** Automation is session-owned; a matching caller ID is insufficient under another authenticated tenant. */
+const automationCaller = (c: CallContext, code: typeof AiErrorCode.AutomationResourceNotFound | typeof AiErrorCode.BrowserResourceNotFound = AiErrorCode.AutomationResourceNotFound) => {
+  if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code, message: code === AiErrorCode.BrowserResourceNotFound ? "browser resource not found" : "automation resource not found", details: null });
+  return who(c);
+};
 
 /** The scope a token needs for what a command asks of the session: the command's own requirement, held by the token as well as by the caller. */
 const REQUIRES_SCOPE: Readonly<Record<Parameters<CommandHolds>[0], string>> = { view: Scope.SessionsRead, run: Scope.TurnsRun, admin: Scope.SessionsWrite };
@@ -163,15 +169,46 @@ function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void,
 }
 
 export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
+  "browser.actions.pending": async (c, p) => ({ items: await c.host.pendingBrowserActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
+  "browser.grants.list": (c, p) => c.host.listBrowserGrants({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), sessionId: p.sessionId }),
+  "browser.grants.create": (c, p) => c.host.createBrowserGrant({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), sessionId: p.sessionId, requestId: p.requestId, origins: p.origins, screenshots: p.screenshots, expiresAt: p.expiresAt }),
+  "browser.grants.revoke": (c, p) => c.host.revokeBrowserGrant({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), grantId: p.grantId, expectedRevision: p.expectedRevision }),
+  "browser.captures.get": (c, p) => c.host.getBrowserCapture({ caller: automationCaller(c), captureId: p.captureId }),
+  "browser.captures.list": (c, p) => c.host.listBrowserCaptures({ caller: automationCaller(c), sessionId: p.sessionId }),
+  "browser.captures.read": async (c, p) => {
+    const read = await c.host.readBrowserCapture({ caller: automationCaller(c), captureId: p.captureId });
+    return new Download(new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(read.data); controller.close(); } }), "application/octet-stream", `${read.capture.id}.png`, read.data.byteLength, null);
+  },
+  "browser.captures.promote": (c, p) => c.host.promoteBrowserCapture({ caller: automationCaller(c), captureId: p.captureId }),
   "self_edit.create": async (c, p) => selfEditJobStatus(await c.host.createSelfEditJob({ caller: who(c), requestId: p.requestId, sessionId: p.sessionId, issueId: p.issueId, target: p.target, authorization: p.authorization, deadline: p.deadline })),
   "self_edit.status": async (c, p) => selfEditJobStatus(await c.host.getSelfEditJob({ caller: who(c), jobId: p.jobId })),
   "self_edit.cancel": async (c, p) => selfEditJobStatus(await c.host.cancelSelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),
   "self_edit.retry": async (c, p) => selfEditJobStatus(await c.host.retrySelfEditJob({ caller: who(c), jobId: p.jobId, commandId: p.commandId, expectedRevision: p.expectedRevision })),
-  "automation.scripts.create": (c, p) => c.host.createAutomationScript({ caller: who(c), sessionId: p.sessionId, name: p.name, source: p.source, manifest: p.manifest }),
-  "automation.scripts.update": (c, p) => c.host.updateAutomationScript({ caller: who(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision, name: p.name, source: p.source, manifest: p.manifest }),
-  "automation.scripts.get": (c, p) => c.host.getAutomationScript({ caller: who(c), scriptId: p.scriptId, ...(p.revision === undefined ? {} : { revision: p.revision }) }),
-  "automation.scripts.list": (c, p) => c.host.listAutomationScripts({ caller: who(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }), ...(p.cursor === undefined ? {} : { cursor: p.cursor }) }),
-  "automation.scripts.delete": (c, p) => c.host.deleteAutomationScript({ caller: who(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision }),
+  "automation.scripts.create": (c, p) => c.host.createAutomationScript({ caller: automationCaller(c), sessionId: p.sessionId, name: p.name, source: p.source, manifest: p.manifest }),
+  "automation.scripts.update": (c, p) => c.host.updateAutomationScript({ caller: automationCaller(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision, name: p.name, source: p.source, manifest: p.manifest }),
+  "automation.scripts.get": (c, p) => c.host.getAutomationScript({ caller: automationCaller(c), scriptId: p.scriptId, ...(p.revision === undefined ? {} : { revision: p.revision }) }),
+  "automation.scripts.list": (c, p) => c.host.listAutomationScripts({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }), ...(p.cursor === undefined ? {} : { cursor: p.cursor }) }),
+  "automation.scripts.delete": (c, p) => c.host.deleteAutomationScript({ caller: automationCaller(c), scriptId: p.scriptId, expectedRevision: p.expectedRevision }),
+  "automation.grants.request": (c, p) => c.host.requestAutomationGrant({ caller: automationCaller(c), sessionId: p.sessionId, requestId: p.requestId, scriptId: p.scriptId, revision: p.revision, inputs: p.inputs, target: p.target, policy: p.policy, sensitiveTraceRequested: p.sensitiveTraceRequested, expiresAt: p.expiresAt }),
+  "automation.grants.get": (c, p) => c.host.getAutomationGrant({ caller: automationCaller(c), grantId: p.grantId }),
+  "automation.grants.list": (c, p) => c.host.listAutomationGrants({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }),
+  "automation.grants.decide": (c, p) => c.host.decideAutomationGrant({ caller: automationCaller(c), grantId: p.grantId, expectedRevision: p.expectedRevision, decision: p.decision, allowSensitiveCapture: p.allowSensitiveCapture }),
+  "automation.grants.revoke": (c, p) => c.host.revokeAutomationGrant({ caller: automationCaller(c), grantId: p.grantId, expectedRevision: p.expectedRevision }),
+  "automation.runs.start": (c, p) => c.host.startAutomationRun({ caller: automationCaller(c), sessionId: p.sessionId, requestId: p.requestId, grantId: p.grantId, inputs: p.inputs }),
+  "automation.runs.get": (c, p) => c.host.getAutomationRun({ caller: automationCaller(c), runId: p.runId }),
+  "automation.runs.list": (c, p) => c.host.listAutomationRuns({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }), ...(p.cursor === undefined ? {} : { cursor: p.cursor }) }),
+  "automation.runs.cancel": (c, p) => c.host.cancelAutomationRun({ caller: automationCaller(c), runId: p.runId, expectedRevision: p.expectedRevision }),
+  "automation.runs.retry": (c, p) => c.host.retryAutomationRun({ caller: automationCaller(c), runId: p.runId, requestId: p.requestId, grantId: p.grantId, inputs: p.inputs }),
+  "automation.artifacts.list": (c, p) => c.host.listAutomationArtifacts({ caller: automationCaller(c), runId: p.runId }),
+  "automation.artifacts.get": (c, p) => c.host.getAutomationArtifact({ caller: automationCaller(c), artifactId: p.artifactId }),
+  "automation.artifacts.read": async (c, p) => {
+    const artifact = await c.host.getAutomationArtifact({ caller: automationCaller(c), artifactId: p.artifactId });
+    if (artifact.sensitive && !scopeAllows(c.caller.scopes, Scope.TracesRead)) throw new ApiError(WireErrorCode.ForbiddenScope, "sensitive artifact reads require traces:read");
+    const read = await c.host.readAutomationArtifact({ caller: automationCaller(c), artifactId: p.artifactId });
+    const stream = new ReadableStream<Uint8Array>({ start(controller) { controller.enqueue(read.data); controller.close(); } });
+    return new Download(stream, "application/octet-stream", read.artifact.name, read.data.byteLength, null);
+  },
+  "automation.artifacts.promote": (c, p) => c.host.promoteAutomationArtifact({ caller: automationCaller(c), artifactId: p.artifactId }),
   // meta: the server's own state
   "meta.health": (c) => {
     if (c.server.closing()) {

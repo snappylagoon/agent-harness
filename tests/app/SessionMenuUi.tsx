@@ -63,7 +63,7 @@ export function sessionMenuTests(): void {
       expect(button.closest("a")).toBeNull(); // a sibling of the link: opening it never follows it
       fireEvent.click(button);
       const items = await waitFor(() => body().getAllByRole("menuitem"));
-      expect(items.map((item) => item.textContent)).toEqual(["Rename", "Settings", "Archive"]);
+      expect(items.map((item) => item.textContent)).toEqual(["Automation scripts", "Rename", "Settings", "Archive"]);
       expect(items.every((item) => item.querySelector("svg") !== null)).toBe(true);
       expect(window.location.hash).toBe("#/models");
     });

@@ -27,3 +27,9 @@ export type { V1Deps, V1Options } from "./v1/Router";
 export { HEADER_GENERATION_ID, V1Path, V1RouteId } from "./v1/Paths";
 export { WEB_ACTIVE_FILE, parseWebPointer, resolveWebBundle, serveWebBundle } from "./WebBundle";
 export type { WebBundle, WebIo, WebPointer } from "./WebBundle";
+
+export { deploymentControlRequestSchema, deploymentControlReplySchema } from "./DeploymentControl";
+export type { DeploymentControlRequest, DeploymentControlReply } from "./DeploymentControl";
+export { createBrowserControllerBridge } from "./native/BrowserController";
+export type { BrowserControllerRelay, BrowserControllerOperation } from "./native/BrowserController";
+export { privateBrowserLifecycle } from "./native/BrowserCustody";

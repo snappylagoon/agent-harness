@@ -21,6 +21,11 @@ if (ensureWorkspace(ROOT).length > 0) {
   process.exit(1);
 }
 const args = process.argv.slice(2);
+if (process.platform === "win32") {
+  if (args.length !== 0) throw new Error("managed Windows preparation accepts no entry or packed-tier override");
+  const managed = Bun.spawn([process.execPath,"--no-install","--no-env-file",join(import.meta.dir,"PrepareManagedDesktop.ts")],{cwd:ROOT,stdin:"ignore",stdout:"inherit",stderr:"inherit"});
+  process.exit(await managed.exited);
+}
 const entry = args.includes("--entry") ? args[args.indexOf("--entry") + 1]! : join(ROOT, "apps/agent-harness-api/src/Sidecar.ts");
 const plugins = join(ROOT, "config/plugins.desktop.yaml");
 

@@ -36,13 +36,15 @@ async function post(body: string, over: { id?: string; at?: number; key?: string
 }
 
 describe("POST /api/v1/hooks/<name>", () => {
-  test("a signed delivery needs no token and reaches a bus reader as external.<name>.received", async () => {
-    const response = await post(JSON.stringify({ action: "opened" }));
+  test("a signed delivery keeps its body on the internal bus without granting client tenant authority", async () => {
+    const body = { action: "opened", tenant: "default" };
+    const response = await post(JSON.stringify(body));
     expect(response.status).toBe(202);
     expect(await response.json()).toEqual({ ok: true });
-    const page = await running.host.readEvents({ caller: ANN, types: [externalEventType("github")], after: 0, limit: 10 });
+    const page = await (await running.host.bus()).read([externalEventType("github")], 0, 10);
     expect(page.events).toHaveLength(1);
-    expect(page.events[0]).toMatchObject({ type: "external.github.received", source: "webhook:github", data: { action: "opened" } });
+    expect(page.events[0]).toMatchObject({ type: externalEventType("github"), source: "webhook:github", data: body });
+    expect((await running.host.readEvents({ caller: ANN, types: [externalEventType("github")], after: 0, limit: 10 })).events).toEqual([]);
   });
 
   test("refusals: wrong secret, stale timestamp, unknown hook, oversize body", async () => {

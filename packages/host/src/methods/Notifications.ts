@@ -84,7 +84,10 @@ export function filePreferences(path: string | undefined): PreferencesStore {
 
 /** The one service of a host over its bus: started here (a durable consumer), stopped by the host. */
 export async function startNotificationService(host: Pick<OpsHost, "withEnv">, bus: Bus, presence: Presence, preferences: PreferencesStore): Promise<NotificationService> {
-  const service = new NotificationService({ bus: bus as Bus & { consumer: ConsumerFactory }, repository: hostNotificationRepository(host), presence, preferences });
+  const service = new NotificationService({
+    bus: bus as Bus & { consumer: ConsumerFactory }, repository: hostNotificationRepository(host), presence, preferences,
+    tenant: async (sessionId) => sessionId === null ? null : host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.tenant ?? null),
+  });
   await service.start();
   return service;
 }

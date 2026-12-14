@@ -1,3 +1,6 @@
+import { spawn } from "node:child_process";
+import { assertSwapDirectory } from "./selfedit/SwapFiles";
+
 /**
  * `bun scripts/SelfEditSwap.ts --new=<binary> --sha=<sha> --data-dir=<dir> --journal=<file> --old-url=<url> --old-token=<token> --old-program=<path> [--db=<file>] [--triple=<t>] [--recover]`
  * runs the supervisor swap (docs/SELF_EDIT.md, "Swap and rollback (handover protocol)") with the REAL ports: Bun.spawn, fetch, the file system and git.
@@ -196,4 +199,30 @@ export async function main(argv: readonly string[]): Promise<number> {
 
 if (import.meta.main) {
   process.exit(await main(process.argv.slice(2)));
+}
+
+export type SwapProcessOptions = { program: string; args: readonly string[]; workingDirectory: string; input?: string; env: Readonly<Record<string, string>>; signal: AbortSignal; timeoutMs: number };
+
+export function runSwapProcess(options: SwapProcessOptions): Promise<{ exitCode: number; stdout: string }> {
+  assertSwapDirectory(options.workingDirectory);
+  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 120_000 || options.signal.aborted) return Promise.reject(new Error("swap_process_refused"));
+  return new Promise((resolveResult, reject) => {
+    const child = spawn(options.program, [...options.args], { cwd: options.workingDirectory, env: { ...options.env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let stdout = ""; let size = 0; let aborted = false; let stopTimer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      if (aborted) return;
+      aborted = true;
+      child.kill();
+      stopTimer = setTimeout(() => reject(new Error("swap_process_exit_unknown")), 2000);
+    };
+    const timeout = setTimeout(stop, options.timeoutMs);
+    options.signal.addEventListener("abort", stop, { once: true });
+    child.stdout.on("data", (data: Buffer) => { size += data.length; if (size > 64 * 1024) stop(); else stdout += data.toString("utf8"); });
+    child.stderr.on("data", (data: Buffer) => { size += data.length; if (size > 64 * 1024) stop(); });
+    child.stdin.on("error", stop);
+    child.once("error", () => { cleanup(); reject(new Error("swap_process_unavailable")); });
+    child.once("close", (code) => { cleanup(); if (aborted || code === null) reject(new Error("swap_process_stopped")); else resolveResult({ exitCode: code, stdout }); });
+    function cleanup() { clearTimeout(timeout); clearTimeout(stopTimer); options.signal.removeEventListener("abort", stop); }
+    child.stdin.end(options.input ?? "");
+  });
 }

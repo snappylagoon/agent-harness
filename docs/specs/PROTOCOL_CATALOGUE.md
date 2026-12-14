@@ -557,6 +557,46 @@ Source saves never execute. Session access and the token's `automation:read` or 
 | `automation.scripts.get` | `revision` optional | source document | `automation_script_not_found` | revision omitted reads current active source; explicit revision reads retained history |
 | `automation.scripts.delete` | `expected_revision` required | deleted boolean | `automation_script_not_found`, `session_forbidden`, `version_conflict` | repeating the same successful delete is idempotent; stale edits/deletes conflict |
 
+### 4.5b Durable automation requests and artifacts
+
+Internal feature branch contract: production admission explicitly rejects requests with runtime_unavailable until a native executor and attested activated bundle exist. Session access intersects each token scope. A grant authorizes one immutable source/input/target snapshot and one run; retry requires a fresh explicit approval. Sensitive trace capture requires separate person/admin authorization. Saving source still never executes. No operative Run UI or agent execution tool is exposed.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `automation.runs.retry` | rest | `POST /api/v1/harness/automation/runs/{run_id}/retry` | `retryAutomationRun` | EXISTS | automation:run and session access |
+| `automation.artifacts.get` | rest | `GET /api/v1/harness/automation/artifacts/{artifact_id}` | `getAutomationArtifact` | EXISTS | automation:read and session access |
+| `automation.artifacts.list` | rest | `GET /api/v1/harness/automation/runs/{run_id}/artifacts` | `listAutomationArtifacts` | EXISTS | automation:read and session access |
+| `automation.artifacts.read` | rest | `GET /api/v1/harness/automation/artifacts/{artifact_id}/content` | `readAutomationArtifact` | EXISTS | automation:read and session access |
+| `automation.artifacts.promote` | rest | `POST /api/v1/harness/automation/artifacts/{artifact_id}/attachment` | `promoteAutomationArtifact` | EXISTS | files:write and session access |
+| `automation.grants.request` | rest | `POST /api/v1/harness/automation/grants` | `requestAutomationGrant` | EXISTS | automation:run and session access |
+| `automation.grants.get` | rest | `GET /api/v1/harness/automation/grants/{grant_id}` | `getAutomationGrant` | EXISTS | automation:read and session access |
+| `automation.grants.list` | rest | `GET /api/v1/harness/automation/grants` | `listAutomationGrants` | EXISTS | automation:read and session access |
+| `automation.grants.decide` | rest | `POST /api/v1/harness/automation/grants/{grant_id}/decision` | `decideAutomationGrant` | EXISTS | automation:authorize and session access |
+| `automation.grants.revoke` | rest | `POST /api/v1/harness/automation/grants/{grant_id}/revoke` | `revokeAutomationGrant` | EXISTS | automation:authorize and session access |
+| `automation.runs.start` | rest | `POST /api/v1/harness/automation/runs` | `startAutomationRun` | EXISTS | automation:run and session access |
+| `automation.runs.get` | rest | `GET /api/v1/harness/automation/runs/{run_id}` | `getAutomationRun` | EXISTS | automation:read and session access |
+| `automation.runs.list` | rest | `GET /api/v1/harness/automation/runs` | `listAutomationRuns` | EXISTS | automation:read and session access |
+| `automation.runs.cancel` | rest | `POST /api/v1/harness/automation/runs/{run_id}/cancel` | `cancelAutomationRun` | EXISTS | automation:run and session access |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `automation.runs.retry` | `run_id`, `request_id`, `grant_id`, `inputs` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Explicitly request a new run for terminal pinned work using a fresh approval; never replays automatically |
+| `automation.artifacts.get` | `artifact_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Read one visible artifact manifest with its sensitive capture authority checks |
+| `automation.artifacts.list` | `run_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | List visible run artifact manifests without exposing blob keys |
+| `automation.artifacts.read` | `artifact_id` | inert attachment bytes | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict`, `files_not_configured` | Download verified bytes as an inert attachment; sensitive traces require additional trace scope |
+| `automation.artifacts.promote` | `artifact_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict`, `files_not_configured`, `file_unsupported`, `file_too_large`, `file_limit_reached` | Explicitly promote one nonsensitive artifact under the session attachment policy |
+| `automation.grants.request` | `session_id`, `request_id`, `script_id`, `revision`, `inputs`, `target`, `policy`, `sensitive_trace_requested`, `expires_at` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Request one bounded execution approval for exact source, inputs and target |
+| `automation.grants.get` | `grant_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Read a visible session execution approval |
+| `automation.grants.list` | `session_id`, `limit` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | List visible session execution approvals |
+| `automation.grants.decide` | `grant_id`, `expected_revision`, `decision`, `allow_sensitive_capture` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | A person administers exact execution authority, with separate sensitive capture consent |
+| `automation.grants.revoke` | `grant_id`, `expected_revision` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Revoke authority and request cancellation; live work remains stopping until exit |
+| `automation.runs.start` | `session_id`, `request_id`, `grant_id`, `inputs` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Persist an explicitly approved execution request; unavailable runtimes return a rejected run |
+| `automation.runs.get` | `run_id` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Read durable execution status without source or inputs |
+| `automation.runs.list` | `session_id`, `limit`, `cursor` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | List durable session execution status |
+| `automation.runs.cancel` | `run_id`, `expected_revision` | scoped status or manifest; no source, inputs, tenant or blob key | `session_not_found`, `session_forbidden`, `automation_resource_not_found`, `automation_authorization_required`, `automation_script_not_found`, `invalid_input`, `version_conflict` | Request cancellation of the exact current run revision |
+
+Opaque script input objects are verbatim at every depth; transport casing conversion never changes their keys. Lifecycle events are trusted adapter facts only: no wire method accepts a state, worker, lease, result or artifact location. Artifact writes stage bounded verified bytes in a durable ledger before content-addressed FileStore.put; recovery repeats persistence only. Reads verify hashes and use attachment disposition/application/octet-stream; trace archives never execute in an app document and cannot be promoted to model attachments. A sensitive read also needs traces:read, and explicit promotion applies normal files policy.
+
 ### 4.5 Files
 
 Bytes move over REST only ([2.1.5](#215-files-raw-bodies-and-ranges)). A file belongs to a session; its id is global, so the routes after creation do not repeat the session.
@@ -838,7 +878,7 @@ Reading a feed for a UI: `model.delta` for the typing effect (drop it with `incl
 
 ### 4.15 Counts
 
-Current registry (2026-12-13): **235 methods**: **208 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure` and the automation script catalogue. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
+Current registry (2026-12-13): **249 methods**: **222 rest**, **12 ws**, **15 rest+ws**, including `projects.orchestrator.ensure` and the automation script catalogue. The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
 
 | Section | Methods | EXISTS | EXTEND | NEW | SERVER | rest | ws | rest+ws |
 |---|---|---|---|---|---|---|---|---|
@@ -1393,3 +1433,29 @@ For the owner. The first group are judgement calls of this document; the second 
 - "`GET /api/v1/harness/meta` reports ... the doctor summary": kept, behind a token (point 19).
 
 No statement of the plan is false enough to edit it; `SDK_CLI_API_UI_PLAN.md` is unchanged.
+
+### 4.26 Visible browser action reconciliation (internal feature branch)
+
+Typed visible page control is distinct from unavailable arbitrary Playwright source execution. The native controller credential and full command/receipt/capture relay remain private. This authenticated read supplies at most fifty queued IDs for the existing app connection lifecycle; a claimed action is never replayed on reconnect.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `browser.actions.pending` | rest | `GET /api/v1/harness/browser/actions/pending` | `pendingBrowserActions` | EXISTS | browser:read and session view |
+| `browser.grants.list` | rest | `GET /api/v1/harness/browser/grants` | `listBrowserGrants` | EXISTS | browser:read and session view |
+| `browser.grants.create` | rest | `POST /api/v1/harness/browser/grants` | `createBrowserGrant` | EXISTS | browser:authorize and person/session admin |
+| `browser.grants.revoke` | rest | `POST /api/v1/harness/browser/grants/{grant_id}/revoke` | `revokeBrowserGrant` | EXISTS | browser:authorize and person/session admin |
+| `browser.captures.get` | rest | `GET /api/v1/harness/browser/captures/{capture_id}` | `getBrowserCapture` | EXISTS | browser:read and session view |
+| `browser.captures.list` | rest | `GET /api/v1/harness/browser/captures` | `listBrowserCaptures` | EXISTS | browser:read and session view |
+| `browser.captures.read` | rest | `GET /api/v1/harness/browser/captures/{capture_id}/content` | `readBrowserCapture` | EXISTS | browser:read and session view |
+| `browser.captures.promote` | rest | `POST /api/v1/harness/browser/captures/{capture_id}/attachment` | `promoteBrowserCapture` | EXISTS | files:write and session run |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `browser.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `browser_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current native controller; no source, input, authority, document refs or capture bytes |
+| `browser.grants.list` | `session_id` | `{ available, items: [{ id, session_id, revision, origins, screenshots, expires_at, state }] }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `forbidden_scope`, `invalid_input`, `version_conflict` | Public-origin consent only; boolean availability, never controller identity |
+| `browser.grants.create` | `session_id`, `request_id`, `origins`, `screenshots`, `expires_at` | `{ id, session_id, revision, origins, screenshots, expires_at, state }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `forbidden_scope`, `invalid_input`, `version_conflict` | Person/Admin consent, live controller, exact public origins and at most ten minutes; screenshots default false; same request/body never creates a second grant |
+| `browser.grants.revoke` | `grant_id`, `expected_revision` | `{ id, session_id, revision, origins, screenshots, expires_at, state }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `forbidden_scope`, `invalid_input`, `version_conflict` | Revision checked before first revoke; duplicate revoked consent stays revoked; native cleanup retained |
+| `browser.captures.get` | `capture_id` | PNG manifest with `id`, `session_id`, `page_id`, `action_id`, `artifact_id`, `sha256`, `bytes`, `width`, `height`, `media_type`, `created_at` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | No blob key or private controller identity |
+| `browser.captures.list` | `session_id` | `{ items: [PNG manifest] }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | At most32 durable ready captures |
+| `browser.captures.read` | `capture_id` | binary attachment | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | Hash-verified PNG, inert octet-stream download |
+| `browser.captures.promote` | `capture_id` | FileView | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | Explicit normal attachment policy; never automatic model attachment |

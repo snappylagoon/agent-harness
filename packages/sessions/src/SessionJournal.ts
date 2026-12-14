@@ -181,6 +181,7 @@ export class SessionJournal implements IAiPricer {
       try {
         if (await this.uow.events.applied(this.turnId, event.seq)) {
           // Delivered before: its rows are already there.
+          await this.uow.commit();
           return;
         }
         await this.apply(event);
@@ -256,10 +257,14 @@ export class SessionJournal implements IAiPricer {
    * `read` on the unit of work, in turn with the events' writes and the beat (a tool's lookup while the loop runs), its
    * transaction ended after it: committed, or rolled back when it threw.
    */
-  async reading<T>(read: (uow: ISessionUnitOfWork) => Promise<T>): Promise<T> {
+  async reading<T>(read: (uow: ISessionUnitOfWork) => Promise<T>, signal?: AbortSignal): Promise<T> {
     return await this.lock.run(async () => {
+      signal?.throwIfAborted();
+      if (this.state.hasFailed) throw this.state.failed;
+      if (this.state.abandoned) throw new SessionConflict("turn_abandoned", "this turn was closed as abandoned while it was running");
       try {
         const result = await read(this.uow);
+        signal?.throwIfAborted();
         await this.uow.commit();
         return result;
       } catch (error) {

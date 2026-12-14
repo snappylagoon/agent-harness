@@ -11,7 +11,7 @@ const route = `${HARNESS_PREFIX}/self-edit/jobs`;
 const body = (requestId = "request") => ({ request_id: requestId, session_id: sessionId,
   target: { repo_identity: "repo", base_checkout: "/base", base_ref: "refs/heads/main", captured_base_sha: "a".repeat(40), deployment_id: "d", deployed_build_id: "old" },
   authorization: { execution_mode: "trusted_same_user", commands: [{ purpose: "gate" as const, argv: ["bun", "--no-env-file", "test"], timeout_ms: 60000 }], worktree: true, env_copy: false, local_merge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
-beforeAll(async () => { running = await startServer(); sessionId = (await running.host.createSession({ caller: ANN })).session.id; });
+beforeAll(async () => { running = await startServer({ secrets: { providers: ["env"], env: {} } }); sessionId = (await running.host.createSession({ caller: ANN })).session.id; });
 afterAll(cleanup);
 describe("self-edit authorized REST vertical slice", () => {
   test("create returns requested without claiming capture or execution, and replay uses same job", async () => {
@@ -34,6 +34,16 @@ describe("self-edit authorized REST vertical slice", () => {
     const url = `${route}/${made.json.data.job_id}`;
     expect((await call(running, "GET", url, { token: "agha_reader_secret" })).status).toBe(200);
     expect((await call(running, "GET", url, { token: "agha_bob_secret" })).status).toBe(404);
+  });
+  test("resolved secret argv is refused before the job or its event is persisted", async () => {
+    const canary = "SYNTHETIC_SELF_EDIT_ARGV_SECRET_92713";
+    await running.host.withEnv(async env => { expect(env.redactor?.register("self_edit_fixture", canary)).toBe(true); });
+    const submitted = body("secret-argv"); submitted.authorization.commands[0]!.argv.push(canary);
+    const result = await call(running, "POST", route, { body: submitted });
+    expect(result.status).toBe(422);
+    expect(result.json.error.code).toBe(AiErrorCode.SelfEditInvalid);
+    expect(JSON.stringify(result.json)).not.toContain(canary);
+    await running.host.withEnv(async env => { expect(await env.uow.selfEditJobs.byRequest("default", ANN.id, submitted.request_id)).toBeNull(); });
   });
   test.each(["token", "credential_ref", "phase"])("unknown %s input is refused", async key => {
     const result = await call(running, "POST", route, { body: { ...body(key), [key]: "synthetic-canary" } });

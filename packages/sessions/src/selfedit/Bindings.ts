@@ -5,7 +5,7 @@ import { BuiltinTool, AiToolErrorKind, aiToolCompleted, aiToolFailedWith } from 
 import { AiToolCallState, aiAgentContextCalls, Approval, AiToolAuthorizationRefused, authorizePendingTool, startAuthorizedTool, finishAuthorizedTool } from "@agent-harness/agent/ToolAuthorization";
 import type { AiAgentContext, AiPendingToolAuthorization } from "@agent-harness/agent/ToolAuthorization";
 import type { AiAgent } from "@agent-harness/agent";
-import { AiErrorCode, SelfEditChildState, SelfEditExecutionMode, SelfEditPhase } from "@agent-harness/core";
+import { AiErrorCode, SelfEditChildState, SelfEditExecutionMode, SelfEditPhase, SelfEditEventKind, SelfEditParentPolicyState, newId } from "@agent-harness/core";
 import type { AiCaller, SelfEditChildBinding, SelfEditCommandScope, SelfEditJob, SelfEditState, SelfEditWorkspace } from "@agent-harness/core";
 import { normalizePath, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { HELD_TURN_STATES, sessionTurnStateTerminal } from "../records/Turn";
@@ -89,13 +89,31 @@ export class SelfEditBindings {
     binding.credentialsOwner = await SelfEditCredentials.open(binding.input.receipt, input.env.redactor);
     const frame = input.parent.pending();
     if (!frame || frame.step.emit.turnId !== input.parent.turnId || frame.context.turn.turnId !== input.parent.turnId || frame.step.agent.id !== input.parent.agent.identity.id || frame.step.caller?.id !== input.caller.id || frame.step.caller.kind !== input.caller.kind || ![...input.parent.agent.graph.nodes.values()].some(node => node === frame.approval && node instanceof Approval) || frame.step.cancellation.requested !== null) throw new Error("Original parent invocation is unavailable for capture");
-    binding.policy = await SelfEditParentPolicy.open({ directory: join(dirname(input.receipt.rootPath), "storage"), scope: { jobId: job.jobId, callerId: input.caller.id, callerKind: input.caller.kind, sessionId: input.parent.sessionId, parentTurnId: input.parent.turnId, startAttempt: input.parent.startAttempt }, permissions: structuredClone(frame.step.permissions ?? {}), autoApprove: frame.step.autoApprove, canCreate: job.attempt === 1 && input.parent.startAttempt === 1 && job.phase === SelfEditPhase.Editing && job.builder.state === SelfEditChildState.Unbound, safe: text => binding.credentialsOwner.safe(text), reserve: input.reservePolicy, verifyOriginal: async scope => {
-      await binding.read(async unit => {
-        const original = await unit.turns.get(scope.parentTurnId);
-        const originalCaller = original?.request["caller"];
-        if (!original || original.sessionId !== scope.sessionId || original.tenant !== input.tenant || original.externalRef !== selfEditParentRef(scope.jobId, scope.startAttempt) || typeof originalCaller !== "object" || originalCaller === null || !("id" in originalCaller) || originalCaller.id !== scope.callerId || !("kind" in originalCaller) || originalCaller.kind !== scope.callerKind) throw new Error("Original policy turn differs");
-      });
-    } });
+    binding.policy = await SelfEditParentPolicy.open({ directory: join(dirname(input.receipt.rootPath), "storage"), scope: { jobId: job.jobId, callerId: input.caller.id, callerKind: input.caller.kind, sessionId: input.parent.sessionId, parentTurnId: input.parent.turnId, startAttempt: input.parent.startAttempt }, permissions: structuredClone(frame.step.permissions ?? {}), autoApprove: frame.step.autoApprove, safe: text => binding.credentialsOwner.safe(text), reserve: input.reservePolicy,
+      readPin: async () => {
+        const current = await binding.current();
+        if (current.parentPolicy.state === SelfEditParentPolicyState.Captured) {
+          const { parentTurnId, startAttempt, policyDigest } = current.parentPolicy;
+          return { parentTurnId, startAttempt, policyDigest };
+        }
+        if (current.phase !== SelfEditPhase.Editing || current.builder.state !== SelfEditChildState.Unbound) throw new Error("Original parent policy is unavailable");
+        return null;
+      },
+      capture: async pin => {
+        const current = await binding.current();
+        try {
+          await binding.service(input.env.uow).apply({ jobId: current.jobId, eventId: newId(), attempt: current.attempt, expectedRevision: current.revision, leaseGeneration: current.leaseGeneration, occurredAt: input.env.clock.now().toISOString(), kind: SelfEditEventKind.ParentPolicyCaptured, payload: pin });
+          await input.env.uow.commit();
+        } catch (error) { await input.env.uow.rollback(); throw error; }
+      },
+      verifyOriginal: async scope => {
+        await binding.read(async unit => {
+          const original = await unit.turns.get(scope.parentTurnId);
+          const originalCaller = original?.request["caller"];
+          if (!original || original.sessionId !== scope.sessionId || original.tenant !== input.tenant || original.externalRef !== selfEditParentRef(scope.jobId, scope.startAttempt) || typeof originalCaller !== "object" || originalCaller === null || !("id" in originalCaller) || originalCaller.id !== scope.callerId || !("kind" in originalCaller) || originalCaller.kind !== scope.callerKind) throw new Error("Original policy turn differs");
+        });
+      },
+    });
     await binding.current();
     frame.step.permissions = binding.policy.grant(frame.step.permissions ?? {});
     frame.step.autoApprove = binding.policy.autoApprove(frame.step.autoApprove);
@@ -113,7 +131,7 @@ export class SelfEditBindings {
       if (!turn || parent.startAttempt > job.attempt || turn.externalRef !== selfEditParentRef(job.jobId, parent.startAttempt)) throw new Error("Parent turn is not the recorded self-edit invocation");
       const issue = job.issueId === null ? null : await env.uow.issues.get(job.tenant, job.issueId);
       if (activeParent && (!turn || !HELD_TURN_STATES.includes(turn.state) || await env.uow.turns.holderOf(parent.turnId) !== env.worker)) throw new Error("Actual parent turn is not held by this worker");
-      if (job.sessionId !== parent.sessionId || job.callerId !== caller.id || job.tenant !== this.input.tenant || !session || session.tenant !== job.tenant || !turn || turn.sessionId !== session.id || turn.tenant !== job.tenant || !project || project.projectId !== capture.projectId || !issue || issue.sessionId !== session.id || issue.projectId !== project.projectId || receipt.jobId !== job.jobId || capture.repoIdentity !== job.target.repoIdentity || capture.baseCheckout !== job.target.baseCheckout || capture.baseRef !== job.target.baseRef || capture.capturedBaseSha !== job.target.capturedBaseSha || normalizePath(receipt.rootPath) !== normalizePath(join(capture.workspacesRoot, receipt.workspaceId, capture.repoName)) || normalizePath(receipt.env.sourcePath) !== normalizePath(capture.envSource) || normalizePath(receipt.env.destinationPath) !== normalizePath(join(receipt.rootPath, ".env")) || !isDeepStrictEqual(receipt.env.credentialNames, capture.permittedCredentialNames)) throw new Error("Actual job parent provenance is unavailable");
+      if (job.sessionId !== parent.sessionId || job.callerId !== caller.id || job.callerKind !== caller.kind || job.tenant !== this.input.tenant || !session || session.tenant !== job.tenant || !turn || turn.sessionId !== session.id || turn.tenant !== job.tenant || !project || project.projectId !== capture.projectId || !issue || issue.sessionId !== session.id || issue.projectId !== project.projectId || receipt.jobId !== job.jobId || capture.repoIdentity !== job.target.repoIdentity || capture.baseCheckout !== job.target.baseCheckout || capture.baseRef !== job.target.baseRef || capture.capturedBaseSha !== job.target.capturedBaseSha || normalizePath(receipt.rootPath) !== normalizePath(join(capture.workspacesRoot, receipt.workspaceId, capture.repoName)) || normalizePath(receipt.env.sourcePath) !== normalizePath(capture.envSource) || normalizePath(receipt.env.destinationPath) !== normalizePath(join(receipt.rootPath, ".env")) || !isDeepStrictEqual(receipt.env.credentialNames, capture.permittedCredentialNames)) throw new Error("Actual job parent provenance is unavailable");
       return job;
     });
   }

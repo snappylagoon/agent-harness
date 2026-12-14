@@ -18,7 +18,7 @@ import { SelfEditRuns } from "@agent-harness/sessions/selfedit/Runs";
 import { SelfEditBindings, selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
 import { SelfEditJobsService } from "@agent-harness/sessions/services/SelfEditJobs";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
-import { AiErrorCode, SelfEditEventKind, SelfEditPhase, newId } from "@agent-harness/core";
+import { AiErrorCode, SelfEditEventKind, SelfEditPhase, SelfEditParentPolicyState, newId } from "@agent-harness/core";
 import { ManualClock } from "@agent-harness/core/Clock";
 import { createStoredBus } from "@agent-harness/storage";
 import { observeSelfEditJobs } from "../../scripts/selfedit/Observe";
@@ -33,7 +33,7 @@ import { world, runGit, CANARY, cleanupSelfEditRunFixtures } from "./SelfEditRun
 
 afterEach(cleanupSelfEditRunFixtures);
 
-test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial", "retained_manual", "policy_missing", "policy_malformed", "policy_mismatched", "policy_altered", "turn_command_denied", "manual_declined", "approval_cancelled", "canary_quarantined", "committed_cancel", "missing_context", "stale_attempt"] as const)("real parent journal binding enforces %s before the native gate", async mode => {
+test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial", "retained_manual", "policy_reopen_missing", "policy_reopen_resealed", "policy_missing", "policy_malformed", "policy_mismatched", "policy_altered", "turn_command_denied", "manual_declined", "approval_cancelled", "canary_quarantined", "committed_cancel", "missing_context", "stale_attempt"] as const)("real parent journal binding enforces %s before the native gate", async mode => {
   if (process.platform !== "win32") return;
   const beforeChild = mode.startsWith("policy_") || mode === "foreign_delegate";
   const began = Date.now(), progress = (step: string) => console.log(`[binding:${mode}] ${step} ${Math.round((Date.now() - began) / 1000)}s`);
@@ -43,7 +43,7 @@ test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial
   const store = await openTestStore(), reader = await store.another(), validationReader = await store.another(), unit = await store.storage.unitOfWork();
   const seeded = await seedSession(unit, { ownerId: ann.id }); await unit.commit();
   const clock = new ManualClock(START);
-  const permissions = (mode === "manual_declined" || mode === "approval_cancelled" || mode === "retained_manual") ? { mode: AiPermissionMode.Manual } : { mode: AiPermissionMode.Bypass, ...((mode === "command_denied" || mode === "retained_denial") ? { denyCommands: ["bun*"] } : {}) };
+  const permissions = (mode === "manual_declined" || mode === "approval_cancelled" || mode === "retained_manual" || mode === "policy_reopen_missing" || mode === "policy_reopen_resealed") ? { mode: AiPermissionMode.Manual } : { mode: AiPermissionMode.Bypass, ...((mode === "command_denied" || mode === "retained_denial") ? { denyCommands: ["bun*"] } : {}) };
   let gateAsks = 0;
   const approver: AiApprover = async ask => { const command = ask.context["input"]; const gate = typeof command === "object" && command !== null && "command" in command && String(command.command).startsWith("bun "); if (gate) gateAsks++; if (gate && mode === "approval_cancelled") return new Promise<boolean>(() => {}); return !gate; };
   const env = createSessionEnv({ uow: unit, clock, agents: sourceOf(new ScriptedGenerator(answer("unused")), { settings: { permissions }, approver }), heartbeatSeconds: 0 });
@@ -67,6 +67,12 @@ test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial
       const approval = [...parentAgent.graph.nodes.values()].find(node => node instanceof Approval) as Approval;
       const bindingInput: SelfEditBindingsInput = { env: w.env, caller: ann, tenant: "default", parent: { sessionId: w.session.id, turnId: w.parentTurn.id, startAttempt: 1, agent: parentAgent, pending: () => mode === "missing_context" && current.turn.messages.some(message => message.content.some(part => part.kind === "tool_use" && part.toolUseId === "gate")) ? null : ({ step, context: current, toolUseId: pendingId, approval }), acceptContext: value => { current = value; } }, capture: w.capture, receipt, processIdentity: currentSelfEditTestProcess(), reservePolicy: () => reserveSelfEditChild(binary, dirname(receipt.rootPath), { jobId: w.job.jobId, attempt: 1, deploymentId: "synthetic" }), credentialNames: { [w.command.join(" ")]: ["BUILD_CREDENTIAL"] }, unitOfWork: () => validationReader.unitOfWork(), watch: observer.watch, errorCount: text => reviewCandidateLog(text.split(/\r?\n/)).errors.length };
       let owner = await SelfEditBindings.open(bindingInput);
+      if (mode === "full_access") {
+        const captured = await owner.read(unit => new SelfEditJobsService({ uow: unit, access: w.env.access, tenant: "default" }).get(ann, w.job.jobId));
+        expect(captured.parentPolicy).toMatchObject({ state: SelfEditParentPolicyState.Captured, parentTurnId: w.parentTurn.id, startAttempt: 1 });
+        owner = await SelfEditBindings.open(bindingInput);
+        expect((await owner.read(unit => new SelfEditJobsService({ uow: unit, access: w.env.access, tenant: "default" }).get(ann, w.job.jobId))).revision).toBe(captured.revision);
+      }
       const runs = owner.runs({ preparation: w.adapter, reserveChild: () => reserveSelfEditChild(binary, dirname(receipt.rootPath), { jobId: w.job.jobId, attempt: 1, deploymentId: "synthetic" }), turns: { startTurn, executeTurn } });
 
       const readJob = () => owner.read(unit => new SelfEditJobsService({ uow: unit, access: w.env.access, tenant: "default" }).get(ann, w.job.jobId));
@@ -76,7 +82,21 @@ test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial
       progress("delegating-through-journal");
       if (beforeChild) {
         const path = join(dirname(receipt.execution.storagePath), "parent-policy.json");
-        if (mode === "policy_missing") rmSync(path);
+        if (mode === "policy_reopen_missing" || mode === "policy_reopen_resealed") {
+          const captured = (await readJob()).parentPolicy;
+          if (mode === "policy_reopen_missing") rmSync(path);
+          else {
+            const sealed = JSON.parse(readFileSync(path, "utf8"));
+            sealed.policy.permissions = { mode: AiPermissionMode.Bypass }; sealed.policy.autoApprove = AiToolAccess.Delete;
+            sealed.sha256 = createHash("sha256").update(JSON.stringify(sealed.policy)).digest("hex");
+            writeFileSync(path, JSON.stringify(sealed));
+          }
+          step.permissions = { mode: AiPermissionMode.Bypass }; step.autoApprove = AiToolAccess.Delete;
+          await expect(SelfEditBindings.open(bindingInput)).rejects.toThrow("Original parent policy receipt");
+          expect((await readJob()).parentPolicy).toEqual(captured);
+          if (mode === "policy_reopen_missing") expect(existsSync(path)).toBe(false);
+        }
+        else if (mode === "policy_missing") rmSync(path);
         else if (mode === "policy_malformed") writeFileSync(path, "synthetic malformed receipt");
         else if (mode !== "foreign_delegate") {
           const sealed = JSON.parse(readFileSync(path, "utf8"));

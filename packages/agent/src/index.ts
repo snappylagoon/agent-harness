@@ -24,6 +24,7 @@
  *
  * Python's protocols are `I`-prefixed here (`IAiHarness`, `IAiPricer`) with no un-prefixed alias.
  */
+export { aiToolCallStateTerminal } from "./tools/Call";
 
 export { AiAgent } from "./Agent";
 export type { AiAgentOptions, AiRequestOptions, AiResumeOptions } from "./Agent";

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import type { Cycles } from "./Versions";
 import { TurnSeparators } from "./Separators";
 import { TurnMessages } from "./TurnMessages";
 import { TurnChip } from "../changes/TurnChip";
+import { useNearViewport } from "./useNearViewport";
 
 // One exchange: the messages (TurnMessages; an ask is answered in the composer's context menu), the state as a Badge, usage as Context, and the actions that make sense for
 // the turn's state as message actions (Button + Tooltip).
@@ -47,8 +48,9 @@ export type TurnCardProps = {
   readonly editAsked?: number;
 };
 
-export function TurnCard({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0 }: TurnCardProps) {
+function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo = null, contextWindow = null, modelName = (address) => address, sessionType = null, editAsked = 0 }: TurnCardProps) {
   const [editing, setEditing] = useState<string | null>(null);
+  const { ref: articleRef, near } = useNearViewport<HTMLElement>();
   const terminal = isTerminal(view.state);
   // A delegate's result is not something the person said: nothing to copy, edit or regenerate.
   const fromPerson = view.trigger === null && view.delegateResults.length === 0 && view.userText !== "";
@@ -87,7 +89,7 @@ export function TurnCard({ view, sessionId, cycles, isLast, busy, actions, trace
 
   // What a plugin's entry under a message may read (docs/specs/UI_SLOTS.md, "Context").
   const turnContext = { sessionId, turnId: view.turnId, turnState: view.state, sessionType, route: "chat" };
-  const row = { view, cycles, isLast, terminal, busy, answerText, traceTo, contextWindow, actions, edit: setEditing };
+  const row = { view, cycles, isLast, terminal, busy, answerText, traceTo, contextWindow, actions, edit: setEditing, near };
   const slotContext = { ...turnContext, row };
 
   // The answer's row, from the left: the built-in actions (versions, copy, rating, regenerate, branch, options, retry, stop: features/chat/TurnActionEntries.tsx)
@@ -114,7 +116,7 @@ export function TurnCard({ view, sessionId, cycles, isLast, busy, actions, trace
     );
 
   return (
-    <article className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
+    <article ref={articleRef} className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
       <Slot slot={UiSlot.TurnBefore} ctx={turnContext} />
       <TurnSeparators separators={view.separators} modelName={modelName} />
       <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} />
@@ -122,3 +124,17 @@ export function TurnCard({ view, sessionId, cycles, isLast, busy, actions, trace
     </article>
   );
 }
+
+/**
+ * A card draws again only when its own turn changes. `actions` is left out of the comparison on purpose: it is a fresh object of closures on every render of the
+ * page, and what they call (`mutate` of the page's mutations, `setTimelineId`) is stable, while the turn they act on is `view`, which is compared. Without this
+ * every card of a long thread draws again on each event of the page (a streamed token, the dock's height, a refetch).
+ */
+export const TurnCard = memo(TurnCardView, (before, after) => {
+  const { actions: _before, ...kept } = before;
+  const { actions: _after, ...next } = after;
+  void _before;
+  void _after;
+  const names = Object.keys(next) as (keyof typeof next)[];
+  return names.length === Object.keys(kept).length && names.every((name) => Object.is(next[name], kept[name]));
+});

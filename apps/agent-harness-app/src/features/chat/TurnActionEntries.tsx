@@ -28,6 +28,8 @@ export type TurnRow = {
   readonly contextWindow: number | null;
   readonly actions: TurnActions;
   readonly edit: (text: string) => void;
+  /** The card is on screen or close to it: what is read only for a card that is seen (the person's rating) waits for this. */
+  readonly near: boolean;
 };
 
 /** Put the built-in message actions into `registry`. Returns the remover of all of them. */
@@ -49,7 +51,7 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       slot: assistant,
       id: "app/assistant-feedback",
       order: -60,
-      render: (ctx) => (ctx.row?.terminal && ctx.row.view.answerMessageId !== null ? <FeedbackActions sessionId={ctx.sessionId} turnId={ctx.row.view.turnId} messageId={ctx.row.view.answerMessageId} /> : null),
+      render: (ctx) => (ctx.row?.terminal && ctx.row.view.answerMessageId !== null ? <FeedbackActions sessionId={ctx.sessionId} turnId={ctx.row.view.turnId} messageId={ctx.row.view.answerMessageId} enabled={ctx.row.near} /> : null),
     }),
     registry.register({
       slot: assistant,

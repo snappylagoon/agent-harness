@@ -2,7 +2,7 @@ import "./chat-chrome.css";
 
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArchiveIcon } from "lucide-react";
-import { useEffect, useMemo, useReducer, useState } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -11,9 +11,11 @@ import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
 import { isTerminal } from "../../feed/TurnStage";
-import { viewOfLive, viewOfTranscript } from "../../feed/TurnView";
+import { viewOfLive } from "../../feed/TurnView";
 import type { TurnView } from "../../feed/TurnView";
 import { actionsOff, modeOf, mutationOf } from "./ChatMode";
+import { TRANSCRIPT_WINDOW, hiddenTurns, readTranscript, viewOfStored, widenedWindow } from "../../features/chat/Transcript";
+import type { Transcript } from "../../features/chat/Transcript";
 import { Overlay, OverlayEventType, reduceOverlay } from "./Overlay";
 import { ChatAside } from "./ChatAside";
 import { ThreadNotice } from "./ThreadNotice";
@@ -76,10 +78,11 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
   const session = useQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }) });
   const timelines = useQuery({ queryKey: keys.sessions.timelines(sessionId), queryFn: () => client.sessions.timelines({ sessionId }) });
   const activeTimeline = timelineId ?? session.data?.session.activeTimelineId ?? null;
+  // Read at once, with the session: the host answers with the active timeline when none is named, so there is no wait for `sessions.get` to name it.
+  const threadKey = keys.sessions.thread(sessionId, timelineId);
   const transcript = useQuery({
-    queryKey: keys.sessions.transcript(sessionId, activeTimeline),
-    queryFn: () => client.sessions.transcript({ sessionId, ...(activeTimeline === null ? {} : { timelineId: activeTimeline }) }),
-    enabled: session.isSuccess,
+    queryKey: threadKey,
+    queryFn: () => readTranscript(client, sessionId, timelineId, queries.getQueryData<Transcript>(threadKey)),
   });
 
   // The turns of every branch (only once there is one), to find the other versions of each message.
@@ -194,7 +197,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     }
   }, [follower.error]);
 
-  const stored = useMemo(() => (transcript.data?.items ?? []).map(viewOfTranscript), [transcript.data]);
+  const stored = useMemo(() => (transcript.data?.items ?? []).map(viewOfStored), [transcript.data]);
 
   // A turn that was still going when the page opened (a restart, another window): follow it from the start of its feed.
   const last = stored[stored.length - 1];
@@ -227,7 +230,12 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
     return stored.map((view, at) => (at === index ? { ...liveView, trigger: liveView.trigger ?? view.trigger, jobId: liveView.jobId ?? view.jobId, delegateResults: liveView.delegateResults.length > 0 ? liveView.delegateResults : view.delegateResults, userText: liveView.userText === "" ? view.userText : liveView.userText, separators: liveView.separators.length > 0 ? liveView.separators : view.separators } : view));
   }, [stored, follower.live, follower.turnId]);
 
-  const modelName = (address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address;
+  const modelName = useCallback((address: string): string => offerings.data?.find((offering) => offering.address === address)?.name ?? address, [offerings.data]);
+
+  // The newest turns are drawn; the rest is one press away (`features/chat/Transcript.ts`). The window is of one session: another session starts again.
+  const [widened, setWidened] = useState<{ readonly sessionId: string; readonly size: number }>({ sessionId, size: TRANSCRIPT_WINDOW });
+  const windowSize = widened.sessionId === sessionId ? widened.size : TRANSCRIPT_WINDOW;
+  const hidden = hiddenTurns(views.length, windowSize);
 
   const open = views[views.length - 1];
   const running = open !== undefined && !isTerminal(open.state);
@@ -308,7 +316,14 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
                 {views.length === 0 && isLoaded(transcriptState) ? <Suggestions disabled={send.isPending} onPick={(text) => send.mutate({ text, files: [] })} /> : null}
                 {views.length === 0 && isLoaded(transcriptState) ? <Slot slot={UiSlot.ChatThreadEmpty} ctx={slotContext} /> : null}
-                {views.map((view, index) => (
+                {hidden === 0 ? null : (
+                  <Button type="button" variant="ghost" size="sm" className="self-center" data-slot="show-earlier-turns" onClick={() => setWidened({ sessionId, size: widenedWindow(windowSize) })}>
+                    {`Show earlier turns (${hidden})`}
+                  </Button>
+                )}
+                {views.slice(hidden).map((view, offset) => {
+                  const index = hidden + offset;
+                  return (
                   <MessageScrollerItem key={view.turnId} messageId={view.turnId}>
                     <TurnCard
                       view={view}
@@ -331,7 +346,8 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
                       }}
                     />
                   </MessageScrollerItem>
-                ))}
+                  );
+                })}
                 <Slot slot={UiSlot.ChatThreadAfter} ctx={slotContext} />
               </MessageScrollerContent>
             </MessageScrollerViewport>

@@ -11,6 +11,7 @@ import { AppLocalization } from "@agent-harness/app/features/localization/AppLoc
 const rtl = await import("@testing-library/react");
 const { resetBoxes } = await import("@agent-harness/app/modules/ComposerApi");
 
+export { setOnScreen } from "./DomRegister";
 export const { fireEvent, waitFor, within } = rtl;
 
 /** Feature fixtures get the same English localization boundary as the app. */

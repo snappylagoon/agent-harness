@@ -51,6 +51,7 @@ test.each([["source promotion", false], ["failed gate", true]] as const)("actual
     expect(receipt).toMatchObject({ exitCode: 0, activeProcesses: 0, timedOut: false });
     expect(observed).toMatchObject({ phase: failGate ? "blocked" : "handoff", callerKind: ANN.kind, asks: 0, parentState: failGate ? SessionTurnState.Failed : SessionTurnState.FinalAnswer, sourceResourcesClosed: true });
     expect(observed.children).toHaveLength(failGate ? 1 : 3);
+    expect(observed).toMatchObject({ configurationDigest: "c".repeat(64), configurationCollisionRefused: true });
     expect(await client.selfEdit.status({ jobId: made.jobId })).toMatchObject({ phase: failGate ? "blocked" : "handoff", sourceMerged: !failGate });
     if (failGate) expect(git(["rev-parse", "HEAD"], base)).toBe(before);
     else expect(git(["rev-parse", "HEAD^{tree}"], base)).not.toBe(git(["rev-parse", `${before}^{tree}`], base));

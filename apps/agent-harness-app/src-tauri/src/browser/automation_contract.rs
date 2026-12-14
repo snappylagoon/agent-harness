@@ -35,6 +35,7 @@ pub(crate) enum Navigation {
     OwnedLocalFixture {
         fixture_grant_id: String,
         listener_identity: String,
+        listener_generation: u64,
         origin: String,
         expires_at: u64,
     },
@@ -86,6 +87,7 @@ pub(crate) enum Action {
 pub(crate) struct Request {
     pub identity: Identity,
     pub action_id: String,
+    pub cleanup_operation_id: String,
     pub deadline_at: u64,
     pub authority: Authority,
     pub action: Action,
@@ -161,6 +163,7 @@ impl Navigation {
             Self::OwnedLocalFixture {
                 fixture_grant_id,
                 listener_identity,
+                listener_generation,
                 origin,
                 expires_at,
             } => {
@@ -169,6 +172,7 @@ impl Navigation {
                 };
                 id(fixture_grant_id)
                     && id(listener_identity)
+                    && epoch(*listener_generation)
                     && epoch(*expires_at)
                     && deadline <= *expires_at
                     && url.scheme() == "http"
@@ -210,6 +214,7 @@ impl Request {
             &identity.controller_instance_id,
             &identity.grant_id,
             &self.action_id,
+            &self.cleanup_operation_id,
         ]
         .iter()
         .all(|value| id(value))

@@ -8,6 +8,8 @@ export interface BrowserGrant extends BrowserRecordBase {
   kind: "grant";
   navigation: BrowserNavigationAuthority;
   screenshots: boolean;
+  /** Captured by the trusted service, never a caller-selected controller. Legacy public grants cannot revive. */
+  controller?: import("@agent-harness/core").BrowserControllerReference;
   expiresAt: number;
   state: { phase: "approved" } | { phase: "revoked" };
 }

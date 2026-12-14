@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { deferred, withTimeout } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
-import { authorizeBrowser, defaultContentHash } from "@agent-harness/sessions/services";
+import { defaultContentHash } from "@agent-harness/sessions/services";
 import { turnServices } from "@agent-harness/sessions/TurnServices";
 import { SessionJournal } from "@agent-harness/sessions/Journal";
 import { browserActionToolView, browserTools } from "../../packages/host/src/browser/Tools";
@@ -16,7 +16,7 @@ async function fixture() {
   const { host } = await startServer({ polling: { cancelSeconds: 0.05, heartbeatSeconds: 0.05 }, agent: { model: "fake:scripted", compaction: false, tools: ["browser_open"], approver: async () => { approvals++; return true; }, settings: { budget: { maxSteps: 3, maxSeconds: 10 } } } }, { ownHost: false }, { cycle: false, replies: [{ tools: [{ name: "browser_open", input: { url } }] }, "transport fixture completed"] });
   await quietChat(host); const { session } = await host.createSession({ caller: ANN });
   const relay = host.browserAutomationRelay; const controller = { controllerInstanceId: "tool_transport_fixture", controllerEpoch: 1 }; relay.bindController(controller);
-  await host.withEnv(env => authorizeBrowser(env, { caller: ANN, sessionId: session.id, requestId: "grant", navigation: { kind: "approved_origins", origins: ["https://example.com"] }, screenshots: false, expiresAt: Date.now() + 60_000 }, relay.authority()));
+  await host.createBrowserGrant({ caller: ANN, sessionId: session.id, requestId: "grant", origins: ["https://example.com"], screenshots: false, expiresAt: Date.now() + 60_000 });
   return { host, session, relay, controller, approvals: () => approvals };
 }
 /** Injected candidate transport only, not a browser or model-driven native execution proof. */

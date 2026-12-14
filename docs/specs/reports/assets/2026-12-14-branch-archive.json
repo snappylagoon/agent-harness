@@ -1,0 +1,237 @@
+{
+    "version":  1,
+    "date":  "2026-12-14",
+    "policy":  "main contains accepted usable baseline; dev contains pending checkpoints; archive tags preserve previous local branch tips",
+    "branches":  [
+                     {
+                         "branch":  "api-tenant-admission",
+                         "commit":  "168ce43dd5fb7c647632d036b4f7b47b4232b7a5",
+                         "archiveTag":  "archive/2026-12-14/api-tenant-admission"
+                     },
+                     {
+                         "branch":  "browser-corners",
+                         "commit":  "d7a2e4dd1ec471be143222e7935edc193c03dc84",
+                         "archiveTag":  "archive/2026-12-14/browser-corners"
+                     },
+                     {
+                         "branch":  "chat-header-uniform-inset",
+                         "commit":  "4a9087788be0eb8d7e837d6aef54da5d928fe9d8",
+                         "archiveTag":  "archive/2026-12-14/chat-header-uniform-inset"
+                     },
+                     {
+                         "branch":  "chrome-chat-tabs",
+                         "commit":  "82a0d15e7b31a8b98ca0fd7692c4751e9cd618dd",
+                         "archiveTag":  "archive/2026-12-14/chrome-chat-tabs"
+                     },
+                     {
+                         "branch":  "chrome-panels",
+                         "commit":  "068c1d14a08bb640a1748425c9eacceed743be84",
+                         "archiveTag":  "archive/2026-12-14/chrome-panels"
+                     },
+                     {
+                         "branch":  "chrome-sidebars",
+                         "commit":  "1819727c4b43c95f1fb41e816f2feb6a43289175",
+                         "archiveTag":  "archive/2026-12-14/chrome-sidebars"
+                     },
+                     {
+                         "branch":  "chrome-sizing-contract",
+                         "commit":  "d42c8c3272178cd38d42d14d7119cb9a7fc2e97f",
+                         "archiveTag":  "archive/2026-12-14/chrome-sizing-contract"
+                     },
+                     {
+                         "branch":  "complete-transcript-polish",
+                         "commit":  "074d04cbbdbbc07930cb19e4006827a6c39a7c3e",
+                         "archiveTag":  "archive/2026-12-14/complete-transcript-polish"
+                     },
+                     {
+                         "branch":  "composer-clipboard-investigation",
+                         "commit":  "678bd41c7be6edd063f12a2b2d1e0e7596253137",
+                         "archiveTag":  "archive/2026-12-14/composer-clipboard-investigation"
+                     },
+                     {
+                         "branch":  "composer-provider-reasoning",
+                         "commit":  "e4fecd2500981b21ffb11dbbdfecd3ce347f2b21",
+                         "archiveTag":  "archive/2026-12-14/composer-provider-reasoning"
+                     },
+                     {
+                         "branch":  "deepseek-openrouter-defaults",
+                         "commit":  "05bdde955b44f3dbf182a8ae174620c5b3a0fe40",
+                         "archiveTag":  "archive/2026-12-14/deepseek-openrouter-defaults"
+                     },
+                     {
+                         "branch":  "desktop-shell-surfaces",
+                         "commit":  "72aa79e73bf8afbf104bb54f9f2a79289cf21587",
+                         "archiveTag":  "archive/2026-12-14/desktop-shell-surfaces"
+                     },
+                     {
+                         "branch":  "fix-message-attachments",
+                         "commit":  "2ff814afa067a2fb774ed3b7d04e3790f2dd349b",
+                         "archiveTag":  "archive/2026-12-14/fix-message-attachments"
+                     },
+                     {
+                         "branch":  "fix-orchestrator-handoff",
+                         "commit":  "89ac6183af39bff1d6f5e38cebb03f7955c2c3a0",
+                         "archiveTag":  "archive/2026-12-14/fix-orchestrator-handoff"
+                     },
+                     {
+                         "branch":  "fix-tool-outcomes",
+                         "commit":  "87432c6c07e7d29e9bc3d4ca1fe0691caa399cc4",
+                         "archiveTag":  "archive/2026-12-14/fix-tool-outcomes"
+                     },
+                     {
+                         "branch":  "full-browser-investigation",
+                         "commit":  "8ef1725c8e3316fc8587fe049c8528f5e6d73959",
+                         "archiveTag":  "archive/2026-12-14/full-browser-investigation"
+                     },
+                     {
+                         "branch":  "host-transaction-isolation",
+                         "commit":  "ebe2ba1fff26f4e03257d2ba7b99989db9b86263",
+                         "archiveTag":  "archive/2026-12-14/host-transaction-isolation"
+                     },
+                     {
+                         "branch":  "inspect-project-task-tabs",
+                         "commit":  "a58e42d22b4066444e88d71531acbd4d29bb1230",
+                         "archiveTag":  "archive/2026-12-14/inspect-project-task-tabs"
+                     },
+                     {
+                         "branch":  "inspect-session-tab-navigation",
+                         "commit":  "acd7865990bbfa49ef51009ae0bc74743fcd2020",
+                         "archiveTag":  "archive/2026-12-14/inspect-session-tab-navigation"
+                     },
+                     {
+                         "branch":  "inspect-workspace-routing",
+                         "commit":  "1ae786459311326f9fd13174316c90cf2f2cf207",
+                         "archiveTag":  "archive/2026-12-14/inspect-workspace-routing"
+                     },
+                     {
+                         "branch":  "integrate-composer-rail",
+                         "commit":  "bd877e62e0972d2947035a7918d6d5d363b2a903",
+                         "archiveTag":  "archive/2026-12-14/integrate-composer-rail"
+                     },
+                     {
+                         "branch":  "integrate-native-browser",
+                         "commit":  "8472ced924356413d0eacba03acf1a8ed9251869",
+                         "archiveTag":  "archive/2026-12-14/integrate-native-browser"
+                     },
+                     {
+                         "branch":  "integrate-transcript-fixes",
+                         "commit":  "b851eb91d03641787450e830d640f1f9a5fecd32",
+                         "archiveTag":  "archive/2026-12-14/integrate-transcript-fixes"
+                     },
+                     {
+                         "branch":  "integrate-ui-providers",
+                         "commit":  "7068597bbe309b137af4d483156c86542dab2ac4",
+                         "archiveTag":  "archive/2026-12-14/integrate-ui-providers"
+                     },
+                     {
+                         "branch":  "localization-app",
+                         "commit":  "6652aee493246cae23911fdf016b3ccd6e868f6d",
+                         "archiveTag":  "archive/2026-12-14/localization-app"
+                     },
+                     {
+                         "branch":  "localization-foundation",
+                         "commit":  "98d390c1ee6968f8cb00bb032bacba82e648495f",
+                         "archiveTag":  "archive/2026-12-14/localization-foundation"
+                     },
+                     {
+                         "branch":  "modal-bounds",
+                         "commit":  "5ebd2c3ce15bb88dd001afdce80181782bb231dd",
+                         "archiveTag":  "archive/2026-12-14/modal-bounds"
+                     },
+                     {
+                         "branch":  "playwright-catalogue",
+                         "commit":  "14de35300f74e28cca0e8da6fb44f560f5adc3a5",
+                         "archiveTag":  "archive/2026-12-14/playwright-catalogue"
+                     },
+                     {
+                         "branch":  "playwright-native-options",
+                         "commit":  "165b9bb83fb9928a99da76e4d4d661feb593f86e",
+                         "archiveTag":  "archive/2026-12-14/playwright-native-options"
+                     },
+                     {
+                         "branch":  "playwright-runner-design",
+                         "commit":  "157c9b1908bbe7d14f1f7b681e8f8a361c53f5c0",
+                         "archiveTag":  "archive/2026-12-14/playwright-runner-design"
+                     },
+                     {
+                         "branch":  "playwright-runtime",
+                         "commit":  "2808764d06ec632c672f39d9f994dc92487d338f",
+                         "archiveTag":  "archive/2026-12-14/playwright-runtime"
+                     },
+                     {
+                         "branch":  "project-settings-chrome",
+                         "commit":  "5cbe08ee868ff78bcf8cdbb63273ddfb06170332",
+                         "archiveTag":  "archive/2026-12-14/project-settings-chrome"
+                     },
+                     {
+                         "branch":  "project-workspace-polish",
+                         "commit":  "b03b3858acfb836657dd76b841cbc5ef8f953c6a",
+                         "archiveTag":  "archive/2026-12-14/project-workspace-polish"
+                     },
+                     {
+                         "branch":  "projects-subagent-tree",
+                         "commit":  "34737a90bd0455afc712e26c9a265ad11ba74752",
+                         "archiveTag":  "archive/2026-12-14/projects-subagent-tree"
+                     },
+                     {
+                         "branch":  "self-edit-design",
+                         "commit":  "03922a2c5114433443b964cc5069cbe68e6b1d23",
+                         "archiveTag":  "archive/2026-12-14/self-edit-design"
+                     },
+                     {
+                         "branch":  "self-edit-jobs",
+                         "commit":  "e237791e055bd0c090fdc4df4d1450a2faa45634",
+                         "archiveTag":  "archive/2026-12-14/self-edit-jobs"
+                     },
+                     {
+                         "branch":  "self-edit-prepare",
+                         "commit":  "16227db2780682da067cfbb8421b3e22bfa19210",
+                         "archiveTag":  "archive/2026-12-14/self-edit-prepare"
+                     },
+                     {
+                         "branch":  "self-edit-supervisor",
+                         "commit":  "a9df329958ee3a49d0b6d724ed927f4c812d6456",
+                         "archiveTag":  "archive/2026-12-14/self-edit-supervisor"
+                     },
+                     {
+                         "branch":  "shared-shadcn-tokens",
+                         "commit":  "b477a2f6272b5f85fea3bc56eeef2734f982e838",
+                         "archiveTag":  "archive/2026-12-14/shared-shadcn-tokens"
+                     },
+                     {
+                         "branch":  "shell-header-all-widths",
+                         "commit":  "23cc2b031b7324c4f5ebacf3a1e170982fbf14ab",
+                         "archiveTag":  "archive/2026-12-14/shell-header-all-widths"
+                     },
+                     {
+                         "branch":  "shell-navigation-rail",
+                         "commit":  "93967cf8fbc4d87d92d33d301b148de37e82add3",
+                         "archiveTag":  "archive/2026-12-14/shell-navigation-rail"
+                     },
+                     {
+                         "branch":  "shell-rail-two-states",
+                         "commit":  "b22f8561956b8d5a03bfb59aca9b7b7cc87e81db",
+                         "archiveTag":  "archive/2026-12-14/shell-rail-two-states"
+                     },
+                     {
+                         "branch":  "subagent-full-access",
+                         "commit":  "50affa93c2e34f7bac6356273516152ad001d007",
+                         "archiveTag":  "archive/2026-12-14/subagent-full-access"
+                     },
+                     {
+                         "branch":  "tab-close-hover",
+                         "commit":  "fb9f9bef4141812a394438354ee725e02f385120",
+                         "archiveTag":  "archive/2026-12-14/tab-close-hover"
+                     },
+                     {
+                         "branch":  "typed-browser-release",
+                         "commit":  "0c48f03650ee66876c4595a9a7aa563ef817d6e0",
+                         "archiveTag":  "archive/2026-12-14/typed-browser-release"
+                     },
+                     {
+                         "branch":  "workspace-navigation-plan",
+                         "commit":  "942c6e5d3e00589db7ca7fae210a98b3736ff4a5",
+                         "archiveTag":  "archive/2026-12-14/workspace-navigation-plan"
+                     }
+                 ]
+}

@@ -34,6 +34,10 @@ export const keys = {
     all: ["automation"] as const,
     list: (sessionId: string) => ["automation", "scripts", sessionId] as const,
     get: (scriptId: string, revision?: number) => ["automation", "script", scriptId, revision ?? "latest"] as const,
+    runs: (sessionId: string) => ["automation", "runs", sessionId] as const,
+    run: (runId: string) => ["automation", "run", runId] as const,
+    artifacts: (runId: string) => ["automation", "artifacts", runId] as const,
+    grants: (sessionId: string) => ["automation", "grants", sessionId] as const,
   },
   /** What the host says about itself (`meta.info`): the features a client reads (terminals). */
   meta: { info: ["meta", "info"] as const },

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { runtimeWorkerEnvelopeSchema } from "../../scripts/selfedit/RuntimeWorker";
-import { selfEditDeploymentId } from "@agent-harness/core";
+import { runtimeWorkerEnvelopeSchema, runtimeWorkerResultSchema } from "../../scripts/selfedit/RuntimeWorker";
+import { selfEditDeploymentId, SelfEditCreateSchema, SelfEditPhase, SelfEditParentPolicyState, AiCallerKind } from "@agent-harness/core";
 
 const identity = { pid: 1234, createdAt: "123456789" }, ref = { path: "C:/disposable/metadata.json", digest: "a".repeat(64) };
 const scope = { version: 1, jobId: "job", tenant: "default", deploymentId: selfEditDeploymentId("d".repeat(48)), config: ref,
@@ -33,4 +33,39 @@ test.each(["bootstrap_ack", "api_fixture", "raw_caller", "unknown_custody", "mis
   if (failure === "missing_journal") delete command.journal;
   if (failure === "missing_engine_birth") command.engine = { launchId: "candidate", generation: 2 };
   expect(runtimeWorkerEnvelopeSchema.safeParse(command).success).toBe(false);
+});
+
+const terminalResult = () => {
+  const costUsd = "9007199254740993.200000000000000002";
+  return { version: 1 as const, kind: "job_read" as const, process: identity,
+    job: { ...SelfEditCreateSchema.parse({ requestId: "request", sessionId: "session", issueId: null,
+      target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: scope.deploymentId, deployedBuildId: "old" },
+      authorization: { executionMode: "trusted_same_user", worktree: true, envCopy: false, localMerge: true, restart: true, commands: [{ purpose: "gate", argv: ["git", "status"], timeoutMs: 1000 }] },
+      deadline: "2099-01-01T00:00:00.000Z" }), jobId: "job", tenant: "default", callerId: "person", callerKind: AiCallerKind.User,
+      parentPolicy: { state: SelfEditParentPolicyState.Captured, parentTurnId: "parent", startAttempt: 1, policyDigest: "f".repeat(64) },
+      attempt: 1, revision: 12, leaseGeneration: 1, leaseReceiptId: "lease", appliedEventIds: [], phase: SelfEditPhase.Completed, sourceMerged: true as const, resultReceiptId: "result" },
+    terminalUsage: { state: "priced" as const, scope: "terminal" as const, costUsd,
+      totals: { messages: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd, unpricedMessages: 0 },
+      turnIds: ["parent"], turnSequences: [{ turnId: "parent", seq: 5 }] } };
+};
+test("Runtime result decodes a complete canonical job and exact terminal cost without inventing legacy history", () => {
+  const input = terminalResult(), decoded = runtimeWorkerResultSchema.parse(input);
+  expect(decoded).toEqual(input); expect(Object.hasOwn(decoded.job, "usageProvenance")).toBe(false);
+  const unavailable = { ...input, terminalUsage: { state: "unavailable" as const, reason: "history_incomplete" as const } };
+  expect(runtimeWorkerResultSchema.parse(unavailable).terminalUsage).toEqual(unavailable.terminalUsage);
+});
+
+test.each(["incomplete_job", "normalizing_identity", "unknown_field", "number_money", "partial_priced", "different_totals", "missing_sequence", "duplicate_turn", "as_of_scope", "unavailable_with_cost"])("Runtime result refuses %s as canonical ledger metadata", fault => {
+  const value = terminalResult(); let input: unknown = value;
+  if (fault === "incomplete_job") input = { ...value, job: { ...value.job, phase: SelfEditPhase.Handoff } };
+  if (fault === "normalizing_identity") input = { ...value, job: { ...value.job, target: { ...value.job.target, repoIdentity: " repo" } } };
+  if (fault === "unknown_field") input = { ...value, credential: "synthetic_canary" };
+  if (fault === "number_money") input = { ...value, terminalUsage: { ...value.terminalUsage, costUsd: 1 } };
+  if (fault === "partial_priced") input = { ...value, terminalUsage: { ...value.terminalUsage, totals: { ...value.terminalUsage.totals, unpricedMessages: 1 } } };
+  if (fault === "different_totals") input = { ...value, terminalUsage: { ...value.terminalUsage, totals: { ...value.terminalUsage.totals, costUsd: "0" } } };
+  if (fault === "missing_sequence") input = { ...value, terminalUsage: { ...value.terminalUsage, turnSequences: [] } };
+  if (fault === "duplicate_turn") input = { ...value, terminalUsage: { ...value.terminalUsage, turnIds: ["parent", "parent"], turnSequences: [{ turnId: "parent", seq: 5 }, { turnId: "parent", seq: 5 }] } };
+  if (fault === "as_of_scope") input = { ...value, terminalUsage: { ...value.terminalUsage, scope: "as_of" } };
+  if (fault === "unavailable_with_cost") input = { ...value, terminalUsage: { state: "unavailable", reason: "history_incomplete", costUsd: "0" } };
+  expect(runtimeWorkerResultSchema.safeParse(input).success).toBe(false);
 });

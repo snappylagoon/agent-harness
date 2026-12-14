@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { AiCallerKind, AiCallerSchema, type AiCaller } from "../Caller";
+import { SelfEditCreateSchema } from "./Request";
+import { JsonValueSchema } from "../Base";
 import type { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
 export { SelfEditExecutionMode, SelfEditCommandPurpose } from "@agent-harness/protocol";
 /** Durable lifecycle facts. Only a trusted effect owner calls the reducer; public commands cannot submit facts. */
@@ -145,6 +147,54 @@ export const selfEditUsageParentSchema = z.strictObject({ attempt: z.number().in
   process: z.strictObject({ pid: z.number().int().positive().safe(), createdAt: z.string().regex(/^[0-9]{1,24}$/) }) });
 export const selfEditUsageProvenanceSchema = z.strictObject({ parents: z.array(selfEditUsageParentSchema).max(SELF_EDIT_USAGE_MAX_PARENTS),
   children: z.array(z.strictObject({ attempt: z.number().int().positive().safe(), role: z.enum(SelfEditUsageRole), binding: bindingSchema })).max(SELF_EDIT_USAGE_MAX_CHILDREN) });
+const childSchema = z.discriminatedUnion("state", [z.strictObject({ state: z.literal(SelfEditChildState.Unbound) }),
+  z.strictObject({ state: z.literal(SelfEditChildState.Bound), binding: bindingSchema })]);
+const candidateSchema = z.strictObject({ workspace: workspaceSchema, candidateSha: sha, builder: bindingSchema });
+const reviewedSchema = candidateSchema.extend({ reviewer: bindingSchema });
+const integrationSchema = reviewedSchema.extend({ integrationBaseSha: sha, mergeSha: sha, treeSha: sha, trialWorkspace: workspaceSchema.extend({ branch: z.null() }) });
+const proofSchema = integrationSchema.extend({ proofId: receipt, reviewId: receipt, artifactDigest: receipt, expiresAt: z.iso.datetime(), finalReviewer: bindingSchema });
+const sourceSchema = proofSchema.extend({ sourceIntentId: receipt, sourceMergeReceiptId: receipt });
+const runtimeSchema = sourceSchema.extend({ supervisorReceiptId: receipt });
+const requestedSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Requested) });
+const preparingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Preparing), reservationId: receipt });
+const editingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Editing), workspace: workspaceSchema, builder: childSchema });
+const verifyingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Verifying), candidate: candidateSchema });
+const reviewingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Reviewing), candidate: candidateSchema, reviewer: childSchema });
+const integratingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Integrating), candidate: reviewedSchema });
+const provingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Proving), integration: integrationSchema, finalReviewer: childSchema });
+const awaitingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.AwaitingPromotion), proof: proofSchema });
+const promotingSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Promoting), proof: proofSchema, sourceIntentId: receipt });
+const handoffSchema = z.strictObject({ phase: z.literal(SelfEditPhase.Handoff), source: sourceSchema });
+const runtimeStateSchema = z.strictObject({ phase: z.enum([SelfEditPhase.Draining, SelfEditPhase.Activating, SelfEditPhase.Checking, SelfEditPhase.RollingBack]), runtime: runtimeSchema });
+const checkpointSchema = z.discriminatedUnion("phase", [requestedSchema, preparingSchema, editingSchema, verifyingSchema, reviewingSchema, integratingSchema,
+  provingSchema, awaitingSchema, promotingSchema, handoffSchema, runtimeStateSchema]);
+const retrySchema = z.discriminatedUnion("kind", [z.strictObject({ kind: z.literal("reconciliation_required") }), z.strictObject({ kind: z.literal("ready"), receiptId: receipt,
+  checkpoint: z.discriminatedUnion("phase", [requestedSchema, preparingSchema, editingSchema, verifyingSchema, integratingSchema]) })]);
+const identitySchema = SelfEditCreateSchema.extend({ issueId: receipt.max(128).nullable(), jobId: receipt, tenant: receipt, callerId: receipt, callerKind: z.enum(AiCallerKind),
+  parentPolicy: policyRefSchema, attempt: z.number().int().positive().safe(), revision: z.number().int().nonnegative().safe(), leaseGeneration: z.number().int().nonnegative().safe(),
+  leaseReceiptId: receipt.nullable(), appliedEventIds: z.array(receipt), usageProvenance: selfEditUsageProvenanceSchema.optional() });
+/** Structural canonical projection decoder only. Provenance/currentness still come from the owning storage transaction and native worker. */
+const jobProjectionSchema: z.ZodType<SelfEditJob> = z.discriminatedUnion("phase", [
+  identitySchema.extend(requestedSchema.shape), identitySchema.extend(preparingSchema.shape), identitySchema.extend(editingSchema.shape),
+  identitySchema.extend(verifyingSchema.shape), identitySchema.extend(reviewingSchema.shape), identitySchema.extend(integratingSchema.shape),
+  identitySchema.extend(provingSchema.shape), identitySchema.extend(awaitingSchema.shape), identitySchema.extend(promotingSchema.shape),
+  identitySchema.extend(handoffSchema.shape), identitySchema.extend(runtimeStateSchema.shape),
+  identitySchema.extend({ phase: z.literal(SelfEditPhase.Blocked), checkpoint: checkpointSchema, failureCode: z.string().regex(/^[a-z][a-z0-9_]{0,127}$/), retry: retrySchema }),
+  identitySchema.extend({ phase: z.literal(SelfEditPhase.Cancelling), checkpoint: checkpointSchema }),
+  identitySchema.extend({ phase: z.enum([SelfEditPhase.Completed, SelfEditPhase.RolledBack]), sourceMerged: z.literal(true), resultReceiptId: receipt }),
+  identitySchema.extend({ phase: z.literal(SelfEditPhase.Cancelled), sourceMerged: z.boolean(), resultReceiptId: receipt }),
+  identitySchema.extend({ phase: z.literal(SelfEditPhase.RecoveryRequired), sourceMerged: z.boolean().nullable(), resultReceiptId: receipt }),
+]);
+/** Decode JSON without request/event input normalization or silent legacy defaults. */
+export const selfEditJobSchema: z.ZodType<SelfEditJob> = JsonValueSchema.transform((input, ctx) => {
+  const parsed = jobProjectionSchema.safeParse(input);
+  if (parsed.success) {
+    const keys = new Set<string>(); JSON.stringify([input, parsed.data], (key, value) => { keys.add(key); return value; });
+    const order = [...keys].sort();
+    if (JSON.stringify(input, order) === JSON.stringify(parsed.data, order)) return parsed.data;
+  }
+  ctx.addIssue({ code: "custom", message: "self_edit_job_projection_invalid" }); return z.NEVER;
+});
 const empty = z.strictObject({});
 const resultReceipt = z.strictObject({ resultReceiptId: receipt });
 const envelopeSchema = z.object({ jobId: receipt, eventId: receipt.max(256), attempt: z.number().int().positive(),

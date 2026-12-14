@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AiCallerKind, SelfEditParentPolicyState as PS, selfEditCallerOf } from "@agent-harness/core";
+import { AiCallerKind, SelfEditParentPolicyState as PS, selfEditCallerOf, selfEditJobSchema } from "@agent-harness/core";
 import { nextSelfEditState, selfEditSourceMerged, SelfEditChildState as C, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditChildBinding } from "@agent-harness/core/selfedit/State";
 export const initial = (): SelfEditJob => ({ jobId: "j", requestId: "r", tenant: "default", callerId: "ann", sessionId: "s", issueId: "issue",
   callerKind: AiCallerKind.User, parentPolicy: { state: PS.Uncaptured },
@@ -38,6 +38,44 @@ export function advance(count: number, bindNext = true, seed = initial()): SelfE
   for (const fact of path.slice(0, count)) { job = bindFor(job, fact); const r = nextSelfEditState(job, event(job, fact)); if (!r.accepted) throw new Error(r.reason); job = r.job; }
   return bindNext ? bindFor(job, path[count]) : job;
 }
+describe("canonical self-edit projection", () => {
+  test.each(Array.from({ length: 14 }, (_, index) => index))("decodes the owning reducer's checkpoint %i exactly", index => {
+    const job = advance(index); expect(selfEditJobSchema.parse(JSON.parse(JSON.stringify(job)))).toEqual(job);
+  });
+  test.each(["blocked", "cancelling", "cancelled", "rolling_back", "rolled_back", "recovery_required", "retry_ready"])("decodes reducer-derived %s state", kind => {
+    let job = kind.startsWith("roll") || kind === "recovery_required" ? advance(11) : kind === "retry_ready" ? advance(2) : initial();
+    const apply = (fact: SelfEditFact) => { const result = nextSelfEditState(job, event(job, fact)); if (!result.accepted) throw new Error(result.reason); job = result.job; };
+    if (kind.startsWith("roll") || kind === "recovery_required") {
+      apply({ kind: E.StepFailed, payload: { failureCode: "health_failed" } });
+      if (kind === "rolled_back" || kind === "recovery_required") apply({ kind: kind === "rolled_back" ? E.OldHealthAndRebindAccepted : E.RollbackFailed, payload: { resultReceiptId: "result" } });
+    } else if (kind === "cancelling" || kind === "cancelled") {
+      apply({ kind: E.CancelRequested, payload: {} });
+      if (kind === "cancelled") apply({ kind: E.CancellationVerified, payload: { sourceMerged: false, resultReceiptId: "cleanup" } });
+    } else {
+      apply({ kind: E.StepFailed, payload: { failureCode: "capture_failed" } });
+      if (kind === "retry_ready") apply({ kind: E.EffectsReconciled, payload: { receiptId: "stopped" } });
+    }
+    expect(selfEditJobSchema.parse(job)).toEqual(job);
+  });
+  test("missing legacy usage history stays absent and explicit history survives without fabricated associations", () => {
+    const legacy = selfEditJobSchema.parse(initial()); expect(Object.hasOwn(legacy, "usageProvenance")).toBe(false);
+    const current = { ...initial(), usageProvenance: { parents: [], children: [] } }; expect(selfEditJobSchema.parse(current)).toEqual(current);
+  });
+  test.each(["unknown_field", "wrong_state_data", "missing_issue", "missing_caller", "trimmed_identity", "trimmed_path", "null_history", "invalid_policy", "unknown_checkpoint"])("refuses %s without normalizing canonical state", fault => {
+    const job = advance(2); let input: unknown = job;
+    if (fault === "unknown_field") input = { ...job, token: "synthetic_canary" };
+    if (fault === "wrong_state_data") input = { ...job, phase: P.Handoff };
+    if (fault === "missing_issue") { const { issueId, ...missing } = job; void issueId; input = missing; }
+    if (fault === "missing_caller") { const { callerKind, ...missing } = job; void callerKind; input = missing; }
+    if (fault === "trimmed_identity") input = { ...job, requestId: ` ${job.requestId}` };
+    if (fault === "trimmed_path") input = { ...job, target: { ...job.target, repoIdentity: ` ${job.target.repoIdentity}` } };
+    if (fault === "null_history") input = { ...job, usageProvenance: null };
+    if (fault === "invalid_policy") input = { ...job, parentPolicy: { state: PS.Captured } };
+    if (fault === "unknown_checkpoint") input = { ...job, phase: P.Blocked, checkpoint: { phase: P.Completed, sourceMerged: true, resultReceiptId: "not-live" }, failureCode: "fixture", retry: { kind: "reconciliation_required" } };
+    expect(selfEditJobSchema.safeParse(input).success).toBe(false);
+  });
+});
+
 describe("self-edit transitions", () => {
   test.each(Object.values(AiCallerKind))("%s requester and captured policy survive retry without widening", kind => {
     let job = capturePolicy({ ...advance(2, false), callerKind: kind });

@@ -4,12 +4,14 @@ import { basename, dirname, isAbsolute, join, relative, resolve } from "node:pat
 import { isDeepStrictEqual } from "node:util";
 import { SelfEditEventKind as E, SelfEditPhase as P, SelfEditChildState, SelfEditCommandPurpose, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditCommandScope, type SelfEditTarget, type SelfEditTrialWorkspace, type SelfEditChildBinding } from "@agent-harness/core";
 import { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
+import type { SelfEditChildRunReceipt } from "@agent-harness/sessions/selfedit/Runs";
 export { selfEditCommandDigest as integrationCommandDigest } from "@agent-harness/sessions/selfedit/Process";
 import { trustedWorktreeGit, normalizePath, listWorktrees, type GitRunner } from "@agent-harness/plugin-projects";
 import { requestApproval, type ApprovalChannel } from "./Approval";
 import { type SelfEditPolicy } from "./Policy";
 import { parseDiffStat, type ProofBundle, type Approval } from "./Proof";
 import { protectedTouched } from "./Protected";
+import { candidateReviewReport } from "./Review";
 import { NativePromotionFence, withGoldenPromotionFence, canonicalSelfEditPath as canonical } from "./Lock";
 
 export class IntegrationRefused extends Error {
@@ -80,12 +82,16 @@ export class SelfEditIntegrationAdapter {
       return this.fact(job, { kind: E.GatesPassed, payload: {} });
     } catch (error) { return this.failOwned(job, error); }
   }
-  async acceptCandidateReview(review: { candidateSha: string; reviewerSessionId: string; accepted: boolean; unresolvedFindings: number }): Promise<SelfEditJob> {
+  async acceptCandidateReview(submitted: SelfEditChildRunReceipt): Promise<SelfEditJob> {
+    const receipt = structuredClone(submitted);
     const job = await this.read();
-    if (job.phase !== P.Reviewing || job.reviewer.state !== SelfEditChildState.Bound || review.reviewerSessionId !== job.reviewer.binding.childSessionId ||
-      review.candidateSha !== job.candidate.candidateSha || review.accepted !== true || review.unresolvedFindings !== 0) throw new IntegrationRefused("integration_candidate_review_rejected");
-    this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
-    return this.fact(job, { kind: E.ReviewAccepted, payload: {} });
+    if (job.phase !== P.Reviewing || job.reviewer.state !== SelfEditChildState.Bound || receipt.childSessionId !== job.reviewer.binding.childSessionId || receipt.workspaceId !== job.candidate.workspace.workspaceId) throw new IntegrationRefused("integration_candidate_review_rejected");
+    try {
+      const review = candidateReviewReport(receipt, { jobId: job.jobId, attempt: job.attempt, candidateSha: job.candidate.candidateSha });
+      this.candidate(job, job.candidate.workspace.rootPath, job.candidate.candidateSha);
+      if (!review.accepted && review.unresolvedFindings === 0) throw new IntegrationRefused("integration_candidate_review_unconfirmed");
+      return this.fact(job, { kind: review.accepted ? E.ReviewAccepted : E.ChangesRequested, payload: {} });
+    } catch (error) { return this.failOwned(job, error); }
   }
   async prove(signal?: AbortSignal): Promise<FinalCommitProof> {
     let job = await this.read();
@@ -300,7 +306,7 @@ export class SelfEditIntegrationAdapter {
     const ownedBinding = current.phase === P.Proving && job.phase === P.Proving && current.revision === job.revision + 1 &&
       current.finalReviewer.state === SelfEditChildState.Bound && isDeepStrictEqual(current.integration, job.integration);
     if (current.jobId === job.jobId && current.attempt === job.attempt && (current.revision === job.revision || ownedBinding) &&
-      (current.phase === P.Verifying || current.phase === P.Integrating || current.phase === P.Proving)) await this.fact(current, { kind: E.StepFailed, payload: { failureCode: code } });
+      (current.phase === P.Verifying || current.phase === P.Reviewing || current.phase === P.Integrating || current.phase === P.Proving)) await this.fact(current, { kind: E.StepFailed, payload: { failureCode: code } });
     throw new IntegrationRefused(code);
   }
 }

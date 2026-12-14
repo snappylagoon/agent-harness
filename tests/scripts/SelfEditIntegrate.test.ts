@@ -219,4 +219,16 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     expect(proof.commandDigest).toBe(createHash("sha256").update(JSON.stringify(f.job.authorization.commands)).digest("hex"));
     expect((await adapter.promote(f.fence)).phase).toBe(P.Handoff);
   }, 60000);
+  test.each(["accepted", "findings", "missing"])("candidate report %s drives only its verified outcome", async outcome => {
+    const f = await fixture(); const job = await f.read(); if (job.phase !== P.Integrating) throw Error();
+    const { candidate, ...identity } = job; const { reviewer, ...unreviewed } = candidate;
+    await f.uow.selfEditJobs.update({ ...identity, phase: P.Reviewing, revision: job.revision + 1, candidate: unreviewed, reviewer: { state: "bound", binding: reviewer } }, job.revision);
+    await f.uow.commit();
+    const child = { jobId: job.jobId, attempt: job.attempt, childSessionId: reviewer.childSessionId, workspaceId: candidate.workspace.workspaceId,
+      candidateSha: candidate.candidateSha, sourceMerged: false as const, role: "reviewer" as const, executionMode: "trusted_same_user" as const,
+      output: outcome === "missing" ? "{}" : JSON.stringify({ job_id: job.jobId, attempt: job.attempt, candidate_sha: candidate.candidateSha, accepted: outcome === "accepted", unresolved_findings: outcome === "findings" ? 1 : 0 }) };
+    if (outcome === "missing") await expect(f.adapter.acceptCandidateReview(child)).rejects.toThrow();
+    else await f.adapter.acceptCandidateReview(child);
+    expect((await f.read()).phase).toBe(outcome === "accepted" ? P.Integrating : outcome === "findings" ? P.Editing : P.Blocked);
+  }, 60000);
 });

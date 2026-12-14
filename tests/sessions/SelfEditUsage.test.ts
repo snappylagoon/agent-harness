@@ -16,6 +16,10 @@ import { selfEditParentRef } from "@agent-harness/sessions/selfedit/Bindings";
 import { openTestStore } from "../event-bus/StoreSupport";
 import { seedSession, seedTurn, START } from "../db/support";
 import { currentSelfEditTestProcess } from "../support/SelfEditProcessSupport";
+import { AiOperationCompletedEvent } from "@agent-harness/agent";
+import { OPERATIONS, ENDPOINT_KINDS } from "@agent-harness/core";
+import { newRunId, OperationRunStatus, OperationTrigger, OperationAttemptStatus } from "@agent-harness/core/operations/Run";
+import { attemptMessageId } from "@agent-harness/sessions/OperationRuns";
 
 const caller = { id: "ann", kind: AiCallerKind.User, name: null }, worker = "ledger-worker";
 async function world(rootPrice = "0.1") {
@@ -27,7 +31,7 @@ async function world(rootPrice = "0.1") {
     const depth = await unit.timelines.turnCount(timeline.id) + 1;
     const turn = await seedTurn(unit, session, timeline, depth, { request: { caller }, model: "synthetic:m", state: SessionTurnState.Pending, ...init });
     expect(await unit.turns.claim(turn.id, worker, START)).toBe(true); await unit.turns.reload(turn); await unit.commit();
-    const journal = new SessionJournal(unit, session, turn, newJournalPolicy({ timelineId: timeline.id }), { offering: async () => price === null ? null : { pricing: { prompt: price, completion: "0", overrides: [] }, discount: undefined } });
+    const journal = new SessionJournal(unit, session, turn, newJournalPolicy({ timelineId: timeline.id }), { offering: async (address) => price === null || address === "unpriced:m" ? null : { pricing: { prompt: price, completion: "0", overrides: [] }, discount: undefined } });
     let seq = 0, index = 0;
     const envelope = () => ({ id: randomUUID(), agentId: "synthetic", turnId: turn.id, seq: ++seq, at: START });
     const append = async (role: typeof AiRole[keyof typeof AiRole], content: unknown[]) => {
@@ -45,7 +49,15 @@ async function world(rootPrice = "0.1") {
       if (unknownModelUsage) Object.assign(turn, { causeCategory: categoryOf(AiCauseCode.ModelUnavailable), causeCode: AiCauseCode.ModelUnavailable, errorCode: AiCauseCode.ModelUnavailable, causeMessage: "synthetic unreported model attempt", errorMessage: "synthetic unreported model attempt" });
       await unit.turns.move(turn, { kind: TurnEventKind.End, to }); await unit.commit();
     };
-    return { session, timeline, turn, journal, envelope, append, answer, close };
+    const operation = async (unpriced = false) => {
+      const id = newRunId(), spec = OPERATIONS["permission.check"];
+      const event = AiOperationCompletedEvent.schema.parse({ ...envelope(), node: "synthetic-operation",
+        run: { id, tenant: session.tenant, sessionId: session.id, timelineId: timeline.id, turnId: turn.id, aspect: spec.aspect, operation: spec.id, trigger: OperationTrigger.Turn, status: OperationRunStatus.Ok, settingsDigest: "synthetic", inputDigest: "synthetic", startedAt: START, finishedAt: START },
+        attempts: [{ runId: id, n: 1, endpoint: ENDPOINT_KINDS.Chat, model: unpriced ? "unpriced:m" : "synthetic:m", status: OperationAttemptStatus.Ok, usage: { prompt_tokens: 4, completion_tokens: 0, prompt_tokens_details: { cached_tokens: 1, cache_write_tokens: 1 } }, latencyMs: 7 }] });
+      await journal.commit(event); await journal.commit(event);
+      return { id, messageId: attemptMessageId(id, 1) };
+    };
+    return { session, timeline, turn, journal, envelope, append, answer, close, operation };
   };
   const unrelated = await make(root.session, root.timeline, { externalRef: "unrelated-root-work" }, "9007199254740993"); await unrelated.close();
   const jobId = randomUUID(), parent = await make(root.session, root.timeline, { externalRef: selfEditParentRef(jobId, 1), metadata: { [M.JobId]: jobId, [M.StartAttempt]: "1", [M.ConfigurationDigest]: "c".repeat(64) } }, rootPrice);
@@ -166,5 +178,26 @@ test("failed recorded delegate calls retain the actual child's priced spend", as
     const failed = await w.delegate(w.parent, "0.3", true, SelfEditUsageRole.Builder, true); await failed.close();
     await w.unit.selfEditJobs.update(w.job, w.job.revision); await w.unit.commit();
     expect(await w.read()).toMatchObject({ state: SelfEditUsageState.Priced, costUsd: "0.600000000000000001", totals: { messages: 4 } });
+  } finally { await w.close(); }
+});
+
+test.each(["intact", "deleted", "inconsistent", "unpriced"] as const)("held parent reconciles persisted operation attempt usage: %s", async (control) => {
+  const w = await world();
+  try {
+    expect(await w.read()).toMatchObject({ state: SelfEditUsageState.Priced, costUsd: "0.300000000000000001" });
+    const operation = await w.parent.operation(control === "unpriced");
+    expect(await w.unit.operationRuns.attemptsFor(operation.id)).toHaveLength(1);
+    expect(await w.unit.turns.holderOf(w.parent.turn.id)).toBe(worker);
+    if (control !== "unpriced") expect(await w.read()).toMatchObject({ state: SelfEditUsageState.Priced, costUsd: "0.700000000000000001", totals: { messages: 4 } });
+    if (control === "deleted") await w.unit.usage.remove(w.parent.turn.id, operation.messageId);
+    if (control === "inconsistent") {
+      const row = (await w.unit.usage.callsOfTurns([w.parent.turn.id])).find(row => row.messageId === operation.messageId)!;
+      await w.unit.usage.remove(row.turnId, row.messageId);
+      await w.unit.usage.record({ ...row, inputTokens: row.inputTokens + 1 }, []);
+    }
+    await w.unit.commit();
+    const result = await w.read();
+    if (control === "intact") expect(result).toMatchObject({ state: SelfEditUsageState.Priced, costUsd: "0.700000000000000001", totals: { messages: 4 } });
+    else { expect(result).toEqual({ state: SelfEditUsageState.Unavailable, reason: control === "unpriced" ? SelfEditUsageUnavailable.Unpriced : SelfEditUsageUnavailable.Ledger }); expect(Object.hasOwn(result, "costUsd")).toBe(false); }
   } finally { await w.close(); }
 });

@@ -5,6 +5,9 @@
 /** Every event type the host publishes (EVENT_BUS_PLAN section 7). The one home of these strings: import, never retype. */
 export const EventType = {
   AutomationScriptChanged: "automation.script_changed",
+  AutomationRunChanged: "automation.run_changed",
+  AutomationGrantChanged: "automation.grant_changed",
+  AutomationArtifactChanged: "automation.artifact_changed",
   /** App-local command only; never publish on the durable host stream. */
   UiWorkspaceNavigationRequested: "ui.workspace_navigation_requested",
   /** Trusted native controller requests an existing app-local action; never a durable host event. */

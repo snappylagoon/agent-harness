@@ -95,3 +95,5 @@ export * from "./SessionExport";
 export * from "./SessionOperationRuns";
 export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInput } from "./SelfEditJobs";
 export * from "./AutomationScripts";
+export * from "./AutomationRuns";
+export * from "./AutomationArtifacts";

@@ -23,6 +23,8 @@ export const Scope = {
   FilesWrite: "files:write",
   AutomationRead: "automation:read",
   AutomationWrite: "automation:write",
+  AutomationRun: "automation:run",
+  AutomationAuthorize: "automation:authorize",
   HistoryRead: "history:read",
   MemoryRead: "memory:read",
   MemoryWrite: "memory:write",
@@ -52,6 +54,9 @@ export type ScopeName = (typeof Scope)[keyof typeof Scope];
 
 /** The mapping, one row per catalogue access rule: what the rule is, and the scope a method with it declares. */
 export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
+  { access: "run (request approved automation execution or cancellation)", scope: Scope.AutomationRun, methods: "automation.grants.request; automation.runs.start, cancel" },
+  { access: "admin and a person (decide or revoke exact automation authority)", scope: Scope.AutomationAuthorize, methods: "automation.grants.decide, revoke" },
+  { access: "view (automation execution status and approvals)", scope: Scope.AutomationRead, methods: "automation.grants.get, list; automation.runs.get, list; automation.artifacts.list, read" },
   { access: "view (automation source and history)", scope: Scope.AutomationRead, methods: "automation.scripts.list, get" },
   { access: "run (save automation source), admin (delete)", scope: Scope.AutomationWrite, methods: "automation.scripts.create, update, delete" },
   { access: "none, no token", scope: Scope.Public, methods: "meta.health" },

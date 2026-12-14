@@ -1,4 +1,7 @@
 import type { BrowserControllerIdentity, BrowserAction, BrowserActionReceipt } from "@agent-harness/protocol/BrowserAutomation";
+import {BrowserActionPhase,BrowserActionOutcome} from "@agent-harness/protocol/BrowserAutomation";
+import {EventType} from "@agent-harness/event-bus";
+import type {AgentClient} from "@agent-harness/client-sdk";
 import { dockScope } from "../layout/useDockKeys";
 import { getLayout, updateLayout } from "../layout/LayoutStore";
 import { closePane, splitActive } from "../layout/Layout";
@@ -11,6 +14,7 @@ export interface BrowserAutomationPort {
   prepare(actionId:string):Promise<BrowserPreparation>;
   perform(actionId:string):Promise<BrowserActionReceipt>;
   cancel(actionId:string):Promise<void>;
+  revokeGrant(grantId:string):Promise<void>;
   reset():Promise<void>;
 }
 export interface AutomationBinding { readonly instanceId:string; readonly scopeKey:string; readonly actionId:string }
@@ -29,7 +33,7 @@ export function createBrowserActionConsumer(port:BrowserAutomationPort){
   const panes=new Map<string,{scope:LayoutScope;paneId:string;bindingKey:string}>();
   let generation=0,stopped=false;
   let queue:Promise<void>=Promise.resolve();
-  const cancel=(actionId:string):void=>{active.get(actionId)?.abort();void port.cancel(actionId).catch(()=>undefined);};
+  const cancel=(actionId:string):void=>{if(!consumed.has(actionId))return;active.get(actionId)?.abort();void port.cancel(actionId).catch(()=>undefined);};
   const enqueue=(actionId:string):void=>{
     if(stopped||consumed.has(actionId)||consumed.size>=256)return;
     consumed.add(actionId);const abort=new AbortController();active.set(actionId,abort);const started=generation;
@@ -84,4 +88,50 @@ function waitAllocation(actionId:string,signal:AbortSignal,deadline:number):Prom
     if(signal.aborted){aborted();return;}
     signal.addEventListener("abort",aborted,{once:true});allocations.set(actionId,{resolve:()=>{cleanup();resolve();},reject});
   });
+}
+
+export interface BrowserActionFeed {
+  fact(item:{readonly type?:unknown;readonly data?:unknown}):void;
+  reconcile():void;
+  disconnect():void;
+  stop():void;
+}
+/** Host facts wake private claims; they never contain command authority. The
+ * existing single bus owner supplies initial/reconnect/gap/disconnect signals. */
+export function connectBrowserActions(client:AgentClient,port:BrowserAutomationPort):BrowserActionFeed{
+  const consumer=createBrowserActionConsumer(port);
+  const revisions=new Map<string,number>();
+  let generation=0,stopped=false;
+  const fresh=(key:string,revision:unknown):boolean=>{
+    if(!Number.isSafeInteger(revision)||Number(revision)<1||Number(revision)<=(revisions.get(key)??0))return false;
+    if(revisions.size>=1024&&!revisions.has(key))revisions.delete(revisions.keys().next().value!);
+    revisions.set(key,Number(revision));return true;
+  };
+  const disconnect=():void=>{generation++;consumer.reset();};
+  return {
+    fact(item){
+      if(stopped||!item.data||typeof item.data!=="object")return;
+      const data=item.data as Record<string,unknown>;
+      if(item.type===EventType.BrowserActionChanged&&typeof data.action_id==="string"&&fresh(`a:${data.action_id}`,data.revision)){
+        if(data.state===BrowserActionPhase.Queued)consumer.enqueue(data.action_id);
+        else if(data.state===BrowserActionPhase.Terminal&&(data.outcome===BrowserActionOutcome.Refused||data.outcome===BrowserActionOutcome.Uncertain))consumer.cancel(data.action_id);
+      }else if(item.type===EventType.BrowserGrantChanged&&data.state==="revoked"&&typeof data.grant_id==="string"&&fresh(`g:${data.grant_id}`,data.revision)){
+        void port.revokeGrant(data.grant_id).catch(()=>undefined);
+      }
+    },
+    reconcile(){
+      if(stopped)return;
+      const current=++generation;
+      const scope=dockScope();if(scope===null)return;
+      const sessions=[...new Set(Object.values(getLayout(scope).panes).flatMap(p=>p.kind===PaneKind.Chat&&p.sessionId?[p.sessionId]:[]))].slice(0,16);
+      for(const sessionId of sessions){
+        void client.browser.actions.pending({sessionId,limit:50}).then(result=>{
+          if(stopped||current!==generation)return;
+          for(const item of result.items)if(item.state===BrowserActionPhase.Queued)consumer.enqueue(item.actionId);
+        }).catch(()=>undefined);
+      }
+    },
+    disconnect,
+    stop(){stopped=true;generation++;consumer.stop();},
+  };
 }

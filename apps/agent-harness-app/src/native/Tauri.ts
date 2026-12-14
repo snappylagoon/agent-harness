@@ -64,6 +64,11 @@ export async function startSidecarConnection(progress: ConnectProgress): Promise
       const chosen = await open({ directory: true, multiple: false, title: "Choose a folder for the file tools" });
       return typeof chosen === "string" ? chosen : null;
     },
+    // a question of the model asks for a folder or a file: the same system dialog, which gives the path (the plugin's `dialog:allow-open` permission covers both)
+    async pickPath(options) {
+      const chosen = await open({ directory: options.kind === "folder", multiple: false, ...(options.title === undefined ? {} : { title: options.title }), ...(options.defaultPath === undefined ? {} : { defaultPath: options.defaultPath }) });
+      return typeof chosen === "string" ? chosen : null;
+    },
   });
   // Closing the page/parent only detaches its SDK and private event channel. Explicit native shutdown owns process exit.
   window.addEventListener("pagehide", () => void connection.dispose());

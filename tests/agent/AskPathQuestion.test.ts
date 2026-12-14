@@ -23,7 +23,7 @@ describe("the schema of a path question", () => {
     ["an unknown param", { ...folder, params: { kind: "folder", start: "C:" } }, "invalid"],
   ])("%s", (_name, question, problem) => {
     if (problem === null) {
-      expect(askUserQuestion(call([question])).questions[0]!.kind).toBe(question["kind"] ?? AiQuestionKind.Choice);
+      expect(askUserQuestion(call([question])).questions[0]!.kind as string).toBe((question["kind"] as string | undefined) ?? AiQuestionKind.Choice);
     } else {
       expect(() => askUserQuestion(call([question]))).toThrow(AiAskInputInvalid);
     }

@@ -27,7 +27,9 @@ import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, co
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
 import { ContextMeter } from "./ContextMeter";
+import { FolderPathNotices } from "./FolderPathNotices";
 import { FoldersChip } from "./FoldersChip";
+import { useFolderPaths } from "./useFolderPaths";
 import { PermissionSelector } from "./PermissionSelector";
 import { ComposerModal, ComposerModalKind } from "./ComposerModals";
 import { ModelSelector } from "./ModelSelector";
@@ -122,6 +124,9 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     writeBox(boxId, { ...current, files });
   };
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
+  // folder paths in what is pasted or sent are given to the model's file tools, with a notice and an undo (FolderPaths.ts)
+  const folderPaths = useFolderPaths();
+  const forgetFolderNotices = folderPaths.reset;
   const [previewState, setPreview] = useState<Preview>({ kind: PreviewKind.Closed });
   const preview = previewState.kind === PreviewKind.Text ? previewState.file : null;
   const composing = useRef(false);
@@ -129,7 +134,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const model = draftModel?.value.model ?? modelChoiceOf(labels).model;
   const capabilities = offerings.data?.find((one) => one.address === model)?.capabilities;
   const blocked = hostBox.files.map((file) => fileBlockReason(file, capabilities, hostBox.files)).find((reason) => reason !== null);
-  useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); composing.current = false; }, [boxId]);
+  useEffect(() => { setPreview({ kind: PreviewKind.Closed }); setPasteNotice(null); forgetFolderNotices(); composing.current = false; }, [boxId, forgetFolderNotices]);
   const [dragging, setDragging] = useState(false);
   const [localPending, dispatch] = useReducer(reducePending, null);
   const sending = useBoxSend(boxId);
@@ -348,6 +353,8 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
     dispatch({ type: PendingEventType.Begin, running });
     try {
+      // a folder named in the message is given before it goes, so the model can reach it on this turn; it never fails the send
+      await folderPaths.link(text, false);
       await sendBox(boxId, text, chips.map((chip) => chip.file), onSend);
       if (activeBox.current === boxId) dispatch({ type: PendingEventType.Answered });
     } catch {
@@ -410,7 +417,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       }}
     >
       {sessionId === null || onAnswer === undefined ? null : (
-        <ComposerContextMenu menu={menu} ask={ask} onAnswer={onAnswer} picker={picker.popover} ctx={{ sessionId, sessionType, route: "chat" }} />
+        <ComposerContextMenu menu={menu} ask={ask} onAnswer={onAnswer} onFolderChosen={folderPaths.linkOne} picker={picker.popover} ctx={{ sessionId, sessionType, route: "chat" }} />
       )}
       {readOnly ? (
         <p role="note" data-slot="composer-read-only" className="mb-2 text-xs text-muted-foreground">
@@ -423,6 +430,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         </div>
       )}
       {pasteNotice === null ? null : <p role="status" className="mb-2 text-xs text-muted-foreground">{pasteNotice}</p>}
+      <FolderPathNotices paths={folderPaths} />
       {blocked === undefined ? null : <ProblemAlert message={`${blocked} Remove it or change the model before sending. Other session limits are validated on Send.`} />}
       {editing === null && queue.depth === 0 ? null : (
         <div className="mb-2 flex min-h-6 items-center justify-between gap-2">
@@ -492,6 +500,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             if (decision.kind === PasteDecisionKind.Attachments) event.preventDefault();
             if (decision.files.length > 0) add(decision.files);
             if (decision.notice !== null) setPasteNotice(decision.notice);
+            void folderPaths.link(event.clipboardData.getData("text/plain"), true);
           }}
           onKeyDown={(event) => {
             if (picker.onKeyDown(event)) {

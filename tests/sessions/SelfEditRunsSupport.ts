@@ -1,10 +1,10 @@
 import { expect } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { AiPermissionMode, BuiltinTool, builtinTools } from "@agent-harness/agent";
 import type { AiPermissionSettings } from "@agent-harness/agent";
-import { SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditCommandPurpose, SelfEditPhase, newId } from "@agent-harness/core";
+import { SelfEditParentPolicyState, SelfEditChildState, SelfEditEventKind, SelfEditExecutionMode, SelfEditCommandPurpose, SelfEditPhase, newId } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import { trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { SecretRedactor } from "@agent-harness/plugin-secrets";
@@ -21,6 +21,9 @@ import { SessionRun } from "@agent-harness/sessions/services/Run";
 import { freshEnv, ann } from "./ServicesCSupport";
 import { ScriptedGenerator, answer, delegateAgent, toolCall } from "./SubAgentSupport";
 import { currentSelfEditTestProcess } from "../support/SelfEditProcessSupport";
+import { SelfEditParentPolicy } from "../../packages/sessions/src/selfedit/ParentPolicy";
+import { SelfEditCredentials } from "@agent-harness/sessions/selfedit/Process";
+import { reserveSelfEditChild } from "../../scripts/selfedit/Lock";
 
 const roots: string[] = [];
 export function cleanupSelfEditRunFixtures(): void { for (const root of roots.splice(0)) { if (!resolve(root).startsWith(resolve(join(tmpdir(), "selfedit-runs-")))) throw new Error("Unexpected synthetic cleanup root"); rmSync(root, { recursive: true, force: true }); } }
@@ -91,6 +94,36 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
       return options.stopConfirmed !== false;
     },
   });
+  if (!options.foundation) {
+    // Lower-level runner fixture: synthetic configured permissions, not original active-step authority.
+    // The production binding table captures from its real held journal step instead.
+    const binary = join(root, "policy-lease.exe");
+    const compile = Bun.spawnSync(["rustc", "--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 20000, stdout: "pipe", stderr: "pipe", windowsHide: true });
+    expect(compile.exitCode).toBe(0);
+    const prepare = runs.prepare.bind(runs);
+    runs.prepare = async (...args) => {
+      const receipt = await prepare(...args);
+      const credentials = await SelfEditCredentials.open(receipt, env.redactor);
+      await SelfEditParentPolicy.open({ directory: dirname(receipt.execution.storagePath), scope: { jobId: job.jobId, callerId: ann.id, callerKind: ann.kind, sessionId: w.session.id, parentTurnId: parentTurn.id, startAttempt: 1 }, permissions: options.parent ?? full, autoApprove: null,
+        safe: text => credentials.safe(text), reserve: () => reserveSelfEditChild(binary, dirname(receipt.rootPath), { jobId: job.jobId, attempt: 1, deploymentId: "synthetic" }),
+        readPin: async () => {
+          const current = await service.get(ann, job.jobId); await w.uow.commit();
+          if (current.parentPolicy.state === SelfEditParentPolicyState.Uncaptured) return null;
+          const { parentTurnId, startAttempt, policyDigest } = current.parentPolicy;
+          return { parentTurnId, startAttempt, policyDigest };
+        },
+        capture: async pin => {
+          const current = await service.get(ann, job.jobId);
+          await service.apply({ ...current, eventId: newId(), expectedRevision: current.revision, occurredAt: env.clock.now().toISOString(), kind: SelfEditEventKind.ParentPolicyCaptured, payload: pin }); await w.uow.commit();
+        },
+        verifyOriginal: async scope => {
+          const original = await w.uow.turns.get(scope.parentTurnId); await w.uow.commit();
+          if (!original || original.sessionId !== scope.sessionId || original.id !== parentTurn.id || scope.callerId !== ann.id || scope.callerKind !== ann.kind) throw new Error("Synthetic receipt parent differs");
+        },
+      });
+      return receipt;
+    };
+  }
   const makeInput = (fence: SelfEditJob, receipt: Awaited<ReturnType<typeof runs.prepare>>, script: ScriptedGenerator, role: SelfEditRunRole = SelfEditRunRole.Builder): SelfEditChildRunInput => {
     const common = { fence, capture, parentTurnId: parentTurn.id, parentPermissions: options.parent ?? full,
     delegate: { delegate: { name: role, description: "synthetic fixture", agent: delegateAgent(role, script, { tools: builtinTools(base), settings: { permissions: {} } }) }, task: "synthetic fixture", callId: newId(), caller: ann, approver: async () => { asks++; return false; }, signal: undefined, instructions: undefined, issue: issue.number, budget: { maxSteps: 10, maxSeconds: 30 } },

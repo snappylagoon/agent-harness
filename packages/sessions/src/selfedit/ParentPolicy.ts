@@ -5,7 +5,7 @@ import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { AiPermissionSettingsSchema, AiToolAccessSchema } from "@agent-harness/agent/ToolAuthorization";
 import { aiPermissionSettingsInherited, aiToolAccessRank, type AiPermissionSettings, type AiToolAccess } from "@agent-harness/agent";
-import { AiCallerKind, jsonCopy } from "@agent-harness/core";
+import { AiCallerKind, jsonCopy, type SelfEditParentPolicyPin } from "@agent-harness/core";
 import { noLinks, trustedSecretFiles } from "./SecretFiles";
 
 export function selfEditParentRef(jobId: string, startAttempt: number): string {
@@ -20,22 +20,28 @@ type Scope = z.infer<typeof scopeSchema>;
 type Policy = z.infer<typeof policySchema>;
 const digest = (policy: Policy) => createHash("sha256").update(JSON.stringify(policy)).digest("hex");
 
+
 /** Immutable effect receipt, not job state: retries retain the first actual invocation's permission ceiling. */
 export class SelfEditParentPolicy {
   private constructor(private readonly path: string, private readonly policy: Policy, private readonly seal: string) {}
   static async open(input: {
-    readonly directory: string; readonly scope: Scope; readonly permissions: AiPermissionSettings; readonly autoApprove: AiToolAccess | null; readonly canCreate: boolean;
+    readonly directory: string; readonly scope: Scope; readonly permissions: AiPermissionSettings; readonly autoApprove: AiToolAccess | null;
     readonly safe: (text: string) => boolean;
     readonly reserve: () => Promise<() => Promise<void>>;
+    /** Read canonical capture state after acquiring the reservation, never from a pre-reservation snapshot. */
+    readonly readPin: () => Promise<SelfEditParentPolicyPin | null>;
+    /** Commit the canonical capture fact before the first successful open returns. */
+    readonly capture: (pin: SelfEditParentPolicyPin) => Promise<void>;
     readonly verifyOriginal: (scope: Scope) => Promise<void>;
   }): Promise<SelfEditParentPolicy> {
     const release = await input.reserve();
     try {
+      const expected = await input.readPin();
       noLinks(input.directory);
       await trustedSecretFiles.restrictDirectory(input.directory);
       const path = join(input.directory, "parent-policy.json");
       if (!existsSync(path)) {
-        if (!input.canCreate) throw new Error("Original parent policy is unavailable");
+        if (expected !== null) throw new Error("Original parent policy is unavailable");
         await input.verifyOriginal(input.scope);
         const policy = policySchema.parse({ version: 1, scope: input.scope, permissions: input.permissions, autoApprove: input.autoApprove });
         if (!input.safe(JSON.stringify(policy)) || !isDeepStrictEqual(policy.permissions, jsonCopy(input.permissions))) throw new Error("Unsafe parent policy");
@@ -49,6 +55,13 @@ export class SelfEditParentPolicy {
       if (SelfEditParentPolicy.read(path).sha256 !== sealed.sha256) throw new Error("Parent policy changed during verification");
       if (sealed.policy.scope.jobId !== input.scope.jobId || sealed.policy.scope.callerId !== input.scope.callerId || sealed.policy.scope.callerKind !== input.scope.callerKind || sealed.policy.scope.sessionId !== input.scope.sessionId || sealed.policy.scope.startAttempt > input.scope.startAttempt || !input.safe(JSON.stringify(sealed.policy))) throw new Error("Parent policy scope differs");
       await input.verifyOriginal(sealed.policy.scope);
+      const pin = { parentTurnId: sealed.policy.scope.parentTurnId, startAttempt: sealed.policy.scope.startAttempt, policyDigest: sealed.sha256 };
+      if (expected !== null && !isDeepStrictEqual(pin, expected)) throw new Error("Canonical parent policy differs");
+      if (expected === null) {
+        await input.capture(pin);
+        if (!isDeepStrictEqual(await input.readPin(), pin)) throw new Error("Parent policy capture was not committed");
+      }
+      if (SelfEditParentPolicy.read(path).sha256 !== pin.policyDigest) throw new Error("Parent policy changed during capture");
       return new SelfEditParentPolicy(path, sealed.policy, sealed.sha256);
     } catch { throw new Error("Original parent policy receipt is missing, invalid or altered"); }
     finally { await release(); }

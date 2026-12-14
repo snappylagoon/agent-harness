@@ -6,13 +6,14 @@ import { createSelfEditRuntime } from "@agent-harness/host/selfedit/Runtime";
 import type { SelfEditRuntime, SelfEditRuntimeOptions } from "@agent-harness/host/selfedit/Runtime";
 import { AiCallerSchema } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
-import { bundledOptions } from "../../apps/agent-harness-api/src/Modules";
+import { bundledOptions } from "@agent-harness/api/Modules";
+import * as sqlite from "storage-mikro-sqlite";
 
 const roots: string[] = [], runtimes: SelfEditRuntime[] = [];
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.close(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function options(): SelfEditRuntimeOptions {
   const root = mkdtempSync(join(tmpdir(), "source-runtime-")); roots.push(root);
-  return { ...bundledOptions(), projects: join(root, "projects"), plugins: [
+  return { ...bundledOptions(), modules: { ...bundledOptions().modules, "storage-mikro-sqlite": sqlite }, projects: join(root, "projects"), plugins: [
     { id: "clock", module: "@agent-harness/plugin-clock/System" },
     { id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: `sqlite:${join(root, "source.db")}` } },
     { id: "models", module: "@agent-harness/plugin-models/Inline" },

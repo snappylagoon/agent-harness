@@ -87,3 +87,5 @@ export { getOperationRun, listOperationRuns, operationRunView, runSessionOperati
 export type { GetOperationRunInput, ListOperationRunsInput, ListOperationRunsOutput, OperationAttemptView, OperationRunView, OperationUsageView, RunSessionOperationInput, RunSessionOperationOutput } from "./services/SessionOperationRuns";
 export { ExportFormat, renderSessionExport, type RenderSessionExportInput, type RenderSessionExportOutput } from "./services/SessionExport";
 export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInput } from "./services/SelfEditJobs";
+export { ProjectService } from "./services/Projects";
+export { ProjectWorkspaceService } from "./services/ProjectWorkspaces";

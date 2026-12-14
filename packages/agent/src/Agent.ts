@@ -628,6 +628,14 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return copy;
   }
 
+  /** A trusted session owner replaces the entire tool surface before a scoped child starts. */
+  withToolRuntime(runtime: IAiToolRuntime): AiAgent {
+    const copy = Object.create(this) as AiAgent;
+    Object.defineProperty(copy, "tools", { value: runtime });
+    Object.defineProperty(copy, "catalog", { value: null });
+    return copy;
+  }
+
   /**
    * What prices this agent's model calls, from the next run on: for a host that prices every agent it runs (a session, with
    * its tenant's price list) whoever built the agent.

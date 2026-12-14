@@ -1,17 +1,22 @@
 import type { BrowserControllerRelay, BrowserControllerReference, BrowserControllerOperation, BrowserControllerRequest, BrowserActionReceipt, BrowserCaptureRelease, BrowserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
 import { deferred, browserControllerIdentityMatches, BROWSER_CONTROLLER_LIMITS, withTimeout, type AiCaller } from "@agent-harness/core";
-import { claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, authorizeBrowser, browserFixtureSession, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
+import { browserCaptureId, BrowserCaptureService, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, authorizeBrowser, browserFixtureSession, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
 import { OwnedBrowserFixtures, BROWSER_FIXTURE_LIMITS } from "./Fixtures";
 /** Host-only relay. Native credentials stay in the API bridge; this owner receives detached controller references only. */
 export class HostBrowserAutomationRelay implements BrowserControllerRelay {
   private binding: { phase: "active" | "closing"; reference: BrowserControllerReference } | null = null;
   private readonly fixtures: OwnedBrowserFixtures;
+  private readonly captures: BrowserCaptureService;
   private readonly pages = new Map<string, BrowserControllerRequest["identity"]>();
+  private readonly nativeCaptures = new Set<string>();
+  private capturesDrained = deferred<void>();
   private pagesDrained = deferred<void>();
   private closingFixtures: Promise<void> = Promise.resolve();
   private readonly fixtureSetups = new Map<string, { hash: string; work: Promise<{ grant: Awaited<ReturnType<typeof authorizeBrowser>>; url: string }> }>();
   constructor(private readonly transaction: AutomationTransactions, private readonly tenant: () => string) {
+    this.captures = new BrowserCaptureService(transaction, () => this.authority());
     this.pagesDrained.resolve();
+    this.capturesDrained.resolve();
     this.fixtures = new OwnedBrowserFixtures({ tenant, sessionLive: (expectedTenant, sessionId, sessionBirth, authority) => this.transaction(async env => {
       const current = await env.uow.sessions.get(sessionId);
       if (this.binding?.phase === "closing" || expectedTenant !== this.tenant() || current === null || current.createdAt === null || current.tenant !== expectedTenant || defaultContentHash({ id: current.id, tenant: current.tenant, ownerId: current.ownerId, createdAt: current.createdAt.toISOString() }) !== sessionBirth) return false;
@@ -26,7 +31,7 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
       void this.closingFixtures.catch(() => undefined); // settlement is retained and awaited by closeInputs/waitForCleanup
       return;
     }
-    if (this.pages.size > 0 && (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch)) throw new Error("native page cleanup is unconfirmed; controller replacement refused");
+    if ((this.pages.size > 0 || this.nativeCaptures.size > 0) && (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch)) throw new Error("native browser cleanup is unconfirmed; controller replacement refused");
     this.fixtures.reopen();
     this.binding = { phase: "active", reference: Object.freeze({ controllerInstanceId: reference.controllerInstanceId, controllerEpoch: reference.controllerEpoch }) };
   };
@@ -53,16 +58,20 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
     try { return { grant: await this.transaction(env => authorizeBrowser(env, { ...input, navigation: created.authority }, this.authority())), url: created.url }; }
     catch (error) { await this.fixtures.disable(created.authority.fixtureGrantId); throw error; }
   }
-  cleanupStatus() { return { ...this.fixtures.status(), retainedNativePages: this.pages.size }; }
+  cleanupStatus() { return { ...this.fixtures.status(), retainedNativePages: this.pages.size, retainedNativeCaptures: this.nativeCaptures.size }; }
   async waitForCleanup(signal: AbortSignal): Promise<void> {
     await withTimeout(30, async timeout => {
       const stop = AbortSignal.any([signal, timeout]); let abort!: () => void;
       const cancelled = new Promise<never>((_resolve, reject) => { abort = () => reject(stop.reason); stop.addEventListener("abort", abort, { once: true }); });
-      try { stop.throwIfAborted(); await Promise.race([Promise.all([this.closingFixtures, this.pagesDrained.promise, this.fixtures.waitForCleanup(stop)]), cancelled]); stop.throwIfAborted(); }
+      try { stop.throwIfAborted(); await Promise.race([Promise.all([this.closingFixtures, this.pagesDrained.promise, this.capturesDrained.promise, this.fixtures.waitForCleanup(stop)]), cancelled]); stop.throwIfAborted(); }
       finally { stop.removeEventListener("abort", abort); }
     });
   }
-  async reconcileFixtures(): Promise<void> { await this.fixtures.reconcile(); }
+  async reconcileFixtures(): Promise<void> {
+    await this.fixtures.reconcile();
+    const captures = await this.transaction(env => env.uow.browserAutomation.pendingCaptures(16));
+    for (const capture of captures) if (capture.tenant === this.tenant()) await this.captures.reconcile(capture.id);
+  }
   private check(reference: BrowserControllerReference, operation: BrowserControllerOperation, cleanup = false) {
     operation.signal.throwIfAborted();
     if (this.binding?.reference.controllerInstanceId !== reference.controllerInstanceId || this.binding.reference.controllerEpoch !== reference.controllerEpoch || !cleanup && this.binding.phase !== "active") throw new Error("browser controller reference unavailable");
@@ -93,12 +102,22 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
       }
       this.check(receipt.identity, operation);
     });
+    if (receipt.kind === "screenshot" && !this.nativeCaptures.has(receipt.actionId)) {
+      const capture = await this.transaction(env => env.uow.browserAutomation.get(browserCaptureId(receipt.actionId)));
+      if (capture?.kind === "capture" && capture.nativeRelease !== "released") {
+        if (this.nativeCaptures.size === 0) this.capturesDrained = deferred<void>();
+        this.nativeCaptures.add(receipt.actionId);
+      }
+    }
   }
-  async capture(_reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, _operation: BrowserControllerOperation): Promise<void> {
-    await bytes.cancel().catch(() => undefined);
-    throw new Error("browser capture persistence unavailable");
+  async capture(reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void> {
+    try { await this.captures.capture(reference, bytes, operation); }
+    finally { if (!bytes.locked) await bytes.cancel().catch(() => undefined); }
   }
-  async release(_receipt: BrowserCaptureRelease, _operation: BrowserControllerOperation): Promise<void> { throw new Error("browser capture persistence unavailable"); }
+  async release(receipt: BrowserCaptureRelease, operation: BrowserControllerOperation): Promise<void> {
+    await this.captures.release(receipt, operation);
+    if (receipt.kind === "released") { this.nativeCaptures.delete(receipt.actionId); if (this.nativeCaptures.size === 0) this.capturesDrained.resolve(); }
+  }
   async pageRelease(receipt: BrowserPageRelease, operation: BrowserControllerOperation): Promise<void> {
     await operation.assertCurrent(); this.check(receipt.identity, operation, true);
     await this.transaction(async env => {

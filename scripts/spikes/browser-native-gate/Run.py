@@ -7,7 +7,7 @@ sys.stderr.reconfigure(encoding='utf-8', errors='replace')
 REPO = pathlib.Path(__file__).resolve().parents[3]
 FIXTURE = pathlib.Path(__file__).resolve().parent
 parser = argparse.ArgumentParser()
-parser.add_argument('--mode', choices=['tauri', 'raw', 'raw-cdp', 'g1b', 'product-g1b', 'product-dock', 'product-profile', 'control-proof', 'all'], default='tauri')
+parser.add_argument('--mode', choices=['tauri', 'raw', 'raw-cdp', 'g1b', 'product-g1b', 'product-dock', 'product-profile', 'control-proof', 'controller-proof', 'all'], default='tauri')
 parser.add_argument('--no-build', action='store_true')
 parser.add_argument('--build-only',action='store_true')
 parser.add_argument('--manifest')
@@ -54,7 +54,7 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
     print(f'[0.0s] {mode} native fixture; owned data/log root={root}', flush=True)
     with log.open('w', encoding='utf-8') as output:
         command = [str(scratch / 'browser-gate-target/debug/browser-native-gate.exe')]
-        if mode.startswith('raw') or mode in ['g1b','product-g1b','product-dock','product-profile','control-proof']:
+        if mode.startswith('raw') or mode in ['g1b','product-g1b','product-dock','product-profile','control-proof','controller-proof']:
             command.append('--' + mode)
         child = subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT,
                                  creationflags=subprocess.CREATE_NO_WINDOW)
@@ -88,7 +88,7 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
     print(log.read_text(encoding='utf-8', errors='replace'), flush=True)
     print(f'[{time.monotonic()-start:.1f}s] {mode} exit={child.returncode}; native capture={captured}', flush=True)
     # Keep the log, image and synthetic JSON report; remove only this run's browser data.
-    for folder in [] if args.retain_profile else ['shell', 'content', 'raw-content', 'raw-https', 'browser-profiles']:
+    for folder in [] if args.retain_profile else ['shell', 'content', 'raw-content', 'raw-https', 'browser-profiles', 'browser-automation']:
         profile = root / folder
         assert profile.resolve().is_relative_to(root.resolve()) and root.parent == scratch
         cleanup_deadline = time.monotonic() + 8

@@ -44,6 +44,7 @@ test("attach, send the reference, the model sees the bytes, and reads the text b
       { id: "file-tools", module: "@agent-harness/plugin-tools/Files" },
     ] as never,
     agent: { model: "rec:m" },
+    tenant: "acme",
     polling: { heartbeatSeconds: 5 },
     files: new MemoryFileStore(),
     loops: { files: false, recovery: false },

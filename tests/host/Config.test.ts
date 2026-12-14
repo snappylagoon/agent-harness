@@ -40,10 +40,10 @@ const CATALOGUE = {
   providers: {
     providers: [
       {
-        id: "bedrock-eu",
-        protocol: "bedrock_converse",
+        id: "fake",
+        protocol: "fake",
         connection: { region: "eu-west-1" },
-        models: [{ id: "eu.other-model", lab_model: "x/m", key: "other" }],
+        models: [{ id: "other-model", lab_model: "x/m", key: "other" }],
       },
     ],
   },
@@ -73,7 +73,6 @@ async function open(options: { readonly tenant?: string; readonly catalogue?: bo
       ...(options.catalogue === true
         ? [
             { id: "models", module: "@agent-harness/plugin-models/Inline", options: CATALOGUE },
-            { id: "bedrock", module: "@agent-harness/plugin-providers/Bedrock" },
           ]
         : []),
       { id: "fake", module: "@agent-harness/plugin-providers/Fake", options: { replies: ["hello"] } },
@@ -110,23 +109,23 @@ const refusedWith = async (work: Promise<unknown>): Promise<{ code?: string; det
 describe("models", () => {
   test("a listing holds the offering with its price slot, without the provider's connection", async () => {
     const host = await open({ catalogue: true });
-    const offering = (await host.models({ providerId: "bedrock-eu" })).find((row) => row.address === "bedrock-eu:eu.other-model");
-    expect(offering).toMatchObject({ key: "other", providerId: "bedrock-eu", modelId: "eu.other-model", enabled: true, deprecated: false, pricing: null });
+    const offering = (await host.models({ providerId: "fake" })).find((row) => row.address === "fake:other-model");
+    expect(offering).toMatchObject({ key: "other", providerId: "fake", modelId: "other-model", enabled: true, deprecated: false, pricing: null });
     expect(JSON.stringify(offering)).not.toContain("eu-west-1");
     expect(await host.models({ providerId: "nowhere" })).toEqual([]);
   });
 
   const lookups: readonly (readonly [string, string, string])[] = [
-    ["by address", "bedrock-eu:eu.other-model", ""],
+    ["by address", "fake:other-model", ""],
     ["by key", "other", ""],
     ["no colon, no such card", "nocolon", "no_route"],
     ["unknown provider", "ghost:m", "unknown_provider"],
-    ["unknown model", "bedrock-eu:ghost", "unknown_model"],
+    ["unknown model", "fake:ghost", "unknown_model"],
   ];
   test.each(lookups)("model %s", async (_label, address, code) => {
     const host = await open({ catalogue: true });
     if (code === "") {
-      expect((await host.model({ address })).address).toBe("bedrock-eu:eu.other-model");
+      expect((await host.model({ address })).address).toBe("fake:other-model");
     } else {
       expect((await refusedWith(host.model({ address }))).code).toBe(code);
     }

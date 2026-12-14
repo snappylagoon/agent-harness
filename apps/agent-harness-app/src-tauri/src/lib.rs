@@ -276,12 +276,16 @@ pub fn run() {
     let selection=match native_fixture::select(){Ok(value)=>value,Err(_)=>{eprintln!("Managed desktop fixture provisioning refused");std::process::exit(2);}};
     let fixture=selection.window.is_some();
     let mut context=tauri::generate_context!();
-    if let Some(window)=&selection.window{
+    let fixture_main=if let Some(window)=&selection.window{
         let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
         if main.len()!=1{eprintln!("Managed desktop fixture window refused");std::process::exit(2);}
-        let main=main.into_iter().next().unwrap();main.data_directory=Some(window.data_directory.clone());
+        let main=main.into_iter().next().unwrap();
+        // Tauri's config path accepts relative data directories only. Override
+        // the validated absolute fixture path on the native builder itself.
+        main.create=false;main.data_directory=None;
         main.additional_browser_args=window.debug_port.map(|port|format!("--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"));
-    }
+        Some((main.clone(),window.data_directory.clone()))
+    }else{None};
     let fixture_window=selection.window;
     let builder=tauri::Builder::default()
         .manage(selection.state)
@@ -298,9 +302,12 @@ pub fn run() {
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}}
         })
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(windows)]
             browser::install_relay(std::sync::Arc::new(browser_parent::RetainedBrowserRelay::new(app.handle().clone())))?;
+            if let Some((config,profile))=fixture_main{
+                tauri::WebviewWindowBuilder::from_config(app.handle(),&config)?.data_directory(profile).build()?;
+            }
             // The sidecar runs here; a relative libSQL path in its plugins file lands in this folder.
             std::fs::create_dir_all(data_dir(app.handle())?)?;
 

@@ -44,7 +44,7 @@ impl FixtureWindow{
     fn refuse(root:&Path,reason:&str){
         use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
         if let Ok(mut file)=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(root.join("main-profile.refused")){
-            let code=if reason=="fixture_main_origin_refused"{"main_origin_refused"}else if reason.starts_with("Automation WebView loader"){"main_loader_override_refused"}else if reason.starts_with("Automation "){"main_profile_unconfirmed"}else if reason.starts_with("Browser process"){"main_browser_identity_unconfirmed"}else{"main_proof_unconfirmed"};
+            let code=match reason{"fixture_main_origin_refused"=>"main_origin_refused","Automation runtime profile mismatch"=>"main_profile_mismatch","Automation profile identity unavailable"=>"main_profile_identity_unavailable","Automation profile attestation unavailable"=>"main_profile_attestation_unavailable",value if value.starts_with("Automation WebView loader")=>"main_loader_override_refused",value if value.starts_with("Browser process")=>"main_browser_identity_unconfirmed",_=>"main_proof_unconfirmed"};
             if crate::supervisor::windows_owner::verify_private_file(&file).is_ok(){let _=file.write_all(code.as_bytes());let _=file.sync_all();}
         }
     }

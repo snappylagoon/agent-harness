@@ -50,6 +50,7 @@ const terminalUsageSchema: z.ZodType<SelfEditTerminalUsageResult> = z.discrimina
     .refine(value => value.costUsd === value.totals.costUsd && value.turnIds.length === value.turnSequences.length &&
       value.turnIds.every((turnId, index) => turnId === value.turnSequences[index]!.turnId && (index === 0 || value.turnIds[index - 1]! < turnId))),
 ]);
+export { terminalUsageSchema as runtimeTerminalUsageSchema };
 /** Structure only: actual canonical/ledger provenance comes from this measured worker and its native receipt. */
 export const runtimeWorkerResultSchema: z.ZodType<RuntimeWorkerResult> = z.strictObject({ version: z.literal(1), kind: z.enum(["job_read", "runtime_committed"]),
   job: selfEditJobSchema, terminalUsage: terminalUsageSchema, process: sourceWorkerProcessSchema });

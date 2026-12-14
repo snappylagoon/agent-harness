@@ -37,3 +37,11 @@ describe("composer apron geometry", () => {
     expect(dock).not.toMatch(/bg-background[^"]*\bpt-\d/);
   });
 });
+
+describe("top apron", () => {
+  test("it hangs on the transcript column's top edge with the composer's gutters, fading downward", () => {
+    expect(css).toContain(".chat-transcript-column::before");
+    expect(css).toContain("top: 0");
+    expect(css).toContain("linear-gradient(to top, transparent, var(--background))");
+  });
+});

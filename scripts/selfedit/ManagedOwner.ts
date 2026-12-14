@@ -8,10 +8,20 @@ import type { DeploymentControlReply, DeploymentControlRequest } from "@agent-ha
 import type { SupervisorProcessIdentity } from "./SupervisorContract";
 import { managedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
+import { selfEditDeploymentId } from "@agent-harness/core";
+import { win32 } from "node:path";
 
 const processSchema = z.object({ pid: z.number().int().positive().safe(), createdAt: z.string().regex(/^[0-9]{1,24}$/) }).strict();
 const leaseSchema = z.object({ sourceGeneration: z.number().int().positive().safe(), generation: z.number().int().positive().safe(), owner: processSchema }).strict();
 export type ManagedOwnerLease = z.infer<typeof leaseSchema>;
+export type ManagedRegisteredDirectories = { readonly sourceRoot:string;readonly deploymentRoot:string;readonly sourceDirectoryFileId:string;readonly deploymentDirectoryFileId:string;readonly deploymentId:string };
+/** Shape decoding is not attestation: installed callers must use registeredDirectories over verified native IPC. */
+export function parseManagedDirectories(frame:string):ManagedRegisteredDirectories{
+  const reply=frame.split(" ");
+  if(reply.length!==6||reply[0]!=="DIRECTORIES"||!reply.slice(3,5).every(value=>/^[a-f0-9]{48}$/.test(value))||reply[5]!==selfEditDeploymentId(reply[4]!))throw new Error("managed_owner_directories_unknown");
+  const decode=(encoded:string)=>{if(!/^(?:[a-f0-9]{2}){1,32768}$/.test(encoded))throw new Error("managed_owner_directories_unknown");const text=Buffer.from(encoded,"hex").toString("utf8");if(Buffer.from(text).toString("hex")!==encoded||/[\0\r\n]/.test(text))throw new Error("managed_owner_directories_unknown");const path=text.replace(/^\\\\\?\\/,"");if(!win32.isAbsolute(path)||path.split(/[\\/]/).some(part=>part===".."||part==="."))throw new Error("managed_owner_directories_unknown");return path;};
+  return{sourceRoot:decode(reply[1]!),deploymentRoot:decode(reply[2]!),sourceDirectoryFileId:reply[3]!,deploymentDirectoryFileId:reply[4]!,deploymentId:reply[5]!};
+}
 export type ManagedEngineBirth = { generation: number; process: SupervisorProcessIdentity };
 export type ManagedEngineObservation = (ManagedEngineBirth & { kind: "stopped" }) | (ManagedEngineBirth & {kind:"running";activeProcesses:number}) | { kind: "unknown" };
 export type ManagedControllerObservation=Exclude<ManagedEngineObservation,{kind:"running"}>|(Extract<ManagedEngineObservation,{kind:"running"}>&{queryMembers:0|1;queryProcess:SupervisorProcessIdentity});
@@ -135,6 +145,10 @@ export class NativeManagedOwner {
     if (reply.length !== 5 || reply[0] !== "ROOTS" || !reply.slice(3).every((part) => /^[a-f0-9]{48}$/.test(part))) throw new Error("managed_owner_roots_unknown");
     const decode = (part: string) => Buffer.from(part, "hex").toString("utf8").replace(/^\\\\\?\\/, "");
     return { sourceRoot: decode(reply[1]!), deploymentRoot: decode(reply[2]!), sourceFileId: reply[3]!, deploymentFileId: reply[4]! };
+  }
+  /** Actual held directory identities, separate from ROOTS generation-file fences. This observation alone installs no job authority. */
+  async registeredDirectories(signal:AbortSignal):Promise<ManagedRegisteredDirectories>{
+    return parseManagedDirectories(await this.request(["DIRECTORIES"],signal));
   }
   private async request(command: readonly string[], signal: AbortSignal, timeoutMs = 10000, scope:ManagedOwnerLease=this.lease): Promise<string> {
     const lease = leaseSchema.parse(scope);

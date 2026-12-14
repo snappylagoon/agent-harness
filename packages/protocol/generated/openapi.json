@@ -12097,6 +12097,15 @@
             }
           },
           {
+            "name": "no_project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "true: only the sessions bound to no project; refused together with `project_id`",
+              "type": "boolean"
+            }
+          },
+          {
             "name": "owner_id",
             "in": "query",
             "required": false,

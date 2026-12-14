@@ -12,6 +12,8 @@ export type DemoContext = {
   bindSession?: (sessionId: string, project: string | undefined, workspace: string | undefined) => void;
   /** The ids of the sessions bound to a project (the `project_id` filter of `sessions.list`). Set by the projects part. */
   sessionsOfProject?: (projectId: string) => ReadonlySet<string>;
+  /** Whether a session is bound to any project (the `no_project` filter of `sessions.list`). Set by the projects part. */
+  isProjectBound?: (sessionId: string) => boolean;
   readonly delayMs: number;
   nextId(prefix: string): string;
   now(): string;

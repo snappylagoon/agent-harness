@@ -102,6 +102,7 @@ export const sessions = methodsOf([
       parent_session_id: Id.optional(),
       top_level: z.boolean().optional().meta({ description: "true: only the sessions with no parent (no sub-agent sessions)" }),
       project_id: Id.optional().meta({ description: "Only the sessions bound to this project (`session_projects`)" }),
+      no_project: z.boolean().optional().meta({ description: "true: only the sessions bound to no project; refused together with `project_id`" }),
       owner_id: Id.optional(),
       created_from: IsoInstant.optional().meta({ description: "Inclusive" }),
       created_to: IsoInstant.optional().meta({ description: "Exclusive" }),

@@ -21,6 +21,8 @@ export type SessionListQuery = {
   readonly topLevel?: boolean | null;
   /** Only the sessions bound to this project. */
   readonly projectId?: string | null;
+  /** Only the sessions bound to no project when true. */
+  readonly noProject?: boolean | null;
   readonly labels?: Readonly<Record<string, string>> | null;
   readonly before?: readonly [Date, string] | null;
   readonly limit: number;

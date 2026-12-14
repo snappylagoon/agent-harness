@@ -435,7 +435,7 @@ pub(super) fn disposed(instance: &str) {
 
 struct Completed {
     receipt: Value,
-    png: Option<Vec<u8>>,
+    png: Option<super::automation_capture::CaptureBytes>,
 }
 enum Phase {
     Reserved,
@@ -484,7 +484,7 @@ impl Operation {
         }
         Ok(())
     }
-    fn finish(&self, mut body: Value, png: Option<Vec<u8>>) {
+    fn finish(&self, mut body: Value, png: Option<super::automation_capture::CaptureBytes>) {
         if matches!(*self.phase.borrow(), Phase::Done) {
             return;
         }
@@ -895,7 +895,8 @@ fn advance(op: Rc<Operation>, step: Step, value: Value) -> Result<(), String> {
                 std::process::id(),
                 NONCE.fetch_add(1, Ordering::Relaxed)
             );
-            op.finish(json!({"kind":"screenshot","page_epoch":op.page_epoch.get(),"document_id":document(&op.pane.identity,op.page_epoch.get()),"capture":{"artifact_id":artifact_id,"sha256":"pending","bytes":png.len(),"width":width,"height":height,"media_type":"image/png"}}),Some(png));
+            let capture=super::automation_capture::CaptureBytes::retain(&op.request,&artifact_id,png)?;
+            op.finish(json!({"kind":"screenshot","page_epoch":op.page_epoch.get(),"document_id":document(&op.pane.identity,op.page_epoch.get()),"capture":{"artifact_id":artifact_id,"sha256":"pending","bytes":capture.bytes().len(),"width":width,"height":height,"media_type":"image/png"}}),Some(capture));
             Ok(())
         }
     }
@@ -1118,6 +1119,8 @@ pub(crate) async fn close_automation(
                 )
             })
             .count();
+        let remaining_captures=super::automation_capture::drain(deadline);
+        let remaining=remaining+remaining_captures;
         Ok(if remaining == 0 {
             BrowserPageDrain::Closed { pages }
         } else {
@@ -1291,12 +1294,12 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
             let r = relay.clone();
             tauri::async_runtime::spawn_blocking(move||{
                 if let Some(png)=completed.png.take(){
-                    completed.receipt["capture"]["sha256"]=json!(r.digest_png(&png,deadline)?);
+                    completed.receipt["capture"]["sha256"]=json!(r.digest_png(png.bytes(),deadline)?);
                     let artifact=completed.receipt["capture"]["artifact_id"].as_str().ok_or("Missing native capture ID")?.to_string();
+                    png.publishing()?;
                     r.receipt(&completed.receipt,deadline)?;
-                    let upload=r.capture(&reference,&action_id,&artifact,&png,deadline);drop(png);
-                    let release=json!({"identity":request.identity,"action_id":action_id,"artifact_id":artifact,"kind":"released"});
-                    let released=r.release(&release,deadline);upload?;released?;
+                    let upload=r.capture(&reference,&action_id,&artifact,png.bytes(),deadline);
+                    let released=png.release(r.as_ref(),deadline);upload?;released?;
                 }else{r.receipt(&completed.receipt,deadline)?;}
                 Ok::<Value,String>(completed.receipt)
             }).await.map_err(|e|e.to_string())?
@@ -1355,7 +1358,7 @@ pub(crate) async fn fixture_perform(
     .await
     .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
-    Ok((c.receipt, c.png))
+    Ok((c.receipt, c.png.map(|png|png.fixture_bytes())))
 }
 
 #[cfg(test)]

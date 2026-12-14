@@ -16,6 +16,15 @@ export type AskKind = (typeof AskKind)[keyof typeof AskKind];
 /** The tool the model calls to ask a person (the engine's `ASK_USER_QUESTION`; the app imports neither the protocol nor core). */
 export const QUESTION_TOOL = "ask_user_question";
 
+/** What a question asks for (the engine's `AiQuestionKind`): options and words, or a folder or a file on disk. */
+export const QuestionKind = { Choice: "choice", Path: "path" } as const;
+export type QuestionKind = (typeof QuestionKind)[keyof typeof QuestionKind];
+/** What a `path` question asks the person to pick (the engine's `AiPathKind`). */
+export const PathKind = { Folder: "folder", File: "file" } as const;
+export type PathKind = (typeof PathKind)[keyof typeof PathKind];
+/** The params of a `path` question; the wire names are snake_case (`default_path`). */
+export type PathParams = { readonly kind: PathKind; readonly title: string; readonly defaultPath: string };
+
 export type AskOption = { readonly id: string; readonly title: string; readonly description: string };
 export type AskQuestion = {
   readonly id: string;
@@ -24,6 +33,9 @@ export type AskQuestion = {
   readonly multiple: boolean;
   readonly required: boolean;
   readonly options: readonly AskOption[];
+  readonly kind: QuestionKind;
+  /** Set for a `path` question. */
+  readonly path: PathParams | null;
 };
 
 type AskBase = { readonly askId: string; readonly callId: string; readonly turnId: string };
@@ -37,13 +49,21 @@ const readOption = (raw: unknown): AskOption | null => {
   return id === "" ? null : { id, title: asString(option["title"], id), description: asString(option["description"]) };
 };
 
+const readPath = (raw: unknown): PathParams => {
+  const params = asDict(raw);
+  return { kind: params["kind"] === PathKind.File ? PathKind.File : PathKind.Folder, title: asString(params["title"]), defaultPath: asString(params["default_path"]) };
+};
+
 const readQuestion = (raw: unknown): AskQuestion | null => {
   const question = asDict(raw);
   const id = asString(question["id"]);
   if (id === "") {
     return null;
   }
+  const kind = question["kind"] === QuestionKind.Path ? QuestionKind.Path : QuestionKind.Choice;
   return {
+    kind,
+    path: kind === QuestionKind.Path ? readPath(question["params"]) : null,
     id,
     title: asString(question["title"], id),
     description: asString(question["description"]),
@@ -158,13 +178,13 @@ export function reduceAnswer(state: AnswerState, event: AnswerEvent): AnswerStat
   }
 }
 
-/** Every required question has a choice or some text. */
+/** Every required question has a choice or some text; a `path` question may always be left empty (the model reads that as declined). */
 export function readyToAnswer(ask: OpenAsk, state: AnswerState): boolean {
   switch (ask.kind) {
     case AskKind.Approval:
       return true;
     case AskKind.Question:
-      return ask.questions.every((question) => !question.required || choiceOf(state, question.id).chosen.length > 0 || choiceOf(state, question.id).custom.trim() !== "");
+      return ask.questions.every((question) => !question.required || question.kind === QuestionKind.Path || choiceOf(state, question.id).chosen.length > 0 || choiceOf(state, question.id).custom.trim() !== "");
     default:
       return assertNever(ask, "ask kind");
   }

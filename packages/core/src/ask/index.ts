@@ -25,7 +25,10 @@ export {
   AiAskSchema,
   AiAskSubjectSchema,
   AiAskTooLarge,
+  AiPathKind,
+  AiPathParamsSchema,
   AiQuestionAskSchema,
+  AiQuestionKind,
   AiQuestionSchema,
   aiApprovalAccess,
   aiApprovalDuration,
@@ -42,6 +45,7 @@ export type {
   AiAskLimits,
   AiAskOption,
   AiAskSubject,
+  AiPathParams,
   AiQuestion,
   AiQuestionAsk,
 } from "./Asks";

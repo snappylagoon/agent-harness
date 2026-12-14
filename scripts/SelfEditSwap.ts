@@ -47,13 +47,25 @@ export function parsePreflight(stdout: string): { compatible: boolean; schemaVer
   return { compatible: report.old_build_tolerates && !report.downgrade_refused && report.dropped_columns.length === 0 && report.stored_version !== null && report.build_version >= report.stored_version, schemaVersion: report.build_version };
 }
 
-export type RealSwapOptions = { bunProgram: string; privateWorkingDirectory: string; sanitizedEnv: Readonly<Record<string, string>>; fence: NativePromotionFence; sessionId: string; timeoutMs?: number; storageWorker?: string };
+export type RealSwapOptions = { bunProgram: string; privateWorkingDirectory: string; sanitizedEnv: Readonly<Record<string, string>>; fence: NativePromotionFence; sessionId: string; timeoutMs?: number; storageWorker?: string;
+  /** Installed callers supply the registered whole closure; source-tree callers retain their explicit development path. */
+  storageManifest?: { path: string; digest: string } };
 export function realPorts(options: RealSwapOptions): SwapIo {
-  options = { ...options, sanitizedEnv: Object.freeze({ ...options.sanitizedEnv }) };
+  options = { ...options, sanitizedEnv: Object.freeze({ ...options.sanitizedEnv }), storageManifest: options.storageManifest && Object.freeze({ ...options.storageManifest }) };
   const timeoutMs = options.timeoutMs ?? 15_000;
   const worker = options.storageWorker ?? resolve(import.meta.dir, "selfedit/SwapStorageWorker.ts");
   const workerDigest = swapDigest(worker);
   const processes = new SelfEditSwapIoProcess(options.fence, options.sessionId, options.privateWorkingDirectory, options.sanitizedEnv);
+  const pinWorker = async () => {
+    if (options.storageManifest) {
+      const reference = options.storageManifest;
+      if (swapDigest(reference.path) !== reference.digest) throw new Error("swap_storage_registration_changed");
+      const bundle = scriptBundleFiles(reference.path);
+      if (bundle.entryPath !== worker || bundle.manifest.runtime.program !== options.bunProgram) throw new Error("swap_storage_registration_changed");
+      for (const file of bundle.files) await processes.pin(file.path, file.digest);
+      if (swapDigest(reference.path) !== reference.digest || JSON.stringify(scriptBundleFiles(reference.path)) !== JSON.stringify(bundle)) throw new Error("swap_storage_registration_changed");
+    } else await processes.pin(worker, workerDigest);
+  };
   const run = (program: string, args: readonly string[], signal: AbortSignal) => processes.run(program, args, signal, timeoutMs);
   const json = async (endpoint: PrivateEndpoint, path: string, signal: AbortSignal): Promise<unknown> => {
     const url = new URL(endpoint.url);
@@ -81,14 +93,14 @@ export function realPorts(options: RealSwapOptions): SwapIo {
       if (saved.kind === SwapArtifactKind.TrustedBunScript) for (const asset of scriptBundleFiles(path ?? saved.path).files) await processes.pin(asset.path, asset.digest);
     },
     storage: async (operation, source, destination, expected, signal) => {
-      await processes.pin(worker, workerDigest);
+      await pinWorker();
       const request = await processes.requestFile({ operation, source, destination, expected });
       const result = await run(options.bunProgram, ["--no-install", "--no-env-file", worker, "--request-file", request], signal);
       if (result.exitCode !== 0) throw new Error("swap_storage_failed");
       return snapshotProofSchema.parse(JSON.parse(result.stdout));
     },
     place: async (source, destination, expectedDigest, signal) => {
-      await processes.pin(worker, workerDigest);
+      await pinWorker();
       const request = await processes.requestFile({ operation: "place", source, destination, expectedDigest });
       const result = await run(options.bunProgram, ["--no-install", "--no-env-file", worker, "--request-file", request], signal);
       if (result.exitCode !== 0) throw new Error("swap_placement_failed");

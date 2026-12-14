@@ -13,6 +13,8 @@ const packages = packageFolders();
 
 /** A test that starts a fresh `bun` (a consumer outside the repository) is slow on a cold disk or under a full run: 5 s is too tight. */
 const SPAWN_TIMEOUT_MS = 60_000;
+/** The scan tests read every tracked source file: on a cold disk (first run in a fresh checkout) that takes 15 s, warm it takes under 1 s. */
+const SCAN_TIMEOUT_MS = 60_000;
 const scoped = (rest: string): string => `@${HARNESS_NAME}/${rest}`;
 
 // The public surface (docs/PUBLIC_API.md): a package exposes its entry modules and nothing else. A consumer, an example and the
@@ -25,7 +27,7 @@ describe("public entries", () => {
       .filter((ref) => !isHistorical(ref.file) && !isPublic(ref.target))
       .map((ref) => `${ref.file}: ${ref.specifier}`);
     expect(offenders).toEqual([]);
-  });
+  }, SCAN_TIMEOUT_MS);
 
   test("deep imports between library packages only shrink, per pair of packages", () => {
     const found: Record<string, number> = {};
@@ -37,18 +39,18 @@ describe("public entries", () => {
       }
     }
     expect(ratchetProblems("deepImport", found)).toEqual([]);
-  });
+  }, SCAN_TIMEOUT_MS);
 
   test("apps import public entries only, from day one: there is no ratchet", () => {
     const offenders = scanTracked(["apps"]).filter((ref) => !isPublic(ref.target)).map((ref) => `${ref.file}: ${ref.specifier}`);
     expect(offenders).toEqual([]);
-  });
+  }, SCAN_TIMEOUT_MS);
 
   test("a package never imports an app", () => {
     const names = appNames();
     const offenders = scanTracked(["packages"]).filter((ref) => names.includes(ref.specifier.split("/").slice(0, 2).join("/"))).map((ref) => `${ref.file}: ${ref.specifier}`);
     expect(offenders).toEqual([]);
-  });
+  }, SCAN_TIMEOUT_MS);
 });
 
 describe("the codemod", () => {

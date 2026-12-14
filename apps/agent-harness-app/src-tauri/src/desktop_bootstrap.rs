@@ -240,6 +240,31 @@ struct Record {
 fn failure() -> io::Error {
     io::Error::other("managed_desktop_bootstrap_unconfirmed")
 }
+/// Only the normal parent's actual CLOSED reply plus retained owner exit calls this.
+/// Delete the verified file object, never an unchecked path or a saved closed boolean.
+pub(crate) fn retire_registration(root:&Path,expected:&Registration)->io::Result<()>{
+    use std::{io::Read,os::windows::io::AsRawHandle};
+    #[link(name="kernel32")]unsafe extern "system"{fn SetFileInformationByHandle(file:*mut std::ffi::c_void,class:u32,data:*const std::ffi::c_void,size:u32)->i32;}
+    verify_restricted_root(root)?;
+    let _ancestors=crate::reviewed_artifact::pin_path(root)?;
+    let path=root.join("native-desktop-registration.json");crate::reviewed_artifact::safe_absolute(&path)?;
+    let mut file=OpenOptions::new().access_mode(0x80000000|0x10000).share_mode(1).custom_flags(0x00200000).open(path)?;
+    verify_private_file(&file)?;
+    if file.metadata()?.len()>16384{return Err(failure())}
+    let mut bytes=Vec::new();Read::by_ref(&mut file).take(16385).read_to_end(&mut bytes)?;
+    let record:Record=serde_json::from_slice(&bytes).map_err(|_|failure())?;
+    if registration(&record.resource)!=*expected||PathBuf::from(&record.resource.deployment_root).canonicalize()?!=root.canonicalize()?{return Err(failure())}
+    let delete:u32=1;
+    if unsafe{SetFileInformationByHandle(file.as_raw_handle(),4,(&delete as *const u32).cast(),4)}==0{return Err(std::io::Error::last_os_error())}Ok(())
+}
+pub(crate) fn script_directory(path:&Path)->io::Result<String>{
+    let value=path.to_str().ok_or_else(failure)?;
+    let normalized=value.strip_prefix("\\\\?\\").unwrap_or(value);
+    let script=PathBuf::from(normalized);
+    crate::reviewed_artifact::safe_absolute(&script)?;
+    if script.canonicalize()?!=path.canonicalize()?{return Err(failure())}
+    Ok(normalized.into())
+}
 fn text(path: &Path) -> io::Result<String> {
     path.to_str().map(str::to_string).ok_or_else(failure)
 }
@@ -364,6 +389,20 @@ fn directories(resource:&ResourceRecord,deadline:Instant)->io::Result<[String;3]
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn normal_registration_retirement_deletes_only_the_matching_private_file_object(){
+        let temporary=std::env::temp_dir();let root=temporary.join(format!("normal-registration-{}",random_reference().unwrap()));
+        assert_eq!(root.parent(),Some(temporary.as_path()));create_restricted_root(&root).unwrap();
+        let script=||ScriptRecord{program:"C:/fixture/bun.exe".into(),program_digest:"a".repeat(64),script:"C:/fixture/entry.js".into(),script_digest:"b".repeat(64),assets:vec![]};
+        let resource=ResourceRecord{pipe_name:"fixture".into(),owner:Process{pid:1,created_at:"1".into()},source_root:"C:/fixture/source".into(),deployment_root:root.canonicalize().unwrap().to_string_lossy().into(),source_file_id:"a".repeat(48),deployment_file_id:"b".repeat(48),source_directory_file_id:"c".repeat(48),deployment_directory_file_id:"d".repeat(48),deployment_id:format!("deployment:{}","d".repeat(48)),source_generation:1,generation:1};
+        let expected=registration(&resource);
+        let record=Record{version:1,tier:"trusted_bun_script".into(),client_tier:"desktop".into(),helper:ArtifactRecord{program:"C:/fixture/helper.exe".into(),digest:"a".repeat(64)},driver:script(),engine:script(),resource,stage:Stage::Prepared{}};
+        let path=root.join("native-desktop-registration.json");std::fs::write(&path,serde_json::to_vec(&record).unwrap()).unwrap();
+        let mut foreign=expected.clone();foreign.owner.created_at="2".into();
+        assert!(retire_registration(&root,&foreign).is_err());assert!(path.exists());
+        retire_registration(&root,&expected).unwrap();assert!(!path.exists());
+        assert!(root.is_absolute()&&root.parent()==Some(temporary.as_path()));std::fs::remove_dir_all(&root).unwrap();
+    }
     #[test]
     fn model_configuration_is_exact_finite_reference_only_json(){
         let valid=r#"{"version":1,"model":"deepseek:deepseek-flash","provider_id":"deepseek","credential_ref":"secret:env:DEEPSEEK_API_KEY","context_length":128000,"max_completion_tokens":8192,"max_output_tokens":2048}"#;

@@ -20,6 +20,9 @@ const capability = json("capabilities/default.json");
 describe("the sidecar is spelled the same everywhere", () => {
   test("packed artifact metadata grants no renderer permission to bypass native engine custody", () => {
     expect(config["bundle"].externalBin).toEqual([SIDECAR_PROGRAM]);
+    const windows = json("tauri.windows.conf.json");
+    expect(windows["bundle"].externalBin).toEqual([]);
+    expect(windows["bundle"].resources).toEqual({"resources/managed/":"managed/"});
     expect(capability["permissions"].some((permission: string | {identifier?:string}) => (typeof permission==="string"?permission:permission.identifier)==="shell:allow-spawn")).toBe(false);
     expect(capability["permissions"]).not.toContain("shell:allow-kill");
   });

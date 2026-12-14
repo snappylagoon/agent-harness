@@ -451,6 +451,10 @@ pub mod windows_owner {
         image_id: String,
     }
     impl DesktopClient {
+        pub fn wait_exited(&self,deadline:std::time::Instant)->io::Result<()> {
+            let timeout=deadline.checked_duration_since(std::time::Instant::now()).ok_or_else(||io::Error::other("client_wait_deadline"))?.as_millis().min(u32::MAX as u128) as u32;
+            match unsafe{WaitForSingleObject(self.process.as_raw_handle(),timeout)}{0=>Ok(()),_=>Err(io::Error::other("client_exit_unconfirmed"))}
+        }
         pub fn is_running(&self) -> bool {
             (unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) }) == 258
         }

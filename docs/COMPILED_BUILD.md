@@ -2,6 +2,14 @@
 
 `bun build --compile` can ship the host, the libSQL store and the extractors as one file (the desktop sidecar and the CLI). The measurements and the Tauri notes are in [specs/COMPILE_SPIKE.md](specs/COMPILE_SPIKE.md). This page is how to do it.
 
+## Windows local managed resources
+
+`bun run app:desktop:local:prepare` stages the fixed bootstrap-only controller, normal desktop engine, native owner and measured Bun runtime under `src-tauri/resources/managed/<content digest>`. Both JavaScript entries use `BuildSidecar --script --minify`; their complete relative asset closures and the normal model catalogue/system prompt are retained. The command accepts no alternate entry or packed-build option. `bun run app:desktop:local:build` prepares those resources and builds an embedded debug app with the ordinary Windows Tauri resource mapping, without creating an installer or signing artifacts.
+
+The build embeds the bounded installation descriptor in the native executable. The default Windows loader uses that compiled descriptor and the fixed resource directory, verifies and pins every selected artifact, and registers the existing bootstrap-only controller. A missing preparation, changed artifact, reparse path or unknown role refuses startup; a runtime record or environment manifest cannot supply replacement authority. The ordinary data directory remains the app data directory (or the existing explicit `AGENT_HARNESS_DATA_DIR` test override); native custody uses a separate `managed-desktop` child. The fixed normal engine selects the desktop plugin profile and real model catalogue rather than the consumer fake profile.
+
+This resource/build slice does not yet complete normal configured-provider availability: the separately reviewed normal provider handoff and ordinary person browser-consent integration remain required. Provider keys are removed from the Tauri launcher environment; the task-only acceptance publisher is not a normal secret broker. No full SelfEdit Driver, Source/Runtime/storage workers, scan endpoint or arbitrary source executor is installed by these commands. The [genuine browser acceptance report](specs/reports/2026-12-14-visible-deepseek-v2-verification.md) remains debug acceptance evidence, not a claim that the complete normal release is enabled.
+
 ## What a bundle cannot do, and the options that replace it
 
 A bundler follows `import` statements it can read. The harness imports some things by name or location at run time, so a program that is bundled hands them over as values.

@@ -167,12 +167,15 @@ pub fn pin_path(path: &Path) -> io::Result<Vec<File>> {
     safe_absolute(path)?;
     let mut pins = Vec::new();
     for ancestor in path.ancestors() {
+        let directory=std::fs::metadata(ancestor)?.is_dir();
         let file = OpenOptions::new()
             .read(true)
-            .share_mode(1)
+            // Directory writes include safe child publication. Denying DELETE still pins its name.
+            // Immutable regular files continue to deny both write and delete sharing.
+            .share_mode(if directory {3}else{1})
             .custom_flags(0x02200000)
             .open(ancestor)?;
-        if file.metadata()?.file_attributes() & 0x400 != 0 {
+        if file.metadata()?.file_attributes() & 0x400 != 0 || file.metadata()?.is_dir()!=directory {
             return Err(refused());
         }
         pins.push(file);

@@ -138,6 +138,13 @@ labs:
         architecture: { input_modalities: [text], output_modalities: [text], tokenizer: Qwen3 }
         top_provider: { max_completion_tokens: 16000 }
         supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p]
+      - id: qwen3.5-9b
+        name: "Qwen3.5 9B (local, Ollama)"
+        context_length: 262144
+        architecture: { input_modalities: [text, image], output_modalities: [text], tokenizer: Qwen3 }
+        top_provider: { max_completion_tokens: 8192 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p, reasoning]
+        reasoning: { mandatory: false, default_enabled: true, supported_efforts: [none, high] }
 
   # ── embeddings: the figures are the measured ones of docs/specs/reports/LIVE_BEDROCK_CHECK.md, not the cards' ─────────────────────────
   - id: amazon

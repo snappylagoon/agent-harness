@@ -27,6 +27,9 @@ plugins:
   # Without this row a catalogue that names a Bedrock provider (config/profiles/pc-aws-sso) lists no Bedrock model and answers unknown_provider.
   - id: bedrock
     module: "@agent-harness/plugin-providers/Bedrock"
+  # Ollama: a binding for a provider row with protocol ollama (the local server; models are discovered). The shipped catalogue lists one, so it needs this row.
+  - id: ollama
+    module: "@agent-harness/plugin-providers/Ollama"
   - id: own
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router

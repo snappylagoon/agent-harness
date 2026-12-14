@@ -30,3 +30,13 @@ labs:
         supported_parameters: [max_tokens, max_completion_tokens, tools, tool_choice, response_format, seed, structured_outputs, reasoning, reasoning_effort, verbosity]
         # OpenRouter model metadata, checked 2026-12-13. Deployment defaults override the upstream enabled default.
         reasoning: { mandatory: false, default_enabled: true, default_effort: medium, supported_efforts: [none, low, medium, high, xhigh, max] }
+  - id: qwen
+    name: Qwen
+    models:
+      - id: qwen3.5-9b
+        name: "Qwen3.5 9B (local, Ollama)"
+        context_length: 262144
+        architecture: { input_modalities: [text, image], output_modalities: [text], tokenizer: Qwen3 }
+        top_provider: { max_completion_tokens: 8192 }
+        supported_parameters: [max_tokens, stop, tools, tool_choice, temperature, top_p, reasoning]
+        reasoning: { mandatory: false, default_enabled: true, supported_efforts: [none, high] }

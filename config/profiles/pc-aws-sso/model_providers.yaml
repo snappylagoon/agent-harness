@@ -93,3 +93,11 @@ providers:
       # its card's ceiling of 8,000 output tokens is below the provider's default of 8,192
       - { id: deepseek.v3.2, lab_model: deepseek/deepseek-v3.2, key: deepseek32, pricing: { prompt: "0.00000074", completion: "0.00000222" }, overrides: { defaults: { max_output_tokens: 8000 } } }
 
+  # Ollama on this machine: models are discovered from the server (for example qwen3.5:9b). A local model thinks at length: off unless asked.
+  - id: ollama
+    protocol: ollama
+    connection: { base_url: "http://localhost:11434" }
+    model_source: discovered
+    model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
+    models:
+      - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local }

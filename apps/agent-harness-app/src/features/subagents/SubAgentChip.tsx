@@ -1,3 +1,4 @@
+import { ArchiveIcon } from "lucide-react";
 import { Suspense, lazy, useEffect } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -37,20 +38,20 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   const count = found.children.length;
   // With none, the chip is not there: forget a request to open it, so the first sub-agent does not arrive with the menu open.
   useEffect(() => {
-    if (found.loaded && count === 0) {
+    if (found.loaded && count === 0 && found.archived.length === 0) {
       closeSubAgentMenu();
     }
-  }, [found.loaded, count]);
-  if (found.state === null) {
+  }, [found.loaded, count, found.archived.length]);
+  if (found.state === null && found.archived.length === 0) {
     return null;
   }
   return (
     <Popover open={open} onOpenChange={(next) => (next ? openSubAgentMenu() : closeSubAgentMenu())}>
       <PopoverTrigger
-        render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state.state} className={toneOf(found.state)} />}>
-        <MarkIcon mark={markOf(found.state)} />
-        {countLabel(count)}
-        <span className="sr-only">{`, ${labelOf(found.state)}`}</span>
+        render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state?.state ?? "archived"} className={found.state === null ? "text-muted-foreground" : toneOf(found.state)} />}>
+        {found.state === null ? <ArchiveIcon /> : <MarkIcon mark={markOf(found.state)} />}
+        {found.state === null ? `Archived (${found.archived.length})` : countLabel(count)}
+        {found.state === null ? null : <span className="sr-only">{`, ${labelOf(found.state)}`}</span>}
       </PopoverTrigger>
       <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents">
         <Suspense fallback={null}>

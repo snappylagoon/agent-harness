@@ -278,8 +278,8 @@ import {
 } from "@agent-harness/sessions/services";
 import type { FileExtractors } from "@agent-harness/sessions/files/Extractor";
 import { recoverStaleTurns } from "@agent-harness/sessions/services/SessionRecovery";
-import { archiveExpiredSubAgents } from "@agent-harness/sessions/services/SessionSubAgentArchive";
-import { DEFAULT_SUBAGENT_TTL_SECONDS } from "@agent-harness/sessions/records/SubAgentLife";
+import { DEFAULT_SUBAGENT_TTL_SECONDS } from "@agent-harness/sessions";
+import { archiveExpiredSubAgents } from "@agent-harness/sessions/services";
 import { agentBindingHistory, bindAgent, getAgentBinding, unbindAgent } from "./methods/SessionAgents";
 import type { BindSessionAgentInput, BindSessionAgentOutput, GetSessionAgentInput, GetSessionAgentOutput, UnbindSessionAgentOutput } from "./methods/SessionAgents";
 import type { GenerateInput, GenerateOutput } from "@agent-harness/sessions/services/SessionGeneration";
@@ -1879,6 +1879,7 @@ class Host implements IHost {
     }
     if (loops.recovery !== false) {
       const given = loops.recovery?.workerGone ?? null;
+      const subAgentTtl = loops.recovery?.subAgentTtlSeconds ?? DEFAULT_SUBAGENT_TTL_SECONDS;
       const workerGone = previous === undefined ? given : async (workerId: string) => workerId === previous || (given !== null && (await given(workerId)));
       this.runner.start({
         name: HostLoop.Recovery,
@@ -1888,9 +1889,9 @@ class Host implements IHost {
           const result = await this.withEnv(async (env) => {
             const recovered = await recoverStaleTurns(env, { idleForSeconds: idle, workerGone });
             await releaseExpiredLeases(env);
-            const ttl = loops.recovery?.subAgentTtlSeconds ?? DEFAULT_SUBAGENT_TTL_SECONDS;
-            const archived = ttl > 0 ? await archiveExpiredSubAgents(env, { ttlSeconds: ttl }) : [];
-            void archived;
+            if (subAgentTtl > 0) {
+              await archiveExpiredSubAgents(env, { ttlSeconds: subAgentTtl });
+            }
             return recovered;
           });
           await this.automationDriver?.reconcile();

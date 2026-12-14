@@ -1338,7 +1338,8 @@ class Host implements IHost {
     this.automationDriver ??= new AutomationRunDriver({ transaction: work => this.withEnv(work), executor: createManagedExecutor(), activatedBundleSha256: null, workerId: this.worker, tenant: this.tenant, report: () => this.report({ kind: "failed", loop: HostLoop.Recovery, error: new Error("Automation effect reconciliation failed; inspect the session run status") }) });
     const driver = this.automationDriver;
     const bus = await this.bus() as StoredBus;
-    this.automationConsumer ??= await bus.consumer(`automation-${this.worker}`, [EventType.AutomationRunChanged, EventType.AutomationGrantChanged], event => {
+    this.automationConsumer ??= await bus.consumer(`automation-${this.worker}`, [EventType.AutomationRunChanged, EventType.AutomationGrantChanged, EventType.BrowserGrantChanged, EventType.SessionDeleted], async event => {
+      if (event.type === EventType.BrowserGrantChanged || event.type === EventType.SessionDeleted) { await this.browserAutomationRelay.reconcileFixtures(); return; }
       const runId = event.data["run_id"];
       if (typeof runId === "string") return driver.sync(runId);
       return driver.reconcile();
@@ -1861,6 +1862,7 @@ class Host implements IHost {
             return recovered;
           });
           await this.automationDriver?.reconcile();
+          await this.browserAutomationRelay.reconcileFixtures();
           return result;
         },
       });
@@ -2078,11 +2080,20 @@ class Host implements IHost {
 
   /** Idempotent: every caller, concurrent or later, gets the same promise and none returns before the disposal is done. */
   dispose(): Promise<void> {
+    if (this.disposal === null) {
+      const browser = this.browserAutomationRelay.cleanupStatus();
+      if (browser.retainedListeners > 0 || browser.retainedNativePages > 0) return this.browserAutomationRelay.closeInputs().then(() => {
+        const remaining = this.browserAutomationRelay.cleanupStatus();
+        if (remaining.retainedListeners > 0 || remaining.retainedNativePages > 0) throw new Error("browser cleanup unconfirmed; host disposal refused while exact native pages or fixture listeners remain");
+        return this.dispose();
+      });
+    }
     this.disposal ??= this.tearDown();
     return this.disposal;
   }
 
   private async tearDown(): Promise<void> {
+    await this.browserAutomationRelay.closeInputs();
     await this.automationConsumer?.stop();
     await this.automationDriver?.stopOwned();
     this.advance("dispose");

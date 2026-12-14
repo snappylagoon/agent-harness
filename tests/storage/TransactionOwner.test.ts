@@ -32,16 +32,24 @@ test.each(["begin", "commit"] as const)("a failed %s permits rollback, retry and
   expect(unit.open).toBe(false);
 });
 
-test("an uncertain rollback refuses queued owners instead of reusing the physical transaction", async () => {
+test.each(["explicit", "busy"] as const)("an uncertain %s rollback refuses queued statements and committed-log readers", async path => {
   const connection = new ConnectionTransactions();
   const first = new MikroUnit(manager("rollback").em, undefined, "sqlite", null, null, connection);
   await first.use(async () => undefined);
   const otherManager = manager();
   const other = new MikroUnit(otherManager.em, undefined, "sqlite", null, null, connection);
+  const readerManager = manager();
+  const reader = new MikroUnit(readerManager.em, undefined, "sqlite", null, null, connection);
   const queued = other.use(async () => undefined).then(() => null, error => error);
-  await expect(first.rollback()).rejects.toThrow("fixture rollback");
+  const subscription = reader.withSettledEventLog(async () => undefined).then(() => null, error => error);
+  const rollback = path === "explicit" ? first.rollback() : first.use(async () => {
+    throw Object.assign(new Error("fixture busy"), { code: "SQLITE_BUSY" });
+  });
+  await expect(rollback).rejects.toThrow("fixture rollback");
   expect((await queued).message).toBe("fixture rollback");
+  expect((await subscription).message).toBe("fixture rollback");
   expect(otherManager.calls).toEqual([]);
+  expect(readerManager.calls).toEqual([]);
 });
 
 test("an aborted queued event-log read never starts later and leaves the next owner usable", async () => {

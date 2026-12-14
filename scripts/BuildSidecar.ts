@@ -60,7 +60,8 @@ const result = await Bun.build({
   ...(scripted ? { target: "bun" as const, outdir: dirname(resolve(outfile)) } : { compile: { target, outfile: resolve(outfile) } }),
   minify: flag("--minify"),
   sourcemap: flag("--sourcemap") ? "inline" : "none",
-  define: { __BUILD_ID__: JSON.stringify(buildId) },
+  // Opt-in, dev builds only: AGENT_HARNESS_DEV_AWS_PROFILE bakes an AWS profile name and the builder's home folder into the bundle (docs/MODELS.md, "Profiles").
+  define: { __BUILD_ID__: JSON.stringify(buildId), __DEV_AWS__: JSON.stringify(scripted && (process.env["AGENT_HARNESS_DEV_AWS_PROFILE"] ?? "") !== "" ? `${process.env["AGENT_HARNESS_DEV_AWS_PROFILE"]}\n${process.env["USERPROFILE"] ?? ""}` : "") },
   // `candidate_view` loads playwright-core with a dynamic import only when a browser is asked for; it is a development tool and is not embedded
   external: ["playwright-core"],
   plugins: [

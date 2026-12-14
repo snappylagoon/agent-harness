@@ -2,6 +2,7 @@ import type { CommandHolds } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { selfEditJobStatus } from "@agent-harness/host";
+import { PresenceClientBound } from "@agent-harness/notifications";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
 import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
 
@@ -14,6 +15,7 @@ import { Download, Lines } from "./Context";
 import type { ByteRange, CallContext } from "./Context";
 import { ApiError } from "./Errors";
 import { requireEventScopes, subscribeEvents } from "./EventsStream";
+import { watchPresence } from "./PresenceWatch";
 import { hostEvents } from "./Streams";
 import type { StreamItem } from "./Streams";
 import { attachTerminal, shellView, watchTerminals } from "./Terminals";
@@ -526,7 +528,14 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings() }),
   "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(p.preferences) }),
   "presence.set": async (c, p) => {
-    c.host.setPresence({ clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null });
+    try {
+      c.host.setPresence({ caller: who(c), clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null, typing: p.typing ?? false });
+    } catch (error) {
+      if (error instanceof PresenceClientBound) {
+        throw new ApiError(AiErrorCode.PresenceClientBound as WireErrorCode, error.message);
+      }
+      throw error;
+    }
     return { ok: true };
   },
   // webhooks (scopes webhooks:read and webhooks:write are checked by the dispatcher from the method table)
@@ -568,6 +577,7 @@ export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
   "memory.watch": watchMemory,
   "events.subscribe": subscribeEvents,
   "host.events": (c) => hostEvents(c.host, c.signal),
+  "presence.watch": watchPresence,
   "terminals.attach": attachTerminal,
   "terminals.watch": watchTerminals,
 };

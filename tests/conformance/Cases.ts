@@ -396,7 +396,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.orchestrator.ensure", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "notifications.settings.get", params: () => ({}) },
   { method: "notifications.settings.set", params: () => ({ preferences: { turn_finished: { os: true } } }) },
-  { method: "presence.set", params: () => ({ clientId: FAKE, visible: true, focusedSessionId: null }) },
+  { method: "presence.set", params: () => ({ clientId: FAKE, visible: true, focusedSessionId: null, typing: false }) },
   { method: "webhooks.create", params: () => ({ url: "not a url", eventTypes: ["session.*"] }), error: "webhook_url_invalid" },
   { method: "webhooks.list", params: () => ({}) },
   { method: "webhooks.update", params: () => ({ id: FAKE, enabled: false }), error: "webhook_not_found" },
@@ -414,4 +414,4 @@ export const CASES: readonly Case[] = [
 ];
 
 /** The subscriptions: driven apart (they have no request, only events). */
-export const SUBSCRIPTIONS = ["turns.follow", "sessions.watch", "approvals.watch", "jobs.watch", "memory.watch", "host.events"] as const;
+export const SUBSCRIPTIONS = ["turns.follow", "sessions.watch", "approvals.watch", "jobs.watch", "memory.watch", "host.events", "presence.watch"] as const;

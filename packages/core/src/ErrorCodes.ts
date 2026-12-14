@@ -192,6 +192,8 @@ export const AiErrorCode = {
   UnsupportedContent: "unsupported_content",
   /** `turn_changes.undo`: a file changed since the turn ended, or another session works in the same folder; nothing was written. */
   TurnChangesConflict: "turn_changes_conflict",
+  /** `presence.set`: the client id is bound to another person (the API refuses it). */
+  PresenceClientBound: "presence_client_bound",
   UnsupportedKind: "unsupported_kind",
   UnsupportedModel: "unsupported_model",
   UnsupportedSetting: "unsupported_setting",

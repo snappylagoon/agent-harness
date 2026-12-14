@@ -390,7 +390,7 @@ describe("the watches", () => {
 
   test("jobs.watch and approvals.watch open for the owner, are refused to another person, and end when closed", async () => {
     const ann = world.rest("ann");
-    for (const stream of [ann.jobs.watch({ sessionId: world.ids.session }), ann.approvals.watch({ sessionId: world.ids.session }), ann.host.events({})]) {
+    for (const stream of [ann.jobs.watch({ sessionId: world.ids.session }), ann.approvals.watch({ sessionId: world.ids.session }), ann.host.events({}), ann.presence.watch({ sessionId: world.ids.session })]) {
       const reading = collect(stream);
       await new Promise((resolve) => setTimeout(resolve, 500));
       await reading.stop();
@@ -398,6 +398,7 @@ describe("the watches", () => {
     const bob = world.rest("bob");
     await expect(bob.jobs.watch({ sessionId: world.ids.session })[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: "session_not_found" });
     await expect(bob.approvals.watch({ sessionId: world.ids.session })[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: "session_not_found" });
+    await expect(bob.presence.watch({ sessionId: world.ids.session })[Symbol.asyncIterator]().next()).rejects.toMatchObject({ code: "session_not_found" });
   });
 });
 

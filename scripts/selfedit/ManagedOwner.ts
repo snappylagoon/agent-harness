@@ -100,6 +100,16 @@ export class NativeManagedOwner {
   }
   async acknowledgeDesktop(input: ManagedDesktopOffer, signal: AbortSignal): Promise<ManagedDesktopOffer> { return this.desktopAck("CLIENT_ACK", input, signal); }
   async assertDesktopAck(input: ManagedDesktopOffer, signal: AbortSignal): Promise<ManagedDesktopOffer> { return this.desktopAck("CLIENT_ACK_QUERY", input, signal); }
+  async waitDesktopAck(input:ManagedDesktopOffer,signal:AbortSignal):Promise<ManagedDesktopOffer>{
+    const expected=managedDesktopOffer(input);const lease=this.receipt;const scoped=AbortSignal.any([signal,AbortSignal.timeout(30000)]);
+    if(expected.owner.pid!==lease.owner.pid||expected.owner.createdAt!==lease.owner.createdAt||expected.sourceGeneration!==lease.sourceGeneration||expected.leaseGeneration!==lease.generation)throw new Error("managed_desktop_ack_scope_invalid");
+    const frame=`WAIT ${expected.sourceGeneration} ${expected.leaseGeneration} ${hex(expected.connectionRef)} ${expected.generation} ${expected.process.pid} ${expected.process.createdAt}`;
+    const result=await runSwapProcess({program:this.options.binary,args:["--owner-request",`${this.options.pipeName}-desktop-ack`,String(lease.owner.pid),lease.owner.createdAt,"30000"],workingDirectory:this.options.privateWorkingDirectory,env:{},input:frame,signal:scoped,timeoutMs:31000});
+    if(result.exitCode!==0||!result.stdout.trim().startsWith("ACK "))throw new Error("managed_desktop_ack_unconfirmed");
+    let actual:ManagedDesktopOffer;try{actual=managedDesktopOffer(JSON.parse(Buffer.from(result.stdout.trim().slice(4),"hex").toString("utf8")));}catch{throw new Error("managed_desktop_ack_unconfirmed");}
+    if(JSON.stringify(actual)!==JSON.stringify(expected))throw new Error("managed_desktop_ack_stale");
+    return this.assertDesktopAck(expected,scoped);
+  }
   private async desktopAck(command: string, input: ManagedDesktopOffer, signal: AbortSignal): Promise<ManagedDesktopOffer> {
     const expected = managedDesktopOffer(input);
     const reply = await this.request(this.desktopCommand(command, expected), signal);

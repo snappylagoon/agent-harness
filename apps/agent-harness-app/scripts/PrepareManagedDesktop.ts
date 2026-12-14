@@ -3,6 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, 
 import { join, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
+import { devAwsEnv, modelSource } from "./ModelSource";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
@@ -10,9 +11,9 @@ const resources = join(native, "resources/managed"), stage = join(resources, `st
 mkdirSync(stage, { recursive: true });
 const start = Date.now();
 const progress = (step: string) => console.log(`managed preparation ${step} elapsed=${Math.round((Date.now() - start) / 1000)}s`);
-async function run(step: string, program: string, args: string[], compilerSource?: string) {
+async function run(step: string, program: string, args: string[], compilerSource?: string, extraEnv: Record<string, string> = {}) {
   progress(step);
-  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd`, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}) }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
+  const child = Bun.spawn([program, ...args], { cwd: root, env: { SystemRoot: process.env.SystemRoot ?? "C:/Windows", PATH: `${join(homedir(), ".cargo/bin")};C:/Windows/system32;C:/Program Files/Git/cmd`, ...(compilerSource ? { NORMAL_PROVIDER_BUILD_SOURCE: compilerSource } : {}), ...extraEnv }, stdin: "ignore", stdout: "inherit", stderr: "inherit", windowsHide: true });
   const timer = setInterval(() => progress(step), 10000);
   const deadline = setTimeout(() => { console.error(`STALE: ${step}`); child.kill(); }, 120000);
   try { if (await child.exited !== 0) throw new Error(`managed preparation failed: ${step}`); } finally { clearInterval(timer); clearTimeout(deadline); }
@@ -21,17 +22,12 @@ const hash = (path: string) => createHash("sha256").update(readFileSync(path)).d
 const asset = (path: string) => ({ path: path.replaceAll("\\", "/"), digest: hash(join(stage, path)), bytes: Bun.file(join(stage, path)).size });
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   mkdirSync(join(stage, role));
-  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify"]);
+  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify"], undefined, role === "engine" ? devAwsEnv(process.env) : {});
 }
-// The engine runs with a cleared environment, so the model files are chosen here, at build time: AGENT_HARNESS_MODEL_LABS and
-// AGENT_HARNESS_MODEL_PROVIDERS (docs/MODELS.md, "Profiles") replace the shipped copies in config/.
-const modelSource = (name: string): string => {
-  const chosen = name === "model_labs.yaml" ? process.env["AGENT_HARNESS_MODEL_LABS"] : name === "model_providers.yaml" ? process.env["AGENT_HARNESS_MODEL_PROVIDERS"] : undefined;
-  if (chosen === undefined || chosen === "") return join(root, "config", name);
-  if (!existsSync(chosen)) throw new Error(`model file not found: ${chosen}`);
-  return chosen;
-};
-for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"]) copyFileSync(modelSource(name), join(stage, "engine", name));
+// The engine runs with a cleared environment, so the model files are chosen here, at build time (ModelSource.ts, docs/MODELS.md, "Profiles"):
+// AGENT_HARNESS_MODEL_LABS / AGENT_HARNESS_MODEL_PROVIDERS, or AGENT_HARNESS_MODEL_PROFILE=<name> for config/profiles/<name>/, replace the shipped copies in config/.
+for (const name of ["model_labs.yaml", "model_providers.yaml"] as const) copyFileSync(modelSource(root, name, process.env), join(stage, "engine", name));
+copyFileSync(join(root, "config", "system_prompt.md"), join(stage, "engine", "system_prompt.md"));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
 await run("compile native owner", join(homedir(), ".cargo/bin/rustc.exe"), ["--edition", "2021", "-O", join(root, "scripts/selfedit/PromotionLease.rs"), "-o", join(stage, "owner.exe")]);

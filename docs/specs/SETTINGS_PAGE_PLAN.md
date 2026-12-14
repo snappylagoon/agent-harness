@@ -1,6 +1,6 @@
 # The settings page: its own sidebar, the whole page for an option, grouped rows
 
-Status: proposed (7 Dec 2026), phases 1 to 3 being built on `feature/workspace-folders`.
+Status: phases 1 and 2 built; phase 3 pending (14 Dec 2026). Built: `RouteDef.sidebar` (the shell draws the route's sidebar in place of the session sidebar), `SettingsSidebar` with the Back link, the address `?tab=` as the selected option, the page header and scrolling column, and `features/settings/Group.tsx` (`SettingsCategory`, `SettingsGroup`, `SettingsRow`, `SettingsFact`) with `SettingsSections`, Host, Files and embedding and Experimental over it; tests in `tests/app/SettingsGroup.test.tsx`, `tests/app/SettingsNav.test.ts` and the settings scenarios of `tests/app/ScreensUi.tsx`. Phase 3 is a PENDING GATE not run by the swarm (native WebView2 proof): build the desktop app and drive it through WebView2, with screenshots of the sidebar and each kind of page, the back button and a saved setting.
 
 ## 1. What the user asked for
 
@@ -18,6 +18,8 @@ Status: proposed (7 Dec 2026), phases 1 to 3 being built on `feature/workspace-f
 ```
 
 ## 2. What exists
+
+_This section is the state before phases 1 and 2._
 
 | Piece | Today |
 |---|---|

@@ -3,21 +3,26 @@ import { z } from "zod";
 import { SelfEditParentMetadata as M, SelfEditParentPolicyState, selfEditCallerOf, selfEditParentRef, sumUsd, SelfEditRunRole, SelfEditUsageRole, selfEditUsageProvenanceSchema, SELF_EDIT_USAGE_MAX_PARENTS, SELF_EDIT_USAGE_MAX_CHILDREN } from "@agent-harness/core";
 import type { SelfEditJob, SelfEditUsageParent } from "@agent-harness/core";
 import { aiToolCallStateTerminal, AiGeneratedSchema, AiModelPurpose, AiCauseCode } from "@agent-harness/agent";
-import type { Session, SessionTurn } from "../records";
+import type { Session, SessionTurn, SessionOperationRun, SessionOperationAttempt, SessionMessageUsage } from "../records";
 import { HELD_TURN_STATES, sessionTurnStateTerminal } from "../records/Turn";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { UsageTotals } from "../repositories/Usage";
 import { aiUsageOf, attemptMessageId } from "../OperationRuns";
 import { splitAddress } from "../Usage";
-import { isOperationId, OPERATIONS } from "@agent-harness/core";
+import { isOperationId, OPERATIONS, selfEditTerminal, SelfEditPhase, OperationAttemptStatus } from "@agent-harness/core";
 
 export const SelfEditUsageState = { Priced: "priced", Unavailable: "unavailable" } as const;
 export const SelfEditUsageUnavailable = { Fence: "fence_changed", Parent: "parent_provenance", History: "history_incomplete", Descendant: "descendant_provenance", Unsettled: "descendant_unsettled", Ledger: "ledger_incomplete", Unpriced: "unpriced_usage", Bounds: "enumeration_bound", Read: "read_unavailable" } as const;
 type Reason = (typeof SelfEditUsageUnavailable)[keyof typeof SelfEditUsageUnavailable];
 /** Actual original binding input and env.worker; never a client-selected/latest-turn scope. */
 export interface SelfEditUsageContext { readonly parentTurnId: string; readonly startAttempt: number; readonly worker: string }
+export const SelfEditUsageScope = { AsOf: "as_of", Terminal: "terminal" } as const;
 export type SelfEditUsageResult = { readonly state: typeof SelfEditUsageState.Priced; readonly costUsd: string; readonly totals: UsageTotals; readonly turnIds: readonly string[]; readonly asOfParentTurnId: string; readonly asOfParentSeq: number }
   | { readonly state: typeof SelfEditUsageState.Unavailable; readonly reason: Reason };
+/** Settled database ledger evidence only; never proof that native consumers stopped. */
+export type SelfEditTerminalUsageResult = { readonly state: typeof SelfEditUsageState.Priced; readonly scope: typeof SelfEditUsageScope.Terminal; readonly costUsd: string; readonly totals: UsageTotals; readonly turnIds: readonly string[]; readonly turnSequences: readonly { readonly turnId: string; readonly seq: number }[] }
+  | { readonly state: typeof SelfEditUsageState.Unavailable; readonly reason: Reason };
+type UsageRead = { readonly scope: typeof SelfEditUsageScope.AsOf; readonly context: SelfEditUsageContext } | { readonly scope: typeof SelfEditUsageScope.Terminal };
 class Unavailable extends Error { constructor(readonly reason: Reason) { super(reason); } }
 function requireProof(value: unknown, reason: Reason): asserts value { if (!value) throw new Unavailable(reason); }
 function callerMatches(turn: SessionTurn, job: SelfEditJob): boolean {
@@ -31,11 +36,24 @@ function jsonObject(text: unknown): Record<string, unknown> | null {
 
 /** Committed ledger snapshot only. Caller owns the short reader UoW; no commit, pricing or budget decisions here. */
 export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, context: SelfEditUsageContext): Promise<SelfEditUsageResult> {
+  const result = await readUsage(unit, expectedJob, { scope: SelfEditUsageScope.AsOf, context });
+  return result.state === SelfEditUsageState.Unavailable || "asOfParentTurnId" in result ? result : { state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Read };
+}
+
+/** All canonical parents and descendants, after ledger-settled job completion. Caller owns the short reader UoW. */
+export async function readSelfEditTerminalUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob): Promise<SelfEditTerminalUsageResult> {
+  const result = await readUsage(unit, expectedJob, { scope: SelfEditUsageScope.Terminal });
+  return result.state === SelfEditUsageState.Unavailable || "turnSequences" in result ? result : { state: SelfEditUsageState.Unavailable, reason: SelfEditUsageUnavailable.Read };
+}
+
+async function readUsage(unit: ISessionUnitOfWork, expectedJob: SelfEditJob, mode: UsageRead): Promise<SelfEditUsageResult | SelfEditTerminalUsageResult> {
   try {
-    const job = structuredClone(expectedJob), held = { ...context };
+    const job = structuredClone(expectedJob), held = mode.scope === SelfEditUsageScope.AsOf ? { ...mode.context } : null;
     selfEditCallerOf(job);
     requireProof(isDeepStrictEqual(await unit.selfEditJobs.get(job.tenant, job.jobId), job), SelfEditUsageUnavailable.Fence);
-    requireProof(job.parentPolicy.state === SelfEditParentPolicyState.Captured && Number.isSafeInteger(job.attempt) && job.attempt > 0 && Number.isSafeInteger(held.startAttempt) && held.startAttempt > 0 && held.startAttempt <= job.attempt, SelfEditUsageUnavailable.Parent);
+    if (!held) requireProof(selfEditTerminal(job.phase) && job.phase !== SelfEditPhase.RecoveryRequired, SelfEditUsageUnavailable.Unsettled);
+    requireProof(job.parentPolicy.state === SelfEditParentPolicyState.Captured && Number.isSafeInteger(job.attempt) && job.attempt > 0, SelfEditUsageUnavailable.Parent);
+    if (held) requireProof(Number.isSafeInteger(held.startAttempt) && held.startAttempt > 0 && held.startAttempt <= job.attempt, SelfEditUsageUnavailable.Parent);
     const policy = job.parentPolicy;
     const rawHistory = job.usageProvenance;
     requireProof(rawHistory && rawHistory.parents.length > 0, SelfEditUsageUnavailable.History);
@@ -45,6 +63,8 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
     const root = await unit.sessions.get(job.sessionId);
     requireProof(root && root.tenant === job.tenant, SelfEditUsageUnavailable.Parent);
     const selected = new Map<string, SessionTurn>(), sessions = new Set<string>([root.id]);
+    const sequences = new Map<string, number>();
+    const operations = new Map<string, { runs: SessionOperationRun[]; attempts: Map<string, SessionOperationAttempt[]> }>();
     const recordedGeneration = new Map<string, ReturnType<typeof AiGeneratedSchema.parse>[]>();
     const turnsOf = async (session: Session) => {
       const timelines = await unit.timelines.ofSession(session.id);
@@ -76,25 +96,28 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
     }
     requireProof(associations.size === job.attempt, SelfEditUsageUnavailable.History);
     const currentAssociation = associations.get(job.attempt);
-    requireProof(currentAssociation?.parentTurnId === held.parentTurnId && currentAssociation.startAttempt === held.startAttempt && currentAssociation.worker === held.worker, SelfEditUsageUnavailable.Parent);
+    if (held) requireProof(currentAssociation?.parentTurnId === held.parentTurnId && currentAssociation.startAttempt === held.startAttempt && currentAssociation.worker === held.worker, SelfEditUsageUnavailable.Parent);
     const parents = [...parentRows.values()].sort((a, b) => a.id === b.id ? 0 : a.id < b.id ? -1 : 1);
-    const original = parents.find(turn => turn.id === policy.parentTurnId), active = parents.find(turn => turn.id === held.parentTurnId);
-    requireProof(original && original.externalRef === selfEditParentRef(job.jobId, policy.startAttempt) && active && active.externalRef === selfEditParentRef(job.jobId, held.startAttempt), SelfEditUsageUnavailable.Parent);
+    const original = parents.find(turn => turn.id === policy.parentTurnId), active = held ? parents.find(turn => turn.id === held.parentTurnId) : null;
+    requireProof(original && original.externalRef === selfEditParentRef(job.jobId, policy.startAttempt), SelfEditUsageUnavailable.Parent);
     const configuration = original.metadata[M.ConfigurationDigest];
     requireProof(typeof configuration === "string" && /^[a-f0-9]{64}$/.test(configuration) && parents.every(turn => turn.metadata[M.ConfigurationDigest] === configuration), SelfEditUsageUnavailable.Parent);
-    requireProof(HELD_TURN_STATES.includes(active.state) && active.cancelRequestedAt === null && await unit.turns.holderOf(active.id) === held.worker, SelfEditUsageUnavailable.Parent);
-    requireProof((await unit.turns.current(job.sessionId))?.id === active.id, SelfEditUsageUnavailable.Parent);
-    requireProof(parents.every(turn => turn.id === active.id || sessionTurnStateTerminal(turn.state)), SelfEditUsageUnavailable.Parent);
+    if (held) {
+      requireProof(active && active.externalRef === selfEditParentRef(job.jobId, held.startAttempt) && HELD_TURN_STATES.includes(active.state) && active.cancelRequestedAt === null && await unit.turns.holderOf(active.id) === held.worker, SelfEditUsageUnavailable.Parent);
+      requireProof((await unit.turns.current(job.sessionId))?.id === active.id, SelfEditUsageUnavailable.Parent);
+      requireProof(parents.every(turn => turn.id === active.id || sessionTurnStateTerminal(turn.state)), SelfEditUsageUnavailable.Parent);
+    } else requireProof(parents.every(turn => sessionTurnStateTerminal(turn.state) && turn.endedAt !== null), SelfEditUsageUnavailable.Unsettled);
 
     const inspect = async (turn: SessionTurn, session: Session, rootParent: boolean, depth = 0): Promise<void> => {
       requireProof(depth < 64 && selected.size < 16384, SelfEditUsageUnavailable.Bounds);
       requireProof(!selected.has(turn.id) && turn.sessionId === session.id && turn.tenant === job.tenant && callerMatches(turn, job), SelfEditUsageUnavailable.Descendant);
-      if (!rootParent) requireProof(sessionTurnStateTerminal(turn.state) && turn.endedAt !== null, SelfEditUsageUnavailable.Unsettled);
+      if (!rootParent || !held) requireProof(sessionTurnStateTerminal(turn.state) && turn.endedAt !== null, SelfEditUsageUnavailable.Unsettled);
       // A model failure may have an unreported attempted call. Priced earlier rows
       // prove only a partial amount, never that the failed attempt was free.
       requireProof(turn.causeCode !== AiCauseCode.ModelUnavailable && turn.errorCode !== AiCauseCode.ModelUnavailable, SelfEditUsageUnavailable.Ledger);
-      requireProof(await unit.events.last(turn.id) > 0, SelfEditUsageUnavailable.History);
-      selected.set(turn.id, turn);
+      const seq = await unit.events.last(turn.id);
+      requireProof(seq > 0, SelfEditUsageUnavailable.History); sequences.set(turn.id, seq);
+      selected.set(turn.id, structuredClone(turn));
       const messages = await unit.messages.ofTurns([turn.id]), calls = await unit.toolCalls.ofTurn(turn.id);
       requireProof(messages.length > 0, SelfEditUsageUnavailable.History);
       requireProof(messages.length <= 8192 && calls.length <= 4096, SelfEditUsageUnavailable.Bounds);
@@ -106,6 +129,7 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
       const children = await unit.sessions.childrenOf(session.id, { parentTurnId: turn.id });
       requireProof(children.length <= 4096, SelfEditUsageUnavailable.Bounds);
       for (const call of calls) {
+        if (!held) requireProof(aiToolCallStateTerminal(call.state), SelfEditUsageUnavailable.Unsettled);
         const from = messages.find(message => message.id === call.call.sourceMessageId)?.message.content[call.call.sourceContentIndex];
         requireProof(from?.kind === "tool_use" && from.toolUseId === call.toolUseId && from.name === call.call.name && isDeepStrictEqual(from.input, call.call.input), SelfEditUsageUnavailable.History);
         const owned = children.filter(child => child.parentCallId === call.callId);
@@ -147,8 +171,8 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
       const child = await unit.sessions.get(id);
       if (child?.parentSessionId === root.id) requireProof(history.children.some(entry => entry.binding.childSessionId === id), SelfEditUsageUnavailable.History);
     }
-    const asOfParentSeq = await unit.events.last(active.id);
-    const turnIds = [...selected.keys()].sort(), totals = await unit.usage.totalsOfTurns(turnIds), ledger = await unit.usage.callsOfTurns(turnIds);
+    const ledgerOrder = (a: SessionMessageUsage, b: SessionMessageUsage) => a.turnId === b.turnId ? a.messageId === b.messageId ? 0 : a.messageId < b.messageId ? -1 : 1 : a.turnId < b.turnId ? -1 : 1;
+    const turnIds = [...selected.keys()].sort(), totals = await unit.usage.totalsOfTurns(turnIds), ledger = (await unit.usage.callsOfTurns(turnIds)).sort(ledgerOrder);
     requireProof(ledger.length <= 65536, SelfEditUsageUnavailable.Bounds);
     requireProof(ledger.length === totals.messages, SelfEditUsageUnavailable.Ledger);
     requireProof(totals.unpricedMessages === 0 && ledger.every(row => row.priced && row.costUsd !== null), SelfEditUsageUnavailable.Unpriced);
@@ -161,13 +185,18 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
       // the live parent whose terminal usage projection does not exist yet.
       const runs = await unit.operationRuns.list({ sessionId: turn.sessionId, turnId: turn.id, limit: 4097 });
       requireProof(runs.length <= 4096, SelfEditUsageUnavailable.Bounds);
+      const attemptSnapshots = new Map<string, SessionOperationAttempt[]>();
+      operations.set(turn.id, { runs: structuredClone(runs), attempts: attemptSnapshots });
       const operationMessages = new Set<string>(), runIds = new Set<string>();
       for (const run of runs) {
         requireProof(!runIds.has(run.id) && run.tenant === job.tenant && run.sessionId === turn.sessionId && run.turnId === turn.id, SelfEditUsageUnavailable.Ledger);
         runIds.add(run.id);
+        if (!held) requireProof(run.finishedAt !== null, SelfEditUsageUnavailable.Unsettled);
         const attempts = await unit.operationRuns.attemptsFor(run.id);
+        attemptSnapshots.set(run.id, structuredClone(attempts));
         requireProof(attempts.length <= 4096 && operationMessages.size + attempts.length <= 65536, SelfEditUsageUnavailable.Bounds);
         for (const attempt of attempts) {
+          if (!held) requireProof(Object.values(OperationAttemptStatus).includes(attempt.status), SelfEditUsageUnavailable.Unsettled);
           const messageId = attemptMessageId(run.id, attempt.n), usage = aiUsageOf(attempt.usage), [provider, model] = splitAddress(attempt.model);
           requireProof(attempt.runId === run.id && Number.isSafeInteger(attempt.n) && attempt.n > 0 && !operationMessages.has(messageId), SelfEditUsageUnavailable.Ledger);
           const matches = rows.filter(row => row.messageId === messageId);
@@ -189,8 +218,26 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
       const settled = await unit.usage.totalsOfTurns([turn.id]);
       requireProof(turn.costUsd !== null && sumUsd([turn.costUsd]) === settled.costUsd && turn.unpricedMessages === settled.unpricedMessages && turn.inputTokens === settled.inputTokens && turn.outputTokens === settled.outputTokens && turn.cacheReadTokens === settled.cacheReadTokens && turn.cacheWriteTokens === settled.cacheWriteTokens, SelfEditUsageUnavailable.Ledger);
     }
+    requireProof(isDeepStrictEqual(await unit.selfEditJobs.get(job.tenant, job.jobId), job), SelfEditUsageUnavailable.Fence);
+    if (!held) requireProof(isDeepStrictEqual(await unit.usage.totalsOfTurns(turnIds), totals) && isDeepStrictEqual((await unit.usage.callsOfTurns(turnIds)).sort(ledgerOrder), ledger), SelfEditUsageUnavailable.Fence);
+    for (const turn of selected.values()) {
+      if (!held) {
+        const liveness = await unit.turns.liveness(turn.id);
+        requireProof(liveness && liveness.state === turn.state && sessionTurnStateTerminal(liveness.state) && isDeepStrictEqual(await unit.turns.get(turn.id), turn), SelfEditUsageUnavailable.Fence);
+        const snapshot = operations.get(turn.id)!;
+        requireProof(isDeepStrictEqual(await unit.operationRuns.list({ sessionId: turn.sessionId, turnId: turn.id, limit: 4097 }), snapshot.runs), SelfEditUsageUnavailable.Fence);
+        for (const run of snapshot.runs) requireProof(isDeepStrictEqual(await unit.operationRuns.attemptsFor(run.id), snapshot.attempts.get(run.id)), SelfEditUsageUnavailable.Fence);
+      }
+    }
+    for (const turn of selected.values()) requireProof(await unit.events.last(turn.id) === sequences.get(turn.id), SelfEditUsageUnavailable.Fence);
+    requireProof(isDeepStrictEqual(await unit.selfEditJobs.get(job.tenant, job.jobId), job), SelfEditUsageUnavailable.Fence);
+    const priced = { state: SelfEditUsageState.Priced, costUsd: totals.costUsd, totals: Object.freeze({ ...totals }), turnIds: Object.freeze(turnIds) };
+    if (!held) {
+      return Object.freeze({ ...priced, scope: SelfEditUsageScope.Terminal, turnSequences: Object.freeze(turnIds.map(turnId => Object.freeze({ turnId, seq: sequences.get(turnId)! }))) });
+    }
+    requireProof(active, SelfEditUsageUnavailable.Parent);
     const liveness = await unit.turns.liveness(active.id);
-    requireProof(isDeepStrictEqual(await unit.selfEditJobs.get(job.tenant, job.jobId), job) && await unit.turns.holderOf(active.id) === held.worker && await unit.events.last(active.id) === asOfParentSeq && liveness && HELD_TURN_STATES.includes(liveness.state) && liveness.cancelReason === null, SelfEditUsageUnavailable.Fence);
-    return Object.freeze({ state: SelfEditUsageState.Priced, costUsd: totals.costUsd, totals: Object.freeze({ ...totals }), turnIds: Object.freeze(turnIds), asOfParentTurnId: active.id, asOfParentSeq });
+    requireProof(await unit.turns.holderOf(active.id) === held.worker && liveness && HELD_TURN_STATES.includes(liveness.state) && liveness.cancelReason === null, SelfEditUsageUnavailable.Fence);
+    return Object.freeze({ ...priced, asOfParentTurnId: active.id, asOfParentSeq: sequences.get(active.id)! });
   } catch (error) { return { state: SelfEditUsageState.Unavailable, reason: error instanceof Unavailable ? error.reason : SelfEditUsageUnavailable.Read }; }
 }

@@ -3,6 +3,11 @@ import { selfEditSourceFailureCode, SelfEditSourceFailureCode as C } from "../..
 
 test.each([
   [new Error("self_edit_original_delegate_unavailable"), C.DelegateUnavailable],
+  [new Error("self_edit_original_tool_unavailable"), C.ToolUnavailable],
+  [new Error("self_edit_original_tool_denied"), C.ToolDenied],
+  [new Error("self_edit_original_tool_not_loaded"), C.ToolNotLoaded],
+  [new Error("self_edit_original_tool_unserved"), C.ToolUnserved],
+  [new Error("self_edit_original_tool_needs_approval"), C.ToolNeedsApproval],
   [new Error("Actual parent invocation is unavailable for delegation"), C.ParentInvocationUnavailable],
   [new Error("Configured parent delegate differs"), C.DelegateBindingRefused],
   [new Error("Delegation must name its committed running parent call"), C.ParentCallUncommitted],

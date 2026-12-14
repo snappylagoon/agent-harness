@@ -128,6 +128,9 @@ struct ResourceRecord {
     deployment_root: String,
     source_file_id: String,
     deployment_file_id: String,
+    source_directory_file_id:String,
+    deployment_directory_file_id:String,
+    deployment_id:String,
     source_generation: u64,
     generation: u64,
 }
@@ -279,10 +282,19 @@ fn registration(record: &ResourceRecord) -> Registration {
         generation: record.generation,
         source_file_id: record.source_file_id.clone(),
         deployment_file_id: record.deployment_file_id.clone(),
+        source_directory_file_id:record.source_directory_file_id.clone(),
+        deployment_directory_file_id:record.deployment_directory_file_id.clone(),
+        deployment_id:record.deployment_id.clone(),
     }
 }
 fn key(value: &str, deadline: Instant) -> io::Result<String> {
     digest(&mut value.as_bytes(), deadline)
+}
+fn directories(resource:&ResourceRecord,deadline:Instant)->io::Result<[String;3]>{
+    let response=command(resource,&["DIRECTORIES".into()],deadline)?;
+    let fields:Vec<_>=response.split(' ').collect();
+    if fields.len()!=6||fields[0]!="DIRECTORIES"||unhex(fields[1])?!=resource.source_root||unhex(fields[2])?!=resource.deployment_root||!fields[3..5].iter().all(|id|id.len()==48&&id.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b)))||fields[5].strip_prefix("deployment:")!=Some(fields[4]){return Err(failure())}
+    Ok([fields[3].into(),fields[4].into(),fields[5].into()])
 }
 
 #[cfg(test)]
@@ -326,6 +338,11 @@ mod tests {
             serde_json::to_string(&Stage::Prepared {}).unwrap(),
             r#"{"kind":"prepared"}"#
         );
+    }
+    #[test]
+    fn legacy_resource_cannot_acquire_directory_authority_from_generation_file_fields(){
+        let legacy=serde_json::json!({"pipeName":"fixture","owner":{"pid":1,"createdAt":"1"},"sourceRoot":"C:/task/source","deploymentRoot":"C:/task/deployment","sourceFileId":"a".repeat(48),"deploymentFileId":"b".repeat(48),"sourceGeneration":1,"generation":1});
+        assert!(serde_json::from_value::<ResourceRecord>(legacy).is_err());
     }
     #[test]
     fn relative_asset_contract_refuses_escape_and_unbounded_closure_before_io() {
@@ -482,6 +499,7 @@ pub(crate) fn bootstrap(
         {
             return Err(failure());
         }
+        if directories(&record.resource,deadline)?!=[record.resource.source_directory_file_id.clone(),record.resource.deployment_directory_file_id.clone(),record.resource.deployment_id.clone()]{return Err(failure())}
         // Reconnect only to the same OS-birth/DACL-verified custody process. Never adopt an OS engine.
         return Ok((registration(&record.resource), pins));
     }
@@ -565,6 +583,9 @@ pub(crate) fn bootstrap(
         deployment_root: text(&install.deployment_root)?,
         source_file_id: String::new(),
         deployment_file_id: String::new(),
+        source_directory_file_id:String::new(),
+        deployment_directory_file_id:String::new(),
+        deployment_id:String::new(),
         source_generation: parts[3].parse().map_err(|_| failure())?,
         generation: parts[4].parse().map_err(|_| failure())?,
     };
@@ -577,6 +598,8 @@ pub(crate) fn bootstrap(
     resource.deployment_root = unhex(roots[2])?;
     resource.source_file_id = roots[3].into();
     resource.deployment_file_id = roots[4].into();
+    let [source_directory_file_id,deployment_directory_file_id,deployment_id]=directories(&resource,deadline)?;
+    resource.source_directory_file_id=source_directory_file_id;resource.deployment_directory_file_id=deployment_directory_file_id;resource.deployment_id=deployment_id;
     let mut record = Record {
         version: 1,
         tier: "trusted_bun_script".into(),

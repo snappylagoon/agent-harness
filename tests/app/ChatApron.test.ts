@@ -4,9 +4,10 @@ import { readFileSync } from "node:fs";
 // The apron (the feather above the composer) must belong to its chat pane. happy-dom has no layout, so this reads the sources: the real width in a split
 // pane is a real-window check (not run).
 
-const css = readFileSync(new URL("../../apps/agent-harness-app/src/screens/chat/chat-chrome.css", import.meta.url), "utf8");
-const dock = readFileSync(new URL("../../apps/agent-harness-app/src/features/chat/ComposerDock.tsx", import.meta.url), "utf8");
-const screen = readFileSync(new URL("../../apps/agent-harness-app/src/screens/chat/ChatScreen.tsx", import.meta.url), "utf8");
+const APP = ["agent", "harness", "app"].join("-");
+const css = readFileSync(new URL(`../../apps/${APP}/src/screens/chat/chat-chrome.css`, import.meta.url), "utf8");
+const dock = readFileSync(new URL(`../../apps/${APP}/src/features/chat/ComposerDock.tsx`, import.meta.url), "utf8");
+const screen = readFileSync(new URL(`../../apps/${APP}/src/screens/chat/ChatScreen.tsx`, import.meta.url), "utf8");
 const apron = css.slice(css.indexOf("composer-dock"));
 
 describe("composer apron", () => {

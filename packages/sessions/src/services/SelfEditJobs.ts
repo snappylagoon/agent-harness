@@ -5,8 +5,9 @@ import { nextSelfEditState, SelfEditEventKind, SelfEditPhase, selfEditTerminal, 
 import { canConfigureTypes, type IAccessPolicy } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
+import type { ISecretRedactor } from "../secrets/SecretStore";
 
-export type SelfEditJobsOptions = { readonly uow: ISessionUnitOfWork; readonly tenant: string; readonly access: IAccessPolicy; readonly now?: () => Date };
+export type SelfEditJobsOptions = { readonly uow: ISessionUnitOfWork; readonly tenant: string; readonly access: IAccessPolicy; readonly now?: () => Date; readonly redactor?: Pick<ISecretRedactor, "scrub"> };
 export type SelfEditCommandInput = { readonly jobId: string; readonly commandId: string; readonly expectedRevision: number };
 /** Caller owns commit/rollback. This service requests work; effects and their verified facts belong to the runner. */
 export class SelfEditJobsService {
@@ -16,6 +17,8 @@ export class SelfEditJobsService {
     if (!parsed.success) throw new SessionRefused(AiErrorCode.SelfEditInvalid, "invalid self-edit request");
     const input = parsed.data;
     await this.session(caller, input.sessionId, true);
+    const serialized = JSON.stringify(input);
+    if (this.options.redactor && this.options.redactor.scrub(serialized) !== serialized) throw new SessionRefused(AiErrorCode.SelfEditInvalid, "self-edit requests cannot contain resolved secret values");
     const existing = await this.options.uow.selfEditJobs.byRequest(this.options.tenant, caller.id, input.requestId);
     if (existing) {
       const { requestId, sessionId, issueId, target, authorization, deadline } = existing;

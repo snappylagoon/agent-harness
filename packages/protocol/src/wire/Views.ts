@@ -919,6 +919,7 @@ export const Features = z.object({
   trace: z.boolean(),
   feed: z.boolean(),
   terminals: z.boolean().meta({ description: "Whether the host runs terminals (`terminals.enabled`); a client hides the terminal kind when false" }),
+  event_types: z.array(str).optional().meta({ description: "The `EventType` values the host publishes; absent on an old host (unknown: a client keeps its poll)" }),
 });
 
 export const Explained = z.object({

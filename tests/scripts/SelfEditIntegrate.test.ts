@@ -4,7 +4,7 @@ import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { runGit, trustedWorktreeGit } from "@agent-harness/plugin-projects";
-import { AiCallerSchema, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
+import { AiCallerSchema, SelfEditParentPolicyState as PS, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { EventType } from "@agent-harness/event-bus";
@@ -50,6 +50,7 @@ async function fixture(bulkFiles = 0) {
   writeFileSync(gate, 'import{readFileSync,writeFileSync}from"node:fs";if(process.env.S4_FIXTURE_FAIL_GATE==="1")process.exit(1);writeFileSync("artifact.bin",readFileSync("base.txt","utf8")+readFileSync("feature.txt","utf8"));');
   const binding = { childSessionId: "builder", childTurnId: "ct", parentTurnId: "pt", parentCallId: "pc", projectId: "p", workspaceId: "w", issueId: "i" };
   const job: SelfEditJob = { jobId, requestId: randomUUID(), tenant: "default", callerId: ann.id, sessionId: session.id, issueId: "i", attempt: 1, revision: 0,
+    callerKind: ann.kind, parentPolicy: { state: PS.Captured, parentTurnId: binding.parentTurnId, startAttempt: 1, policyDigest: "f".repeat(64) },
     deadline: new Date(Date.now() + 120000).toISOString(), leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [],
     target: { repoIdentity: git(["rev-parse", "--path-format=absolute", "--git-common-dir"], base), baseCheckout: base, baseRef: "refs/heads/main", capturedBaseSha, deploymentId: "fixture-deployment", deployedBuildId: "fixture-old" },
     authorization: { worktree: true, envCopy: false, localMerge: true, restart: true, executionMode: "trusted_same_user", commands: [

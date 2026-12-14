@@ -595,6 +595,10 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return this.request(jobResultText(job), { previous: previous ?? null });
   }
 
+  /** Existing configured delegates, with immutable descriptor copies and the original agent owners. */
+  get configuredDelegates(): readonly AiDelegate[] {
+    return Object.freeze(this.delegateList.map(delegate => Object.freeze({ ...delegate })));
+  }
   /** How many agents are stacked below this one: `0` with no delegates, else `1 +` its deepest delegate's (`Delegates.ts`). */
   get delegationDepth(): number {
     return delegationDepthOf(this.delegateList);
@@ -633,6 +637,13 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     const copy = Object.create(this) as AiAgent;
     Object.defineProperty(copy, "tools", { value: runtime });
     Object.defineProperty(copy, "catalog", { value: null });
+    return copy;
+  }
+
+  /** Keep this agent's configured owners while selecting the trusted turn harness. */
+  withHarness(harness: IAiHarness): AiAgent {
+    const copy = Object.create(this) as AiAgent;
+    Object.defineProperty(copy, "ownHarness", { value: harness, writable: true });
     return copy;
   }
 

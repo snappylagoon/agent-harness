@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { AiErrorCode, AiCallerSchema } from "@agent-harness/core";
+import { AiCallerKind, AiErrorCode, AiCallerSchema, SelfEditParentPolicyState as PS } from "@agent-harness/core";
 import { SelfEditPhase as P, SelfEditEventKind as E, type SelfEditFact, type SelfEditJob } from "@agent-harness/core/selfedit/State";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { SelfEditJobsService } from "@agent-harness/sessions/services/SelfEditJobs";
@@ -30,6 +30,34 @@ beforeEach(async () => {
 });
 afterEach(async () => { await uow?.rollback(); await store?.close(); });
 describe("durable self-edit jobs", () => {
+  test.each(Object.values(AiCallerKind))("%s caller kind survives storage replay and refuses same-id authority collision", async kind => {
+    const caller = AiCallerSchema.parse({ id: ann.id, kind });
+    const job = await service.create(caller, request()); await uow.commit();
+    const otherKind = kind === AiCallerKind.User ? AiCallerKind.Service : AiCallerKind.User;
+    await expect(service.create(AiCallerSchema.parse({ id: ann.id, kind: otherKind }), request())).rejects.toMatchObject({ code: AiErrorCode.SelfEditConflict });
+    await uow.rollback();
+    expect(await service.create(caller, request())).toMatchObject({ callerKind: kind, parentPolicy: { state: PS.Uncaptured }, revision: 0 });
+    expect((await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged]))).toHaveLength(1);
+    expect((await service.get(caller, job.jobId)).callerKind).toBe(kind);
+  });
+  test("policy capture and its notification roll back together, then replay after reopening", async () => {
+    let job = await service.create(ann, request());
+    job = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "reservation" } }, "validated"));
+    job = await service.apply(fact(job, { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/owned", branch: "job", receiptId: "prepared" } } }, "ready"));
+    await uow.commit();
+    const capture = fact(job, { kind: E.ParentPolicyCaptured, payload: { parentTurnId: "parent", startAttempt: 1, policyDigest: "f".repeat(64) } }, "captured");
+    await service.apply(capture); await uow.rollback();
+    expect((await service.get(ann, job.jobId)).parentPolicy).toEqual({ state: PS.Uncaptured });
+    expect(await uow.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(3);
+    await uow.commit();
+    const captured = await service.apply(capture); await uow.commit();
+    const other = await store.another(), unit = await other.unitOfWork() as MikroSessionUnitOfWork;
+    try {
+      const reopened = new SelfEditJobsService({ uow: unit, tenant: "default", access: new OwnerOnly("default") });
+      expect(await reopened.apply(capture)).toEqual(captured); await unit.commit();
+      expect(await unit.eventLog.read(0, 100, [EventType.SelfEditJobChanged])).toHaveLength(4);
+    } finally { await unit.rollback(); }
+  });
   test("a committed request survives reopening and identical create replays once", async () => {
     const first = await service.create(ann, request()); await uow.commit();
     await storage.close(); storage = await store.another();
@@ -129,6 +157,7 @@ describe("durable self-edit jobs", () => {
     job = await service.apply(fact(job, { kind: E.RequestValidated, payload: { reservationId: "res" } }, "validated"));
     job = await service.apply(fact(job, { kind: E.WorkspaceReady, payload: { workspace: { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" } } }, "ready"));
     const binding = { childSessionId: "child", childTurnId: "turn", parentTurnId: "parent", parentCallId: "call", projectId: "project", workspaceId: "w", issueId: issue.id };
+    job = await service.apply(fact(job, { kind: E.ParentPolicyCaptured, payload: { parentTurnId: binding.parentTurnId, startAttempt: 1, policyDigest: "f".repeat(64) } }, "policy"));
     job = await service.apply(fact(job, { kind: E.BuilderBound, payload: binding }, "bound"));
     await uow.commit();
     expect(await service.get(ann, job.jobId)).toMatchObject({ builder: { state: "bound", binding } });
@@ -137,6 +166,7 @@ describe("durable self-edit jobs", () => {
     expect(cancelled).toMatchObject({ phase: P.Cancelling, checkpoint: { builder: { state: "bound", binding } } });
   });
   test.each([
+    { callerKind: AiCallerKind.Service },
     { target: { ...request().target, token: "canary" } }, { authorization: { ...request().authorization, token: "canary" } },
     { sessionId: "\n" }, { target: { ...request().target, baseRef: "HEAD" } }, { deadline: "2020-01-01T00:00:00.000Z" },
     { authorization: { ...request().authorization, executionMode: undefined } },

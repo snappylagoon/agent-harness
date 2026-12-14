@@ -19,7 +19,8 @@ Feature: memory_search is a plugin of the registry, configured in a plugins file
       """
 
   Scenario Outline: the model searches the tenant's facts through a plugins row, and finds what its caller may see
-    Given the extra plugin "memory" from "$REPO/packages/plugin-tools/src/Memory.ts" with the options "{\"tenant\":\"main-$TENANT\",\"scope\":<scope>}"
+    Given the host acts in the tenant "main-$TENANT"
+    And the extra plugin "memory" from "$REPO/packages/plugin-tools/src/Memory.ts" with the options "{\"tenant\":\"main-$TENANT\",\"scope\":<scope>}"
     And the provider "fake" replies:
       """
       - "Noted."

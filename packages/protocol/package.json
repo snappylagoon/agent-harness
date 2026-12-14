@@ -13,6 +13,7 @@
     "./DelegateResults": "./src/DelegateResults.ts",
     "./LocalUrl": "./src/LocalUrl.ts",
     "./PanePlacement": "./src/PanePlacement.ts",
+    "./AutomationExecution": "./src/AutomationExecution.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

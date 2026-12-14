@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 const FLAG: &str = "--managed-desktop-fixture";
+#[cfg(all(windows,debug_assertions))]
+#[path="native_fixture_evidence.rs"]mod evidence;
 #[cfg(all(test,windows,debug_assertions))]
 #[path="../../../../tests/scripts/fixtures/WindowsReparse.rs"]mod fixture_reparse;
 fn scoped_path(root: &Path, path: &Path) -> bool {
@@ -34,10 +36,10 @@ pub(crate) struct Selection {
     pub window: Option<FixtureWindow>,
 }
 #[derive(Clone)]
-pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>}
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>,#[cfg(all(windows,debug_assertions))]_evidence:Option<std::sync::Arc<evidence::Sink>>}
 enum MainProof{Pending,#[cfg(windows)]Verified(crate::browser::BrowserViewAttestation),Refused(#[cfg(windows)]Option<crate::browser::BrowserViewAttestation>)}
 fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool,root:PathBuf)->io::Result<FixtureWindow>{
-    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending))})
+    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending)),#[cfg(all(windows,debug_assertions))]_evidence:None})
 }
 impl FixtureWindow{
     #[cfg(windows)]
@@ -228,7 +230,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
         engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
     }
-    let window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden,root.clone())?;
+    let mut window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden,root.clone())?;
     let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
         helper: ReviewedArtifact {
             path: record.helper.program,
@@ -241,7 +243,9 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         working_directory: working,
         engine_args,
         build_id: record.build_id,
-    })?;Ok((state,window))
+    })?;
+    window._evidence=Some(evidence::Sink::install(&root)?);
+    Ok((state,window))
 }
 #[cfg(test)]
 mod tests {

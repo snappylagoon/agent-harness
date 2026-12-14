@@ -12,13 +12,6 @@ export const sessionTitle = (row: SessionRow): string => row.title ?? "Untitled 
 
 export const modelOf = (row: SessionRow): string | null => row.labels[MODEL_LABEL] ?? null;
 
-/** Two letters for the agent's badge: the first letters of its first two words (`atlas-agentic-platform` is `AA`), else its first two characters. */
-export function agentInitials(agentRef: string): string {
-  const words = agentRef.split(/[^A-Za-z0-9]+/).filter((word) => word !== "");
-  const letters = words.length > 1 ? `${words[0]![0]}${words[1]![0]}` : (words[0] ?? "?").slice(0, 2);
-  return letters.toUpperCase();
-}
-
 /** Does the row fit what was typed? Every word must appear in the title, the agent, the model or the id (case does not matter). */
 export function matchesQuery(row: SessionRow, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");

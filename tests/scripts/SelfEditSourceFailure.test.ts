@@ -2,6 +2,14 @@ import { expect, test } from "bun:test";
 import { selfEditSourceFailureCode, SelfEditSourceFailureCode as C } from "../../scripts/selfedit/Source";
 
 test.each([
+  [new Error("self_edit_binding_redactor_refused"), C.BindingRedactorRefused],
+  [new Error("self_edit_binding_current_refused"), C.BindingCurrentRefused],
+  [new Error("self_edit_binding_frame_refused"), C.BindingFrameRefused],
+  [new Error("self_edit_binding_credentials_refused"), C.BindingCredentialsRefused],
+  [new Error("self_edit_binding_policy_refused"), C.BindingPolicyRefused],
+  [new Error("self_edit_binding_recovery_refused"), C.BindingRecoveryRefused],
+  [new Error("self_edit_binding_grant_refused"), C.BindingGrantRefused],
+  [new Error("self_edit_binding_credentials_refused synthetic_private_canary"), C.DriverRefused],
   [new Error("self_edit_original_delegate_unavailable"), C.DelegateUnavailable],
   [new Error("self_edit_original_tool_unavailable"), C.ToolUnavailable],
   [new Error("self_edit_original_tool_denied"), C.ToolDenied],

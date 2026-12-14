@@ -80,6 +80,41 @@ pub(crate) struct DesktopInstall {
     pub working_directory: PathBuf,
     pub engine_args: Vec<String>,
     pub build_id: String,
+    pub acceptance:Option<ModelAcceptanceInstall>,
+}
+#[derive(Clone)]
+pub(crate) struct ModelAcceptanceInstall{
+    pub directory:PathBuf,
+    pub configuration:ReviewedArtifact,
+    pub manifest:ReviewedArtifact,
+    pub publisher_name:String,
+    pub publisher:ProcessIdentity,
+    pub task_id:String,
+}
+#[derive(Serialize,Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ModelConfiguration{version:u8,model:String,provider_id:String,credential_ref:String,context_length:u64,max_completion_tokens:u64,max_output_tokens:u64}
+fn validate_model_configuration(bytes:&[u8])->io::Result<()>{
+    let value:ModelConfiguration=serde_json::from_slice(bytes).map_err(|_|failure())?;
+    if bytes.len()>4096||value.version!=1||value.model!="deepseek:deepseek-flash"||value.provider_id!="deepseek"||value.credential_ref!="secret:env:DEEPSEEK_API_KEY"||value.context_length==0||value.context_length>1048576||value.max_completion_tokens==0||value.max_completion_tokens>393216||value.max_completion_tokens>value.context_length||value.max_output_tokens==0||value.max_output_tokens>8192||value.max_output_tokens>value.max_completion_tokens||serde_json::to_vec(&value).map_err(|_|failure())?!=bytes{return Err(failure())}Ok(())
+}
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]struct ManifestRuntime{program:PathBuf,digest:String}
+#[derive(Deserialize)]
+#[serde(rename_all="camelCase",deny_unknown_fields)]
+struct ModelManifest{version:u8,tier:String,build_id:String,runtime:ManifestRuntime,entry:ScriptAsset,assets:Vec<ScriptAsset>}
+impl ModelAcceptanceInstall{
+    fn closure(&self,engine:&ScriptInstall,build_id:&str,deadline:Instant)->io::Result<crate::supervisor::acceptance_credential::EngineClosure>{
+        use crate::supervisor::acceptance_credential::{ClosureEntry,EngineClosure};
+        if self.configuration.path.file_name()!=Some(std::ffi::OsStr::new("configuration.json"))||self.configuration.path.parent().ok_or_else(failure)?.canonicalize()?!=self.directory.canonicalize()?{return Err(failure())}
+        let mut manifest=self.manifest.pin(deadline)?;let mut config=self.configuration.pin(deadline)?;
+        validate_model_configuration(&config.private_bytes(4096)?)?;
+        let manifest:ModelManifest=serde_json::from_slice(&manifest.private_bytes(65536)?).map_err(|_|failure())?;
+        let root=self.manifest.path.parent().ok_or_else(failure)?;
+        if manifest.version!=1||manifest.tier!="trusted_bun_script"||manifest.build_id!=build_id||manifest.runtime.program.canonicalize()?!=engine.runtime.path.canonicalize()?||manifest.runtime.digest!=engine.runtime.digest||root.join(&manifest.entry.path).canonicalize()?!=engine.script.path.canonicalize()?||manifest.entry.digest!=engine.script.digest||manifest.assets!=engine.assets{return Err(failure())}
+        let entry=|value:ScriptAsset|ClosureEntry{path:value.path,digest:value.digest,bytes:value.bytes};
+        Ok(EngineClosure{manifest:self.manifest.clone(),runtime:ReviewedArtifact{path:manifest.runtime.program,digest:manifest.runtime.digest},build_id:manifest.build_id,entry:entry(manifest.entry),assets:manifest.assets.into_iter().map(entry).collect(),configuration:self.configuration.clone(),acceptance_directory:self.directory.clone()})
+    }
 }
 impl DesktopInstall {
     pub(crate) fn pin_artifacts(
@@ -95,6 +130,11 @@ impl DesktopInstall {
         let mut artifacts = vec![self.helper.clone()];
         artifacts.extend(driver.artifacts()?);
         artifacts.extend(self.engine.artifacts()?);
+        if let Some(model)=&self.acceptance{
+            // Validate the same complete closure in the desktop before controller READY.
+            let _proof=model.closure(&self.engine,&self.build_id,deadline)?.pin(deadline)?;
+            artifacts.extend([model.manifest.clone(),model.configuration.clone()]);
+        }
         let pins = artifacts
             .iter()
             .map(|artifact| artifact.pin(deadline))
@@ -301,6 +341,12 @@ fn directories(resource:&ResourceRecord,deadline:Instant)->io::Result<[String;3]
 mod tests {
     use super::*;
     #[test]
+    fn model_configuration_is_exact_finite_reference_only_json(){
+        let valid=r#"{"version":1,"model":"deepseek:deepseek-flash","provider_id":"deepseek","credential_ref":"secret:env:DEEPSEEK_API_KEY","context_length":128000,"max_completion_tokens":8192,"max_output_tokens":2048}"#;
+        assert!(validate_model_configuration(valid.as_bytes()).is_ok());
+        for value in [valid.replace("secret:env:DEEPSEEK_API_KEY","literal-key"),valid.replace("128000","0"),valid.replace("8192","9999999"),valid.replace("}",",\"provider_id\":\"deepseek\"}"),valid.replace("}",",\"other\":1}"),format!("{valid}\n")]{assert!(validate_model_configuration(value.as_bytes()).is_err())}
+    }
+    #[test]
     fn missing_driver_refuses_before_files_or_processes() {
         let absent = ReviewedArtifact {
             path: PathBuf::from("fixture-must-not-be-inspected"),
@@ -319,6 +365,7 @@ mod tests {
             working_directory: PathBuf::new(),
             engine_args: vec![],
             build_id: "fixture".into(),
+            acceptance:None,
         };
         let error = match bootstrap(&install, Instant::now()) {
             Ok(_) => panic!("missing driver accepted"),

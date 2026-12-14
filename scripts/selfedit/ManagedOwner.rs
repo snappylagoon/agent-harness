@@ -1,6 +1,7 @@
 //! Private, same-process extension of PromotionLease. Not an installed production launcher.
 use super::managed_browser::{BrowserCustody, DesktopClientSlot};
 use super::native::{
+    acceptance_credential::{AcceptanceGate,AcceptanceScope,EngineClosure,ClosureEntry,ConsumedEngineGrant},
     managed_engine::{observe_recorded_job, JobObservation, ManagedEngine, ManagedLaunch},
     windows_owner::{
         held_file_identity, verify_private_file, verify_restricted_root, DesktopClient,
@@ -205,6 +206,7 @@ struct Live {
     private_token: String,
     client_offer: Option<ClientOffer>,
     bootstrap: bool,
+    _acceptance_grant:Option<ConsumedEngineGrant>,
 }
 struct ClientOffer {
     metadata: String,
@@ -320,9 +322,11 @@ struct Owner<'a> {
     browser: BrowserCustody,
     readiness: ControllerPublisher,
     pins: Vec<File>,
+    acceptance:AcceptanceGate,
 }
 impl Owner<'_> {
     fn begin_browser_cleanup(&mut self, deadline: Instant) -> io::Result<String> {
+        self.acceptance.revoke();
         let Some(live) = self.live.as_ref() else {
             return if self.browser.bootstrap().is_none() {
                 Ok("CLEAN".into())
@@ -481,6 +485,17 @@ impl Owner<'_> {
             }
         }
         match p[4] {
+            "ACCEPTANCE_KEY_BIND" if p.len()>=22=>{
+                let desktop={let slot=self.desktop_client.lock().map_err(|_|refused())?;let desktop=slot.as_ref().filter(|client|client.accepts(caller)).ok_or_else(refused)?;DesktopClient::open(&desktop.identity())?};
+                let count=usize::try_from(number(p[21])?).map_err(|_|refused())?;
+                if count>32||p.len()!=22+count*3{return Err(refused())}
+                let assets=p[22..].chunks_exact(3).map(|p|Ok(ClosureEntry{path:unhex(p[0])?,digest:p[1].into(),bytes:number(p[2])?})).collect::<io::Result<Vec<_>>>()?;
+                let artifact=|path:&str,digest:&str|->io::Result<_>{Ok(super::native::reviewed_artifact::ReviewedArtifact{path:unhex(path)?.into(),digest:digest.into()})};
+                let closure=EngineClosure{manifest:artifact(p[10],p[11])?,runtime:artifact(p[12],p[13])?,build_id:p[14].into(),entry:ClosureEntry{path:unhex(p[15])?,digest:p[16].into(),bytes:number(p[17])?},assets,configuration:artifact(p[18],p[19])?,acceptance_directory:unhex(p[20])?.into()}.pin(deadline)?;
+                let scope=AcceptanceScope{task_id:p[5].into(),launch_key:p[6].into(),engine_manifest_digest:p[11].into(),configuration_digest:p[19].into(),source_directory_file_id:held_file_identity(&self.source_directory)?.1,deployment_directory_file_id:held_file_identity(&self.deployment_directory)?.1,source_generation:self.sg,deployment_generation:self.dg};
+                self.acceptance.bind(scope,closure,id(p[7])?.into(),ProcessIdentity{pid:u32::try_from(number(p[8])?).map_err(|_|refused())?,created_at:birth_number(p[9])?},desktop,deadline)?;
+                Ok("KEY_PENDING".into())
+            }
             "DRIVER_ENDPOINT" if p.len() == 9 => {
                 let controller = self.controller.as_ref().ok_or_else(refused)?;
                 if !matches!(controller.phase()?, ControllerPhase::Bootstrapped)
@@ -509,6 +524,7 @@ impl Owner<'_> {
             "BROWSER_DRAIN" if p.len() == 5 => self.begin_browser_cleanup(deadline),
             "BROWSER_REVOKE" if p.len() == 5 => {
                 self.browser.assert_desktop(caller)?;
+                self.acceptance.revoke();
                 self.browser.close_inputs()?;
                 Ok("BROWSER_REVOKED".into())
             }
@@ -517,6 +533,7 @@ impl Owner<'_> {
                 if self.browser.requires_cleanup()? {
                     return Err(refused());
                 }
+                self.acceptance.revoke();
                 let live = self
                     .live
                     .as_mut()
@@ -614,6 +631,7 @@ impl Owner<'_> {
                     changed
                 };
                 if changed {
+                    self.acceptance.revoke();
                     self.browser.close_inputs()?;
                     self.desktop.0.lock().map_err(|_| refused())?.acknowledged = None;
                 }
@@ -672,6 +690,7 @@ impl Owner<'_> {
                     {
                         return Err(refused());
                     }
+                    self.acceptance.revoke();
                 }
                 id(p[5])?;
                 number(p[6])?;
@@ -820,6 +839,11 @@ impl Owner<'_> {
                     .iter()
                     .map(|v| unhex(v))
                     .collect::<io::Result<Vec<_>>>()?;
+                let model=argv.windows(2).any(|p|p[0]=="--browser-acceptance-mode"&&p[1]=="model");
+                let acceptance=if model{
+                    if p[4]!="LAUNCH_BOOTSTRAP"{return Err(refused())}
+                    Some(self.acceptance.consume(self.sg,self.dg,&launch_id,caller,Path::new(&program),&argv)?)
+                }else{None};
                 verify_restricted_root(Path::new(&cwd))?;
                 let pins = super::native::reviewed_artifact::pin_path(Path::new(&program))?;
                 if !pins.first().ok_or_else(refused)?.metadata()?.is_file() {
@@ -850,6 +874,7 @@ impl Owner<'_> {
                         bootstrap: p[4] == "LAUNCH_BOOTSTRAP",
                         owner_ref: Some(&self.browser.owner_ref),
                         browser_bootstrap: browser_bootstrap.as_deref(),
+                        engine_credential:acceptance.as_ref().map(|(credential,_)|credential),
                     },
                     deadline,
                     |birth| {
@@ -881,6 +906,7 @@ impl Owner<'_> {
                     private_token: token,
                     client_offer: None,
                     bootstrap: p[4] == "LAUNCH_BOOTSTRAP",
+                    _acceptance_grant:acceptance.map(|(_,grant)|grant),
                 });
                 let live = self.live.as_mut().unwrap();
                 live.listening = match live.engine.read_metadata(deadline){Ok(value)=>value,Err(error)=>{
@@ -904,6 +930,7 @@ impl Owner<'_> {
                 {
                     return Err(refused());
                 }
+                self.acceptance.revoke();
                 if self
                     .live
                     .as_ref()
@@ -1204,6 +1231,7 @@ impl Owner<'_> {
                 }
             }
             "SHUTDOWN" if p.len() == 5 => {
+                self.acceptance.revoke();
                 if self.browser.requires_cleanup()? {
                     return self.begin_browser_cleanup(deadline);
                 }
@@ -1239,6 +1267,7 @@ impl Owner<'_> {
                     if !previous.engine.main_exited() || previous.engine.active_processes()? != 0 {
                         return Err(refused());
                     }
+                    self.acceptance.revoke();
                     self.controller = None;
                 }
                 if let Some(controller) = &self.controller {
@@ -1311,6 +1340,7 @@ impl Owner<'_> {
                         bootstrap: false,
                         owner_ref: None,
                         browser_bootstrap: None,
+                        engine_credential:None,
                     },
                     deadline,
                     |birth| {
@@ -1670,6 +1700,19 @@ pub fn serve(
         initialize_counter(&mut endpoint)?;
     }
     let desktop_client = Arc::new(Mutex::new(desktop_client));
+    let acceptance=AcceptanceGate::default();
+    let key_wait=acceptance.clone();let key_desktop=desktop_client.clone();
+    let mut key_pipe=RestrictedPipe::create(&format!("{name}-acceptance-key"))?;
+    thread::spawn(move||loop{
+        let _=key_pipe.exchange_from(Instant::now()+Duration::from_secs(31),|frame,caller|{
+            let result=(||->io::Result<()>{
+                let p:Vec<_>=frame.split(' ').collect();if p.len()!=5||p[0]!="KEY_WAIT"{return Err(refused())}
+                let(sg,dg,timeout)=(number(p[1])?,number(p[2])?,number(p[4])?);if timeout==0||timeout>25000{return Err(refused())}
+                {let slot=key_desktop.lock().map_err(|_|refused())?;if !slot.as_ref().is_some_and(|desktop|desktop.accepts(&caller)){return Err(refused())}}
+                key_wait.wait(sg,dg,p[3],&caller,Instant::now()+Duration::from_millis(timeout))
+            })();if result.is_ok(){"KEY_READY".into()}else{"KEY_REFUSED".into()}
+        });
+    });
     let browser = BrowserCustody::new(name, &identity, desktop_client.clone())?;
     let mut owner = Owner {
         root,
@@ -1689,6 +1732,7 @@ pub fn serve(
         browser,
         readiness,
         pins: Vec::new(),
+        acceptance,
     };
     println!("MANAGED");
     io::stdout().flush()?;

@@ -1,10 +1,13 @@
 //! Task-only, std-only one-shot transport. No production installer or launch path activates it.
 //! The caller must bind the returned scope to the current held native registration and complete
 //! immutable engine closure before launch. This module never accepts a credential name or env map.
+use super::reviewed_artifact::{PinnedArtifact, ReviewedArtifact};
 use super::windows_owner::{
     acceptance_input_finished, acceptance_read_byte, acceptance_stdin, self_identity,
     DesktopClient, ProcessIdentity, RestrictedPipe,
 };
+use std::path::{Component, Path, PathBuf};
+use std::sync::{Arc, Condvar, Mutex};
 use std::{
     fs::File,
     io::{self, Write},
@@ -39,6 +42,412 @@ fn wipe(bytes: &mut [u8]) {
         unsafe { std::ptr::write_volatile(byte, 0) }
     }
     std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Manifest entries are data, never caller supplied executable arguments or environment maps.
+pub struct ClosureEntry {
+    pub path: String,
+    pub digest: String,
+    pub bytes: u64,
+}
+pub struct EngineClosure {
+    pub manifest: ReviewedArtifact,
+    pub runtime: ReviewedArtifact,
+    pub build_id: String,
+    pub entry: ClosureEntry,
+    pub assets: Vec<ClosureEntry>,
+    pub configuration: ReviewedArtifact,
+    pub acceptance_directory: PathBuf,
+}
+pub struct PinnedEngineClosure {
+    pub(crate) program: PathBuf,
+    pub(crate) script: PathBuf,
+    pub(crate) configuration: PathBuf,
+    pub(crate) manifest_digest: String,
+    pub(crate) configuration_digest: String,
+    acceptance_directory: PathBuf,
+    _pins: Vec<PinnedArtifact>,
+}
+fn json_string(value: &str) -> io::Result<String> {
+    // Paths and fixed build references contain no controls. JSON.stringify emits the
+    // same UTF-8/quote/backslash representation for this bounded alphabet.
+    if value.chars().any(|c| c < ' ') {
+        return Err(refused());
+    }
+    Ok(format!(
+        "\"{}\"",
+        value.replace('\\', "\\\\").replace('"', "\\\"")
+    ))
+}
+fn relative_entry(root: &Path, entry: &ClosureEntry) -> io::Result<PathBuf> {
+    let path = Path::new(&entry.path);
+    if entry.path.is_empty()
+        || entry.path.len() > 1024
+        || entry.path.contains([':', '\\'])
+        || entry
+            .path
+            .split('/')
+            .any(|p| p.is_empty() || p == "." || p == "..")
+        || path.is_absolute()
+        || !path.components().all(|c| matches!(c, Component::Normal(_)))
+        || !hex_id(&entry.digest, 64)
+        || entry.bytes == 0
+        || entry.bytes > 64 * 1024 * 1024
+    {
+        return Err(refused());
+    }
+    Ok(root.join(path))
+}
+fn manifest_entry(entry: &ClosureEntry) -> io::Result<String> {
+    Ok(format!(
+        "{{\"path\":{},\"digest\":{},\"bytes\":{}}}",
+        json_string(&entry.path)?,
+        json_string(&entry.digest)?,
+        entry.bytes
+    ))
+}
+fn canonical_configuration(bytes: &[u8]) -> io::Result<()> {
+    let text = std::str::from_utf8(bytes).map_err(|_| refused())?;
+    let prefix="{\"version\":1,\"model\":\"deepseek:deepseek-flash\",\"provider_id\":\"deepseek\",\"credential_ref\":\"secret:env:DEEPSEEK_API_KEY\",\"context_length\":";
+    let rest = text
+        .strip_prefix(prefix)
+        .and_then(|s| s.strip_suffix('}'))
+        .ok_or_else(refused)?;
+    let (context, rest) = rest
+        .split_once(",\"max_completion_tokens\":")
+        .ok_or_else(refused)?;
+    let (completion, output) = rest
+        .split_once(",\"max_output_tokens\":")
+        .ok_or_else(refused)?;
+    let (context, completion, output) =
+        (positive(context)?, positive(completion)?, positive(output)?);
+    if context > 1048576
+        || completion > 393216
+        || completion > context
+        || output > 8192
+        || output > completion
+    {
+        return Err(refused());
+    }
+    Ok(())
+}
+impl EngineClosure {
+    /// Full native pin/verify, including exact canonical manifest bytes. No omitted
+    /// companion, alternate runtime or configuration replacement can acquire a slot.
+    pub fn pin(&self, deadline: Instant) -> io::Result<PinnedEngineClosure> {
+        if !hex_id(&self.build_id, 40)
+            || self.assets.len() > 32
+            || !self.acceptance_directory.is_absolute()
+        {
+            return Err(refused());
+        }
+        let configuration_root = self.acceptance_directory.canonicalize()?;
+        if self.configuration.path.file_name() != Some(std::ffi::OsStr::new("configuration.json"))
+            || self
+                .configuration
+                .path
+                .parent()
+                .ok_or_else(refused)?
+                .canonicalize()?
+                != configuration_root
+        {
+            return Err(refused());
+        }
+        let mut manifest = self.manifest.pin(deadline)?;
+        let mut configuration = self.configuration.pin(deadline)?;
+        canonical_configuration(&configuration.private_bytes(4096)?)?;
+        let root = self.manifest.path.parent().ok_or_else(refused)?;
+        let script = relative_entry(root, &self.entry)?;
+        let mut seen = std::collections::HashSet::new();
+        seen.insert(self.entry.path.to_ascii_lowercase());
+        let mut pins = vec![self.runtime.pin(deadline)?];
+        let entry = ReviewedArtifact {
+            path: script.clone(),
+            digest: self.entry.digest.clone(),
+        };
+        pins.push(entry.pin(deadline)?);
+        if std::fs::metadata(&script)?.len() != self.entry.bytes {
+            return Err(refused());
+        }
+        let mut assets = Vec::new();
+        for asset in &self.assets {
+            let path = relative_entry(root, asset)?;
+            if !seen.insert(asset.path.to_ascii_lowercase()) {
+                return Err(refused());
+            }
+            pins.push(
+                ReviewedArtifact {
+                    path: path.clone(),
+                    digest: asset.digest.clone(),
+                }
+                .pin(deadline)?,
+            );
+            if std::fs::metadata(path)?.len() != asset.bytes {
+                return Err(refused());
+            }
+            assets.push(manifest_entry(asset)?);
+        }
+        let expected=format!("{{\"version\":1,\"tier\":\"trusted_bun_script\",\"buildId\":{},\"runtime\":{{\"program\":{},\"digest\":{}}},\"entry\":{},\"assets\":[{}]}}",json_string(&self.build_id)?,json_string(self.runtime.path.to_str().ok_or_else(refused)?)?,json_string(&self.runtime.digest)?,manifest_entry(&self.entry)?,assets.join(","));
+        if manifest.private_bytes(65536)? != expected.as_bytes() {
+            return Err(refused());
+        }
+        pins.push(manifest);
+        pins.push(configuration);
+        Ok(PinnedEngineClosure {
+            program: self.runtime.path.clone(),
+            script,
+            configuration: self.configuration.path.clone(),
+            manifest_digest: self.manifest.digest.clone(),
+            configuration_digest: self.configuration.digest.clone(),
+            acceptance_directory: self.acceptance_directory.clone(),
+            _pins: pins,
+        })
+    }
+}
+
+struct BoundEngine {
+    scope: AcceptanceScope,
+    closure: PinnedEngineClosure,
+    desktop: DesktopClient,
+    deadline: Instant,
+}
+enum FetchState {
+    Empty,
+    Fetching(Arc<BoundEngine>),
+    Ready {
+        binding: Arc<BoundEngine>,
+        credential: EngineCredential,
+    },
+    Consumed(Arc<BoundEngine>),
+    Revoked,
+}
+#[derive(Clone)]
+pub struct AcceptanceGate(Arc<(Mutex<FetchState>, Condvar)>);
+impl Default for AcceptanceGate {
+    fn default() -> Self {
+        Self(Arc::new((Mutex::new(FetchState::Empty), Condvar::new())))
+    }
+}
+/// Keeps the immutable closure pinned for the entire exact engine lifetime. The owner
+/// stores this fact beside its retained engine handle, independently of credential bytes.
+pub struct ConsumedEngineGrant {
+    _binding: Arc<BoundEngine>,
+}
+impl AcceptanceGate {
+    pub fn bind(
+        &self,
+        scope: AcceptanceScope,
+        closure: PinnedEngineClosure,
+        publisher_name: String,
+        publisher: ProcessIdentity,
+        desktop: DesktopClient,
+        deadline: Instant,
+    ) -> io::Result<()> {
+        scope.validate()?;
+        if scope.engine_manifest_digest != closure.manifest_digest
+            || scope.configuration_digest != closure.configuration_digest
+            || Instant::now() >= deadline
+            || deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(30)
+        {
+            return Err(refused());
+        }
+        let publisher_client = DesktopClient::open(&publisher)?;
+        let current = DesktopClient::open(&self_identity()?)?;
+        if !publisher_client.same_image(&current) || !desktop.is_running() {
+            return Err(refused());
+        }
+        let binding = Arc::new(BoundEngine {
+            scope,
+            closure,
+            desktop,
+            deadline,
+        });
+        {
+            let mut state = self.0 .0.lock().map_err(|_| refused())?;
+            if !matches!(*state, FetchState::Empty) {
+                return Err(refused());
+            }
+            *state = FetchState::Fetching(binding.clone());
+        }
+        let gate = self.clone();
+        std::thread::spawn(move || {
+            let result = (|| {
+                if !publisher_client.is_running() {
+                    return Err(refused());
+                }
+                let frame = binding.scope.fetch_frame()?;
+                let response = super::windows_owner::private_owner_request(
+                    &publisher_name,
+                    &publisher,
+                    &frame,
+                    binding.deadline,
+                )?;
+                EngineCredential::from_response(response)
+            })();
+            if let Ok(mut state) = gate.0 .0.lock() {
+                if matches!(&*state,FetchState::Fetching(active) if Arc::ptr_eq(active,&binding)) {
+                    *state = match result {
+                        Ok(credential)
+                            if Instant::now() < binding.deadline
+                                && binding.desktop.is_running() =>
+                        {
+                            FetchState::Ready {
+                                binding: binding.clone(),
+                                credential,
+                            }
+                        }
+                        _ => FetchState::Revoked,
+                    };
+                }
+                gate.0 .1.notify_all();
+                // Ready bytes have the same finite lifetime as a pending fetch. A
+                // client that never waits or launches cannot retain a ready secret.
+                while matches!(&*state,FetchState::Ready{binding:active,..} if Arc::ptr_eq(active,&binding))
+                {
+                    let remaining = binding.deadline.saturating_duration_since(Instant::now());
+                    if remaining.is_zero() {
+                        *state = FetchState::Revoked;
+                        gate.0 .1.notify_all();
+                        break;
+                    }
+                    let Ok((next, _)) = gate.0 .1.wait_timeout(state, remaining) else {
+                        return;
+                    };
+                    state = next;
+                }
+            }
+        });
+        Ok(())
+    }
+    fn binding(state: &FetchState) -> Option<&Arc<BoundEngine>> {
+        match state {
+            FetchState::Fetching(binding)
+            | FetchState::Ready { binding, .. }
+            | FetchState::Consumed(binding) => Some(binding),
+            _ => None,
+        }
+    }
+    fn matches(
+        binding: &BoundEngine,
+        sg: u64,
+        dg: u64,
+        launch: &str,
+        caller: &ProcessIdentity,
+    ) -> bool {
+        binding.desktop.accepts(caller)
+            && binding.scope.source_generation == sg
+            && binding.scope.deployment_generation == dg
+            && binding.scope.launch_key == launch
+    }
+    pub fn wait(
+        &self,
+        sg: u64,
+        dg: u64,
+        launch: &str,
+        caller: &ProcessIdentity,
+        deadline: Instant,
+    ) -> io::Result<()> {
+        let mut state = self.0 .0.lock().map_err(|_| refused())?;
+        loop {
+            let binding = Self::binding(&state)
+                .filter(|binding| Self::matches(binding, sg, dg, launch, caller))
+                .ok_or_else(refused)?;
+            if Instant::now() >= deadline || Instant::now() >= binding.deadline {
+                *state = FetchState::Revoked;
+                self.0 .1.notify_all();
+                return Err(refused());
+            }
+            match &*state {
+                FetchState::Ready { .. } => return Ok(()),
+                FetchState::Fetching(_) => {
+                    let remaining = std::cmp::min(deadline, binding.deadline)
+                        .saturating_duration_since(Instant::now());
+                    state = self
+                        .0
+                         .1
+                        .wait_timeout(state, remaining)
+                        .map_err(|_| refused())?
+                        .0;
+                }
+                _ => return Err(refused()),
+            }
+        }
+    }
+    pub fn revoke(&self) {
+        if let Ok(mut state) = self.0 .0.lock() {
+            *state = FetchState::Revoked;
+            self.0 .1.notify_all();
+        }
+    }
+    pub fn consume(
+        &self,
+        sg: u64,
+        dg: u64,
+        launch: &str,
+        caller: &ProcessIdentity,
+        program: &Path,
+        argv: &[String],
+    ) -> io::Result<(EngineCredential, ConsumedEngineGrant)> {
+        let mut state = self.0 .0.lock().map_err(|_| refused())?;
+        let binding = Self::binding(&state)
+            .filter(|binding| Self::matches(binding, sg, dg, launch, caller))
+            .ok_or_else(refused)?;
+        if Instant::now() >= binding.deadline || !matches!(*state, FetchState::Ready { .. }) {
+            *state = FetchState::Revoked;
+            self.0 .1.notify_all();
+            return Err(refused());
+        }
+        let closure = &binding.closure;
+        // A single fixed model invocation. No keys reach preflight, cleanup, controller,
+        // helper or an alternate script, configuration, executable or environment map.
+        let same = |value: &str, expected: &Path| {
+            Path::new(value).canonicalize().is_ok_and(|value| {
+                expected
+                    .canonicalize()
+                    .is_ok_and(|expected| value == expected)
+            })
+        };
+        let valid = (|| -> io::Result<()> {
+            if argv.len() != 11
+                || argv[0] != "--no-install"
+                || argv[1] != "--no-env-file"
+                || !same(&argv[2], &closure.script)
+                || argv[3] != "--data"
+                || argv[5] != "--browser-acceptance-mode"
+                || argv[6] != "model"
+                || argv[7] != "--browser-acceptance-dir"
+                || !same(&argv[8], &closure.acceptance_directory)
+                || argv[9] != "--browser-acceptance-config"
+                || !same(&argv[10], &closure.configuration)
+                || program.canonicalize()? != closure.program.canonicalize()?
+            {
+                return Err(refused());
+            }
+            super::reviewed_artifact::safe_absolute(Path::new(&argv[4]))?;
+            let data = Path::new(&argv[4]).canonicalize()?;
+            let acceptance = closure.acceptance_directory.canonicalize()?;
+            if acceptance == data || !acceptance.starts_with(data) {
+                return Err(refused());
+            }
+            Ok(())
+        })();
+        if valid.is_err() {
+            *state = FetchState::Revoked;
+            self.0 .1.notify_all();
+            return Err(refused());
+        }
+        let previous = std::mem::replace(&mut *state, FetchState::Revoked);
+        let FetchState::Ready {
+            binding,
+            credential,
+        } = previous
+        else {
+            return Err(refused());
+        };
+        *state = FetchState::Consumed(binding.clone());
+        self.0 .1.notify_all();
+        Ok((credential, ConsumedEngineGrant { _binding: binding }))
+    }
 }
 
 /// No Debug/Clone/Display: values must never enter diagnostics or general metadata.
@@ -311,6 +720,136 @@ mod tests {
             source_generation: 1,
             deployment_generation: 2,
             launch_key: "6".repeat(64),
+        }
+    }
+    fn config() -> String {
+        "{\"version\":1,\"model\":\"deepseek:deepseek-flash\",\"provider_id\":\"deepseek\",\"credential_ref\":\"secret:env:DEEPSEEK_API_KEY\",\"context_length\":128000,\"max_completion_tokens\":8192,\"max_output_tokens\":2048}".into()
+    }
+    #[test]
+    fn finite_configuration_refuses_literals_duplicates_unknowns_and_bad_limits() {
+        assert!(canonical_configuration(config().as_bytes()).is_ok());
+        for value in [
+            config().replace("secret:env:DEEPSEEK_API_KEY", "literal-secret"),
+            config().replace("128000", "0"),
+            config().replace("8192", "9999999"),
+            config().replace("2048", "8193"),
+            config().replace("}", ",\"key\":\"literal-secret\"}"),
+            config().replace("}", ",\"credential_ref\":\"literal-secret\"}"),
+            format!("{}\n", config()),
+        ] {
+            assert!(canonical_configuration(value.as_bytes()).is_err())
+        }
+    }
+    struct ArtifactFixture {
+        root: PathBuf,
+        closure: EngineClosure,
+    }
+    impl ArtifactFixture {
+        fn new() -> Self {
+            use super::super::{
+                reviewed_artifact::{digest, random_reference},
+                windows_owner::create_restricted_root,
+            };
+            let root = std::env::temp_dir().join(format!(
+                "acceptance-closure-{}",
+                random_reference().unwrap()
+            ));
+            create_restricted_root(&root).unwrap();
+            let acceptance = root.join("acceptance");
+            create_restricted_root(&acceptance).unwrap();
+            let artifact = |path: PathBuf, bytes: &[u8]| {
+                std::fs::write(&path, bytes).unwrap();
+                let digest = digest(
+                    &mut File::open(&path).unwrap(),
+                    Instant::now() + Duration::from_secs(2),
+                )
+                .unwrap();
+                ReviewedArtifact { path, digest }
+            };
+            let runtime = artifact(
+                root.join("runtime.fixture"),
+                b"inert synthetic runtime bytes",
+            );
+            let script = artifact(root.join("engine.js"), b"export const synthetic = true;");
+            let entry = ClosureEntry {
+                path: "engine.js".into(),
+                digest: script.digest,
+                bytes: std::fs::metadata(script.path).unwrap().len(),
+            };
+            let asset = artifact(root.join("companion.asset"), b"inert companion bytes");
+            let asset = ClosureEntry {
+                path: "companion.asset".into(),
+                digest: asset.digest,
+                bytes: std::fs::metadata(asset.path).unwrap().len(),
+            };
+            let configuration =
+                artifact(acceptance.join("configuration.json"), config().as_bytes());
+            let build_id = "1".repeat(40);
+            let manifest_text=format!("{{\"version\":1,\"tier\":\"trusted_bun_script\",\"buildId\":{},\"runtime\":{{\"program\":{},\"digest\":{}}},\"entry\":{},\"assets\":[{}]}}",json_string(&build_id).unwrap(),json_string(runtime.path.to_str().unwrap()).unwrap(),json_string(&runtime.digest).unwrap(),manifest_entry(&entry).unwrap(),manifest_entry(&asset).unwrap());
+            let manifest = artifact(
+                root.join("engine.js.manifest.json"),
+                manifest_text.as_bytes(),
+            );
+            Self {
+                root,
+                closure: EngineClosure {
+                    manifest,
+                    runtime,
+                    build_id,
+                    entry,
+                    assets: vec![asset],
+                    configuration,
+                    acceptance_directory: acceptance,
+                },
+            }
+        }
+    }
+    impl Drop for ArtifactFixture {
+        fn drop(&mut self) {
+            let temp = std::env::temp_dir().canonicalize().unwrap();
+            let root = self.root.canonicalize().unwrap();
+            assert_eq!(root.parent(), Some(temp.as_path()));
+            std::fs::remove_dir_all(&root).unwrap();
+        }
+    }
+    #[test]
+    fn complete_closure_pins_config_and_all_assets_while_allowing_sibling_publication() {
+        let fixture = ArtifactFixture::new();
+        let pinned = fixture
+            .closure
+            .pin(Instant::now() + Duration::from_secs(2))
+            .unwrap();
+        assert!(std::fs::write(&fixture.closure.configuration.path, b"replacement").is_err());
+        assert!(std::fs::remove_file(&fixture.closure.configuration.path).is_err());
+        assert!(std::fs::write(fixture.root.join("companion.asset"), b"replacement").is_err());
+        assert!(std::fs::rename(&fixture.root, fixture.root.with_extension("moved")).is_err());
+        let temporary = fixture.closure.acceptance_directory.join("result.partial");
+        std::fs::write(&temporary, b"nonsecret result").unwrap();
+        std::fs::rename(
+            temporary,
+            fixture.closure.acceptance_directory.join("result.json"),
+        )
+        .unwrap();
+        drop(pinned);
+    }
+    #[test]
+    fn complete_closure_refuses_omitted_asset_modified_runtime_config_escape_and_manifest_mismatch()
+    {
+        for kind in 0..5 {
+            let mut fixture = ArtifactFixture::new();
+            match kind {
+                0 => fixture.closure.assets.clear(),
+                1 => {
+                    std::fs::write(&fixture.closure.runtime.path, b"modified").unwrap();
+                }
+                2 => fixture.closure.configuration.path = fixture.root.join("configuration.json"),
+                3 => fixture.closure.entry.path = "../engine.js".into(),
+                _ => fixture.closure.build_id = "2".repeat(40),
+            }
+            assert!(fixture
+                .closure
+                .pin(Instant::now() + Duration::from_secs(2))
+                .is_err());
         }
     }
     #[test]

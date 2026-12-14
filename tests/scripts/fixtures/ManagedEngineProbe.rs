@@ -74,6 +74,7 @@ fn main() -> std::io::Result<()> {
             bootstrap: false,
             owner_ref: None,
             browser_bootstrap: None,
+            engine_credential:None,
         },
         Instant::now() + Duration::from_secs(8),
         |born| {

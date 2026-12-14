@@ -255,6 +255,9 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
+        // The fixed acceptance entry derives its embedded origin and private child
+        // roots internally. Keep their native scoped creation/verification above.
+        engine_args=vec!["--data".into(),script_directory(&engine_data)?];
         engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
         chat=Some((directory,record.engine.script_digest.clone()));
     }
@@ -271,6 +274,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         working_directory: working,
         engine_args,
         build_id: record.build_id,
+        acceptance:None,
     })?;
     window._evidence=Some(evidence::Sink::install(&root)?);
     window.chat=chat;

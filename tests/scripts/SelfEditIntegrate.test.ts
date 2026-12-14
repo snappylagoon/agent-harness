@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { runGit, trustedWorktreeGit } from "@agent-harness/plugin-projects";
 import { AiCallerSchema, SelfEditParentPolicyState as PS, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob } from "@agent-harness/core";
 import { SelfEditJobsService } from "@agent-harness/sessions/services";
@@ -13,7 +13,8 @@ import { SelfEditIntegrationAdapter, integrationCommandDigest, type IntegrationP
 import { NativePromotionFence, reserveSelfEditChild } from "../../scripts/selfedit/Lock";
 import { SelfEditSourceGit } from "../../scripts/selfedit/SourceGit";
 import { SelfEditArtifactKind } from "../../scripts/selfedit/Artifacts";
-import { swapDigest } from "../../scripts/selfedit/SwapFiles";
+import { publishSwapFile, swapDigest } from "../../scripts/selfedit/SwapFiles";
+import { runSelfEditOwnedProcess, selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import { seedSession } from "../db/support";
 import { openTestStore, until } from "../event-bus/StoreSupport";
 
@@ -217,6 +218,21 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
     rmSync(join(f.deployment, "source-effects", `${scope.operation.operationId}.json`));
     await f.fence.release(); const recovery = await f.acquire();
     expect(await f.adapter.reconcileSource(recovery)).toMatchObject({ phase: P.RecoveryRequired, sourceMerged: null });
+  }, 60000);
+  test("source preparation resolves reviewed Git after a minimal-environment startup miss", async () => {
+    const f = await fixture(), proof = await f.adapter.prove(), job = await f.read();
+    await f.fence.release();
+    const program = Bun.which("git")!, spec = join(f.root, "source-prepare.json");
+    writeFileSync(spec, JSON.stringify({ binary, deployment: f.deployment, gitPath: dirname(program), gitProgram: program, job, proof }));
+    const operationId = randomUUID(), owner = selfEditProcessIdentity();
+    publishSwapFile(join(f.root, `${operationId}.intent.json`), JSON.stringify({ operationId, jobName: `Local\\selfedit-${operationId}`, jobId: job.jobId, attempt: job.attempt, sessionId: job.sessionId, owner }));
+    let output = "";
+    const receipt = await runSelfEditOwnedProcess({ owner, jobId: job.jobId, attempt: job.attempt, sessionId: job.sessionId, operationId,
+      executable: process.execPath, arguments: ["--no-install", "--no-env-file", resolve("tests/scripts/fixtures/SourceGitPrepare.ts"), spec],
+      cwd: f.root, environment: { SystemRoot: process.env["SystemRoot"]! }, timeoutMs: 20000, signal: AbortSignal.timeout(30000), receiptPath: join(f.root, `${operationId}.json`), receive: (chunk, stream) => { if (stream === "stdout") output += chunk.toString(); } });
+    expect(receipt).toMatchObject({ exitCode: 0, activeProcesses: 0, timedOut: false });
+    expect(JSON.parse(output)).toEqual({ exactGit: true, abandoned: true });
+    expect(git(["rev-parse", "HEAD"], f.base)).toBe(proof.baseSha);
   }, 60000);
   test("actual controller death during native Git checkout stops consumers before graph reconciliation", async () => {
     const f = await fixture(3000);

@@ -33,7 +33,9 @@ export class SelfEditSourceGit {
       normalizePath(join(this.root, "..")) !== normalizePath(fence.receipt.deploymentRoot)) throw new Error("source_git_scope_invalid");
     await fence.assert({ jobId: job.jobId, attempt: job.attempt, deploymentId: job.target.deploymentId });
     const invocation = prepareTrustedWorktreeGit(["merge", "--ff-only", "--no-edit", proof.mergeSha], job.target.baseCheckout);
-    const executable = canonicalSelfEditPath(Bun.which("git") ?? "git");
+    const resolved = Bun.which("git", { PATH: invocation.options.environment?.["PATH"] ?? "" });
+    if (!resolved) throw new Error("source_git_executable_unavailable");
+    const executable = canonicalSelfEditPath(resolved);
     const operationId = randomUUID();
     const operation: SelfEditOperationIntent = { operationId, jobName: `Local\\selfedit-${operationId}`, jobId: job.jobId, attempt: job.attempt, sessionId: job.sessionId, owner: this.owner };
     const scope = scopeSchema.parse({ jobId: job.jobId, attempt: job.attempt, sessionId: job.sessionId, proofId: proof.proofId,

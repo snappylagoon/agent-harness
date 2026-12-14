@@ -77,7 +77,9 @@ export function realPorts(options: RealSwapOptions): SwapIo {
       if (result.exitCode !== 0) throw new Error("swap_placement_failed");
     },
     preflight: async (program, args, snapshot, signal) => {
-      const checked = await run(program, ["--no-env-file", "--check", "--check-database", snapshot, ...args], signal);
+      // Invocation already distinguishes a compiled artifact from Bun + its pinned script.
+      // Application flags follow the script path, so Bun never consumes the engine's --check.
+      const checked = await run(program, [...args, "--check", "--check-database", snapshot], signal);
       const report = parsePreflight(checked.stdout);
       if (!report || checked.exitCode !== 0) return { compatible: false, schemaVersion: 0 };
       return report;

@@ -108,6 +108,17 @@ test("a canonical cancellation during recovery discards the stale Source plan be
   expect(f.trace).toEqual(["cancel:job", "stop:job", "publish:job"]);
 });
 
+test("startup hint attempt is only a read lower bound and the next fence uses the canonical attempt", async () => {
+  const f = fixture(), oldHint = selfEditDiscoveryHintOf(f.jobs.get("job")!);
+  f.move("job", { phase: P.Requested }, 2);
+  f.ports.discovery.scan = async () => ({ cursor: 0, complete: true, nextJobId: null, jobs: [oldHint] });
+  const originalRead = f.ports.readCanonical, attempts: number[] = [];
+  f.ports.readCanonical = async (id, signal, attempt) => { attempts.push(attempt); return originalRead(id, signal, attempt); };
+  const owner = await f.start(); await owner.idle();
+  expect(attempts.slice(0, 2)).toEqual([1, 2]);
+  expect(f.publications[0]!.fence.attempt).toBe(2);
+});
+
 test("cancellation retains the deployment queue slot until the active Source owner actually settles", async () => {
   const f = fixture(["a", "b"]), entered = deferred(), settle = deferred(); let aborted = false;
   const sourcePort = f.ports.source;
@@ -218,8 +229,8 @@ test("close during a pending canonical reader waits for its valid completion and
 
 test("terminal publication preserves an exact priced decimal and journal sequences without repricing", async () => {
   const f = fixture(), readPort = f.ports.readCanonical, costUsd = "9007199254740993.200000000000000002";
-  f.ports.readCanonical = async (id, signal) => {
-    const read = await readPort(id, signal);
+  f.ports.readCanonical = async (id, signal, attempt) => {
+    const read = await readPort(id, signal, attempt);
     return { ...read, terminalUsage: { state: "priced", scope: "terminal", costUsd, totals: { messages: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, unpricedMessages: 0, costUsd },
       turnIds: ["parent"], turnSequences: [{ turnId: "parent", seq: 9 }] } };
   };

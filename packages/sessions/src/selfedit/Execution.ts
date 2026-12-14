@@ -116,7 +116,7 @@ export class SelfEditExecution implements IAiToolRuntime {
       if (![BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile].some(name => name === call.tool)) throw new Error("Tool is outside the job scope");
       const path = resolve(this.options.receipt.rootPath, String(call.input["path"] ?? ""));
       const rel = relative(this.options.receipt.rootPath, path).replaceAll("\\", "/");
-      if (rel.split("/").some(name => name.toLowerCase() === ".git" || holdsSecrets(name))) throw new Error("Secret and Git metadata paths are protected");
+      if (rel.split("/").some(name => name.toLowerCase() === ".git" || holdsSecrets(name))) return aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.SelfEditConflict, "Protected metadata and credential paths are outside the scoped file tools");
       const result = await this.files.invoke(call);
       await this.options.validate();
       if (!this.options.credentials.safe(JSON.stringify(result))) { this.options.quarantine(); throw new Error("Sensitive output quarantined"); }

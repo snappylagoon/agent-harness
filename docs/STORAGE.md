@@ -95,7 +95,7 @@ or operate after the callback. The environment and its storage views have null p
 of declared repository methods, with only `lostConnection` additionally exposed on the unit. Implementation fields, inherited
 object methods and raw prototypes are not forwarded. Property descriptors contain only the borrowed views or revocable
 callables. A method returning a known raw repository/unit or a transaction-capable owner is rejected. Adding a repository
-or repository member must update the type-checked runtime contract in `TurnServiceUnit.ts`; this is an explicit integration
+or repository member must update the type-checked runtime contract in [TurnServiceUnit.ts](../packages/sessions/src/TurnServiceUnit.ts); this is an explicit integration
 decision, including additive automation ports. Live environment getters remain live without inheriting the original raw unit.
 A canceled or closed generation rejects later callbacks; a failed callback may be retried explicitly.
 Service input authorization remains the feature service's responsibility. Do not call `Host.withEnv` from this callback or

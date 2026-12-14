@@ -102,12 +102,18 @@ try {
   owner = await NativeSwapOwner.open(options, AbortSignal.timeout(5000));
   const observed = await owner.observe("candidate", AbortSignal.timeout(3000));
   if (observed.kind !== "stopped" || observed.acceptedUserWrites) throw new Error("fixture_reopened_stop_unconfirmed");
+  const rollbackInvocation = swapArtifactInvocation(plan.previous);
+  const rollback = await owner.launch("previous", "rollback-launch", rollbackInvocation.program, rollbackInvocation.args, AbortSignal.timeout(15000));
+  if (rollback.kind !== "running" || rollback.admission !== "probation" || rollback.acceptedUserWrites || rollback.process.createdAt === config.previous.birth.process.createdAt) throw new Error("fixture_rollback_admission_invalid");
+  const rollbackIntent = JSON.parse(readFileSync(join(plan.root, "native-owner", "previous_launch.intent.json"), "utf8")).value;
+  if (rollbackIntent.previousWorker !== retiring.data.worker_id) throw new Error("fixture_rollback_worker_changed");
+  if (await owner.stop("previous", rollback.process, AbortSignal.timeout(10000)) !== "stopped") throw new Error("fixture_rollback_stop_unconfirmed");
   const missingId = randomUUID(), missing = { ...intent, operationId: missingId, jobName: `Local\\selfedit-${missingId}` };
   publishSwapFile(join(directory, `${missingId}.intent.json`), JSON.stringify(missing));
   let missingRefused = false;
   try { await owner.assertDataFence(request); } catch { missingRefused = true; }
   if (!missingRefused) throw new Error("fixture_missing_completion_accepted");
-  writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, sourceActiveProcesses: receipt.activeProcesses }));
+  writeFileSync(config.output, JSON.stringify({ privateHealth: true, witness: freeze.witness, oldStopped: true, extraRefused, missingRefused, candidateStopped: true, probation: true, rehydrated: true, callerRefused: true, runtimeRead: true, retiringWorker: true, rollbackWorker: true, sourceActiveProcesses: receipt.activeProcesses }));
 } catch (error) {
   const members = Bun.spawnSync([config.members, `Local\\self-edit-engine-controller-${config.lease.owner.pid}-${config.lease.owner.createdAt}-${bootstrap.generation}`], { env: {}, timeout: 5000, windowsHide: true });
   writeFileSync(config.output, JSON.stringify({ error: error instanceof Error ? error.message : "fixture_failed", stage, members: members.stdout.toString() })); globalThis.process.exitCode = 1;

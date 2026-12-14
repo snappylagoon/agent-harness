@@ -2,7 +2,8 @@
 
 import { type AiAgentConfig, AiAgentConfigSchema, aiAgentConfigOverriddenBy } from "@agent-harness/agent";
 import { aiAgentConfigNarrowedBy } from "@agent-harness/agent/records/AgentConfig";
-import type { FactLabels } from "@agent-harness/core";
+import { type FactLabels, IssueActorKind } from "@agent-harness/core";
+import { type AiCaller, AiCallerKind } from "@agent-harness/core/Caller";
 import { SessionConflict, SessionRefused } from "../Errors";
 import { hydrateTurns } from "../Hydrate";
 import {
@@ -12,7 +13,9 @@ import {
   type SessionTimeline,
   type SessionTurn,
   SessionTurnState,
+  TurnActionKind,
   newSessionTurn,
+  newSessionTurnAction,
 } from "../records";
 import { activeBindingOf } from "../EffectiveAgent";
 import { agentLayerOf, cappedOutput, effectiveRuntime, effectiveSessionConfig } from "../SettingsLadder";
@@ -117,12 +120,25 @@ export function withFactLabels(settings: AiAgentConfig, labels: FactLabels): AiA
  * `timeline` the session's active one (a regeneration or an edit: the branch the person is now looking at). `externalRef`
  * is the client's id for the turn, unique in the session's tenant.
  */
+/** Who an action is by: the host-decided actor of an authenticated caller (a person signed in, or a service acting as an agent). */
+export type TurnActor = { readonly id: string; readonly kind: string };
+
+export function actorOfCaller(caller: AiCaller): TurnActor {
+  return { id: caller.id, kind: caller.kind === AiCallerKind.User ? IssueActorKind.Person : IssueActorKind.Agent };
+}
+
 export async function createTurn(
   env: SessionEnv,
   session: Session,
   timeline: SessionTimeline,
   given: TurnRequest,
-  options: { readonly claimFor?: string | null; readonly activate?: boolean; readonly externalRef?: string | null } = {},
+  options: {
+    readonly claimFor?: string | null;
+    readonly activate?: boolean;
+    readonly externalRef?: string | null;
+    /** Who started it (the host's caller): written as the `start` action `turn.started` reads. Absent when nobody asked (no row: null actor). */
+    readonly starter?: TurnActor | null;
+  } = {},
 ): Promise<SessionTurn> {
   const claimFor = options.claimFor ?? null;
   const uow = env.uow;
@@ -157,6 +173,12 @@ export async function createTurn(
     tenant: session.tenant,
     externalRef: options.externalRef ?? null,
   });
+  if (options.starter !== undefined && options.starter !== null) {
+    // before `add`: a turn created running announces itself there, and reads the action
+    await uow.turnActions.append(
+      newSessionTurnAction({ sessionId: session.id, turnId: turn.id, kind: TurnActionKind.Start, actorId: options.starter.id, actorKind: options.starter.kind }),
+    );
+  }
   await uow.turns.add(turn);
   await uow.timelines.append({ timelineId: timeline.id, turnId: turn.id, depth: turn.depth });
   if (options.activate === true) {

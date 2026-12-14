@@ -100,9 +100,9 @@ fn run()->std::io::Result<()> {
     let source=custody.join("source");let deployment=custody.join("deployment");let source_pins=pin_path(&source)?;let deployment_pins=pin_path(&deployment)?;
     let source_id=held_file_identity(source_pins.first().ok_or_else(refused)?)?.1;let deployment_id=held_file_identity(deployment_pins.first().ok_or_else(refused)?)?.1;
     if p[7]!=source_id||p[8]!=deployment_id{return Err(refused())}
-    let query=|kind:&str|private_owner_request(p[1],&owner,&format!("OWNER1\t{sg}\t{dg}\t3000\t{kind}"),std::cmp::min(deadline,Instant::now()+Duration::from_secs(3)));
-    if query("CURRENT")?!=format!("LEASE {} {} {sg} {dg}",owner.pid,owner.created_at){return Err(refused())}
-    let directories=query("DIRECTORIES")?;let dirs:Vec<_>=directories.split(' ').collect();if dirs.len()!=6||dirs[0]!="DIRECTORIES"||dirs[3]!=source_id||dirs[4]!=deployment_id||dirs[5]!=format!("deployment:{deployment_id}"){return Err(refused())}
+    let query=|fields:&[&str]|private_owner_request(p[1],&owner,&format!("OWNER1\t{sg}\t{dg}\t3000\t{}",fields.join("\t")),std::cmp::min(deadline,Instant::now()+Duration::from_secs(3)));
+    if query(&["CURRENT"])?!=format!("LEASE {} {} {sg} {dg}",owner.pid,owner.created_at){return Err(refused())}
+    let directories=query(&["DIRECTORIES"])?;let dirs:Vec<_>=directories.split(' ').collect();if dirs.len()!=6||dirs[0]!="DIRECTORIES"||dirs[3]!=source_id||dirs[4]!=deployment_id||dirs[5]!=format!("deployment:{deployment_id}"){return Err(refused())}
     writeln!(input,"NORMAL_ARM1\t{}\t{}\t{source_id}\t{deployment_id}\t{data_id}\t{sg}\t{dg}\t{}\nNORMAL_FINISH1",owner.pid,owner.created_at,p[6])?;input.flush()?;drop(input);
     stage(StartupStage::Consume);
     let consumed=receive.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|_|refused())??;let c:Vec<_>=consumed.trim_end_matches('\n').split(' ').collect();
@@ -114,7 +114,7 @@ fn run()->std::io::Result<()> {
     stage(StartupStage::ConsumeImage);
     if !engine_client.same_image_file(&File::open(root.join("runtime/bun.exe"))?)?{return Err(refused())}
     stage(StartupStage::ConsumeObserve);
-    if !query(&format!("OBSERVE {}",p[6]))?.starts_with(&format!("RUNNING {endpoint_generation} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
+    if !query(&["OBSERVE",p[6]])?.starts_with(&format!("RUNNING {endpoint_generation} {} {} ",engine.pid,engine.created_at)){return Err(refused())}
     stage(StartupStage::Observed);
     drop(publisher);
     // Native owner now owns the exact engine and desktop. No raw value, length or secret-derived digest is reported.

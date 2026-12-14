@@ -7,11 +7,13 @@ import type { LockDeps } from "../Golden";
 import { createHash } from "node:crypto";
 import { closeSync, existsSync, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { NativeManagedOwner } from "./ManagedOwner";
 
 export type PromotionLeaseIdentity = { readonly jobId: string; readonly attempt: number; readonly deploymentId: string };
 export type PromotionLeaseReceipt = PromotionLeaseIdentity & {
   readonly receiptId: string; readonly sourceRoot: string; readonly deploymentRoot: string;
   readonly sourceGeneration: number; readonly generation: number; readonly owner: { readonly pid: number; readonly createdAt: string };
+  readonly sourceFileId?: string; readonly deploymentFileId?: string;
 };
 export function canonicalSelfEditPath(path: string): string {
   for (let p = resolve(path);;) {
@@ -21,30 +23,48 @@ export function canonicalSelfEditPath(path: string): string {
   return realpathSync(path);
 }
 const canonical = canonicalSelfEditPath;
+type PromotionCustody = { kind: "direct"; child: Bun.Subprocess<"pipe", "pipe", "ignore">; reader: { read(): Promise<{ done: boolean; value?: Uint8Array }> } }
+  | { kind: "managed"; owner: NativeManagedOwner } | { kind: "released" };
 /** An actual kernel owner, not a caller-supplied generation/assertion callback. Hold until handoff/recovery finishes. */
 export class NativePromotionFence {
-  private readonly reader: { read(): Promise<{ done: boolean; value?: Uint8Array }> };
   private pending = "";
   private chain: Promise<unknown> = Promise.resolve();
-  private released = false;
-  private constructor(private readonly child: Bun.Subprocess<"pipe", "pipe", "ignore">, readonly receipt: PromotionLeaseReceipt) {
-    this.reader = child.stdout.getReader();
+  private constructor(private custody: PromotionCustody, readonly receipt: PromotionLeaseReceipt) {}
+  /** Attach to native custody; never starts a second helper or adopts an OS process. */
+  static async attachManaged(owner: NativeManagedOwner, commonGitDir: string, deploymentRoot: string, identity: PromotionLeaseIdentity, signal: AbortSignal): Promise<NativePromotionFence> {
+    if (!(owner instanceof NativeManagedOwner) || process.platform !== "win32") throw new Error("native_promotion_fence_unavailable");
+    if (!identity.jobId.trim() || !identity.deploymentId.trim() || !Number.isSafeInteger(identity.attempt) || identity.attempt < 1) throw new Error("promotion_lease_identity");
+    const capturedIdentity = Object.freeze({ ...identity });
+    const sourceRoot = canonical(join(canonical(commonGitDir), "self-edit-source-owner"));
+    const deployment = canonical(deploymentRoot);
+    // Validate resource identity before rotating a real owner. A registration path alone is no evidence.
+    await owner.assert(signal);
+    const roots = await owner.roots(signal);
+    if (canonical(roots.sourceRoot) !== sourceRoot || canonical(roots.deploymentRoot) !== deployment) throw new Error("promotion_lease_roots_mismatch");
+    const lease = await owner.beginJob(capturedIdentity.jobId, capturedIdentity.attempt, capturedIdentity.deploymentId, signal);
+    await owner.assert(signal);
+    const after = await owner.roots(signal);
+    if (JSON.stringify(after) !== JSON.stringify(roots) || JSON.stringify(owner.receipt) !== JSON.stringify(lease)) throw new Error("promotion_lease_roots_changed");
+    const value = { ...capturedIdentity, sourceRoot, deploymentRoot: deployment, ...lease, sourceFileId: roots.sourceFileId, deploymentFileId: roots.deploymentFileId };
+    const receipt = Object.freeze({ ...value, owner: Object.freeze({ ...value.owner }), receiptId: createHash("sha256").update(JSON.stringify(value)).digest("hex") });
+    return new NativePromotionFence({ kind: "managed", owner }, receipt);
   }
   static async acquire(binary: string, commonGitDir: string, deploymentRoot: string, identity: PromotionLeaseIdentity): Promise<NativePromotionFence> {
     if (process.platform !== "win32") throw new Error("native_promotion_fence_unavailable");
     if (!identity.jobId.trim() || !identity.deploymentId.trim() || !Number.isSafeInteger(identity.attempt) || identity.attempt < 1) throw new Error("promotion_lease_identity");
+    const capturedIdentity = Object.freeze({ ...identity });
     const common = canonical(commonGitDir);
     const sourceRoot = join(common, "self-edit-source-owner");
     canonical(dirname(deploymentRoot));
     if (existsSync(sourceRoot)) canonical(sourceRoot);
     if (existsSync(deploymentRoot)) canonical(deploymentRoot);
     const child = Bun.spawn([canonical(binary), sourceRoot, resolve(deploymentRoot)], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env: {} });
-    const fence = new NativePromotionFence(child, {} as PromotionLeaseReceipt);
+    const fence = new NativePromotionFence({ kind: "direct", child, reader: child.stdout.getReader() }, {} as PromotionLeaseReceipt);
     try {
       const line = await fence.line();
       const match = /^LEASE ([1-9][0-9]*) ([0-9]+) ([1-9][0-9]*) ([1-9][0-9]*)$/.exec(line);
       if (!match || Number(match[1]) !== child.pid) throw new Error("promotion_lease_owner_mismatch");
-      const value = { ...identity, sourceRoot: canonical(sourceRoot), deploymentRoot: canonical(deploymentRoot),
+      const value = { ...capturedIdentity, sourceRoot: canonical(sourceRoot), deploymentRoot: canonical(deploymentRoot),
         sourceGeneration: Number(match[3]), generation: Number(match[4]), owner: { pid: child.pid, createdAt: match[2]! } };
       const receiptId = createHash("sha256").update(JSON.stringify(value)).digest("hex");
       Object.assign(fence.receipt, value, { receiptId }); Object.freeze(fence.receipt.owner); Object.freeze(fence.receipt);
@@ -52,39 +72,70 @@ export class NativePromotionFence {
     } catch (error) { child.kill(); await child.exited; throw error; }
   }
   async assert(identity: PromotionLeaseIdentity): Promise<void> {
+    const capturedIdentity = { ...identity };
     const action = this.chain.then(async () => {
       const r = this.receipt;
-      if (this.released || this.child.exitCode !== null || identity.jobId !== r.jobId || identity.attempt !== r.attempt || identity.deploymentId !== r.deploymentId) throw new Error("promotion_lease_lost");
-      this.child.stdin.write("ASSERT\n"); await this.child.stdin.flush();
+      const custody = this.custody;
+      if (custody.kind === "released" || capturedIdentity.jobId !== r.jobId || capturedIdentity.attempt !== r.attempt || capturedIdentity.deploymentId !== r.deploymentId) throw new Error("promotion_lease_lost");
+      if (custody.kind === "managed") {
+        const signal = AbortSignal.timeout(10000);
+        await custody.owner.assert(signal);
+        const lease = custody.owner.receipt;
+        const roots = await custody.owner.roots(signal);
+        if (lease.sourceGeneration !== r.sourceGeneration || lease.generation !== r.generation || lease.owner.pid !== r.owner.pid || lease.owner.createdAt !== r.owner.createdAt ||
+          JSON.stringify(custody.owner.receipt) !== JSON.stringify(lease) || canonical(roots.sourceRoot) !== r.sourceRoot || canonical(roots.deploymentRoot) !== r.deploymentRoot || roots.sourceFileId !== r.sourceFileId || roots.deploymentFileId !== r.deploymentFileId) throw new Error("promotion_lease_changed");
+        return;
+      }
+      if (custody.child.exitCode !== null) throw new Error("promotion_lease_lost");
+      custody.child.stdin.write("ASSERT\n"); await custody.child.stdin.flush();
       if (await this.line() !== `LEASE ${r.owner.pid} ${r.owner.createdAt} ${r.sourceGeneration} ${r.generation}`) throw new Error("promotion_lease_changed");
     });
     this.chain = action.catch(() => undefined); return action;
   }
   async release(): Promise<void> {
-    await this.chain; if (this.released) return; this.released = true;
-    const deadline = setTimeout(() => this.child.kill(), 3000);
+    await this.chain;
+    const custody = this.custody;
+    if (custody.kind === "released") return;
+    if (custody.kind === "managed") throw new Error("managed_promotion_requires_explicit_shutdown");
+    this.custody = { kind: "released" };
+    const child = custody.child;
+    const deadline = setTimeout(() => child.kill(), 3000);
     try {
-      if (this.child.exitCode === null) {
-        try { this.child.stdin.write("RELEASE\n"); await this.child.stdin.flush(); this.child.stdin.end(); }
+      if (child.exitCode === null) {
+        try { child.stdin.write("RELEASE\n"); await child.stdin.flush(); child.stdin.end(); }
         catch (error) { if ((error as NodeJS.ErrnoException).code !== "EPIPE") throw error; }
       }
-      await this.child.exited;
+      await child.exited;
     } finally { clearTimeout(deadline); }
   }
   /** Kernel read-only sharing seals a proof/artifact against write/delete through the promotion window. */
   async pinFile(path: string): Promise<void> {
     const action = this.chain.then(async () => {
-      if (this.released || this.child.exitCode !== null || /[\r\n]/.test(path)) throw new Error("promotion_lease_lost");
-      this.child.stdin.write(`PIN ${canonical(path)}\n`); await this.child.stdin.flush();
+      const custody = this.custody;
+      if (custody.kind === "released" || /[\r\n]/.test(path)) throw new Error("promotion_lease_lost");
+      if (custody.kind === "managed") {
+        const valid = () => {
+          const current = custody.owner.receipt, expected = this.receipt;
+          return current.sourceGeneration === expected.sourceGeneration && current.generation === expected.generation && current.owner.pid === expected.owner.pid && current.owner.createdAt === expected.owner.createdAt;
+        };
+        if (!valid()) throw new Error("promotion_lease_changed");
+        await custody.owner.pin(canonical(path), AbortSignal.timeout(10000));
+        if (!valid()) throw new Error("promotion_lease_changed");
+        return;
+      }
+      if (custody.child.exitCode !== null) throw new Error("promotion_lease_lost");
+      custody.child.stdin.write(`PIN ${canonical(path)}\n`); await custody.child.stdin.flush();
       if (await this.line() !== "PINNED") throw new Error("promotion_pin_failed");
     });
     this.chain = action.catch(() => undefined); return action;
   }
   private async line(): Promise<string> {
-    const deadline = setTimeout(() => this.child.kill(), 5000);
+    const custody = this.custody;
+    if (custody.kind !== "direct") throw new Error("promotion_lease_lost");
+    const deadline = setTimeout(() => custody.child.kill(), 5000);
     try {
       while (!this.pending.includes("\n")) {
-        const next = await this.reader.read(); if (next.done || next.value === undefined) throw new Error("promotion_lease_unavailable");
+        const next = await custody.reader.read(); if (next.done || next.value === undefined) throw new Error("promotion_lease_unavailable");
         this.pending += new TextDecoder().decode(next.value); if (this.pending.length > 1024) throw new Error("promotion_lease_protocol");
       }
       const at = this.pending.indexOf("\n"); const line = this.pending.slice(0, at).trim(); this.pending = this.pending.slice(at + 1); return line;

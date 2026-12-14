@@ -9,13 +9,16 @@ import { swapDigest } from "./SwapFiles";
 import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import { SwapArtifactKind, scriptBundleFileSchema } from "./Artifacts";
+import { selfEditDeploymentId } from "@agent-harness/core";
 
 const text = z.string().min(1).max(32768), digest = z.string().regex(/^[a-f0-9]{64}$/);
 const positive = z.number().int().positive().safe();
 const processIdentity = z.strictObject({ pid: positive, createdAt: z.string().regex(/^[0-9]{1,24}$/) });
 const script = z.strictObject({ program: text, programDigest: digest, script: text, scriptDigest: digest, assets: z.array(scriptBundleFileSchema).max(32) });
 const resource = z.strictObject({ pipeName: z.string().regex(/^[A-Za-z0-9-]{1,100}$/), owner: processIdentity,
-  sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/), sourceGeneration: positive, generation: positive });
+  sourceRoot: text, deploymentRoot: text, sourceFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentFileId: z.string().regex(/^[a-f0-9]{48}$/), sourceGeneration: positive, generation: positive,
+  sourceDirectoryFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentDirectoryFileId: z.string().regex(/^[a-f0-9]{48}$/), deploymentId: text,
+}).refine(value => { try { return value.deploymentId === selfEditDeploymentId(value.deploymentDirectoryFileId); } catch { return false; } });
 const previous = z.strictObject({ launchId: text, connectionRef: text, process: processIdentity, generation: positive, credentialRef: text, artifactDigest: digest, buildId: text });
 const controller = z.strictObject({ launchId: text, process: processIdentity, generation: positive });
 export const desktopControllerRecordSchema = z.strictObject({ version: z.literal(1), tier: z.literal(SwapArtifactKind.TrustedBunScript), clientTier: z.literal("desktop"),
@@ -24,6 +27,11 @@ export const desktopControllerRecordSchema = z.strictObject({ version: z.literal
 export type DesktopControllerRecord = z.infer<typeof desktopControllerRecordSchema>;
 
 const same = isDeepStrictEqual;
+async function assertRegisteredDirectories(owner: NativeManagedOwner, expected: DesktopControllerRecord["resource"], signal: AbortSignal): Promise<void> {
+  const actual = await owner.registeredDirectories(signal);
+  if (canonicalSelfEditPath(actual.sourceRoot) !== canonicalSelfEditPath(expected.sourceRoot) || canonicalSelfEditPath(actual.deploymentRoot) !== canonicalSelfEditPath(expected.deploymentRoot) ||
+    actual.sourceDirectoryFileId !== expected.sourceDirectoryFileId || actual.deploymentDirectoryFileId !== expected.deploymentDirectoryFileId || actual.deploymentId !== expected.deploymentId) throw new Error("desktop_directory_identity_invalid");
+}
 function artifactPaths(record: DesktopControllerRecord): readonly { path: string; digest: string; bytes?: number }[] {
   const found = [{ path: record.helper.program, digest: record.helper.digest }];
   const paths: { path: string; digest: string; bytes?: number }[] = found;
@@ -53,6 +61,7 @@ export async function attachDesktopController(input: unknown, signal: AbortSigna
   const roots = await owner.roots(signal);
   if (canonicalSelfEditPath(roots.sourceRoot) !== canonicalSelfEditPath(record.resource.sourceRoot) || canonicalSelfEditPath(roots.deploymentRoot) !== deployment || roots.sourceFileId !== record.resource.sourceFileId || roots.deploymentFileId !== record.resource.deploymentFileId ||
     !same(await owner.currentLease(signal), { owner: record.resource.owner, sourceGeneration: record.resource.sourceGeneration, generation: record.resource.generation })) throw new Error("desktop_resource_identity_invalid");
+  await assertRegisteredDirectories(owner, record.resource, signal);
   for (const artifact of artifacts) {
     if (artifact.bytes !== undefined && statSync(artifact.path).size !== artifact.bytes || swapDigest(artifact.path) !== artifact.digest) throw new Error("desktop_artifact_digest_invalid");
     await owner.pin(artifact.path, signal);
@@ -66,6 +75,7 @@ export async function verifyDesktopBootstrap(attached: Awaited<ReturnType<typeof
   const record = desktopControllerRecordSchema.parse(input), expected = attached.record;
   if (record.stage.kind !== "bootstrapped" || !same({ ...record, stage: expected.stage }, expected) || !same(record.stage.controller.process, attached.process) || record.stage.previous.artifactDigest !== record.engine.scriptDigest) throw new Error("desktop_bootstrap_identity_invalid");
   if (!same(await attached.owner.currentLease(signal), { owner: record.resource.owner, sourceGeneration: record.resource.sourceGeneration, generation: record.resource.generation })) throw new Error("desktop_resource_identity_invalid");
+  await assertRegisteredDirectories(attached.owner, record.resource, signal);
   const custody = await attached.owner.observeController(record.stage.controller.launchId, signal);
   const engine = await attached.owner.queryLaunch(record.stage.previous.launchId, signal);
   if (custody.kind !== "running" || !same(custody.process, attached.process) || custody.generation !== record.stage.controller.generation || !same(engine.process, record.stage.previous.process) || engine.generation !== record.stage.previous.generation) throw new Error("desktop_bootstrap_custody_invalid");

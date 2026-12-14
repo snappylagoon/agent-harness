@@ -286,7 +286,7 @@ pub fn run() {
         main.additional_browser_args=window.debug_port.map(|port|format!("--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"));
         Some((main.clone(),window.data_directory.clone()))
     }else{None};
-    let fixture_window=selection.window;
+    let fixture_actions=selection.window.clone();let fixture_window=selection.window;
     let builder=tauri::Builder::default()
         .manage(selection.state)
         .register_uri_scheme_protocol(UI_SCHEME, serve_ui_file)
@@ -314,10 +314,11 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "show", "Show Agent Harness", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
-            #[cfg(debug_assertions)]
+            #[cfg(all(windows,debug_assertions))]
             if fixture{
                 let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;
                 let actions=tauri::menu::Submenu::with_items(app,"Fixture",true,&[&stop])?;
+                if fixture_actions.as_ref().is_some_and(|window|window.has_chat()){actions.append(&MenuItem::with_id(app,"fixture-chat","Select owned fixture Chat",true,None::<&str>)?)?;}
                 app.set_menu(Menu::with_items(app,&[&actions])?)?;
             }
 
@@ -327,6 +328,20 @@ pub fn run() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
+                    #[cfg(all(windows,debug_assertions))]
+                    "fixture-chat" if fixture=>{
+                        if let (Some(window),Some(actions))=(app.get_webview_window("main"),fixture_actions.clone()){
+                            let handle=app.clone();tauri::async_runtime::spawn(async move{
+                                let result=async{
+                                    if handle.state::<managed_desktop::NativeDesktopState>().observed_registration()?.is_none(){return Err("fixture_chat_unavailable".to_string())}
+                                    let offer=managed_desktop::managed_desktop_bootstrap(window.clone(),handle.state::<managed_desktop::NativeDesktopState>()).await?;
+                                    let value=serde_json::to_value(offer).map_err(|_|"fixture_chat_unavailable")?;
+                                    actions.select_chat(&window,value.get("artifactDigest").and_then(serde_json::Value::as_str).ok_or("fixture_chat_unavailable")?).map_err(|_|"fixture_chat_unavailable".to_string())
+                                }.await;
+                                eprintln!("fixture_managed_chat {}",if result.is_ok(){"selected"}else{"refused"});
+                            });
+                        }
+                    }
                     #[cfg(debug_assertions)]
                     "fixture-stop" if fixture=>{
                         if let Some(window)=app.get_webview_window("main"){

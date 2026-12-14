@@ -307,6 +307,9 @@ struct Owner<'a> {
     identity: ProcessIdentity,
     source: &'a mut File,
     deployment: &'a mut File,
+    source_directory: File,
+    deployment_directory: File,
+    _directory_pins: Vec<File>,
     sg: u64,
     dg: u64,
     endpoint: File,
@@ -427,6 +430,7 @@ impl Owner<'_> {
             "BEGIN"
                 | "BEGIN_RESULT"
                 | "ROOTS"
+                | "DIRECTORIES"
                 | "CLIENT_OFFER"
                 | "CURRENT"
                 | "CLIENT_REBIND"
@@ -446,6 +450,7 @@ impl Owner<'_> {
                 p[4],
                 "CURRENT"
                     | "ROOTS"
+                    | "DIRECTORIES"
                     | "CLIENT_OFFER"
                     | "BEGIN_RESULT"
                     | "OBSERVE"
@@ -643,6 +648,11 @@ impl Owner<'_> {
                     hex(source),
                     hex(deployment)
                 ))
+            }
+            "DIRECTORIES" if p.len()==5=>{
+                let(source,source_id)=held_file_identity(&self.source_directory)?;
+                let(deployment,deployment_id)=held_file_identity(&self.deployment_directory)?;
+                Ok(format!("DIRECTORIES {} {} {source_id} {deployment_id} {}",hex(source.to_str().ok_or_else(refused)?),hex(deployment.to_str().ok_or_else(refused)?),registered_deployment_id(&self.deployment_directory)?))
             }
             "ASSERT" if p.len() == 5 => Ok(format!(
                 "LEASE {} {} {} {}",
@@ -1457,6 +1467,19 @@ impl Owner<'_> {
         }
     }
 }
+fn held_directory(generation:&File)->io::Result<(File,Vec<File>)>{
+    let path=held_file_identity(generation)?.0.parent().ok_or_else(refused)?.to_path_buf();
+    verify_restricted_root(&path)?;
+    let pins=super::native::reviewed_artifact::pin_path(&path)?;
+    let directory=pins.first().ok_or_else(refused)?.try_clone()?;
+    let actual=held_file_identity(&directory)?.0;
+    if !directory.metadata()?.is_dir()||actual!=path||held_file_identity(generation)?.0.parent()!=Some(actual.as_path()){return Err(refused())}
+    Ok((directory,pins))
+}
+fn registered_deployment_id(directory:&File)->io::Result<String>{
+    if !directory.metadata()?.is_dir(){return Err(refused())}
+    Ok(format!("deployment:{}",held_file_identity(directory)?.1))
+}
 pub fn serve(
     name: &str,
     root: &Path,
@@ -1468,6 +1491,10 @@ pub fn serve(
     desktop_client: Option<DesktopClient>,
 ) -> io::Result<()> {
     verify_restricted_root(root)?;
+    let(source_directory,mut directory_pins)=held_directory(source)?;
+    let(deployment_directory,deployment_pins)=held_directory(deployment)?;
+    if held_file_identity(&deployment_directory)?.0!=root.canonicalize()?||held_file_identity(&source_directory)?.1==held_file_identity(&deployment_directory)?.1{return Err(refused())}
+    directory_pins.extend(deployment_pins);
     let mut pipe = RestrictedPipe::create(name)?;
     let mut controller_pipe = RestrictedPipe::create(&format!("{name}-controller"))?;
     let readiness: ControllerPublisher = Arc::new((Mutex::new(None), Condvar::new()));
@@ -1649,6 +1676,9 @@ pub fn serve(
         identity,
         source,
         deployment,
+        source_directory,
+        deployment_directory,
+        _directory_pins:directory_pins,
         sg,
         dg,
         endpoint,

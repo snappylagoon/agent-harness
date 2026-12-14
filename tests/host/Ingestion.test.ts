@@ -36,6 +36,8 @@ async function open(options: HostOptions = {}): Promise<IHost> {
     polling: { heartbeatSeconds: 5 },
     files: new MemoryFileStore(),
     extractors: true,
+    // the sessions are made in tenant acme: the default policy is bound to the host's own tenant
+    tenant: "acme",
     loops: { files: false, recovery: false },
     ...options,
   });

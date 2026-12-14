@@ -7,9 +7,14 @@ const RULE =
 
 test.each([
   "config/agents/builder.agent.yaml",
-  "config/agents/orchestrator.agent.yaml",
   "config/skills/agha-ui-plugin/SKILL.md",
 ])("%s carries the author rule", async (file) => {
   const text = await Bun.file(join(ROOT, file)).text();
   expect(text).toContain(RULE);
+});
+
+// The orchestrator carries the same rule in its own shorter words.
+test("config/agents/orchestrator.agent.yaml carries the author rule, shortened", async () => {
+  const text = await Bun.file(join(ROOT, "config/agents/orchestrator.agent.yaml")).text();
+  expect(text).toContain("After two unfamiliar API/tool/method failures, consult docs (ui_plugin_docs for plugins) or ask the parent; never guess names.");
 });

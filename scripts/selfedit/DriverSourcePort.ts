@@ -39,7 +39,7 @@ export function bindDriverSourcePort(input: { execution: SelfEditDriverExecution
       const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
       assertDriverSourceScope(read.job, envelope, intent, execution);
       // Envelope construction may await filesystem/native helpers. Reread before dispatch, then Source repeats its own canonical CAS/policy checks.
-      const current = await readCanonical(read.job.jobId, signal, read.job.attempt); signal.throwIfAborted();
+      const current = await readCanonical(read.job.jobId, signal, { sessionId: read.job.sessionId, attempt: read.job.attempt }); signal.throwIfAborted();
       if (!isDeepStrictEqual(current.job, read.job)) throw new Error();
       const completed = await runDriverSourceWorker({ execution, envelope: reference, deadline: Date.parse(read.job.deadline), signal });
       if (completed.completion.outcome === DriverSourceOutcome.Refused) throw new Error();

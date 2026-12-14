@@ -10,7 +10,7 @@ import { listPlugins } from "./Commands";
 import type { PluginListed } from "./Commands";
 import type { PluginOverrides } from "./PluginOverrides";
 
-type Overridable = Parameters<typeof listPlugins>[0] & { readonly kernel: IKernel; readonly pluginOverrides: PluginOverrides; bus(): Promise<Bus> };
+type Overridable = Parameters<typeof listPlugins>[0] & { readonly tenant: string; readonly kernel: IKernel; readonly pluginOverrides: PluginOverrides; bus(): Promise<Bus> };
 
 const rowOf = (host: Overridable, id: string): PluginListed => {
   const row = listPlugins(host).items.find((item) => item.id === id);

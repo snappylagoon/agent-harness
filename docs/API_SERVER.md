@@ -14,6 +14,10 @@ await server.closed;                                // until stop() or POST /api
 
 ## The dispatcher
 
+Managed launch can inject `DeploymentAdmission` and private stdin deployment controls. Bootstrap has a separate ACK without a fabricated job/session; ordinary probation continuity requires the retained session/cursor proof and ACK. Canonical completion and explicit write release remain separate driver operations. Renderer/window exit does not own engine shutdown.
+
+The trusted native browser bridge is an optional server embedding port inside the same admission and in-flight request barrier. It has only the four fixed browser claim/receipt/capture/release routes, a separate native-issued capability and a fresh retained-parent assertion before every effect. Ordinary API tokens cannot install or authorize that slot. Installation/rotation/revocation use the existing private deployment-control transport; its replies contain references only. The session-owned host relay must be supplied by trusted composition; absent native custody or relay leaves browser automation unavailable.
+
 `createDispatcher(host)` is the entry both transports call, and what an SDK's local client runs on, through `localTransport(dispatcher, caller)` (its `dispatch` and `subscribe` answer in the SDK's contract; the in-process client has no network, so the whole UI can run on a host with scripted models).
 
 ```ts

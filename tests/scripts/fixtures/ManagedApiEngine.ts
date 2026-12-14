@@ -3,7 +3,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createHost } from "@agent-harness/host";
 import { AiCallerSchema } from "@agent-harness/core";
-import { startApiServer, DeploymentAdmission, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, createDeploymentControl, installDeploymentControl, readDeploymentWitness } from "@agent-harness/api";
+import { startApiServer, buildId, DeploymentAdmission, DeploymentPurpose, DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, createDeploymentControl, installDeploymentControl, readDeploymentWitness } from "@agent-harness/api";
+import { newSessionApprovalAsk, newSessionTurn, SessionTurnState } from "@agent-harness/sessions";
 const root = process.argv[2]!; const url = `libsql:${join(root, "engine.db").replaceAll("\\", "/")}`;
 const caller = AiCallerSchema.parse({ id: "fixture" });
 const host = await createHost({
@@ -20,8 +21,16 @@ const host = await createHost({
   auth: { authenticators: () => ["fixture"], authenticate: async (credential) => credential.token === process.env["AGENT_HARNESS_LAUNCH_TOKEN"] ? { ok: true, caller, tenant: "default", scopes: ["*"], tokenId: "fixture", by: "fixture" } : { ok: false, code: "auth_invalid", message: "refused" } },
 });
 const { session } = await host.createSession({ caller });
-writeFileSync(join(root, "session.json"), JSON.stringify({ sessionId: session.id }));
-const admission = new DeploymentAdmission(process.env[DEPLOYMENT_RECEIPT_ENV]!, Number(process.env[DEPLOYMENT_GENERATION_ENV]));
+const retained = await host.withEnv(async (env) => {
+  const stored = (await env.uow.sessions.get(session.id))!;
+  const turn = newSessionTurn({ sessionId: session.id, originTimelineId: stored.activeTimelineId!, depth: 0, state: SessionTurnState.AwaitingApproval });
+  await env.uow.turns.add(turn);
+  await env.uow.timelines.append({ timelineId: stored.activeTimelineId!, turnId: turn.id, depth: 0 });
+  const approval = newSessionApprovalAsk({ askId: "fixture-approval", rootSessionId: session.id, raisedSessionId: session.id, raisedTurnId: turn.id, path: [session.id], tool: "fixture_operation", createdAt: new Date() });
+  await env.uow.approvalAsks.add(approval); return { turnId: turn.id, approvalId: approval.id };
+});
+writeFileSync(join(root, "session.json"), JSON.stringify({ sessionId: session.id, ...retained, cursor: await (await host.bus()).head(), buildId: buildId() }));
+const admission = new DeploymentAdmission(process.env[DEPLOYMENT_RECEIPT_ENV]!, Number(process.env[DEPLOYMENT_GENERATION_ENV]),process.env[DEPLOYMENT_BOOTSTRAP_ENV]==="1"?DeploymentPurpose.Bootstrap:DeploymentPurpose.Job);
 const server = await startApiServer({ host, deploymentAdmission: admission });
 const remove = installDeploymentControl(createDeploymentControl(host, server, admission, () => readDeploymentWitness(url)), (line) => console.log(line));
 console.log(JSON.stringify({ event: "listening", port: new URL(server.url).port ? Number(new URL(server.url).port) : 80 }));

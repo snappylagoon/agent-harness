@@ -11,8 +11,14 @@ import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host"
 import { ALLOW_DOWNGRADE_ENV, PreflightNotToleratedError, preflight, readDeploymentWitness, refuseSchemaTooNew, storageUrlOf } from "./Preflight";
 import { startApiServer } from "./Server";
 import type { ApiServer } from "./Server";
-import { DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission } from "./DeploymentAdmission";
+import { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentPurpose } from "./DeploymentAdmission";
 import { createDeploymentControl, installDeploymentControl } from "./DeploymentControl";
+import { createBrowserControllerBridge } from "./native/BrowserController";
+import type { BrowserControllerRelay } from "./native/BrowserController";
+import { BROWSER_BOOTSTRAP_ENV, NATIVE_OWNER_REF_ENV, createBrowserNativeAssertion, privateBrowserLifecycle } from "./native/BrowserCustody";
+import { BrowserControllerBootstrapWireSchema } from "@agent-harness/protocol/BrowserAutomation";
+import { fromWire } from "@agent-harness/protocol";
+import type { BrowserControllerBootstrap } from "@agent-harness/protocol/BrowserAutomation";
 
 // the API program and `agha serve`: build a host from a plugins file and the environment, serve it, print where it listens.
 
@@ -129,6 +135,8 @@ export type ServeExtras = {
   /** The agent model when the program's own rows are used and none is named. */
   readonly defaultAgentModel?: string;
   readonly defaultPlugins?: (dataDir: string | undefined) => HostOptions["plugins"];
+  /** Trusted embedding seam until the host's session-owned relay is composed. No public install route. */
+  readonly browserControllerRelay?: (host: IHost) => BrowserControllerRelay;
 };
 
 export type ServeResult = { readonly server: ApiServer; readonly host: IHost } | null;
@@ -213,10 +221,25 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const port = one("port", "AGENT_HARNESS_PORT");
   const fromEnv = (env["AGENT_HARNESS_CORS_ORIGINS"] ?? "").split(",").map((origin) => origin.trim()).filter((origin) => origin !== "");
   const origins = values.get("cors-origin") ?? (fromEnv.length > 0 ? fromEnv : undefined);
-  const deploymentAdmission = env[DEPLOYMENT_RECEIPT_ENV] ? new DeploymentAdmission(env[DEPLOYMENT_RECEIPT_ENV], Number(env[DEPLOYMENT_GENERATION_ENV])) : undefined;
+  const deploymentAdmission = env[DEPLOYMENT_RECEIPT_ENV] ? new DeploymentAdmission(env[DEPLOYMENT_RECEIPT_ENV], Number(env[DEPLOYMENT_GENERATION_ENV]), env[DEPLOYMENT_BOOTSTRAP_ENV] === "1" ? DeploymentPurpose.Bootstrap : DeploymentPurpose.Job) : undefined;
+  let browser: ReturnType<typeof privateBrowserLifecycle> | undefined;
+  let browserBridge: ReturnType<typeof createBrowserControllerBridge> | undefined;
+  if (deploymentAdmission && extras.browserControllerRelay && env[NATIVE_OWNER_REF_ENV]) {
+    const native = await createBrowserNativeAssertion(env[NATIVE_OWNER_REF_ENV]!);
+    browserBridge = createBrowserControllerBridge({ relay: extras.browserControllerRelay(host), assertLive: async (reference) => {
+      if (!browser || deploymentAdmission.phase !== "open") return { active: false, ...reference };
+      return await browser.assertLive(reference);
+    } });
+    browser = privateBrowserLifecycle(browserBridge, native);
+    if (env[BROWSER_BOOTSTRAP_ENV]) {
+      try { await browser.install(fromWire(BrowserControllerBootstrapWireSchema, BrowserControllerBootstrapWireSchema.parse(JSON.parse(env[BROWSER_BOOTSTRAP_ENV]!))) as BrowserControllerBootstrap, AbortSignal.timeout(5000)); }
+      catch { await host.dispose(); throw new Error("browser_native_owner_unavailable"); }
+    }
+  }
   const server = await startApiServer({
     host,
     ...(deploymentAdmission ? { deploymentAdmission } : {}),
+    ...(browserBridge ? { browserController: browserBridge } : {}),
     ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
     ...(port === undefined ? {} : { port: Number(port) }),
     ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),
@@ -226,7 +249,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const tee = logFile === undefined ? undefined : teeToFile(resolve(logFile), plainOut);
   const out = tee?.out ?? plainOut;
   if (deploymentAdmission) {
-    const remove = installDeploymentControl(createDeploymentControl(host, server, deploymentAdmission, () => readDeploymentWitness(storageUrlOf(plugins))), out);
+    const remove = installDeploymentControl(createDeploymentControl(host, server, deploymentAdmission, () => readDeploymentWitness(storageUrlOf(plugins)), browser), out);
     void server.closed.then(remove);
   }
   if (tee !== undefined) {

@@ -45,6 +45,8 @@ export type ApiServerOptions = {
   readonly onStopped?: () => void;
   /** Private launch seam: probation refuses user calls and defers host background loops. */
   readonly deploymentAdmission?: DeploymentAdmission;
+  /** Private native capability bridge, checked inside the same admission/drain barrier. */
+  readonly browserController?: { handle(request: Request): Promise<Response | null> };
 };
 
 export interface ApiServer {
@@ -60,6 +62,7 @@ export interface ApiServer {
   freezeDeployment(timeoutMs: number): Promise<void>;
   probeDeployment(receiptId: string, input: DeploymentContinuity & { caller: AiCaller }): Promise<DeploymentContinuity>;
   acknowledgeDeployment(receiptId: string, proof: DeploymentContinuity): DeploymentContinuity;
+  acknowledgeBootstrapDeployment(receiptId: string, generation: number): void;
 }
 
 const DEFAULT_JSON_BYTES = 1024 * 1024;
@@ -113,6 +116,8 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     if (admission && !admission.permits("") && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
       return errorResponse(new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed"), newId());
     }
+    const privateBrowser = await options.browserController?.handle(request);
+    if (privateBrowser) return privateBrowser;
     if (path === WS_PATH) {
       if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return errorResponse(new ApiError(WireErrorCode.MethodNotAllowed, `${WS_PATH} is a WebSocket: upgrade the connection`), newId());
@@ -223,6 +228,10 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
     acknowledgeDeployment: (receiptId, proof) => {
       if (!admission || closingNow) throw new Error("deployment_ack_unavailable");
       return admission.acknowledge(receiptId, proof);
+    },
+    acknowledgeBootstrapDeployment: (receiptId, generation) => {
+      if (!admission || closingNow) throw new Error("deployment_bootstrap_ack_unavailable");
+      admission.acknowledgeBootstrap(receiptId, generation);
     },
   };
 }

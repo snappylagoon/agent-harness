@@ -3,15 +3,24 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 
 describe.skipIf(process.platform !== "win32")("Windows managed engine job and private stdio", () => {
-  let build: string; let binary: string;
+  let build: string; let binary: string; let desktopProbe: string;
   beforeAll(() => {
     build = mkdtempSync(join(tmpdir(), "managed-probe-build-")); binary = join(build, "probe.exe");
     const compiled = spawnSync("rustc", ["--edition", "2021", "tests/scripts/fixtures/ManagedEngineProbe.rs", "-o", binary], { timeout: 15000, windowsHide: true, encoding: "utf8" });
     if (compiled.status !== 0) throw new Error(compiled.stderr);
+    desktopProbe=join(build,"desktop.exe");
+    const desktop=spawnSync("rustc",["--edition","2021","tests/scripts/fixtures/DesktopCustodyProbe.rs","-o",desktopProbe],{timeout:15000,windowsHide:true,encoding:"utf8"});
+    if(desktop.status!==0)throw new Error(desktop.stderr);
   });
   afterAll(() => { if (build) rmSync(build, { recursive: true, force: true }); });
+  test("desktop guard refuses live/foreign/birth reuse and rebinds only the stopped same image; TCP peer uses exact birth",()=>{
+    const parent=selfEditProcessIdentity();
+    const result=spawnSync(desktopProbe,[String(parent.processId),parent.creationTime],{timeout:5000,env:{},windowsHide:true,encoding:"utf8"});
+    expect(result.status).toBe(0);expect(result.stdout.trim()).toBe("DESKTOP_GUARD_OK");
+  });
   async function fixture(run: (f: { root: string; child: Bun.Subprocess<"pipe", "pipe", "pipe">; line: () => Promise<string>; send: (text: string) => Promise<string>; port: number }) => Promise<void>) {
     const container = mkdtempSync(join(tmpdir(), "managed-probe-")); const root = join(container, "private");
     expect(spawnSync(binary, ["--create-root", root], { timeout: 2000, windowsHide: true }).status).toBe(0);

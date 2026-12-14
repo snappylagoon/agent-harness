@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { BuiltinTool } from "@agent-harness/agent";
 import { aiToolListOf } from "@agent-harness/agent/tools/Contract";
-import { SelfEditCommandPurpose, SelfEditExecutionMode } from "@agent-harness/core";
+import { AiErrorCode, SelfEditCommandPurpose, SelfEditExecutionMode } from "@agent-harness/core";
 import { SelfEditExecution, SelfEditRunRole, selfEditCommandDigest } from "@agent-harness/sessions/selfedit/Process";
 import { currentSelfEditTestProcess } from "../support/SelfEditProcessSupport";
 
@@ -37,10 +37,21 @@ const protectedCases = [".git/config", ".GiT/config", ".env", ".EnV", ".env.loca
 test.each([BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile])("Windows %s protects canonical and mixed-case metadata/env components", async tool => {
   if (process.platform !== "win32") return;
   const f = fixture(), executor = f.create(); executor.bind("fixture-session");
+  const input = (path: string): Record<string, string | number | boolean> => tool === BuiltinTool.ReadFile ? { path, offset: 0, max_characters: 128 }
+    : tool === BuiltinTool.WriteFile ? { path, content: "changed", overwrite: true }
+    : { path, old_text: "unchanged", new_text: "changed", replace_all: false };
+  const invoke = (path: string) => executor.invoke({ tool, input: input(path), enabled: aiToolListOf([tool]), conversationId: "fixturesession", callId: path, deadline: null, caller: null });
   try {
+    writeFileSync(join(f.repo, "plain.txt"), "unchanged");
+    const safe = await invoke("plain.txt"); expect(safe.kind).toBe("completed"); if (tool === BuiltinTool.ReadFile && safe.kind === "completed") expect(safe.output).toBe("unchanged");
+    expect(readFileSync(join(f.repo, "plain.txt"), "utf8")).toBe(tool === BuiltinTool.ReadFile ? "unchanged" : "changed");
     for (const path of protectedCases) {
-      const result = await executor.invoke({ tool, input: { path, content: "unapproved", old: "x", new: "unapproved" }, enabled: aiToolListOf([tool]), conversationId: "fixturesession", callId: path, deadline: null, caller: null });
-      expect(result.kind).toBe("failed"); expect(existsSync(join(f.repo, path))).toBe(false);
+      mkdirSync(dirname(join(f.repo, path)), { recursive: true }); writeFileSync(join(f.repo, path), "unchanged");
+      const result = await invoke(path);
+      expect(result.kind).toBe("failed");
+      if (result.kind !== "failed") throw new Error("Protected path reached the file adapter");
+      expect(result.error.code).toBe(AiErrorCode.SelfEditConflict); expect(result.error.message).toContain("Protected metadata and credential paths");
+      expect(readFileSync(join(f.repo, path), "utf8")).toBe("unchanged");
     }
   } finally { await executor.aclose(); rmSync(f.root, { recursive: true }); }
 });

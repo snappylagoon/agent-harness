@@ -2,6 +2,8 @@ import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
 import { createManagedExecutor } from "@agent-harness/playwright-runner";
 import { AutomationRunDriver } from "./automation/Driver";
+import { automationCatalogueTools } from "./automation/CatalogueTools";
+import { AiToolUnion } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -1194,6 +1196,8 @@ export function registryAgentSource(
         { session, settings: config, folders: folder === null ? null : sessionFolders(root, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
         { onSkip: onNoteSkipped },
       );
+      const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
+      const turnTools = catalogue === undefined ? agent.turnTools : agent.turnTools === undefined ? catalogue : new AiToolUnion([agent.turnTools, catalogue]);
       const made = await registryAgent(root, {
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
@@ -1201,6 +1205,7 @@ export function registryAgentSource(
         ...(delegates === undefined ? {} : { delegates }),
         ...(instructions === "" ? {} : { instructions }),
         ...(tools === undefined ? {} : { tools }),
+        ...(turnTools === undefined ? {} : { turnTools }),
         ...(bound === null ? {} : { skillNames: bound.skillNames, skills: [...(agent.skills ?? []), ...bound.inlineSkills] }),
         ...(folder === null ? {} : { skills: [...(agent.skills ?? []), ...(bound?.inlineSkills ?? []), workspaceSkill(folder, project !== null, shell)], workspace: folder }),
         ...(notes.length === 0 ? {} : { note: notes }),
@@ -1208,7 +1213,7 @@ export function registryAgentSource(
         settings: withLayerPermissions(withTypeLimits(agent.settings, config), config),
         ...(graph === null ? {} : { graph }),
         commit: options.commit,
-      });
+      }).catch(async error => { await catalogue?.aclose(); throw error; });
       return bound === null ? made : builtAgent(made, { revision: bound.revision, definition: bound.definition });
     },
   };

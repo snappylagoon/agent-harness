@@ -45,12 +45,12 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     const resource = { pipeName: pipe, owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceRoot: unhex(roots[1]!), deploymentRoot: unhex(roots[2]!), sourceFileId: roots[3], deploymentFileId: roots[4], sourceGeneration, generation };
     const common = { version: 1, tier: "trusted_bun_script", clientTier: "desktop", helper: { program: helper, digest: swapDigest(helper) }, driver, engine, resource };
     const controllerId = "actual-script-controller", controllerKey = key(controllerId);
-    const args = ["--no-env-file", driver.script];
+    const args = ["--no-install", "--no-env-file", driver.script];
     const started = (await main(["CONTROLLER_START", controllerKey, hex(driver.program), hex(deployment), String(args.length), ...args.map(hex), hex(JSON.stringify({ ...common, stage: { kind: "prepared" } }))])).split(" ");
     expect(started[0]).toBe("CONTROLLER");
     const ready = await send(`WAIT ${controllerKey} READY`);
     if (!ready.startsWith("CONTROLLER ")) throw new Error(readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => readFileSync(join(deployment,name),"utf8")).join(";") || "controller_ready_refused_without_diagnostic");
-    const launchId = "actual-script-engine", connectionRef = "native:actual-script", engineArgs = ["--no-env-file", engine.script, "--data", join(deployment, "data")];
+    const launchId = "actual-script-engine", connectionRef = "native:actual-script", engineArgs = ["--no-install", "--no-env-file", engine.script, "--data", join(deployment, "data")];
     const birth = (await main(["LAUNCH_BOOTSTRAP", key(launchId), hex(engine.program), hex(deployment), hex(connectionRef), hex("agha_launch_synthetic_controller_6159"), "", String(engineArgs.length), ...engineArgs.map(hex)])).split(" ");
     expect(birth[0]).toBe("STARTED");
     const engineProcess = { pid: Number(birth[2]), createdAt: birth[3]! }, endpointGeneration = Number(birth[1]);

@@ -107,6 +107,15 @@ mod record {
     }
 }
 #[cfg(all(windows, debug_assertions))]
+fn script_directory(path:&Path)->io::Result<String>{
+    let value=path.to_str().ok_or_else(failure)?;
+    let normalized=value.strip_prefix("\\\\?\\").unwrap_or(value);
+    let script=PathBuf::from(normalized);
+    crate::reviewed_artifact::safe_absolute(&script)?;
+    if script.canonicalize()?!=path.canonicalize()?{return Err(failure())}
+    Ok(normalized.into())
+}
+#[cfg(all(windows, debug_assertions))]
 fn private_child(raw_root:&Path,root:&Path,path:&Path)->io::Result<PathBuf>{
     use crate::{reviewed_artifact::safe_absolute,supervisor::windows_owner::{create_restricted_root,verify_restricted_root}};
     if !scoped_path(raw_root,path){return Err(failure())}
@@ -164,12 +173,12 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         }
     }
     let engine_data = scoped(&record.root.join("data/engine"))?;
-    let mut engine_args=vec!["--data".into(),engine_data.to_str().ok_or_else(failure)?.into(),"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
+    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
     if let Some(record::Acceptance::CleanupProbe{directory})=record.acceptance{
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
-        engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),directory.to_str().ok_or_else(failure)?.into()]);
+        engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
     }
     NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
         helper: ReviewedArtifact {
@@ -227,7 +236,8 @@ mod tests {
         create_restricted_root(&root).unwrap();create_restricted_root(&outside).unwrap();let link=root.join("link");
         let result=std::panic::catch_unwind(||{
             let canonical=root.canonicalize().unwrap();
-            assert!(private_child(&root,&canonical,&root.join("owned")).is_ok());
+            let owned=private_child(&root,&canonical,&root.join("owned")).unwrap();
+            let serialized=script_directory(&owned).unwrap();assert!(!serialized.starts_with("\\\\?\\"));assert_eq!(PathBuf::from(serialized).canonicalize().unwrap(),owned);
             assert!(private_child(&root,&canonical,&outside.join("refused")).is_err());
             create_restricted_root(&link).unwrap();assert!(fixture_reparse::set(&link,&outside).unwrap());
             assert!(private_child(&root,&canonical,&link.join("refused")).is_err());

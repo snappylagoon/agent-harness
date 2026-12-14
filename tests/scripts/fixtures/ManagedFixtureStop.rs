@@ -21,7 +21,7 @@ fn item(menu:Handle,label:&str)->io::Result<i32>{
  }found.ok_or_else(refused)
 }
 fn run()->io::Result<()>{
- let args:Vec<_>=std::env::args().skip(1).collect();if args.len()!=3{return Err(refused())}
+ let args:Vec<_>=std::env::args().skip(1).collect();let label=match args.get(3).map(String::as_str){None if args.len()==3=>"Stop owned fixture engine",Some("select_chat")if args.len()==4=>"Select owned fixture Chat",_=>return Err(refused())};
  let identity=ProcessIdentity{pid:args[0].parse().map_err(|_|refused())?,created_at:args[1].parse().map_err(|_|refused())?};let hwnd=args[2].parse::<usize>().map_err(|_|refused())?as Handle;
  let guard=DesktopClient::open(&identity).map_err(|_|refused())?;
  let process=unsafe{OpenProcess(0x1000|0x100000,0,identity.pid)};if process.is_null(){return Err(refused())}let process=unsafe{File::from_raw_handle(process)};
@@ -31,8 +31,8 @@ fn run()->io::Result<()>{
  let open=|path:&std::path::Path|OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path).map_err(|_|refused());let actual=open(&actual)?;let expected=open(&expected)?;
  if held_file_identity(&actual).map_err(|_|refused())?.1!=held_file_identity(&expected).map_err(|_|refused())?.1{return Err(refused())}
  let check=||{let mut pid=0;guard.is_running()&&unsafe{IsWindow(hwnd)}!=0&&unsafe{GetWindowThreadProcessId(hwnd,&mut pid)}!=0&&pid==identity.pid};if !check(){return Err(refused())}
- let menu=unsafe{GetMenu(hwnd)};let fixture=item(menu,"Fixture")?;let submenu=unsafe{GetSubMenu(menu,fixture)};let stop=item(submenu,"Stop owned fixture engine")?;let id=unsafe{GetMenuItemID(submenu,stop)};if id==0||id>65535{return Err(refused())}
- if !check()||unsafe{GetMenu(hwnd)}!=menu||item(menu,"Fixture")?!=fixture||unsafe{GetSubMenu(menu,fixture)}!=submenu||item(submenu,"Stop owned fixture engine")?!=stop||unsafe{GetMenuItemID(submenu,stop)}!=id{return Err(refused())}
+ let menu=unsafe{GetMenu(hwnd)};let fixture=item(menu,"Fixture")?;let submenu=unsafe{GetSubMenu(menu,fixture)};let stop=item(submenu,label)?;let id=unsafe{GetMenuItemID(submenu,stop)};if id==0||id>65535{return Err(refused())}
+ if !check()||unsafe{GetMenu(hwnd)}!=menu||item(menu,"Fixture")?!=fixture||unsafe{GetSubMenu(menu,fixture)}!=submenu||item(submenu,label)?!=stop||unsafe{GetMenuItemID(submenu,stop)}!=id{return Err(refused())}
  let mut result=0;if unsafe{SendMessageTimeoutW(hwnd,0x111,id as usize,0,3,2000,&mut result)}==0{return Err(refused())}println!("FIXTURE_STOP_REQUESTED");Ok(())
 }
 fn main(){if run().is_err(){eprintln!("fixture_stop_refused");std::process::exit(1);}}

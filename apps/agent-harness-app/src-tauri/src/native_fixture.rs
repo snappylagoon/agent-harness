@@ -36,12 +36,27 @@ pub(crate) struct Selection {
     pub window: Option<FixtureWindow>,
 }
 #[derive(Clone)]
-pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>,#[cfg(all(windows,debug_assertions))]_evidence:Option<std::sync::Arc<evidence::Sink>>}
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>,#[cfg(all(windows,debug_assertions))]_evidence:Option<std::sync::Arc<evidence::Sink>>,#[cfg(all(windows,debug_assertions))]chat:Option<(PathBuf,String)>}
 enum MainProof{Pending,#[cfg(windows)]Verified(crate::browser::BrowserViewAttestation),Refused(#[cfg(windows)]Option<crate::browser::BrowserViewAttestation>)}
 fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool,root:PathBuf)->io::Result<FixtureWindow>{
-    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending)),#[cfg(all(windows,debug_assertions))]_evidence:None})
+    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending)),#[cfg(all(windows,debug_assertions))]_evidence:None,#[cfg(all(windows,debug_assertions))]chat:None})
 }
 impl FixtureWindow{
+    #[cfg(all(windows,debug_assertions))]
+    pub(crate) fn has_chat(&self)->bool{self.chat.is_some()}
+    #[cfg(all(windows,debug_assertions))]
+    pub(crate) fn select_chat(&self,window:&tauri::WebviewWindow,artifact_digest:&str)->io::Result<()>{
+        use std::{fs::OpenOptions,io::Read,os::windows::fs::{OpenOptionsExt,MetadataExt}};
+        let Some((directory,expected))=&self.chat else{return Err(failure())};
+        if expected!=artifact_digest||window.label()!="main"||!matches!(window.url().map_err(|_|failure())?.origin().ascii_serialization().as_str(),"http://tauri.localhost"|"tauri://localhost")||!matches!(*self.proof.lock().map_err(|_|failure())?,MainProof::Verified(_)){return Err(failure())}
+        let path=directory.join("ready.json");crate::reviewed_artifact::safe_absolute(&path)?;
+        let _pins=crate::reviewed_artifact::pin_path(&path)?;
+        let mut file=OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path)?;
+        crate::supervisor::windows_owner::verify_private_file(&file)?;
+        if file.metadata()?.file_attributes()&0x400!=0||file.metadata()?.len()>16384{return Err(failure())}
+        let mut bytes=Vec::new();file.by_ref().take(16385).read_to_end(&mut bytes)?;
+        window.eval(&fixture_chat_script(&bytes)?).map_err(|_|failure())
+    }
     #[cfg(windows)]
     fn refuse(root:&Path,reason:&str){
         use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
@@ -78,6 +93,18 @@ impl FixtureWindow{
         });
         if result.is_err(){Self::refuse(&self.root,"callback_unconfirmed");}
     }
+}
+#[cfg(all(windows,debug_assertions))]
+fn fixture_chat_script(bytes:&[u8])->io::Result<String>{
+    #[derive(serde::Deserialize)]#[serde(deny_unknown_fields)]struct Ready{session_id:String,fixture_url:String,mode:String,model:serde_json::Value,state:String,tools:Vec<String>}
+    let ready:Ready=serde_json::from_slice(bytes).map_err(|_|failure())?;
+    let uuid=|text:&str|text.len()==36&&text.bytes().enumerate().all(|(index,byte)|if matches!(index,8|13|18|23){byte==b'-'}else{byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)});
+    let Some((origin,fixture_id))=ready.fixture_url.split_once("/fixture/")else{return Err(failure())};
+    if ready.mode!="cleanup_probe"||ready.state!="select_this_chat_then_create_start_once"||!ready.model.is_null()||!uuid(&ready.session_id)||!uuid(fixture_id)||origin.strip_prefix("http://127.0.0.1:").and_then(|port|port.parse::<u16>().ok()).is_none_or(|port|port==0)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
+    // Same internal route as the app's sessionPath helper; the shared golden
+    // fixture is checked on both sides of this Rust/TypeScript boundary.
+    let path=format!("/chats/sessions/{}",ready.session_id);
+    Ok(format!("window.location.hash={};",serde_json::to_string(&path).map_err(|_|failure())?))
 }
 pub(crate) fn select() -> io::Result<Selection> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
@@ -224,11 +251,13 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         let directory=scoped(&record.root.join("data/engine").join(name))?;
         engine_args.extend([flag.into(),script_directory(&directory)?]);
     }
+    let mut chat=None;
     if let Some(record::Acceptance::CleanupProbe{directory})=record.acceptance{
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
         engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
+        chat=Some((directory,record.engine.script_digest.clone()));
     }
     let mut window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden,root.clone())?;
     let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
@@ -245,11 +274,20 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         build_id: record.build_id,
     })?;
     window._evidence=Some(evidence::Sink::install(&root)?);
+    window.chat=chat;
     Ok((state,window))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(all(windows,debug_assertions))]
+    #[test]
+    fn fixed_chat_setup_has_one_canonical_route_and_refuses_code_or_mode_expansion(){
+        let golden:serde_json::Value=serde_json::from_str(include_str!("../../../../tests/scripts/fixtures/FixtureChatRoute.json")).unwrap();
+        let ready=serde_json::json!({"session_id":golden["sessionId"],"fixture_url":"http://127.0.0.1:12345/fixture/11111111-1111-4111-8111-111111111111","mode":"cleanup_probe","model":null,"state":"select_this_chat_then_create_start_once","tools":[]});
+        assert_eq!(fixture_chat_script(&serde_json::to_vec(&ready).unwrap()).unwrap(),format!("window.location.hash={};",serde_json::to_string(&golden["path"]).unwrap()));
+        for(field,value)in[("session_id",serde_json::json!("../outside?script=forged")),("mode",serde_json::json!("model")),("model",serde_json::json!("deepseek")),("state",serde_json::json!("unknown")),("fixture_url",serde_json::json!("https://foreign.invalid/fixture/11111111-1111-4111-8111-111111111111")),("script",serde_json::json!("forged"))]{let mut changed=ready.clone();changed[field]=value;assert!(fixture_chat_script(&serde_json::to_vec(&changed).unwrap()).is_err());}
+    }
     #[test]
     fn release_and_default_cannot_activate_fixture() {
         assert!(requested(&[], false).unwrap().is_none());

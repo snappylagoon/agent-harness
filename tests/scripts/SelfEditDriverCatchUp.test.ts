@@ -5,7 +5,7 @@ import type { ManagedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
 import type { DriverCanonicalRead } from "../../scripts/selfedit/Driver";
 import { driverRuntimeCompletionSchema } from "../../scripts/selfedit/DriverRuntime";
 import { selfEditDeploymentId } from "@agent-harness/core";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, rmSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, appendFileSync, rmSync, linkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, sep } from "node:path";
 import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
@@ -51,15 +51,19 @@ test("catch-up cannot construct a Runtime operation for an API fixture offer", a
   expect(constructed).toBe(0);
 });
 
-test("catch-up copies the journal into its private operation and leaves the original appendable before a stale canonical refusal", async () => {
+test.each(["ordinary", "existing_leaf", "same_leaf", ...(globalThis.process.platform === "win32" ? ["case_alias"] : []), "hard_link"])("catch-up snapshot %s preserves the live journal and refuses existing aliases before dispatch", async fault => {
   const parent = resolve(tmpdir()), root = mkdtempSync(join(parent, "catch-up-journal-"));
   try {
     await trustedSecretFiles.restrictDirectory(root);
     const deploymentId = selfEditDeploymentId("d".repeat(48)), seed = initial();
     const read = readOf(advance(9, true, { ...seed, target: { ...seed.target, deploymentId } }));
     const jobRoot = join(root, "jobs", read.job.jobId), directory = join(jobRoot, "source", "1", "operation"); mkdirSync(directory, { recursive: true }); await trustedSecretFiles.restrictDirectory(directory);
-    const liveJournal = join(jobRoot, "live.jsonl"), snapshot = join(directory, "journal.jsonl"), intent = join(directory, "operation.intent.json"), envelope = join(directory, "envelope.json");
+    const liveJournal = join(fault === "same_leaf" || fault === "case_alias" ? directory : jobRoot, "live.jsonl");
+    const snapshot = fault === "same_leaf" ? liveJournal : fault === "case_alias" ? liveJournal.toUpperCase() : join(directory, "journal.jsonl");
+    const intent = join(directory, "operation.intent.json"), envelope = join(directory, "envelope.json");
     const bytes = "test-owned-journal-bytes\n"; writeFileSync(liveJournal, bytes, { mode: 0o600 });
+    if (fault === "existing_leaf") writeFileSync(snapshot, bytes, { mode: 0o600 });
+    if (fault === "hard_link") linkSync(liveJournal, snapshot);
     writeFileSync(intent, JSON.stringify({ jobId: read.job.jobId, sessionId: read.job.sessionId, attempt: read.job.attempt, operationId: "operation", jobName: "Local\\selfedit-operation",
       owner: { processId: process.pid, creationTime: process.createdAt } }), { mode: 0o600 });
     const digest = swapDigest(liveJournal);
@@ -74,8 +78,11 @@ test("catch-up copies the journal into its private operation and leaves the orig
     const catchUp = bindDriverCatchUp({ execution: { configuration: ref, runtimeWorker: ref }, envelope: async () => ({ path: envelope, digest: swapDigest(envelope) }),
       readCanonical: async () => { reread++; return { ...read, job: { ...read.job, revision: read.job.revision + 1 } }; } });
     await expect(catchUp(read, { kind: "catch_up", offer, journal: { path: liveJournal, digest } }, new AbortController().signal)).rejects.toThrow("driver_catch_up_unconfirmed");
-    expect(reread).toBe(1); expect(readFileSync(snapshot, "utf8")).toBe(bytes);
-    appendFileSync(liveJournal, "later\n"); expect(swapDigest(snapshot)).toBe(digest); expect(readFileSync(liveJournal, "utf8")).toBe(bytes + "later\n");
+    expect(reread).toBe(fault === "ordinary" ? 1 : 0);
+    expect(readFileSync(snapshot, "utf8")).toBe(bytes);
+    appendFileSync(liveJournal, "later\n");
+    expect(readFileSync(liveJournal, "utf8")).toBe(bytes + "later\n");
+    if (fault === "ordinary" || fault === "existing_leaf") expect(swapDigest(snapshot)).toBe(digest);
   } finally {
     if (!resolve(root).startsWith(parent + sep)) throw new Error("fixture_cleanup_escape");
     rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });

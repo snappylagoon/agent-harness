@@ -51,9 +51,33 @@ export const EventType = {
   SelfEditApprovalRequested: "self_edit.approval_requested",
   SelfEditJobChanged: "self_edit.job_changed",
   SelfEditApprovalAnswered: "self_edit.approval_answered",
+  /** An issue was created: ids and small state only. */
+  IssueCreated: "issue.created",
+  /** An issue's fields or state changed. */
+  IssueUpdated: "issue.updated",
+  /** A comment was added to an issue. */
+  IssueCommented: "issue.commented",
+  /** An issue's assignee changed. */
+  IssueAssigned: "issue.assigned",
+  /** The people of a project (its members) changed. */
+  ProjectPeopleChanged: "project.people_changed",
+  /** A cancel of a running turn was requested (the request, not the end: `turn.cancelled` is the fact). */
+  TurnCancelRequested: "turn.cancel_requested",
+  /** A running turn was steered with a new message. */
+  TurnSteered: "turn.steered",
+  /** The queue of turns waiting on a session changed. */
+  TurnQueueChanged: "turn_queue.changed",
+  /** A person claimed a pending approval. */
+  ApprovalClaimed: "approval.claimed",
+  /** A claim on a pending approval was released. */
+  ApprovalReleased: "approval.released",
 } as const;
 
 export type EventTypeName = (typeof EventType)[keyof typeof EventType];
+
+/** Who acted, as `actor_kind` in an event's data (`emitEvent` option `actor`). Copies of IssueActorKind (person, agent) plus the system; tests/event-bus/Types.test.ts checks them. */
+export const EventActorKind = { Person: "person", Agent: "agent", System: "system" } as const;
+export type EventActorKind = (typeof EventActorKind)[keyof typeof EventActorKind];
 
 /** The type of an inbound webhook event: `external.<name>.received`. */
 export function externalEventType(name: string): string {

@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 
 if (process.platform!=="win32"||process.argv.length!==2) throw new Error("managed_desktop_build_refused");
 const app=resolve(import.meta.dir,".."),root=resolve(app,"../.."),started=Date.now();
-const env={SystemRoot:process.env.SystemRoot??"C:/Windows",PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),"C:/Windows/system32"].join(delimiter),CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup")};
+const env={SystemRoot:process.env.SystemRoot??"C:/Windows",PATH:[dirname(process.execPath),join(homedir(),".cargo/bin"),"C:/Windows/system32","C:/Program Files/Git/cmd"].join(delimiter),CARGO_HOME:join(homedir(),".cargo"),RUSTUP_HOME:join(homedir(),".rustup")};
 for(const [step,args] of [
   ["prepare",["--no-install","--no-env-file",join(import.meta.dir,"PrepareManagedDesktop.ts")]],
   ["embedded build",["--no-install","--no-env-file",join(dirname(Bun.resolveSync("@tauri-apps/cli/package.json",import.meta.dir)),"tauri.js"),"build","--debug","--no-bundle","--ci"]],

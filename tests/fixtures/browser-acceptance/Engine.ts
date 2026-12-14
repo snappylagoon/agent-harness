@@ -12,8 +12,10 @@ import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 import { browserAcceptanceArguments } from "./Arguments";
 import { AcceptanceStage, AcceptanceFailure, AcceptanceFailureCode, acceptanceFailure, acceptanceReady, assertAcceptanceController, postReleaseFixture } from "./Setup";
+import { ACCEPTANCE_PROFILE } from "./Profile";
+import { materializeAcceptanceConfiguration, readAcceptanceConfiguration } from "./ModelConfiguration";
 
-const model = "deepseek:deepseek-flash";
+const model = ACCEPTANCE_PROFILE.model;
 const names = [...Object.keys(browserToolDescriptions), ...Object.keys(automationCatalogueDescriptions)];
 const html = `<!doctype html><meta charset="utf-8"><title>Owned DeepSeek browser fixture</title><h1>Owned browser acceptance</h1><label>Fixture text <input id="value" type="text"></label><button id="check">Check value</button><button id="reset">Reset text</button><p role="status" id="result">READY</p><script>const input=document.getElementById('value'),result=document.getElementById('result');document.getElementById('check').onclick=()=>{result.textContent=input.value==='orca'?'PASS: orca':'FAIL: expected orca';};document.getElementById('reset').onclick=()=>{input.value='';result.textContent='RESET';};</script>`;
 const started = Date.now();
@@ -29,16 +31,15 @@ try {
     await serve(argv, process.env, line => console.log(line), { ...bundledOptions(), defaultAgentModel: model, defaultPlugins: dir => consumerRows(dir) as never });
     clearInterval(heartbeat); process.exit(0);
   }
-  if (fixed.probeDirectory !== null && process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] !== undefined && process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] !== "cleanup_probe") throw new Error("ambiguous_browser_acceptance_mode");
-  const mode = fixed.probeDirectory === null ? process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE"] ?? "model" : "cleanup_probe";
-  if (mode !== "model" && mode !== "cleanup_probe") throw new Error("unknown_fixed_acceptance_mode");
-  const taskData = fixed.dataDirectory ?? process.env["AGENT_HARNESS_DATA_DIR"], taskAcceptance = fixed.probeDirectory ?? process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"], config = process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_CONFIG_DIR"];
-  if (fixed.probeDirectory !== null && process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"] !== undefined && resolve(process.env["AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR"]!) !== resolve(fixed.probeDirectory)) throw new Error("ambiguous_browser_acceptance_directory");
-  if (!taskData || !taskAcceptance || !isAbsolute(taskData) || !isAbsolute(taskAcceptance) || mode === "model" && (!config || !isAbsolute(config))) throw new Error("task_owned_acceptance_paths_required");
+  if (fixed.fixture === null || ["AGENT_HARNESS_BROWSER_ACCEPTANCE_MODE", "AGENT_HARNESS_BROWSER_ACCEPTANCE_DIR", "AGENT_HARNESS_BROWSER_ACCEPTANCE_CONFIG_DIR"].some(name => process.env[name] !== undefined)) throw new AcceptanceFailure(AcceptanceFailureCode.ActivationRefused);
+  const activation = fixed.fixture, { mode, directory: taskAcceptance } = activation, taskData = fixed.dataDirectory;
+  if (!taskData || !isAbsolute(taskData) || !isAbsolute(taskAcceptance)) throw new AcceptanceFailure(AcceptanceFailureCode.ActivationRefused);
   const within = relative(resolve(taskData), resolve(taskAcceptance));
   if (!within || within === ".." || within.startsWith(`..${sep}`) || isAbsolute(within)) throw new Error("acceptance_directory_must_be_inside_task_data");
   directory = resolve(taskAcceptance); await mkdir(directory, { recursive: true });
-  if (mode === "model" && !process.env["DEEPSEEK_API_KEY"]) throw new Error("configured_engine_secret_reference_unavailable");
+  progress(AcceptanceStage.Configuration);
+  const modelSetup = activation.mode === "model" ? await (async () => { const captured = await readAcceptanceConfiguration(activation.configuration, directory!); return { ...captured, files: await materializeAcceptanceConfiguration(directory!, captured.configuration) }; })() : null;
+  if (mode === "model" && !process.env[ACCEPTANCE_PROFILE.secretEnvironment]) throw new AcceptanceFailure(AcceptanceFailureCode.SecretUnavailable);
   process.env["AGENT_HARNESS_EXIT_ON_STDIN_CLOSE"] ??= "1";
   if (argv.some(value => value === "--agent-model" || value.startsWith("--agent-model="))) throw new Error("fixture_model_selected_by_fixed_entry_only");
   progress(AcceptanceStage.Serving);
@@ -54,12 +55,13 @@ try {
   let modelCalls = 0; const wireIds: string[] = [];
   if (mode === "model") {
     progress(AcceptanceStage.ModelSetup);
-    await host.kernel.mount({ id: "acceptance-real-models", module: "@agent-harness/plugin-models/Catalogue", options: { labs: resolve(config!, "model_labs.yaml"), providers: resolve(config!, "model_providers.yaml"), user: resolve(directory, "absent-models.user.yaml") } });
+    if (modelSetup === null) throw new AcceptanceFailure(AcceptanceFailureCode.ConfigurationRefused);
+    await host.kernel.mount({ id: "acceptance-real-models", module: "@agent-harness/plugin-models/Catalogue", options: modelSetup.files });
     await host.kernel.mount({ id: "acceptance-real-openai", module: "@agent-harness/plugin-providers/Openai" });
     const selected = resolveModel(host.kernel.root, model);
-    if (selected.providerId !== "deepseek") throw new Error("configured_provider_mismatch");
+    if (selected.providerId !== ACCEPTANCE_PROFILE.providerId) throw new AcceptanceFailure(AcceptanceFailureCode.ProviderMismatch);
     const binding = selected.binding(), original = binding.stream.bind(binding);
-    binding.stream = async function* (request, route, signal) { if (++modelCalls > 24) throw new Error("acceptance_model_call_ceiling"); wireIds.push(String(request.model)); progress(AcceptanceStage.ModelRunning); yield* original(request, route, signal); };
+    binding.stream = async function* (request, route, signal) { if (++modelCalls > 24) throw new AcceptanceFailure(AcceptanceFailureCode.ModelLimit); wireIds.push(String(request.model)); progress(AcceptanceStage.ModelRunning); yield* original(request, route, signal); };
   }
   progress(AcceptanceStage.SessionSetup);
   await host.withEnv(env => updateSessionTypeSettings(env, { caller, code: "chat", config: { operations: { title: { enabled: false }, memory: { enabled: false, operations: { recall: { enabled: false } } } } } }));

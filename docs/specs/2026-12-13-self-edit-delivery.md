@@ -1,4 +1,4 @@
-Status: Implementation started from main 940b0cc on 2026-12-13; no new lifecycle behavior built yet.
+Status: Implementation in progress on 2026-12-13; durable job API/CLI, preparation adapter and gated supervisor primitives verified; automatic runner, promotion and actual managed activation remain pending.
 
 # Self-edit lifecycle delivery
 

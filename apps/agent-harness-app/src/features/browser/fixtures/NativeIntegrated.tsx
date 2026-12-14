@@ -21,8 +21,9 @@ import type {SlotRegistry} from "@/slots/Slots";
 import {useTheme} from "@/features/theme/ThemeProvider";
 import {ReleaseNotice} from "@/slots/ReleaseNotice";
 import type {BrowserAdapter,BrowserCommand,BrowserFact} from "@/features/browser/Contract";
+import {occludeBrowsers} from "@/features/browser/Surface";
 import "./NativeDock.css";
-const config=(window as any).__BROWSER_FIXTURE__ as {pageOrigin:string;apiOrigin:string;secondApiOrigin:string};
+const config=(window as any).__BROWSER_FIXTURE__ as {profilePhase?:string;pageOrigin:string;apiOrigin:string;secondApiOrigin:string};
 const demo=createDemoBackend({validate:true}),swap=createSwapChannel(createEndpointRef({baseUrl:config.apiOrigin,token:"owned-synthetic-shell-token"}));
 const connection={mode:"tauri" as const,client:demo.client,ai:demo.ai,swap,label:"Owned in-memory fixture",dispose:()=>demo.client.close()};
 const base=nativeBrowser(),facts:BrowserFact[]=[],commands:BrowserCommand[]=[];base.subscribe(fact=>facts.push(fact));
@@ -47,6 +48,29 @@ function Fixture(){const[boot,setBoot]=useState(false),[notice,setNotice]=useSta
   await check("real App mounts two scoped native dock panes",observed=>observed.length===2&&observed.every(row=>row.visible)&&exact(observed)&&document.querySelectorAll("[data-workspace-main-control]").length===1);
   const nativeScale=(await rows())[0]!.windowScale;await invoke("fixture_zoom",{factor:nativeScale/devicePixelRatio});
   await check("owned shell zoom establishes measured desktop CSS width",observed=>innerWidth>=1024&&observed.every(row=>row.visible)&&exact(observed));
+  if(config.profilePhase==="corners"){
+   const corners=(observed:any[])=>observed.filter(row=>row.visible).every(row=>row.region.kind===3&&!row.region.bottomLeft&&!row.region.bottomRight&&row.region.bottomCenter&&row.region.center);
+   await check("G7 native rounded corners",observed=>corners(observed));await delay(2500);
+   await key("Ctrl+Alt+M");await check("G7 dock pane maximize",observed=>observed.filter(row=>row.visible).length===1&&corners(observed)&&exact(observed.filter(row=>row.visible)));
+   await key("Ctrl+Alt+M");await check("G7 dock pane restore",observed=>observed.every(row=>row.visible)&&corners(observed)&&exact(observed));
+   for(const factor of [1.25,0.8,1]){await invoke("fixture_zoom",{factor});await check("G7 shell zoom "+factor,observed=>corners(observed)&&exact(observed.filter(row=>row.visible)));}
+   for(const width of [720,1100]){await invoke("fixture_resize",{width,height:760});await check("G7 resize "+width,observed=>corners(observed)&&exact(observed.filter(row=>row.visible)));}
+   await invoke("fixture_maximize",{maximized:true});await check("G7 maximize",observed=>corners(observed)&&exact(observed.filter(row=>row.visible)));await delay(1500);
+   await invoke("fixture_maximize",{maximized:false});await check("G7 restore",observed=>corners(observed)&&exact(observed.filter(row=>row.visible)));
+   document.documentElement.style.setProperty("--radius","24px");window.dispatchEvent(new Event("resize"));await check("G7 radius token override",observed=>corners(observed)&&exact(observed.filter(row=>row.visible)));await delay(1500);
+   const lease=occludeBrowsers();await lease.ready;
+   const hidden=(await rows())[0]!;let refused=false;
+   try{await adapter.command({scopeKey:hidden.scopeKey,paneId:hidden.paneId,instanceId:hidden.instanceId,kind:"focus"});}catch(error){refused=String(error).includes("Hidden browser cannot take focus");}
+   if(!refused)throw Error("Native hidden-focus refusal was lost");
+   const before=commands.filter(command=>command.kind==="focus").length;
+   content((await rows())[0]!)!.dispatchEvent(new PointerEvent("pointerdown",{bubbles:true}));await delay(200);
+   if(commands.filter(command=>command.kind==="focus").length!==before)throw Error("Occluded placeholder bypassed focus authority");
+   lease();await check("G7 occluded pointer focus waits for visible acknowledgement",observed=>observed.every(row=>row.visible)&&corners(observed)&&!document.body.textContent?.includes("Hidden browser cannot take focus"));
+   setFlag("dockEnabled",false);await check("G7 fallback corners",observed=>observed.filter(row=>row.visible).length===1&&corners(observed)&&exact(observed.filter(row=>row.visible)));await delay(2500);
+   updateLayout(globalScope,current=>focusPane(current,"browser:2"));await check("G7 cached fallback tab",observed=>observed.find(row=>row.paneId==="browser:2")?.visible&&corners(observed)&&exact(observed.filter(row=>row.visible)));
+   setFlag("dockEnabled",true);await check("G7 dock restore",observed=>observed.length===2&&observed.every(row=>row.visible)&&corners(observed)&&exact(observed.filter(row=>row.visible)));
+   await invoke("fixture_finish",{evidence:{profilePhase:"corners",steps:evidence,commands,facts}});return;
+  }
   await key("Ctrl+B");const sidebar=document.querySelector<HTMLElement>('[data-slot="sidebar"]')!;await check("native sidebar shortcut uses existing owner once",observed=>sidebar.dataset.state==="collapsed"&&observed.some(row=>row.paneId==="browser:1"&&row.focused)&&exact(observed));
   await key("Ctrl+B");await check("native sidebar shortcut restores its toggle",observed=>sidebar.dataset.state==="expanded"&&exact(observed));
   await key("Ctrl+Shift+K");await delay(250);if(document.querySelector('[data-slot="dialog-content"]'))throw Error("Ctrl+Shift+K incorrectly opened palette");
@@ -81,7 +105,7 @@ function Fixture(){const[boot,setBoot]=useState(false),[notice,setNotice]=useSta
   swap.provide({baseUrl:config.secondApiOrigin,token:"owned-rebound-synthetic-token"});await check("backend rebind creates isolated native generations at new endpoint",observed=>observed.length===2&&observed.every(row=>row.visible)&&exact(observed));
   if(JSON.stringify(commands).includes("synthetic-token")||JSON.stringify(commands).includes("shell-token"))throw Error("Shell token crossed native controller boundary");
   await delay(2000);await invoke("fixture_finish",{evidence:{profilePhase:"integrated",steps:evidence,commands,facts,layout:getLayout(globalScope),rows:await rows()}});
- })().catch(async error=>{removeWidget?.();await invoke("fixture_finish",{evidence:{profilePhase:"integrated",error:String(error),steps:evidence,commands,facts}});});
+ })().catch(async error=>{removeWidget?.();await invoke("fixture_finish",{evidence:{profilePhase:config.profilePhase??"integrated",error:String(error),steps:evidence,commands,facts}});});
  },[]);
  return <>{boot?<Boot connector={connector}/>:<App connection={connection} table={table}/>}{notice?<ReleaseNotice/>:null}</>;
 }

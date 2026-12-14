@@ -72,6 +72,10 @@ for mode in ['tauri', 'raw', 'raw-cdp'] if args.mode == 'all' else [args.mode]:
                     native_text = log.read_text(encoding='utf-8',errors='replace')
                     progress_lines = [line for line in native_text.splitlines() if line.startswith('G2 shell:')]
                     latest_phase = progress_lines[-1] if progress_lines else ''
+                    for marker in ['G7 native rounded corners','G7 maximize','G7 radius token override','G7 fallback corners']:
+                        if marker in latest_phase and marker not in phase_captures:
+                            if capture(child.pid, root / (marker.replace(' ', '-') + '.png')):
+                                phase_captures.add(marker)
                     for marker,name in [('dock drag lease hides native composition','drag'),('real dialog hides native HWND surfaces','dialog'),('real menu hides native HWND surfaces','menu'),('G6 real native Ctrl+K opens palette after hiding content','app-palette'),('G6 real floating widget hides only its measured native overlap','app-floating'),('G6 real fallback presentation keeps exactly one native browser visible','app-fallback'),('G6 anonymous HTTPS Google opens in a real native main document','app-https'),('G6 real Boot restart overlay waits for native teardown','app-restart')]:
                         if marker in latest_phase and name not in phase_captures:
                             if capture(child.pid, root / ('native-' + name + '.png')):

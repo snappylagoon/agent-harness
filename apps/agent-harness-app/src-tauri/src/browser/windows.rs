@@ -283,6 +283,7 @@ fn geometry(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
         || g.scale <= 0.
         || g.width > 32768.
         || g.height > 32768.
+        || !super::region::validate(g)
     {
         return Err("Invalid browser geometry".into());
     }
@@ -309,6 +310,7 @@ fn geometry(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
         .into(),
     })
     .map_err(|e| e.to_string())?;
+    super::region::apply(view,g)?;
     if !before.as_bool() && desired {
         view.set_visible(true).map_err(|e| e.to_string())?;
     }
@@ -847,7 +849,7 @@ pub(crate) fn inspect(window: &tauri::Window) -> Result<serde_json::Value, Strin
   if !windows::Win32::Graphics::Gdi::ScreenToClient(main,&mut origin).as_bool(){return Err("Native parent coordinate conversion failed".into());}
   bounds.left+=origin.x;bounds.right+=origin.x;bounds.top+=origin.y;bounds.bottom+=origin.y;
 let mut visible=Default::default();controller.IsVisible(&mut visible).map_err(|e|e.to_string())?;
-  Ok(serde_json::json!({"instanceId":s.command.instance_id,"paneId":s.command.pane_id,"scopeKey":s.command.scope_key,"bounds":{"x":bounds.left,"y":bounds.top,"width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},"visible":visible.as_bool(),"parentVisible":windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(parent).as_bool(),"revision":s.revision.get(),"focused":s.facts.focused.get(),"browserProcessId":browser_process_id,"windowScale":window.scale_factor().map_err(|e|e.to_string())?}))
+  Ok(serde_json::json!({"instanceId":s.command.instance_id,"paneId":s.command.pane_id,"scopeKey":s.command.scope_key,"bounds":{"x":bounds.left,"y":bounds.top,"width":bounds.right-bounds.left,"height":bounds.bottom-bounds.top},"region":super::region::inspect(&s.view),"visible":visible.as_bool(),"parentVisible":windows::Win32::UI::WindowsAndMessaging::IsWindowVisible(parent).as_bool(),"revision":s.revision.get(),"focused":s.facts.focused.get(),"browserProcessId":browser_process_id,"windowScale":window.scale_factor().map_err(|e|e.to_string())?}))
  }).collect::<Result<Vec<_>,String>>().map(serde_json::Value::from)
 }
 

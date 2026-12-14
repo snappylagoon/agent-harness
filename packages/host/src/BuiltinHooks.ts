@@ -1,6 +1,7 @@
 import { BuiltinTool, HIGH_RISK_TOOLS, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
-import { ISSUE_CREATE, IssueState } from "@agent-harness/core";
+import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
+import { HARNESS_NAME, ISSUE_CREATE, IssueState } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
@@ -19,7 +20,7 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
  * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_create`; a lookup that fails blocks |
  * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), `approve_for_me` or a standing approval; no model judges it |
  * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_install` |
- * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about, whatever the mode; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
+ * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about unless the effective mode is Full access; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
  * | `builtin:secret_scrub` | `post_tool_use` | every tool | what looks like a secret in a result (`scrubPatterns`) is replaced by `[secret:detected:<kind>]` before the model reads it |
  */
 
@@ -203,6 +204,11 @@ export const PROTECTED_PATHS: readonly string[] = Object.freeze([
   "apps/agent-harness-app/src/sidecar/",
   "apps/agent-harness-app/scripts/preparesidecar.ts",
   "config/self-edit.policy.yaml",
+  "scripts/selfedit/supervisor.ts",
+  "scripts/selfedit/supervisorcontract.ts",
+  "scripts/selfedit/supervisorjournal.ts",
+  "scripts/selfedit/supervisorlauncher.ts",
+  `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`,
   "packages/host/src/terminals/",
   "packages/host/src/methods/terminals.ts",
   "apps/agent-harness-api/src/terminals.ts",
@@ -225,11 +231,11 @@ const namesPath = (found: string, entry: string): boolean => {
 /**
  * The verdict of the protected-paths hook, or null to allow. The main checkout is a `block` (the agent works only in its worktree: a path, a command
  * text or a `cwd` inside `mainCheckout`, which a sibling `agent-harness-worktrees` folder is not); a protected path is an `ask`, which is forced, so
- * a person decides in every mode. File tools are judged by their path inputs, a shell tool also by its command text. Any mention in a command asks:
+ * a person decides unless the effective permission mode is Full access. Main-checkout blocks and other guards still apply. File tools are judged by their path inputs, a shell tool also by its command text. Any mention in a command asks:
  * a pure read is asked about too, which is acceptable. Honest limit: bash is not a sandbox. This is a text match, so a command that builds the path
  * at run time (a variable, a glob, a script written first) or a relative path while the cwd is elsewhere slips past; the proof stage and review are the backstop.
  */
-export function protectedPathDecision(input: { readonly toolName: string; readonly toolInput: unknown; readonly mainCheckout: string | null }): { readonly decision: typeof HookDecisionKind.Block | typeof HookDecisionKind.Ask; readonly reason: string } | null {
+export function protectedPathDecision(input: { readonly toolName: string; readonly toolInput: unknown; readonly mainCheckout: string | null; readonly permissions?: AiPermissionSettings | null }): { readonly decision: typeof HookDecisionKind.Block | typeof HookDecisionKind.Ask; readonly reason: string } | null {
   const record = typeof input.toolInput === "object" && input.toolInput !== null && !Array.isArray(input.toolInput) ? (input.toolInput as Record<string, unknown>) : {};
   const writing = WRITING_FILE_TOOLS.includes(input.toolName);
   const texts = Object.entries(record)
@@ -239,6 +245,9 @@ export function protectedPathDecision(input: { readonly toolName: string; readon
   const main = input.mainCheckout === null ? "" : slashes(input.mainCheckout).replace(/\/$/, "");
   if (main !== "" && texts.some((text) => text.includes(`${main}/`) || text.endsWith(main))) {
     return { decision: HookDecisionKind.Block, reason: "the main checkout is not edited: work only in your own worktree" };
+  }
+  if (input.permissions !== null && input.permissions !== undefined && aiPermissionSettingsEffectiveMode(input.permissions) === AiPermissionMode.Bypass) {
+    return null;
   }
   const entry = PROTECTED_PATHS.find((one) => texts.some((text) => namesPath(text, one)));
   return entry === undefined ? null : { decision: HookDecisionKind.Ask, reason: `${entry} is protected (permissions, guards, auth, secrets, CI or shipped agents): a person decides` };
@@ -289,9 +298,9 @@ export const BUILTIN_HOOKS: readonly HookInput[] = [
     matcher: [...HIGH_RISK_TOOLS.shell, ...WRITING_FILE_TOOLS],
     builtin: true,
     handler: (payload) => {
-      const p = payload as { tool_name?: string; tool_input?: unknown };
+      const p = payload as { tool_name?: string; tool_input?: unknown; permissions?: AiPermissionSettings | null };
       const given = process.env[MAIN_CHECKOUT_ENV];
-      return protectedPathDecision({ toolName: p.tool_name ?? "", toolInput: p.tool_input, mainCheckout: given === undefined || given === "" ? null : given }) ?? undefined;
+      return protectedPathDecision({ toolName: p.tool_name ?? "", toolInput: p.tool_input, mainCheckout: given === undefined || given === "" ? null : given, permissions: p.permissions }) ?? undefined;
     },
   },
 ];

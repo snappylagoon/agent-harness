@@ -5,6 +5,10 @@
 
 // what a service outside this package (the encrypted secret store) checks and refuses with
 export { canAdminTenant } from "./Access";
+export { createAutomationScript, updateAutomationScript, getAutomationScript, listAutomationScripts, deleteAutomationScript, type CreateAutomationScriptInput, type UpdateAutomationScriptInput, type GetAutomationScriptInput, type ListAutomationScriptsInput, type DeleteAutomationScriptInput } from "./services/AutomationScripts";
+export * from "./services/AutomationRuns";
+export * from "./services/AutomationArtifacts";
+export { authorizeBrowser, getBrowserRecord, pendingBrowserActions, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, cancelBrowserAction, revokeBrowserGrant, reconcileBrowserActions, type BrowserServiceAuthority } from "./services/BrowserAutomation";
 export { SessionForbidden, SessionNotFound, SessionRefused } from "./Errors";
 export { followTurn, type FollowTurnInput } from "./services/SessionFeed";
 export { createSession, getSession, listSessions, updateSession, deleteSession } from "./services/Sessions";
@@ -64,7 +68,7 @@ export { answerTurn } from "./services/SessionAnswers";
 export type { AnswerTurnInput, AnswerTurnOutput } from "./services/SessionAnswers";
 export { editMessageFeedback, editTurnFeedback, getFeedback, rateMessage, rateTurn, removeMessageFeedback, removeTurnFeedback, type EditMessageFeedbackOutput, type EditTurnFeedbackOutput, type GetFeedbackInput, type GetFeedbackOutput, type RateMessageOutput, type RateTurnOutput, type RemoveMessageFeedbackOutput, type RemoveTurnFeedbackOutput } from "./services/SessionFeedback";
 // the host's traces, jobs and access checks
-export { getTurnTrace, streamTurnTrace, type GetTurnTraceInput, type GetTurnTraceOutput, type StreamTurnTraceInput, type TraceSpan } from "./services/SessionTrace";
+export { getTurnTrace, openTurnTrace, streamTurnTrace, type GetTurnTraceInput, type GetTurnTraceOutput, type StreamTurnTraceInput, type TraceSpan } from "./services/SessionTrace";
 export { cancelJob, getJob, listJobs, type CancelJobInput, type CancelJobOutput, type GetJobInput, type ListJobsInput } from "./services/SessionJobs";
 export { loadSession } from "./services/Support";
 export { effectiveCommandSettings, sessionConfigOf } from "./Commands";
@@ -82,3 +86,4 @@ export type { ListWaitingInput, ListWaitingOutput, WaitingItem } from "./service
 export { getOperationRun, listOperationRuns, operationRunView, runSessionOperation } from "./services/SessionOperationRuns";
 export type { GetOperationRunInput, ListOperationRunsInput, ListOperationRunsOutput, OperationAttemptView, OperationRunView, OperationUsageView, RunSessionOperationInput, RunSessionOperationOutput } from "./services/SessionOperationRuns";
 export { ExportFormat, renderSessionExport, type RenderSessionExportInput, type RenderSessionExportOutput } from "./services/SessionExport";
+export { SelfEditJobsService, type SelfEditJobsOptions, type SelfEditCommandInput } from "./services/SelfEditJobs";

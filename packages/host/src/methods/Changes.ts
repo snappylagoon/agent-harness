@@ -6,7 +6,7 @@
  *
  * - **seq**: every change carries the `seq` of its event; a client resumes with `after: seq`.
  * - **gap**: a cursor older than the retention floor gets `{ kind: "gap", floor, head }` first, then the events from the floor.
- * - **session**: `created` / `updated` read the session by id; `deleted` carries only the id and is always sent.
+ * - **session**: `created` / `updated` read the session by id; `deleted` carries its recorded tenant and owner for subscriber filtering.
  * - **turn**: `turn.*` events; `turn.waiting` (a turn held for an approval or a question) lets a client see a pending approval live.
  * - **turn_changes**: `turn_changes.recorded`, published once the end-of-turn snapshot of the working folder is taken: `{ turnId, files }` (the number of files the turn changed), so a client refreshes its changes without polling.
  * - **job**, **approval**, **memory**: the row the event names, read by id (a row that is gone is skipped).
@@ -19,10 +19,11 @@ import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, NewEvent } from "@agent-harness/event-bus";
 import type { Session, SessionApprovalAsk, SessionJob, SessionMemoryChange } from "@agent-harness/sessions";
 import type { OpsHost } from "./Context";
+import { eventInHostTenant } from "./Events";
 
 export type DomainChange =
   | { readonly seq: number; readonly kind: "session"; readonly change: "created" | "updated"; readonly sessionId: string; readonly tenant: string; readonly session: Session }
-  | { readonly seq: number; readonly kind: "session"; readonly change: "deleted"; readonly sessionId: string }
+  | { readonly seq: number; readonly kind: "session"; readonly change: "deleted"; readonly sessionId: string; readonly tenant: string; readonly ownerId: string }
   | { readonly seq: number; readonly kind: "turn"; readonly change: "started" | "ended" | "failed" | "cancelled"; readonly sessionId: string; readonly turnId: string; readonly state: string }
   | { readonly seq: number; readonly kind: "turn_waiting"; readonly sessionId: string; readonly turnId: string; readonly reason: string; readonly askId: string | null }
   | { readonly seq: number; readonly kind: "turn_changes"; readonly sessionId: string; readonly turnId: string; readonly files: number }
@@ -53,11 +54,12 @@ const TURN_CHANGES: Readonly<Record<string, "started" | "ended" | "failed" | "ca
 
 /** The change one event stands for, reading the row it names; null when there is nothing to send (the row is gone, another tenant's). */
 async function changeOf(host: OpsHost, uiRevision: () => number, event: BusEvent): Promise<DomainChange | null> {
+  if (!eventInHostTenant(host, event)) return null;
   const { seq, type, data } = event;
   const sessionId = str(data["session_id"]);
   switch (type) {
     case EventType.SessionDeleted:
-      return { seq, kind: "session", change: "deleted", sessionId: sessionId || (event.subject ?? "") };
+      return typeof data["owner_id"] !== "string" ? null : { seq, kind: "session", change: "deleted", sessionId: sessionId || (event.subject ?? ""), tenant: host.tenant, ownerId: data["owner_id"] };
     case EventType.SessionCreated:
     case EventType.SessionUpdated: {
       const session = await host.withEnv((env) => env.uow.sessions.get(sessionId));
@@ -117,9 +119,9 @@ export async function* changesView(host: OpsHost, bus: Bus, uiRevision: () => nu
 }
 
 /** Publish an event of the host (its own transaction: there is no unit here). A failure never fails the operation that was done. */
-export async function publishHostEvent(host: { bus(): Promise<Bus> }, type: NewEvent["type"], subject: string | null, data: Record<string, unknown>): Promise<void> {
+export async function publishHostEvent(host: { readonly tenant: string; bus(): Promise<Bus> }, type: NewEvent["type"], subject: string | null, data: Record<string, unknown>): Promise<void> {
   try {
-    await (await host.bus()).publish({ type, source: "host", subject, data });
+    await (await host.bus()).publish({ type, source: "host", subject, data: { ...data, tenant: host.tenant } });
   } catch {
     // an announcement is best effort: the plugin operation itself succeeded
   }

@@ -255,6 +255,7 @@
         "@agent-harness/kernel": "workspace:*",
         "@agent-harness/notifications": "workspace:*",
         "@agent-harness/openrouter": "workspace:*",
+        "@agent-harness/playwright-runner": "workspace:*",
         "@agent-harness/plugin-agent": "workspace:*",
         "@agent-harness/plugin-agents": "workspace:*",
         "@agent-harness/plugin-auth": "workspace:*",
@@ -269,6 +270,7 @@
         "@agent-harness/plugin-skills": "workspace:*",
         "@agent-harness/plugin-storage": "workspace:*",
         "@agent-harness/plugin-trace": "workspace:*",
+        "@agent-harness/plugin-tools": "workspace:*",
         "@agent-harness/plugin-ui": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
@@ -336,6 +338,13 @@
         "@types/bun": "^1.4.5",
         "typescript": "^7.0.2",
         "typescript-legacy": "npm:typescript@5.9.3",
+      },
+    },
+    "packages/playwright-runner": {
+      "name": "@agent-harness/playwright-runner",
+      "version": "0.1.0",
+      "dependencies": {
+        "@agent-harness/protocol": "workspace:*",
       },
     },
     "packages/plugin-agent": {
@@ -751,6 +760,8 @@
     "@agent-harness/notifications": ["@agent-harness/notifications@workspace:packages/notifications"],
 
     "@agent-harness/openrouter": ["@agent-harness/openrouter@workspace:packages/openrouter"],
+
+    "@agent-harness/playwright-runner": ["@agent-harness/playwright-runner@workspace:packages/playwright-runner"],
 
     "@agent-harness/plugin-agent": ["@agent-harness/plugin-agent@workspace:packages/plugin-agent"],
 

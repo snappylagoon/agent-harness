@@ -947,6 +947,8 @@ bun run app:desktop
 
 A desktop that is already running retains its inherited environment and bundled resources; rebuild and restart it to activate changed defaults or credentials. The app does not execute Pi's credential commands. A launcher's `AGENT_HARNESS_AGENT_MODEL` wins over the developer build's `VITE_AGENT_MODEL`, which wins over the shipped Flash default. User session/model settings remain overrides. Explicit Bedrock or Ollama configurations still work through their library bindings and provider plugins; they are outside the shipped catalogue.
 
+Desktop preparation stops only this checkout's app, sidecar and Vite processes, then rescans for late children before building. If Windows hides an executable path, a matching process name and exact executable command token must still prove checkout ownership; an argument merely mentioning the checkout does not qualify. Shutdown attempts are bounded, already-exited races are harmless, and a remaining matching process stops preparation with a clear error instead of letting the native build overwrite a running sidecar.
+
 
 ## Desktop polish and adaptive paste
 

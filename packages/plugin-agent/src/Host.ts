@@ -28,6 +28,7 @@ import type { McpLoading } from "@agent-harness/core";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { AiPromptSchema } from "@agent-harness/core/Prompt";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
+import { AiToolUnion, type IAiToolRuntime } from "@agent-harness/agent";
 import type {} from "@agent-harness/plugin-harnesses/Router";
 import { registryClient, resolveModel } from "@agent-harness/plugin-providers";
 import type { ISkillFolderEntry } from "@agent-harness/plugin-skills/Directory";
@@ -176,6 +177,8 @@ export function mcpCatalogSource(ctx: Context): { servers(): readonly McpServerL
 }
 
 export interface IRegistryAgentSpec {
+  /** Trusted generation-owned tools; composed through the existing permission and redaction runtime. */
+  readonly turnTools?: IAiToolRuntime;
   readonly name: string;
   /** A model address in the `models` registry (`<provider>:<id>`). */
   readonly model: string;
@@ -221,13 +224,15 @@ export async function registryAgent(ctx: Context, spec: IRegistryAgentSpec): Pro
   const delegates = spec.delegates ?? [];
   // only our own loop has a graph to put the node in
   const graph = harness === null && spec.compaction !== false ? compactedLoop(spec.compaction === true ? {} : spec.compaction) : null;
+  const registered = new RegistryToolRuntime(ctx, spec.tools ?? null);
+  const tools = spec.turnTools === undefined ? registered : new AiToolUnion([registered, spec.turnTools]);
   const agent = new AiAgent(spec.name, {
     model: spec.model,
     client: registryClient(ctx),
     clock: liveClock(ctx),
     tools: spec.redactToolResults === undefined || spec.redactToolResults === null
-      ? new RegistryToolRuntime(ctx, spec.tools ?? null)
-      : new ScreenedRuntime(new RegistryToolRuntime(ctx, spec.tools ?? null), spec.redactToolResults),
+      ? tools
+      : new ScreenedRuntime(tools, spec.redactToolResults),
     skills: [...registrySkills(ctx, spec.workspace ?? null, spec.skillNames ?? null), ...(spec.skills ?? [])],
     catalog: mcpCatalogSource(ctx),
     harness,

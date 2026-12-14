@@ -60,6 +60,16 @@ const protectedRows: [string, string, unknown, typeof HookDecisionKind.Ask | typ
 ];
 
 describe("the protected paths hook", () => {
+  test.each([
+    ["manual", "x/.github/a.yml", HookDecisionKind.Ask],
+    ["auto", "x/.github/a.yml", HookDecisionKind.Ask],
+    ["autonomous", "x/.github/a.yml", HookDecisionKind.Ask],
+    ["bypass_permissions", "x/.github/a.yml", null],
+    ["bypass_permissions", `${MAIN}/.github/a.yml`, HookDecisionKind.Block],
+  ] as const)("effective %s permission on %s", (mode, path, expected) => {
+    expect(protectedPathDecision({ toolName: "write_file", toolInput: { path }, mainCheckout: MAIN, permissions: { mode } })?.decision ?? null).toBe(expected);
+  });
+
   test.each(protectedRows)("%s", (_name, toolName, toolInput, expected) => {
     expect(protectedPathDecision({ toolName, toolInput, mainCheckout: MAIN })?.decision ?? null).toBe(expected);
   });

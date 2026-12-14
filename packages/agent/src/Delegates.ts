@@ -56,6 +56,7 @@ import {
 } from "./tools/Contract";
 import type { AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec, IAiToolRuntime } from "./tools/Contract";
 import { DELEGATE_BUDGET_MARK, jobHandleText } from "./tools/Jobs";
+import { aiPermissionSettingsInherited } from "./tools/Permissions";
 import type { IAiJobHost } from "./tools/Jobs";
 
 /** How many agents may be stacked: a lead, its delegate, that delegate's delegate. */
@@ -393,7 +394,10 @@ export class AiDelegateRuntime implements IAiToolRuntime {
         signal?.removeEventListener("abort", stop);
       }
     }
-    const run = delegate.agent.request(task, {
+    const child = call.permissions === undefined
+      ? delegate.agent
+      : delegate.agent.withPermissions(aiPermissionSettingsInherited(call.permissions, delegate.agent.settings.permissions));
+    const run = child.request(task, {
       caller: call.caller,
       approver: this.host.approver(),
       ...(delegate.instructions !== undefined ? { instructions: delegate.instructions } : {}),

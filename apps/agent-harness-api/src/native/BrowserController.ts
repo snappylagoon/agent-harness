@@ -7,20 +7,10 @@ import {
   BrowserControllerClaimWireSchema, BrowserControllerCaptureReferenceWireSchema,
   BrowserActionReceiptWireSchema, BrowserControllerRequestWireSchema,
 } from "@agent-harness/protocol/BrowserAutomation";
-import type { BrowserControllerBootstrap, BrowserControllerReference, BrowserControllerRequest, BrowserActionReceipt, BrowserCaptureRelease } from "@agent-harness/protocol/BrowserAutomation";
+import type { BrowserControllerBootstrap, BrowserControllerReference, BrowserActionReceipt, BrowserCaptureRelease, BrowserControllerOperation, BrowserControllerRelay } from "@agent-harness/protocol/BrowserAutomation";
+export type { BrowserControllerOperation, BrowserControllerRelay } from "@agent-harness/protocol/BrowserAutomation";
 import { jsonBody } from "../Rest";
 
-export interface BrowserControllerOperation {
-  readonly signal: AbortSignal;
-  /** Recheck immediately before durable effects; never retain an assertion across external work. */
-  assertCurrent(): Promise<void>;
-}
-export interface BrowserControllerRelay {
-  claim(reference: BrowserControllerReference, actionId: string, operation: BrowserControllerOperation): Promise<BrowserControllerRequest | null>;
-  receipt(receipt: BrowserActionReceipt, operation: BrowserControllerOperation): Promise<void>;
-  capture(reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void>;
-  release(receipt: BrowserCaptureRelease, operation: BrowserControllerOperation): Promise<void>;
-}
 const releaseSchema = BrowserControllerCaptureReferenceWireSchema.extend({ kind: z.enum(["released", "cleanup_unconfirmed"]) });
 const captureSchema = BrowserControllerClaimWireSchema.extend({ artifact_id: BrowserControllerCaptureReferenceWireSchema.shape.artifact_id });
 const unavailable = (): Response => new Response(null, { status: 403 });
@@ -29,6 +19,7 @@ const unavailable = (): Response => new Response(null, { status: 403 });
 export function createBrowserControllerBridge(options: {
   readonly assertLive: (reference: BrowserControllerReference) => Promise<{ readonly active: boolean; readonly controllerInstanceId: string; readonly controllerEpoch: number }>;
   readonly relay: BrowserControllerRelay;
+  readonly onControllerChanged?: (reference: BrowserControllerReference | null) => void;
 }) {
   let slot: { readonly bootstrap: BrowserControllerBootstrap; readonly controller: AbortController } | null = null;
   function install(value: BrowserControllerBootstrap): void {
@@ -36,10 +27,12 @@ export function createBrowserControllerBridge(options: {
     if (slot?.bootstrap.controllerInstanceId === bootstrap.controllerInstanceId && bootstrap.controllerEpoch <= slot.bootstrap.controllerEpoch) throw new Error("browser controller epoch must advance");
     slot?.controller.abort();
     slot = { bootstrap, controller: new AbortController() };
+    options.onControllerChanged?.(Object.freeze({ controllerInstanceId: bootstrap.controllerInstanceId, controllerEpoch: bootstrap.controllerEpoch }));
   }
   function revoke(reference: BrowserControllerReference): void {
     if (slot?.bootstrap.controllerInstanceId === reference.controllerInstanceId && slot.bootstrap.controllerEpoch === reference.controllerEpoch) {
       slot.controller.abort(); slot = null;
+      options.onControllerChanged?.(null);
     }
   }
   async function assert(reference: BrowserControllerReference) {

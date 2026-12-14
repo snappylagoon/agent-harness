@@ -23,6 +23,12 @@ export class NativeManagedOwner {
     if (!/^[A-Za-z0-9-]{1,100}$/.test(options.pipeName)) throw new Error("managed_owner_reference_invalid");
   }
   get receipt(): ManagedOwnerLease { return structuredClone(this.lease); }
+  async roots(signal: AbortSignal): Promise<{ sourceRoot: string; deploymentRoot: string; sourceFileId: string; deploymentFileId: string }> {
+    const reply = (await this.request(["ROOTS"], signal)).split(" ");
+    if (reply.length !== 5 || reply[0] !== "ROOTS" || !reply.slice(3).every((part) => /^[a-f0-9]{48}$/.test(part))) throw new Error("managed_owner_roots_unknown");
+    const decode = (part: string) => Buffer.from(part, "hex").toString("utf8").replace(/^\\\\\?\\/, "");
+    return { sourceRoot: decode(reply[1]!), deploymentRoot: decode(reply[2]!), sourceFileId: reply[3]!, deploymentFileId: reply[4]! };
+  }
   private async request(command: readonly string[], signal: AbortSignal, timeoutMs = 10000): Promise<string> {
     const lease = this.lease;
     const frame = ["OWNER1", String(lease.sourceGeneration), String(lease.generation), String(timeoutMs), ...command].join("\t");

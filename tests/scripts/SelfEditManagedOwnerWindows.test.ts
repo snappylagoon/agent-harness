@@ -46,6 +46,11 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
   test("real API probe and ACK survive controller EOF while writes stay closed until explicit release", () => fixture(async ({ owner, root }) => {
     const signal = AbortSignal.timeout(20000);
     await owner.assert(signal);
+    const roots = await owner.roots(signal);
+    expect(roots.sourceRoot.toLowerCase()).toBe(resolve(root, "..", "source").toLowerCase());
+    expect(roots.deploymentRoot.toLowerCase()).toBe(resolve(root).toLowerCase());
+    expect(roots.sourceFileId).toMatch(/^[a-f0-9]{48}$/);
+    expect(roots.deploymentFileId).not.toBe(roots.sourceFileId);
     const spec = { launchId: "candidate:fixture", program: process.execPath, args: [resolve("tests/scripts/fixtures/ManagedApiEngine.ts"), root], workingDirectory: root, connectionRef: "connection:fixture", credentialRef: "fixture-secret-ref" };
     const birth = await owner.launch(spec, signal);
     expect(await owner.launch(spec, signal)).toEqual(birth);

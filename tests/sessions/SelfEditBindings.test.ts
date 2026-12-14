@@ -33,7 +33,7 @@ import { world, runGit, CANARY, cleanupSelfEditRunFixtures } from "./SelfEditRun
 
 afterEach(cleanupSelfEditRunFixtures);
 
-test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial", "retained_manual", "policy_reopen_missing", "policy_reopen_resealed", "policy_missing", "policy_malformed", "policy_mismatched", "policy_altered", "turn_command_denied", "manual_declined", "approval_cancelled", "canary_quarantined", "committed_cancel", "missing_context", "stale_attempt"] as const)("real parent journal binding enforces %s before the native gate", async mode => {
+test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delegate", "command_denied", "retained_denial", "retained_manual", "policy_reopen_missing", "policy_reopen_resealed", "policy_missing", "policy_malformed", "policy_mismatched", "policy_altered", "turn_command_denied", "manual_declined", "approval_cancelled", "canary_quarantined", "committed_cancel", "missing_context", "stale_attempt"] as const)("real parent journal binding enforces %s before the native gate", async mode => {
   if (process.platform !== "win32") return;
   const beforeChild = mode.startsWith("policy_") || mode === "foreign_delegate";
   const began = Date.now(), progress = (step: string) => console.log(`[binding:${mode}] ${step} ${Math.round((Date.now() - began) / 1000)}s`);
@@ -66,6 +66,14 @@ test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial
       let current = context, pendingId = template.delegate.callId;
       const approval = [...parentAgent.graph.nodes.values()].find(node => node instanceof Approval) as Approval;
       const bindingInput: SelfEditBindingsInput = { env: w.env, caller: ann, tenant: "default", parent: { sessionId: w.session.id, turnId: w.parentTurn.id, startAttempt: 1, agent: parentAgent, pending: () => mode === "missing_context" && current.turn.messages.some(message => message.content.some(part => part.kind === "tool_use" && part.toolUseId === "gate")) ? null : ({ step, context: current, toolUseId: pendingId, approval }), acceptContext: value => { current = value; } }, capture: w.capture, receipt, processIdentity: currentSelfEditTestProcess(), reservePolicy: () => reserveSelfEditChild(binary, dirname(receipt.rootPath), { jobId: w.job.jobId, attempt: 1, deploymentId: "synthetic" }), credentialNames: { [w.command.join(" ")]: ["BUILD_CREDENTIAL"] }, unitOfWork: () => validationReader.unitOfWork(), watch: observer.watch, errorCount: text => reviewCandidateLog(text.split(/\r?\n/)).errors.length };
+      if (mode === "missing_redactor" || mode === "failed_redactor") {
+        const unavailable = Object.create(bindingInput.env, { redactor: { get() { if (mode === "failed_redactor") throw new Error("synthetic_private_redactor_canary"); return null; } } });
+        await expect(SelfEditBindings.open({ ...bindingInput, env: unavailable })).rejects.toThrow("self_edit_binding_redactor_refused");
+        expect((await w.service.get(ann, w.job.jobId)).parentPolicy.state).toBe(SelfEditParentPolicyState.Uncaptured);
+        expect(await unit.sessions.childrenOf(w.session.id)).toHaveLength(0);
+        await w.adapter.cleanup(w.capture, receipt);
+        return finishHarness(current, step, harness.name, aiHarnessEnd(AiTurnOutcome.Failed), options.closer);
+      }
       let owner = await SelfEditBindings.open(bindingInput);
       if (mode === "full_access") {
         const captured = await owner.read(unit => new SelfEditJobsService({ uow: unit, access: w.env.access, tenant: "default" }).get(ann, w.job.jobId));
@@ -92,7 +100,7 @@ test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial
             writeFileSync(path, JSON.stringify(sealed));
           }
           step.permissions = { mode: AiPermissionMode.Bypass }; step.autoApprove = AiToolAccess.Delete;
-          await expect(SelfEditBindings.open(bindingInput)).rejects.toThrow("Original parent policy receipt");
+          await expect(SelfEditBindings.open(bindingInput)).rejects.toThrow("self_edit_binding_policy_refused");
           expect((await readJob()).parentPolicy).toEqual(captured);
           if (mode === "policy_reopen_missing") expect(existsSync(path)).toBe(false);
         }
@@ -153,6 +161,13 @@ test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial
   } } };
   try {
     const result = await executeTurn(boundEnv, { turnId: w.parentTurn.id, worker: boundEnv.worker });
+    if (mode === "missing_redactor" || mode === "failed_redactor") {
+      expect(result.response.status).toBe(AiTurnOutcome.Failed);
+      expect(JSON.stringify(result.response)).not.toContain("synthetic_private_redactor_canary");
+      expect(runGit(["rev-parse", "HEAD"], w.base)).toBe(sourceHead);
+      expect(existsSync(receipt.env.destinationPath)).toBe(false);
+      return;
+    }
     expect(result.response.status).toBe(beforeChild ? AiTurnOutcome.Failed : (mode === "committed_cancel" || mode === "approval_cancelled") ? AiTurnOutcome.Canceled : AiTurnOutcome.Completed);
     expect(JSON.stringify(result.response)).not.toContain(CANARY); expect(JSON.stringify(result.response)).not.toContain(Buffer.from(CANARY).toString("base64"));
     if (mode === "committed_cancel" || mode === "approval_cancelled") expect(cancellationDelay).toBeLessThan(5000);

@@ -1,5 +1,5 @@
 import { ArchiveIcon, CodeIcon, MoreHorizontalIcon, PencilIcon, SettingsIcon, Trash2Icon, Undo2Icon } from "lucide-react";
-import { Suspense, lazy, useReducer } from "react";
+import { useReducer } from "react";
 import type { ReactNode } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -7,12 +7,12 @@ import { cn } from "cn";
 import { Tip } from "../sidebar/Tip";
 import { useSessionActions } from "./Actions";
 import { isArchived, sessionName } from "./Edit";
-import { CLOSED_SESSION_DIALOG, SessionDialogEventType, SessionDialogKind, reduceSessionDialog, sessionOfDialog, settingsIdOfDialog, automationIdOfDialog } from "./SessionDialog";
+import { CLOSED_SESSION_DIALOG, SessionDialogEventType, SessionDialogKind, reduceSessionDialog, sessionOfDialog, settingsIdOfDialog } from "./SessionDialog";
 import type { SessionDialogKind as Kind } from "./SessionDialog";
 import { ArchiveSessionDialog, DeleteSessionDialog, RenameSessionDialog } from "./SessionDialogs";
 import type { SessionRef } from "./SessionDialogs";
 import { SessionSettingsDialog } from "./SessionSettingsDialog";
-const AutomationDialog = lazy(() => import("../automation/AutomationDialog").then((module) => ({ default: module.AutomationDialog })));
+import { useOpenAutomation } from "../automation/AutomationProvider";
 
 // The "More options" menu of a session and the dialogs it opens. `useSessionMenu` gives the menu of a row (`menu(row)`) and the dialogs to
 // render once (`dialogs`): the sidebar and "All sessions" use the same. A live session offers Rename, Settings and Archive; an archived one
@@ -22,6 +22,7 @@ export type SessionMenuRow = SessionRef & { readonly state: string };
 
 export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, className?: string) => ReactNode; dialogs: ReactNode } {
   const actions = useSessionActions();
+  const openAutomation = useOpenAutomation();
   const [dialog, send] = useReducer(reduceSessionDialog, CLOSED_SESSION_DIALOG);
   const close = (kind: Kind) => (): void => send({ type: SessionDialogEventType.Close, kind });
   const open = (kind: typeof SessionDialogKind.Rename | typeof SessionDialogKind.Archive | typeof SessionDialogKind.Delete, session: SessionRef): void => send({ type: SessionDialogEventType.Open, dialog: { kind, session } });
@@ -32,7 +33,7 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
         {...(className === undefined ? {} : { className })}
         onRename={() => open(SessionDialogKind.Rename, row)}
         onSettings={() => send({ type: SessionDialogEventType.Open, dialog: { kind: SessionDialogKind.Settings, sessionId: row.id } })}
-        onAutomation={() => send({ type: SessionDialogEventType.Open, dialog: { kind: SessionDialogKind.Automation, sessionId: row.id } })}
+        onAutomation={() => openAutomation(row.id)}
         onArchive={() => open(SessionDialogKind.Archive, row)}
         onRestore={() => actions.restore.mutate(row.id)}
         onDelete={() => open(SessionDialogKind.Delete, row)}
@@ -42,7 +43,6 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
       <>
         <RenameSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Rename)} onClose={close(SessionDialogKind.Rename)} />
         <SessionSettingsDialog sessionId={settingsIdOfDialog(dialog)} onClose={close(SessionDialogKind.Settings)} />
-        {automationIdOfDialog(dialog) !== null ? <Suspense fallback={<p role="status">Loading automation editor…</p>}><AutomationDialog key={automationIdOfDialog(dialog)!} sessionId={automationIdOfDialog(dialog)!} onClose={close(SessionDialogKind.Automation)} /></Suspense> : null}
         <ArchiveSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Archive)} onClose={close(SessionDialogKind.Archive)} onConfirm={(session) => actions.archive.mutate(session.id)} />
         <DeleteSessionDialog
           session={sessionOfDialog(dialog, SessionDialogKind.Delete)}

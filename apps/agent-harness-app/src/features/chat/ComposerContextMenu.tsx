@@ -26,12 +26,14 @@ export type ComposerContextMenuProps = {
   /** The ask that waits, or null. The menu shows it only while its state holds it. */
   readonly ask: OpenAsk | null;
   readonly onAnswer: (ask: OpenAsk, answer: AskAnswer) => Promise<void>;
+  /** A folder the person chose for a `path` question: the composer gives it to the file tools (FolderPaths.ts). */
+  readonly onFolderChosen?: (path: string) => Promise<void>;
   /** The picker's popover (a lazy chunk, null when no picker is open). */
   readonly picker: ReactNode;
   readonly ctx: SessionSlotContext;
 };
 
-export function ComposerContextMenu({ menu, ask, onAnswer, picker, ctx }: ComposerContextMenuProps) {
+export function ComposerContextMenu({ menu, ask, onAnswer, onFolderChosen, picker, ctx }: ComposerContextMenuProps) {
   const held = heldOfMenu(menu);
   const holds = held !== null && ask !== null && ask.askId === held.askId;
   const card = (): ReactNode => {
@@ -41,7 +43,7 @@ export function ComposerContextMenu({ menu, ask, onAnswer, picker, ctx }: Compos
     return ask.kind === AskKind.Approval ? (
       <ComposerContextMenuApproval key={ask.askId} ask={ask} onAnswer={(approved, duration) => onAnswer(ask, { kind: AskKind.Approval, approved, duration })} />
     ) : (
-      <ComposerContextMenuQuestion key={ask.askId} ask={ask} onAnswer={(replies) => onAnswer(ask, { kind: AskKind.Question, replies })} />
+      <ComposerContextMenuQuestion key={ask.askId} ask={ask} {...(onFolderChosen === undefined ? {} : { onFolderChosen })} onAnswer={(replies) => onAnswer(ask, { kind: AskKind.Question, replies })} />
     );
   };
   return (

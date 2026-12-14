@@ -1,4 +1,4 @@
-import { MessageCircleQuestionIcon } from "lucide-react";
+import { FolderOpenIcon, MessageCircleQuestionIcon } from "lucide-react";
 import { useReducer } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Item, ItemActions, ItemContent, ItemDescription, ItemFooter, ItemHeader, ItemMedia, ItemTitle } from "@/components/ui/item";
 import { messageOf } from "../../lib/Errors";
-import { AnswerEventType, AnswerPhase, START_ANSWER, choiceFor, readyToAnswer, reduceAnswer, repliesOf } from "./ComposerContextMenuAsk";
+import { native } from "../../native/Native";
+import { AnswerEventType, AnswerPhase, PathKind, QuestionKind, START_ANSWER, choiceFor, readyToAnswer, reduceAnswer, repliesOf } from "./ComposerContextMenuAsk";
 import type { AskQuestion, QuestionAsk, Reply } from "./ComposerContextMenuAsk";
 
 // The questions of `ask_user_question` in the composer's context menu (slot `chat.composer.context_menu`): each question with its options (one,
@@ -17,11 +18,13 @@ export type ComposerContextMenuQuestionProps = {
   readonly ask: QuestionAsk;
   /** Send the replies; a rejection is shown in the card and the choices stay. */
   readonly onAnswer: (replies: readonly Reply[]) => Promise<void>;
+  /** A folder the person picked or typed for a `path` question: the composer gives it to the file tools (FolderPaths.ts) before the answer goes. */
+  readonly onFolderChosen?: (path: string) => Promise<void>;
 };
 
 const scrollbar = "[scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border";
 
-export function ComposerContextMenuQuestion({ ask, onAnswer }: ComposerContextMenuQuestionProps) {
+export function ComposerContextMenuQuestion({ ask, onAnswer, onFolderChosen }: ComposerContextMenuQuestionProps) {
   const [state, send] = useReducer(reduceAnswer, START_ANSWER);
   const busy = state.phase === AnswerPhase.Submitting;
   const ready = readyToAnswer(ask, state);
@@ -32,6 +35,12 @@ export function ComposerContextMenuQuestion({ ask, onAnswer }: ComposerContextMe
     }
     send({ type: AnswerEventType.Submit, ready });
     try {
+      for (const reply of repliesOf(ask, state)) {
+        const question = ask.questions.find((one) => one.id === reply.questionId);
+        if (question?.path?.kind === PathKind.Folder && reply.custom !== undefined) {
+          await onFolderChosen?.(reply.custom);
+        }
+      }
       await onAnswer(repliesOf(ask, state));
       send({ type: AnswerEventType.Settled });
     } catch (error) {
@@ -39,7 +48,60 @@ export function ComposerContextMenuQuestion({ ask, onAnswer }: ComposerContextMe
     }
   };
 
+  const browse = async (question: AskQuestion): Promise<void> => {
+    const params = question.path;
+    if (params === null) {
+      return;
+    }
+    const chosen = await native.pickPath({ kind: params.kind, ...(params.title === "" ? {} : { title: params.title }), ...(params.defaultPath === "" ? {} : { defaultPath: params.defaultPath }) });
+    // a cancelled dialog changes nothing: the person may type the path, or send with it empty (the model then reads "declined")
+    if (chosen !== null) {
+      send({ type: AnswerEventType.Typed, question: question.id, text: chosen });
+      if (params.kind === PathKind.Folder) {
+        void onFolderChosen?.(chosen);
+      }
+    }
+  };
+
+  const pathField = (question: AskQuestion) => {
+    const choice = choiceFor(state, question.id);
+    const params = question.path;
+    const what = params?.kind === PathKind.File ? "file" : "folder";
+    return (
+      <fieldset key={question.id} className="flex flex-col gap-1.5" disabled={busy} data-question={question.id} data-question-kind={QuestionKind.Path}>
+        <legend className="text-sm font-medium">{question.title}</legend>
+        {question.description === "" ? null : <p className="text-xs text-muted-foreground">{question.description}</p>}
+        <div className="flex gap-2">
+          <Input
+            aria-label={`Path of the ${what}: ${question.title}`}
+            placeholder={`Type or paste the path of the ${what}`}
+            value={choice.custom}
+            className="h-8"
+            autoComplete="off"
+            onChange={(event) => send({ type: AnswerEventType.Typed, question: question.id, text: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void submit();
+              }
+            }}
+          />
+          {native.canPickPath() ? (
+            <Button type="button" variant="outline" className="h-8" onClick={() => void browse(question)}>
+              <FolderOpenIcon aria-hidden="true" data-icon="inline-start" />
+              {`Choose ${what}…`}
+            </Button>
+          ) : null}
+        </div>
+        <p className="text-xs text-muted-foreground">Leave it empty to decline: the model is told you did not give one.</p>
+      </fieldset>
+    );
+  };
+
   const field = (question: AskQuestion) => {
+    if (question.kind === QuestionKind.Path) {
+      return pathField(question);
+    }
     const choice = choiceFor(state, question.id);
     return (
       <fieldset key={question.id} className="flex flex-col gap-1.5" disabled={busy} data-question={question.id}>

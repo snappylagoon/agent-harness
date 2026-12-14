@@ -194,6 +194,8 @@ $env:AGENT_HARNESS_MODEL_PROFILE = "pc-aws-sso"; $env:AGENT_HARNESS_DEV_AWS_PROF
 
 Then build and run the managed desktop as before. The Bedrock models stay unreachable from an engine built without the second variable, which is the dev-only AWS restore described below.
 
+Local Ollama (`ollama` provider, `http://localhost:11434`; override with `OLLAMA_BASE_URL`) is in the shipped catalogue and in `pc-aws-sso` with `ollama:qwen3.5:9b` as its listed model (more are found by discovery; the desktop engine mounts the Ollama binding in `config/plugins.desktop.yaml`). Pull it first: `ollama pull qwen3.5:9b`.
+
 In `pc-aws-sso` Claude Haiku 5.5 is the first Haiku of `bedrock-eu`; GLM 5.3 is `bedrock-eu:global.zai.glm-5.3` (the only GLM 5.3 profile in eu-west-1; GLM 5.4 also exists in the Bedrock listing but has no card here). Pick Haiku as `bedrock-eu:eu.anthropic.claude-haiku-5-5` (regional rate) or `bedrock-eu:global.anthropic.claude-haiku-5-5` (global rate, 10 percent cheaper). Haiku 4.5 is `bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0` and the `global.` twin. All four are priced from the AWS Price List API as read on 2026-12-14 (the profile's YAML comment names the source); a prompt over 100,000 tokens pays Haiku 5.5's long-context override.
 
 

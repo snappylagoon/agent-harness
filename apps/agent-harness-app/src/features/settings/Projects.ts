@@ -46,3 +46,8 @@ export const projectsNotConfigured = (error: unknown): boolean => isAgentError(e
 
 /** What a host with no project store is told (the engine has no data folder). */
 export const NO_PROJECT_STORE = "This engine keeps no projects: start it with a data folder (AGENT_HARNESS_DATA_DIR).";
+
+export type ProjectRole = MethodResult<"projects.people.add">["role"];
+/** The roles a person can hold on a project, with the words for them. The owner is implicit: it is not listed and cannot be given. */
+export const ROLE_LABEL: Readonly<Record<ProjectRole, string>> = { owner: "Owner", editor: "Editor", viewer: "Viewer" };
+export const GRANTABLE_ROLES: readonly ProjectRole[] = ["viewer", "editor"];

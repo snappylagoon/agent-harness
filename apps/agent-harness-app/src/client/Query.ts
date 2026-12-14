@@ -161,6 +161,7 @@ export const keys = {
     all: ["projects"] as const,
     list: ["projects", "list"] as const,
     get: (id: string) => ["projects", "get", id] as const,
+    people: (id: string) => ["projects", "people", id] as const,
   },
   /** The webhooks (`webhooks.*`): the subscriptions and the deliveries of one. */
   webhooks: {

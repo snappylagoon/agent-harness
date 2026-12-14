@@ -7,6 +7,9 @@ import type { Session, SessionTurn } from "../records";
 import { HELD_TURN_STATES, sessionTurnStateTerminal } from "../records/Turn";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { UsageTotals } from "../repositories/Usage";
+import { aiUsageOf, attemptMessageId } from "../OperationRuns";
+import { splitAddress } from "../Usage";
+import { isOperationId, OPERATIONS } from "@agent-harness/core";
 
 export const SelfEditUsageState = { Priced: "priced", Unavailable: "unavailable" } as const;
 export const SelfEditUsageUnavailable = { Fence: "fence_changed", Parent: "parent_provenance", History: "history_incomplete", Descendant: "descendant_provenance", Unsettled: "descendant_unsettled", Ledger: "ledger_incomplete", Unpriced: "unpriced_usage", Bounds: "enumeration_bound", Read: "read_unavailable" } as const;
@@ -154,6 +157,27 @@ export async function readSelfEditUsage(unit: ISessionUnitOfWork, expectedJob: S
     for (const turn of selected.values()) {
       const rows = ledger.filter(row => row.turnId === turn.id);
       requireProof(rows.every(row => row.tenant === job.tenant && row.sessionId === turn.sessionId), SelfEditUsageUnavailable.Ledger);
+      // Operation attempts have their own journal/ledger identity, including on
+      // the live parent whose terminal usage projection does not exist yet.
+      const runs = await unit.operationRuns.list({ sessionId: turn.sessionId, turnId: turn.id, limit: 4097 });
+      requireProof(runs.length <= 4096, SelfEditUsageUnavailable.Bounds);
+      const operationMessages = new Set<string>(), runIds = new Set<string>();
+      for (const run of runs) {
+        requireProof(!runIds.has(run.id) && run.tenant === job.tenant && run.sessionId === turn.sessionId && run.turnId === turn.id, SelfEditUsageUnavailable.Ledger);
+        runIds.add(run.id);
+        const attempts = await unit.operationRuns.attemptsFor(run.id);
+        requireProof(attempts.length <= 4096 && operationMessages.size + attempts.length <= 65536, SelfEditUsageUnavailable.Bounds);
+        for (const attempt of attempts) {
+          const messageId = attemptMessageId(run.id, attempt.n), usage = aiUsageOf(attempt.usage), [provider, model] = splitAddress(attempt.model);
+          requireProof(attempt.runId === run.id && Number.isSafeInteger(attempt.n) && attempt.n > 0 && !operationMessages.has(messageId), SelfEditUsageUnavailable.Ledger);
+          const matches = rows.filter(row => row.messageId === messageId);
+          requireProof(matches.length === 1, SelfEditUsageUnavailable.Ledger);
+          const row = matches[0]!;
+          requireProof(row.purpose === OPERATIONS[run.operation].id && row.step === attempt.n && row.node === null && row.provider === provider && row.model === model && row.stopReason === attempt.status && row.latencyMs === attempt.latencyMs && row.inputTokens === usage.inputTokens && row.outputTokens === usage.outputTokens && row.cacheReadTokens === usage.cacheReadTokens && row.cacheWriteTokens === usage.cacheWriteTokens, SelfEditUsageUnavailable.Ledger);
+          operationMessages.add(messageId);
+        }
+      }
+      requireProof(rows.every(row => !isOperationId(row.purpose) || operationMessages.has(row.messageId)), SelfEditUsageUnavailable.Ledger);
       const matched = new Set<string>();
       for (const generated of recordedGeneration.get(turn.id) ?? []) {
         const row = rows.find(row => row.purpose === AiModelPurpose.Turn && !matched.has(row.messageId) && row.node === generated.node && (row.model === generated.model || `${row.provider}:${row.model}` === generated.model) &&

@@ -19,6 +19,12 @@ import { SelfEditArtifactKind, selfEditArtifactSchema, selfEditArtifactDigest, s
 export class IntegrationRefused extends Error {
   constructor(readonly code: string) { super(code); this.name = "IntegrationRefused"; }
 }
+export const IntegrationPromotionStep = { Fence: "fence", GoldenLock: "golden_lock", Proof: "proof", Pin: "pin", Validate: "validate", Base: "base", Prepare: "prepare", Authorize: "authorize", Confirm: "confirm", Execute: "execute", Settle: "settle" } as const;
+export type IntegrationPromotionStep = (typeof IntegrationPromotionStep)[keyof typeof IntegrationPromotionStep];
+/** Fixed boundary only; native/Git/filesystem exceptions can contain private paths or credentials. */
+export class IntegrationPromotionRefused extends Error {
+  constructor(readonly step: IntegrationPromotionStep) { super("integration_promotion_refused"); }
+}
 export type IntegrationPins = {
   readonly jobId: string; readonly attempt: number; readonly baseSha: string; readonly candidateSha: string;
   readonly mergeSha: string; readonly treeSha: string; readonly artifactDigest: string;
@@ -162,31 +168,49 @@ export class SelfEditIntegrationAdapter {
   }
   /** Durable Promoting is the intent. Never repeat a Promoting effect; call reconcileSource after interruption. */
   async promote(fence: NativePromotionFence, signal?: AbortSignal): Promise<SelfEditJob> {
+    let step: IntegrationPromotionStep = IntegrationPromotionStep.Fence;
+    try {
     const job = await this.read();
     if (job.phase !== P.AwaitingPromotion || !job.authorization.localMerge) throw new IntegrationRefused("integration_wrong_phase");
     this.assertFence(job, fence); await fence.assert(this.owner(job));
-    return withGoldenPromotionFence(job.target.baseCheckout, async () => {
+    step = IntegrationPromotionStep.GoldenLock;
+    return await withGoldenPromotionFence(job.target.baseCheckout, async () => {
+      step = IntegrationPromotionStep.Proof;
       const proof = this.proof(job);
+      step = IntegrationPromotionStep.Pin;
       await fence.pinFile(join(this.ports.proofRoot, `${proof.proofId}.json`));
       inside(proof.trialPath, proof.artifact.path);
       for (const artifact of selfEditArtifactFiles(proof.artifact)) await fence.pinFile(artifact.path);
+      step = IntegrationPromotionStep.Validate;
       this.validateProof(job, proof);
+      step = IntegrationPromotionStep.Base;
       const actualBase = this.base(job);
       if (actualBase !== proof.baseSha) return this.fact(job, { kind: E.BaseAdvanced, payload: {} });
+      step = IntegrationPromotionStep.Confirm;
       await this.current(job, signal); await fence.assert(this.owner(job));
+      step = IntegrationPromotionStep.Prepare;
       const sourceIntentId = await this.sourceGit.prepare(job, proof, fence);
       let promoting: SelfEditJob;
+      step = IntegrationPromotionStep.Authorize;
       try { promoting = await this.fact(job, { kind: E.PromotionAuthorized, payload: { leaseGeneration: fence.receipt.generation, leaseReceiptId: fence.receipt.receiptId, sourceIntentId } }); }
       catch (error) { await this.sourceGit.abandon(sourceIntentId, fence); throw error; }
       // Re-read after the intent transaction. Any uncertain Git result stays Promoting for observation, never rollback/reset/retry.
+      step = IntegrationPromotionStep.Confirm;
       await this.current(promoting, signal); this.validateProof(promoting, proof);
       if (this.base(promoting) !== proof.baseSha) throw new IntegrationRefused("integration_base_changed_after_intent");
       await fence.assert(this.owner(promoting));
+      step = IntegrationPromotionStep.Execute;
       this.assertMergeCallbacks(promoting.target.baseCheckout);
       const sourceMergeReceiptId = await this.sourceGit.execute(sourceIntentId, promoting, fence, signal);
       if (this.base(promoting) !== proof.mergeSha || this.git(["write-tree"], promoting.target.baseCheckout) !== proof.treeSha) throw new IntegrationRefused("integration_ff_uncertain");
-      return this.fact(promoting, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId } });
+      const merged = await this.fact(promoting, { kind: E.BaseFastForwarded, payload: { sourceMergeReceiptId } });
+      step = IntegrationPromotionStep.Settle;
+      return merged;
     });
+    } catch (error) {
+      if (error instanceof IntegrationRefused) throw error;
+      throw new IntegrationPromotionRefused(step);
+    }
   }
   async reconcileSource(fence: NativePromotionFence): Promise<SelfEditJob> {
     const job = await this.read();

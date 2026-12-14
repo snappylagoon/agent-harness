@@ -1,7 +1,19 @@
 import { expect, test } from "bun:test";
 import { selfEditSourceFailureCode, SelfEditSourceFailureCode as C } from "../../scripts/selfedit/Source";
+import { IntegrationPromotionRefused, IntegrationPromotionStep as S } from "../../scripts/selfedit/Integrate";
 
 test.each([
+  [new IntegrationPromotionRefused(S.Fence), C.PromotionFenceRefused],
+  [new IntegrationPromotionRefused(S.GoldenLock), C.PromotionLockRefused],
+  [new IntegrationPromotionRefused(S.Proof), C.PromotionReadProofRefused],
+  [new IntegrationPromotionRefused(S.Pin), C.PromotionPinRefused],
+  [new IntegrationPromotionRefused(S.Validate), C.PromotionValidateRefused],
+  [new IntegrationPromotionRefused(S.Base), C.PromotionBaseRefused],
+  [new IntegrationPromotionRefused(S.Prepare), C.PromotionPrepareRefused],
+  [new IntegrationPromotionRefused(S.Authorize), C.PromotionAuthorizeRefused],
+  [new IntegrationPromotionRefused(S.Confirm), C.PromotionConfirmRefused],
+  [new IntegrationPromotionRefused(S.Execute), C.PromotionExecuteRefused],
+  [new IntegrationPromotionRefused(S.Settle), C.PromotionSettleRefused],
   [new Error("self_edit_promotion_attach_refused"), C.PromotionAttachRefused],
   [new Error("self_edit_promotion_refused"), C.PromotionRefused],
   [new Error("promotion_lease_roots_mismatch"), C.PromotionRootsMismatch],

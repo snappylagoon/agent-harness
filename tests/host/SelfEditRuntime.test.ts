@@ -57,3 +57,8 @@ test.each(["network", "missing", "duplicate", "override"])("runtime refuses %s s
   if (kind === "network") rows[1] = { ...rows[1]!, options: { url: "postgres://synthetic.invalid/unused" } };
   await expect(createSelfEditRuntime({ ...input, plugins: rows, ...(kind === "override" ? { pluginOverrides: join(roots.at(-1)!, "overrides.json") } : {}) })).rejects.toThrow(kind === "override" ? "resolved_plugins" : "storage_scope");
 });
+test("runtime refuses an uninstalled driver and raw authorization callbacks before Host boot", async () => {
+  const input = options(), modules = { ...input.modules }; delete modules["storage-mikro-sqlite"];
+  await expect(createSelfEditRuntime({ ...input, modules })).rejects.toThrow("driver_not_installed");
+  await expect(createSelfEditRuntime({ ...input, agent: { model: "fake:scripted", approver: async () => true } })).rejects.toThrow("configuration_not_serializable");
+});

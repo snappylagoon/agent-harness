@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Typed browser extraction WIP handoff](reports/2026-12-14-typed-browser-extraction-wip.md) | Frozen for dev consolidation; latest build and tool-lookup control fail, extracted runtime acceptance remains pending |
 | [Normal Windows browser local release](reports/2026-12-14-normal-browser-release.md) | Measured production noflag startup/quit/reopen, ordinary person consent/native PNG synthetic journey, bounded old-data restore and browser-only extraction inventory; coordinator integration remains separate |
 | [Fixed-Host tenant admission](reports/2026-12-14-fixed-host-tenant-admission.md) | Implemented: shared admission, tenant-bound fallback access, event provenance and WS authority revalidation; independent review required |
 | [Durable self-edit jobs](reports/2026-12-13-self-edit-jobs-integration.md) | Reviewed: transactional requested jobs, scoped API/SDK/CLI, cancellation/retry fences and private status; automatic effect execution remains pending |

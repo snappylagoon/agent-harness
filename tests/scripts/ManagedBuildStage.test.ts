@@ -12,7 +12,7 @@ test("normal build completion does not request tree cleanup", async () => {
 
 test.skipIf(process.platform !== "win32").each(["normal", "normal_tools", "deadline"] as const)("retained Windows build owner confirms %s without an app", async scenario => {
   const systemRoot = process.env.SystemRoot!;
-  const command = scenario === "normal_tools" ? "process.exit(Bun.spawnSync([process.env.SystemRoot+'/System32/cmd.exe','/d','/c','bun --version'],{stdout:'ignore',stderr:'ignore',timeout:3000}).exitCode)" : scenario === "normal" ? "console.log(42);console.error(43);process.exit(0)" : "setInterval(()=>{},1000)";
+  const command = scenario === "normal_tools" ? "process.exit(Bun.spawnSync([process.env.SystemRoot+'/System32/cmd.exe','/d','/c','bun','--version'],{stdout:'ignore',stderr:'ignore',timeout:3000}).exitCode)" : scenario === "normal" ? "console.log(42);console.error(43);process.exit(0)" : "setInterval(()=>{},1000)";
   const child = Bun.spawn([join(systemRoot, "System32/WindowsPowerShell/v1.0/powershell.exe"), "-NoProfile", "-NonInteractive", "-File", resolve(`apps/${HARNESS_NAME}-app/scripts/ManagedBuildProcess.ps1`), "-Program", process.execPath, "-WorkingDirectory", process.cwd(), "-ArgumentsBase64", Buffer.from(JSON.stringify(["-e", command])).toString("base64")], { env: { SystemRoot: systemRoot, PATH: dirname(process.execPath), PATHEXT: ".COM;.EXE;.BAT;.CMD" }, stdin: "pipe", stdout: "pipe", stderr: "pipe", windowsHide: true });
   const result = runManagedBuildStage({ exited: child.exited, async stopTree() {
     child.stdin.write("STOP\n"); child.stdin.end();

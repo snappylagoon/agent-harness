@@ -271,6 +271,7 @@ describe("stopping", () => {
     events.subscribe = (...args) => { subscriptions++; return demo.client.events.subscribe(...args); };
     const calls: string[][] = [];
     const stop = startBusInvalidation({ ...demo.client, events } as AgentClient, list => calls.push(ids(list)));
+    await until(() => finish !== undefined, "the initial read");
     stop();
     finish({ head: 0, floor: 0, events: [] });
     await sleep(4 * busTiming.debounceMs);
@@ -306,4 +307,29 @@ test("every EventType member is mapped in INVALIDATES or listed as no-UI", () =>
     expect({ type, mapped: mapped || noUi }).toEqual({ type, mapped: true });
     expect({ type, both: mapped && noUi }).toEqual({ type, both: false });
   }
+});
+
+describe("the subscribed types follow the host's event_types", () => {
+  const subscribed = async (eventTypes: readonly string[] | null): Promise<readonly string[]> => {
+    const demo = createDemoBackend({ validate: true, eventTypes });
+    let types: readonly string[] = [];
+    const events = Object.create(demo.client.events) as AgentClient["events"];
+    events.subscribe = (params, options) => {
+      types = params.types ?? [];
+      return demo.client.events.subscribe(params, options);
+    };
+    stops.push(startBusInvalidation({ ...demo.client, events } as AgentClient, () => undefined));
+    await until(() => types.length > 0, "the subscribe");
+    return types;
+  };
+
+  test("a host that lists no issue type is not subscribed to the issue group", async () => {
+    const types = await subscribed([EventType.SessionCreated, EventType.HostRestarting]);
+    expect(types.some((type) => type.startsWith("issue."))).toBe(false);
+    expect(types).toContain("session.*");
+  });
+
+  test("a host that does not say subscribes to everything", async () => {
+    expect(await subscribed(null)).toContain("issue.*");
+  });
 });

@@ -1,5 +1,6 @@
 import type { CommandHolds } from "@agent-harness/host";
 import { AiErrorCode } from "@agent-harness/core";
+import { EventType } from "@agent-harness/event-bus";
 import { selfEditJobStatus } from "@agent-harness/host";
 import { SessionFeedbackTrust } from "@agent-harness/sessions";
 import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/protocol";
@@ -232,6 +233,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
         trace: env.trace !== null,
         feed: env.feed !== null,
         terminals: description.terminals,
+        eventTypes: Object.values(EventType),
       },
       describe: descriptionView(description, scopeAllows(c.caller.scopes, Scope.ConfigAdmin)),
       doctor: { warnings: report.warnings, missing: report.missing },

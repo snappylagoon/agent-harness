@@ -11,7 +11,7 @@
   "scripts": {
     "pretypecheck": "bun scripts/EnsureWorkspace.ts",
     "typecheck": "tsc --noEmit && bun run --filter \"./packages/*\" typecheck && bun run --filter \"./apps/*\" typecheck",
-    "test": "bun test --path-ignore-patterns tests/app/Ui.test.tsx && bun test tests/app/Ui.test.tsx",
+    "test": "bun test --path-ignore-patterns=\"tests/app/{Ui,AutomationUi,AutomationHostUi}.test.tsx\" && bun test tests/app/Ui.test.tsx && bun test tests/app/AutomationUi.test.tsx && bun test tests/app/AutomationHostUi.test.tsx",
     "test:webview2": "bun scripts/RunWebview2.ts",
     "test:unit": "bun test tests/core tests/agent tests/sessions",
     "bdd": "bun test tests/bdd/Fake.bdd.test.ts",
@@ -55,7 +55,7 @@
     "app:desktop:watch": "bun run app:sidecar && bun run --cwd apps/agent-harness-app tauri dev",
     "preapp:desktop:build": "bun run app:prepare:desktop",
     "app:desktop:build": "bun run app:sidecar && bun run --cwd apps/agent-harness-app tauri build",
-    "app:test": "bun test tests/app --path-ignore-patterns tests/app/Ui.test.tsx && bun test tests/app/Ui.test.tsx",
+    "app:test": "bun test tests/app --path-ignore-patterns=\"tests/app/{Ui,AutomationUi,AutomationHostUi}.test.tsx\" && bun test tests/app/Ui.test.tsx && bun test tests/app/AutomationUi.test.tsx && bun test tests/app/AutomationHostUi.test.tsx",
     "clean:work": "bun tests/bdd/CleanWork.ts",
     "typecheck:core": "tsc --noEmit -p packages/core/tsconfig.json",
     "i18n:extract": "bun packages/i18n/scripts/Catalogs.ts extract && bun packages/i18n/node_modules/@lingui/cli/dist/lingui.js extract --config packages/i18n/lingui.config.ts --workers 1",

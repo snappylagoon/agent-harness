@@ -24,6 +24,7 @@ export const TOKENS: Readonly<Record<string, Row>> = {
   "agha_reader_secret": { caller: ANN, tenant: "default", scopes: ["sessions:read", "files:read"] },
   "agha_notifier_secret": { caller: ANN, tenant: "default", scopes: ["notifications:write"] },
   "agha_bob_secret": { caller: BOB, tenant: "default", scopes: ["*"] },
+  "agha_other_tenant_secret": { caller: ANN, tenant: "other", scopes: ["*"] },
   "agha_ops_secret": { caller: ANN, tenant: "default", scopes: ["admin:operator"] },
 };
 
@@ -74,7 +75,8 @@ export async function startServer(host: Partial<HostOptions> = {}, server: Parti
 /** Stop every server and host started, and remove their folders. */
 export async function cleanup(): Promise<void> {
   for (const entry of open.splice(0)) {
-    await (entry.server?.stop() ?? entry.host.dispose());
+    await entry.server?.stop();
+    await entry.host.dispose();
   }
   for (const dir of dirs.splice(0)) {
     try {

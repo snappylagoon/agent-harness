@@ -24,6 +24,11 @@ export function createQueryClient(): QueryClient {
 }
 
 export const keys = {
+  automation: {
+    all: ["automation"] as const,
+    list: (sessionId: string) => ["automation", "scripts", sessionId] as const,
+    get: (scriptId: string, revision?: number) => ["automation", "script", scriptId, revision ?? "latest"] as const,
+  },
   /** What the host says about itself (`meta.info`): the features a client reads (terminals). */
   meta: { info: ["meta", "info"] as const },
   models: ["models"] as const,

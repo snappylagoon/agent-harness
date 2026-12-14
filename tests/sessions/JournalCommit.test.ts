@@ -191,7 +191,7 @@ describe("one event, one transaction", () => {
     await journal.commit(event);
     await journal.commit(event);
     expect(unit.stored).toHaveLength(1);
-    expect(unit.commits).toBe(1);
+    expect(unit.commits).toBe(2);
   });
 
   test("a failure rolls back, rethrows, and every later event is refused with the same error", async () => {

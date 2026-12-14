@@ -17,7 +17,7 @@ import type { SnapshotChange, SnapshotFileDiff, SnapshotFileStat, SnapshotOffRes
 import { publishHostEvent } from "./Changes";
 
 /** What the methods need of the host. */
-export type TurnChangesHost = Pick<IHost, "withEnv" | "bus"> & {
+export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus"> & {
   readonly snapshots: TurnSnapshots | null;
   /** The folder the session's turns work in, or null when it has none (access is the caller's to check first). */
   snapshotFolder(sessionId: string): Promise<string | null>;

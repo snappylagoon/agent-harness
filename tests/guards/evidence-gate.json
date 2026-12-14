@@ -11,5 +11,9 @@
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "note_project", "kind": "note", "sha256": "5c66d0fb9663c7b54bd83882438880b03af77687e9421cbad537151b7a43a68a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
-  { "id": "note_folders", "kind": "note", "sha256": "127f910b42e0565e515fa7bf7c5e2621be66f51d2dd2483b62d547eb7844392d", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" }
+  { "id": "note_folders", "kind": "note", "sha256": "127f910b42e0565e515fa7bf7c5e2621be66f51d2dd2483b62d547eb7844392d", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
+  {"id": "automation_script_create_description", "kind": "tool_description", "sha256": "10452f484dc1ae547c79d620e1af9042cc2e09958f3df1aa3ba8e22d42d9e144", "report": "docs/specs/reports/2026-12-14-automation-catalogue-tools-benchmark.md"},
+  {"id": "automation_script_update_description", "kind": "tool_description", "sha256": "8df135e0f9536616fb18e0e50c4a0a738c6577c3c563b98669f3b73e10362e61", "report": "docs/specs/reports/2026-12-14-automation-catalogue-tools-benchmark.md"},
+  {"id": "automation_script_get_description", "kind": "tool_description", "sha256": "c843c008ccb2aa7633d633b498631d05b6b97f26f95405921c1c08cce7381dd7", "report": "docs/specs/reports/2026-12-14-automation-catalogue-tools-benchmark.md"},
+  {"id": "automation_script_list_description", "kind": "tool_description", "sha256": "22176fecc8b6542b679c5629976a3d67183b78f71d3061ffb06d5923e753bb1f", "report": "docs/specs/reports/2026-12-14-automation-catalogue-tools-benchmark.md"}
 ]

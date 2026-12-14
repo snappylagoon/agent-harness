@@ -5,6 +5,8 @@ import { HARNESS_PREFIX } from "./wire/Prefixes";
 import { automationOrigin } from "./AutomationExecution";
 
 export const BrowserActionKind = { Open: "open", Navigate: "navigate", Snapshot: "snapshot", Click: "click", Type: "type", Screenshot: "screenshot", Close: "close" } as const;
+export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;
+export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
@@ -64,13 +66,16 @@ export interface BrowserSnapshotNode { readonly elementRef: string; readonly rol
 export interface BrowserCapture { readonly artifactId: string; readonly sha256: string; readonly bytes: number; readonly width: number; readonly height: number; readonly mediaType: "image/png" }
 export const BrowserCaptureWireSchema = z.strictObject({ artifact_id: artifactId, sha256: hash, bytes: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureBytes), width: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureWidth), height: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.captureHeight), media_type: z.literal("image/png") }).refine(capture => capture.width * capture.height <= BROWSER_CONTROLLER_LIMITS.capturePixels, "capture pixel ceiling exceeded");
 type ReceiptIdentity = { readonly identity: BrowserControllerIdentity; readonly actionId: string };
+/** Observed ready-document identity, never an instruction to replay an input action. Omitted while loading. */
+export interface BrowserCurrentPage { readonly pageEpoch: number; readonly documentId: string }
 export type BrowserActionReceipt = ReceiptIdentity & (
   | { readonly kind: "opened"; readonly pageEpoch: number; readonly documentId: string; readonly url: string; readonly title: string }
   | { readonly kind: "snapshot"; readonly pageEpoch: number; readonly documentId: string; readonly snapshotId: string; readonly nodes: readonly BrowserSnapshotNode[]; readonly truncated: boolean }
   | { readonly kind: "acted"; readonly pageEpoch: number; readonly documentId: string }
   | { readonly kind: "screenshot"; readonly pageEpoch: number; readonly documentId: string; readonly capture: BrowserCapture }
   | { readonly kind: "closed" }
-  | { readonly kind: "refused"; readonly code: typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode] }
+  | { readonly kind: "refused"; readonly code: typeof BrowserRefusalCode.StalePage; readonly currentPage?: BrowserCurrentPage }
+  | { readonly kind: "refused"; readonly code: Exclude<typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode], typeof BrowserRefusalCode.StalePage>; readonly currentPage?: never }
   | { readonly kind: "uncertain"; readonly code: typeof BrowserUncertainCode[keyof typeof BrowserUncertainCode] }
 );
 const receipt = { identity: BrowserControllerIdentityWireSchema, action_id: id };
@@ -82,7 +87,7 @@ export const BrowserActionReceiptWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Acted), ...document }),
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Screenshot), ...document, capture: BrowserCaptureWireSchema }),
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Closed) }),
-  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Refused), code: z.enum(BrowserRefusalCode) }),
+  z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Refused), code: z.enum(BrowserRefusalCode), current_page: z.strictObject(document).optional() }).refine(value => value.current_page === undefined || value.code === BrowserRefusalCode.StalePage, "only stale_page may report a fresh ready document"),
   z.strictObject({ ...receipt, kind: z.literal(BrowserReceiptKind.Uncertain), code: z.enum(BrowserUncertainCode) }),
 ]);
 /** Host/native-only issuance, never a catalogue method, model argument, event or ordinary user token. Hex encodes 32 CSPRNG bytes. */
@@ -93,6 +98,14 @@ export interface BrowserControllerReference { readonly controllerInstanceId: str
 export const BrowserControllerClaimWireSchema = z.strictObject({ ...BrowserControllerReferenceWireSchema.shape, action_id: id });
 export const BrowserControllerCaptureReferenceWireSchema = z.strictObject({ identity: BrowserControllerIdentityWireSchema, action_id: id, artifact_id: artifactId });
 export type BrowserCaptureRelease = { readonly kind: "released" | "cleanup_unconfirmed"; readonly identity: BrowserControllerIdentity; readonly actionId: string; readonly artifactId: string };
+/** Trusted private relay port. All durable effects recheck the captured operation before committing. */
+export interface BrowserControllerOperation { readonly signal: AbortSignal; assertCurrent(): Promise<void> }
+export interface BrowserControllerRelay {
+  claim(reference: BrowserControllerReference, actionId: string, operation: BrowserControllerOperation): Promise<BrowserControllerRequest | null>;
+  receipt(receipt: BrowserActionReceipt, operation: BrowserControllerOperation): Promise<void>;
+  capture(reference: BrowserControllerReference & { readonly actionId: string; readonly artifactId: string }, bytes: ReadableStream<Uint8Array>, operation: BrowserControllerOperation): Promise<void>;
+  release(receipt: BrowserCaptureRelease, operation: BrowserControllerOperation): Promise<void>;
+}
 export interface BrowserController {
   perform(request: BrowserControllerRequest, signal: AbortSignal): Promise<BrowserActionReceipt>;
   /** Only a completed capture receipt grants access; fixed private bytes port, no paths/URLs or EventBus bytes. */
@@ -109,6 +122,12 @@ export function browserControllerRequest(value: unknown): BrowserControllerReque
 }
 export function browserActionReceipt(value: unknown): BrowserActionReceipt {
   return fromWire(BrowserActionReceiptWireSchema, BrowserActionReceiptWireSchema.parse(toWire(BrowserActionReceiptWireSchema, value))) as BrowserActionReceipt;
+}
+export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
+  return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;
+}
+export function browserControllerReference(value: unknown): BrowserControllerReference {
+  return Object.freeze(fromWire(BrowserControllerReferenceWireSchema, BrowserControllerReferenceWireSchema.parse(toWire(BrowserControllerReferenceWireSchema, value))) as BrowserControllerReference);
 }
 export function browserControllerIdentityMatches(a: BrowserControllerIdentity, b: BrowserControllerIdentity): boolean {
   return a.tenant === b.tenant && a.sessionId === b.sessionId && a.paneId === b.paneId && a.instanceId === b.instanceId && a.controllerInstanceId === b.controllerInstanceId && a.controllerEpoch === b.controllerEpoch && a.leaseEpoch === b.leaseEpoch && a.grantId === b.grantId && a.expiresAt === b.expiresAt;

@@ -62,7 +62,7 @@ export function automationOrigin(origin: string): string | null {
     const url = new URL(origin);
     const host = url.hostname.toLowerCase();
     if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash || url.pathname !== "/" || origin.length > 2048) return null;
-    if (host.startsWith("[") || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host === "localhost" || /\.(localhost|local|internal)$/.test(host) || !host.includes(".")) return null;
+    if (host.startsWith("[") || host.endsWith(".") || /^\d+\.\d+\.\d+\.\d+$/.test(host) || host === "localhost" || /\.(localhost|local|internal)$/.test(host) || !host.includes(".")) return null;
     return url.origin;
   } catch { return null; }
 }

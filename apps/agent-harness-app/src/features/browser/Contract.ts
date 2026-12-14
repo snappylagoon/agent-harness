@@ -4,7 +4,7 @@ export type BrowserIdentity = { scopeKey: string; paneId: string; instanceId: st
 export type BrowserClip = { x:number; y:number; width:number; height:number; radii:readonly (readonly [number,number])[] };
 export type BrowserGeometry = { x: number; y: number; width: number; height: number; scale: number; revision: number; visible: boolean; clip?:BrowserClip };
 export type BrowserAction =
-  | { kind: "create"; url: string; apiOrigin: string; geometry: BrowserGeometry; shellKeys?:readonly string[] }
+  | { kind: "create"; url: string; apiOrigin: string; geometry: BrowserGeometry; shellKeys?:readonly string[]; automationActionId?:string }
   | {kind:"keys";shellKeys:readonly string[]}
   | { kind: "navigate"; url: string }
   | { kind: "geometry"; geometry: BrowserGeometry }
@@ -32,7 +32,7 @@ export type BrowserFact = BrowserIdentity & { seq: number } & (
   | { kind: "notice"; message: string }
   | {kind:"shell_key";key:string;ctrlKey:boolean;altKey:boolean;shiftKey:boolean;metaKey:false}
 );
-export type BrowserAdapter = { command(command: BrowserCommand): Promise<void>; subscribe(listener: (fact: BrowserFact) => void): () => void; saveDownload?(identity: BrowserIdentity, requestId: string, filename: string): Promise<void> };
+export type BrowserAdapter = { command(command: BrowserCommand): Promise<void>; subscribe(listener: (fact: BrowserFact) => void): () => void; saveDownload?(identity: BrowserIdentity, requestId: string, filename: string): Promise<void>; automation?: import("./Automation").BrowserAutomationPort };
 export type BrowserState = { instanceId: string; seq: number } & (
   | { phase: "creating" }
   | { phase: "live"; snapshot: BrowserSnapshot }

@@ -14,11 +14,22 @@ use std::{
     },
     path::Path,
     ptr,
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::{mpsc::{self, Receiver, SyncSender},Arc,Mutex},
     thread,
     time::{Duration, Instant},
 };
 type Handle = *mut c_void;
+fn startup_failure_code(text:&str)->Option<&'static str>{
+    if text.contains("browser_native_owner_unavailable"){Some("browser_native_owner_unavailable")}
+    else if text.contains("UnauthorizedAccessException")||text.contains("EACCES")||text.contains("EPERM"){Some("startup_access_refused")}
+    else if text.contains("Cannot find module")||text.contains("ModuleNotFound"){Some("startup_module_unavailable")}
+    else{None}
+}
+#[cfg(test)]mod startup_diagnostic_tests{
+    #[test]fn diagnostic_persists_only_fixed_codes(){
+        for(input,expected)in[("private-value unknown",None),("browser_native_owner_unavailable private-value",Some("browser_native_owner_unavailable")),("EPERM private-value",Some("startup_access_refused")),("Cannot find module private-value",Some("startup_module_unavailable"))]{assert_eq!(super::startup_failure_code(input),expected);}
+    }
+}
 #[repr(C)]
 #[derive(Default)]
 struct FileTime {
@@ -353,6 +364,7 @@ pub struct ManagedEngine {
     output: Option<Receiver<String>>,
     identity: ProcessIdentity,
     job_name: String,
+    startup_failure: Arc<Mutex<Option<&'static str>>>,
 }
 pub struct ProcessGuard {
     process: File,
@@ -622,13 +634,18 @@ impl ManagedEngine {
                 }
             }
         });
+        let startup_failure=Arc::new(Mutex::new(None));let startup_capture=startup_failure.clone();
         let mut stderr = file(stderr_read);
         thread::spawn(move || {
             let mut discard = [0u8; 4096];
+            let mut pending=String::new();
             while let Ok(count) = stderr.read(&mut discard) {
                 if count == 0 {
                     break;
                 }
+                pending.push_str(&String::from_utf8_lossy(&discard[..count]));
+                if let Some(code)=startup_failure_code(&pending){if let Ok(mut slot)=startup_capture.lock(){*slot=Some(code);}}
+                if pending.len()>8192{pending.clear();}
             }
         });
         drop(stdin_read);
@@ -667,11 +684,13 @@ impl ManagedEngine {
             output: Some(output),
             identity,
             job_name: spec.job_name.into(),
+            startup_failure,
         })
     }
     pub fn active_processes(&self) -> io::Result<u32> {
         active(&self.job)
     }
+    pub fn startup_failure(&self)->Option<&'static str>{self.startup_failure.lock().ok().and_then(|code|*code)}
     pub fn contains_process(&self, expected: &ProcessIdentity) -> io::Result<bool> {
         if self.main_exited() {
             return Ok(false);

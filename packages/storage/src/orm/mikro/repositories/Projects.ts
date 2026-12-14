@@ -17,6 +17,16 @@ async function removeBinding(unit: MikroUnit, binding: SessionProject): Promise<
   }
 }
 
+/** The project row (tenant and owner) a repo or person change is published under; null when it is gone. */
+async function projectOf(unit: MikroUnit, projectId: string): Promise<{ tenant: string; ownerId: string } | null> {
+  return await unit.one<{ tenant: string; ownerId: string }>(ProjectEntity, { id: projectId });
+}
+
+async function emitProjectUpdated(unit: MikroUnit, projectId: string): Promise<void> {
+  const project = await projectOf(unit, projectId);
+  if (project !== null) await emitEvent(unit, EventType.ProjectUpdated, projectId, { project_id: projectId, tenant: project.tenant, owner_id: project.ownerId });
+}
+
 export class MikroProjectRepository implements IProjectRepository {
   constructor(private readonly unit: MikroUnit) {}
 
@@ -64,6 +74,7 @@ export class MikroProjectRepository implements IProjectRepository {
 
   async addRepo(repo: ProjectRepo): Promise<void> {
     await this.unit.insert(ProjectRepoEntity, repo);
+    await emitProjectUpdated(this.unit, repo.projectId);
   }
 
   async listRepos(projectId: string): Promise<readonly ProjectRepo[]> {
@@ -77,10 +88,11 @@ export class MikroProjectRepository implements IProjectRepository {
   async updateRepo(repo: ProjectRepo): Promise<void> {
     const { id, projectId, ...data } = repo;
     await this.unit.update(ProjectRepoEntity, { id, projectId }, data);
+    await emitProjectUpdated(this.unit, projectId);
   }
 
   async removeRepo(projectId: string, id: string): Promise<void> {
-    await this.unit.delete(ProjectRepoEntity, { projectId, id });
+    if ((await this.unit.delete(ProjectRepoEntity, { projectId, id })) > 0) await emitProjectUpdated(this.unit, projectId);
   }
 }
 
@@ -120,6 +132,13 @@ export class MikroProjectPersonRepository implements IProjectPersonRepository {
     if (changed === 0) {
       await this.unit.insert(ProjectPersonEntity, person);
     }
+    await this.emit(person.projectId, person.person, person.role, changed === 0 ? "added" : "changed");
+  }
+
+  private async emit(projectId: string, personId: string, role: string | null, change: "added" | "changed" | "removed"): Promise<void> {
+    const project = await projectOf(this.unit, projectId);
+    if (project === null) return;
+    await emitEvent(this.unit, EventType.ProjectPeopleChanged, projectId, { project_id: projectId, person_id: personId, role, change }, { tenant: project.tenant });
   }
 
   async list(projectId: string): Promise<readonly ProjectPerson[]> {
@@ -128,6 +147,6 @@ export class MikroProjectPersonRepository implements IProjectPersonRepository {
   }
 
   async remove(projectId: string, person: string): Promise<void> {
-    await this.unit.delete(ProjectPersonEntity, { projectId, person });
+    if ((await this.unit.delete(ProjectPersonEntity, { projectId, person })) > 0) await this.emit(projectId, person, null, "removed");
   }
 }

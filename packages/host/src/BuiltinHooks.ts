@@ -218,6 +218,8 @@ export const PROTECTED_PATHS: readonly string[] = Object.freeze([
   "apps/agent-harness-app/src-tauri/src/managed_desktop.rs",
   "apps/agent-harness-app/src-tauri/src/reviewed_artifact.rs",
   "apps/agent-harness-app/src-tauri/src/browser_parent.rs",
+  "apps/agent-harness-app/src-tauri/src/desktop_scope.rs",
+  "apps/agent-harness-app/src-tauri/src/browser/",
   "apps/agent-harness-app/src/native/managed.ts",
   "apps/agent-harness-app/src/connection/managed.ts",
   `apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`,

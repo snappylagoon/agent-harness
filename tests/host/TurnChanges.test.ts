@@ -168,7 +168,7 @@ describe("undo", () => {
     await w.turn("t1", () => w.put("a.txt", "a1"));
     await turnChangesUndo(w.mine, { ...call, turnId: "t1" });
     const heard = await (await host.bus()).read([EventType.TurnChangesUndone], 0, 10);
-    expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: "t1", after: false, files: 1, caller: "ann" });
+    expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: "t1", after: false, files: 1, caller: "ann", tenant: host.tenant });
   });
 });
 
@@ -213,6 +213,6 @@ describe("the turn events", () => {
     const list = (await turnChangesList(w.mine, call)) as { turns: readonly { turnId: string; added: number }[] };
     expect(list.turns).toEqual([expect.objectContaining({ turnId, added: 1 })]);
     const heard = await bus.read([EventType.TurnChangesRecorded], 0, 50);
-    expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: turnId, files: 1 });
+    expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: turnId, files: 1, tenant: host.tenant });
   });
 });

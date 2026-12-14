@@ -90,6 +90,7 @@ const ROWS: Row[] = [
   {
     name: "delegate finish",
     run: async (u, s) => {
+      await u.sessions.add({ ...s.session, id: "child", activeTimelineId: null });
       await u.jobs.add(newSessionJob({ id: "j_del", sessionId: s.session.id, turnId: "t", callId: "c", tool: "x", startedAt: START, childSessionId: "child" }));
       await u.jobs.finish("j_del", { state: AiJobState.Succeeded, at: START });
     },
@@ -163,7 +164,8 @@ describe("storage writes append their events", () => {
     expect(found.length).toBeGreaterThanOrEqual(1);
     const event = found[found.length - 1]!;
     expect(event.subject).toBe(row.subject(seeded));
-    expect(Object.keys(event.data).sort()).toEqual([...row.keys].sort());
+    expect(Object.keys(event.data).sort()).toEqual([...row.keys, "tenant", "owner_id"].sort());
+    expect(event.data).toMatchObject({ tenant: seeded.session.tenant, owner_id: seeded.session.ownerId });
   });
 
   test("a rolled back unit appends nothing", async () => {

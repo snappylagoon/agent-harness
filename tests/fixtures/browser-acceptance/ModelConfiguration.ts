@@ -22,7 +22,7 @@ export function captureAcceptanceConfiguration(labs: string, providers: string):
     const provider = files.providers.find(value => value.id === P.providerId);
     const offering = files.providerModels.find(value => value.providerId === P.providerId && value.id === P.wireId);
     const card = files.labModels.find(value => value.id === P.labModelId);
-    if (!provider?.enabled || provider.protocol !== "openai" || provider.credentialRef !== P.reference || !offering?.enabled || offering.labModelId !== P.labModelId || !card || !connection.safeParse(provider.connection).success) return invalid();
+    if (!provider?.enabled || provider.protocol !== P.protocol || provider.credentialRef !== P.reference || !offering?.enabled || offering.labModelId !== P.labModelId || !card || !connection.safeParse(provider.connection).success) return invalid();
     const selected = resolve(provider, offering, card);
     if (!selected.capabilities.input.parameters.has("tools") || !selected.capabilities.input.parameters.has("tool_choice") || !selected.capabilities.input.modalities.has("text") || !selected.capabilities.input.modalities.has("image") || !selected.capabilities.output.modalities.has("text") || selected.defaults.reasoning !== AiReasoningEffort.Off) return invalid();
     return AcceptanceConfigurationSchema.parse({ version: 1, model: P.model, provider_id: P.providerId, credential_ref: P.reference, context_length: selected.capabilities.input.maxTokens, max_completion_tokens: selected.capabilities.output.maxTokens, max_output_tokens: selected.defaults.maxOutputTokens });
@@ -62,7 +62,7 @@ export async function readAcceptanceConfiguration(path: string, directory: strin
 export async function materializeAcceptanceConfiguration(directory: string, capture: AcceptanceConfiguration) {
   const value = AcceptanceConfigurationSchema.parse(capture), root = pathResolve(directory, "captured_model_catalogue"); await mkdir(root, { mode: 0o700 });
   const labs = { labs: [{ id: P.providerId, name: "DeepSeek", models: [{ id: P.wireId, name: P.wireId, context_length: value.context_length, architecture: { input_modalities: ["text", "image"], output_modalities: ["text"], tokenizer: "DeepSeek" }, top_provider: { max_completion_tokens: value.max_completion_tokens }, supported_parameters: ["max_tokens", "stop", "tools", "tool_choice", "response_format", "reasoning"], reasoning: { mandatory: false, default_enabled: true, default_effort: "high", supported_efforts: ["none", "low", "high", "max"] } }] }] };
-  const providers = { providers: [{ id: P.providerId, protocol: "openai", connection: P.connection, credential_ref: P.reference, model_defaults: { overrides: { defaults: { max_output_tokens: value.max_output_tokens, reasoning: "none" } } }, models: [{ id: P.wireId, lab_model: P.labModelId, key: P.key }] }] };
+  const providers = { providers: [{ id: P.providerId, protocol: P.protocol, connection: P.connection, credential_ref: P.reference, model_defaults: { overrides: { defaults: { max_output_tokens: value.max_output_tokens, reasoning: "none" } } }, models: [{ id: P.wireId, lab_model: P.labModelId, key: P.key }] }] };
   const paths = { labs: pathResolve(root, "model_labs.yaml"), providers: pathResolve(root, "model_providers.yaml"), user: pathResolve(root, "absent-models.user.yaml") };
   await writeFile(paths.labs, JSON.stringify(labs), { flag: "wx", mode: 0o600 }); await writeFile(paths.providers, JSON.stringify(providers), { flag: "wx", mode: 0o600 });
   return paths;

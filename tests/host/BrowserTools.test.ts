@@ -2,10 +2,10 @@ import { afterEach, expect, test } from "bun:test";
 import { deferred, withTimeout } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { AiToolInvocationSchema, aiToolListEverything } from "@agent-harness/agent/tools";
-import { authorizeBrowser } from "@agent-harness/sessions/services";
+import { authorizeBrowser, defaultContentHash } from "@agent-harness/sessions/services";
 import { turnServices } from "@agent-harness/sessions/TurnServices";
 import { SessionJournal } from "@agent-harness/sessions/Journal";
-import { browserTools } from "../../packages/host/src/browser/Tools";
+import { browserActionToolView, browserTools } from "../../packages/host/src/browser/Tools";
 import { seedTurn } from "../db/support";
 import { ANN, cleanup, startServer } from "../api/Support";
 import { quietChat } from "./QuietChat";
@@ -43,6 +43,10 @@ test("actual Host.generate registers approved browser tools through its live jou
     expect(JSON.parse(String(text))).toMatchObject({ outcome: "opened", page_epoch: 1, document_id: "fixture_document" });
     expect(String(text)).not.toContain("controller"); expect(String(text)).not.toContain("grant_id");
     expect(f.approvals()).toBe(1); expect(native.requests).toHaveLength(1);
+    const stored = await f.host.withEnv(env => env.uow.browserAutomation.get(native.requests[0]!.actionId));
+    expect(stored?.requestId).toBe(defaultContentHash({ turnId: output.turn.id, callId: calls[0]!.callId }));
+    if (stored?.kind !== "action") throw Error("injected transport action missing");
+    expect(text).toBe(JSON.stringify(browserActionToolView(stored)));
     expect(f.host.kernel.root.tools.has("browser_open")).toBe(false);
   } finally { await native.close(); }
 });

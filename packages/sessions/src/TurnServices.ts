@@ -1,5 +1,6 @@
 import type { SessionJournal } from "./SessionJournal";
 import type { SessionEnv } from "./services/Support";
+import { borrowTurnUnit } from "./TurnServiceUnit";
 
 /** Trusted short service callbacks for exactly one generation. All repository work must be awaited inside the callback. */
 export type TurnServices = {
@@ -34,45 +35,19 @@ export function turnServices(env: SessionEnv, journal: SessionJournal, sessionId
       return await journal.reading(async (uow) => {
         check();
         // A callback borrows repositories, never the owner's commit/rollback or a second transaction.
-        const revoked: (() => void)[] = [];
-        const repositories = new Map<PropertyKey, object>();
-        const borrow = (value: object): object => {
-          const proxy = Proxy.revocable(value, {
-            get(target, key) {
-              check();
-              const member = Reflect.get(target, key);
-              return typeof member === "function" ? (...args: unknown[]) => { check(); return member.apply(target, args); } : member;
-            },
-          });
-          revoked.push(proxy.revoke);
-          return proxy.proxy;
-        };
-        const unit = Proxy.revocable(uow, {
-          get(target, key) {
-            check();
-            if (key === "commit" || key === "rollback" || key === Symbol.asyncDispose || key === "withEventLog" || key === "afterCommit") {
-              throw new Error("service callback cannot settle its generation transaction");
-            }
-            const member = Reflect.get(target, key);
-            if (typeof member === "object" && member !== null) {
-              if (!repositories.has(key)) repositories.set(key, borrow(member));
-              return repositories.get(key);
-            }
-            return typeof member === "function" ? member.bind(target) : member;
-          },
-        });
-        const borrowed = Object.create(env) as SessionEnv;
-        Object.defineProperties(borrowed, {
-          uow: { value: unit.proxy },
-          openUnit: { value: null },
-        });
+        const unit = borrowTurnUnit(uow, check);
+        // Preserve live seam getters without inheriting the original environment's raw uow.
+        const borrowed = Object.defineProperties(Object.create(null), {
+          ...Object.getOwnPropertyDescriptors(env),
+          uow: { value: unit.unit, enumerable: true },
+          openUnit: { value: null, enumerable: true },
+        }) as SessionEnv;
         try {
           const result = await work(borrowed);
           check();
           return result;
         } finally {
           unit.revoke();
-          for (const revoke of revoked) revoke();
         }
       }, signal);
     },

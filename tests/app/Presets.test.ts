@@ -8,7 +8,8 @@ import { applyPreset, describePreset, equalize, nextPreset, resizeFocused } from
 
 // The presets (D13.1), equalize and keyboard resize (D13.2): pure functions over the layout doc.
 
-const scope = { kind: LayoutScopeKind.Project, id: "p1" } as const;
+// Global scope: no project Tasks tab is reconciled into the fixtures (the dockview round trip would add it).
+const scope = { kind: LayoutScopeKind.Global, id: "" } as const;
 const presets = Object.values(LayoutPreset);
 const counts = [1, 2, 3, 4, 5, 6, 7, 8];
 

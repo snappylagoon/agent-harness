@@ -192,8 +192,12 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     const birth=await owner.launch({launchId,program:process.execPath,args:[resolve("tests/scripts/fixtures/ManagedApiEngine.ts"),root],workingDirectory:root,connectionRef:"bootstrap-connection",credentialRef:"fixture-secret",purpose:"bootstrap"},signal);
     const retained=JSON.parse(readFileSync(join(root,"session.json"),"utf8"))as{buildId:string};
     const offer:ManagedDesktopOffer={version:1,clientTier:"api_fixture",connectionRef:"bootstrap-connection",generation:birth.generation,process:birth.process,owner:owner.receipt.owner,sourceGeneration:owner.receipt.sourceGeneration,leaseGeneration:owner.receipt.generation,artifactDigest:"b".repeat(64),buildId:retained.buildId,context:{kind:"bootstrap"}};
-    await owner.offerDesktop(launchId,offer,signal);await expect(owner.assertDesktopAck(offer,signal)).rejects.toThrow();
+    let settled=false;const waiting=owner.waitDesktopAck(offer,signal).then((value)=>{settled=true;return value;});
+    await owner.offerDesktop(launchId,offer,signal);await expect(owner.assertDesktopAck(offer,signal)).rejects.toThrow();expect(settled).toBe(false);
     await owner.acknowledgeDesktop(offer,signal);
+    expect(await waiting).toEqual(offer);
+    await expect(owner.waitDesktopAck({...offer,connectionRef:"never-published"},AbortSignal.timeout(50))).rejects.toThrow();
+    expect(await owner.waitDesktopAck(offer,signal)).toEqual(offer);
     const base={receipt_id:offer.connectionRef,generation:offer.generation,deadline:Date.now()+2000};
     expect(await owner.control(launchId,{...base,request_id:"bootstrap-observe",kind:"observe"},signal)).toMatchObject({ok:true,data:{phase:"probation",accepted_user_writes:false,verification:"acknowledged"}});
     expect(await owner.control(launchId,{...base,request_id:"bootstrap-release",kind:"release"},signal)).toMatchObject({ok:true});

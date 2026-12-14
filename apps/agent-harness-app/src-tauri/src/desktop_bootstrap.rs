@@ -23,6 +23,52 @@ use std::{
 pub(crate) struct ScriptInstall {
     pub runtime: ReviewedArtifact,
     pub script: ReviewedArtifact,
+    pub assets: Vec<ScriptAsset>,
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ScriptAsset {
+    pub path: String,
+    pub digest: String,
+    pub bytes: u64,
+}
+impl ScriptInstall {
+    fn artifacts(&self) -> io::Result<Vec<ReviewedArtifact>> {
+        use std::{collections::HashSet, path::Component};
+        if self.assets.len() > 32 {
+            return Err(failure());
+        }
+        let root = self.script.path.parent().ok_or_else(failure)?;
+        let mut seen = HashSet::new();
+        let mut result = vec![self.runtime.clone(), self.script.clone()];
+        for asset in &self.assets {
+            let path = Path::new(&asset.path);
+            if asset.bytes == 0
+                || asset.bytes > 64 * 1024 * 1024
+                || asset.path.is_empty()
+                || asset.path.contains(':')
+                || asset.path.contains('\\')
+                || asset
+                    .path
+                    .split('/')
+                    .any(|part| part.is_empty() || part == "." || part == "..")
+                || path.is_absolute()
+                || !path.components().all(|c| matches!(c, Component::Normal(_)))
+                || !seen.insert(asset.path.to_ascii_lowercase())
+            {
+                return Err(failure());
+            }
+            let resolved = root.join(path);
+            if std::fs::metadata(&resolved)?.len() != asset.bytes {
+                return Err(failure());
+            }
+            result.push(ReviewedArtifact {
+                path: resolved,
+                digest: asset.digest.clone(),
+            });
+        }
+        Ok(result)
+    }
 }
 #[derive(Clone)]
 pub(crate) struct DesktopInstall {
@@ -48,6 +94,7 @@ struct ScriptRecord {
     program_digest: String,
     script: String,
     script_digest: String,
+    assets: Vec<ScriptAsset>,
 }
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -179,6 +226,7 @@ fn script_record(script: &ScriptInstall) -> io::Result<ScriptRecord> {
         program_digest: script.runtime.digest.clone(),
         script: text(&script.script.path)?,
         script_digest: script.script.digest.clone(),
+        assets: script.assets.clone(),
     })
 }
 fn publish(root: &Path, record: &Record) -> io::Result<()> {
@@ -229,6 +277,7 @@ mod tests {
             engine: ScriptInstall {
                 runtime: absent.clone(),
                 script: absent,
+                assets: vec![],
             },
             source_root: PathBuf::new(),
             deployment_root: PathBuf::new(),
@@ -255,6 +304,101 @@ mod tests {
             r#"{"kind":"prepared"}"#
         );
     }
+    #[test]
+    fn relative_asset_contract_refuses_escape_and_unbounded_closure_before_io() {
+        let inert = ReviewedArtifact {
+            path: PathBuf::from("C:/fixture/entry.js"),
+            digest: "0".repeat(64),
+        };
+        for path in [
+            "../escape",
+            "/absolute",
+            "a\\b",
+            "a:b",
+            "assets/./x",
+            "assets//x",
+            "",
+        ] {
+            let script = ScriptInstall {
+                runtime: inert.clone(),
+                script: inert.clone(),
+                assets: vec![ScriptAsset {
+                    path: path.into(),
+                    digest: "0".repeat(64),
+                    bytes: 1,
+                }],
+            };
+            assert!(script.artifacts().is_err(), "{path}");
+        }
+        let script = ScriptInstall {
+            runtime: inert.clone(),
+            script: inert,
+            assets: (0..33)
+                .map(|_| ScriptAsset {
+                    path: "asset".into(),
+                    digest: "0".repeat(64),
+                    bytes: 1,
+                })
+                .collect(),
+        };
+        assert!(script.artifacts().is_err());
+        assert!(serde_json::from_str::<ScriptAsset>(
+            r#"{"path":"x","digest":"x","bytes":1,"capability":"foreign"}"#
+        )
+        .is_err());
+    }
+    #[test]
+    fn exact_asset_closure_pins_parent_and_refuses_tamper_or_size_mismatch() {
+        let temporary = std::env::temp_dir();
+        let root = temporary.join(format!("selfedit-assets-{}", random_reference().unwrap()));
+        assert!(root.is_absolute() && root.parent() == Some(temporary.as_path()));
+        create_restricted_root(&root).unwrap();
+        let result = (|| -> io::Result<()> {
+            std::fs::create_dir(root.join("assets"))?;
+            std::fs::write(root.join("entry.js"), b"// inert fixture")?;
+            std::fs::write(root.join("assets/data.bin"), b"inert fixture")?;
+            let artifact = |path: PathBuf| -> io::Result<ReviewedArtifact> {
+                let hash = digest(
+                    &mut std::fs::File::open(&path)?,
+                    Instant::now() + Duration::from_secs(2),
+                )?;
+                Ok(ReviewedArtifact { path, digest: hash })
+            };
+            let entry = artifact(root.join("entry.js"))?;
+            let asset = artifact(root.join("assets/data.bin"))?;
+            let mut script = ScriptInstall {
+                runtime: entry.clone(),
+                script: entry,
+                assets: vec![ScriptAsset {
+                    path: "assets/data.bin".into(),
+                    digest: asset.digest,
+                    bytes: 13,
+                }],
+            };
+            let artifacts = script.artifacts()?;
+            let pins = artifacts
+                .iter()
+                .map(|a| a.pin(Instant::now() + Duration::from_secs(2)))
+                .collect::<io::Result<Vec<_>>>()?;
+            assert!(std::fs::rename(root.join("assets"), root.join("renamed")).is_err());
+            assert!(std::fs::write(root.join("assets/data.bin"), b"changed").is_err());
+            drop(pins);
+            script.assets[0].bytes = 1;
+            assert!(script.artifacts().is_err());
+            script.assets[0].bytes = 13;
+            script.assets[0].digest = "0".repeat(64);
+            let values = script.artifacts()?;
+            assert!(values
+                .last()
+                .unwrap()
+                .pin(Instant::now() + Duration::from_secs(2))
+                .is_err());
+            Ok(())
+        })();
+        assert!(root.is_absolute() && root.parent() == Some(temporary.as_path()));
+        std::fs::remove_dir_all(&root).unwrap();
+        result.unwrap();
+    }
 }
 /// No reviewed external driver means no helper/previous spawn. Caller retains pins until registration;
 /// the same native owner also PINs them, so window/process exit cannot unpin a running driver script.
@@ -268,17 +412,16 @@ pub(crate) fn bootstrap(
             "managed_desktop_reviewed_driver_unavailable",
         )
     })?;
-    let artifacts = [
-        &install.helper,
-        &driver.runtime,
-        &driver.script,
-        &install.engine.runtime,
-        &install.engine.script,
-    ];
+    let mut artifacts = vec![install.helper.clone()];
+    artifacts.extend(driver.artifacts()?);
+    artifacts.extend(install.engine.artifacts()?);
     let mut pins = Vec::new();
-    for artifact in artifacts {
+    for artifact in &artifacts {
         pins.push(artifact.pin(deadline)?);
     }
+    // Recheck declared sizes after all file/ancestor handles are retained.
+    driver.artifacts()?;
+    install.engine.artifacts()?;
     if install.engine_args.len() > 32
         || install
             .engine_args
@@ -434,7 +577,7 @@ pub(crate) fn bootstrap(
         stage: Stage::Prepared {},
     };
     publish(&install.deployment_root, &record)?;
-    for artifact in artifacts {
+    for artifact in &artifacts {
         if command(
             &record.resource,
             &["PIN".into(), hex(&text(&artifact.path)?)],
@@ -454,7 +597,8 @@ pub(crate) fn bootstrap(
             controller_key.clone(),
             hex(&text(&driver.runtime.path)?),
             hex(&text(&install.working_directory)?),
-            "1".into(),
+            "2".into(),
+            hex("--no-env-file"),
             hex(&text(&driver.script.path)?),
             hex(&prepared),
         ],
@@ -491,7 +635,8 @@ pub(crate) fn bootstrap(
         hex(&connection_ref),
         hex(&token),
         String::new(),
-        (install.engine_args.len() + 1).to_string(),
+        (install.engine_args.len() + 2).to_string(),
+        hex("--no-env-file"),
         hex(&text(&install.engine.script.path)?),
     ];
     fields.extend(install.engine_args.iter().map(|a| hex(a)));

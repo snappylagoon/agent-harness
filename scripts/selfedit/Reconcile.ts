@@ -25,8 +25,36 @@ export type SelfEditSupervisorCatchUp = {
   assertAcceptance(acceptance: SelfEditRuntimeAcceptance): Promise<void>;
   acceptance: SelfEditRuntimeAcceptance;
 };
+export type SelfEditSupervisorRecovery = Pick<SelfEditSupervisorCatchUp, "tenant" | "jobId" | "journal" | "unitOfWork"> & {
+  /** Current native owner validates this exact accepted job identity; no PID-only liveness. */
+  assertOwner(): Promise<void>;
+};
 const forward = [K.Drain, K.StopOld, K.Snapshot, K.Activate, K.StartNew, K.Check] as const;
 function refuse(): never { throw new Error("self_edit_supervisor_evidence_invalid"); }
+
+/** Unknown external ownership is an observable recovery requirement, never evidence of a successful rollback. */
+export async function commitSelfEditSupervisorRecovery(input: SelfEditSupervisorRecovery): Promise<SelfEditJob> {
+  await input.assertOwner();
+  const last = input.journal.latest;
+  if (!last || last.phase !== S.RecoveryRequired || last.request.jobId !== input.jobId) refuse();
+  await using uow = await input.unitOfWork();
+  try {
+    const job = await uow.selfEditJobs.get(input.tenant, input.jobId);
+    if (!job || job.attempt !== last.request.attempt || job.leaseGeneration !== last.request.leaseGeneration || job.target.deploymentId !== last.request.deploymentId) refuse();
+    const resultReceiptId = `supervisor:${last.receiptId}:${last.revision}`;
+    if (job.phase === P.RecoveryRequired && job.resultReceiptId === resultReceiptId) { await uow.commit(); return job; }
+    if (job.phase !== P.Handoff && !("runtime" in job)) refuse();
+    const source = job.phase === P.Handoff ? job.source : job.runtime;
+    if (source.artifactDigest !== last.request.artifactDigest || (job.phase !== P.Handoff && job.runtime.supervisorReceiptId !== last.receiptId)) refuse();
+    const service = new SelfEditJobsService({ uow, tenant: input.tenant, access: new OwnerOnly(input.tenant) });
+    const next = await service.apply({ kind: E.SupervisorRecoveryRequired, payload: { resultReceiptId }, eventId: randomUUID(),
+      jobId: job.jobId, attempt: job.attempt, expectedRevision: job.revision, leaseGeneration: job.leaseGeneration, occurredAt: new Date().toISOString() });
+    await input.assertOwner();
+    if (!isDeepStrictEqual(input.journal.latest, last)) refuse();
+    await uow.commit();
+    return next;
+  } catch (error) { await uow.rollback(); throw error; }
+}
 
 /**
  * Health and continuity ACK precede this one transaction; admission release follows its successful commit.

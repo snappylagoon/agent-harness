@@ -324,6 +324,7 @@ fn create(
         ref api_origin,
         geometry: ref initial_geometry,
         ref shell_keys,
+        ref automation_action_id,
     } = command.action
     else {
         unreachable!()
@@ -354,7 +355,12 @@ fn create(
                 .collect(),
         ),
     });
-    let root = profile(window, &command.scope_key)?;
+    let root = if let Some(action_id)=automation_action_id {
+        super::automation::profile(&command.instance_id,action_id,&command.scope_key,&command.pane_id,url,super::super::data_dir(window.app_handle()).map_err(|e|e.to_string())?)?
+    }else{
+        if command.scope_key.starts_with("automation-"){return Err("Automation profile requires native claim".into());}
+        profile(window, &command.scope_key)?
+    };
     let mut context = wry::WebContext::new(Some(root));
     let nav_api = api.clone();
     let nav_facts = facts.clone();
@@ -363,7 +369,7 @@ fn create(
         .with_visible(false)
         .with_focused(false)
         .with_navigation_handler(move |url| {
-            let allowed=page_allowed(&url,&nav_api);
+            let allowed=page_allowed(&url,&nav_api)&&super::automation::allows(nav_facts.instance_id(),&url);
             if !allowed {nav_facts.send(serde_json::json!({"kind":"notice","message":"A protected or unsupported address was blocked"}));}
             allowed
         })
@@ -376,6 +382,7 @@ fn create(
         controller
             .add_GotFocus(
                 &FocusChangedEventHandler::create(Box::new(move |_, _| {
+                    super::automation::revoke(f.instance_id());
                     f.focused.set(true);
                     f.send(serde_json::json!({"kind":"focused"}));
                     Ok(())
@@ -400,6 +407,7 @@ fn create(
             .add_AcceleratorKeyPressed(
                 &AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
                     if let Some(args) = args {
+                        super::automation::revoke(f.instance_id());
                         let mut key = 0;
                         args.VirtualKey(&mut key)?;
                         let mut kind = COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN;
@@ -426,6 +434,12 @@ fn create(
             )
             .map_err(|e| e.to_string())?;
         let core = view.webview();
+        if automation_action_id.is_some(){
+            let settings=core.Settings().map_err(|e|e.to_string())?;
+            settings.SetAreHostObjectsAllowed(false).map_err(|e|e.to_string())?;
+            settings.SetIsWebMessageEnabled(false).map_err(|e|e.to_string())?;
+            settings.SetAreDevToolsEnabled(false).map_err(|e|e.to_string())?;
+        }
         let env = view.environment();
         let mut token = 0;
         let f = facts.clone();
@@ -551,6 +565,7 @@ fn create(
                 if let (Some(core), Some(args)) = (core, args) {
                     let mut id = 0;
                     args.NavigationId(&mut id)?;
+                    super::automation::navigating(f.instance_id());
                     *f.navigation.borrow_mut() = Navigation::Loading { id };
                     *f.favicon.borrow_mut() = None;
                     f.requests.cancel_pending(&f, None);
@@ -582,6 +597,7 @@ fn create(
                             error: navigation_error(error),
                         }
                     };
+                    super::automation::ready(f.instance_id(),success.as_bool());
                     f.snapshot(&core)?;
                     request_favicon(&f, &core)?;
                 }
@@ -639,6 +655,7 @@ fn create(
         core.add_ProcessFailed(&ProcessFailedEventHandler::create(Box::new(move|_,_|{f.requests.close(&f);f.send(serde_json::json!({"kind":"failed","error":"Browser process stopped; reopen this pane to retry"}));Ok(())})),&mut token).map_err(|e|e.to_string())?;
     }
     geometry(&view, initial_geometry)?;
+    super::automation::visibility(&command.instance_id,initial_geometry.visible&&initial_geometry.width>0.&&initial_geometry.height>0.);
     view.load_url(url).map_err(|e| e.to_string())?;
     Ok(Surface {
         view,
@@ -704,6 +721,7 @@ pub fn command(
         })
     })?;
     if matches!(command.action, Action::Close) {
+        super::automation::revoke(&command.instance_id);
         CLOSED.with(|closed| {
             closed.borrow_mut().insert(command.instance_id.clone());
         });
@@ -714,9 +732,11 @@ pub fn command(
         }
         drop(removed);
         drop(slot);
+        super::automation::disposed(&command.instance_id);
         return Ok(());
     }
     let slot = slot.ok_or("Stale or creating browser instance")?;
+    if matches!(command.action,Action::Navigate{..}|Action::Back|Action::Forward|Action::Reload|Action::Stop|Action::Focus){super::automation::revoke(&command.instance_id);}
     match command.action {
         Action::FocusShell => window
             .app_handle()
@@ -753,6 +773,7 @@ pub fn command(
         Action::Geometry { geometry: g } => {
             if g.revision > slot.revision.get() {
                 geometry(&slot.view, &g)?;
+                super::automation::visibility(&command.instance_id,g.visible&&g.width>0.&&g.height>0.);
                 slot.revision.set(g.revision);
             }
             Ok(())
@@ -844,6 +865,7 @@ pub(crate) fn parent_moved() {
 
 /// Take ownership before releasing COM objects: controller destruction may pump messages too.
 pub(crate) fn close_all() {
+    super::automation::reset();
     let slots = REGISTRY.with(|all| std::mem::take(&mut *all.borrow_mut()));
     for (id, slot) in &slots {
         CLOSED.with(|closed| {
@@ -854,7 +876,31 @@ pub(crate) fn close_all() {
             surface.facts.send(serde_json::json!({"kind":"closed"}));
         }
     }
+    let ids=slots.keys().cloned().collect::<Vec<_>>();
     drop(slots);
+    for id in ids{super::automation::disposed(&id);}
+}
+
+pub(super) fn automation_core(instance:&str)->Result<ICoreWebView2,String>{
+    REGISTRY.with(|all|match all.borrow().get(instance){Some(Slot::Live(s))=>Ok(s.view.webview()),_=>Err("Owned browser not ready".into())})
+}
+pub(super) fn automation_location(instance:&str)->Result<(String,String),String>{unsafe{
+    let core=automation_core(instance)?;let mut url=PWSTR::null();core.Source(&mut url).map_err(|e|e.to_string())?;
+    let url=take_pwstr(url);let mut title=PWSTR::null();core.DocumentTitle(&mut title).map_err(|e|e.to_string())?;Ok((url,take_pwstr(title)))
+}}
+pub(super) fn automation_viewport(instance:&str)->Result<(f64,f64),String>{
+    REGISTRY.with(|all|match all.borrow().get(instance){Some(Slot::Live(s))=>unsafe{
+        let mut visible=Default::default();s.view.controller().IsVisible(&mut visible).map_err(|e|e.to_string())?;if !visible.as_bool(){return Err("Hidden owned browser".into());}
+        let mut bounds=::windows::Win32::Foundation::RECT::default();s.view.controller().Bounds(&mut bounds).map_err(|e|e.to_string())?;
+        // CDP input uses CSS pixels; WebView2 bounds are physical pixels.
+        let mut scale=1.;s.view.controller().cast::<ICoreWebView2Controller3>().and_then(|c|c.RasterizationScale(&mut scale)).map_err(|e|e.to_string())?;
+        Ok(((bounds.right-bounds.left) as f64/scale,(bounds.bottom-bounds.top) as f64/scale))
+    },_=>Err("Owned browser unavailable".into())})
+}
+pub(super) fn automation_close(instance:&str)->Result<(),String>{
+    let removed=REGISTRY.with(|all|all.borrow_mut().remove(instance));
+    if let Some(Slot::Live(s))=&removed{s.facts.requests.close(&s.facts);s.facts.send(serde_json::json!({"kind":"closed"}));}
+    drop(removed);super::automation::disposed(instance);Ok(())
 }
 
 pub(super) fn expire_request(instance: &str, request_id: &str) {

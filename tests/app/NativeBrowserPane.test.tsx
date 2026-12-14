@@ -12,6 +12,15 @@ const {createSwapChannel}=await import("@/connection/Swap");
 releaseDom();afterEach(cleanup);
 function fixture(){const commands:BrowserCommand[]=[],listeners=new Set<(fact:BrowserFact)=>void>();const adapter:BrowserAdapter={async command(command){commands.push(command);},subscribe(listener){listeners.add(listener);return()=>{listeners.delete(listener);};}};return{commands,adapter,emit(fact:BrowserFact){for(const listener of listeners)listener(fact);}};}
 const callbacks={onNavigate:(_url:string)=>undefined,onTitle:(_title:string)=>undefined,onNewTab:(_url:string)=>undefined,onFocus:()=>undefined,onClose:()=>undefined};
+test("automation allocation preserves native issued instance and never automatically takes manual focus",async()=>{
+ const f=fixture();
+ const view=render(<NativeBrowserPane {...callbacks} adapter={f.adapter} scopeKey="automation-owned" paneId="owned-pane" apiOrigin="http://127.0.0.1:10001" visible focused url="https://example.com/" automation={{instanceId:"native-instance",scopeKey:"automation-owned",actionId:"native-action"}}/>);
+ await waitFor(()=>expect(f.commands.some(c=>c.kind==="create")).toBe(true));const created=f.commands.find(c=>c.kind==="create")!;
+ expect(created).toMatchObject({instanceId:"native-instance",automationActionId:"native-action"});
+ await act(async()=>f.emit({...created,kind:"snapshot",seq:1,snapshot:{url:"https://example.com/",title:"Owned",canBack:false,canForward:false,phase:"ready",navigationId:1,error:null}}));
+ expect(f.commands.filter(c=>c.kind==="focus")).toHaveLength(0);
+ view.unmount();expect(f.commands.some(c=>c.kind==="close"&&c.instanceId==="native-instance")).toBe(true);
+});
 test("native URL facts do not echo navigation, while a changed trusted pane URL becomes one native intent",async()=>{
  const f=fixture(),props={...callbacks,adapter:f.adapter,scopeKey:"owned",paneId:"one",apiOrigin:"http://127.0.0.1:10001",visible:true};
  const view=render(<NativeBrowserPane {...props} url="https://example.com/"/>);

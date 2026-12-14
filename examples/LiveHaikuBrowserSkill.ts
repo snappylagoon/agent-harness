@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { AiAgent, aiAgentResponseOutputText, AiToolAccess, tool } from "@agent-harness/agent";
-import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 
 // LIVE=1 AWS_PROFILE=apex-dev AGENT_HARNESS_MODEL_LABS=config/profiles/pc-aws-sso/model_labs.yaml
@@ -15,6 +14,8 @@ const model = process.argv[2] ?? "bedrock-eu:eu.anthropic.claude-haiku-5-5";
 const root = join(import.meta.dir, "..", "config");
 const skill = readSkillText(readFileSync(join(root, "skills/browser-requests/SKILL.md"), "utf8"), "browser-requests", "example", {}).skill;
 const agentText = /instructions: \|\n([\s\S]*?)\nskills:/.exec(readFileSync(join(root, "agents/web-researcher.agent.yaml"), "utf8"))?.[1]?.replace(/^ {2}/gm, "") ?? "";
+// the model-facing descriptions, read from their one source (not a public entry), so the example offers what the app offers
+const browserToolDescriptions = Object.fromEntries([...readFileSync(join(import.meta.dir, "..", "packages/host/src/browser/Tools.ts"), "utf8").matchAll(/^ {2}(browser_\w+): "(.*)",$/gm)].map((m) => [m[1]!, m[2]!])) as Record<string, string>;
 const APPROVED = ["https://duckduckgo.com", "https://example.org", "https://news.example.org"];
 
 type Site = { readonly title: string; readonly nodes: readonly { element_ref: string; role: string; name: string }[]; readonly text?: string };
@@ -40,7 +41,7 @@ function browser(calls: Call[]) {
     url = u; docs += 1; stale.clear(); current = SITES[u] ?? SITES[`${u.split("?")[0]}?q=`] ?? { title: "Not found", nodes: [] };
     return { outcome: "opened", page_epoch: docs, document_id: `d${docs}`, url: u, title: current.title };
   };
-  const t = <S extends z.ZodRawShape>(name: keyof typeof browserToolDescriptions, shape: S, run: (i: Record<string, string | number>) => unknown) =>
+  const t = <S extends z.ZodRawShape>(name: string, shape: S, run: (i: Record<string, string | number>) => unknown) =>
     tool({ name, description: browserToolDescriptions[name], input: z.strictObject(shape), access: AiToolAccess.Read, run: (i) => { calls.push({ tool: name, input: i as Record<string, unknown> }); const out = run(i as never); console.log(`  ${name} ${JSON.stringify(i).slice(0, 90)} -> ${JSON.stringify(out).slice(0, 110)}`); return out; } });
   const fresh = (i: Record<string, string | number>) => i["page_id"] === "p1" && i["expected_page_epoch"] === docs;
   return [

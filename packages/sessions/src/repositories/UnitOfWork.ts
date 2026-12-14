@@ -49,6 +49,9 @@ import type { IVectorIndex } from "./VectorIndex";
 export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly selfEditJobs: import("./SelfEditJobs").ISelfEditJobs;
   readonly automationScripts: import("./AutomationScripts").IAutomationScriptRepository;
+  readonly automationRuns: import("./AutomationRuns").IAutomationRunRepository;
+  readonly automationGrants: import("./AutomationRuns").IAutomationGrantRepository;
+  readonly automationArtifacts: import("./AutomationRuns").IAutomationArtifactRepository;
   readonly sessionTypes: ISessionTypeRepository;
   /** A session's own settings layer, over its type's. */
   readonly sessionSettings: ISessionSettingsRepository;

@@ -22,4 +22,24 @@ There is no Run action. The editor explicitly reports that execution is unavaila
 
 Managed Playwright execution is unavailable. The server-only executor package validates requests and returns an isolation-unavailable refusal; installing a test bundle cannot enable it. It is not a browser automation tool or a working run engine. The [S0 evidence](specs/reports/2026-12-13-playwright-runtime-s0.md) records why Windows sandboxed Chromium startup and the available Linux containment prerequisites did not pass. The Windows startup probe hit its bounded deadline and its owned process tree was reaped.
 
-The immutable catalogue and its source editor are implemented independently of that gate. Agent catalogue tools, durable executions, run artifacts and reusable authentication state remain later slices. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution.
+The immutable catalogue and its source editor are implemented independently of that gate. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution. Reusable login state remains unavailable until protected storage and key lifecycle proof exists.
+
+## Durable request boundary
+
+The feature branch exposes session-scoped `automation.grants` and `automation.runs` SDK/API methods. A grant request pins exact script revision/hash, opaque JSON inputs, target and bounded policy. A person with session Admin access and `automation:authorize` must decide it; sensitive trace capture needs separate explicit consent. Requesting execution needs session Run access and `automation:run`. Source write permission grants neither execution nor approval authority. A grant authorizes one execution; duplicate request IDs return the same durable record, while different work conflicts. An explicit retry needs a terminal original and a fresh approval for its pinned source/inputs/target. No side effects replay automatically.
+
+No attested activated runtime bundle exists. Production starts therefore persist a terminal `rejected` run with `runtime_unavailable`, without claiming a worker or browser success. The requested target never falls back to another platform. Protocol requests cannot set lifecycle state or submit worker/results/artifact paths. The implementation and fixture executor tests are authoring/backend progress, not complete browser automation acceptance.
+
+| State | Legal progress |
+|---|---|
+| queued | claim exact worker/attempt/epoch; cancellation without launch; explicit admission refusal |
+| starting/running | matching start/result evidence; request stop; deadline; lease loss |
+| stopping | remain stopping until exact owned exit; never terminal on an unconfirmed cleanup receipt |
+| finalizing | execution has exited; bounded evidence/artifact persistence and identity-fenced resource release |
+| terminal | immutable outcome; explicit fresh request is the only retry |
+
+Worker/epoch/session mismatches and duplicate evidence are inert. Grant revocation requests a stop transactionally. A missing worker is not evidence that its process tree exited: unreconciled work stays stopping and cannot be retried. Host shutdown requests cleanup of its owned handles. Session deletion refuses active execution or unfinished artifact staging.
+
+`automation.artifacts` exposes scoped manifests and verified attachment downloads. Candidate IDs are opaque relative identifiers; no filesystem paths are accepted. Per-file, total-byte and count ceilings apply. Bounded bytes are hash-verified and staged durably before content-addressed FileStore writes; a put-before-row crash recovers the opaque key by repeating persistence, never execution. Finalization failures retain cleanup work. Live manifest/staging references protect shared blobs from attachment collection. Artifact reads use inert attachment downloads; traces do not render in the app and require current person/Admin capture authority plus `traces:read`. Explicit promotion of nonsensitive artifacts applies normal session attachment policy; trace archives cannot become model attachments.
+
+The default public-origin policy accepts exact normalized HTTP(S) public origins. It grants no localhost, IP-literal, private-address, metadata or application authority. Runtime DNS, redirect and direct-socket enforcement still requires native proof. An owned local acceptance fixture requires a separate host-issued authority contract; it cannot broaden this policy. No operative Run UI or agent execution tool is exposed by this backend checkpoint.

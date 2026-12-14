@@ -46,6 +46,7 @@ export const WireErrorCode = {
 export type WireErrorCode = (typeof WireErrorCode)[keyof typeof WireErrorCode];
 
 const NOT_FOUND = [
+  "automation_resource_not_found",
   "self_edit_not_found",
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
@@ -54,6 +55,7 @@ const NOT_FOUND = [
 ] as const;
 
 const FORBIDDEN = [
+  "automation_authorization_required",
   "session_forbidden", "attribution_rejected", "rater_not_a_person", "answer_not_by_caller", "history_search_forbidden",
   "memory_search_forbidden", "read_full_forbidden", "memory_admin_forbidden", "memory_remove_forbidden", "command_forbidden", "tombstone_lift_forbidden", "type_settings_forbidden", "session_settings_forbidden", "marketplace_source_not_allowed", "workspace_folder_forbidden", "path_not_granted", "project_forbidden", "agent_read_only", "command_read_only",
 ] as const;
@@ -140,7 +142,7 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 /** `AiErrorCode` (core/src/ErrorCodes.ts), the values a turn's `error_code` carries. A test keeps this list equal to the core's. */
 export const AI_ERROR_CODES = [
   "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
-  "automation_script_not_found", "invalid_input",
+  "automation_script_not_found", "automation_resource_not_found", "automation_authorization_required", "invalid_input",
   "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "budget_spent", "canceled",
   "catalogue_unavailable", "cli_api_error", "cli_exit_code", "cli_no_result", "cli_route_unresolvable", "cli_route_unsupported", "closed",
   "content_filter", "context_overflow", "context_window_exceeded", "deferral_unavailable", "delegate_not_found", "delegate_not_yours", "delegate_stopped_by_person", "denied_by_rule", "embedding_count",

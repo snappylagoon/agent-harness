@@ -1,5 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { hostname } from "node:os";
+import { createManagedExecutor } from "@agent-harness/playwright-runner";
+import { AutomationRunDriver } from "./automation/Driver";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
@@ -352,7 +354,7 @@ import { InboundWebhooks, WebhookService } from "@agent-harness/webhooks";
 import type { FetchLike, Resolver, WebhookServiceOptions } from "@agent-harness/webhooks";
 import type { IWebhookStore } from "@agent-harness/storage";
 import { EventType } from "@agent-harness/event-bus";
-import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
+import type { Bus, BusEvent, BusGap, ConsumerHandle } from "@agent-harness/event-bus";
 import { createStoredBus } from "@agent-harness/storage";
 import type { StoredBus } from "@agent-harness/storage";
 import { hostCancelJob, hostGetJob, hostListJobs } from "./methods/Jobs";
@@ -585,6 +587,20 @@ export interface IHost {
   getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument>;
   listAutomationScripts(input: automationCatalogue.ListAutomationScriptsInput): Promise<{ items: AutomationScriptSummary[]; nextCursor: string | null }>;
   deleteAutomationScript(input: automationCatalogue.DeleteAutomationScriptInput): Promise<{ deleted: boolean }>;
+  requestAutomationGrant(input: automationCatalogue.RequestAutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  getAutomationGrant(input: automationCatalogue.AutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  listAutomationGrants(input: automationCatalogue.ListAutomationGrantsInput): Promise<{ items: ReturnType<typeof automationCatalogue.automationGrantView>[] }>;
+  decideAutomationGrant(input: automationCatalogue.DecideAutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  revokeAutomationGrant(input: automationCatalogue.RevokeAutomationGrantInput): Promise<ReturnType<typeof automationCatalogue.automationGrantView>>;
+  startAutomationRun(input: automationCatalogue.StartAutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  getAutomationRun(input: automationCatalogue.AutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  listAutomationRuns(input: automationCatalogue.ListAutomationRunsInput): Promise<{ items: ReturnType<typeof automationCatalogue.automationRunView>[]; nextCursor: string | null }>;
+  cancelAutomationRun(input: automationCatalogue.CancelAutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  retryAutomationRun(input: automationCatalogue.RetryAutomationRunInput): Promise<ReturnType<typeof automationCatalogue.automationRunView>>;
+  listAutomationArtifacts(input: automationCatalogue.AutomationRunInput): ReturnType<typeof automationCatalogue.listAutomationArtifacts>;
+  readAutomationArtifact(input: automationCatalogue.AutomationArtifactInput): ReturnType<typeof automationCatalogue.readAutomationArtifact>;
+  getAutomationArtifact(input: automationCatalogue.AutomationArtifactInput): ReturnType<typeof automationCatalogue.getAutomationArtifact>;
+  promoteAutomationArtifact(input: automationCatalogue.AutomationArtifactInput): ReturnType<typeof automationCatalogue.promoteAutomationArtifact>;
   /** The agent ref a session of `sessionType` (default `chat`) gets when it is made with none (`sessionAgents`). */
   agentRefFor(sessionType?: string): string;
   /** `createSession` in its own unit, with `agentRef` taken from `sessionAgents` when the input names none. */
@@ -1300,6 +1316,19 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 }
 
 class Host implements IHost {
+  private automationDriver: AutomationRunDriver | undefined;
+  private automationConsumer: ConsumerHandle | undefined;
+  private async openAutomation(): Promise<void> {
+    this.automationDriver ??= new AutomationRunDriver({ transaction: work => this.withEnv(work), executor: createManagedExecutor(), activatedBundleSha256: null, workerId: this.worker, tenant: this.tenant, report: () => this.report({ kind: "failed", loop: HostLoop.Recovery, error: new Error("Automation effect reconciliation failed; inspect the session run status") }) });
+    const driver = this.automationDriver;
+    const bus = await this.bus() as StoredBus;
+    this.automationConsumer ??= await bus.consumer(`automation-${this.worker}`, [EventType.AutomationRunChanged, EventType.AutomationGrantChanged], event => {
+      const runId = event.data["run_id"];
+      if (typeof runId === "string") return driver.sync(runId);
+      return driver.reconcile();
+    }, { startAt: "start" });
+    await driver.reconcile();
+  }
   readonly worker: string;
 
   readonly client: AiClient;
@@ -1602,6 +1631,20 @@ class Host implements IHost {
   async getAutomationScript(input: automationCatalogue.GetAutomationScriptInput): Promise<AutomationScriptDocument> { return this.withEnv((env) => automationCatalogue.getAutomationScript(env, input)); }
   async listAutomationScripts(input: automationCatalogue.ListAutomationScriptsInput): Promise<{ items: AutomationScriptSummary[]; nextCursor: string | null }> { return this.withEnv((env) => automationCatalogue.listAutomationScripts(env, input)); }
   async deleteAutomationScript(input: automationCatalogue.DeleteAutomationScriptInput): Promise<{ deleted: boolean }> { return this.withEnv((env) => automationCatalogue.deleteAutomationScript(env, input)); }
+  async requestAutomationGrant(input: automationCatalogue.RequestAutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.requestAutomationGrant(env, input))); }
+  async getAutomationGrant(input: automationCatalogue.AutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.getAutomationGrant(env, input))); }
+  async listAutomationGrants(input: automationCatalogue.ListAutomationGrantsInput) { return this.withEnv(async env => ({ items: (await automationCatalogue.listAutomationGrants(env, input)).items.map(automationCatalogue.automationGrantView) })); }
+  async decideAutomationGrant(input: automationCatalogue.DecideAutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.decideAutomationGrant(env, input))); }
+  async revokeAutomationGrant(input: automationCatalogue.RevokeAutomationGrantInput) { return this.withEnv(async env => automationCatalogue.automationGrantView(await automationCatalogue.revokeAutomationGrant(env, input))); }
+  async startAutomationRun(input: automationCatalogue.StartAutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.startAutomationRun(env, input, { runtimeBundleSha256: null }))); }
+  async getAutomationRun(input: automationCatalogue.AutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.getAutomationRun(env, input))); }
+  async listAutomationRuns(input: automationCatalogue.ListAutomationRunsInput) { return this.withEnv(async env => { const result = await automationCatalogue.listAutomationRuns(env, input); return { ...result, items: result.items.map(automationCatalogue.automationRunView) }; }); }
+  async cancelAutomationRun(input: automationCatalogue.CancelAutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.cancelAutomationRun(env, input))); }
+  async retryAutomationRun(input: automationCatalogue.RetryAutomationRunInput) { return this.withEnv(async env => automationCatalogue.automationRunView(await automationCatalogue.retryAutomationRun(env, input, { runtimeBundleSha256: null }))); }
+  async listAutomationArtifacts(input: automationCatalogue.AutomationRunInput) { return this.withEnv(env => automationCatalogue.listAutomationArtifacts(env, input)); }
+  async readAutomationArtifact(input: automationCatalogue.AutomationArtifactInput) { return this.withEnv(env => automationCatalogue.readAutomationArtifact(env, input)); }
+  async getAutomationArtifact(input: automationCatalogue.AutomationArtifactInput) { return this.withEnv(env => automationCatalogue.getAutomationArtifact(env, input)); }
+  async promoteAutomationArtifact(input: automationCatalogue.AutomationArtifactInput) { return this.withEnv(env => automationCatalogue.promoteAutomationArtifact(env, input)); }
 
   async setSecret(input: HostSetSecretInput): Promise<SecretListing> {
     return await this.withEnv((env) => setSecret(env, this.secretDeps(), { ...input, tenant: input.tenant ?? this.tenant }));
@@ -1785,6 +1828,7 @@ class Host implements IHost {
       );
     }
     this.advance("start");
+    await this.openAutomation();
     if (loops.embedding !== false && (this.embedding() !== null || liveExtractors(this.kernel.root) !== null)) {
       this.runner.start({ name: HostLoop.Embedding, everySeconds: loops.embedding?.everySeconds ?? 30, tick: () => this.drain() });
       this.running.push(HostLoop.Embedding);
@@ -1808,12 +1852,15 @@ class Host implements IHost {
         name: HostLoop.Recovery,
         everySeconds: loops.recovery?.everySeconds ?? 60,
         // a queue held by an edit lease that ran out drains here too: the turn it starts is `pending`, and the turns loop (or a worker) takes it
-        tick: () =>
-          this.withEnv(async (env) => {
+        tick: async () => {
+          const result = await this.withEnv(async (env) => {
             const recovered = await recoverStaleTurns(env, { idleForSeconds: idle, workerGone });
             await releaseExpiredLeases(env);
             return recovered;
-          }),
+          });
+          await this.automationDriver?.reconcile();
+          return result;
+        },
       });
       this.running.push(HostLoop.Recovery);
     }
@@ -2034,6 +2081,8 @@ class Host implements IHost {
   }
 
   private async tearDown(): Promise<void> {
+    await this.automationConsumer?.stop();
+    await this.automationDriver?.stopOwned();
     this.advance("dispose");
     this.stopConfigHooks();
     this.stopUiWatch();

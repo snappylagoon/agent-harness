@@ -13,6 +13,8 @@ export const AiErrorCode = {
   SelfEditNotFound: "self_edit_not_found",
   SelfEditConflict: "self_edit_conflict",
   AutomationScriptNotFound: "automation_script_not_found",
+  AutomationResourceNotFound: "automation_resource_not_found",
+  AutomationAuthorizationRequired: "automation_authorization_required",
   InvalidInput: "invalid_input",
   /** An agent a session is bound to names a skill, server or tool this host does not have (docs/AGENTS.md). */
   AgentUnresolved: "agent_unresolved",

@@ -14,6 +14,8 @@ This candidate implements only the safe boundary that can be verified before the
 
 The [startup diagnostic follow-up](reports/2026-12-13-playwright-runtime-startup-diagnostics.md) identifies the first stall as AppContainer-denied libuv stdio pipe creation, tests a LOCAL-namespace correction, and records the browser exception exposed afterward. Admission remains unchanged.
 
+The [native bootstrap design gate](reports/2026-12-14-playwright-native-bootstrap-design-gate.md) compares supported APIs, ranks native alternatives and describes the trust, build, distribution and signing prerequisites for any custom bootstrap proposal. No custom build or broker redesign has started.
+
 ## Artifact index
 
 | Artifact | Owner / implemented behavior |

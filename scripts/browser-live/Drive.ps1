@@ -1,7 +1,7 @@
 # One person action on the real desktop window, by Windows UI Automation (docs/BROWSER.md, "Live run in the native pane"). Called by scripts/BrowserLive.ts:
 #   powershell -File Drive.ps1 -AppPid <pid> -Action NewChat|Consent|Send|NewProject [-Text ...] [-Origins "a,b"] [-Model "Claude Haiku 5.5"]
 # Every wait is bounded; a missing control prints `STALE: <what>` and exits 1.
-param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5")
+param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5")  # -Model: the picker's button name, wildcards allowed (the first match is taken)
 $ErrorActionPreference = "Stop"
 . (Join-Path $PSScriptRoot "Uia.ps1")
 function Wait-Ui([string]$Name, [string]$Type = "", [switch]$Like, [int]$Seconds = 20) {
@@ -15,7 +15,7 @@ try {
     "NewChat" {
       Wait-Ui "New session" Hyperlink | Out-Null; Click-Ui "New session" Hyperlink; Start-Sleep 2
       Wait-Ui "Choose model" Button | Out-Null; Click-Ui "Choose model" Button; Start-Sleep 1.5
-      Wait-Ui $Model Button -Seconds 45 | Out-Null; Click-Ui $Model Button; Start-Sleep 1
+      Wait-Ui $Model Button -Like -Seconds 45 | Out-Null; Click-Ui $Model Button -Like; Start-Sleep 1
       Click-Ui "Permissions: *" Button -Like; Start-Sleep 1; Wait-Ui "Full access" RadioButton | Out-Null; Click-Ui "Full access" RadioButton; Start-Sleep 1
       Set-Ui "Message" $Text; Start-Sleep 0.5; Click-Ui "Send" Button
     }

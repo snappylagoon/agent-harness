@@ -12,6 +12,8 @@ export { authenticate, bearerToken, localCaller, scopeAllows } from "./Auth";
 export type { ApiCaller } from "./Auth";
 export { SHUTDOWN_PATH, startApiServer } from "./Server";
 export type { ApiServer, ApiServerOptions } from "./Server";
+export { DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentAdmissionPhase } from "./DeploymentAdmission";
+export type { DeploymentContinuity } from "./DeploymentAdmission";
 export type { RequestLog } from "./Rest";
 export type { StreamItem } from "./Streams";
 export { DEFAULT_WS_OPTIONS } from "./Ws";

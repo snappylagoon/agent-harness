@@ -13,7 +13,7 @@ import { MemoryAccessSpecSchema, MemoryScopeSchema } from "@agent-harness/sessio
 import type { LookupUnit } from "@agent-harness/sessions/MemoryLookup";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { searchTools } from "@agent-harness/sessions/SearchTools";
-import { turnUnitOf } from "@agent-harness/sessions/TurnUnits";
+import { turnUnitOf } from "@agent-harness/sessions";
 import type { IAiToolRuntime } from "@agent-harness/agent";
 
 /**

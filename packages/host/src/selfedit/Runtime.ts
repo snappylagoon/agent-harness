@@ -1,5 +1,5 @@
 import type { IPluginRowInput } from "@agent-harness/kernel";
-import { createStoredBus, openStorage } from "@agent-harness/storage";
+import { createStoredBus, openStorage, databaseOf, PACKAGES } from "@agent-harness/storage";
 import type { IStorage, StoredBus } from "@agent-harness/storage";
 import { createHost } from "../Host";
 import type { HostOptions, IHost } from "../Host";
@@ -30,6 +30,7 @@ export async function createSelfEditRuntime(input: SelfEditRuntimeOptions): Prom
   const storageRows = options.plugins.filter(row => row.module === "@agent-harness/plugin-storage/Storage" && row.enabled !== false);
   const url = storageRows.length === 1 ? storageRows[0]!.options?.["url"] : undefined;
   if (typeof url !== "string" || !/^(?:libsql|sqlite|file):.+/.test(url)) throw new Error("self_edit_runtime_storage_scope_invalid");
+  if (!Object.hasOwn(options.modules, PACKAGES[databaseOf(url)]!)) throw new Error("self_edit_runtime_driver_not_installed");
   let host: IHost | undefined, validation: IStorage | undefined, events: IStorage | undefined, observer: IStorage | undefined, bus: StoredBus | undefined;
   let closing: Promise<void> | undefined;
   const close = () => closing ??= (async () => {

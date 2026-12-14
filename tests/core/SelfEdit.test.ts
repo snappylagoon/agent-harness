@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { AiCallerKind, SelfEditParentPolicyState as PS, selfEditCallerOf } from "@agent-harness/core";
 import { nextSelfEditState, selfEditSourceMerged, SelfEditChildState as C, SelfEditEventKind as E, SelfEditPhase as P, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditChildBinding } from "@agent-harness/core/selfedit/State";
 export const initial = (): SelfEditJob => ({ jobId: "j", requestId: "r", tenant: "default", callerId: "ann", sessionId: "s", issueId: "issue",
+  callerKind: AiCallerKind.User, parentPolicy: { state: PS.Uncaptured },
   target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: "d", deployedBuildId: "old" },
   authorization: { executionMode: "trusted_same_user" as const, commands: [{ purpose: "gate" as const, argv: ["bun", "--no-env-file", "test"], timeoutMs: 60000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z",
   attempt: 1, revision: 0, leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [], phase: P.Requested });
@@ -9,6 +11,11 @@ export function event(job: SelfEditJob, fact: SelfEditFact, eventId = `e${job.re
 }
 const workspace = { workspaceId: "w", rootPath: "/job", branch: "job", receiptId: "receipt" };
 const binding: SelfEditChildBinding = { childSessionId: "builder", childTurnId: "child-turn", parentTurnId: "parent-turn", parentCallId: "parent-call", projectId: "project", workspaceId: "w", issueId: "issue" };
+const policyPin = { parentTurnId: binding.parentTurnId, startAttempt: 1, policyDigest: "f".repeat(64) };
+function capturePolicy(job: SelfEditJob): SelfEditJob {
+  const result = nextSelfEditState(job, event(job, { kind: E.ParentPolicyCaptured, payload: policyPin }, `policy:${job.revision}`));
+  if (!result.accepted) throw Error(result.reason); return result.job;
+}
 const path: SelfEditFact[] = [
   { kind: E.RequestValidated, payload: { reservationId: "res" } }, { kind: E.WorkspaceReady, payload: { workspace } },
   { kind: E.CandidateCommitted, payload: { candidateSha: "b".repeat(40) } }, { kind: E.GatesPassed, payload: {} },
@@ -21,6 +28,7 @@ const path: SelfEditFact[] = [
 function bindFor(job: SelfEditJob, fact: SelfEditFact | undefined): SelfEditJob {
   const kind = fact?.kind === E.CandidateCommitted ? E.BuilderBound : fact?.kind === E.ReviewAccepted || fact?.kind === E.FinalProofAccepted ? E.ReviewerBound : null;
   if (!kind) return job;
+  if (job.parentPolicy.state === PS.Uncaptured) job = capturePolicy(job);
   const final = fact?.kind === E.FinalProofAccepted;
   const r = nextSelfEditState(job, event(job, { kind, payload: { ...binding, childSessionId: final ? "final-reviewer" : kind === E.BuilderBound ? "builder" : "reviewer", workspaceId: final ? "trial" : binding.workspaceId } }, `bind:${job.revision}`));
   if (!r.accepted) throw Error(r.reason); return r.job;
@@ -31,6 +39,30 @@ export function advance(count: number, bindNext = true): SelfEditJob {
   return bindNext ? bindFor(job, path[count]) : job;
 }
 describe("self-edit transitions", () => {
+  test.each(Object.values(AiCallerKind))("%s requester and captured policy survive retry without widening", kind => {
+    let job = capturePolicy({ ...advance(2, false), callerKind: kind });
+    expect(selfEditCallerOf(job)).toEqual({ id: job.callerId, kind, name: null });
+    const captured = job.parentPolicy;
+    for (const fact of [{ kind: E.StepFailed, payload: { failureCode: "fixture" } }, { kind: E.EffectsReconciled, payload: { receiptId: "stopped" } }, { kind: E.RetryRequested, payload: {} }] satisfies SelfEditFact[]) {
+      const next = nextSelfEditState(job, event(job, fact)); if (!next.accepted) throw Error(next.reason); job = next.job;
+    }
+    expect({ callerId: job.callerId, callerKind: job.callerKind, parentPolicy: job.parentPolicy, attempt: job.attempt }).toEqual({ callerId: "ann", callerKind: kind, parentPolicy: captured, attempt: 2 });
+  });
+  test("policy capture is once-only, replayable and required before a child binding", () => {
+    const job = advance(2, false);
+    expect(nextSelfEditState(job, event(job, { kind: E.BuilderBound, payload: binding })).accepted).toBe(false);
+    const capture = event(job, { kind: E.ParentPolicyCaptured, payload: policyPin });
+    const first = nextSelfEditState(job, capture); if (!first.accepted) throw Error(first.reason);
+    expect(nextSelfEditState(first.job, capture)).toEqual({ accepted: true, duplicate: true, job: first.job });
+    expect(nextSelfEditState(first.job, event(first.job, { kind: E.ParentPolicyCaptured, payload: { ...policyPin, policyDigest: "e".repeat(64) } })).accepted).toBe(false);
+    expect(nextSelfEditState(job, event(job, { kind: E.ParentPolicyCaptured, payload: { ...policyPin, startAttempt: 2 } })).accepted).toBe(false);
+  });
+  test("an ambiguous legacy caller cannot start effects but can cancel a requested job", () => {
+    const job = { ...initial(), callerKind: undefined } as unknown as SelfEditJob;
+    expect(() => selfEditCallerOf(job)).toThrow("self_edit_caller_provenance_unavailable");
+    expect(nextSelfEditState(job, event(job, path[0]!)).accepted).toBe(false);
+    expect(nextSelfEditState(job, event(job, { kind: E.CancelRequested, payload: {} })).accepted).toBe(true);
+  });
   test.each(["merged", "unchanged", "unknown"] as const)("cancelled source intent retains observed %s outcome", outcome => {
     const promoting = advance(8);
     const cancelled = nextSelfEditState(promoting, event(promoting, { kind: E.CancelRequested, payload: {} }));
@@ -115,7 +147,7 @@ describe("self-edit transitions", () => {
   test.each([
     { workspaceId: "wrong" }, { issueId: "wrong" }, { childSessionId: "s" }, { childSessionId: "" },
   ])("builder binding refuses mismatched identity %j", override => {
-    const job = advance(2, false); expect(nextSelfEditState(job, event(job, { kind: E.BuilderBound, payload: { ...binding, ...override } })).accepted).toBe(false);
+    const job = capturePolicy(advance(2, false)); expect(nextSelfEditState(job, event(job, { kind: E.BuilderBound, payload: { ...binding, ...override } })).accepted).toBe(false);
   });
   test("reviewer must be a separate child in the builder project", () => {
     const job = advance(4, false);
@@ -129,7 +161,7 @@ describe("self-edit transitions", () => {
     expect(nextSelfEditState(cancelled.job, event(cancelled.job, path[2]!)).accepted).toBe(false);
   });
   test("binding replay keeps identity, while a second binding fact cannot replace the child", () => {
-    const job = advance(2, false); const e = event(job, { kind: E.BuilderBound, payload: binding });
+    const job = capturePolicy(advance(2, false)); const e = event(job, { kind: E.BuilderBound, payload: binding });
     const first = nextSelfEditState(job, e); if (!first.accepted) throw Error();
     expect(nextSelfEditState(first.job, e)).toEqual({ accepted: true, duplicate: true, job: first.job });
     expect(nextSelfEditState(first.job, event(first.job, { kind: E.BuilderBound, payload: { ...binding, childSessionId: "different" } })).accepted).toBe(false);

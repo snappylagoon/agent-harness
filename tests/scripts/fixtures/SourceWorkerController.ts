@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { withTimeout } from "@agent-harness/core/Async";
 import { noLinks, trustedSecretFiles } from "@agent-harness/sessions/selfedit";
-import { runSelfEditOwnedProcess, selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
+import { selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import { NativeManagedOwner } from "../../../scripts/selfedit/ManagedOwner";
 import { publishSwapFile, swapDigest } from "../../../scripts/selfedit/SwapFiles";
-import { scriptBundleFiles } from "../../../scripts/selfedit/Artifacts";
+import { runDriverSourceWorker, DriverSourceOutcome } from "../../../scripts/selfedit/DriverSource";
 const config = JSON.parse(readFileSync(process.argv[2]!, "utf8"));
 const sourceTimeoutMs = config.sourceTimeoutMs ?? 120000;
 if (!Number.isSafeInteger(sourceTimeoutMs) || sourceTimeoutMs < 1 || sourceTimeoutMs > 180000) throw new Error("fixture_source_timeout_invalid");
@@ -21,7 +21,6 @@ try {
   console.log(`READY ${identity.processId} ${identity.creationTime} ${config.lease.sourceGeneration} ${config.lease.generation}`);
   const registration = JSON.parse(await line());
   const owner = new NativeManagedOwner({ binary: config.helper, pipeName: config.pipe, privateWorkingDirectory: config.root, lease: config.lease, credential: async () => { throw new Error("fixture_no_engine_credentials"); } });
-  for (const file of scriptBundleFiles(config.worker + ".manifest.json").files) await owner.pin(file.path, AbortSignal.timeout(10000));
   console.log(`BOOTSTRAPPED ${identity.processId} ${identity.creationTime} ${config.lease.sourceGeneration} ${config.lease.generation}`);
   for (let index = 0; index < (config.steps ?? 4); index++) {
     const request = join(config.root, `fixture-step-${index}.json`);
@@ -36,11 +35,12 @@ try {
       custody: { helper: { program: config.helper, digest: swapDigest(config.helper) }, pipeName: config.pipe, lease: await owner.currentLease(AbortSignal.timeout(10000)), roots: await owner.roots(AbortSignal.timeout(10000)), directories, controller: registration.controller },
       operation: { directory, intent: { path: intentPath, digest: swapDigest(intentPath) } }, mode: step.mode, outputPath: join(directory, "result.json") };
     const envelopePath = join(directory, "envelope.json"); publishSwapFile(envelopePath, JSON.stringify(envelope));
-    let diagnostic = "";
-    const receipt = await runSelfEditOwnedProcess({ owner: identity, jobId: step.jobId, attempt: step.attempt, sessionId: step.sessionId, operationId, executable: process.execPath,
-      arguments: ["--no-install", "--no-env-file", config.worker, "--envelope", envelopePath, "--digest", swapDigest(envelopePath)], cwd: directory,
-      environment: { SystemRoot: process.env["SystemRoot"]! }, timeoutMs: sourceTimeoutMs, signal: AbortSignal.timeout(sourceTimeoutMs + 5000), receiptPath: join(directory, `${operationId}.json`), receive: (chunk, stream) => { if (stream === "stderr") { if (diagnostic.length + chunk.length > 4096) throw new Error("fixture_diagnostic_bound"); diagnostic += chunk.toString(); } } });
-    publishSwapFile(join(config.root, `fixture-done-${index}.json`), JSON.stringify({ receipt, diagnostic, directory, intent: { path: intentPath, digest: swapDigest(intentPath) }, controller: registration.controller, result: existsSync(envelope.outputPath) ? JSON.parse(readFileSync(envelope.outputPath, "utf8")) : null }));
+    const completed = await runDriverSourceWorker({ execution: { configuration: { path: config.sourceConfig, digest: swapDigest(config.sourceConfig) }, sourceWorker: envelope.launch.manifest },
+      envelope: { path: envelopePath, digest: swapDigest(envelopePath) }, deadline: step.deadline,
+      signal: AbortSignal.timeout(sourceTimeoutMs + 5000) });
+    const result = completed.completion.outcome === DriverSourceOutcome.Returned ? completed.completion.result : null;
+    publishSwapFile(join(config.root, `fixture-done-${index}.json`), JSON.stringify({ receipt: completed.completion.receipt, diagnostic: completed.completion.outcome,
+      completion: completed.reference, directory, intent: { path: intentPath, digest: swapDigest(intentPath) }, controller: registration.controller, result }));
   }
   await withTimeout(30, async () => { while (!existsSync(join(config.root, "fixture-finish"))) await Bun.sleep(25); }, () => new Error("STALE: fixture finish"));
 } catch (error) {

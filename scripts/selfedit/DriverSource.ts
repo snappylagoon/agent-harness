@@ -1,0 +1,95 @@
+/** Fixed Source process binding. Canonical decisions remain inside the actual Source Worker. */
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
+import { z } from "zod";
+import { runSelfEditOwnedProcess, selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
+import type { SelfEditOperationReceipt } from "@agent-harness/sessions/selfedit/Process";
+import { scriptBundleFiles } from "./Artifacts";
+import type { SelfEditDriverExecution } from "./DriverRegistration";
+import { sourceWorkerEnvelopeSchema, sourceWorkerFileReferenceSchema, sourceWorkerResultSchema, readSourceWorkerReference, readSourceWorkerOperation, sourceWorkerOwnedPath, verifySourceWorkerCustody } from "./SourceWorker";
+import type { SourceWorkerEnvelope, SourceWorkerResult } from "./SourceWorker";
+import { publishSwapFile, swapDigest } from "./SwapFiles";
+
+type Reference = { path: string; digest: string };
+const count = z.number().int().nonnegative().safe(), positive = count.positive(), id = z.string().min(1).max(2048);
+const receiptSchema = z.strictObject({ jobId: id, attempt: positive, sessionId: id, operationId: id, jobName: id, processId: positive,
+  creationTime: z.string().regex(/^[0-9]{1,24}$/), exitCode: z.number().int(), activeProcesses: z.literal(0), timedOut: z.boolean(), durationMs: count });
+export const DriverSourceOutcome = { Returned: "returned", Refused: "refused", Cancelled: "cancelled" } as const;
+export type DriverSourceCompletion = { readonly version: 1; readonly kind: "source_completion"; readonly receipt: SelfEditOperationReceipt;
+  readonly references: { readonly manifest: Reference; readonly envelope: Reference; readonly config: Reference; readonly intent: Reference; readonly nativeReceipt: Reference } } &
+  ({ readonly outcome: typeof DriverSourceOutcome.Returned; readonly result: SourceWorkerResult; readonly resultReference: Reference }
+  | { readonly outcome: typeof DriverSourceOutcome.Refused | typeof DriverSourceOutcome.Cancelled });
+
+/** A successful native exit is necessary, then the narrow Source result must match that exact child birth and job. */
+export function driverSourceResult(input: unknown, envelope: Pick<SourceWorkerEnvelope, "jobId" | "startAttempt">, receipt: SelfEditOperationReceipt): SourceWorkerResult {
+  try {
+    receiptSchema.parse(receipt); const result = sourceWorkerResultSchema.parse(input);
+    if (receipt.exitCode !== 0 || receipt.timedOut || receipt.jobId !== envelope.jobId || receipt.attempt !== envelope.startAttempt ||
+      result.jobId !== envelope.jobId || result.attempt < envelope.startAttempt || result.process.pid !== receipt.processId || result.process.createdAt !== receipt.creationTime) throw new Error();
+    return result;
+  } catch { throw new Error("driver_source_result_unconfirmed"); }
+}
+
+/** Native registration must supply execution; a private envelope cannot choose another program or configuration. */
+export async function runDriverSourceWorker(input: { execution: Pick<Extract<SelfEditDriverExecution, { kind: "self_edit" }>, "configuration" | "sourceWorker">; envelope: Reference;
+  deadline: number; signal: AbortSignal }): Promise<{ reference: Reference; completion: DriverSourceCompletion }> {
+  let stage: "input" | "custody" | "manifest" | "launch" | "stop" | "result" | "publish" = "input";
+  try {
+    const execution = z.object({ configuration: sourceWorkerFileReferenceSchema, sourceWorker: sourceWorkerFileReferenceSchema }).parse(input.execution);
+    const reference = sourceWorkerFileReferenceSchema.parse(input.envelope);
+    if (!Number.isSafeInteger(input.deadline) || input.deadline <= Date.now()) throw new Error();
+    const signal = AbortSignal.any([input.signal, AbortSignal.timeout(Math.max(1, Math.min(210000, input.deadline - Date.now())))]);
+    signal.throwIfAborted();
+    const envelope = sourceWorkerEnvelopeSchema.parse(await readSourceWorkerReference(reference));
+    if (!isDeepStrictEqual(envelope.launch.manifest, execution.sourceWorker) || envelope.config.digest !== execution.configuration.digest) throw new Error();
+    const root = join(envelope.custody.roots.deploymentRoot, "jobs", envelope.jobId), sourceRoot = join(root, "source", String(envelope.startAttempt));
+    for (const path of [reference.path, envelope.config.path, envelope.operation.directory, envelope.operation.intent.path, envelope.outputPath]) sourceWorkerOwnedPath(sourceRoot, path);
+    const identity = selfEditProcessIdentity();
+    if (identity.processId !== envelope.custody.controller.process.pid || identity.creationTime !== envelope.custody.controller.process.createdAt) throw new Error();
+    stage = "custody";
+    // Fresh native controller observation equals the actual caller birth. The Worker separately performs unconditional BEGIN before DB access.
+    const native = await verifySourceWorkerCustody({ custody: envelope.custody, workingDirectory: root, signal });
+    const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
+    if (intent.jobId !== envelope.jobId || intent.attempt !== envelope.startAttempt || !isDeepStrictEqual(intent.owner, identity)) throw new Error();
+    const nativeReceipt = { path: join(envelope.operation.directory, `${intent.operationId}.json`), digest: "" };
+    const completedPath = join(envelope.operation.directory, `${intent.operationId}.source.json`);
+    if ([nativeReceipt.path, envelope.outputPath, completedPath].some(path => existsSync(path))) throw new Error();
+    stage = "manifest";
+    for (const file of [execution.sourceWorker, execution.configuration]) {
+      await native.pin(file.path, signal); if (swapDigest(file.path) !== file.digest) throw new Error(); await readSourceWorkerReference(file);
+    }
+    const bundle = scriptBundleFiles(execution.sourceWorker.path);
+    for (const file of [...bundle.files, reference, envelope.config, envelope.operation.intent]) {
+      await native.pin(file.path, signal); if (swapDigest(file.path) !== file.digest) throw new Error();
+    }
+    const timeoutMs = Math.min(180000, input.deadline - Date.now()), systemRoot = process.env["SystemRoot"];
+    if (timeoutMs < 1 || !systemRoot) throw new Error();
+    signal.throwIfAborted(); native.assertLeaseSync(envelope.custody.lease);
+    stage = "launch";
+    const receipt = receiptSchema.parse(await runSelfEditOwnedProcess({ owner: identity, jobId: intent.jobId, attempt: intent.attempt, sessionId: intent.sessionId,
+      operationId: intent.operationId, executable: bundle.manifest.runtime.program, arguments: ["--no-install", "--no-env-file", bundle.entryPath, "--envelope", reference.path, "--digest", reference.digest],
+      cwd: envelope.operation.directory, environment: { SystemRoot: systemRoot }, timeoutMs, receiptPath: nativeReceipt.path, signal, receive: () => {} }));
+    stage = "stop";
+    // Source BEGIN legitimately advances resource generations. Adopt only the fresh actual native lease after the child has stopped.
+    const after = await native.currentLease(AbortSignal.timeout(10000)); native.assertLeaseSync(after);
+    await native.pin(nativeReceipt.path, AbortSignal.timeout(10000)); nativeReceipt.digest = swapDigest(nativeReceipt.path);
+    if (!isDeepStrictEqual(await readSourceWorkerReference(nativeReceipt), receipt)) throw new Error();
+    const references = { manifest: execution.sourceWorker, envelope: reference, config: envelope.config, intent: envelope.operation.intent, nativeReceipt };
+    let completion: DriverSourceCompletion;
+    if (receipt.timedOut || input.signal.aborted) completion = { version: 1, kind: "source_completion", outcome: DriverSourceOutcome.Cancelled, receipt, references };
+    else if (receipt.exitCode !== 0) completion = { version: 1, kind: "source_completion", outcome: DriverSourceOutcome.Refused, receipt, references };
+    else {
+      stage = "result"; const resultReference = { path: envelope.outputPath, digest: "" };
+      await native.pin(resultReference.path, AbortSignal.timeout(10000)); resultReference.digest = swapDigest(resultReference.path);
+      const result = driverSourceResult(await readSourceWorkerReference(resultReference), envelope, receipt);
+      if (!isDeepStrictEqual(await native.queryJob(envelope.jobId, result.attempt, envelope.deploymentId, AbortSignal.timeout(10000)), after)) throw new Error();
+      completion = { version: 1, kind: "source_completion", outcome: DriverSourceOutcome.Returned, receipt, references, result, resultReference };
+    }
+    stage = "publish"; native.assertLeaseSync(after);
+    publishSwapFile(completedPath, JSON.stringify(completion)); await native.pin(completedPath, AbortSignal.timeout(10000));
+    const completed = { path: completedPath, digest: swapDigest(completedPath) };
+    if (!isDeepStrictEqual(await readSourceWorkerReference(completed), completion)) throw new Error();
+    native.assertLeaseSync(after); return { reference: completed, completion };
+  } catch { throw new Error(`driver_source_${stage}_unconfirmed`); }
+}

@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, sep } from "node:path";
 import { randomUUID } from "node:crypto";
 import { AiCallerKind, AiCallerSchema, SelfEditEventKind, SelfEditPhase } from "@agent-harness/core";
 import { withTimeout } from "@agent-harness/core/Async";
@@ -98,7 +98,7 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const launchId = "source-worker-controller", birth = await owner.startController({ launchId, program: process.execPath, args: ["--no-env-file", join(root, "controller.js"), fixtureConfig], workingDirectory: deployment }, "fixture-prepared", AbortSignal.timeout(20000));
     await owner.bootstrapController(launchId, JSON.stringify({ controller: { launchId, ...birth } }), AbortSignal.timeout(20000));
     const step = async (index: number, attempt: number, mode: unknown) => {
-      progress(`actual native source worker step ${index}`); publishSwapFile(join(deployment, `fixture-step-${index}.json`), JSON.stringify({ jobId: made.jobId, sessionId: session.id, attempt, mode }));
+      progress(`actual native source worker step ${index}`); publishSwapFile(join(deployment, `fixture-step-${index}.json`), JSON.stringify({ jobId: made.jobId, sessionId: session.id, attempt, mode, deadline: Date.parse(made.deadline) }));
       const output = join(deployment, `fixture-done-${index}.json`); let reported = Date.now();
       await withTimeout(200, async () => { while (!existsSync(output)) {
         const refusal = join(deployment, "fixture-refusal.json"); if (existsSync(refusal)) throw new Error(readFileSync(refusal, "utf8"));
@@ -127,8 +127,15 @@ test("installed SourceWorker uses catalogue grants and real native stop for cand
     const policyFile = join(project.rootPath, "workspaces", `selfedit-${made.jobId}`, "storage", "parent-policy.json"), originalPolicy = readFileSync(policyFile); unlinkSync(policyFile);
     const mode = { kind: "resume", priorSource: { directory: first.directory, intent: first.intent, controller: first.controller } };
     const missing = await step(1, 2, mode); expect(missing.receipt).toMatchObject({ exitCode: 1, activeProcesses: 0, timedOut: false }); expect(missing.result).toBeNull(); writeFileSync(policyFile, originalPolicy);
-    const originalCompletionPath = join(first.directory, `${first.receipt.operationId}.json`), originalCompletion = readFileSync(originalCompletionPath); unlinkSync(originalCompletionPath);
-    const unknown = await step(2, 2, mode); expect(unknown.receipt).toMatchObject({ exitCode: 1, activeProcesses: 0, timedOut: false }); expect(unknown.result).toBeNull(); writeFileSync(originalCompletionPath, originalCompletion);
+    const originalCompletionPath = join(first.directory, `${first.receipt.operationId}.json`), originalCompletion = readFileSync(originalCompletionPath);
+    expect(() => unlinkSync(originalCompletionPath)).toThrow();
+    const unknownDirectory = join(first.directory, "unknown-completion"); mkdirSync(unknownDirectory); await trustedSecretFiles.restrictDirectory(unknownDirectory);
+    const unknownIntent = join(unknownDirectory, `${first.receipt.operationId}.intent.json`); writeFileSync(unknownIntent, readFileSync(first.intent.path));
+    const unknownMode = { ...mode, priorSource: { ...mode.priorSource, directory: unknownDirectory, intent: { path: unknownIntent, digest: swapDigest(unknownIntent) } } };
+    const unknown = await step(2, 2, unknownMode); expect(unknown.receipt).toMatchObject({ exitCode: 1, activeProcesses: 0, timedOut: false }); expect(unknown.result).toBeNull();
+    // Remove only this disposable metadata control, whose actual controller is still alive and never supplied a completion.
+    if (!resolve(unknownDirectory).startsWith(resolve(deployment, "jobs", made.jobId, "source", "1") + sep)) throw new Error("fixture_unknown_cleanup_escape");
+    rmSync(unknownDirectory, { recursive: true }); expect(readFileSync(originalCompletionPath)).toEqual(originalCompletion);
     unlinkSync(failGate); const final = await step(3, 2, mode);
     const finalJob = await read(); expect(JSON.stringify(final)).not.toContain(canary);
     progress(`resumed worker: ${finalJob.phase}${finalJob.phase === SelfEditPhase.Blocked ? `/${finalJob.checkpoint.phase}/${finalJob.failureCode}` : ""}; requests=${requests}; ${final.diagnostic.trim()}`);

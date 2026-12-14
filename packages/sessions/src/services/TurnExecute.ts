@@ -10,6 +10,7 @@ import { type AiCaller, OPERATIONS, clockTimeZone, isAiCallError, type AiMessage
 import { jsonCopy } from "@agent-harness/core/JsonCopy";
 import { SessionApprover } from "../Answers";
 import { isBuiltAgent } from "../Agents";
+import { holdTurnUnit } from "../TurnUnits";
 import { runAfterTurn } from "./SessionSideCalls";
 import { fittedTurns } from "../Context";
 import { SessionRefused } from "../Errors";
@@ -153,6 +154,7 @@ export async function* executeClaimed(
   let response: AiAgentResponse | null = null;
   let journal: SessionJournal | null = null;
   let services: ReturnType<typeof turnServices> | null = null;
+  let releaseUnit: (() => void) | null = null;
   const tracer: TraceWriter | null =
     env.trace !== null && traceSettings(env.trace).write && span !== null ? traceWriterFor(env.trace, span.blobRef) : null;
   const spanId = span !== null ? span.id : null;
@@ -192,6 +194,8 @@ export async function* executeClaimed(
       offering: offeringPricesOf(env.client),
     });
     const sourceJournal = journal;
+    // the tools of this turn read through its unit: one of their own would wait for the lease this one holds
+    releaseUnit = holdTurnUnit(sessionId, uow);
     services = turnServices(env, sourceJournal, sessionId, turnId);
     if (env.agents === null) {
       // `ensureCanRun` refused a run without one
@@ -387,6 +391,7 @@ export async function* executeClaimed(
     await failed(env, error, { turnId, journal, events, holder, spanId, tracer });
     throw error;
   } finally {
+    releaseUnit?.();
     services?.close();
     if (!handled && !loopEnded) {
       // the consumer stopped iterating (the Python `GeneratorExit`): the turn is closed as canceled

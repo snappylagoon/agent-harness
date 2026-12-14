@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 
 import { definePlugin } from "@agent-harness/kernel";
@@ -12,6 +13,8 @@ import { MemoryAccessSpecSchema, MemoryScopeSchema } from "@agent-harness/sessio
 import type { LookupUnit } from "@agent-harness/sessions/MemoryLookup";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { searchTools } from "@agent-harness/sessions/SearchTools";
+import { turnUnitOf } from "@agent-harness/sessions/TurnUnits";
+import type { IAiToolRuntime } from "@agent-harness/agent";
 
 /**
  * What a plugins file says to mount the four search tools (`memory_search`, `memory_read`, `session_search`, `session_read`):
@@ -96,7 +99,13 @@ export default definePlugin<MemoryToolOptions>({
         return client;
       },
     };
+    // the conversation of the call being run: inside a turn, the tools read through the turn's own unit (a second one would wait for its lease)
+    const calling = new AsyncLocalStorage<string | null | undefined>();
     const open = async (): Promise<LookupUnit> => {
+      const turnUnit = turnUnitOf(calling.getStore());
+      if (turnUnit !== undefined) {
+        return { uow: turnUnit, release: async () => undefined };
+      }
       const storage = storageOf(ctx);
       const uow = await storage.unitOfWork();
       // a store that leases a connection per unit needs it back; one that shares a unit (a file) must not end the turn's own
@@ -111,7 +120,20 @@ export default definePlugin<MemoryToolOptions>({
       ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }),
     });
     for (const runtime of runtimes) {
-      await registerRuntime(ctx, runtime, given.prefix);
+      await registerRuntime(ctx, inConversation(runtime, calling), given.prefix);
     }
   },
 });
+
+/** `runtime`, with each call run in the scope of its conversation id (what `open` reads to find the turn's unit). */
+function inConversation(runtime: IAiToolRuntime, scope: AsyncLocalStorage<string | null | undefined>): IAiToolRuntime {
+  return {
+    ...(runtime.name === undefined ? {} : { name: runtime.name }),
+    ...(runtime.offersOwn === undefined ? {} : { offersOwn: runtime.offersOwn }),
+    tools: (enabled) => runtime.tools(enabled),
+    invoke: (call) => scope.run(call.conversationId, () => runtime.invoke(call)),
+    ...(runtime.unasked === undefined ? {} : { unasked: (call) => runtime.unasked!(call) }),
+    ...(runtime.open === undefined ? {} : { open: () => runtime.open!() }),
+    ...(runtime.aclose === undefined ? {} : { aclose: () => runtime.aclose!() }),
+  };
+}

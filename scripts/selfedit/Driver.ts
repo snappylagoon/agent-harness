@@ -53,7 +53,7 @@ export interface SelfEditDriverPorts {
   /** Actual retained controller role, directory/execution registration and generation checks over verified native IPC. */
   assertScope(signal: AbortSignal): Promise<void>;
   /** Short owned Runtime; validate the domain job/result against its pinned native completion before returning. */
-  readCanonical(jobId: string, signal: AbortSignal): Promise<DriverCanonicalRead>;
+  readCanonical(jobId: string, signal: AbortSignal, attempt: number): Promise<DriverCanonicalRead>;
   /** Existing Source/native intents, supervisor journal and private completion facts. No effects or guessed absence. */
   recover(read: DriverCanonicalRead, signal: AbortSignal): Promise<DriverRecovery>;
   /** These effect owners commit/reconcile their intent before effects and repeat exact canonical/native fences internally. */
@@ -110,10 +110,10 @@ export async function startSelfEditDriver(ports: SelfEditDriverPorts, signal?: A
       !isDeepStrictEqual(completion.snapshot, expected) || !sameReference(completion.references.manifest, execution.runtimeWorker)) refuse();
     return read;
   };
-  const readJob = async (jobId: string) => {
+  const readJob = async (jobId: string, attempt: number) => {
     if (stop.signal.aborted) return null;
     await ports.assertScope(stop.signal); if (stop.signal.aborted) return null;
-    const read = await ports.readCanonical(jobId, stop.signal);
+    const read = await ports.readCanonical(jobId, stop.signal, attempt);
     return checkRead(read, jobId);
   };
   const checkEffect = (receipt: DriverEffectReceipt, read: DriverCanonicalRead) => {
@@ -182,13 +182,13 @@ export async function startSelfEditDriver(ports: SelfEditDriverPorts, signal?: A
   const processJob = async (hint: SelfEditDiscoveryHint) => {
     let previous: { fence: DriverJobFence; kind: DriverRecovery["kind"] } | undefined;
     for (let steps = 0; steps < 32 && running() && !stop.signal.aborted; steps++) {
-      const observed = await readJob(hint.jobId);
+      const observed = await readJob(hint.jobId, hint.attempt);
       if (!observed || !running() || stop.signal.aborted) return;
       if (observed.job.sessionId !== hint.sessionId || observed.job.attempt < hint.attempt || observed.job.revision < hint.revision) refuse();
       const plan = structuredClone(await ports.recover(observed, stop.signal));
       if (!running() || stop.signal.aborted) return;
       // Reconciliation can await native queries. Never execute its stale plan against the earlier canonical snapshot.
-      const current = await readJob(hint.jobId);
+      const current = await readJob(hint.jobId, observed.job.attempt);
       if (!current || !running() || stop.signal.aborted) return;
       if (!isDeepStrictEqual(current.job, observed.job)) continue;
       if (plan.kind !== "none" && previous?.kind === plan.kind && isDeepStrictEqual(previous.fence, driverJobFence(current.job))) refuse();

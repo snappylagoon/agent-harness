@@ -75,7 +75,7 @@ try {
     scope: { tenant: "default", deploymentId: config.plan.deploymentId }, envelope: async jobId => {
       if (jobId !== config.jobId) throw new Error("fixture_runtime_job_changed"); return { path: envelope, digest: swapDigest(envelope) };
     } });
-  const completed = await readCanonical(config.jobId, AbortSignal.timeout(45000));
+  const completed = await readCanonical(config.jobId, AbortSignal.timeout(45000), readIntent.attempt);
   if (swapDigest(completed.reference.path) !== completed.reference.digest || swapDigest(output) !== completed.completion.references.result.digest ||
     completed.job.jobId !== config.jobId || completed.job.phase !== "requested") throw new Error("fixture_runtime_completion_changed");
   z.object({ terminalUsage: z.strictObject({ state: z.literal("unavailable"), reason: z.literal("descendant_unsettled") }) })

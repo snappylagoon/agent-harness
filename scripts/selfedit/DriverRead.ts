@@ -5,24 +5,27 @@ import type { SelfEditDriverExecution } from "./DriverRegistration";
 import { runDriverRuntimeWorker } from "./DriverRuntime";
 import type { DriverCanonicalRead, SelfEditDriverPorts } from "./Driver";
 import { runtimeWorkerEnvelopeSchema, runtimeWorkerResultSchema } from "./RuntimeWorker";
-import { readSourceWorkerReference, sourceWorkerFileReferenceSchema } from "./SourceWorker";
+import { readSourceWorkerOperation, readSourceWorkerReference, sourceWorkerFileReferenceSchema, sourceWorkerOperationIntentSchema } from "./SourceWorker";
 
 type Reference = { path: string; digest: string };
 /** C's trusted constructor supplies a fixed-scope private envelope; it cannot substitute a per-request execution closure. */
 export function bindDriverCanonicalRead(input: { execution: Pick<Extract<SelfEditDriverExecution, { kind: "self_edit" }>, "configuration" | "runtimeWorker">; scope: SelfEditDriverPorts["scope"];
-  envelope(jobId: string, signal: AbortSignal): Promise<Reference> }): SelfEditDriverPorts["readCanonical"] {
+  envelope(jobId: string, signal: AbortSignal, attempt: number): Promise<Reference> }): SelfEditDriverPorts["readCanonical"] {
   const execution = z.object({ configuration: sourceWorkerFileReferenceSchema, runtimeWorker: sourceWorkerFileReferenceSchema }).parse(input.execution);
   const scope = structuredClone(input.scope), makeEnvelope = input.envelope;
-  return async (jobId, signal): Promise<DriverCanonicalRead> => {
+  return async (jobId, signal, attempt): Promise<DriverCanonicalRead> => {
     try {
       jobId = runtimeWorkerEnvelopeSchema.options[0].shape.jobId.parse(jobId);
-      signal.throwIfAborted(); const reference = sourceWorkerFileReferenceSchema.parse(await makeEnvelope(jobId, signal));
+      attempt = sourceWorkerOperationIntentSchema.shape.attempt.parse(attempt);
+      signal.throwIfAborted(); const reference = sourceWorkerFileReferenceSchema.parse(await makeEnvelope(jobId, signal, attempt));
       const envelope = runtimeWorkerEnvelopeSchema.parse(await readSourceWorkerReference(reference));
       if (envelope.kind !== "read_job" || envelope.jobId !== jobId || envelope.tenant !== scope.tenant || envelope.deploymentId !== scope.deploymentId ||
         envelope.config.digest !== execution.configuration.digest) throw new Error();
+      const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
+      if (intent.jobId !== jobId || intent.attempt !== attempt) throw new Error();
       const completed = await runDriverRuntimeWorker({ manifest: execution.runtimeWorker, envelope: reference, signal });
       const result = runtimeWorkerResultSchema.parse(await readSourceWorkerReference(completed.completion.references.result, 1024 * 1024));
-      if (result.kind !== "job_read" || result.job.jobId !== jobId || result.job.tenant !== scope.tenant || result.job.target.deploymentId !== scope.deploymentId ||
+      if (result.kind !== "job_read" || result.job.jobId !== jobId || result.job.attempt < attempt || result.job.tenant !== scope.tenant || result.job.target.deploymentId !== scope.deploymentId ||
         !isDeepStrictEqual(result.process, completed.completion.process) || !isDeepStrictEqual(completed.completion.snapshot, {
           jobId: result.job.jobId, sessionId: result.job.sessionId, tenant: result.job.tenant, attempt: result.job.attempt, revision: result.job.revision,
           leaseGeneration: result.job.leaseGeneration, phase: result.job.phase, target: { deploymentId: result.job.target.deploymentId } })) throw new Error();

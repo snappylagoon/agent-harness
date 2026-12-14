@@ -316,8 +316,9 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
             #[cfg(debug_assertions)]
             if fixture{
-                menu.append(&MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?)?;
-                app.set_menu(menu.clone())?;
+                let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;
+                let actions=tauri::menu::Submenu::with_items(app,"Fixture",true,&[&stop])?;
+                app.set_menu(Menu::with_items(app,&[&actions])?)?;
             }
 
             TrayIconBuilder::new()

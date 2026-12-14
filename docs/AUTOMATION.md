@@ -16,11 +16,26 @@ Open a session's ellipsis menu and choose **Automation scripts**. The session ca
 
 Select a saved script to edit its current revision. Enter a revision number and choose **View revision** for read-only history; **Edit current** returns to the current source. Save or discard a dirty draft before switching scripts or closing. A remote edit never replaces an unsaved draft: a stale save shows a revision conflict and keeps the text visible for copying before an explicit reload discards it. Delete asks for confirmation and sends the expected revision through the same session Admin/scope checks as the API; a refusal leaves the source intact. Other clients' committed changes refresh the catalogue through the shared event/query invalidation owner. Drafts are held only while this editor is mounted. The **Browser captures** tab keeps a dirty source draft while you inspect a saved capture. Select a capture to preview bounded PNG bytes after length, dimensions and SHA-256 verification. **Download PNG** saves an inert attachment; **Attach to session** explicitly applies the existing session attachment permissions. Previewing never attaches an image to a model turn. Changing sessions or closing/replacing the preview revokes its temporary browser URLs. The demo shows an empty capture catalogue because it does not execute browser actions.
 
-There is no Run action. The editor explicitly reports that execution is unavailable. The demo backend supports the same authoring methods and immutable revision/history behavior, using synthetic in-memory data.
+There is no Run action. The editor explicitly reports that execution is unavailable.
+
+The **Runs** tab lists the session's runs (script, revision, phase or outcome, deadline) and opens one read-only: its status, the recorded assertions (title, passed or failed, duration) and its artifact manifest (name, kind, size). **Cancel run** shows only for a queued, starting or running run; a stale cancel reply never changes the view. A run that admission rejected with `runtime_unavailable` shows "Managed execution is unavailable on this host." Retry and approval stay explicit API acts; the tab starts nothing. The demo backend has no run, grant or artifact methods. The demo backend supports the same authoring methods and immutable revision/history behavior, using synthetic in-memory data.
 
 ## Execution status
 
 Managed Playwright execution is unavailable. The server-only executor package validates requests and returns an isolation-unavailable refusal; installing a test bundle cannot enable it. It is not a browser automation tool or a working run engine. The [S0 evidence](specs/reports/2026-12-13-playwright-runtime-s0.md) records why Windows sandboxed Chromium startup and the available Linux containment prerequisites did not pass. The Windows startup probe hit its bounded deadline and its owned process tree was reaped.
+
+A run is one state union, advanced only by the pure reducer `nextAutomationRun` (`packages/sessions/src/automation/State.ts`; table tests in `tests/sessions/AutomationRunState.test.ts`):
+
+| Phase | Meaning | Moves to |
+| --- | --- | --- |
+| `queued` | admitted, waiting for a worker | `starting` (claim), `terminal` (denied, stop) |
+| `starting` | leased to a worker attempt | `running`, `stopping`, `terminal` (refused) |
+| `running` | executing under a heartbeat lease | `stopping` (stop, lease expired, executor lost) |
+| `stopping` | stop requested, exit not yet confirmed | `finalizing` |
+| `finalizing` | exited; assertion evidence is recorded once | `terminal` |
+| `terminal` | immutable | none |
+
+Outcomes are `succeeded`, `failed`, `cancelled`, `timed_out`, `lost` and `rejected`. Worker events are fenced by run, session, attempt, lease epoch and worker; a duplicate, wrong-worker or stale-epoch event is inert, the first committed stop or result wins, and a terminal run never changes. Without an activated runtime bundle, admission ends a run as `rejected` with `runtime_unavailable`.
 
 The immutable catalogue and its source editor are implemented independently of that gate. The existing [native Browser](BROWSER.md) and its app testing fixtures remain separate; no production shell CDP endpoint or personal browser profile is used for managed execution. Reusable login state remains unavailable until protected storage and key lifecycle proof exists.
 

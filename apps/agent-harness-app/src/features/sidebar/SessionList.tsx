@@ -20,23 +20,18 @@ import type { SessionMenuRow } from "../sessions/SessionMenu";
 import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
-import { agentInitials, groupSessions, modelOf, sessionTitle } from "./Grouping";
+import { groupSessions, modelOf, sessionTitle } from "./Grouping";
 import { NestedChildren } from "./NestedChildren";
+import { useRowActionRunner } from "./RowActions";
+import { RowContextMenu } from "./RowContextMenu";
+import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
 
 // The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
-// own marking and no header. Each row has a "More options" button (hover, focus, always on touch) with Rename, Settings and Archive. Archived
+// own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (hover, focus, always on touch) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
 // sessions (the engine's `closed`) are not in the list: the "Archived" button under it switches to them (Restore, Delete). It shares the
 // sessions list query, so what refreshes the chat refreshes it.
-
-function AgentBadge({ agentRef, muted }: { agentRef: string; muted: boolean }) {
-  return (
-    <span aria-hidden="true" className={cn("inline-flex size-5 shrink-0 items-center justify-center rounded-md text-[0.625rem] font-semibold", muted ? "bg-muted text-muted-foreground" : "bg-primary/10 text-primary")}>
-      {agentInitials(agentRef)}
-    </span>
-  );
-}
 
 function Time({ iso }: { iso: string }) {
   const display = useDisplayFormat();
@@ -59,48 +54,44 @@ function RowDot({ blocked }: { blocked: boolean }) {
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
 }
 
-const ROW = "block rounded-lg px-2 py-1.5 [@media(hover:none)]:pr-9 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent";
+const ROW = "block rounded-lg px-2 py-1 [@media(hover:none)]:pr-9 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent";
 
-/** A session that needs attention: agent, the approval marking, the title in bold, the model, the time. */
+/** The second line of every row: the model (truncating) and the time. */
+function Secondary({ row }: { row: SessionRow }) {
+  return (
+    <span className="flex items-baseline gap-2">
+      <span className="min-w-0 flex-1 truncate text-xs opacity-70">{modelOf(row) ?? ""}</span>
+      <Time iso={row.updatedAt} />
+    </span>
+  );
+}
+
+/** A session that needs attention: the title in bold with the approval marking (its text is for a screen reader), then the model and the time. */
 function AttentionItem({ row, current }: { row: SessionRow; current: boolean }) {
   const drag = useRowDrag(row.id);
-  const model = modelOf(row);
   return (
     <Tip label={sessionTitle(row)} side="right">
-      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col gap-0.5")}>
-        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
-          <AgentBadge agentRef={row.agentRef} muted={false} />
-          <span className="min-w-0 flex-1 truncate">{row.agentRef}</span>
+      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground")}>
+        <span className="flex items-center gap-1.5">
           <RowDot blocked />
-          <span className="flex shrink-0 items-center gap-1 font-medium text-amber-700 dark:text-amber-400">
-            <ShieldQuestionIcon className="size-3.5" aria-hidden="true" />
-            Needs approval
-          </span>
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-foreground">{sessionTitle(row)}</span>
+          <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
+          <span className="sr-only">Needs approval</span>
         </span>
-        <span className="flex items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{sessionTitle(row)}</span>
-          <Time iso={row.updatedAt} />
-        </span>
-        {model === null ? null : <span className="truncate text-xs text-muted-foreground">{model}</span>}
+        <Secondary row={row} />
       </Link>
     </Tip>
   );
 }
 
-/** A session with nothing waiting: one muted line, the badge, the title, the model, the time. */
-export function PlainItem({ row, current, note = null }: { row: SessionRow; current: boolean; /** A short line under the title, such as the task folder a project session works in. */ note?: string | null }) {
+/** A session with nothing waiting: the title, then the model and the time. */
+export function PlainItem({ row, current }: { row: SessionRow; current: boolean }) {
   const drag = useRowDrag(row.id);
-  const model = modelOf(row);
   return (
     <Tip label={sessionTitle(row)} side="right">
-      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex items-center gap-2 text-muted-foreground aria-[current=page]:text-foreground")}>
-        <AgentBadge agentRef={row.agentRef} muted />
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-sm">{sessionTitle(row)}</span>
-          {note === null ? null : <span className="truncate text-xs opacity-70">{note}</span>}
-          {model === null ? null : <span className="truncate text-xs opacity-70">{model}</span>}
-        </span>
-        <Time iso={row.updatedAt} />
+      <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground")}>
+        <span className="truncate text-sm">{sessionTitle(row)}</span>
+        <Secondary row={row} />
       </Link>
     </Tip>
   );
@@ -115,16 +106,22 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, view), [sessions.data, needsApproval, query, view]);
   const archivedCount = (sessions.data ?? []).filter(isArchived).length;
   // Deleting the open session leaves its chat: it is gone.
-  const { menu, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
+  const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
   // The sub-agents nest under the row of the open chat's root (the chat itself, or the parent of the open sub-agent): one read, for that row only.
   const { rootId } = useRootScope(view === "live" ? currentId : null);
   const isCurrent = (id: string): boolean => id === currentId;
+  const run = useRowActionRunner();
   const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => (
     <li key={row.id}>
-      <div className="group/row relative">
+      <RowContextMenu
+        className="group/row relative"
+        label={`Actions for ${sessionTitle(row)}`}
+        actions={rowActions(rowKind({ archived: view === "archived", subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false })}
+        run={(action) => run(action, { id: row.id, rootId: null, dialogs: handlers(row) })}
+      >
         {item}
         {menu(row)}
-      </div>
+      </RowContextMenu>
       {row.id === rootId ? <NestedChildren rootId={row.id} currentId={currentId} title={sessionTitle(row)} /> : null}
     </li>
   );

@@ -379,6 +379,12 @@ export const messages: Messages = {
   "app.shell.navigation": [
     "Shell"
   ],
+  "app.shell.newOrchestratorPickProject": [
+    "Choose a project to start an orchestrator session"
+  ],
+  "app.shell.newOrchestratorSession": [
+    "New orchestrator session"
+  ],
   "app.shell.newSession": [
     "New session"
   ],

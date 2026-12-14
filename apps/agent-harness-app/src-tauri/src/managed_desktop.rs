@@ -520,9 +520,13 @@ pub async fn managed_desktop_connect(
                                 let _ = request_at(&scoped, &["BROWSER_ROTATE".into()], deadline);
                             }
                         }
+                        #[cfg(debug_assertions)]
+                        let released=matches!(&event,DesktopEvent::Released{..});
                         if facts.send(event).is_err() {
                             break;
                         }
+                        #[cfg(debug_assertions)]
+                        if released{eprintln!("fixture_managed_event released");}
                     }
                     Err(_) => {
                         let _ = facts.send(DesktopEvent::Failed {

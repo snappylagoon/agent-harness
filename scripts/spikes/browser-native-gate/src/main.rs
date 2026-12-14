@@ -11,7 +11,19 @@ use std::{
 use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 #[path = "../../../../apps/agent-harness-app/src-tauri/src/browser/mod.rs"]
 mod product_browser;
+#[path = "../../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
+mod supervisor;
 mod raw;
+mod control_proof;
+mod controller_proof;
+static CONTROLLER_PORT:AtomicUsize=AtomicUsize::new(0);
+static CONTROLLER_EXPIRY:std::sync::atomic::AtomicU64=std::sync::atomic::AtomicU64::new(0);
+static CONTROLLER_WRONG_INPUT:AtomicUsize=AtomicUsize::new(0);
+static CONTROLLER_OUTSIDE_REQUESTS:AtomicUsize=AtomicUsize::new(0);
+static CONTROLLER_SYNTHETIC_INPUT:AtomicUsize=AtomicUsize::new(0);
+static CONTROLLER_SYNTHETIC_CLICK:AtomicUsize=AtomicUsize::new(0);
+#[cfg(test)]
+mod automation_state;
 fn data_dir(_: &tauri::AppHandle) -> tauri::Result<PathBuf> {
     Ok(PathBuf::from(
         std::env::var_os("BROWSER_GATE_DATA").expect("owned fixture root"),
@@ -36,6 +48,8 @@ enum GateMode {
     ProductG1b,
     ProductDock,
     ProductProfile,
+    ControlProof,
+    ControllerProof,
 }
 
 fn gate_exit_code(report: &serde_json::Value, protected: &[String], raw_mode: bool) -> i32 {
@@ -330,6 +344,8 @@ fn main() {
         Some("--product-g1b") => GateMode::ProductG1b,
         Some("--product-dock") => GateMode::ProductDock,
         Some("--product-profile") => GateMode::ProductProfile,
+        Some("--control-proof") => GateMode::ControlProof,
+        Some("--controller-proof") => GateMode::ControllerProof,
         _ => panic!("unknown fixture mode"),
     };
     let cdp_mode = mode == GateMode::RawCdp;
@@ -378,6 +394,12 @@ fn main() {
             let count = stream.read(&mut bytes).unwrap_or(0);
             let request = String::from_utf8_lossy(&bytes[..count]);
             let path = request.split_whitespace().nth(1).unwrap_or("/");
+            if path.starts_with("/fixture-wrong-target"){CONTROLLER_WRONG_INPUT.fetch_add(1,Ordering::SeqCst);}
+            if path.starts_with("/fixture-diag?"){println!("ATOMIC_FIXTURE {}",&path[..path.len().min(512)]);}
+            if path.starts_with("/outside-"){CONTROLLER_OUTSIDE_REQUESTS.fetch_add(1,Ordering::SeqCst);let destination=request.lines().find(|line|line.to_ascii_lowercase().starts_with("sec-fetch-dest:")).unwrap_or("no fetch destination");println!("ATOMIC_POLICY network {path} {destination}");}
+            if path.starts_with("/fixture-synthetic-input"){CONTROLLER_SYNTHETIC_INPUT.fetch_add(1,Ordering::SeqCst);}
+            if path.starts_with("/fixture-synthetic-click"){CONTROLLER_SYNTHETIC_CLICK.fetch_add(1,Ordering::SeqCst);}
+            if path=="/native-redirect"{let response=format!("HTTP/1.1 302 Found\r\nLocation: http://localhost:{port}/outside-redirect\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");let _=stream.write_all(response.as_bytes());continue;}
             if path.starts_with("/protected") {
                 println!(
                     "G1 FAILURE synthetic sidecar reached: {}",
@@ -410,7 +432,9 @@ fn main() {
                 println!("G1 child report: {decoded}");
             }
             let is_worker = path.starts_with("/worker.js");
-            let body = if is_worker {
+            let body = if mode==GateMode::ControllerProof{controller_proof::page()}else if mode==GateMode::ControlProof {
+                control_proof::page()
+            } else if is_worker {
                 raw::worker_script(port)
             } else if mode == GateMode::ProductDock {
                 "<!doctype html><title>Owned browser fixture</title><h1>Owned native browser</h1><a href='/simple/next'>Ordinary next page</a><input type='file'>".to_string()
@@ -450,9 +474,16 @@ fn main() {
     });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_maximize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, product_browser::browser_control, controller_proof::fixture_controller_denied, controller_proof::fixture_controller_delay, controller_proof::fixture_controller_empty, controller_proof::fixture_controller_prepare, controller_proof::fixture_controller_perform, controller_proof::fixture_controller_finish, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_maximize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
         .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
+            if mode==GateMode::ControllerProof{
+                CONTROLLER_PORT.store(port as usize,Ordering::SeqCst);
+                CONTROLLER_EXPIRY.store(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?.as_millis() as u64+60000,Ordering::SeqCst);
+                tauri::WebviewWindowBuilder::new(app,"main",WebviewUrl::App("index.html".into()))
+                  .title("Owned product browser controller fixture").inner_size(900.,650.).data_directory(root.join("shell"))
+                  .initialization_script(controller_proof::script(port)).build()?;return Ok(());
+            }
             if matches!(mode,GateMode::ProductDock|GateMode::ProductProfile) {
                 let config=serde_json::json!({"pageOrigin":format!("http://127.0.0.1:{port}"),"apiOrigin":"http://127.0.0.1:9"});
                 let config=if mode==GateMode::ProductProfile{
@@ -486,6 +517,7 @@ fn main() {
                     }
                 }), LogicalPosition::new(0.,0.), LogicalSize::new(900.,80.))?;
             if raw_mode {
+                if mode == GateMode::ControlProof {control_proof::create(&window,&root,port)?;return Ok(());}
                 if mode == GateMode::ProductG1b {
                   let (target,api)=api_target.clone().expect("API manifest");
                   let command:product_browser::Command=serde_json::from_value(serde_json::json!({"kind":"create","scopeKey":"owned-g1b","paneId":"first","instanceId":"g1b-product","url":target,"apiOrigin":api,"geometry":{"x":0.,"y":80.,"width":900.,"height":570.,"scale":window.scale_factor()?,"revision":1,"visible":true}}))?;

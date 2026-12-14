@@ -6,10 +6,13 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Self-edit Driver dev handoff](reports/2026-12-14-self-edit-driver-dev-handoff.md) | Pending dev checkpoint: committed Driver/storage slices and prior-proof WIP; installed authority, multi-job policy placement, recovery and positive desktop release/publication remain unproved |
+| [Fixed-Host tenant admission](reports/2026-12-14-fixed-host-tenant-admission.md) | Implemented: shared admission, tenant-bound fallback access, event provenance and WS authority revalidation; independent review required |
 | [Durable self-edit jobs](reports/2026-12-13-self-edit-jobs-integration.md) | Reviewed: transactional requested jobs, scoped API/SDK/CLI, cancellation/retry fences and private status; automatic effect execution remains pending |
 | [Trusted preparation integration](reports/2026-12-13-self-edit-preparation-integration.md) | Reviewed: canonical worktree/opaque env adapter and fixed pre-binding Git callbacks; S1/S3 runner wiring remains separate |
 | [Playwright startup diagnostics](reports/2026-12-13-playwright-runtime-startup-diagnostics.md) | Negative gate diagnosed: LOCAL stdio correction reaches Chromium, whose AppContainer/Crashpad initialization still fails; execution stays unavailable |
 | [Full-access wording benchmark](reports/2026-12-13-full-access-wording-benchmark.md) | Benchmark-first correction: effective parent grants in graph/harness delegation and permission-aware project/folder/file/shell guidance; synthetic behavior and real tool evidence |
+| [Automation catalogue tool benchmark](reports/2026-12-14-automation-catalogue-tools-benchmark.md) | Real configured DeepSeek prototype catalogue creation/edit/history and revision-conflict correction; production tool registration/turn isolation and browser execution remain gated |
 | [Managed foundations integration](reports/2026-12-13-managed-foundations-integration.md) | Reviewed: immutable script catalogue, unavailable runtime boundary, gated supervisor primitives and corrected ownership/type boundaries; full execution and self-edit activation remain pending |
 | [Playwright runtime S0 candidate](2026-12-13-playwright-runtime-s0-candidate.md) | Gated groundwork only: exact distribution manifest, admission contracts and disposable platform probes |
 | [Playwright runtime S0 evidence](reports/2026-12-13-playwright-runtime-s0.md) | Negative release gate: partial Windows containment/termination proof; sandboxed Chromium launch and Linux isolation acceptance unavailable |
@@ -113,6 +116,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [2026-12-13-localization-plan.md](2026-12-13-localization-plan.md) | Shared Lingui translation foundation and app pilot ownership |
 | [reports/2026-12-13-localization-ui-baseline.md](reports/2026-12-13-localization-ui-baseline.md) | Exact isolated pre-localization baseline comparison of eleven inherited UI failures |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
+| [reports/2026-12-14-host-transaction-isolation.md](reports/2026-12-14-host-transaction-isolation.md) | Shared connection ownership reproduction, generation service port, focused checks and independent review gates |
 | [research/](research/) | Research kept for a decision, such as OpenRouter's model card format |
 | [research/openrouter-api-reference.md](research/openrouter-api-reference.md) | The OpenRouter OpenAPI spec read for the implementation (2026-12-08): the 15 operations and their schema names, the error shape, the stream events, the nullable, open-enum and strictness pitfalls with counts, the 7 bad examples, the alpha endpoints, usage and finish-reason notes |
 | [references/](references/) | Read-only studies of other systems (the DeepSeek harness; [Pi, reasoning and replay](references/pi-mono/01-reasoning-and-replay.md)) |

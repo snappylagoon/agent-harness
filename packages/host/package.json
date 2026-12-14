@@ -6,6 +6,8 @@
   "private": true,
   "exports": {
     ".": "./src/index.ts",
+    "./selfedit/Preparation": "./src/selfedit/Preparation.ts",
+    "./selfedit/Runtime": "./src/selfedit/Runtime.ts",
     "./*": {
       "repo": "./src/*.ts"
     }
@@ -34,7 +36,9 @@
     "@agent-harness/plugin-storage": "workspace:*",
     "@agent-harness/plugin-ui": "workspace:*",
     "@agent-harness/openrouter": "workspace:*",
+    "@agent-harness/playwright-runner": "workspace:*",
     "@agent-harness/plugin-trace": "workspace:*",
+    "@agent-harness/plugin-tools": "workspace:*",
     "@agent-harness/protocol": "workspace:*",
     "@agent-harness/sessions": "workspace:*",
     "@agent-harness/storage": "workspace:*",

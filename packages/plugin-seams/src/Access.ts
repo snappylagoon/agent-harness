@@ -3,7 +3,7 @@ import type { Context, IAccessService } from "@agent-harness/kernel";
 
 import { OwnerOnly, canConfigureTypes, projectAllowed } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
-import { DEFAULT_TENANT, liveTenant } from "./Tenant";
+import { liveTenant } from "./Tenant";
 
 export type AccessOptions = {
   /** Who may view, run and administer a session. A function-valued object: given from code, never from a file. */
@@ -21,12 +21,11 @@ export class AccessService extends Service implements IAccessService {
 }
 
 /**
- * The access policy as it is at each call. A lost `access` seam falls back to owner-only, bound to the deployment's tenant when it names one, the narrowest, never to open.
+ * The access policy as it is at each call. A lost `access` seam falls back to owner-only, bound even to the literal `default` tenant.
  */
 export function liveAccess(ctx: Context): IAccessPolicy {
   const tenant = liveTenant(ctx);
-  // A deployment that names a tenant is bound to it; one that names none (`default`) may hold sessions of any tenant its calls name.
-  const fallback = new OwnerOnly(() => (tenant() === DEFAULT_TENANT ? null : tenant()));
+  const fallback = new OwnerOnly(tenant);
   const current = (): IAccessPolicy => (ctx.get("access") as AccessService | undefined)?.policy ?? fallback;
   return {
     canView: (caller, session) => current().canView(caller, session),

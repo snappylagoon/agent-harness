@@ -3,7 +3,8 @@ import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { addWorktree, runGit } from "@agent-harness/plugin-projects";
+import { addWorktree, runGit as executeGit, trustedWorktreeGit, prepareTrustedWorktreeGit } from "@agent-harness/plugin-projects";
+import { SelfEditExecutionMode } from "@agent-harness/core";
 import { SelfEditPreparationAdapter } from "@agent-harness/sessions/selfedit";
 import type { SelfEditPreparationPorts, SelfEditPreparationRequest } from "@agent-harness/sessions/selfedit";
 import { trustedSecretFiles } from "../../packages/sessions/src/selfedit/SecretFiles";
@@ -12,6 +13,7 @@ import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
 import { fresh } from "../db/support";
 
+const runGit = trustedWorktreeGit(executeGit);
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 
@@ -26,7 +28,7 @@ function fixture(overrides: Partial<SelfEditPreparationPorts> = {}) {
   // Synthetic bytes, including NUL and non-UTF8. No actual user env is opened.
   const bytes = Buffer.from([65, 61, 255, 0, 10, 68, 65, 84, 65, 66, 65, 83, 69, 95, 85, 82, 76, 61, 108, 105, 118, 101]);
   writeFileSync(join(base, ".env"), bytes);
-  const request: SelfEditPreparationRequest = { jobId: "fixture1", projectId: "project1", repoName: "repo", baseCheckout: base, baseRef: "refs/heads/main", workspacesRoot: workspaces, envSource: join(base, ".env"), permittedCredentialNames: ["A"], sameUserExposureAccepted: true, syncedExposureAccepted: false };
+  const request: SelfEditPreparationRequest = { jobId: "fixture1", projectId: "project1", repoName: "repo", baseCheckout: base, baseRef: "refs/heads/main", workspacesRoot: workspaces, envSource: join(base, ".env"), permittedCredentialNames: ["A"], sameUserExposureAccepted: true, syncedExposureAccepted: false, executionMode: SelfEditExecutionMode.TrustedSameUser };
   const ports: SelfEditPreparationPorts = {
     exclusive: async (_job, fn) => fn(), consumersStopped: async () => true,
     resolveWorkspace: async () => ({ repoName: "repo", repoPath: base, workspacesRoot: workspaces }),
@@ -58,6 +60,35 @@ test("no remotes: captured SHA survives base advance, exact opaque copy, retry a
   expect(runGit(["rev-parse", "HEAD"], f.base)).toBe(baseHead);
   expect(runGit(["status", "--porcelain"], f.base)).toBe("");
 }, 60_000);
+
+test("Windows administrative path budget refuses before reservation or Git mutation", async () => {
+  if (process.platform !== "win32") return;
+  let created = 0;
+  const f = fixture({ createWorkspace: async () => { created++; throw new Error("must not create"); } });
+  const shortCapture = f.adapter.capture(f.request);
+  let workspacesRoot = join(f.root, "long-workspaces");
+  while (workspacesRoot.length < 300) workspacesRoot = join(workspacesRoot, "synthetic-path-segment-0123456789");
+  mkdirSync(workspacesRoot, { recursive: true });
+  const capture = { ...shortCapture, workspacesRoot };
+  const before = runGit(["show-ref"], f.base), worktrees = runGit(["worktree", "list", "--porcelain"], f.base);
+  const refusal = "Self-edit Windows administrative path exceeds the supported 240-character budget";
+  expect(() => f.adapter.capture(capture)).toThrow(refusal);
+  await expect(f.adapter.prepare(capture)).rejects.toThrow(refusal);
+  expect(created).toBe(0);
+  expect(existsSync(join(workspacesRoot, "selfedit-fixture1"))).toBe(false);
+  expect(runGit(["show-ref"], f.base)).toBe(before);
+  expect(runGit(["worktree", "list", "--porcelain"], f.base)).toBe(worktrees);
+  expect(runGit(["status", "--porcelain"], f.base)).toBe("");
+  expect(readFileSync(f.request.envSource)).toEqual(f.bytes);
+  // Independent actual Git capability probe follows the adapter's no-mutation assertions.
+  // This version-specific failure is evidence, not the definition of the adapter budget.
+  if (runGit(["--version"], f.base) === "git version 2.45.2.windows.1") {
+    const invocation = prepareTrustedWorktreeGit(["worktree", "add", "-b", "raw-long-probe", join(workspacesRoot, "raw-repo"), shortCapture.capturedBaseSha], f.base);
+    expect(() => executeGit(invocation.args, invocation.cwd, invocation.options)).toThrow("too big");
+    expect(runGit(["rev-parse", "HEAD"], f.base)).toBe(shortCapture.capturedBaseSha);
+    expect(runGit(["status", "--porcelain"], f.base)).toBe("");
+  }
+}, 20_000);
 
 test.each(["dirty", "in_progress", "detached", "wrong_ref", "tracked_env", "unignored_env", "junction"])("capture refuses %s before effects", (kind) => {
   const f = fixture(); let request = f.request;
@@ -207,11 +238,12 @@ test("Windows interrupted native copy leaves a private partial that retry reconc
 
 test("preparation Git runs with an explicit environment and disabled checkout hooks", async () => {
   const f = fixture(); const observed: string[][] = [];
+  mkdirSync(join(f.base, ".git", "hooks"), { recursive: true });
   writeFileSync(join(f.base, ".git", "hooks", "post-checkout"), "#!/bin/sh\necho ran > unexpected-hook\n", { mode: 0o755 });
   const adapter = new SelfEditPreparationAdapter({ ...f.ports, git: (args, cwd, options) => {
     observed.push(Object.keys(options?.environment ?? {}).sort());
     expect(args.slice(0, 2)).toEqual(["-c", `core.hooksPath=${process.platform === "win32" ? "NUL" : "/dev/null"}`]);
-    return runGit(args, cwd, options);
+    return executeGit(args, cwd, options);
   } });
   const receipt = await adapter.prepare(adapter.capture(f.request));
   expect(observed.length).toBeGreaterThan(0);

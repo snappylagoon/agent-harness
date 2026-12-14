@@ -2,6 +2,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef } from "react";
 
 import { ClientProvider } from "./client/ClientProvider";
+import { AutomationProvider } from "./features/automation/AutomationProvider";
 import { createQueryClient } from "./client/Query";
 import type { Connection } from "./connection/Connect";
 import { useAttentionTitle } from "./features/attention/useWindowTitle";
@@ -57,7 +58,7 @@ export function App({ connection, table = routes, home = HOME_PATH }: { connecti
           <SlotsProvider registry={slots}>
             <UiSync />
             <AttentionTitle demo={connection.mode === "demo"} />
-            <WorkspaceNavigationProvider home={home}><Shell routes={routeList} home={home} /></WorkspaceNavigationProvider>
+            <WorkspaceNavigationProvider home={home}><AutomationProvider><Shell routes={routeList} home={home} /></AutomationProvider></WorkspaceNavigationProvider>
           </SlotsProvider>
         </QueryClientProvider>
       </ClientProvider>

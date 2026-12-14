@@ -83,7 +83,7 @@ Errors: `webhook_not_found`, and `webhook_url_invalid` for any refusal of the SS
 
 ### Failure alerts
 
-When an event is parked as a dead letter, or a subscription is switched off after more than a day of failures, the service publishes the bus event `webhook.delivery_failed`. It is an ordinary bus event: read it with `events.subscribe` or `events.read` ([EVENT_BUS.md](EVENT_BUS.md)). The notification rules ([NOTIFICATIONS.md](NOTIFICATIONS.md)) cover turn events only, so it is not an inbox row.
+When an event is parked as a dead letter, or a subscription is switched off after more than a day of failures, the service publishes the bus event `webhook.delivery_failed`. It records the subscription tenant in event data: admitted callers of that Host can read it with `events.subscribe` or `events.read` ([EVENT_BUS.md](EVENT_BUS.md)). The notification rules ([NOTIFICATIONS.md](NOTIFICATIONS.md)) cover turn events only, so it is not an inbox row.
 
 ## Inbound webhooks
 
@@ -137,7 +137,7 @@ The signature and the 5 minute window (`DEFAULT_TOLERANCE_SECONDS`, 300 s) are c
 
 ### The event
 
-The accepted body is published as `external.<name>.received`, source `webhook:<name>`, no subject. `data` is the parsed JSON object, or `{ "raw": "<text>" }` when the body is not a JSON object. The 64 KB cap bounds the payload, so a hook is a way to pass small state; the secret never enters the event. The source prefix `webhook:` is the loop guard: outbound subscriptions never deliver events of that source, so an inbound event is not sent back out. Read it with `events.subscribe { types: ["external.ci.received"] }`.
+The accepted body is published as `external.<name>.received`, source `webhook:<name>`, no subject. `data` is the parsed JSON object, or `{ "raw": "<text>" }` when the body is not a JSON object. The 64 KB cap bounds the payload, so a hook is a way to pass small state; the secret never enters the event. The source prefix `webhook:` is the loop guard: outbound subscriptions never deliver events of that source, so an inbound event is not sent back out. The raw body carries no producer-attested tenant authority, so client `events.read` / `events.subscribe` views withhold `external.*` events, even when the body contains a `tenant` field. Internal hook consumers still receive the original body on the bus.
 
 ### Methods and CLI
 

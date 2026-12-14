@@ -81,7 +81,7 @@ describe("cursors and resume", () => {
   test("sessions.watch: the end-of-turn snapshot is a turn_changes change for the session, and only for it", async () => {
     const { sessionId } = await finishedTurn(running.host);
     const head = await (await bus()).head();
-    await (await bus()).publish({ type: EventType.TurnChangesRecorded, source: "host", subject: sessionId, data: { session_id: sessionId, turn_id: "t1", files: 2 } });
+    await (await bus()).publish({ type: EventType.TurnChangesRecorded, source: "host", subject: sessionId, data: { session_id: sessionId, tenant: running.host.tenant, turn_id: "t1", files: 2 } });
     const [first] = await take(watchSessions({ sessionId, after: String(head) }), (items) => items.length >= 1);
     expect(event(first!)).toEqual({ change: "turn_changes", session_id: sessionId, turn_id: "t1", files: 2 });
     const other = await take(watchSessions({ sessionId: "ses_other", after: String(head) }), () => false, 300).catch(() => []);
@@ -131,6 +131,7 @@ describe("a bad `after`", () => {
 
 describe("with a stub host", () => {
   const stub = (changes: readonly unknown[], extra: Record<string, unknown> = {}) => ({
+    tenant: "default",
     bus: async () => ({ head: async () => 7 }),
     changes: async function* () {
       yield* changes;
@@ -153,7 +154,7 @@ describe("with a stub host", () => {
   test("a bus gap is one item with floor and head, and the events after it still come", async () => {
     const host = stub([
       { kind: "gap", floor: 40, head: 90 },
-      { seq: 40, kind: "session", change: "deleted", sessionId: "ses_9" },
+      { seq: 40, kind: "session", change: "deleted", sessionId: "ses_9", tenant: "default", ownerId: ANN.id },
     ]);
     const items = await take(open(host, "sessions.watch", { after: "3" }), (got) => got.length >= 2);
     expect(event(items[0]!)).toEqual({ kind: "gap", floor: 40, head: 90 });
@@ -162,7 +163,7 @@ describe("with a stub host", () => {
   });
 
   test("a subscriber that reads slowly loses nothing", async () => {
-    const changes = Array.from({ length: 1500 }, (_, index) => ({ seq: index + 8, kind: "session", change: "deleted", sessionId: `ses_${index}` }));
+    const changes = Array.from({ length: 1500 }, (_, index) => ({ seq: index + 8, kind: "session", change: "deleted", sessionId: `ses_${index}`, tenant: "default", ownerId: ANN.id }));
     const stream = open(stub(changes), "sessions.watch", { after: "1" });
     await Bun.sleep(100);
     const items = await take(stream, (got) => got.length >= 1500);

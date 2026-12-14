@@ -1,14 +1,14 @@
 /**
  * The event log for a client (`events.subscribe`, `events.read`): the stored events of the bus whose type matches a topic pattern. The bus tells
- * everybody everything, so each subscriber's own caller is checked per event: an event that names a session is delivered only when the caller may
- * view that session (a `session.deleted` event is always delivered: the session is gone and the event carries only ids, as `sessions.watch` does);
- * an event with no session (`ui_plugin.*`, `plugin.*`, `notification.*`, `external.*`) goes to any caller.
+ * everybody everything, so readers require recorded Host-tenant provenance before checking the caller's resource access. Deleted sessions
+ * retain their tenant and owner; unknown provenance fails closed. Only the explicit UI/plugin metadata types are deployment-global.
  */
 
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
 import type { OpsHost } from "./Context";
+import { ProjectAction, projectAllowed, withProjectPeople } from "@agent-harness/sessions/services";
 
 export type ReadEventsInput = { readonly caller: AiCaller; readonly types: readonly string[]; readonly after?: number; readonly limit?: number };
 export type ReadEventsOutput = { readonly events: readonly BusEvent[]; readonly floor: number; readonly head: number };
@@ -16,15 +16,39 @@ export type EventsOptions = { readonly caller: AiCaller; readonly types: readonl
 
 const MAX_PAGE = 500;
 
+const PUBLIC_METADATA = new Set<string>([
+  EventType.UiPluginInstalled, EventType.UiPluginRemoved, EventType.UiPluginChanged,
+  EventType.PluginEnabled, EventType.PluginDisabled,
+]);
+
+/** Old sensitive facts without provenance are withheld, including tombstones and arbitrary sessionless payloads. */
+export function eventInHostTenant(host: Pick<OpsHost, "tenant">, event: BusEvent): boolean {
+  // Inbound hook data is an untrusted request body, not producer-attested authority (even when it contains a tenant key).
+  if (event.type.startsWith("external.")) return false;
+  const tenant = event.data["tenant"];
+  return tenant === host.tenant || (tenant === undefined && PUBLIC_METADATA.has(event.type));
+}
+
 /** Whether the caller may be told this event (see the file comment). */
 export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEvent): Promise<boolean> {
+  if (!eventInHostTenant(host, event)) return false;
   const sessionId = event.data["session_id"];
-  if (event.type === EventType.SessionDeleted || typeof sessionId !== "string" || sessionId === "") {
-    return true;
+  if (event.type === EventType.SessionDeleted) {
+    return typeof sessionId === "string" && sessionId !== "" && event.data["owner_id"] === caller.id;
   }
   return await host.withEnv(async (env) => {
-    const session = await env.uow.sessions.get(sessionId);
-    return session !== null && env.access.canView(caller, session);
+    if (typeof sessionId === "string" && sessionId !== "") {
+      const session = await env.uow.sessions.get(sessionId);
+      return session !== null && session.tenant === host.tenant && env.access.canView(caller, session);
+    }
+    const projectId = event.data["project_id"];
+    if (typeof projectId === "string" && projectId !== "") {
+      if (event.type === EventType.ProjectDeleted) return event.data["owner_id"] === caller.id;
+      const project = await env.uow.projects.get(host.tenant, projectId);
+      const access = withProjectPeople(env.access, await env.uow.projectPeople.list(projectId), host.tenant);
+      return project !== null && projectAllowed(access, caller, project, ProjectAction.View);
+    }
+    return true;
   });
 }
 

@@ -356,6 +356,7 @@ pub struct ManagedLaunch<'a> {
     pub bootstrap: bool,
     pub owner_ref: Option<&'a str>,
     pub browser_bootstrap: Option<&'a str>,
+    pub engine_credential:Option<&'a super::acceptance_credential::EngineCredential>,
 }
 pub struct ManagedEngine {
     process: OwnedHandle,
@@ -502,8 +503,18 @@ impl ManagedEngine {
         if let Some(worker) = spec.previous_worker {
             environment.insert("AGENT_HARNESS_PREVIOUS_WORKER", worker.into());
         }
-        let mut env_block = vec![];
+        struct PrivateEnvironment(Vec<u16>);
+        impl std::ops::Deref for PrivateEnvironment{type Target=Vec<u16>;fn deref(&self)->&Vec<u16>{&self.0}}
+        impl std::ops::DerefMut for PrivateEnvironment{fn deref_mut(&mut self)->&mut Vec<u16>{&mut self.0}}
+        impl Drop for PrivateEnvironment{fn drop(&mut self){for unit in &mut self.0{unsafe{std::ptr::write_volatile(unit,0)}}std::sync::atomic::compiler_fence(std::sync::atomic::Ordering::SeqCst);}}
+        let mut env_block = PrivateEnvironment(vec![]);
         for (key, value) in environment {
+            // This fixed value exists only on the exact model engine launch spec.
+            // Insert directly into the Windows block without a copied String or env map.
+            if key=="SystemRoot"{if let Some(credential)=spec.engine_credential{
+                env_block.extend("DEEPSEEK_API_KEY=".encode_utf16());
+                env_block.extend(credential.engine_bytes().iter().map(|byte|u16::from(*byte)));env_block.push(0);
+            }}
             env_block.extend(wide(OsStr::new(&format!("{key}={value}")))?);
         }
         env_block.push(0);
@@ -546,7 +557,7 @@ impl ManagedEngine {
             pid: 0,
             tid: 0,
         };
-        if unsafe {
+        let created=unsafe {
             CreateProcessW(
                 program.as_ptr(),
                 command.as_mut_ptr(),
@@ -560,9 +571,14 @@ impl ManagedEngine {
                 &startup.startup,
                 &mut info,
             )
-        } == 0
+        };
+        // Windows retains its own environment in the exact child until process exit.
+        // Clear our transient block before any subsequent error/metadata handling.
+        let creation_error=if created==0{Some(io::Error::last_os_error())}else{None};
+        drop(env_block);
+        if created == 0
         {
-            return Err(io::Error::last_os_error());
+            return Err(creation_error.unwrap_or_else(||io::Error::other("managed_spawn_refused")));
         }
         let process = OwnedHandle(info.process);
         let primary_thread = OwnedHandle(info.thread);

@@ -323,7 +323,7 @@ export function screenTests(): void {
         // the child session is also a row of the sidebar: the link under test is the one in the settings dialog
         const child = await waitFor(() => within(within(document.body).getByRole("dialog")).getByText(/Sub-agent: delegate it/));
         const childId = (await connection.client.sessions.children({ sessionId: session.id })).items[0]!.id;
-        expect(child.closest("a")?.getAttribute("href")).toBe(`#/sessions/${childId}`);
+        expect(child.closest("a")?.getAttribute("href")).toBe(`#/sessions/${childId}?placement=right`);
       });
     });
 

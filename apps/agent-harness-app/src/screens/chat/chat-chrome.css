@@ -20,9 +20,11 @@
   padding-inline: calc((var(--chrome-height) - var(--chrome-control-height)) / 2);
 }
 
-@media (min-width: 1024px) {
-  /* The measured dock and transcript padding stay unchanged. Its decorative
-     apron fades the history into the readable composer without taking input. */
+/* The apron: a decorative fade of the history into the readable composer, never taking input. It belongs to its own chat pane: it is a child of the composer
+   dock, which is absolute (inset-x-0) in the pane's own relative transcript column, so its width is the pane's, in a split pane as on the full page. The
+   switch is the pane's width (the `chat` size container of ChatScreen), not the window's: a window-wide media query put it on a narrow split pane of a wide
+   window and left it off a wide pane of a narrow one. The measured dock and transcript padding stay unchanged. */
+@container chat (min-width: 36rem) {
   .chat-transcript-column > [data-slot="composer-dock"]::before {
     content: "";
     position: absolute;

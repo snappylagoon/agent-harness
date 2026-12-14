@@ -471,6 +471,7 @@ export async function deleteWithFacts(env: SessionEnv, sessionId: string, blobs:
 
 /** A session waiting on a person, or with a turn in flight, is not deleted. */
 async function refuseWhileBusy(env: SessionEnv, session: Session): Promise<void> {
+  if ((await env.uow.browserAutomation.list("page", session.id, 200)).some(record => record.kind === "page" && record.cleanup.phase !== "confirmed")) throw new SessionConflict(AiErrorCode.VersionConflict, "confirm exact native browser page cleanup before deleting this session");
   if (await env.uow.automationRuns.hasActive(session.id) || await env.uow.automationArtifacts.hasPending(session.id)) throw new SessionConflict(AiErrorCode.VersionConflict, "cancel active automation and reconcile artifact staging before deleting this session");
   if (session.state === SessionState.Suspended) {
     throw new SessionConflict("session_state", "cancel the waiting turn before deleting its session");

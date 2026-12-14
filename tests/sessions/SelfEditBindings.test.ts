@@ -33,8 +33,9 @@ import { world, runGit, CANARY, cleanupSelfEditRunFixtures } from "./SelfEditRun
 
 afterEach(cleanupSelfEditRunFixtures);
 
-test.each(["full_access", "command_denied", "retained_denial", "retained_manual", "policy_missing", "policy_malformed", "policy_mismatched", "policy_altered", "turn_command_denied", "manual_declined", "approval_cancelled", "canary_quarantined", "committed_cancel", "missing_context", "stale_attempt"] as const)("real parent journal binding enforces %s before the native gate", async mode => {
+test.each(["full_access", "foreign_delegate", "command_denied", "retained_denial", "retained_manual", "policy_missing", "policy_malformed", "policy_mismatched", "policy_altered", "turn_command_denied", "manual_declined", "approval_cancelled", "canary_quarantined", "committed_cancel", "missing_context", "stale_attempt"] as const)("real parent journal binding enforces %s before the native gate", async mode => {
   if (process.platform !== "win32") return;
+  const beforeChild = mode.startsWith("policy_") || mode === "foreign_delegate";
   const began = Date.now(), progress = (step: string) => console.log(`[binding:${mode}] ${step} ${Math.round((Date.now() - began) / 1000)}s`);
   const nativeRoot = mkdtempSync(join(tmpdir(), "selfedit-binding-native-")), binary = join(nativeRoot, "lease.exe");
   const compile = Bun.spawnSync(["rustc", "--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 20000, stdout: "pipe", stderr: "pipe", windowsHide: true });
@@ -73,21 +74,21 @@ test.each(["full_access", "command_denied", "retained_denial", "retained_manual"
       const permission = { step, context: current, toolUseId: pendingId, approval };
       const authorized = await authorizePendingTool(permission); current = await startAuthorizedTool(permission, authorized);
       progress("delegating-through-journal");
-      if (mode.startsWith("policy_")) {
+      if (beforeChild) {
         const path = join(dirname(receipt.execution.storagePath), "parent-policy.json");
         if (mode === "policy_missing") rmSync(path);
         else if (mode === "policy_malformed") writeFileSync(path, "synthetic malformed receipt");
-        else {
+        else if (mode !== "foreign_delegate") {
           const sealed = JSON.parse(readFileSync(path, "utf8"));
           if (mode === "policy_mismatched") { sealed.policy.scope.jobId = "foreign-job"; sealed.sha256 = createHash("sha256").update(JSON.stringify(sealed.policy)).digest("hex"); }
           else sealed.policy.permissions.mode = AiPermissionMode.Autonomous;
           writeFileSync(path, JSON.stringify(sealed));
         }
-        await expect(runs.run({ ...template, fence: await readJob() })).rejects.toThrow("Original parent policy receipt");
+        await expect(runs.run({ ...template, fence: await readJob(), ...(mode === "foreign_delegate" ? { delegate: { ...template.delegate, delegate: { ...template.delegate.delegate, agent: parentAgent } } } : {}) })).rejects.toThrow(mode === "foreign_delegate" ? "Configured parent delegate differs" : "Original parent policy receipt");
         expect(await unit.sessions.childrenOf(w.session.id)).toHaveLength(0); await unit.commit();
-        current = await finishAuthorizedTool({ step, context: current, toolUseId: pendingId }, aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.SelfEditConflict, "Invalid original parent policy"));
+        current = await finishAuthorizedTool({ step, context: current, toolUseId: pendingId }, aiToolFailedWith(AiToolErrorKind.Denied, AiErrorCode.SelfEditConflict, "Invalid original parent binding"));
         const failed = await readJob();
-        await w.service.apply({ jobId: failed.jobId, eventId: newId(), attempt: failed.attempt, expectedRevision: failed.revision, leaseGeneration: failed.leaseGeneration, occurredAt: w.env.clock.now().toISOString(), kind: SelfEditEventKind.StepFailed, payload: { failureCode: "parent_policy_unavailable" } }); await unit.commit();
+        await w.service.apply({ jobId: failed.jobId, eventId: newId(), attempt: failed.attempt, expectedRevision: failed.revision, leaseGeneration: failed.leaseGeneration, occurredAt: w.env.clock.now().toISOString(), kind: SelfEditEventKind.StepFailed, payload: { failureCode: "parent_binding_unavailable" } }); await unit.commit();
         expect(owner.confirmGatesStopped()).toBe(true); await w.adapter.cleanup(w.capture, receipt);
         refused = true; return finishHarness(current, step, harness.name, aiHarnessEnd(AiTurnOutcome.Failed), options.closer);
       }
@@ -132,7 +133,7 @@ test.each(["full_access", "command_denied", "retained_denial", "retained_manual"
   } } };
   try {
     const result = await executeTurn(boundEnv, { turnId: w.parentTurn.id, worker: boundEnv.worker });
-    expect(result.response.status).toBe(mode.startsWith("policy_") ? AiTurnOutcome.Failed : (mode === "committed_cancel" || mode === "approval_cancelled") ? AiTurnOutcome.Canceled : AiTurnOutcome.Completed);
+    expect(result.response.status).toBe(beforeChild ? AiTurnOutcome.Failed : (mode === "committed_cancel" || mode === "approval_cancelled") ? AiTurnOutcome.Canceled : AiTurnOutcome.Completed);
     expect(JSON.stringify(result.response)).not.toContain(CANARY); expect(JSON.stringify(result.response)).not.toContain(Buffer.from(CANARY).toString("base64"));
     if (mode === "committed_cancel" || mode === "approval_cancelled") expect(cancellationDelay).toBeLessThan(5000);
     expect(refused).toBe(mode !== "full_access"); expect(gateAsks).toBe((mode === "manual_declined" || mode === "approval_cancelled" || mode === "retained_manual") ? 1 : 0);
@@ -140,8 +141,8 @@ test.each(["full_access", "command_denied", "retained_denial", "retained_manual"
     else { expect(nativeReceiptId).toBeNull(); expect(existsSync(receipt.execution.storagePath)).toBe(mode === "canary_quarantined" || mode === "committed_cancel"); }
     expect(runGit(["rev-parse", "HEAD"], w.base)).toBe(sourceHead); expect(existsSync(receipt.env.destinationPath)).toBe(false); expect(failures).toEqual([]);
     const parentCalls = await unit.toolCalls.ofTurn(w.parentTurn.id);
-    expect(parentCalls.find(call => call.callId === template.delegate.callId)?.state).toBe(mode.startsWith("policy_") ? AiToolCallState.Failed : AiToolCallState.Succeeded);
-    if (mode.startsWith("policy_")) { expect(await unit.sessions.childrenOf(w.session.id)).toHaveLength(0); return; }
+    expect(parentCalls.find(call => call.callId === template.delegate.callId)?.state).toBe(beforeChild ? AiToolCallState.Failed : AiToolCallState.Succeeded);
+    if (beforeChild) { expect(await unit.sessions.childrenOf(w.session.id)).toHaveLength(0); return; }
     expect((await unit.sessions.childrenOf(w.session.id))[0]?.parentCallId).toBe(template.delegate.callId);
     const gateCall = parentCalls.find(call => call.toolUseId === "gate");
     expect(gateCall).toBeDefined(); expect(JSON.stringify(gateCall)).not.toContain(CANARY);

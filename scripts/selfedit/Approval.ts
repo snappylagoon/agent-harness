@@ -29,7 +29,9 @@ export type ApprovalRequest = {
   protectedTouched: string[];
   diffStat: { files: number; insertions: number; deletions: number };
   reasons: string[];
+  context?: ApprovalContext;
 };
+export type ApprovalContext = { sessionId: string; jobId: string; attempt: number; baseSha: string; candidateSha: string; mergeSha: string; treeSha: string; artifactDigest: string; policyDigest: string };
 
 /** Where the question goes and the answer comes from. `wait` resolves `null` when nothing came in `timeoutMs`. */
 export type ApprovalChannel = {
@@ -38,6 +40,7 @@ export type ApprovalChannel = {
 };
 
 export type ApprovalDeps = {
+  context?: ApprovalContext;
   bundle: ProofBundle;
   policy: SelfEditPolicy;
   channel: ApprovalChannel;
@@ -54,6 +57,8 @@ export type ApprovalOutcome = { approved: boolean; approval: Approval; bundle: P
 /** The wire object of the request event (snake_case on the bus). */
 export function requestData(request: ApprovalRequest): Record<string, unknown> {
   return {
+    ...(request.context === undefined ? {} : { session_id: request.context.sessionId, job_id: request.context.jobId, attempt: request.context.attempt,
+      evidence: { base_sha: request.context.baseSha, candidate_sha: request.context.candidateSha, merge_sha: request.context.mergeSha, tree_sha: request.context.treeSha, artifact_digest: request.context.artifactDigest, policy_digest: request.context.policyDigest } }),
     approval_id: request.approvalId,
     sha: request.sha,
     gates: request.gates,
@@ -73,6 +78,7 @@ export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutco
   } else {
     const approvalId = deps.newId();
     await deps.channel.publish({
+      ...(deps.context === undefined ? {} : { context: deps.context }),
       approvalId,
       sha: bundle.sha,
       gates: bundle.gates.map((gate) => ({ id: gate.id, status: gate.status })),

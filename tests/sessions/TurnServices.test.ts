@@ -72,3 +72,18 @@ test("closing a generation rolls back an in-flight callback and refuses its queu
   expect((await uow.sessions.get(scope.sessionId))!.title).toBe(before);
   await uow.commit();
 });
+
+test("an extracted borrowed method is revoked before a later callback in the same generation", async () => {
+  const { uow, owner, scope } = await fixture();
+  owner.activate();
+  let write: typeof uow.sessions.setTitle | undefined;
+  await owner.services.run(scope, async env => {
+    write = env.uow.sessions.setTitle;
+    await write(scope.sessionId, "inside callback", null);
+  });
+  expect(() => write!(scope.sessionId, "outside callback", null)).toThrow();
+  await owner.services.run(scope, async env => {
+    expect(() => write!(scope.sessionId, "another callback", null)).toThrow();
+    expect((await env.uow.sessions.get(scope.sessionId))!.title).toBe("inside callback");
+  });
+});

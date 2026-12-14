@@ -36,12 +36,19 @@ export function turnServices(env: SessionEnv, journal: SessionJournal, sessionId
         // A callback borrows repositories, never the owner's commit/rollback or a second transaction.
         const revoked: (() => void)[] = [];
         const repositories = new Map<PropertyKey, object>();
+        const method = (member: (...args: unknown[]) => unknown, target: object): object => {
+          const callable = Proxy.revocable(member, {
+            apply(fn, _receiver, args) { check(); return Reflect.apply(fn, target, args); },
+          });
+          revoked.push(callable.revoke);
+          return callable.proxy;
+        };
         const borrow = (value: object): object => {
           const proxy = Proxy.revocable(value, {
             get(target, key) {
               check();
               const member = Reflect.get(target, key);
-              return typeof member === "function" ? (...args: unknown[]) => { check(); return member.apply(target, args); } : member;
+              return typeof member === "function" ? method(member, target) : member;
             },
           });
           revoked.push(proxy.revoke);
@@ -58,7 +65,7 @@ export function turnServices(env: SessionEnv, journal: SessionJournal, sessionId
               if (!repositories.has(key)) repositories.set(key, borrow(member));
               return repositories.get(key);
             }
-            return typeof member === "function" ? member.bind(target) : member;
+            return typeof member === "function" ? method(member, target) : member;
           },
         });
         const borrowed = Object.create(env) as SessionEnv;

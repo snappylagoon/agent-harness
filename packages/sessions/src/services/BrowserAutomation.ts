@@ -3,7 +3,7 @@ import { browserNavigationAuthority, browserControllerReference, browserPageRele
 import type { BrowserAction, BrowserActionReceipt, BrowserControllerReference, BrowserNavigationAuthority, BrowserPageRelease } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused, SessionConflict, SessionForbidden } from "../Errors";
-import { nextBrowserAction, type BrowserGrant, type BrowserPage, type BrowserActionRecord, type BrowserAutomationRecord, type BrowserReadyPage } from "../browser/State";
+import { browserCaptureId, nextBrowserAction, type BrowserGrant, type BrowserPage, type BrowserActionRecord, type BrowserAutomationRecord, type BrowserReadyPage } from "../browser/State";
 import { defaultContentHash } from "./DocumentVersions";
 import { loadSession, type SessionEnv } from "./Support";
 
@@ -167,7 +167,10 @@ export async function acceptBrowserReceipt(env: SessionEnv, value: BrowserAction
     if (receipt.currentPage.pageEpoch < expected || receipt.currentPage.pageEpoch === expected && page.state.prior !== null && receipt.currentPage.documentId !== page.state.prior.page.documentId) return null;
   }
   const saved = await save(env, { ...action, state: nextBrowserAction(action.state, { kind: "receipt", receipt }) });
-  if (saved.state.phase === "capture_pending") return saved;
+  if (saved.state.phase === "capture_pending") {
+    await env.uow.browserAutomation.add({ kind: "capture", id: browserCaptureId(action.id), tenant: action.tenant, sessionId: action.sessionId, callerId: action.callerId, requestId: action.id, pageId: action.pageId, actionId: action.id, identity: { ...action.request.identity }, candidate: { ...saved.state.receipt.capture }, nativeRelease: "pending", state: { phase: "awaiting_bytes" }, revision: 1, createdAt: at(env), updatedAt: at(env) });
+    return saved;
+  }
   let state: BrowserPage["state"];
   if (receipt.kind === "closed") state = { phase: "closed", reason: "closed" };
   else if (receipt.kind === "uncertain") state = { phase: "uncertain", page: page.state.prior?.page ?? null };

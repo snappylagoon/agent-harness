@@ -16,6 +16,7 @@ const key = (text: string): string => createHash("sha256").update(text).digest("
 test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async () => {
   const root = mkdtempSync(join(tmpdir(), "desktop-controller-")), deployment = join(root, "deployment"), helper = join(root, "owner.exe"), nativeClient = join(root, "client.exe");
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
+  let failed = false;
   try {
     for (const [source, out] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", nativeClient]]) {
       const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", out!], { timeout: 20000, windowsHide: true });
@@ -79,10 +80,10 @@ test.skipIf(process.platform !== "win32")("actual bundled bootstrap controller r
     expect(await main(["CONTROLLER_OBSERVE", controllerKey])).toStartWith("RUNNING ");
     expect(await main(["OBSERVE", key(launchId)])).toStartWith("RUNNING ");
     reader.releaseLock();
-  } finally {
+  } catch (error) { failed = true; throw error; } finally {
     await manager?.close();
     if (child && child.exitCode === null) { child.stdin.write("QUIT\n"); child.stdin.end(); await withTimeout(12, () => child!.exited, () => new Error("STALE: native desktop shutdown")); }
-    if (child) expect(child.exitCode).toBe(0);
-    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+    if (child && !failed) expect(child.exitCode).toBe(0);
+    if (child?.exitCode === 0) rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }, 90000);

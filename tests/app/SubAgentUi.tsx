@@ -110,13 +110,22 @@ export function subAgentTests(): void {
       await waitFor(() => expect(rows(tree)).toHaveLength(4));
     });
 
-    test("a row opens that child's session and the menu closes", async () => {
+    test("a row splits the dock to the right with that child's session and the menu closes", async () => {
       const ui = await swarm();
       const tree = await openTree(ui);
       const link = within(rows(tree)[0]!).getByText("Survey the sources").closest("a")!;
-      expect(link.getAttribute("href")).toBe(`#/sessions/${ui.children[0]!.id}`);
+      expect(link.getAttribute("href")).toBe(`#/sessions/${ui.children[0]!.id}?placement=right`);
       fireEvent.click(link);
       await waitUntilGone(() => body().queryByRole("dialog", { name: "Sub-agents" }));
+    });
+
+    test("a row's More options menu offers Open here, Split right and Split down", async () => {
+      const ui = await swarm();
+      const tree = await openTree(ui);
+      const more = within(rows(tree)[0]!).getByRole("button", { name: /More options for researcher/ });
+      fireEvent.click(more);
+      const menu = await waitFor(() => body().getByRole("menu"));
+      expect(within(menu).getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Open here", "Split right", "Split down"]);
     });
   });
 

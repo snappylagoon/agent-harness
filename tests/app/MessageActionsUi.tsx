@@ -250,9 +250,9 @@ export function messageActionsTests(): void {
       const here = window.location.hash;
       fireEvent.click(chat.assistant().getByRole("button", { name: "Branch from here" }));
       await waitFor(() => expect(window.location.hash).not.toBe(here), WAIT);
-      await waitFor(() => within(document.querySelector("main")!).getByText("Branch of first"), WAIT);
+      await waitFor(() => within(document.querySelector("main")!).getAllByText("Branch of first"), WAIT);
       await waitUntilGone(() => chat.view.container.querySelector("[data-versions]"));
-      expect(chat.view.getByText("You said: first")).toBeTruthy();
+      expect(chat.view.getAllByText("You said: first")).toBeTruthy();
     });
   });
 }

@@ -57,7 +57,7 @@ export function sidebarTests(): void {
       expect(names(navigation().querySelector("header")!)).toEqual(["Home"]);
       expect(names(navigation().children[1]!)).toEqual(["New session", "Chats", "Projects"]);
       expect(names(navigation().querySelector("footer")!)).toEqual(["Notifications", "Settings"]);
-      expect(within(navigation()).getByLabelText("Home").getAttribute("href")).toBe("#/sessions");
+      expect(within(navigation()).getByLabelText("Home").getAttribute("href")).toBe("#/chats");
       expect(within(navigation()).getByLabelText("Settings").getAttribute("aria-current")).toBe("page");
       expect(navigation().style.width).toBe("40px");
       expect([handle().getAttribute("role"), handle().getAttribute("aria-orientation"), handle().getAttribute("aria-valuemin"), handle().getAttribute("aria-valuemax"), handle().tabIndex]).toEqual(["separator", "vertical", "40", "160", 0]);
@@ -66,10 +66,11 @@ export function sidebarTests(): void {
     test.each(["Chats", "Projects"])("%s leaves settings and selects the real sidebar segment", async (name) => {
       open("#/settings");
       fireEvent.click(await within(document.body).findByRole("button", { name }));
-      await waitFor(() => within(sidebar()).getByLabelText("Search session list"));
-      expect(within(navigation()).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true");
-      expect(window.localStorage.getItem("agent-harness-app.sidebar.segment")).toBe(name.toLowerCase());
-      expect(within(sidebar()).queryByRole("button", { name: /^Project:/ }) !== null).toBe(name === "Projects");
+      // Chats lists the sessions; Projects with none chosen opens the project list, whose sidebar has no session search
+      if (name === "Chats") await waitFor(() => within(sidebar()).getByLabelText("Search session list"));
+      await waitFor(() => expect(within(navigation()).getByRole("button", { name }).getAttribute("aria-pressed")).toBe("true"));
+      expect(window.location.hash.startsWith(`#/${name.toLowerCase()}`)).toBe(true); // the segment is the route, not a stored choice
+      expect(within(sidebar()).queryByLabelText("Search session list") !== null).toBe(name === "Chats");
     });
 
     test("expansion removes tooltip triggers, including focus, and leaves content sidebar width alone", async () => {
@@ -200,7 +201,7 @@ export function sidebarTests(): void {
       const link = await waitFor(() => within(sidebar()).getByText("Beta").closest("a")!);
       expect(link.getAttribute("href")).toBe(`#/sessions/${ids["Beta"]}`);
       fireEvent.click(link);
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${ids["Beta"]}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${ids["Beta"]}`));
       await waitFor(() => expect(within(sidebar()).getByText("Beta").closest("a")!.getAttribute("aria-current")).toBe("page"));
     });
 
@@ -208,7 +209,7 @@ export function sidebarTests(): void {
       const ui = open("#/models");
       fireEvent.click(await within(document.body).findByLabelText("New session"));
       await waitFor(() => ui.view.getByLabelText("Message"));
-      await waitFor(() => expect(window.location.hash).toBe("#/sessions"));
+      await waitFor(() => expect(window.location.hash).toBe("#/chats/new"));
     });
 
     test("with no session the list says so", async () => {
@@ -359,11 +360,16 @@ export function sidebarTests(): void {
       throw new Promise(() => undefined);
     };
     const suspended = routes.map((route) => ({ ...route, element: () => <Never /> }));
-    const paths = (path: string): string => path.replace(/:\w+/g, "x");
+    // workspace routes resolve their session and project before they render, so the params name real ones
+    const paths = (path: string, ids: { project: string; chat: string; projectChat: string }): string => path.replace(/:projectId/g, ids.project).replace(/:sessionId/g, path.includes("/projects/") ? ids.projectChat : ids.chat);
 
-    test.each(routes.filter((route) => route.id !== "sessions-all").map((route) => [route.id, route.fullBleed === true, route.path] as const))("the %s route (full bleed: %p) has the page gutters around its skeleton, once", async (_id, _fullBleed, path) => {
-      window.location.hash = paths(path).replace(/^/, "#");
-      const view = render(<App connection={demoConnection()} table={suspended} />);
+    test.each(routes.filter((route) => route.id !== "sessions-all" && route.id !== "chat") /* the legacy /sessions/:id address redirects to its workspace and never renders */.map((route) => [route.id, route.fullBleed === true, route.path] as const))("the %s route (full bleed: %p) has the page gutters around its skeleton, once", async (_id, _fullBleed, path) => {
+      const connection = demoConnection();
+      const { client } = connection;
+      const project = (await client.projects.create({ name: "Gutters" })).id;
+      const ids = { project, chat: (await client.sessions.create({ title: "Chat" })).session.id, projectChat: (await client.sessions.create({ title: "Project chat", project })).session.id };
+      window.location.hash = `#${paths(path, ids)}`;
+      const view = render(<App connection={connection} table={suspended} />);
       const skeleton = await view.findByRole("status", { name: "Loading" });
       const padded: Element[] = [];
       for (let node: Element | null = skeleton; node !== null && node !== view.container; node = node.parentElement) {
@@ -383,6 +389,7 @@ export function sidebarTests(): void {
       const lead = (await client.sessions.create({ title: "Lead", ...(project === null ? {} : { project: project.id }) })).session.id;
       await client.turns.start({ sessionId: lead, message: "delegate it" });
       const child = await waitFor(async () => (await client.sessions.delegates({ sessionId: lead })).items[0]!.id, { timeout: 3000 });
+      const base = project === null ? "/chats" : `/projects/${project.id}`;
       open(`#/sessions/${lead}`, connection);
       const nested = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sub-agents" }), { timeout: 5000 });
       expect(within(sidebar()).getAllByRole("list", { name: "Sub-agents" })).toHaveLength(1);
@@ -390,7 +397,7 @@ export function sidebarTests(): void {
       const parent = nested.closest("li")!.querySelector("a")!;
       const disclosure = within(sidebar()).getByRole("button", { name: "Collapse 1 sub-agent of Lead" });
       fireEvent.click(disclosure);
-      expect(window.location.hash).toBe(`#/sessions/${lead}`);
+      expect(window.location.hash).toBe(`#${base}/sessions/${lead}`);
       expect(parent.getAttribute("aria-current")).toBe("page");
       expect(nested.querySelector("button")).toBeNull();
       fireEvent.click(disclosure);
@@ -400,7 +407,7 @@ export function sidebarTests(): void {
       expect(within(row).getByText(/Done|Idle|Working/)).toBeTruthy();
       fireEvent.click(within(row).getByRole("button"));
       await waitFor(() => expect(within(sidebar()).getByRole("list", { name: "Sub-agents" }).querySelector("[aria-current=page]")).not.toBeNull());
-      expect(window.location.hash).toBe(`#/sessions/${child}`); // on the dock the address follows the focused pane, the agent's
+      expect(window.location.hash).toBe(`#${base}/sessions/${child}`); // on the dock the address follows the focused pane, the agent's
     });
 
     test("with the sub-agent's tab shown, the chat's own row is selectable again: a click shows its Chat tab and marks it, not the sub-agent", async () => {

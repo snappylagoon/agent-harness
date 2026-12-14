@@ -12,6 +12,7 @@ import { InboxButton } from "../features/notifications/Inbox";
 import { focusComposer } from "../features/sidebar/FocusComposer";
 import { Tip, TooltipGroup } from "../features/sidebar/Tip";
 import type { RouteDef } from "../router/Router";
+import { keepSheetForNextArrivalAt } from "./SheetKeep";
 import { Link, matchRoute, navigate, useHashPath } from "../router/Router";
 
 const controlClass = "flex h-(--chrome-control-height) w-full shrink-0 items-center rounded-lg text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-sidebar-accent-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground aria-pressed:bg-sidebar-accent aria-pressed:text-sidebar-accent-foreground";
@@ -50,6 +51,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
           {[{ path: CHATS_PATH, label: engine.t("app.shell.chats"), Icon: MessageCircle }, { path: PROJECTS_PATH, label: engine.t("app.shell.projects"), Icon: FolderClosed }].map((one) => {
             const Icon = one.Icon;
             return <div key={one.path}>{tip(one.label, <Button variant="ghost" aria-label={one.label} aria-pressed={navigation?.state.phase === "ready" && (navigation.state.target === one.path || navigation.state.target.startsWith(`${one.path}/`) || navigation.state.target.startsWith(`${one.path}?`))} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
+              if (isMobile) keepSheetForNextArrivalAt(one.path);
               navigate(one.path);
               if (isMobile) setOpenMobile(true); else setOpen(true);
             }}><span className={iconClass}><Icon aria-hidden="true" /></span>{label(one.label)}</Button>)}</div>;

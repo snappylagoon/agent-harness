@@ -150,7 +150,7 @@ export function subAgentTests(): void {
       const badge = within(rows(tree)[1]!).getByRole("link", { name: /Approval needed/ });
       expect(badge.getAttribute("href")).toBe(`#/sessions/${waiting.id}`);
       fireEvent.click(badge);
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${waiting.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${waiting.id}`));
       await waitFor(() => body().getByRole("region", { name: "Approval for write_note" }));
       expect(body().getAllByRole("region", { name: /Approval for/ })).toHaveLength(1);
     });

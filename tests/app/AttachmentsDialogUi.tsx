@@ -23,7 +23,9 @@ async function seed(names: readonly string[] = ["zoo.txt", "old.txt"]) {
   }
   window.location.hash = `#/sessions/${session.id}`;
   const view = render(<App connection={connection} />);
-  return { connection, view, hash: window.location.hash };
+  const hash = `#/chats/sessions/${session.id}`; // the legacy address is replaced by the workspace address once the session resolved
+  await waitFor(() => expect(window.location.hash).toBe(hash));
+  return { connection, view, hash };
 }
 
 const body = () => within(document.body);

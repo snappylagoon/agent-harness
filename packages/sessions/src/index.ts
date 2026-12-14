@@ -33,7 +33,7 @@ export * from "./records";
 // What a host passes the services and what a memory search takes (docs/HOST.md). The operations are the `./services` entry; the ports
 // are internal, except the unit of work a program is handed.
 export { canAdminTenant } from "./Access";
-export { StaticAgentSource, builtAgent } from "./Agents";
+export { StaticAgentSource, builtAgent, isBuiltAgent } from "./Agents";
 export type { AgentForOptions, IAgentSource } from "./Agents";
 export type { TurnServices } from "./TurnServices";
 export type { ReadingSink } from "./Spec";

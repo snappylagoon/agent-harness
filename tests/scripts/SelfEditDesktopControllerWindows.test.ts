@@ -9,11 +9,13 @@ import { swapDigest } from "../../scripts/selfedit/SwapFiles";
 import { runSwapProcess } from "../../scripts/SelfEditSwap";
 import { withTimeout } from "@agent-harness/core/Async";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
+import { selfEditDeploymentId } from "@agent-harness/core";
+import { parseManagedDirectories } from "../../scripts/selfedit/ManagedOwner";
 
 const hex = (text: string): string => Buffer.from(text).toString("hex");
 const unhex = (text: string): string => Buffer.from(text, "hex").toString("utf8");
 const key = (text: string): string => createHash("sha256").update(text).digest("hex");
-test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"] as const)("%s: actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async tier => {
+test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody", "damaged_companion", "generation_file_as_directory"] as const)("%s: actual bundled bootstrap controller requires native desktop SDK ACK before release and survives page close", async tier => {
   const root = mkdtempSync(join(tmpdir(), "desktop-controller-")), deployment = join(root, "deployment"), helper = join(root, "owner.exe"), nativeClient = join(root, "client.exe");
   let child: Bun.Subprocess<"pipe", "pipe", "pipe"> | undefined, manager: ManagedSidecarManager | undefined;
   let failed = false;
@@ -22,7 +24,7 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
       const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", out!], { timeout: 20000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
-    for (const [source, name] of [[tier === "baseline" ? "scripts/selfedit/DesktopControllerEntry.ts" : "tests/scripts/fixtures/ManagedControllerCustody.ts", "driver"], [`apps/${HARNESS_NAME}-api/src/Sidecar.ts`, "engine"]]) {
+    for (const [source, name] of [[tier === "controller_custody" ? "tests/scripts/fixtures/ManagedControllerCustody.ts" : "scripts/selfedit/DesktopControllerEntry.ts", "driver"], [`apps/${HARNESS_NAME}-api/src/Sidecar.ts`, "engine"]]) {
       const built = Bun.spawnSync([process.execPath, "--no-env-file", "scripts/BuildSidecar.ts", source!, join(root, `${name}.js`), "--script", "--minify"], { timeout: 30000, windowsHide: true });
       if (built.exitCode !== 0) throw new Error(built.stderr.toString());
     }
@@ -31,6 +33,7 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
       return { program: manifest.runtime.program as string, programDigest: manifest.runtime.digest as string, script: path, scriptDigest: manifest.entry.digest as string, assets: manifest.assets as { path: string; digest: string; bytes: number }[] };
     };
     const driver = load("driver"), engine = load("engine"), buildId = JSON.parse(readFileSync(`${engine.script}.manifest.json`, "utf8")).buildId as string;
+    if(tier==="damaged_companion"){if(engine.assets.length===0)throw new Error("actual_engine_companion_required");engine.assets[0]!.digest="0".repeat(64);}
     child = Bun.spawn([nativeClient, helper, join(root, "source"), deployment], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe" });
     const reader = child.stdout.getReader(); let pending = "";
     const line = () => withTimeout(20, async () => {
@@ -42,13 +45,28 @@ test.skipIf(process.platform !== "win32").each(["baseline", "controller_custody"
     expect(lease[0]).toBe("LEASE");
     const main = (fields: string[]) => send(`MAIN ${sourceGeneration} ${generation} ${hex(fields.join("\t"))}`);
     const roots = (await main(["ROOTS"])).split(" ");
-    const resource = { pipeName: pipe, owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceRoot: unhex(roots[1]!), deploymentRoot: unhex(roots[2]!), sourceFileId: roots[3], deploymentFileId: roots[4], sourceGeneration, generation };
+    const directories = parseManagedDirectories(await main(["DIRECTORIES"]));
+    const directoryFileId = tier === "generation_file_as_directory" ? roots[4]! : directories.deploymentDirectoryFileId;
+    const resource = { pipeName: pipe, owner: { pid: Number(lease[1]), createdAt: lease[2]! }, sourceRoot: unhex(roots[1]!), deploymentRoot: unhex(roots[2]!), sourceFileId: roots[3], deploymentFileId: roots[4], sourceGeneration, generation,
+      sourceDirectoryFileId: directories.sourceDirectoryFileId, deploymentDirectoryFileId: directoryFileId, deploymentId: selfEditDeploymentId(directoryFileId) };
     const common = { version: 1, tier: "trusted_bun_script", clientTier: "desktop", helper: { program: helper, digest: swapDigest(helper) }, driver, engine, resource };
     const controllerId = "actual-script-controller", controllerKey = key(controllerId);
     const args = ["--no-install", "--no-env-file", driver.script];
     const started = (await main(["CONTROLLER_START", controllerKey, hex(driver.program), hex(deployment), String(args.length), ...args.map(hex), hex(JSON.stringify({ ...common, stage: { kind: "prepared" } }))])).split(" ");
     expect(started[0]).toBe("CONTROLLER");
     const ready = await send(`WAIT ${controllerKey} READY`);
+    if (tier === "damaged_companion" || tier === "generation_file_as_directory") {
+      expect(ready).toBe("REFUSED");
+      const failures = readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => JSON.parse(readFileSync(join(deployment,name),"utf8")));
+      expect(failures).toEqual([{ event: "desktop_controller_refused", code: tier === "damaged_companion" ? "desktop_artifact_digest_invalid" : "desktop_directory_identity_invalid" }]);
+      const stopped = await withTimeout(3, async () => {
+        for (;;) { const observation = await main(["CONTROLLER_OBSERVE", controllerKey]); if (!observation.startsWith("RUNNING ")) return observation; await Bun.sleep(10); }
+      }, () => new Error("STALE: refused controller stop"));
+      expect(stopped).toStartWith("STOPPED ");
+      expect(await main(["OBSERVE", key("actual-script-engine")])).toBe("REFUSED");
+      expect(readdirSync(deployment).some(name => name.startsWith("engine-"))).toBe(false);
+      reader.releaseLock(); return;
+    }
     if (!ready.startsWith("CONTROLLER ")) throw new Error(readdirSync(deployment).filter(name => name.endsWith(".refusal.json")).map(name => readFileSync(join(deployment,name),"utf8")).join(";") || "controller_ready_refused_without_diagnostic");
     const launchId = "actual-script-engine", connectionRef = "native:actual-script", engineArgs = ["--no-install", "--no-env-file", engine.script, "--data", join(deployment, "data")];
     const birth = (await main(["LAUNCH_BOOTSTRAP", key(launchId), hex(engine.program), hex(deployment), hex(connectionRef), hex("agha_launch_synthetic_controller_6159"), "", String(engineArgs.length), ...engineArgs.map(hex)])).split(" ");

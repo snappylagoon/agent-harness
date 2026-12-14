@@ -1,7 +1,7 @@
 //! Compiled fixed resource installation. No runtime manifest/record/environment selector.
 use crate::{desktop_bootstrap::{DesktopInstall, ScriptAsset, ScriptInstall}, managed_desktop::NativeDesktopState, reviewed_artifact::ReviewedArtifact};
 use serde::Deserialize;
-use std::{io, path::Path};
+use std::{io, path::{Path,PathBuf}};
 
 static MANIFEST: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/managed-install.json"));
 #[derive(Deserialize)]
@@ -23,6 +23,9 @@ fn installation(resources:&Path,data:&Path,bytes:&[u8])->io::Result<DesktopInsta
     let manifest:Manifest=serde_json::from_slice(bytes).map_err(|_|failure())?;
     if manifest.version!=1||manifest.tier!="trusted_bun_script"||manifest.directory.len()!=64||!manifest.directory.bytes().all(|b|b.is_ascii_digit()||(b'a'..=b'f').contains(&b))||manifest.build_id.is_empty()||manifest.build_id.len()>128||manifest.driver.build_id!=manifest.build_id||manifest.engine.build_id!=manifest.build_id||manifest.helper.path!="owner.exe"||manifest.runtime.path!="runtime/bun.exe"||manifest.driver.entry.path!="driver/driver.js"||manifest.engine.entry.path!="engine/engine.js"{return Err(failure())}
     crate::reviewed_artifact::safe_absolute(resources)?;
+    // Tauri resource_dir is a verbatim Windows path. Preserve the same file objects,
+    // but serialize local ordinary paths at the existing trusted-script ABI boundary.
+    let resources=PathBuf::from(crate::desktop_bootstrap::script_directory(resources)?);
     let root=resources.join("managed").join(manifest.directory);
     let runtime=artifact(&root,&manifest.runtime)?;
     let script=|closure:Closure|->io::Result<ScriptInstall>{Ok(ScriptInstall{runtime:runtime.clone(),script:artifact(&root,&closure.entry)?,assets:closure.assets})};
@@ -80,7 +83,11 @@ pub(crate) fn attest_main(view:&tauri::Webview,origin:String){
         let helper=asset("owner.exe");let runtime=asset("runtime/bun.exe");let driver=asset("driver/driver.js");let engine=asset("engine/engine.js");
         let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"tier":"trusted_bun_script","buildId":"test","directory":version,"helper":helper,"runtime":runtime,"driver":{"buildId":"test","entry":driver,"assets":[]},"engine":{"buildId":"test","entry":engine,"assets":[]}})).unwrap();
         let data=root.join("data");create_restricted_root(&data).unwrap();std::fs::write(data.join("existing-record"),b"preserved").unwrap();
-        let state=load_manifest(&resources,&data,&data.join("webview"),&bytes).unwrap();
+        let canonical_resources=resources.canonicalize().unwrap();
+        let normalized=installation(&canonical_resources,&data,&bytes).unwrap();
+        assert!(!normalized.helper.path.to_str().unwrap().starts_with("\\\\?\\"));
+        assert_eq!(normalized.helper.path.canonicalize().unwrap(),bundle.join("owner.exe").canonicalize().unwrap());
+        let state=load_manifest(&canonical_resources,&data,&data.join("webview"),&bytes).unwrap();
         assert!(state.observed_registration().unwrap().is_none());
         assert_eq!(std::fs::read(data.join("existing-record")).unwrap(),b"preserved");
         assert!(std::fs::write(bundle.join("owner.exe"),b"changed").is_err());

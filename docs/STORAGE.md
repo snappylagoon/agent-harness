@@ -343,6 +343,8 @@ in its lead's unit); a unit runs its statements, commits and rollbacks one after
 records it handed out to refresh them after an atomic statement (`remember` / `refresh`). A host that wants real concurrency passes
 `openUnit: () => storage.unitOfWork()`.
 
+**Event wake-up (LISTEN/NOTIFY).** `MikroEventLog.append` follows its insert with `select pg_notify(channel, seq)` in the same transaction: the notification is delivered at commit and never on rollback. The channel is `eventChannel(schema)` (`packages/storage/src/EventWake.ts`): `ah_events`, or `ah_events_<schema>`, hashed (`ah_events_` + SHA-1) when over PostgreSQL's 63 bytes. `IStorage.eventWake(onWake, onState?)` (optional port, PostgreSQL only; `packages/storage-mikro-postgres/src/Listen.ts`) keeps one dedicated `pg` client outside the pool (`application_name` `ah_events_listener`) on LISTEN, replaces it with a growing delay when it dies and wakes once after each reconnect. `createStoredBus` uses it; see [EVENT_BUS.md](EVENT_BUS.md). SQLite and libSQL have no such port and keep the 1 s head poll.
+
 **Caveats.** A failed statement aborts the PostgreSQL transaction (SQLite lets it go on): what may fail and be survived runs in a
 `savepoint` (`addOnce`). A unit that stays open holds its row locks: end read transactions with `commit`.
 

@@ -16,3 +16,12 @@ providers:
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192, reasoning: none } } }
     models:
       - { id: openai/gpt-6-luna, lab_model: openai/gpt-6-luna, key: luna6 }
+  # Ollama on this machine: its models are discovered from the server when asked (for example qwen3.5:9b), so none are listed. A local model
+  # thinks at length: off unless asked. OLLAMA_BASE_URL and OLLAMA_CONTEXT_LENGTH, when set, replace the connection below.
+  - id: ollama
+    protocol: ollama
+    connection: { base_url: "http://localhost:11434" }
+    model_source: discovered
+    model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
+    models:
+      - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local }

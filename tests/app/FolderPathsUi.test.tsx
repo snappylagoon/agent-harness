@@ -1,0 +1,147 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
+import { chat, paste, type } from "./ComposerUi";
+
+import { App } from "@agent-harness/app/App";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { QuestionKind, PathKind, questionAskOf } from "@agent-harness/app/features/chat/ComposerContextMenuAsk";
+import type { QuestionAsk, Reply } from "@agent-harness/app/features/chat/ComposerContextMenuAsk";
+import { ComposerContextMenuQuestion } from "@agent-harness/app/features/chat/ComposerContextMenuQuestion";
+import { setNative } from "@agent-harness/app/native/Native";
+import type { PickPathOptions } from "@agent-harness/app/native/Native";
+
+// Folder paths in the composer (docs/FILES.md, "Folders named in the composer") and the `path` question, in a DOM with a fake picker.
+
+releaseDom();
+beforeEach(() => {
+  window.location.hash = "";
+});
+afterEach(() => cleanup());
+
+const DOWNLOADS = String.raw`C:\Users\U005345\Downloads`;
+const PICTURES = String.raw`C:\Users\U005345\Pictures`;
+const SENTENCE = `please identify all of the pictures in this folder "${DOWNLOADS}" and move them into the images folder "${PICTURES}"`;
+const listed = async (client: Awaited<ReturnType<typeof chat>>["client"]): Promise<string[]> => (await client.workspace.folders.list({})).items.map((folder) => folder.path);
+
+const addedNotice = (container: HTMLElement): Promise<HTMLElement> =>
+  waitFor(() => {
+    const found = container.querySelector<HTMLElement>("[data-slot=folder-added]");
+    if (found === null) throw new Error("no folder notice yet");
+    return found;
+  });
+
+describe("a folder path pasted into the composer", () => {
+  test("a chat: both folders of the sentence are given, each named with an Undo", async () => {
+    const ui = await chat(false);
+    paste(ui.box, SENTENCE);
+    const notices = await waitFor(() => {
+      const found = ui.view.container.querySelectorAll("[data-slot=folder-added]");
+      expect(found.length).toBe(2);
+      return found;
+    });
+    expect(notices[0]!.textContent).toContain("Downloads");
+    expect(notices[1]!.textContent).toContain("Pictures");
+    expect(await listed(ui.client)).toEqual(expect.arrayContaining([DOWNLOADS, PICTURES]));
+  });
+
+  test("Undo takes the folder back out and the notice goes", async () => {
+    const ui = await chat(false);
+    paste(ui.box, `in "${DOWNLOADS}"`);
+    const notice = await addedNotice(ui.view.container);
+    fireEvent.click(within(notice).getByRole("button", { name: "Undo" }));
+    await waitUntilGone(() => ui.view.container.querySelector("[data-slot=folder-added]"));
+    expect(await listed(ui.client)).not.toContain(DOWNLOADS);
+  });
+
+  test("the close button hides the notice and keeps the folder", async () => {
+    const ui = await chat(false);
+    paste(ui.box, `in "${DOWNLOADS}"`);
+    const notice = await addedNotice(ui.view.container);
+    fireEvent.click(within(notice).getByRole("button", { name: /^Dismiss/ }));
+    await waitUntilGone(() => ui.view.container.querySelector("[data-slot=folder-added]"));
+    expect(await listed(ui.client)).toContain(DOWNLOADS);
+  });
+
+  test("text with no folder path gives nothing", async () => {
+    const ui = await chat(false);
+    const before = await listed(ui.client);
+    paste(ui.box, "hello, see https://example.com/a and Downloads\\x");
+    type(ui.box, "hello");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(ui.view.container.querySelector("[data-slot=folder-added]")).toBeNull();
+    expect(await listed(ui.client)).toEqual(before);
+  });
+
+  test("in a project the folder becomes a repo of the project", async () => {
+    const demo = createDemoBackend({ validate: true });
+    const project = await demo.client.projects.create({ name: "Shop" });
+    window.location.hash = `#/projects/${project.id}/new`;
+    const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() }} />);
+    const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement, { timeout: 5000 });
+    paste(box, `in "${DOWNLOADS}"`);
+    await waitFor(() => expect(view.container.querySelector("[data-slot=folder-added]")?.textContent).toContain("project"));
+    expect((await demo.client.projects.repos.list({ projectId: project.id })).items.map((repo) => repo.path)).toContain(DOWNLOADS);
+    expect(await demo.client.workspace.folders.list({}).then((list) => list.items.map((folder) => folder.path))).not.toContain(DOWNLOADS);
+  });
+});
+
+describe("the path question", () => {
+  const ask = (kind: PathKind): QuestionAsk =>
+    questionAskOf(
+      { askId: "ask:u1", callId: "c1", turnId: "t1" },
+      { title: "Where?", questions: [{ id: "images", title: "Which is the images folder?", kind: QuestionKind.Path, params: { kind, title: "Choose the images folder", default_path: String.raw`C:\Users` } }] },
+    );
+
+  function open(question: QuestionAsk, picker?: (options: PickPathOptions) => Promise<string | null>) {
+    const answers: (readonly Reply[])[] = [];
+    const folders: string[] = [];
+    const restore = setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => [], ...(picker === undefined ? {} : { pickPath: picker }) });
+    const view = render(<ComposerContextMenuQuestion ask={question} onAnswer={async (replies) => void answers.push(replies)} onFolderChosen={async (path) => void folders.push(path)} />);
+    return { view, answers, folders, restore };
+  }
+
+  test("the button opens the picker with the model's title and start, and the chosen folder is the answer and is given", async () => {
+    const seen: PickPathOptions[] = [];
+    const { view, answers, folders, restore } = open(ask(PathKind.Folder), async (options) => (seen.push(options), PICTURES));
+    fireEvent.click(view.getByRole("button", { name: "Choose folder…" }));
+    await waitFor(() => expect((view.getByLabelText(/Path of the folder/) as HTMLInputElement).value).toBe(PICTURES));
+    expect(seen).toEqual([{ kind: "folder", title: "Choose the images folder", defaultPath: String.raw`C:\Users` }]);
+    fireEvent.click(view.getByRole("button", { name: "Send answers" }));
+    await waitFor(() => expect(answers).toEqual([[{ questionId: "images", chosen: [], custom: PICTURES }]]));
+    expect(folders).toContain(PICTURES);
+    restore();
+  });
+
+  test("a file question opens the file picker and is not given to the file tools", async () => {
+    const seen: PickPathOptions[] = [];
+    const { view, answers, folders, restore } = open(ask(PathKind.File), async (options) => (seen.push(options), String.raw`C:\Users\a.png`));
+    fireEvent.click(view.getByRole("button", { name: "Choose file…" }));
+    await waitFor(() => expect((view.getByLabelText(/Path of the file/) as HTMLInputElement).value).toBe(String.raw`C:\Users\a.png`));
+    fireEvent.click(view.getByRole("button", { name: "Send answers" }));
+    await waitFor(() => expect(answers.length).toBe(1));
+    expect(seen[0]!.kind).toBe("file");
+    expect(folders).toEqual([]);
+    restore();
+  });
+
+  test("a cancelled dialog changes nothing, and sending empty declines", async () => {
+    const { view, answers, restore } = open(ask(PathKind.Folder), async () => null);
+    fireEvent.click(view.getByRole("button", { name: "Choose folder…" }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect((view.getByLabelText(/Path of the folder/) as HTMLInputElement).value).toBe("");
+    fireEvent.click(view.getByRole("button", { name: "Send answers" }));
+    await waitFor(() => expect(answers).toEqual([[]]));
+    restore();
+  });
+
+  test("a plain web page has no dialog: the path is typed", async () => {
+    const { view, answers, folders, restore } = open(ask(PathKind.Folder));
+    expect(view.queryByRole("button", { name: "Choose folder…" })).toBeNull();
+    fireEvent.change(view.getByLabelText(/Path of the folder/), { target: { value: DOWNLOADS } });
+    fireEvent.click(view.getByRole("button", { name: "Send answers" }));
+    await waitFor(() => expect(answers).toEqual([[{ questionId: "images", chosen: [], custom: DOWNLOADS }]]));
+    expect(folders).toEqual([DOWNLOADS]);
+    restore();
+  });
+});

@@ -123,7 +123,7 @@ export function foundationTests(): void {
       fireEvent.change(dialog.getByPlaceholderText("Type a command or a session title"), { target: { value: "travel" } });
       await waitUntilGone(() => dialog.queryByText("Budget review"));
       fireEvent.click(dialog.getByText("Travel plan"));
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${session.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${session.id}`));
     });
 
     test("New session opens the landing with its composer; Toggle theme flips the theme", async () => {
@@ -131,7 +131,7 @@ export function foundationTests(): void {
       const ui = open("#/models");
       fireEvent.click(within(await palette(ui.view)).getByText("New session"));
       await waitFor(() => ui.view.getByLabelText("Message"));
-      await waitFor(() => expect(window.location.hash).toBe("#/sessions"));
+      await waitFor(() => expect(window.location.hash).toBe("#/chats/new"));
       fireEvent.click(within(await palette(ui.view)).getByText("Toggle theme"));
       await waitFor(() => expect(rootClasses()).toEqual(["dark"]));
     });

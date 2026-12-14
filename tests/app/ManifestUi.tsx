@@ -409,10 +409,10 @@ export function manifestTests(): void {
 
   describe("contract 4: screens, blocks and data sources", () => {
     const screen = (blocks: readonly unknown[][], extra: Record<string, unknown> = {}) =>
-      entry("home", { slot: "app.nav.item", order: 100, kind: "screen", title: "Home", icon: "puzzle", layout: "stack", sections: blocks.map((list, index) => ({ title: `Part ${index + 1}`, blocks: list })), ...extra });
+      entry("home", { slot: "app.nav.item", order: 100, kind: "screen", title: "Demo screen", icon: "puzzle", layout: "stack", sections: blocks.map((list, index) => ({ title: `Part ${index + 1}`, blocks: list })), ...extra });
     const openScreen = async (connection: Connection) => {
       const view = open("#/models", connection);
-      fireEvent.click(await view.findByRole("link", { name: "Home" }));
+      fireEvent.click(await view.findByRole("link", { name: "Demo screen" }));
       await waitFor(() => expect(window.location.hash).toBe("#/x/demo-ui/home"), WAIT);
       return view;
     };
@@ -465,7 +465,7 @@ export function manifestTests(): void {
       demo.setUi([entry("hide-models", { slot: "app.nav.item", order: 1, kind: "link", label: "Hidden", route: "/models", hidden: true, replaces: "app/models" })]);
       open("#/search", connection);
       await waitFor(() => expect(navNames()).not.toContain("Models and usage"), WAIT);
-      expect(navNames()).toContain("Settings");
+      expect(navNames()).toContain("Options");
       expect(navNames()).not.toContain("Hidden");
     });
 

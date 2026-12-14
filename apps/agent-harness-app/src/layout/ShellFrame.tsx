@@ -3,6 +3,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { Sidebar, SidebarProvider, SidebarRail, useSidebar } from "@/components/ui/sidebar";
 import { useHashPath } from "../router/Router";
+import { takeSheetKeep } from "./SheetKeep";
 import "./shell-surfaces.css";
 
 /**
@@ -18,7 +19,7 @@ function CloseSheetOnNavigate() {
   useEffect(() => {
     if (shown.current !== path) {
       shown.current = path;
-      closeSheet.current(false);
+      if (!takeSheetKeep(path)) closeSheet.current(false);
     }
   }, [path]);
   return null;

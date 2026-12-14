@@ -64,7 +64,7 @@ export function sessionsTests(): void {
       };
       const view = render(<Boot plan={{ mode: "tauri" }} connector={connector} />);
       await waitFor(() => expect(progresses).toHaveLength(1));
-      await waitFor(() => view.getAllByText("Sessions"));
+      await waitFor(() => view.getByRole("navigation", { name: "Shell" }));
       progresses[0]!({ phase: "failed", reason: "the sidecar exited (code 137, signal none)", log: ["stderr: fatal: out of memory"] });
       const alert = await waitFor(() => view.getByRole("alert"));
       expect(within(alert).getByText("the sidecar exited (code 137, signal none)")).toBeTruthy();

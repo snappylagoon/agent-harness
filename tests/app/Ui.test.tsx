@@ -119,18 +119,17 @@ describe("sessions", () => {
   test("a new session is created with a model from the list, and its chat opens", async () => {
     const ui = open("#/sessions/all");
     await createSession(ui);
-    expect(window.location.hash).toMatch(/^#\/sessions\/session-\d+$/);
+    expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/);
     expect(within(document.querySelector("main")!).getAllByText("Untitled session")).toHaveLength(2); // the header and the dock tab
     expect((await ui.connection.client.sessions.list({})).items[0]!.labels).toEqual({ model: "demo:careful" });
   });
 
-  test("the list filters by what is typed, and the home path opens the new-session landing", async () => {
+  test("the list filters by what is typed, and the home path opens the chats workspace", async () => {
     const connection = demoConnection();
     await connection.client.sessions.create({ title: "Budget review", labels: { model: "demo:fast" } });
     await connection.client.sessions.create({ title: "Travel plan" });
     const home = open("#/", connection);
-    await home.waitFor(() => within(document.querySelector("main")!).getByText("Budget review"));
-    expect(window.location.hash).toBe("#/sessions");
+    await home.waitFor(() => expect(window.location.hash).toBe("#/chats"));
     cleanup();
     const ui = open("#/sessions/all", connection);
     await ui.waitFor(() => within(document.querySelector("main")!).getByText("Budget review"));
@@ -181,8 +180,8 @@ describe("chat", () => {
 
   test("an unknown session shows the error", async () => {
     const ui = open("#/sessions/nope");
-    const message = await ui.waitFor(() => ui.view.getByText(/No session nope/), { timeout: 3000 });
-    expect(message.closest("[role=alert]")).not.toBeNull(); // the dock also has its own, empty live region with this role
+    const message = await ui.waitFor(() => ui.view.getByText("This session or project no longer exists."), { timeout: 3000 });
+    expect(message.closest("[role=alert]")).not.toBeNull(); // the unresolved workspace says so
   });
 });
 

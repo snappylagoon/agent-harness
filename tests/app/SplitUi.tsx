@@ -125,9 +125,9 @@ export function splitTests(): void {
     test("the address follows the focused pane", async () => {
       const { view, sessions } = await openDock(["Alpha", "Beta"]);
       openBeside(sessions[1]!.id);
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${sessions[1]!.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[1]!.id}`));
       fireEvent.pointerDown(pane(view.container, sessions[0]!.id));
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${sessions[0]!.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[0]!.id}`));
     });
 
     test("after a split a sidebar row of another session is a link that shows that session and moves the address", async () => {
@@ -135,7 +135,7 @@ export function splitTests(): void {
       await palette(view, "Split right");
       await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 3000 });
       fireEvent.click(await view.findByRole("link", { name: /Dock two/ }, { timeout: 3000 }));
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${sessions[1]!.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[1]!.id}`));
       await waitFor(() => expect(pane(view.container, sessions[1]!.id)).toBeTruthy(), { timeout: 3000 });
     });
 
@@ -146,7 +146,7 @@ export function splitTests(): void {
       await palette(view, "Close pane");
       await waitFor(() => expect(panes(view.container)).toHaveLength(1), { timeout: 3000 });
   await view.findByRole("textbox", { name: "Message" }, { timeout: 3000 }); // the first pane is drawn
-      await waitFor(() => expect(window.location.hash).toBe(`#/sessions/${sessions[0]!.id}`));
+      await waitFor(() => expect(window.location.hash).toBe(`#/chats/sessions/${sessions[0]!.id}`));
     });
 
     test("an approval raised in an unfocused pane marks that pane", async () => {
@@ -170,14 +170,14 @@ export function splitTests(): void {
       expect(sessionFeedCount(sessions[0]!.id)).toBe(1);
     });
 
-    test("with the flag off the chat is today's page: no panes", async () => {
+    test("with the flag off the chat shows in the fallback workspace: no dock", async () => {
       setFlag("dockEnabled", false);
       const demo = createDemoBackend({ validate: true });
       const { session } = await demo.client.sessions.create({ title: "One" });
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
       await view.findByRole("textbox", { name: "Message" });
-      expect(view.container.querySelector("[data-pane-id]")).toBeNull();
+      expect(view.container.querySelector("[data-dock-host]") === null).toBe(true); // the fallback renderer over the same document, not the dock (a null check: a failed toBeNull prints the whole page)
     });
   });
 
@@ -406,7 +406,8 @@ export function splitTests(): void {
       resetLayouts(); // the window is new: the saved layouts stay, the memory goes
       window.location.hash = `#/sessions/${one.id}`;
       const view = render(<App connection={connectionOf(demo)} />);
-      await waitFor(() => expect(panes(view.container)).toHaveLength(2), { timeout: 5000 });
+      // the project also gets its Tasks pane and its orchestrator chat when it is first opened, so the two saved chats are checked by id
+      await waitFor(() => expect(panes(view.container).map((pane) => pane.getAttribute("data-pane-id"))).toEqual(expect.arrayContaining([`chat:${one.id}`, `chat:${two.id}`])), { timeout: 5000 });
       expect(view.container.querySelector("[data-dock-scope]")?.getAttribute("data-dock-scope")).toBe(LayoutScopeKind.Project);
       expect(Object.keys(getLayout(GLOBAL).panes)).toEqual([]);
     });

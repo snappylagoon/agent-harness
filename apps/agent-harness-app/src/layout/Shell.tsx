@@ -43,9 +43,9 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
   useEffect(() => forgetPlace, []);
   useEffect(() => {
     if (match !== null && (!ownSidebar || match.route.id === "projects")) {
-      rememberPlace(path);
+      rememberPlace(acceptedPath); // the accepted one: `path` already names the settings while the workspace behind it still shows
     }
-  }, [path, match, ownSidebar]);
+  }, [acceptedPath, match, ownSidebar]);
   useEffect(() => {
     if (path === "/" && navigation === null) {
       navigate(home);

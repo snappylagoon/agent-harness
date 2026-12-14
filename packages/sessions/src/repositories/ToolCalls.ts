@@ -6,6 +6,9 @@ export interface ISessionToolCallRepository {
 
   ofTurn(turnId: string): Promise<readonly SessionToolCall[]>;
 
+  /** `ofTurn` of each of these turns in one read: the calls of all of them, by turn as given and then `callId`. */
+  ofTurns(turnIds: readonly string[]): Promise<readonly SessionToolCall[]>;
+
   byParkedToken(token: string): Promise<SessionToolCall | null>;
 
   add(call: SessionToolCall): Promise<void>;

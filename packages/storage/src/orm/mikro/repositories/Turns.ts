@@ -560,6 +560,26 @@ export class MikroSessionTurnRepository implements ISessionTurnRepository {
     return (await this.unit.count(SessionTurnEntity, { sessionId, state: { $in: [...OPEN_TURN_STATES] } })) > 0;
   }
 
+  async onTimelinePage(timelineId: string, options: { readonly afterDepth: number; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }> {
+    // one row more than asked: whether the page is the last
+    const members = await select<{ turnId: string }>(
+      this.unit,
+      `select turn_id as "turnId" from session_timeline_turns where timeline_id = ? and depth > ? order by depth asc limit ?`,
+      [timelineId, options.afterDepth, options.limit + 1],
+    );
+    const page = members.slice(0, options.limit).map((member) => member.turnId);
+    return { turns: (await byIds<SessionTurn>(this.unit, SessionTurnEntity, page)).map((turn) => this.seen(turn)), more: members.length > options.limit };
+  }
+
+  async tailOfTimeline(timelineId: string, limit: number): Promise<readonly SessionTurn[]> {
+    const members = await select<{ turnId: string }>(
+      this.unit,
+      `select turn_id as "turnId" from session_timeline_turns where timeline_id = ? order by depth desc limit ?`,
+      [timelineId, limit],
+    );
+    return (await byIds<SessionTurn>(this.unit, SessionTurnEntity, members.map((member) => member.turnId).reverse())).map((turn) => this.seen(turn));
+  }
+
   async onTimeline(timelineId: string, options: { readonly throughDepth?: number | null } = {}): Promise<readonly SessionTurn[]> {
     const through = options.throughDepth ?? null;
     const members = await select<{ turnId: string }>(

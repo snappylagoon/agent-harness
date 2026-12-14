@@ -17,7 +17,7 @@ import { TOOL_NAME_SEPARATOR } from "@agent-harness/agent";
 import { ContextKind, roughContextComponents, sumUsd } from "@agent-harness/core";
 import type { AiContextComponent, AiContextShares, AiCaller } from "@agent-harness/core";
 import { SessionAction } from "../Access";
-import type { SessionContextComponent } from "../records";
+import type { SessionContextComponent, SessionTurn } from "../records";
 import { loadSession, timelineOf } from "./Support";
 import type { SessionEnv } from "./Support";
 
@@ -119,14 +119,28 @@ export function sharesOf(components: readonly { readonly kind: string; readonly 
 
 const largestFirst = (a: { readonly tokens: number }, b: { readonly tokens: number }): number => b.tokens - a.tokens;
 
+/** How many of the latest turns are searched first for the last request of the model. */
+const RECENT_TURNS = 8;
+
 export async function measureSessionContext(env: SessionEnv, input: MeasureSessionContextInput): Promise<MeasureSessionContextOutput> {
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
-  const turns = await env.uow.turns.onTimeline(timeline.id);
+  // The last request is nearly always in the last few turns: read only those (a context row holds the whole request's components, so every
+  // turn of a long session costs a read of its size). A timeline whose recent turns have none is read whole, as before.
+  const lastCall = async (turns: readonly SessionTurn[]) => {
+    const depth = new Map(turns.map((turn) => [turn.id, turn.depth]));
+    const calls = (await env.uow.usage.contextsOfTurns(turns.map((turn) => turn.id))).filter((row) => row.purpose === "turn");
+    calls.sort((a, b) => (depth.get(a.turnId) ?? 0) - (depth.get(b.turnId) ?? 0) || a.step - b.step || a.at.getTime() - b.at.getTime());
+    return calls[calls.length - 1];
+  };
+  const recent = await env.uow.turns.tailOfTimeline(timeline.id, RECENT_TURNS);
+  let turns = recent;
+  let last = await lastCall(recent);
+  if (last === undefined && recent.length === RECENT_TURNS) {
+    turns = await env.uow.turns.onTimeline(timeline.id);
+    last = await lastCall(turns);
+  }
   const depth = new Map(turns.map((turn) => [turn.id, turn.depth]));
-  const calls = (await env.uow.usage.contextsOfTurns(turns.map((turn) => turn.id))).filter((row) => row.purpose === "turn");
-  calls.sort((a, b) => (depth.get(a.turnId) ?? 0) - (depth.get(b.turnId) ?? 0) || a.step - b.step || a.at.getTime() - b.at.getTime());
-  const last = calls[calls.length - 1];
   if (last !== undefined) {
     const components = [...last.components].sort(largestFirst);
     return {

@@ -1,0 +1,108 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+
+import { MikroUnit } from "@agent-harness/storage/orm/mikro/Unit";
+import { measureSessionContext } from "@agent-harness/sessions/services/SessionContext";
+import { getTranscript } from "@agent-harness/sessions/services/SessionReads";
+import { seedLongSession } from "../support/LongSession";
+import { ScriptedGenerator, answer } from "./SubAgentSupport";
+import { ann, freshEnv } from "./ServicesCSupport";
+
+// What opening a session costs the database: the storage operations of the reads the chat makes, counted. A long session must not cost more than a short one.
+
+const TURNS = 25;
+
+let operations = 0;
+const original = MikroUnit.prototype.use;
+
+beforeAll(() => {
+  MikroUnit.prototype.use = function (this: MikroUnit, work: never) {
+    operations += 1;
+    return original.call(this, work);
+  } as typeof original;
+});
+afterAll(() => {
+  MikroUnit.prototype.use = original;
+});
+
+async function world() {
+  const made = await freshEnv(new ScriptedGenerator(answer("x")));
+  const ids = await seedLongSession(made.uow, made.session, made.timeline, { turns: TURNS, calls: 2, outputBytes: 50 });
+  await made.uow.commit();
+  return { ...made, ids };
+}
+
+const counted = async <T>(run: () => Promise<T>): Promise<{ readonly value: T; readonly ops: number }> => {
+  operations = 0;
+  const value = await run();
+  return { value, ops: operations };
+};
+
+describe("sessions.transcript", () => {
+  test.each([
+    ["a page of 1 turn", 1],
+    ["a page of 10 turns", 10],
+    ["a page of 25 turns", 25],
+  ])("%s costs the same few reads", async (_name, limit) => {
+    const w = await world();
+    const { value, ops } = await counted(() => getTranscript(w.env, { caller: ann, sessionId: w.session.id, limit }));
+    expect(value.items).toHaveLength(limit);
+    // the session and its timeline, the page of turns and the turns' rows, the messages, the calls
+    expect(ops).toBeLessThanOrEqual(7);
+  });
+
+  test.each([1, 7, 25, 100])("pages of %i turns are the whole thread, in order, with every message and call", async (limit) => {
+    const w = await world();
+    const seen: string[] = [];
+    let afterDepth = 0;
+    for (;;) {
+      const page = await getTranscript(w.env, { caller: ann, sessionId: w.session.id, afterDepth, limit });
+      for (const item of page.items) {
+        seen.push(item.turn.id);
+        expect(item.messages.map((message) => message.sequence)).toEqual([0, 1, 2, 3]);
+        expect(item.toolCalls.map((call) => call.callId)).toEqual([`c-${item.turn.depth - 1}-0`, `c-${item.turn.depth - 1}-1`]);
+      }
+      if (page.nextAfterDepth === null) {
+        break;
+      }
+      afterDepth = page.nextAfterDepth;
+    }
+    expect(seen).toEqual(w.ids);
+  });
+
+  test("a page past the end is empty and the last page says there is no more", async () => {
+    const w = await world();
+    expect((await getTranscript(w.env, { caller: ann, sessionId: w.session.id, afterDepth: TURNS })).nextAfterDepth).toBeNull();
+    expect((await getTranscript(w.env, { caller: ann, sessionId: w.session.id, afterDepth: TURNS + 5 })).items).toEqual([]);
+  });
+});
+
+describe("sessions.context.measure", () => {
+  test("reads the last turns, not every turn, and reports the last request", async () => {
+    const w = await world();
+    const { value, ops } = await counted(() => measureSessionContext(w.env, { caller: ann, sessionId: w.session.id }));
+    expect(value).toMatchObject({ source: "last_request", turnId: w.ids[TURNS - 1], totalTokens: 1000 + (TURNS - 1) * 50 });
+    expect(ops).toBeLessThanOrEqual(5);
+    // the rows read are those of the newest turns: the largest components list is the last turn's
+    expect(value.components).toHaveLength(40 + (TURNS - 1) * 4);
+  });
+});
+
+describe("the turn repository's pages", () => {
+  test.each([
+    ["from the start", 0, 10, 10, true],
+    ["from the middle", 20, 10, 5, false],
+    ["exactly the rest", 15, 10, 10, false],
+    ["past the end", 40, 10, 0, false],
+  ])("onTimelinePage %s", async (_name, afterDepth, limit, count, more) => {
+    const w = await world();
+    const page = await w.uow.turns.onTimelinePage(w.timeline.id, { afterDepth, limit });
+    expect(page.turns).toHaveLength(count);
+    expect(page.more).toBe(more);
+  });
+
+  test("tailOfTimeline is the last turns, oldest first", async () => {
+    const w = await world();
+    expect((await w.uow.turns.tailOfTimeline(w.timeline.id, 3)).map((turn) => turn.id)).toEqual(w.ids.slice(-3));
+    expect(await w.uow.turns.tailOfTimeline(w.timeline.id, 100)).toHaveLength(TURNS);
+  });
+});

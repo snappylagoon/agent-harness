@@ -33,6 +33,6 @@ fn run()->io::Result<()>{
  let check=||{let mut pid=0;guard.is_running()&&unsafe{IsWindow(hwnd)}!=0&&unsafe{GetWindowThreadProcessId(hwnd,&mut pid)}!=0&&pid==identity.pid};if !check(){return Err(refused())}
  let menu=unsafe{GetMenu(hwnd)};let fixture=item(menu,"Fixture")?;let submenu=unsafe{GetSubMenu(menu,fixture)};let stop=item(submenu,label)?;let id=unsafe{GetMenuItemID(submenu,stop)};if id==0||id>65535{return Err(refused())}
  if !check()||unsafe{GetMenu(hwnd)}!=menu||item(menu,"Fixture")?!=fixture||unsafe{GetSubMenu(menu,fixture)}!=submenu||item(submenu,label)?!=stop||unsafe{GetMenuItemID(submenu,stop)}!=id{return Err(refused())}
- let mut result=0;if unsafe{SendMessageTimeoutW(hwnd,0x111,id as usize,0,3,2000,&mut result)}==0{return Err(refused())}println!("FIXTURE_STOP_REQUESTED");Ok(())
+ let mut result=0;if unsafe{SendMessageTimeoutW(hwnd,0x111,id as usize,0,3,2000,&mut result)}==0{return Err(refused())}println!("{}",if args.len()==4{"FIXTURE_CHAT_REQUESTED"}else{"FIXTURE_STOP_REQUESTED"});Ok(())
 }
 fn main(){if run().is_err(){eprintln!("fixture_stop_refused");std::process::exit(1);}}

@@ -3,7 +3,7 @@ import { mkdtempSync, writeFileSync, rmSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { sourceWorkerEnvelopeSchema, sourceWorkerConfigSchema, sourceWorkerHostOptions, readSourceWorkerReference, sourceWorkerResultSchema } from "../../scripts/selfedit/SourceWorker";
+import { sourceWorkerEnvelopeSchema, sourceWorkerConfigSchema, sourceWorkerHostOptions, readSourceWorkerReference, sourceWorkerResultSchema, assertSourceWorkerLaunchFlags, closeSourceWorkerResources } from "../../scripts/selfedit/SourceWorker";
 import { AiPermissionMode } from "@agent-harness/agent";
 import { trustedSecretFiles } from "@agent-harness/sessions/selfedit";
 
@@ -16,7 +16,7 @@ function scope() {
   const envelope = sourceWorkerEnvelopeSchema.parse({ version: 1, kind: "source_job", jobId: "synthetic", startAttempt: 1, tenant: "synthetic", deploymentId: "synthetic", config: ref,
     custody: { helper: { program: join(root, "owner.exe"), digest: ref.digest }, pipeName: "synthetic", lease: { sourceGeneration: 1, generation: 1, owner: identity },
       roots: { sourceRoot: join(root, "source"), deploymentRoot: root, sourceFileId: "a".repeat(48), deploymentFileId: "b".repeat(48) }, controller: { launchId: "fixture", generation: 1, process: identity } },
-    operation: { directory: root, intent: ref }, mode: { kind: "initial" }, outputPath: join(root, "result.json") });
+    operation: { directory: root, intent: ref }, launch: { manifest: ref }, mode: { kind: "initial" }, outputPath: join(root, "result.json") });
   const storageUrl = `libsql:${join(root, "data", "engine.db")}`;
   const config = sourceWorkerConfigSchema.parse({ version: 1, storageUrl, hostOptions: { tenant: "synthetic", plugins: [{ id: "storage", module: "@agent-harness/plugin-storage/Storage", options: { url: storageUrl } }],
     agent: { model: "fake:scripted", settings: { permissions: { mode: AiPermissionMode.Bypass, denyCommands: ["git push*"] } } } }, git: { program: join(root, "git.exe"), digest: ref.digest },
@@ -74,4 +74,20 @@ test("source results contain only sanitized canonical identity and outcome refer
   const result = { version: 1, kind: "source_result", jobId: "fixture", attempt: 1, revision: 3, phase: "blocked", sourceMerged: false, process: { pid: 123, createdAt: "123" } } as const;
   expect(sourceWorkerResultSchema.parse(result)).toEqual(result);
   expect(sourceWorkerResultSchema.safeParse({ ...result, credential: "synthetic_canary" }).success).toBe(false);
+});
+
+test.each([[], ["--no-install"], ["--no-env-file"], ["--no-install", "--no-env-file"]].map(flags => ({ flags })))("worker requires both exact launch flags (%#)", ({ flags }) => {
+  if (flags.length === 2) expect(() => assertSourceWorkerLaunchFlags(flags)).not.toThrow();
+  else expect(() => assertSourceWorkerLaunchFlags(flags)).toThrow("source_worker_launch_flags_required");
+});
+
+test.each(["ordinary", "observer", "runtime", "both"])("worker cleanup attempts each owner and refuses uncertain completion: %s", async failure => {
+  const closed: string[] = []; let published = false;
+  const run = async () => {
+    await closeSourceWorkerResources({ close: async () => { closed.push("observer"); if (failure === "observer" || failure === "both") throw new Error("private_close_canary"); } },
+      { close: async () => { closed.push("runtime"); if (failure === "runtime" || failure === "both") throw new Error("private_close_canary"); } });
+    published = true;
+  };
+  if (failure === "ordinary") await run(); else await expect(run()).rejects.toThrow("source_worker_cleanup_unconfirmed");
+  expect(closed).toEqual(["observer", "runtime"]); expect(published).toBe(failure === "ordinary");
 });

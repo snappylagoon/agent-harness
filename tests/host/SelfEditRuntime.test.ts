@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { AiCallerSchema } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import { bundledOptions } from "@agent-harness/api/Modules";
 import * as sqlite from "storage-mikro-sqlite";
+import { closeSourceWorkerResources } from "../../scripts/selfedit/SourceWorker";
 
 const roots: string[] = [], runtimes: SelfEditRuntime[] = [];
 afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.close(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -62,3 +63,14 @@ test("runtime refuses an uninstalled driver and raw authorization callbacks befo
   await expect(createSelfEditRuntime({ ...input, modules })).rejects.toThrow("driver_not_installed");
   await expect(createSelfEditRuntime({ ...input, agent: { model: "fake:scripted", approver: async () => true } })).rejects.toThrow("configuration_not_serializable");
 });
+
+test("failed observer shutdown still closes the actual runtime Host and private readers", async () => {
+  const runtime = await createSelfEditRuntime(options()); runtimes.push(runtime);
+  const caller = AiCallerSchema.parse({ id: "close-fixture" }); let closed = 0;
+  const validationClosed = spyOn(runtime.validationStorage, "close"), observationClosed = spyOn(runtime.observerStorage, "close");
+  await expect(closeSourceWorkerResources({ close: async () => { throw new Error("synthetic_private_close_canary"); } }, { close: async () => { closed++; await runtime.close(); } })).rejects.toThrow("source_worker_cleanup_unconfirmed");
+  expect(closed).toBe(1);
+  await expect(runtime.host.createSession({ caller })).rejects.toThrow();
+  expect(validationClosed).toHaveBeenCalledTimes(1); expect(observationClosed).toHaveBeenCalledTimes(1);
+  validationClosed.mockRestore(); observationClosed.mockRestore();
+}, 30000);

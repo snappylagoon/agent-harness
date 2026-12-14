@@ -71,6 +71,9 @@ pub(crate) struct Registration {
     pub generation: u64,
     pub source_file_id: String,
     pub deployment_file_id: String,
+    pub source_directory_file_id:String,
+    pub deployment_directory_file_id:String,
+    pub deployment_id:String,
 }
 /// Only the native reviewed-artifact bootstrap can populate this state. JavaScript has no registration setter.
 #[derive(Default)]
@@ -268,6 +271,9 @@ pub(crate) fn current_at(
     {
         return Err("managed_desktop_roots_unconfirmed".into());
     }
+    let directories=request_at(registration,&["DIRECTORIES".into()],deadline)?;
+    let directories:Vec<_>=directories.split(' ').collect();
+    if directories.len()!=6||directories[0]!="DIRECTORIES"||directories[3]!=registration.source_directory_file_id||directories[4]!=registration.deployment_directory_file_id||directories[5]!=registration.deployment_id{return Err("managed_desktop_directories_unconfirmed".into())}
     if request_at(registration, &["CLIENT_REBIND".into()], deadline)? != "CLIENT_BOUND" {
         return Err("managed_desktop_client_unconfirmed".into());
     }

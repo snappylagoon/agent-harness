@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
+import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
+import { QueryClientProvider, createQueryClient } from "@agent-harness/app/client/Query";
+import { DelegateTasksView } from "@agent-harness/app/features/board/DelegateTasksView";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 
 import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
@@ -172,6 +175,26 @@ export function boardTests(): void {
         fireEvent.change(body().getByLabelText("Filter by assignee"), { target: { value: "agent:explorer" } });
         await waitFor(() => expect(rows()).toEqual(["Scout"]));
       });
+    });
+
+    test("a delegate sees its own task and the one below it; Whole chat shows all, read-only", async () => {
+      const { connection, client, session } = await world();
+      const own = await client.issues.create({ title: "Delegate task", sessionId: session.id });
+      await client.issues.create({ title: "Delegate sub-task", sessionId: session.id, parentId: own.id });
+      await client.issues.create({ title: "Unrelated task", sessionId: session.id });
+      render(
+        <ClientProvider value={{ client: connection.client, mode: "demo", label: "Delegate fixture" }}>
+          <QueryClientProvider client={createQueryClient()}><DelegateTasksView rootId={session.id} ownNumber={own.number} /></QueryClientProvider>
+        </ClientProvider>,
+      );
+      await waitFor(() => within(column("Open")).getByText("Delegate sub-task"));
+      expect(within(column("Open")).getByText("Delegate task")).toBeTruthy();
+      expect(body().queryByText("Unrelated task")).toBeNull();
+      expect(body().getByRole("button", { name: "New task" })).toBeTruthy();
+      fireEvent.click(body().getByRole("button", { name: "Whole chat" }));
+      await waitFor(() => within(column("Open")).getByText("Unrelated task"));
+      expect(body().queryByRole("button", { name: "New task" })).toBeNull();
+      expect(body().queryAllByLabelText(/^Move #\d+ to$/)).toHaveLength(0);
     });
 
     test("without a project the screen asks for one", async () => {

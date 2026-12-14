@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { LIST_PAGE_CAP, listAllSessions } from "@agent-harness/app/features/sessions/ListAll";
+import { chatsOf } from "@agent-harness/app/features/sidebar/ScopedSessions";
 
 type Params = { topLevel?: boolean; limit: number; cursor?: string };
 
@@ -32,5 +33,14 @@ describe("listAllSessions", () => {
     if (calls > 1) {
       expect(seen[1]!.cursor).toBe(pages[0]!.nextCursor!);
     }
+  });
+});
+
+describe("chatsOf", () => {
+  test("the chats with no project are one request with no_project, not one per project", async () => {
+    const calls: Record<string, unknown>[] = [];
+    const client = { sessions: { list: async (params: Record<string, unknown>) => (calls.push(params), { items: [{ id: "s1" }], nextCursor: null }) } };
+    expect(await chatsOf(client as never, null)).toEqual([{ id: "s1" }]);
+    expect(calls).toEqual([{ noProject: true, topLevel: true, limit: 200 }]);
   });
 });

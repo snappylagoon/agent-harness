@@ -71,6 +71,24 @@ export function subtreeOf(issues: readonly BoardIssue[], ownNumber: number): Boa
   return issues.filter((issue) => ids.has(issue.id));
 }
 
+/** What a delegate's Tasks view can show: its own task and the ones below it, or the whole chat's board. */
+export const DELEGATE_TASKS = { Own: "own", Whole: "whole" } as const;
+export type DelegateTasksChoice = (typeof DELEGATE_TASKS)[keyof typeof DELEGATE_TASKS];
+
+/** The scope of a Tasks view: every task (a root chat or the project), a delegate's subtree, or the whole chat read-only (`switchable` when the delegate has an issue to go back to). */
+export type TasksScope =
+  | { readonly kind: "all" }
+  | { readonly kind: typeof DELEGATE_TASKS.Own; readonly ownNumber: number }
+  | { readonly kind: typeof DELEGATE_TASKS.Whole; readonly switchable: boolean };
+
+/** The one decision: a session without a parent sees everything; a delegate sees its subtree by default and the whole chat read-only on request or when it has no issue label. */
+export function tasksScopeOf(isDelegate: boolean, ownNumber: number | null, choice: DelegateTasksChoice): TasksScope {
+  if (!isDelegate) {
+    return { kind: "all" };
+  }
+  return ownNumber !== null && choice === DELEGATE_TASKS.Own ? { kind: DELEGATE_TASKS.Own, ownNumber } : { kind: DELEGATE_TASKS.Whole, switchable: ownNumber !== null };
+}
+
 /** The column an issue is shown in: its state. */
 export const columnOf = (issue: Pick<BoardIssue, "state">): BoardColumn => issue.state;
 

@@ -1,4 +1,4 @@
-Status: Draft, 2026-12-10. S1 (run the pending turn from the job delivery, via `SessionEnv.onTurnPending`) is built; S8 (two-way talk: `send_message`, `delegate_output`, `ask_parent`, plugin `delegate-talk`) is built; the rest is not. Written from four read-only investigations of `main` (session navigation, result delivery, tasks and board, Claude Code's sub-agent design). Claims come from reading the code, not from running the app; the first thing each phase does is reproduce its problem.
+Status: Built on dev, 2026-12-14: S0 to S8. S1 (pending turn run via `SessionEnv.onTurnPending`), S2 (kanban columns), S3 (scope follows the open session, picker Parent and Sub-agents groups, `RootSession.ts`), S4 (server: `issue_create` parent default and the board of the root; client: the delegate-scoped Tasks view with the This agent / Whole chat switch), S5 (steer, batch, one result builder), S6 (protocol fields and the result card), S7 (nested sidebar rows, Agents pane siblings, paging, and the one-request Chats scope through the `no_project` filter of `sessions.list`) and S8 (two-way talk, plugin `delegate-talk`). Pending, not done by the swarm: the orchestrator instructions change in `config/agents/orchestrator.agent.yaml` (evidence gate: needs a benchmark report in `docs/specs/reports/` and a row in `tests/guards/evidence-gate.json`), the WebView2 live specs with Haiku (`docs/WEBVIEW2_TESTS.md`), real-window kanban geometry, and the final-stage full test, guards and docs run. Written from four read-only investigations of `main` (session navigation, result delivery, tasks and board, Claude Code's sub-agent design); claims come from reading the code.
 
 # Sub-agent UX: navigation, results, tasks, board
 
@@ -58,14 +58,14 @@ Tests: a delegate-scope case in `tests/app/BoardUi.tsx` (own issue, sub-issue, u
 | S0 | Merge `feature/subagent-back` (Back button) and the `DelegateState` import fix | 0.1 | |
 | S1 | B(a): run the pending turn at once; hide an empty bubble | 0.5 | |
 | S2 | D: kanban columns (built on step/s2-cols: flex scroller, `showTitle` replaces `compact`; how it works is in docs/APP.md, "Tasks (board)") | 0.5-1 | |
-| S3 | A slice (3): scope follows the open session; picker Parent and Sub-agents groups | 1.5 | S0 |
-| S4 | C: tasks scoping for delegates, `issue_create` parent default | 2 | S3 (root resolution) |
-| S5 | B(b) and (c): steer, batch, one result builder, orchestrator instructions | 2 | S1, the failure-delivery fix |
-| S6 | B(d): protocol fields and the result card | 2 | S5, S0 |
-| S7 | A rest: nested sidebar rows, Agents pane siblings, paging | 1.5 | S3 |
-
-Status of S7: built in the app, except one item. Under the row of the open chat (or of the parent of the open sub-agent, resolved with `rootOf`) the sidebar list nests its sub-agents (`NestedChildren.tsx`, one `sessions.children` read for that row only); the Agents pane shows the siblings of an open sub-agent; the pickers, palette, new-session screen, sessions screen and run history follow `nextCursor` (`listAllSessions`). Not built: the Chats scope still makes one request per project (`projects.list`, then `sessions.list` per project) because `sessions.list` has no "no project" filter and a session row has no project field; removing it needs a wire filter (host, storage, protocol, client SDK, demo) and is left for later.
+| S3 | A slice (3): scope follows the open session; picker Parent and Sub-agents groups (built) | 1.5 | S0 |
+| S4 | C: tasks scoping for delegates, `issue_create` parent default (built) | 2 | S3 (root resolution) |
+| S5 | B(b) and (c): steer, batch, one result builder (built); orchestrator instructions pending (evidence gate) | 2 | S1, the failure-delivery fix |
+| S6 | B(d): protocol fields and the result card (built) | 2 | S5, S0 |
+| S7 | A rest: nested sidebar rows, Agents pane siblings, paging (built) | 1.5 | S3 |
 | S8 | Two-way talk: `send_message` to a child, `delegate_output`, `ask_parent` (built: plugin `delegate-talk`; how it works is in docs/JOBS_AND_SUBAGENT_SESSIONS.md, "Talking to a sub-agent") | 3 | S6 |
+
+Status of S7: built. Under the row of the open chat (or of the parent of the open sub-agent, resolved with `rootOf`) the sidebar list nests its sub-agents (`NestedChildren.tsx`, one `sessions.children` read for that row only); the Agents pane shows the siblings of an open sub-agent; the pickers, palette, new-session screen, sessions screen and run history follow `nextCursor` (`listAllSessions`); the Chats scope is one `sessions.list` request with the `no_project` filter.
 
 About 13-15 days in all; S0, S1, S2 can ship on their own the same day. S3 and S4 share the root-resolution helper, build it once. S5 must start after the failure-delivery fix in the `ui-plugins` worktree is merged, or merge conflicts decide the order.
 

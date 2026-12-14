@@ -235,8 +235,12 @@ pub(crate) fn request_at(
     ]
     .concat()
     .join("\t");
-    let reply = private_owner_request(&registration.pipe_name, &owner, &frame, deadline)
-        .map_err(|_| "managed_desktop_owner_unconfirmed")?;
+    let reply = private_owner_request(&registration.pipe_name, &owner, &frame, deadline);
+    #[cfg(debug_assertions)]
+    if let Some(kind)=match command.first().map(String::as_str){Some("CLIENT_REBIND")=>Some("rebind"),Some("CLIENT_OFFER")=>Some("offer"),Some("CLIENT_CONNECTION")=>Some("connection"),Some("CLIENT_OBSERVE")=>Some("observe"),Some("CLIENT_ACK")=>Some("ack"),_=>None}{
+        eprintln!("fixture_managed_native {kind} {}",match &reply{Ok(value)if value=="REFUSED"=>"refused",Ok(_)=>"accepted",Err(_)=>"transport_unconfirmed"});
+    }
+    let reply=reply.map_err(|_| "managed_desktop_owner_unconfirmed")?;
     if reply == "REFUSED" {
         return Err("managed_desktop_owner_unconfirmed".into());
     }

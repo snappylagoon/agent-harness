@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 const FLAG: &str = "--managed-desktop-fixture";
+#[cfg(all(windows,debug_assertions))]
+#[path="native_fixture_evidence.rs"]mod evidence;
 #[cfg(all(test,windows,debug_assertions))]
 #[path="../../../../tests/scripts/fixtures/WindowsReparse.rs"]mod fixture_reparse;
 fn scoped_path(root: &Path, path: &Path) -> bool {
@@ -31,22 +33,90 @@ fn requested(args: &[std::ffi::OsString], debug: bool) -> io::Result<Option<Path
 }
 pub(crate) struct Selection {
     pub state: NativeDesktopState,
-    pub fixture: bool,
+    pub window: Option<FixtureWindow>,
+}
+#[derive(Clone)]
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>,root:PathBuf,proof:std::sync::Arc<std::sync::Mutex<MainProof>>,#[cfg(all(windows,debug_assertions))]_evidence:Option<std::sync::Arc<evidence::Sink>>,#[cfg(all(windows,debug_assertions))]chat:Option<(PathBuf,String)>}
+enum MainProof{Pending,#[cfg(windows)]Verified(crate::browser::BrowserViewAttestation),Refused(#[cfg(windows)]Option<crate::browser::BrowserViewAttestation>)}
+fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool,root:PathBuf)->io::Result<FixtureWindow>{
+    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port,root,proof:std::sync::Arc::new(std::sync::Mutex::new(MainProof::Pending)),#[cfg(all(windows,debug_assertions))]_evidence:None,#[cfg(all(windows,debug_assertions))]chat:None})
+}
+impl FixtureWindow{
+    #[cfg(all(windows,debug_assertions))]
+    pub(crate) fn has_chat(&self)->bool{self.chat.is_some()}
+    #[cfg(all(windows,debug_assertions))]
+    pub(crate) fn select_chat(&self,window:&tauri::WebviewWindow,artifact_digest:&str)->io::Result<()>{
+        use std::{fs::OpenOptions,io::Read,os::windows::fs::{OpenOptionsExt,MetadataExt}};
+        let Some((directory,expected))=&self.chat else{return Err(failure())};
+        if expected!=artifact_digest||window.label()!="main"||!matches!(window.url().map_err(|_|failure())?.origin().ascii_serialization().as_str(),"http://tauri.localhost"|"tauri://localhost")||!matches!(*self.proof.lock().map_err(|_|failure())?,MainProof::Verified(_)){return Err(failure())}
+        let path=directory.join("ready.json");crate::reviewed_artifact::safe_absolute(&path)?;
+        let _pins=crate::reviewed_artifact::pin_path(&path)?;
+        let mut file=OpenOptions::new().read(true).share_mode(1).custom_flags(0x00200000).open(path)?;
+        crate::supervisor::windows_owner::verify_private_file(&file)?;
+        if file.metadata()?.file_attributes()&0x400!=0||file.metadata()?.len()>16384{return Err(failure())}
+        let mut bytes=Vec::new();file.by_ref().take(16385).read_to_end(&mut bytes)?;
+        window.eval(&fixture_chat_script(&bytes)?).map_err(|_|failure())
+    }
+    #[cfg(windows)]
+    fn refuse(root:&Path,reason:&str){
+        use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
+        if let Ok(mut file)=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(root.join("main-profile.refused")){
+            let code=match reason{"fixture_main_origin_refused"=>"main_origin_refused","Automation runtime profile mismatch"=>"main_profile_mismatch","Automation profile identity unavailable"=>"main_profile_identity_unavailable","Automation profile attestation unavailable"=>"main_profile_attestation_unavailable",value if value.starts_with("Automation WebView loader")=>"main_loader_override_refused",value if value.starts_with("Browser process")=>"main_browser_identity_unconfirmed",_=>"main_proof_unconfirmed"};
+            if crate::supervisor::windows_owner::verify_private_file(&file).is_ok(){let _=file.write_all(code.as_bytes());let _=file.sync_all();}
+        }
+    }
+    #[cfg(windows)]
+    pub(crate) fn attest(&self,view:&tauri::Webview,origin:String){
+        use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
+        let expected=self.data_directory.clone();let root=self.root.clone();let retained=self.proof.clone();
+        let window_handle=match view.window().hwnd(){Ok(value)=>value.0 as usize,Err(_)=>{Self::refuse(&root,"fixture_main_window_unavailable");return;}};
+        let result=view.with_webview(move|platform|{
+            let result=(||->Result<(),String>{
+                if !matches!(origin.as_str(),"http://tauri.localhost"|"tauri://localhost"){return Err("fixture_main_origin_refused".into())}
+                crate::browser::preflight_browser_environment()?;
+                let proof=crate::browser::attest_browser_view(&platform.environment(),&platform.controller(),&expected)?;
+                let app=crate::supervisor::windows_owner::self_identity().map_err(|_|"fixture_main_identity_unavailable")?;
+                let mut slot=retained.lock().map_err(|_|"fixture_main_proof_unavailable")?;
+                if let MainProof::Verified(prior)=&*slot{
+                    return if prior.process==proof.process&&prior.user_data_folder==proof.user_data_folder{Ok(())}else{Err("fixture_main_process_changed".into())}
+                }
+                if matches!(*slot,MainProof::Refused(..)){return Err("fixture_main_proof_refused".into())}
+                let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"kind":"main_profile_verified","origin":origin,"windowHandle":window_handle.to_string(),"app":{"pid":app.pid,"createdAt":app.created_at.to_string()},"browser":{"pid":proof.process.pid,"createdAt":proof.process.created_at.to_string()},"userDataFolder":proof.user_data_folder})).map_err(|_|"fixture_main_proof_unavailable")?;
+                if bytes.len()>65536{return Err("fixture_main_proof_oversize".into())}
+                let path=root.join(format!("main-profile-{}-{}.json",app.pid,app.created_at));
+                let mut file=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(path).map_err(|_|"fixture_main_proof_unavailable")?;
+                crate::supervisor::windows_owner::verify_private_file(&file).map_err(|_|"fixture_main_proof_unavailable")?;
+                file.write_all(&bytes).and_then(|_|file.sync_all()).map_err(|_|"fixture_main_proof_unavailable")?;
+                *slot=MainProof::Verified(proof);Ok(())
+            })();
+            if let Err(error)=result{if let Ok(mut slot)=retained.lock(){let previous=std::mem::replace(&mut*slot,MainProof::Pending);*slot=match previous{MainProof::Verified(proof)=>MainProof::Refused(Some(proof)),MainProof::Refused(prior)=>MainProof::Refused(prior),MainProof::Pending=>MainProof::Refused(None)};}Self::refuse(&root,&error);}
+        });
+        if result.is_err(){Self::refuse(&self.root,"callback_unconfirmed");}
+    }
+}
+#[cfg(all(windows,debug_assertions))]
+fn fixture_chat_script(bytes:&[u8])->io::Result<String>{
+    #[derive(serde::Deserialize)]#[serde(deny_unknown_fields)]struct Ready{session_id:String,mode:String,model:serde_json::Value,state:String,tools:Vec<String>}
+    let ready:Ready=serde_json::from_slice(bytes).map_err(|_|failure())?;
+    let uuid=|text:&str|text.len()==36&&text.bytes().enumerate().all(|(index,byte)|if matches!(index,8|13|18|23){byte==b'-'}else{byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)});
+    if ready.mode!="cleanup_probe"||ready.state!="select_this_chat_then_create_start_once"||!ready.model.is_null()||!uuid(&ready.session_id)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
+    // Same internal route as the app's sessionPath helper; the shared golden
+    // fixture is checked on both sides of this Rust/TypeScript boundary.
+    let path=format!("/chats/sessions/{}",ready.session_id);
+    Ok(format!("window.location.hash={};",serde_json::to_string(&path).map_err(|_|failure())?))
 }
 pub(crate) fn select() -> io::Result<Selection> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let Some(path) = requested(&args, cfg!(debug_assertions))? else {
         return Ok(Selection {
             state: NativeDesktopState::default(),
-            fixture: false,
+            window: None,
         });
     };
     #[cfg(all(windows, debug_assertions))]
     {
-        return Ok(Selection {
-            state: load(&path)?,
-            fixture: true,
-        });
+        let(state,window)=load(&path)?;
+        return Ok(Selection {state,window:Some(window)});
     }
     #[cfg(not(all(windows, debug_assertions)))]
     {
@@ -89,6 +159,8 @@ mod record {
         pub build_id: String,
         #[serde(default)]
         pub acceptance: Option<Acceptance>,
+        #[serde(default)]
+        pub debug_port:Option<u16>,
     }
     impl Script {
         pub fn installation(self) -> crate::desktop_bootstrap::ScriptInstall {
@@ -107,6 +179,15 @@ mod record {
     }
 }
 #[cfg(all(windows, debug_assertions))]
+fn script_directory(path:&Path)->io::Result<String>{
+    let value=path.to_str().ok_or_else(failure)?;
+    let normalized=value.strip_prefix("\\\\?\\").unwrap_or(value);
+    let script=PathBuf::from(normalized);
+    crate::reviewed_artifact::safe_absolute(&script)?;
+    if script.canonicalize()?!=path.canonicalize()?{return Err(failure())}
+    Ok(normalized.into())
+}
+#[cfg(all(windows, debug_assertions))]
 fn private_child(raw_root:&Path,root:&Path,path:&Path)->io::Result<PathBuf>{
     use crate::{reviewed_artifact::safe_absolute,supervisor::windows_owner::{create_restricted_root,verify_restricted_root}};
     if !scoped_path(raw_root,path){return Err(failure())}
@@ -118,7 +199,7 @@ fn private_child(raw_root:&Path,root:&Path,path:&Path)->io::Result<PathBuf>{
     verify_restricted_root(&result)?;Ok(result)
 }
 #[cfg(all(windows, debug_assertions))]
-fn load(path: &Path) -> io::Result<NativeDesktopState> {
+fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
     use crate::{
         reviewed_artifact::{safe_absolute, ReviewedArtifact},
         supervisor::windows_owner::{
@@ -139,6 +220,9 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     let record: record::Install = serde_json::from_slice(&bytes).map_err(|_| failure())?;
+    let overridden=std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some()||std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some();
+    if overridden{return Err(failure())}
+    crate::browser::preflight_browser_environment().map_err(|_|failure())?;
     if record.version != 1 || record.build_id.is_empty() || record.build_id.len() > 128 {
         return Err(failure());
     }
@@ -154,24 +238,28 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let data = scoped(&record.root.join("data"))?;
     let deployment = scoped(&record.root.join("deployment"))?;
     let working = scoped(&record.root.join("deployment/work"))?;
-    for (name, expected) in [
-        ("AGENT_HARNESS_DATA_DIR", &data),
-        ("WEBVIEW2_USER_DATA_FOLDER", &profile),
-    ] {
+    for (name, expected) in [("AGENT_HARNESS_DATA_DIR", &data)] {
         let supplied = std::env::var_os(name).ok_or_else(failure)?;
         if PathBuf::from(supplied).canonicalize()? != *expected {
             return Err(failure());
         }
     }
     let engine_data = scoped(&record.root.join("data/engine"))?;
-    let mut engine_args=vec!["--data".into(),engine_data.to_str().ok_or_else(failure)?.into(),"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
+    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into(),"--cors-origin".into(),"http://tauri.localhost".into()];
+    for (flag,name) in [("--workspaces","workspaces"),("--projects","projects"),("--commands","commands"),("--prompts","prompts")] {
+        let directory=scoped(&record.root.join("data/engine").join(name))?;
+        engine_args.extend([flag.into(),script_directory(&directory)?]);
+    }
+    let mut chat=None;
     if let Some(record::Acceptance::CleanupProbe{directory})=record.acceptance{
         if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
         let directory=scoped(&directory)?;
         if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
-        engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),directory.to_str().ok_or_else(failure)?.into()]);
+        engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
+        chat=Some((directory,record.engine.script_digest.clone()));
     }
-    NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
+    let mut window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden,root.clone())?;
+    let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
         helper: ReviewedArtifact {
             path: record.helper.program,
             digest: record.helper.digest,
@@ -183,11 +271,22 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         working_directory: working,
         engine_args,
         build_id: record.build_id,
-    })
+    })?;
+    window._evidence=Some(evidence::Sink::install(&root)?);
+    window.chat=chat;
+    Ok((state,window))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(all(windows,debug_assertions))]
+    #[test]
+    fn fixed_chat_setup_has_one_canonical_route_and_refuses_code_or_mode_expansion(){
+        let golden:serde_json::Value=serde_json::from_str(include_str!("../../../../tests/scripts/fixtures/FixtureChatRoute.json")).unwrap();
+        let ready=serde_json::json!({"session_id":golden["sessionId"],"mode":"cleanup_probe","model":null,"state":"select_this_chat_then_create_start_once","tools":[]});
+        assert_eq!(fixture_chat_script(&serde_json::to_vec(&ready).unwrap()).unwrap(),format!("window.location.hash={};",serde_json::to_string(&golden["path"]).unwrap()));
+        for(field,value)in[("session_id",serde_json::json!("../outside?script=forged")),("mode",serde_json::json!("model")),("model",serde_json::json!("deepseek")),("state",serde_json::json!("unknown")),("fixture_url",serde_json::json!("https://foreign.invalid/fixture/11111111-1111-4111-8111-111111111111")),("script",serde_json::json!("forged"))]{let mut changed=ready.clone();changed[field]=value;assert!(fixture_chat_script(&serde_json::to_vec(&changed).unwrap()).is_err());}
+    }
     #[test]
     fn release_and_default_cannot_activate_fixture() {
         assert!(requested(&[], false).unwrap().is_none());
@@ -195,6 +294,11 @@ mod tests {
         assert!(requested(&args, false).is_err());
         assert!(requested(&args, true).unwrap().is_some());
         assert!(requested(&[FLAG.into(), "relative.json".into()], true).is_err());
+    }
+    #[test]fn main_window_profile_and_debugging_refuse_global_overrides(){
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),false,PathBuf::from("C:/task")).is_ok());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),true,PathBuf::from("C:/task")).is_err());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(0),false,PathBuf::from("C:/task")).is_err());
     }
     #[test]
     fn scoped_paths_refuse_escape_before_creating_any_directory() {
@@ -227,7 +331,8 @@ mod tests {
         create_restricted_root(&root).unwrap();create_restricted_root(&outside).unwrap();let link=root.join("link");
         let result=std::panic::catch_unwind(||{
             let canonical=root.canonicalize().unwrap();
-            assert!(private_child(&root,&canonical,&root.join("owned")).is_ok());
+            let owned=private_child(&root,&canonical,&root.join("owned")).unwrap();
+            let serialized=script_directory(&owned).unwrap();assert!(!serialized.starts_with("\\\\?\\"));assert_eq!(PathBuf::from(serialized).canonicalize().unwrap(),owned);
             assert!(private_child(&root,&canonical,&outside.join("refused")).is_err());
             create_restricted_root(&link).unwrap();assert!(fixture_reparse::set(&link,&outside).unwrap());
             assert!(private_child(&root,&canonical,&link.join("refused")).is_err());

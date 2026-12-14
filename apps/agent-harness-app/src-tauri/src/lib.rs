@@ -274,6 +274,19 @@ async fn frame_headers(url: String) -> Result<Vec<(String, String)>, String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let selection=match native_fixture::select(){Ok(value)=>value,Err(_)=>{eprintln!("Managed desktop fixture provisioning refused");std::process::exit(2);}};
+    let fixture=selection.window.is_some();
+    let mut context=tauri::generate_context!();
+    let fixture_main=if let Some(window)=&selection.window{
+        let main:Vec<_>=context.config_mut().app.windows.iter_mut().filter(|w|w.label=="main").collect();
+        if main.len()!=1{eprintln!("Managed desktop fixture window refused");std::process::exit(2);}
+        let main=main.into_iter().next().unwrap();
+        // Tauri's config path accepts relative data directories only. Override
+        // the validated absolute fixture path on the native builder itself.
+        main.create=false;main.data_directory=None;
+        main.additional_browser_args=window.debug_port.map(|port|format!("--remote-debugging-port={port} --remote-debugging-address=127.0.0.1"));
+        Some((main.clone(),window.data_directory.clone()))
+    }else{None};
+    let fixture_actions=selection.window.clone();let fixture_window=selection.window;
     let builder=tauri::Builder::default()
         .manage(selection.state)
         .register_uri_scheme_protocol(UI_SCHEME, serve_ui_file)
@@ -281,28 +294,63 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
-    let builder=if selection.fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
+    let builder=if fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
     builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
-        .on_page_load(|view,payload|{
+        .on_page_load(move |view,payload|{
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}
+            #[cfg(windows)]
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}}
         })
-        .setup(|app| {
+        .setup(move |app| {
             #[cfg(windows)]
             browser::install_relay(std::sync::Arc::new(browser_parent::RetainedBrowserRelay::new(app.handle().clone())))?;
+            if let Some((config,profile))=fixture_main{
+                tauri::WebviewWindowBuilder::from_config(app.handle(),&config)?.data_directory(profile).build()?;
+            }
             // The sidecar runs here; a relative libSQL path in its plugins file lands in this folder.
             std::fs::create_dir_all(data_dir(app.handle())?)?;
 
             let show_item = MenuItem::with_id(app, "show", "Show Agent Harness", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            #[cfg(all(windows,debug_assertions))]
+            if fixture{
+                let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;
+                let actions=tauri::menu::Submenu::with_items(app,"Fixture",true,&[&stop])?;
+                if fixture_actions.as_ref().is_some_and(|window|window.has_chat()){actions.append(&MenuItem::with_id(app,"fixture-chat","Select owned fixture Chat",true,None::<&str>)?)?;}
+                app.set_menu(Menu::with_items(app,&[&actions])?)?;
+            }
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Agent Harness")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    #[cfg(all(windows,debug_assertions))]
+                    "fixture-chat" if fixture=>{
+                        if let (Some(window),Some(actions))=(app.get_webview_window("main"),fixture_actions.clone()){
+                            let handle=app.clone();tauri::async_runtime::spawn(async move{
+                                let result=async{
+                                    if handle.state::<managed_desktop::NativeDesktopState>().observed_registration()?.is_none(){return Err("fixture_chat_unavailable".to_string())}
+                                    let offer=managed_desktop::managed_desktop_bootstrap(window.clone(),handle.state::<managed_desktop::NativeDesktopState>()).await?;
+                                    let value=serde_json::to_value(offer).map_err(|_|"fixture_chat_unavailable")?;
+                                    actions.select_chat(&window,value.get("artifactDigest").and_then(serde_json::Value::as_str).ok_or("fixture_chat_unavailable")?).map_err(|_|"fixture_chat_unavailable".to_string())
+                                }.await;
+                                eprintln!("fixture_managed_chat {}",if result.is_ok(){"selected"}else{"refused"});
+                            });
+                        }
+                    }
+                    #[cfg(debug_assertions)]
+                    "fixture-stop" if fixture=>{
+                        if let Some(window)=app.get_webview_window("main"){
+                            let handle=app.clone();tauri::async_runtime::spawn(async move{
+                                let result=managed_desktop::managed_desktop_shutdown(window,handle.state::<managed_desktop::NativeDesktopState>()).await;
+                                eprintln!("fixture_managed_stop {}",if result.is_ok(){"closed"}else{"refused"});
+                            });
+                        }
+                    }
                     "show" => show_main_window(app),
                     "quit" => {
                         let _ = app.emit(QUIT_EVENT, ());
@@ -336,7 +384,7 @@ pub fn run() {
                 let _ = window.hide();
             }
         })
-        .run(tauri::generate_context!())
+        .run(context)
         .expect("error while running the Agent Harness app");
 }
 

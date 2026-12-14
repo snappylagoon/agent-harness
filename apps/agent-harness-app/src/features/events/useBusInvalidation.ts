@@ -23,7 +23,7 @@ import type {BrowserActionFeed} from "../browser/Automation";
 /** The wait that joins a burst of events into one invalidation, and the pause before a stream is opened again. Tests shorten them. */
 export const busTiming = { debounceMs: 200, firstPauseMs: 1_000, longestPauseMs: 30_000, swapWaitMs: 120_000 };
 
-const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all];
+const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all];
 const SESSION = [keys.sessions.all, keys.tree.all];
 const PROJECT = [keys.projects.all, ...SESSION, keys.issues.all];
 const TURN_ENDED = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all];
@@ -31,6 +31,7 @@ const DELEGATE = [keys.sessions.all, keys.tree.all, keys.agents.all];
 
 /** What each event type makes stale. The queue and the transcript are under `sessions`; a turn may start delegates, so the agents follow it. */
 export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
+  [EventType.BrowserActionChanged]: [keys.browser.all],
   [EventType.AutomationScriptChanged]: [keys.automation.all],
   [EventType.AutomationRunChanged]: [keys.automation.all],
   [EventType.AutomationGrantChanged]: [keys.automation.all],
@@ -41,7 +42,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.SessionProjectChanged]: PROJECT,
   [EventType.SessionCreated]: SESSION,
   [EventType.SessionUpdated]: SESSION,
-  [EventType.SessionDeleted]: [...SESSION, keys.agents.all, keys.automation.all],
+  [EventType.SessionDeleted]: [...SESSION, keys.agents.all, keys.automation.all, keys.browser.all],
   [EventType.TurnStarted]: DELEGATE,
   [EventType.TurnEnded]: TURN_ENDED,
   [EventType.TurnFailed]: TURN_ENDED,
@@ -58,7 +59,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
 };
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
-const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting,EventType.BrowserActionChanged,EventType.BrowserGrantChanged];
+const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting,EventType.BrowserGrantChanged];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 

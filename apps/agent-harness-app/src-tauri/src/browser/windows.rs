@@ -395,13 +395,14 @@ fn create(
                 .collect(),
         ),
     });
+    if automation_action_id.is_some(){super::automation_profile::preflight()?;}
     let root = if let Some(action_id)=automation_action_id {
         super::automation::profile(&command.instance_id,action_id,&command.scope_key,&command.pane_id,url,super::super::data_dir(window.app_handle()).map_err(|e|e.to_string())?)?
     }else{
         if command.scope_key.starts_with("automation-"){return Err("Automation profile requires native claim".into());}
         profile(window, &command.scope_key)?
     };
-    let mut context = wry::WebContext::new(Some(root));
+    let mut context = wry::WebContext::new(Some(root.clone()));
     let nav_api = api.clone();
     let nav_facts = facts.clone();
     let view = WebViewBuilder::new_with_web_context(&mut context)
@@ -416,7 +417,7 @@ fn create(
         .build_as_child(window)
         .map_err(|e| e.to_string())?;
     let mut allocation=CreatingAutomation{instance:automation_action_id.as_ref().map(|_|command.instance_id.clone()),controller:view.controller()};
-    if automation_action_id.is_some(){super::automation::retain(&command.instance_id,&view)?;}
+    if automation_action_id.is_some(){let proof=super::automation_profile::attest_browser_view(&view.environment(),&view.controller(),&root)?;super::automation::retain(&command.instance_id,&view,proof)?;}
     unsafe {
         let controller = view.controller();
         let mut focus_token = 0;

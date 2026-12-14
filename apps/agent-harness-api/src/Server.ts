@@ -115,7 +115,10 @@ export async function startApiServer(options: ApiServerOptions): Promise<ApiServ
   async function handle(request: Request): Promise<Response | undefined> {
     const path = new URL(request.url).pathname;
     const cleanup=path===BrowserControllerPrivatePath.Release||path===BrowserControllerPrivatePath.PageRelease;
-    if (admission && !admission.permits("") && !cleanup && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
+    // A browser preflights authenticated continuity reads before sending GET.
+    // CORS answers no data and grants no dispatch or admission authority.
+    const readPreflight=request.method==="OPTIONS"&&request.headers.get("access-control-request-method")==="GET"&&isCataloguePath(path);
+    if (admission && !admission.permits("") && !cleanup && !readPreflight && path !== WS_PATH && !(request.method === "GET" && isCataloguePath(path)) && path !== META_PATH && path !== SHUTDOWN_PATH) {
       return errorResponse(new ApiError(WireErrorCode.ShuttingDown, "deployment admission is closed"), newId());
     }
     const privateBrowser = await options.browserController?.handle(request);

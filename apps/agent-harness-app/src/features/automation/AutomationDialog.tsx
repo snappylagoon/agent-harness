@@ -11,13 +11,17 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { busy, dirty, EditorEvent, EditorPhase, editorTransition, type EditorState } from "./Editor";
 import { editSource } from "./Source";
+import { Captures } from "./Captures";
 import "./automation.css";
+const AutomationView = { Scripts: "scripts", Captures: "captures" } as const;
+type AutomationView = (typeof AutomationView)[keyof typeof AutomationView];
 
 export function AutomationDialog({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
   const client = useClient();
   const queries = useQueryClient();
   const [state, send] = useReducer(editorTransition, { phase: EditorPhase.Catalogue } as EditorState);
   const [revision, setRevision] = useState("1");
+  const [view, setView] = useState<AutomationView>(AutomationView.Scripts);
   const serial = useRef(0);
   const scripts = useInfiniteQuery({ queryKey: keys.automation.list(sessionId), initialPageParam: undefined as string | undefined, queryFn: ({ pageParam, signal }) => client.automation.scripts.list({ sessionId, limit: 50, cursor: pageParam }, { signal }), getNextPageParam: (page) => page.nextCursor ?? undefined, retry: false });
   const rows = scripts.data?.pages.flatMap((page) => page.items) ?? [];
@@ -36,7 +40,7 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
     send({ type: EditorEvent.Problem, message: "Save or discard your draft before leaving it." });
     return false;
   };
-  const close = (): void => { if (state.phase === EditorPhase.Loading || navigate()) onClose(); };
+  const close = (): void => { if (changed) setView("scripts"); if (state.phase === EditorPhase.Loading || navigate()) onClose(); };
   const failed = (request: number, error: unknown): void => send({ type: EditorEvent.Failed, request, conflict: isAgentError(error) && error.code === AiErrorCode.VersionConflict, message: isAgentError(error) && error.code === AiErrorCode.VersionConflict ? "This script changed elsewhere. Your draft is preserved below. Copy any changes you need before reloading the current revision." : messageOf(error) });
   const load = async (scriptId: string, version?: number, force = false): Promise<void> => {
     if (!force && !navigate()) return;
@@ -75,8 +79,9 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
       <DialogContent className="automation-dialog" showCloseButton={false} aria-describedby="automation-help">
         <header className="automation-chrome automation-heading"><DialogTitle>Automation scripts</DialogTitle><Button variant="ghost" onClick={close} disabled={state.phase === EditorPhase.Saving || state.phase === EditorPhase.Deleting}>Close</Button></header>
-        <DialogDescription id="automation-help" className="automation-notice">Author source for this session. Execution is unavailable. Saving never runs a script. Keep credentials outside source.</DialogDescription>
-        <div className="automation-layout">
+        <div className="automation-chrome automation-tabs" role="tablist" aria-label="Session automation views"><Button variant={view === "scripts" ? "secondary" : "ghost"} role="tab" aria-selected={view === "scripts"} disabled={working} onClick={() => setView("scripts")}>Scripts{changed ? " · Unsaved" : ""}</Button><Button variant={view === "captures" ? "secondary" : "ghost"} role="tab" aria-selected={view === "captures"} disabled={working} onClick={() => setView("captures")}>Browser captures</Button></div>
+        <DialogDescription id="automation-help" className="automation-notice">{view === "scripts" ? "Author source for this session. Execution is unavailable. Saving never runs a script. Keep credentials outside source." : "Saved browser viewport PNGs for this session. Attaching an image for future model turns requires an explicit action."}</DialogDescription>
+        {view === "captures" ? <Captures key={sessionId} sessionId={sessionId} /> : <div className="automation-layout">
           <aside className="automation-catalogue" aria-label="Session scripts">
             <div className="automation-chrome"><Button variant="outline" disabled={working || changed} onClick={() => send({ type: EditorEvent.New })}>New script</Button></div>
             <div className="automation-script-list">
@@ -108,11 +113,14 @@ export function AutomationDialog({ sessionId, onClose }: { sessionId: string; on
               {state.phase === EditorPhase.ConfirmDelete ? <div role="alert"><p>Delete “{state.draft.name}”? Its source history remains stored. Session Admin permission is required.</p><Button variant="outline" onClick={() => send({ type: EditorEvent.CancelDelete })}>Keep script</Button><Button variant="destructive" onClick={() => void remove()}>Confirm delete</Button></div> : null}
             </> : null}
           </section>
-        </div>
+        </div>}
         <footer className="automation-chrome automation-footer">
+          {view === "captures" && changed ? <span>Source draft preserved</span> : null}
+          {view === "scripts" ? <>
           {working ? <span role="status">{state.phase === EditorPhase.Loading ? "Loading…" : state.phase === EditorPhase.Deleting ? "Deleting…" : "Saving…"}</span> : null}
           {state.phase === EditorPhase.Conflict && state.base ? <Button variant="outline" onClick={() => void load(state.base!.id, undefined, true)}>Reload current and discard draft</Button> : null}
           {state.phase === EditorPhase.Draft ? <><Button variant="outline" disabled={!changed} onClick={() => send({ type: EditorEvent.Discard })}>Discard draft</Button>{state.base ? <Button variant="destructive" disabled={changed} onClick={() => send({ type: EditorEvent.ConfirmDelete })}>Delete script</Button> : null}<Button disabled={invalid || !changed} onClick={() => void save()}>Save source</Button></> : null}
+          </> : null}
         </footer>
       </DialogContent>
     </Dialog>

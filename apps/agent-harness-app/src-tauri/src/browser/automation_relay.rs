@@ -26,6 +26,11 @@ pub(crate) trait BrowserRelay: Send + Sync {
         deadline: Instant,
     ) -> Result<(), String>;
     fn release(&self, receipt: &Value, deadline: Instant) -> Result<(), String>;
+    /// Cleanup-only fixed page-release. An older parent cannot acknowledge
+    /// native disposal; absence of its implementation remains explicit.
+    fn page_release(&self, _receipt: &Value, _deadline: Instant) -> Result<(), String> {
+        Err("Native page cleanup relay unavailable".into())
+    }
     /// Only bounded native-produced PNG reaches this internal digest port. The
     /// parent implementation delegates to reviewed_artifact::digest; it is not
     /// a capability-signing operation and is never registered as an IPC verb.

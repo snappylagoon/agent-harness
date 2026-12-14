@@ -11,6 +11,8 @@ use std::{
 use tauri::{webview::WebviewBuilder, LogicalPosition, LogicalSize, Manager, WebviewUrl};
 #[path = "../../../../apps/agent-harness-app/src-tauri/src/browser/mod.rs"]
 mod product_browser;
+#[path = "../../../../apps/agent-harness-app/src-tauri/src/supervisor.rs"]
+mod supervisor;
 mod raw;
 mod control_proof;
 mod controller_proof;
@@ -462,7 +464,7 @@ fn main() {
     });
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, product_browser::browser_control, controller_proof::fixture_controller_prepare, controller_proof::fixture_controller_perform, controller_proof::fixture_controller_finish, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_maximize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
+        .invoke_handler(tauri::generate_handler![privileged_probe, product_browser::browser_connect, product_browser::browser_command, product_browser::browser_control, controller_proof::fixture_controller_empty, controller_proof::fixture_controller_prepare, controller_proof::fixture_controller_perform, controller_proof::fixture_controller_finish, fixture_observe, fixture_zoom, fixture_move, fixture_resize, fixture_maximize, fixture_visibility, fixture_finish, fixture_log, fixture_click, fixture_crash, fixture_key])
         .on_page_load(|view,payload|{if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{product_browser::windows::reset_renderer();}})
         .setup(move |app| {
             if mode==GateMode::ControllerProof{

@@ -8,6 +8,9 @@ import { EventType } from "@agent-harness/event-bus";
 import { useConnection } from "../../client/ClientProvider";
 import type { SwapChannel } from "../../connection/Swap";
 import { keys } from "../../client/Query";
+import {native} from "../../native/Native";
+import {connectBrowserActions} from "../browser/Automation";
+import type {BrowserActionFeed} from "../browser/Automation";
 
 // The ONE place where the host's event bus (`events.subscribe`) refreshes what the app shows. An event type maps to the query keys it makes stale
 // (`INVALIDATES`); the keys of a burst are joined and invalidated ONCE after a short quiet time, so no screen polls and no screen invalidates
@@ -55,18 +58,18 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
 };
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
-const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting];
+const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting,EventType.BrowserActionChanged,EventType.BrowserGrantChanged];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 
-type Item = { readonly kind?: unknown; readonly type?: unknown };
+type Item = { readonly kind?: unknown; readonly type?: unknown;readonly data?:unknown };
 
 /**
  * Subscribe and call `invalidate` with the union of the keys of what happened, once per burst. Returns the function that stops it (aborts the
  * stream, drops what is pending). `invalidate` gets every key at once on the first look, on a `gap` and on a reconnect.
  */
-export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel } = {}): () => void {
-  const { swap } = options;
+export function startBusInvalidation(client: AgentClient, invalidate: (keys: readonly QueryKey[]) => void, options: { readonly swap?: SwapChannel;readonly browser?:BrowserActionFeed } = {}): () => void {
+  const { swap,browser } = options;
   const abort = new AbortController();
   const pending = new Map<string, QueryKey>();
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
@@ -99,7 +102,8 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         last = (await client.events.read({ types: TYPES, limit: 1 })).head;
       }
       if (abort.signal.aborted) return;
-      stream = client.events.subscribe({ types: TYPES, after: String(last) }, { signal: abort.signal, onReconnected: () => mark(EVERYTHING) });
+      stream = client.events.subscribe({ types: TYPES, after: String(last) }, { signal: abort.signal, onReconnected: () => {if(!abort.signal.aborted){mark(EVERYTHING);browser?.disconnect();browser?.reconcile();}} });
+      browser?.reconcile();
       if (first) {
         first = false;
         mark(EVERYTHING); // what was fetched before the head was read
@@ -109,9 +113,12 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
         const one = item as Item;
         if (one.kind === "gap") {
           mark(EVERYTHING);
+          browser?.disconnect();browser?.reconcile();
         } else if (one.type === EventType.HostRestarting) {
+          browser?.disconnect();
           swap?.markPending(); // the stream is expected to drop next
         } else {
+          browser?.fact(one);
           mark(INVALIDATES[String(one.type)] ?? []);
         }
       }
@@ -119,6 +126,7 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
       // a dropped connection, or a host with no such stream: opened again below
     }
     const seen = Number(stream?.cursor ?? 0);
+    if(!abort.signal.aborted)browser?.disconnect();
     if (Number.isSafeInteger(seen) && seen > last) {
       last = seen;
     }
@@ -147,20 +155,24 @@ export function startBusInvalidation(client: AgentClient, invalidate: (keys: rea
     clearTimeout(flushTimer);
     clearTimeout(retryTimer);
     pending.clear();
+    browser?.stop();
   };
 }
 
 /** Mount once, above the sidebar, the chat and the approvals badge. */
 export function useBusInvalidation(): void {
-  const { client, swap } = useConnection();
+  const { client, swap,mode } = useConnection();
   const queries = useQueryClient();
   useEffect(
-    () =>
-      startBusInvalidation(client, (list) => {
+    () => {
+      const port=mode==="tauri"?native.browser()?.automation:undefined;
+      const browser=port?connectBrowserActions(client,port):undefined;
+      return startBusInvalidation(client, (list) => {
         for (const queryKey of list) {
           void queries.invalidateQueries({ queryKey });
         }
-      }, { swap }),
-    [client, swap, queries],
+      }, { swap,browser });
+    },
+    [client, swap, queries,mode],
   );
 }

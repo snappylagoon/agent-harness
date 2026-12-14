@@ -223,7 +223,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   let browserBridge: ReturnType<typeof createBrowserControllerBridge> | undefined;
   if (deploymentAdmission && env[NATIVE_OWNER_REF_ENV]) {
     const native = await createBrowserNativeAssertion(env[NATIVE_OWNER_REF_ENV]!);
-    browserBridge = createBrowserControllerBridge({ relay: host.browserAutomationRelay, onControllerChanged: host.browserAutomationRelay.bindController, assertLive: async (reference) => {
+    browserBridge = createBrowserControllerBridge({ relay: host.browserAutomationRelay, onControllerChanged: host.browserAutomationRelay.bindController,onInputsClosed:async()=>{await host.browserAutomationRelay.closeInputs();await host.browserAutomationRelay.waitForCleanup(AbortSignal.timeout(30000));},assertCleanupLive:async(reference)=>browser?browser.assertCleanupLive(reference):{active:false,...reference}, assertLive: async (reference) => {
       if (!browser || deploymentAdmission.phase !== "open") return { active: false, ...reference };
       return await browser.assertLive(reference);
     } });
@@ -236,7 +236,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const server = await startApiServer({
     host,
     ...(deploymentAdmission ? { deploymentAdmission } : {}),
-    ...(browserBridge ? { browserController: browserBridge } : {}),
+    ...(browserBridge&&browser ? { browserController: {...browserBridge,closeInputs:browser.closeInputs,prepareStop:browser.prepareStop} } : {}),
     ...(one("host", "AGENT_HARNESS_HOST") === undefined ? {} : { hostname: one("host", "AGENT_HARNESS_HOST")! }),
     ...(port === undefined ? {} : { port: Number(port) }),
     ...(webDir === undefined ? {} : { webBundleDir: resolve(webDir) }),

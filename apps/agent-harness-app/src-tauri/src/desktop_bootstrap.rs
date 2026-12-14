@@ -81,6 +81,29 @@ pub(crate) struct DesktopInstall {
     pub engine_args: Vec<String>,
     pub build_id: String,
 }
+impl DesktopInstall {
+    pub(crate) fn pin_artifacts(
+        &self,
+        deadline: Instant,
+    ) -> io::Result<(Vec<ReviewedArtifact>, Vec<PinnedArtifact>)> {
+        let driver = self.driver.as_ref().ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "managed_desktop_reviewed_driver_unavailable",
+            )
+        })?;
+        let mut artifacts = vec![self.helper.clone()];
+        artifacts.extend(driver.artifacts()?);
+        artifacts.extend(self.engine.artifacts()?);
+        let pins = artifacts
+            .iter()
+            .map(|artifact| artifact.pin(deadline))
+            .collect::<io::Result<Vec<_>>>()?;
+        driver.artifacts()?;
+        self.engine.artifacts()?;
+        Ok((artifacts, pins))
+    }
+}
 #[derive(Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ArtifactRecord {
@@ -412,16 +435,7 @@ pub(crate) fn bootstrap(
             "managed_desktop_reviewed_driver_unavailable",
         )
     })?;
-    let mut artifacts = vec![install.helper.clone()];
-    artifacts.extend(driver.artifacts()?);
-    artifacts.extend(install.engine.artifacts()?);
-    let mut pins = Vec::new();
-    for artifact in &artifacts {
-        pins.push(artifact.pin(deadline)?);
-    }
-    // Recheck declared sizes after all file/ancestor handles are retained.
-    driver.artifacts()?;
-    install.engine.artifacts()?;
+    let (artifacts, pins) = install.pin_artifacts(deadline)?;
     if install.engine_args.len() > 32
         || install
             .engine_args

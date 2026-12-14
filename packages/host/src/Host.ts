@@ -574,6 +574,10 @@ export interface IHost {
   /** Private native relay injection; no credential and no ordinary catalogue lifecycle setter. */
   readonly browserAutomationRelay: HostBrowserAutomationRelay;
   pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }): ReturnType<typeof automationCatalogue.pendingBrowserActions>;
+  getBrowserCapture(input: { caller: AiCaller; captureId: string }): Promise<ReturnType<typeof automationCatalogue.browserCaptureView>>;
+  listBrowserCaptures(input: { caller: AiCaller; sessionId: string }): ReturnType<typeof automationCatalogue.listBrowserCaptures>;
+  readBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.readBrowserCapture>;
+  promoteBrowserCapture(input: { caller: AiCaller; captureId: string }): ReturnType<typeof automationCatalogue.promoteBrowserCapture>;
   readonly kernel: IKernel;
   readonly worker: string;
   /** The tenant of what names none, as it is now. */
@@ -1332,6 +1336,10 @@ export async function createHost(options: HostOptions = {}): Promise<IHost> {
 class Host implements IHost {
   readonly browserAutomationRelay = new HostBrowserAutomationRelay(work => this.withEnv(work), () => this.tenant);
   async pendingBrowserActions(input: { caller: AiCaller; sessionId: string; limit?: number }) { return this.withEnv(env => automationCatalogue.pendingBrowserActions(env, input, this.browserAutomationRelay.authority())); }
+  async getBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(async env => automationCatalogue.browserCaptureView(await automationCatalogue.getBrowserCapture(env, input, this.browserAutomationRelay.authority()))); }
+  async listBrowserCaptures(input: { caller: AiCaller; sessionId: string }) { return this.withEnv(env => automationCatalogue.listBrowserCaptures(env, input, this.browserAutomationRelay.authority())); }
+  async readBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.readBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
+  async promoteBrowserCapture(input: { caller: AiCaller; captureId: string }) { return this.withEnv(env => automationCatalogue.promoteBrowserCapture(env, input, this.browserAutomationRelay.authority())); }
   private automationDriver: AutomationRunDriver | undefined;
   private automationConsumer: ConsumerHandle | undefined;
   private async openAutomation(): Promise<void> {
@@ -2082,9 +2090,9 @@ class Host implements IHost {
   dispose(): Promise<void> {
     if (this.disposal === null) {
       const browser = this.browserAutomationRelay.cleanupStatus();
-      if (browser.retainedListeners > 0 || browser.retainedNativePages > 0) return this.browserAutomationRelay.closeInputs().then(() => {
+      if (browser.retainedListeners > 0 || browser.retainedNativePages > 0 || browser.retainedNativeCaptures > 0) return this.browserAutomationRelay.closeInputs().then(() => {
         const remaining = this.browserAutomationRelay.cleanupStatus();
-        if (remaining.retainedListeners > 0 || remaining.retainedNativePages > 0) throw new Error("browser cleanup unconfirmed; host disposal refused while exact native pages or fixture listeners remain");
+        if (remaining.retainedListeners > 0 || remaining.retainedNativePages > 0 || remaining.retainedNativeCaptures > 0) throw new Error("browser cleanup unconfirmed; host disposal refused while exact native pages, captures or fixture listeners remain");
         return this.dispose();
       });
     }

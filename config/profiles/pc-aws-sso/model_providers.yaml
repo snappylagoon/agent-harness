@@ -27,11 +27,9 @@ providers:
     model_defaults: { overrides: { defaults: { max_output_tokens: 8192 } } }
     models:
       # Claude: more room than the binding's floor
-      # eu. = geo profile = the regional rate (eu-west-1). Prompt, completion, cache read, 5-minute write, 1-hour write per token.
-      - id: eu.anthropic.claude-sonnet-5-5
-        lab_model: anthropic/claude-sonnet-5-5
-        key: sonnet55
-        pricing: { prompt: "0.0000022", completion: "0.000011", input_cache_read: "0.00000011", input_cache_write: "0.00000275", input_cache_write_1h: "0.0000044" }
+      # Haiku (Bedrock): verified 2026-12-14 against the AWS Price List API (AmazonBedrockFoundationModels, eu-west-1, effective 2026-11-01) read
+      # with the root-dev login; list-inference-profiles confirms eu. and global. for both models. Haiku 5.5 is first: it is this profile's
+      # default Haiku, picked as `bedrock-eu:eu.anthropic.claude-haiku-5-5`. eu. = the regional rate, global. = the global rate (10 percent lower).
       # a request whose prompt is over 100,000 tokens (cache reads and writes included) pays the long-context rates (Anthropic pricing page)
       - id: eu.anthropic.claude-haiku-5-5
         lab_model: anthropic/claude-haiku-5-5
@@ -39,6 +37,17 @@ providers:
         pricing:
           { prompt: "0.00000011", completion: "0.00000055", input_cache_read: "0.000000011", input_cache_write: "0.0000001375", input_cache_write_1h: "0.00000022",
             overrides: [{ min_prompt_tokens: 100000, prompt: "0.00000055", completion: "0.00000275", input_cache_read: "0.000000055", input_cache_write: "0.0000006875", input_cache_write_1h: "0.0000011" }] }
+      - id: global.anthropic.claude-haiku-5-5
+        lab_model: anthropic/claude-haiku-5-5
+        key: haiku55Global
+        pricing:
+          { prompt: "0.0000001", completion: "0.0000005", input_cache_read: "0.00000001", input_cache_write: "0.000000125", input_cache_write_1h: "0.0000002",
+            overrides: [{ min_prompt_tokens: 100000, prompt: "0.0000005", completion: "0.0000025", input_cache_read: "0.00000005", input_cache_write: "0.000000625", input_cache_write_1h: "0.000001" }] }
+      # eu. = geo profile = the regional rate (eu-west-1). Prompt, completion, cache read, 5-minute write, 1-hour write per token.
+      - id: eu.anthropic.claude-sonnet-5-5
+        lab_model: anthropic/claude-sonnet-5-5
+        key: sonnet55
+        pricing: { prompt: "0.0000022", completion: "0.000011", input_cache_read: "0.00000011", input_cache_write: "0.00000275", input_cache_write_1h: "0.0000044" }
       - id: eu.anthropic.claude-opus-5-5
         lab_model: anthropic/claude-opus-5-5
         key: opus55
@@ -51,6 +60,10 @@ providers:
         lab_model: anthropic/claude-haiku-4-5
         key: haiku45
         pricing: { prompt: "0.0000011", completion: "0.0000055", input_cache_read: "0.00000011", input_cache_write: "0.000001375", input_cache_write_1h: "0.0000022" }
+      - id: "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+        lab_model: anthropic/claude-haiku-4-5
+        key: haiku45Global
+        pricing: { prompt: "0.000001", completion: "0.000005", input_cache_read: "0.0000001", input_cache_write: "0.00000125", input_cache_write_1h: "0.000002" }
       # other labs: global. = the global rate. (Kimi K3's cache write is a 30-minute one, recorded as the write price.)
       - { id: global.xai.grok-4.7, lab_model: xai/grok-4.7, key: grok47, pricing: { prompt: "0.000002", completion: "0.000006", input_cache_read: "0.0000005" } }
       - { id: global.zai.glm-5.3, lab_model: zai/glm-5.3, key: glm53 }

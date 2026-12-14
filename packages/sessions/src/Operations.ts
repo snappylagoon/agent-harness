@@ -65,7 +65,7 @@ export { answerTurn } from "./services/SessionAnswers";
 export type { AnswerTurnInput, AnswerTurnOutput } from "./services/SessionAnswers";
 export { editMessageFeedback, editTurnFeedback, getFeedback, rateMessage, rateTurn, removeMessageFeedback, removeTurnFeedback, type EditMessageFeedbackOutput, type EditTurnFeedbackOutput, type GetFeedbackInput, type GetFeedbackOutput, type RateMessageOutput, type RateTurnOutput, type RemoveMessageFeedbackOutput, type RemoveTurnFeedbackOutput } from "./services/SessionFeedback";
 // the host's traces, jobs and access checks
-export { getTurnTrace, streamTurnTrace, type GetTurnTraceInput, type GetTurnTraceOutput, type StreamTurnTraceInput, type TraceSpan } from "./services/SessionTrace";
+export { getTurnTrace, openTurnTrace, streamTurnTrace, type GetTurnTraceInput, type GetTurnTraceOutput, type StreamTurnTraceInput, type TraceSpan } from "./services/SessionTrace";
 export { cancelJob, getJob, listJobs, type CancelJobInput, type CancelJobOutput, type GetJobInput, type ListJobsInput } from "./services/SessionJobs";
 export { loadSession } from "./services/Support";
 export { effectiveCommandSettings, sessionConfigOf } from "./Commands";

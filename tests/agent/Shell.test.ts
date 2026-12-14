@@ -170,6 +170,12 @@ describe("runShell on this machine", () => {
     expect((await run("exit 3")).exitCode).toBe(3);
   });
 
+  test("a redirect writes text a UTF-8 reader sees, not UTF-16", async () => {
+    const cwd = folder();
+    expect((await run("echo zqf > out.txt", { cwd })).exitCode).toBe(0);
+    expect(readFileSync(join(cwd, "out.txt"), "utf8").replace(/^\uFEFF/, "").trim()).toBe("zqf");
+  }, 30_000);
+
   test("closes stdin: a command that reads it ends at once", async () => {
     const out = await run(bun("const t = await Bun.stdin.text(); console.log('read:' + t.length)"));
     expect(out.output.trim()).toBe("read:0");

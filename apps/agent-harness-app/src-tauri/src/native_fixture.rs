@@ -52,6 +52,7 @@ impl FixtureWindow{
     pub(crate) fn attest(&self,view:&tauri::Webview,origin:String){
         use std::{fs::OpenOptions,io::Write,os::windows::fs::OpenOptionsExt};
         let expected=self.data_directory.clone();let root=self.root.clone();let retained=self.proof.clone();
+        let window_handle=match view.window().hwnd(){Ok(value)=>value.0 as usize,Err(_)=>{Self::refuse(&root,"fixture_main_window_unavailable");return;}};
         let result=view.with_webview(move|platform|{
             let result=(||->Result<(),String>{
                 if !matches!(origin.as_str(),"http://tauri.localhost"|"tauri://localhost"){return Err("fixture_main_origin_refused".into())}
@@ -63,7 +64,7 @@ impl FixtureWindow{
                     return if prior.process==proof.process&&prior.user_data_folder==proof.user_data_folder{Ok(())}else{Err("fixture_main_process_changed".into())}
                 }
                 if matches!(*slot,MainProof::Refused(..)){return Err("fixture_main_proof_refused".into())}
-                let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"kind":"main_profile_verified","origin":origin,"app":{"pid":app.pid,"createdAt":app.created_at.to_string()},"browser":{"pid":proof.process.pid,"createdAt":proof.process.created_at.to_string()},"userDataFolder":proof.user_data_folder})).map_err(|_|"fixture_main_proof_unavailable")?;
+                let bytes=serde_json::to_vec(&serde_json::json!({"version":1,"kind":"main_profile_verified","origin":origin,"windowHandle":window_handle.to_string(),"app":{"pid":app.pid,"createdAt":app.created_at.to_string()},"browser":{"pid":proof.process.pid,"createdAt":proof.process.created_at.to_string()},"userDataFolder":proof.user_data_folder})).map_err(|_|"fixture_main_proof_unavailable")?;
                 if bytes.len()>65536{return Err("fixture_main_proof_oversize".into())}
                 let path=root.join(format!("main-profile-{}-{}.json",app.pid,app.created_at));
                 let mut file=OpenOptions::new().write(true).create_new(true).share_mode(1).custom_flags(0x00200000).open(path).map_err(|_|"fixture_main_proof_unavailable")?;
@@ -216,7 +217,7 @@ fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
         }
     }
     let engine_data = scoped(&record.root.join("data/engine"))?;
-    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
+    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into(),"--cors-origin".into(),"http://tauri.localhost".into()];
     for (flag,name) in [("--workspaces","workspaces"),("--projects","projects"),("--commands","commands"),("--prompts","prompts")] {
         let directory=scoped(&record.root.join("data/engine").join(name))?;
         engine_args.extend([flag.into(),script_directory(&directory)?]);

@@ -314,13 +314,28 @@ pub fn run() {
             let show_item = MenuItem::with_id(app, "show", "Show Agent Harness", true, None::<&str>)?;
             let quit_item = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&show_item, &quit_item])?;
+            #[cfg(debug_assertions)]
+            if fixture{
+                let stop=MenuItem::with_id(app,"fixture-stop","Stop owned fixture engine",true,None::<&str>)?;
+                let actions=tauri::menu::Submenu::with_items(app,"Fixture",true,&[&stop])?;
+                app.set_menu(Menu::with_items(app,&[&actions])?)?;
+            }
 
             TrayIconBuilder::new()
                 .icon(app.default_window_icon().unwrap().clone())
                 .tooltip("Agent Harness")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .on_menu_event(|app, event| match event.id.as_ref() {
+                .on_menu_event(move |app, event| match event.id.as_ref() {
+                    #[cfg(debug_assertions)]
+                    "fixture-stop" if fixture=>{
+                        if let Some(window)=app.get_webview_window("main"){
+                            let handle=app.clone();tauri::async_runtime::spawn(async move{
+                                let result=managed_desktop::managed_desktop_shutdown(window,handle.state::<managed_desktop::NativeDesktopState>()).await;
+                                eprintln!("fixture_managed_stop {}",if result.is_ok(){"closed"}else{"refused"});
+                            });
+                        }
+                    }
                     "show" => show_main_window(app),
                     "quit" => {
                         let _ = app.emit(QUIT_EVENT, ());

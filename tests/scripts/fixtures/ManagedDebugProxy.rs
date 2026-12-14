@@ -18,9 +18,9 @@ fn main()->io::Result<()>{
  let deadline=Instant::now()+Duration::from_secs(120);let mut accepted=0;
  while Instant::now()<deadline&&browser_guard.is_running()&&client_guard.is_running()&&accepted<8{
   let (downstream,peer)=match listener.accept(){Ok(pair)=>pair,Err(error)if error.kind()==io::ErrorKind::WouldBlock=>{thread::sleep(Duration::from_millis(10));continue},Err(error)=>return Err(error)};
-  if assert_loopback_peer(&client,peer.port(),own).is_err(){continue}
-  let upstream=match TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST,port)),Duration::from_secs(1)){Ok(stream)=>stream,Err(_)=>continue};
-  if assert_loopback_peer(&browser,port,upstream.local_addr()?.port()).is_err(){continue}
+  if assert_loopback_peer(&client,peer.port(),own).is_err(){eprintln!("fixture_debug_client_refused");continue}
+  let upstream=match TcpStream::connect_timeout(&SocketAddr::from((Ipv4Addr::LOCALHOST,port)),Duration::from_secs(1)){Ok(stream)=>stream,Err(error)=>{eprintln!("fixture_debug_listener_unavailable {}",error.raw_os_error().unwrap_or(0));continue}};
+  if assert_loopback_peer(&browser,port,upstream.local_addr()?.port()).is_err(){eprintln!("fixture_debug_browser_refused");continue}
   accepted+=1;let alive=Arc::new(AtomicBool::new(true));let next=alive.clone();let reverse=upstream.try_clone()?;let forward=downstream.try_clone()?;
   thread::spawn(move||copy(downstream,upstream,alive,deadline));thread::spawn(move||copy(reverse,forward,next,deadline));
  }

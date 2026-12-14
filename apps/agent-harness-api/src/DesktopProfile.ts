@@ -25,10 +25,13 @@ export function desktopRows(dataDirectory: string, resourceDirectory: string): r
   });
 }
 
+/** Origins the app's webview calls the engine from: the packaged Windows app and `tauri dev` (the Vite server). A browser blocks the SDK's authenticated reads from any other origin. */
+const PAGE_ORIGINS = ["http://tauri.localhost", "http://localhost:1420"] as const;
+
 /** Native installation supplies one data path; every other argument belongs to this fixed entry. */
 export function desktopArguments(argv: readonly string[], resources: string): { data: string; args: string[] } {
   if (argv.length !== 2 || argv[0] !== "--data" || !argv[1] || !/^(?:[a-zA-Z]:[\\/]|\/)/.test(argv[1]) || argv[1].includes("\0")) throw new Error("desktop_arguments_refused");
   const data = resolve(argv[1]);
-  return { data, args: ["--data", data, "--host", "127.0.0.1", "--port", "0", "--cors-origin", "http://tauri.localhost", "--system-prompt", join(resources, "system_prompt.md"), "--system-prompt-dir", data,
+  return { data, args: ["--data", data, "--host", "127.0.0.1", "--port", "0", ...PAGE_ORIGINS.flatMap(origin => ["--cors-origin", origin]), "--system-prompt", join(resources, "system_prompt.md"), "--system-prompt-dir", data,
     ...["workspaces", "projects", "commands", "prompts"].flatMap(name => [`--${name}`, join(data, name)])] };
 }

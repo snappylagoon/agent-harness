@@ -38,8 +38,8 @@ export type StreamBinding = (c: CallContext, p: Params) => AsyncGenerator<Stream
 
 const who = (c: CallContext) => c.caller.caller;
 /** Automation is session-owned; a matching caller ID is insufficient under another authenticated tenant. */
-const automationCaller = (c: CallContext) => {
-  if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code: AiErrorCode.AutomationResourceNotFound, message: "automation resource not found", details: null });
+const automationCaller = (c: CallContext, code: typeof AiErrorCode.AutomationResourceNotFound | typeof AiErrorCode.BrowserResourceNotFound = AiErrorCode.AutomationResourceNotFound) => {
+  if (c.caller.tenant !== c.host.tenant) throw ApiError.fromBody({ code, message: code === AiErrorCode.BrowserResourceNotFound ? "browser resource not found" : "automation resource not found", details: null });
   return who(c);
 };
 
@@ -170,6 +170,9 @@ function followFeed(c: CallContext, p: Params): AsyncGenerator<StreamItem, void,
 
 export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "browser.actions.pending": async (c, p) => ({ items: await c.host.pendingBrowserActions({ caller: automationCaller(c), sessionId: p.sessionId, ...(p.limit === undefined ? {} : { limit: p.limit }) }) }),
+  "browser.grants.list": (c, p) => c.host.listBrowserGrants({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), sessionId: p.sessionId }),
+  "browser.grants.create": (c, p) => c.host.createBrowserGrant({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), sessionId: p.sessionId, requestId: p.requestId, origins: p.origins, screenshots: p.screenshots, expiresAt: p.expiresAt }),
+  "browser.grants.revoke": (c, p) => c.host.revokeBrowserGrant({ caller: automationCaller(c, AiErrorCode.BrowserResourceNotFound), grantId: p.grantId, expectedRevision: p.expectedRevision }),
   "browser.captures.get": (c, p) => c.host.getBrowserCapture({ caller: automationCaller(c), captureId: p.captureId }),
   "browser.captures.list": (c, p) => c.host.listBrowserCaptures({ caller: automationCaller(c), sessionId: p.sessionId }),
   "browser.captures.read": async (c, p) => {

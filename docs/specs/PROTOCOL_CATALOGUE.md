@@ -1441,6 +1441,9 @@ Typed visible page control is distinct from unavailable arbitrary Playwright sou
 | Method | Transport | REST | Host | Status | Access |
 |---|---|---|---|---|---|
 | `browser.actions.pending` | rest | `GET /api/v1/harness/browser/actions/pending` | `pendingBrowserActions` | EXISTS | browser:read and session view |
+| `browser.grants.list` | rest | `GET /api/v1/harness/browser/grants` | `listBrowserGrants` | EXISTS | browser:read and session view |
+| `browser.grants.create` | rest | `POST /api/v1/harness/browser/grants` | `createBrowserGrant` | EXISTS | browser:authorize and person/session admin |
+| `browser.grants.revoke` | rest | `POST /api/v1/harness/browser/grants/{grant_id}/revoke` | `revokeBrowserGrant` | EXISTS | browser:authorize and person/session admin |
 | `browser.captures.get` | rest | `GET /api/v1/harness/browser/captures/{capture_id}` | `getBrowserCapture` | EXISTS | browser:read and session view |
 | `browser.captures.list` | rest | `GET /api/v1/harness/browser/captures` | `listBrowserCaptures` | EXISTS | browser:read and session view |
 | `browser.captures.read` | rest | `GET /api/v1/harness/browser/captures/{capture_id}/content` | `readBrowserCapture` | EXISTS | browser:read and session view |
@@ -1449,6 +1452,9 @@ Typed visible page control is distinct from unavailable arbitrary Playwright sou
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
 | `browser.actions.pending` | `session_id`, `limit` | `{ items: [{ action_id, state: queued }] }` | `session_not_found`, `browser_resource_not_found`, `invalid_input` | Only unexpired queued actions bound to the current native controller; no source, input, authority, document refs or capture bytes |
+| `browser.grants.list` | `session_id` | `{ available, items: [{ id, session_id, revision, origins, screenshots, expires_at, state }] }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `forbidden_scope`, `invalid_input`, `version_conflict` | Public-origin consent only; boolean availability, never controller identity |
+| `browser.grants.create` | `session_id`, `request_id`, `origins`, `screenshots`, `expires_at` | `{ id, session_id, revision, origins, screenshots, expires_at, state }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `forbidden_scope`, `invalid_input`, `version_conflict` | Person/Admin consent, live controller, exact public origins and at most ten minutes; screenshots default false; same request/body never creates a second grant |
+| `browser.grants.revoke` | `grant_id`, `expected_revision` | `{ id, session_id, revision, origins, screenshots, expires_at, state }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `forbidden_scope`, `invalid_input`, `version_conflict` | Revision checked before first revoke; duplicate revoked consent stays revoked; native cleanup retained |
 | `browser.captures.get` | `capture_id` | PNG manifest with `id`, `session_id`, `page_id`, `action_id`, `artifact_id`, `sha256`, `bytes`, `width`, `height`, `media_type`, `created_at` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | No blob key or private controller identity |
 | `browser.captures.list` | `session_id` | `{ items: [PNG manifest] }` | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | At most32 durable ready captures |
 | `browser.captures.read` | `capture_id` | binary attachment | `browser_resource_not_found`, `session_not_found`, `session_forbidden`, `invalid_input`, `files_not_configured` | Hash-verified PNG, inert octet-stream download |

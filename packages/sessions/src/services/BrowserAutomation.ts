@@ -1,4 +1,4 @@
-import { AiCallerKind, AiErrorCode, newId, type AiCaller } from "@agent-harness/core";
+import { AiCallerKind, AiErrorCode, newId, BrowserConsentState, type AiCaller } from "@agent-harness/core";
 import { browserNavigationAuthority, browserControllerReference, browserPageRelease, BrowserRefusalCode, BrowserUncertainCode, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches } from "@agent-harness/core";
 import type { BrowserAction, BrowserActionReceipt, BrowserControllerReference, BrowserNavigationAuthority, BrowserPageRelease } from "@agent-harness/core";
 import { SessionAction } from "../Access";
@@ -20,7 +20,7 @@ const conflict = (): never => { throw new SessionConflict(AiErrorCode.VersionCon
 const at = (env: SessionEnv) => env.clock.now().getTime();
 function requestId(value: string) { if (typeof value !== "string" || value.length < 1 || value.length > 200 || !value.isWellFormed() || value.includes("\0")) invalid("invalid browser request identity"); }
 function live(grant: BrowserGrant, scope: BrowserServiceAuthority, now: number): boolean {
-  return grant.tenant === scope.tenant && grant.state.phase === "approved" && grant.expiresAt > now && (grant.navigation.kind !== "owned_local_fixture" || grant.navigation.expiresAt > now && scope.fixtureLive(grant.navigation, grant.sessionId));
+  return grant.tenant === scope.tenant && grant.state.phase === "approved" && grant.expiresAt > now && (grant.navigation.kind === "approved_origins" ? grant.controller !== undefined && grant.controller.controllerInstanceId === scope.controller?.controllerInstanceId && grant.controller.controllerEpoch === scope.controller.controllerEpoch : grant.navigation.expiresAt > now && scope.fixtureLive(grant.navigation, grant.sessionId));
 }
 async function session(env: SessionEnv, caller: AiCaller, sessionId: string, scope: BrowserServiceAuthority, action: SessionAction) {
   const found = await loadSession(env, sessionId, caller, { action, lock: action !== SessionAction.View });
@@ -41,21 +41,34 @@ async function save<T extends BrowserAutomationRecord>(env: SessionEnv, record: 
 }
 /** A person grants one session authority before tools can use it; model input cannot mint or broaden this record. */
 export async function authorizeBrowser(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; navigation: BrowserNavigationAuthority; screenshots: boolean; expiresAt: number }, scope: BrowserServiceAuthority): Promise<BrowserGrant> {
+  input = { ...input, navigation: browserNavigationAuthority(input.navigation) };
+  const controller = scope.controller === null ? null : browserControllerReference(scope.controller);
   await session(env, input.caller, input.sessionId, scope, SessionAction.Admin);
   if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must grant visible browser authority");
   requestId(input.requestId);
   const navigation = browserNavigationAuthority(input.navigation);
-  if (typeof input.screenshots !== "boolean" || !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= at(env) || input.expiresAt > at(env) + BROWSER_CONTROLLER_LIMITS.leaseDurationMs) invalid("browser grant must expire within ten minutes");
-  if (navigation.kind === "owned_local_fixture" && (input.expiresAt > navigation.expiresAt || !scope.fixtureLive(navigation, input.sessionId))) invalid("owned browser fixture lease unavailable");
+  if (navigation.kind === "approved_origins" && controller === null) invalid("native browser controller unavailable");
   const prior = await env.uow.browserAutomation.byRequest("grant", scope.tenant, input.sessionId, input.caller.id, input.requestId);
   if (prior) return prior.kind === "grant" && defaultContentHash({ navigation, screenshots: input.screenshots, expiresAt: input.expiresAt }) === defaultContentHash({ navigation: prior.navigation, screenshots: prior.screenshots, expiresAt: prior.expiresAt }) ? prior : conflict();
+  if (typeof input.screenshots !== "boolean" || !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= at(env) || input.expiresAt > at(env) + BROWSER_CONTROLLER_LIMITS.leaseDurationMs) invalid("browser grant must expire within ten minutes");
+  if (navigation.kind === "owned_local_fixture" && (input.expiresAt > navigation.expiresAt || !scope.fixtureLive(navigation, input.sessionId))) invalid("owned browser fixture lease unavailable");
   if ((await env.uow.browserAutomation.list("grant", input.sessionId, 21)).length >= 20) invalid("browser grant count ceiling reached");
-  const grant: BrowserGrant = { kind: "grant", id: newId(), tenant: scope.tenant, sessionId: input.sessionId, callerId: input.caller.id, requestId: input.requestId, revision: 1, createdAt: at(env), updatedAt: at(env), navigation, screenshots: input.screenshots, expiresAt: input.expiresAt, state: { phase: "approved" } };
+  const grant: BrowserGrant = { kind: "grant", id: newId(), tenant: scope.tenant, sessionId: input.sessionId, callerId: input.caller.id, requestId: input.requestId, revision: 1, createdAt: at(env), updatedAt: at(env), navigation, ...(controller === null ? {} : { controller }), screenshots: input.screenshots, expiresAt: input.expiresAt, state: { phase: "approved" } };
   const stored = await env.uow.browserAutomation.add(grant);
   if (stored.kind !== "grant") return conflict();
   return stored;
 }
 export async function getBrowserRecord(env: SessionEnv, input: { caller: AiCaller; id: string }, scope: BrowserServiceAuthority) { return owned(env, input.caller, input.id, scope, SessionAction.View); }
+/** Public consent views never expose fixture, native identity or capability. Expiry/availability are derived. */
+export function browserConsentView(grant: BrowserGrant, scope: BrowserServiceAuthority, now: number) {
+  if (grant.navigation.kind !== "approved_origins") return missing();
+  return { id: grant.id, sessionId: grant.sessionId, revision: grant.revision, origins: [...grant.navigation.origins], screenshots: grant.screenshots, expiresAt: grant.expiresAt, state: grant.state.phase === "revoked" ? BrowserConsentState.Revoked : grant.expiresAt <= now ? BrowserConsentState.Expired : live(grant, scope, now) ? BrowserConsentState.Approved : BrowserConsentState.Unavailable };
+}
+export async function listBrowserGrants(env: SessionEnv, input: { caller: AiCaller; sessionId: string }, scope: BrowserServiceAuthority) {
+  await session(env, input.caller, input.sessionId, scope, SessionAction.View);
+  const records = await env.uow.browserAutomation.list("grant", input.sessionId, 20);
+  return { available: scope.controller !== null, items: records.filter((row): row is BrowserGrant => row.kind === "grant" && row.tenant === scope.tenant && row.navigation.kind === "approved_origins").map(row => browserConsentView(row, scope, at(env))) };
+}
 export async function browserFixtureSession(env: SessionEnv, input: { caller: AiCaller; sessionId: string }, scope: BrowserServiceAuthority) {
   if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must own the browser fixture");
   const found = await session(env, input.caller, input.sessionId, scope, SessionAction.Admin);
@@ -223,6 +236,11 @@ export async function revokeBrowserGrant(env: SessionEnv, input: { caller: AiCal
     if (candidate.kind === "page" && candidate.identity.grantId === grant.id && candidate.state.phase !== "closed") await save(env, { ...candidate, state: { phase: "closed", reason: "revoked" } });
   }
   return grant;
+}
+export async function revokePublicBrowserGrant(env: SessionEnv, input: { caller: AiCaller; grantId: string; expectedRevision: number }, scope: BrowserServiceAuthority) {
+  const record = await owned(env, input.caller, input.grantId, scope, SessionAction.Admin);
+  if (record.kind !== "grant" || record.navigation.kind !== "approved_origins") return missing();
+  return browserConsentView(await revokeBrowserGrant(env, input, scope), scope, at(env));
 }
 /** Trusted reconciliation only; neither callers nor model tools supply lifecycle states. */
 export async function reconcileBrowserActions(env: SessionEnv, sessionId: string, scope: BrowserServiceAuthority): Promise<void> {

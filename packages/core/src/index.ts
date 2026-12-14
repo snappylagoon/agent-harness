@@ -5,7 +5,7 @@
  */
 
 export { type AiCaller, AiCallerKind, AiCallerSchema } from "./Caller";
-export { type Deferred, deferred, withTimeout } from "./Async";
+export { type Deferred, deferred, withTimeout, AsyncLock } from "./Async";
 export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";
@@ -182,3 +182,5 @@ export * from "./Projects";
 export * from "./DelegateTalk";
 export * from "./selfedit/State";
 export * from "./selfedit/Request";
+
+export { aiMessagesOpenToolUseIds } from "./generation/index";

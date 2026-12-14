@@ -636,6 +636,13 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     return copy;
   }
 
+  /** Keep this agent's configured owners while selecting the trusted turn harness. */
+  withHarness(harness: IAiHarness): AiAgent {
+    const copy = Object.create(this) as AiAgent;
+    Object.defineProperty(copy, "ownHarness", { value: harness, writable: true });
+    return copy;
+  }
+
   /**
    * What prices this agent's model calls, from the next run on: for a host that prices every agent it runs (a session, with
    * its tenant's price list) whoever built the agent.

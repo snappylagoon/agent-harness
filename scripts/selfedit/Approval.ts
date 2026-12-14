@@ -8,6 +8,7 @@ import { EventType } from "@agent-harness/event-bus";
 import { abortableSleep, isBusGap } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
 import type { Sleep } from "@agent-harness/event-bus";
+import { isDeepStrictEqual } from "node:util";
 
 import { evaluate, PolicyDecision } from "./Policy";
 import type { SelfEditPolicy } from "./Policy";
@@ -102,18 +103,26 @@ export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutco
 /** The channel over a bus: the request is published, the answer is the first `self_edit.approval_answered` of that id (read from the head at publish time). */
 export function busApprovalChannel(bus: Bus, sleep: Sleep = abortableSleep): ApprovalChannel {
   let after = 0;
+  let requested: ApprovalRequest | null = null;
   return {
     publish: async (request) => {
       after = await bus.head();
-      await bus.publish({ type: EventType.SelfEditApprovalRequested, source: "host", subject: null, data: requestData(request) });
+      requested = structuredClone(request);
+      await bus.publish({ id: request.approvalId, type: EventType.SelfEditApprovalRequested, source: "host", subject: null, data: requestData(request) });
     },
     wait: async (approvalId, timeoutMs) => {
+      if (requested?.approvalId !== approvalId) throw new Error("approval_request_required");
+      const saved = requested;
+      const expected = requestData(saved);
       const stop = new AbortController();
       const answered = (async (): Promise<Answer | null> => {
         for await (const item of bus.subscribe([EventType.SelfEditApprovalAnswered], { after, signal: stop.signal })) {
           if (isBusGap(item)) continue;
           const event = item;
           if (event.data["approval_id"] !== approvalId) continue;
+          if (saved.context) {
+            if (["session_id", "job_id", "attempt"].some(key => event.data[key] !== expected[key]) || !isDeepStrictEqual(event.data.evidence, expected.evidence)) continue;
+          }
           return event.data["decision"] === ANSWER.Approve ? ANSWER.Approve : ANSWER.Reject;
         }
         return null;

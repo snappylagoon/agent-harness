@@ -481,7 +481,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   },
   "notifications.dismiss": async (c, p) => ({ dismissed: await c.host.dismissNotifications({ caller: who(c), ids: p.ids }) }),
   "notifications.answer_self_edit": async (c, p) => {
-    await c.host.answerSelfEditApproval({ approvalId: p.approvalId, decision: p.decision });
+    await c.host.answerSelfEditApproval({ caller: who(c), approvalId: p.approvalId, decision: p.decision });
     return { ok: true };
   },
   "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings() }),

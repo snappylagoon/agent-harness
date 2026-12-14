@@ -26,6 +26,7 @@ export const Scope = {
   AutomationRun: "automation:run",
   AutomationAuthorize: "automation:authorize",
   BrowserRead: "browser:read",
+  BrowserAuthorize: "browser:authorize",
   HistoryRead: "history:read",
   MemoryRead: "memory:read",
   MemoryWrite: "memory:write",
@@ -55,7 +56,8 @@ export type ScopeName = (typeof Scope)[keyof typeof Scope];
 
 /** The mapping, one row per catalogue access rule: what the rule is, and the scope a method with it declares. */
 export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: ScopeName; readonly methods: string }[] = [
-  { access: "view (session-owned visible browser action reconciliation and PNG captures)", scope: Scope.BrowserRead, methods: "browser.actions.pending; browser.captures.get, list, read" },
+  { access: "view (session-owned visible browser consent, action reconciliation and PNG captures)", scope: Scope.BrowserRead, methods: "browser.grants.list; browser.actions.pending; browser.captures.get, list, read" },
+  { access: "admin and a person (grant or revoke visible browser authority)", scope: Scope.BrowserAuthorize, methods: "browser.grants.create, revoke" },
   { access: "run (request approved automation execution or cancellation)", scope: Scope.AutomationRun, methods: "automation.grants.request; automation.runs.start, cancel" },
   { access: "admin and a person (decide or revoke exact automation authority)", scope: Scope.AutomationAuthorize, methods: "automation.grants.decide, revoke" },
   { access: "view (automation execution status and approvals)", scope: Scope.AutomationRead, methods: "automation.grants.get, list; automation.runs.get, list; automation.artifacts.list, read" },

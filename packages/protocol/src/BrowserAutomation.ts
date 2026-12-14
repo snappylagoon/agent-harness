@@ -5,6 +5,7 @@ import { HARNESS_PREFIX } from "./wire/Prefixes";
 import { automationOrigin } from "./AutomationExecution";
 
 export const BrowserActionKind = { Open: "open", Navigate: "navigate", Snapshot: "snapshot", Click: "click", Type: "type", Screenshot: "screenshot", Close: "close" } as const;
+export const BrowserConsentState = { Approved: "approved", Revoked: "revoked", Expired: "expired", Unavailable: "unavailable" } as const;
 export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", CapturePending: "capture_pending", Terminal: "terminal" } as const;
 export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserPageReleaseKind = { Closed: "closed", CleanupUnconfirmed: "cleanup_unconfirmed" } as const;
@@ -27,7 +28,7 @@ const url = z.string().max(4096).refine(value => { try { const parsed = new URL(
 export interface BrowserControllerIdentity { readonly tenant: string; readonly sessionId: string; readonly paneId: string; readonly instanceId: string; readonly controllerInstanceId: string; readonly controllerEpoch: number; readonly leaseEpoch: number; readonly grantId: string; readonly expiresAt: number }
 export const BrowserControllerIdentityWireSchema = z.strictObject({ tenant: id, session_id: id, pane_id: id, instance_id: id, controller_instance_id: id, controller_epoch: epoch, lease_epoch: epoch, grant_id: id, expires_at: epoch });
 export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
-const origin = z.string().max(2048).refine(value => automationOrigin(value) === value, "canonical public origin required");
+const origin = z.string().max(2048).refine(value => automationOrigin(value) === value && !value.includes("*"), "canonical public origin required");
 const localOrigin = z.string().refine(value => { try { const parsed = new URL(value); return parsed.origin === value && parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && Number(parsed.port) >= 1024 && Number(parsed.port) <= 65535; } catch { return false; } }, "exact ephemeral loopback origin required");
 export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(16).refine(origins => new Set(origins).size === origins.length) }),

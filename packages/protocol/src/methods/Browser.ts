@@ -2,7 +2,7 @@ import { z } from "zod";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
-import { BrowserActionPhase } from "../BrowserAutomation";
+import { BrowserActionPhase, BrowserConsentState, BrowserNavigationAuthorityWireSchema } from "../BrowserAutomation";
 import { BrowserCaptureWireSchema } from "../BrowserAutomation";
 import { FileView } from "../wire/Views";
 const id = z.string().min(1).max(256);
@@ -10,7 +10,13 @@ const capture = BrowserCaptureWireSchema.safeExtend({ id, session_id: id, page_i
 const captureParams = z.strictObject({ capture_id: id });
 const root = `${HARNESS_PREFIX}/browser/captures`;
 const common = { transport: "rest", hostStatus: "EXISTS", errors: ["browser_resource_not_found", "session_not_found", "session_forbidden", "invalid_input", "files_not_configured"] } as const;
+const origins = BrowserNavigationAuthorityWireSchema.options[0].shape.origins;
+const grant = z.strictObject({ id, session_id: id, revision: z.number().int().positive(), origins, screenshots: z.boolean(), expires_at: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), state: z.enum(BrowserConsentState) });
+const consent = { transport: "rest", hostStatus: "EXISTS", errors: ["browser_resource_not_found", "session_not_found", "session_forbidden", "forbidden_scope", "invalid_input", "version_conflict"] } as const;
 export const browser = methodsOf([
+  defineMethod({ ...consent, method: "browser.grants.list", rest: { verb: "GET", route: `${HARNESS_PREFIX}/browser/grants`, status: 200 }, host: "listBrowserGrants", summary: "View bounded public-origin session consent and native availability without controller identity", params: z.strictObject({ session_id: id }), result: z.strictObject({ available: z.boolean(), items: z.array(grant).max(20) }), scope: Scope.BrowserRead, idempotent: true }),
+  defineMethod({ ...consent, method: "browser.grants.create", rest: { verb: "POST", route: `${HARNESS_PREFIX}/browser/grants`, status: 201 }, host: "createBrowserGrant", summary: "A person with session Admin grants exact public origins and optional screenshots for at most ten minutes", params: z.strictObject({ session_id: id, request_id: id.max(200), origins, screenshots: z.boolean().default(false), expires_at: z.number().int().positive().max(Number.MAX_SAFE_INTEGER) }), result: grant, scope: Scope.BrowserAuthorize, idempotent: true }),
+  defineMethod({ ...consent, method: "browser.grants.revoke", rest: { verb: "POST", route: `${HARNESS_PREFIX}/browser/grants/{grant_id}/revoke`, status: 200 }, host: "revokeBrowserGrant", summary: "A person with session Admin revokes consent and fences input while retaining native cleanup custody", params: z.strictObject({ grant_id: id, expected_revision: z.number().int().positive() }), result: grant, scope: Scope.BrowserAuthorize, idempotent: true }),
   defineMethod({ method: "browser.actions.pending", transport: "rest", rest: { verb: "GET", route: `${HARNESS_PREFIX}/browser/actions/pending`, status: 200 }, host: "pendingBrowserActions", hostStatus: "EXISTS", summary: "Reconcile bounded queued visible browser action IDs for this session; claims and authority remain private", params: z.strictObject({ session_id: z.string().min(1).max(256), limit: z.coerce.number().int().min(1).max(50).optional() }), result: z.object({ items: z.array(z.strictObject({ action_id: z.string().min(1).max(256), state: z.literal(BrowserActionPhase.Queued) })).max(50) }), errors: ["session_not_found", "browser_resource_not_found", "invalid_input"], scope: Scope.BrowserRead, idempotent: true }),
   defineMethod({ ...common, method: "browser.captures.get", rest: { verb: "GET", route: `${root}/{capture_id}`, status: 200 }, host: "getBrowserCapture", summary: "Read a session-visible PNG manifest without private blob or controller identity", params: captureParams, result: capture, scope: Scope.BrowserRead, idempotent: true }),
   defineMethod({ ...common, method: "browser.captures.list", rest: { verb: "GET", route: root, status: 200 }, host: "listBrowserCaptures", summary: "List bounded completed PNG manifests owned by one visible session", params: z.strictObject({ session_id: id }), result: z.object({ items: z.array(capture).max(32) }), scope: Scope.BrowserRead, idempotent: true }),

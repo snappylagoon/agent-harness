@@ -13,6 +13,7 @@ import { SupervisorEffectKind, SupervisorResultKind } from "../../scripts/selfed
 import type { SupervisorEffect, SupervisorRequest } from "../../scripts/selfedit/SupervisorContract";
 import { SYNTHETIC_SWAP_TOKEN } from "./fixtures/SwapFixtureContract";
 import { z } from "zod";
+import { closeSwapIoBuild, swapIoCustody } from "./fixtures/SwapIoCustody";
 
 // Defender quarantined the automatically packed fixture on this host. Never rebuild or restore it in a test.
 // This acceptance matrix requires an explicitly reviewed disposable artifact, not a production/user executable.
@@ -31,7 +32,7 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
     if (native.status !== 0) throw new Error(native.stderr);
     console.log("Windows Swap fixture: native owner and explicitly reviewed SQLite fixture ready");
   }, 50000);
-  afterAll(async () => { if (buildRoot) await removeFixtureRoot(buildRoot); });
+  afterAll(async () => { closeSwapIoBuild(); if (buildRoot) await removeFixtureRoot(buildRoot); });
   async function removeFixtureRoot(path: string) {
     if (resolve(dirname(path)) !== resolve(tmpdir()) || !/^swap-(windows|native-build)-/.test(basename(path))) throw new Error("fixture_cleanup_path_refused");
     const end = Date.now() + 3000;
@@ -55,6 +56,7 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
         expect(await Promise.race([f.native.exited, Bun.sleep(2000).then(() => { throw new Error("STALE: fixture_owner_cleanup"); })])).toBe(0);
       } finally {
         if (f.native.exitCode === null) { f.native.kill(); await f.native.exited; }
+        await f.ioCustody.close();
         await removeFixtureRoot(f.container);
       }
     }
@@ -70,6 +72,7 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
     const endpoint = { url: "http://127.0.0.1:1", token: SYNTHETIC_SWAP_TOKEN };
     const pipe = `swap-native-${crypto.randomUUID()}`;
     const native = Bun.spawn([ownerProgram, "--serve", root, pipe], { env: { SELF_EDIT_UNRELATED_CANARY: "synthetic-unrelated-environment-canary" }, stdin: "ignore", stdout: "pipe", stderr: "pipe" });
+    let ioCustody: Awaited<ReturnType<typeof swapIoCustody>> | undefined;
     try {
     const reader = native.stdout.getReader();
     const ready = await Promise.race([reader.read(), Bun.sleep(3000).then(() => { throw new Error("STALE: native_owner_ready"); })]); reader.releaseLock();
@@ -79,7 +82,10 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
     const args = (build: string, probation: boolean) => ["--database", database, "--port", "0", "--build-id", build, ...(probation ? ["--receipt", "fixture-probation"] : [])];
     const plan: SwapPlan = { ...identity, sourceMerged: true, sourceSha: "a".repeat(40), root, database: { provider: "sqlite", path: database, expectedSchemaVersion: 1 }, previous: { kind: "compiled", path: oldProgram, digest: swapDigest(oldProgram), buildId: "old-build", args: args("old-build", true) }, candidate: { kind: "compiled", path: newProgram, digest: swapDigest(newProgram), buildId: "new-build", args: args("new-build", true) } };
     const request: SupervisorRequest = { ...identity, requestId: "request", deadline: Date.now() + 45000, artifactDigest: plan.candidate.digest, credentialRef: "credential:fixture" };
-    const io = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: root, sanitizedEnv: {}, timeoutMs: 2000, storageWorker: resolve("scripts/selfedit/SwapStorageWorker.ts") });
+    // The packed-engine fixture retains its independent native data fence. Its S6 workers
+    // additionally hold actual native I/O custody; this is not installed desktop acceptance.
+    ioCustody = await swapIoCustody();
+    const io = realPorts({ bunProgram: process.execPath, privateWorkingDirectory: ioCustody.root, sanitizedEnv: ioCustody.environment, fence: ioCustody.fence, sessionId: "fixture-session", timeoutMs: 5000, storageWorker: resolve("scripts/selfedit/SwapStorageWorker.ts") });
     const parse = (text: string): OwnedObservation => {
       const [kind, pid, birth, launchId, admitted] = text.split("\t");
       if (kind === "ABSENT") return { kind: "absent" };
@@ -139,11 +145,12 @@ describe.skipIf(process.platform !== "win32" || !reviewedManifest)("Windows Swap
         if (kind === last) break;
       }
     };
-    return { container, root, database, native, send, plan, request, io, owner, effects, effect, execute, through, call, waitHealth };
+    return { container, root, database, native, send, plan, request, io, owner, effects, effect, execute, through, call, waitHealth, ioCustody };
     } catch (error) {
       for (const diagnostic of ["launch.argv", "fixture-boot.json"]) if (existsSync(join(root, diagnostic))) console.log(diagnostic, readFileSync(join(root, diagnostic), "utf8"));
       try { await exchangeSupervisorPipe(pipe, "SHUTDOWN", 2500); } catch { if (native.exitCode === null) native.kill(); }
       await Promise.race([native.exited, Bun.sleep(2000).then(() => native.kill())]);
+      await ioCustody?.close();
       await removeFixtureRoot(container);
       throw error;
     }

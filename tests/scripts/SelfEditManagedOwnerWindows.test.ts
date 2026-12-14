@@ -1,17 +1,23 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { NativeManagedOwner } from "../../scripts/selfedit/ManagedOwner";
 import { AiCallerSchema } from "@agent-harness/core";
+import { createHash } from "node:crypto";
+import { ManagedSidecarManager } from "@agent-harness/app/sidecar/Managed";
+import type { ManagedDesktopOffer, ManagedDesktopPort } from "@agent-harness/app/sidecar/Managed";
 
 describe.skipIf(process.platform !== "win32")("retained Windows promotion owner private pipe", () => {
-  let build: string; let binary: string;
+  let build: string; let binary: string; let controllerProgram: string;
   beforeAll(() => {
     build = mkdtempSync(join(tmpdir(), "managed-owner-build-")); binary = join(build, "owner.exe");
     const result = spawnSync("rustc", ["--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 15000, windowsHide: true, encoding: "utf8" });
     if (result.status !== 0) throw new Error(result.stderr);
+    controllerProgram = join(build, "controller.exe");
+    const controller = spawnSync("rustc", ["--edition", "2021", "tests/scripts/fixtures/ManagedController.rs", "-o", controllerProgram], { timeout: 15000, windowsHide: true, encoding: "utf8" });
+    if (controller.status !== 0) throw new Error(controller.stderr);
   });
   afterAll(() => { if (build) rmSync(build, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); });
   async function fixture(run: (f: { owner: NativeManagedOwner; root: string; child: Bun.Subprocess<"pipe", "pipe", "pipe">; stale: NativeManagedOwner }) => Promise<void>) {
@@ -75,12 +81,41 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
   test("job rotation persists held generations and rejects stale scope and forged server birth", () => fixture(async ({ owner, stale, root, child }) => {
     const signal = AbortSignal.timeout(10000);
     const before = owner.receipt;
-    const receipt = await owner.beginJob("next-job", 1, "deployment", signal);
+    let provideDelayed!:(value:string)=>void;
+    const delayed=new NativeManagedOwner({binary,pipeName:`managed-owner-${before.owner.pid}-${before.owner.createdAt}`,privateWorkingDirectory:root,lease:before,credential:()=>new Promise<string>((resolve)=>{provideDelayed=resolve;})});
+    const lateLaunch=delayed.launch({launchId:"late-old-fence",program:process.execPath,args:[resolve("tests/scripts/fixtures/ManagedEngineChild.ts"),root],workingDirectory:root,connectionRef:"late-connection",credentialRef:"fixture-secret"},signal);
+    await expect(owner.beginJob("next-job", 1, "deployment", signal)).rejects.toThrow("managed_owner_request_refused");
+    const pipe = `managed-owner-${before.owner.pid}-${before.owner.createdAt}`;
+    const digest = (id: string) => createHash("sha256").update(id).digest("hex");
+    const controller = { launchId: "fixture-controller", program: controllerProgram, args: [pipe, String(before.owner.pid), before.owner.createdAt, String(before.sourceGeneration), String(before.generation), digest("next-job"), digest("deployment"), root], workingDirectory: root };
+    const controllerBirth = await owner.startController(controller, "fixture-prepared", signal);
+    expect(await owner.startController(controller, "fixture-prepared", signal)).toEqual(controllerBirth);
+    await expect(owner.startController({ ...controller, launchId: "duplicate-controller" }, "fixture-prepared", signal)).rejects.toThrow();
+    expect(await owner.bootstrapController(controller.launchId, "fixture-bootstrapped", signal)).toEqual(controllerBirth);
+    const end = Date.now() + 3000; let receipt;
+    while (!receipt && Date.now() < end) { try { receipt = await owner.queryJob("next-job", 1, "deployment", signal); } catch { await Bun.sleep(10); } }
+    if (!receipt) throw new Error("STALE: actual controller BEGIN");
+    await delayed.currentLease(signal);provideDelayed("synthetic-delayed-token");
+    await expect(lateLaunch).rejects.toThrow("managed_owner_request_refused");expect(readdirSync(root).some((file)=>file.startsWith("engine-"))).toBe(false);
     console.info("managed rotation: persisted");
     expect(receipt).toMatchObject({ owner: before.owner, generation: before.generation + 1, sourceGeneration: before.sourceGeneration + 1 });
     await expect(stale.assert(signal)).rejects.toThrow("managed_owner_request_refused");
     expect(await stale.queryJob("next-job", 1, "deployment", signal)).toEqual(receipt);
-    expect(await owner.beginJob("next-job", 1, "deployment", signal)).toEqual(receipt);
+    await expect(owner.beginJob("next-job", 1, "deployment", signal)).rejects.toThrow("managed_owner_request_refused");
+    const exited = Date.now() + 3000;
+    let observation = await owner.observeController(controller.launchId, signal);
+    while (observation.kind !== "stopped" && Date.now() < exited) { await Bun.sleep(10); observation = await owner.observeController(controller.launchId, signal); }
+    expect(observation).toMatchObject({ kind: "stopped", process: controllerBirth.process });
+    expect(existsSync(join(root,"controller-descendant.ready"))).toBe(true);
+    const replacement={...controller,launchId:"replacement-controller",args:[pipe,String(before.owner.pid),before.owner.createdAt,String(receipt.sourceGeneration),String(receipt.generation),digest("next-job"),digest("deployment"),root]};
+    const replacementBirth=await owner.replaceController(replacement,"fixture-prepared",signal);
+    expect(replacementBirth.process).not.toEqual(controllerBirth.process);
+    await owner.bootstrapController(replacement.launchId,"fixture-bootstrapped",signal);
+    const higher=Date.now()+3000;
+    while(Date.now()<higher){const current=await owner.currentLease(signal);if(current.generation>receipt.generation)break;await Bun.sleep(10);}
+    const replacementReceipt=await owner.queryJob("next-job",1,"deployment",signal);
+    expect(replacementReceipt.sourceGeneration).toBe(receipt.sourceGeneration+1);expect(replacementReceipt.generation).toBe(receipt.generation+1);
+    receipt=replacementReceipt;
     console.info("managed rotation: replay and stale scope verified");
     const invalid = new NativeManagedOwner({ binary, pipeName: `managed-owner-${receipt.owner.pid}-${receipt.owner.createdAt}`, privateWorkingDirectory: root, lease: { ...receipt, owner: { ...receipt.owner, createdAt: "1" } }, credential: async () => "synthetic-unused-secret" });
     await expect(invalid.assert(signal)).rejects.toThrow("managed_owner_request_refused");
@@ -98,6 +133,37 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     expect(Number(reopened.stdout.trim().split(" ")[4])).toBe(receipt.generation + 1);
     expect(Number(reopened.stdout.trim().split(" ")[3])).toBe(receipt.sourceGeneration + 1);
   }), 15000);
+  test("desktop SDK rebind reads retained session turn approval and cursor before a distinct native ACK, with page-close survival", () => fixture(async ({ owner, root }) => {
+    const signal = AbortSignal.timeout(20000);
+    const launchId = "desktop-fixture";
+    const birth = await owner.launch({ launchId, program: process.execPath, args: [resolve("tests/scripts/fixtures/ManagedApiEngine.ts"), root], workingDirectory: root, connectionRef: "desktop-connection", credentialRef: "fixture-secret" }, signal);
+    const retained = JSON.parse(readFileSync(join(root, "session.json"), "utf8")) as { sessionId: string; turnId: string; approvalId: string; cursor: number; buildId: string };
+    const offer: ManagedDesktopOffer = { version: 1, clientTier:"api_fixture", connectionRef: "desktop-connection", generation: birth.generation, process: birth.process, owner: owner.receipt.owner, sourceGeneration: owner.receipt.sourceGeneration, leaseGeneration: owner.receipt.generation, artifactDigest: "a".repeat(64), buildId: retained.buildId, context: { kind: "job", jobId: "fixture-job", attempt: 1, supervisorReceiptId: "fixture-receipt", sessionId: retained.sessionId, cursor: retained.cursor, turnIds: [retained.turnId], approvalIds: [retained.approvalId] } };
+    const base = { receipt_id: offer.connectionRef, generation: offer.generation, deadline: Date.now() + 10000 };
+    const probe = await owner.control(launchId, { ...base, request_id: "desktop-probe", kind: "probe", caller: AiCallerSchema.parse({ id: "fixture" }), session_id: retained.sessionId, cursor: retained.cursor }, signal);
+    if (!probe.ok || probe.kind !== "probe" || probe.data.cursor !== retained.cursor) throw new Error("desktop_engine_probe_failed");
+    await owner.control(launchId, { ...base, request_id: "desktop-engine-ack", kind: "ack", session_id: retained.sessionId, cursor: retained.cursor }, signal);
+    await owner.offerDesktop(launchId, offer, signal);
+    await expect(owner.assertDesktopAck(offer, signal)).rejects.toThrow(); // Engine ACK alone is insufficient.
+    const native: ManagedDesktopPort = {
+      bootstrap: (signal) => owner.desktopOffer(signal), resolve: (offer, signal) => owner.resolveDesktop(offer, signal),
+      observe:(offer,signal)=>owner.observeDesktop(offer,signal),
+      acknowledge: async (offer, signal) => { const saved = await owner.acknowledgeDesktop(offer, signal); return { connectionRef: saved.connectionRef, generation: saved.generation, process: saved.process, context: saved.context }; },
+      shutdown: (signal) => owner.shutdown(signal),
+    };
+    const observedFetch: typeof fetch = Object.assign(async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => { const response = await fetch(input, init); console.info(`desktop SDK read: ${new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url).pathname} status=${response.status}`); return response; }, { preconnect: fetch.preconnect });
+    const rejectedTier=new ManagedSidecarManager(native);await expect(rejectedTier.start(signal)).rejects.toThrow("managed_desktop_client_tier_refused");await rejectedTier.close();
+    const page = new ManagedSidecarManager(native, { fetch: observedFetch,clientTier:"api_fixture" });
+    const first = await page.start(signal);
+    expect(first.context).toEqual(offer.context); expect(page.phase).toBe("verified"); expect(page.swap.pending()).toBe(true);
+    expect(await owner.assertDesktopAck(offer, signal)).toEqual(offer);
+    await page.close();
+    expect(await owner.observe(launchId, signal)).toMatchObject({ kind: "running", process: birth.process });
+    const reopened = new ManagedSidecarManager(native,{clientTier:"api_fixture"});
+    try { expect(await reopened.start(signal)).toEqual(first); await expect(reopened.acceptReleased(offer, signal)).rejects.toThrow("managed_desktop_release_unconfirmed"); }
+    finally { await reopened.close(); }
+    expect(await native.observe(offer, signal)).toEqual({ phase: "probation", acceptedUserWrites: false,releaseConfirmed:false });
+  }), 30000);
   test("torn native birth record refuses another launch and retains the deployment fence", () => fixture(async ({ owner, root }) => {
     const signal = AbortSignal.timeout(10000);
     const spec = { launchId: "old", program: process.execPath, args: [resolve("tests/scripts/fixtures/ManagedEngineChild.ts"), root], workingDirectory: root, connectionRef: "connection-old", credentialRef: "fixture-secret-ref" };
@@ -109,6 +175,37 @@ describe.skipIf(process.platform !== "win32")("retained Windows promotion owner 
     expect(readdirSync(root).filter((file) => file.endsWith(".birth"))).toHaveLength(1);
     expect(spawnSync(binary, [join(root, "..", "source"), root], { timeout: 2000, windowsHide: true }).status).not.toBe(0);
   }), 15000);
+  test("constructor and launch aliases cannot change private execution during credential resolution",()=>fixture(async({owner,root})=>{
+    const lease=owner.receipt;let resolveToken!:(value:string)=>void;
+    const options={binary,pipeName:`managed-owner-${lease.owner.pid}-${lease.owner.createdAt}`,privateWorkingDirectory:root,lease,credential:()=>new Promise<string>((resolve)=>{resolveToken=resolve;})};
+    const client=new NativeManagedOwner(options);
+    const spec={launchId:"stable-launch",program:process.execPath,args:[resolve("tests/scripts/fixtures/ManagedEngineChild.ts"),root],workingDirectory:root,connectionRef:"stable-connection",credentialRef:"stable-reference"};
+    const started=client.launch(spec,AbortSignal.timeout(10000));
+    options.binary=join(root,"invalid-executable.exe");options.pipeName="invalid-pipe";options.lease.owner.createdAt="1";
+    spec.program=join(root,"invalid-executable.exe");spec.args.length=0;spec.connectionRef="mutated-connection";
+    resolveToken("synthetic-stable-token");
+    const birth=await started;expect(await client.observe("stable-launch",AbortSignal.timeout(2000))).toMatchObject({kind:"running",process:birth.process});
+    await client.stop("stable-launch",birth.process,AbortSignal.timeout(3000));
+  }),15000);
+  test("bootstrap has a distinct client ACK and explicit release without fabricating a job or session",()=>fixture(async({owner,root})=>{
+    const signal=AbortSignal.timeout(15000);const launchId="bootstrap-purpose";
+    const birth=await owner.launch({launchId,program:process.execPath,args:[resolve("tests/scripts/fixtures/ManagedApiEngine.ts"),root],workingDirectory:root,connectionRef:"bootstrap-connection",credentialRef:"fixture-secret",purpose:"bootstrap"},signal);
+    const retained=JSON.parse(readFileSync(join(root,"session.json"),"utf8"))as{buildId:string};
+    const offer:ManagedDesktopOffer={version:1,clientTier:"api_fixture",connectionRef:"bootstrap-connection",generation:birth.generation,process:birth.process,owner:owner.receipt.owner,sourceGeneration:owner.receipt.sourceGeneration,leaseGeneration:owner.receipt.generation,artifactDigest:"b".repeat(64),buildId:retained.buildId,context:{kind:"bootstrap"}};
+    await owner.offerDesktop(launchId,offer,signal);await expect(owner.assertDesktopAck(offer,signal)).rejects.toThrow();
+    await owner.acknowledgeDesktop(offer,signal);
+    const base={receipt_id:offer.connectionRef,generation:offer.generation,deadline:Date.now()+2000};
+    expect(await owner.control(launchId,{...base,request_id:"bootstrap-observe",kind:"observe"},signal)).toMatchObject({ok:true,data:{phase:"probation",accepted_user_writes:false,verification:"acknowledged"}});
+    expect(await owner.control(launchId,{...base,request_id:"bootstrap-release",kind:"release"},signal)).toMatchObject({ok:true});
+  }),20000);
+  test.each(["cancel","provider_error"])("credential %s cannot leak diagnostics or start an engine",(mode)=>fixture(async({owner,root})=>{
+    const lease=owner.receipt;const stop=new AbortController();let finish!:(value:string)=>void;
+    const credential=mode==="provider_error"?async()=>{throw new Error("synthetic-private-provider-diagnostic");}:()=>new Promise<string>((resolve)=>{finish=resolve;});
+    const client=new NativeManagedOwner({binary,pipeName:`managed-owner-${lease.owner.pid}-${lease.owner.createdAt}`,privateWorkingDirectory:root,lease,credential});
+    const launch=client.launch({launchId:"refused-credential",program:process.execPath,args:[],workingDirectory:root,connectionRef:"refused-connection",credentialRef:"refused-reference"},stop.signal);
+    if(mode==="cancel"){stop.abort();finish("synthetic-late-credential");}
+    await expect(launch).rejects.toThrow("managed_owner_credential_unconfirmed");expect(readdirSync(root).some((file)=>file.startsWith("engine-"))).toBe(false);
+  }));
   test.each(["digit_prefix", "torn_tail", "checksum"])("counter %s refuses reopen without rewriting a lower generation", (damage) => {
     const container = mkdtempSync(join(tmpdir(), "managed-owner-counter-")); const source = join(container, "source"); const deployment = join(container, "deployment");
     try {

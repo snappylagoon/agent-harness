@@ -51,6 +51,9 @@ fn main() -> std::io::Result<()> {
             receipt_id: "fixture-connection-1",
             endpoint_generation: 1,
             previous_worker: None,
+            bootstrap: false,
+            owner_ref: None,
+            browser_bootstrap: None,
         },
         Instant::now() + Duration::from_secs(8),
         |born| {

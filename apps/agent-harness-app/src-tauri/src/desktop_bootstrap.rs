@@ -1,0 +1,560 @@
+//! Reviewed installer entry, never a renderer-supplied launch specification. Packed programs remain unsupported here.
+use super::{
+    managed_desktop::{Process, Registration},
+    reviewed_artifact::{digest, random_reference, PinnedArtifact, ReviewedArtifact},
+    supervisor::windows_owner::{
+        create_restricted_root, private_owner_request, process_identity, trusted_system_root,
+        verify_private_file, verify_restricted_root, ProcessIdentity,
+    },
+};
+use serde::{Deserialize, Serialize};
+use std::{
+    fs::{File, OpenOptions},
+    io::{self, BufRead, BufReader, Write},
+    os::windows::{fs::OpenOptionsExt, io::AsRawHandle, process::CommandExt},
+    path::{Path, PathBuf},
+    process::{Command, Stdio},
+    sync::mpsc,
+    thread,
+    time::{Duration, Instant},
+};
+
+#[derive(Clone)]
+pub(crate) struct ScriptInstall {
+    pub runtime: ReviewedArtifact,
+    pub script: ReviewedArtifact,
+}
+#[derive(Clone)]
+pub(crate) struct DesktopInstall {
+    pub helper: ReviewedArtifact,
+    pub driver: Option<ScriptInstall>,
+    pub engine: ScriptInstall,
+    pub source_root: PathBuf,
+    pub deployment_root: PathBuf,
+    pub working_directory: PathBuf,
+    pub engine_args: Vec<String>,
+    pub build_id: String,
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ArtifactRecord {
+    program: String,
+    digest: String,
+}
+#[derive(Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScriptRecord {
+    program: String,
+    program_digest: String,
+    script: String,
+    script_digest: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ResourceRecord {
+    pipe_name: String,
+    owner: Process,
+    source_root: String,
+    deployment_root: String,
+    source_file_id: String,
+    deployment_file_id: String,
+    source_generation: u64,
+    generation: u64,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PreviousRecord {
+    launch_id: String,
+    connection_ref: String,
+    process: Process,
+    generation: u64,
+    credential_ref: String,
+    artifact_digest: String,
+    build_id: String,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum Stage {
+    Prepared {},
+    Bootstrapped {
+        previous: PreviousRecord,
+        controller: ControllerRecord,
+    },
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ControllerRecord {
+    launch_id: String,
+    process: Process,
+    generation: u64,
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Record {
+    version: u32,
+    tier: String,
+    client_tier: String,
+    helper: ArtifactRecord,
+    driver: ScriptRecord,
+    engine: ScriptRecord,
+    resource: ResourceRecord,
+    stage: Stage,
+}
+fn failure() -> io::Error {
+    io::Error::other("managed_desktop_bootstrap_unconfirmed")
+}
+fn text(path: &Path) -> io::Result<String> {
+    path.to_str().map(str::to_string).ok_or_else(failure)
+}
+fn hex(value: &str) -> String {
+    value
+        .as_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+fn unhex(value: &str) -> io::Result<String> {
+    if value.len() % 2 != 0 || value.len() > 32768 {
+        return Err(failure());
+    }
+    let bytes = value
+        .as_bytes()
+        .chunks_exact(2)
+        .map(|p| {
+            let a = (p[0] as char).to_digit(16).ok_or_else(failure)?;
+            let b = (p[1] as char).to_digit(16).ok_or_else(failure)?;
+            Ok((a * 16 + b) as u8)
+        })
+        .collect::<io::Result<Vec<_>>>()?;
+    String::from_utf8(bytes).map_err(|_| failure())
+}
+fn command(record: &ResourceRecord, fields: &[String], deadline: Instant) -> io::Result<String> {
+    let timeout = deadline
+        .saturating_duration_since(Instant::now())
+        .as_millis()
+        .min(30000);
+    if timeout == 0 {
+        return Err(failure());
+    }
+    let owner = ProcessIdentity {
+        pid: record.owner.pid,
+        created_at: record.owner.created_at.parse().map_err(|_| failure())?,
+    };
+    let frame = [
+        vec![
+            "OWNER1".into(),
+            record.source_generation.to_string(),
+            record.generation.to_string(),
+            timeout.to_string(),
+        ],
+        fields.to_vec(),
+    ]
+    .concat()
+    .join("\t");
+    let reply = private_owner_request(&record.pipe_name, &owner, &frame, deadline)?;
+    if reply == "REFUSED" {
+        return Err(failure());
+    }
+    Ok(reply)
+}
+fn wait_controller(
+    record: &ResourceRecord,
+    launch: &str,
+    phase: &str,
+    deadline: Instant,
+) -> io::Result<String> {
+    private_owner_request(
+        &format!("{}-controller", record.pipe_name),
+        &ProcessIdentity {
+            pid: record.owner.pid,
+            created_at: record.owner.created_at.parse().map_err(|_| failure())?,
+        },
+        &format!("WAIT {launch} {phase}"),
+        deadline,
+    )
+}
+fn script_record(script: &ScriptInstall) -> io::Result<ScriptRecord> {
+    Ok(ScriptRecord {
+        program: text(&script.runtime.path)?,
+        program_digest: script.runtime.digest.clone(),
+        script: text(&script.script.path)?,
+        script_digest: script.script.digest.clone(),
+    })
+}
+fn publish(root: &Path, record: &Record) -> io::Result<()> {
+    verify_restricted_root(root)?;
+    let temporary = root.join(format!(
+        "native-desktop-registration-{}.tmp",
+        random_reference()?
+    ));
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(1)
+        .open(&temporary)?;
+    verify_private_file(&file)?;
+    let bytes = serde_json::to_vec(record).map_err(|_| failure())?;
+    file.write_all(&bytes)?;
+    file.write_all(b"\n")?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(temporary, root.join("native-desktop-registration.json"))
+}
+fn registration(record: &ResourceRecord) -> Registration {
+    Registration {
+        pipe_name: record.pipe_name.clone(),
+        owner: record.owner.clone(),
+        source_generation: record.source_generation,
+        generation: record.generation,
+        source_file_id: record.source_file_id.clone(),
+        deployment_file_id: record.deployment_file_id.clone(),
+    }
+}
+fn key(value: &str, deadline: Instant) -> io::Result<String> {
+    digest(&mut value.as_bytes(), deadline)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn missing_driver_refuses_before_files_or_processes() {
+        let absent = ReviewedArtifact {
+            path: PathBuf::from("fixture-must-not-be-inspected"),
+            digest: "0".repeat(64),
+        };
+        let install = DesktopInstall {
+            helper: absent.clone(),
+            driver: None,
+            engine: ScriptInstall {
+                runtime: absent.clone(),
+                script: absent,
+            },
+            source_root: PathBuf::new(),
+            deployment_root: PathBuf::new(),
+            working_directory: PathBuf::new(),
+            engine_args: vec![],
+            build_id: "fixture".into(),
+        };
+        let error = match bootstrap(&install, Instant::now()) {
+            Ok(_) => panic!("missing driver accepted"),
+            Err(error) => error,
+        };
+        assert_eq!(
+            error.to_string(),
+            "managed_desktop_reviewed_driver_unavailable"
+        );
+    }
+    #[test]
+    fn registration_stage_is_strict_and_contains_no_bootstrap_credentials() {
+        assert!(
+            serde_json::from_str::<Stage>(r#"{"kind":"prepared","capability":"foreign"}"#).is_err()
+        );
+        assert_eq!(
+            serde_json::to_string(&Stage::Prepared {}).unwrap(),
+            r#"{"kind":"prepared"}"#
+        );
+    }
+}
+/// No reviewed external driver means no helper/previous spawn. Caller retains pins until registration;
+/// the same native owner also PINs them, so window/process exit cannot unpin a running driver script.
+pub(crate) fn bootstrap(
+    install: &DesktopInstall,
+    deadline: Instant,
+) -> io::Result<(Registration, Vec<PinnedArtifact>)> {
+    let driver = install.driver.as_ref().ok_or_else(|| {
+        io::Error::new(
+            io::ErrorKind::Unsupported,
+            "managed_desktop_reviewed_driver_unavailable",
+        )
+    })?;
+    let artifacts = [
+        &install.helper,
+        &driver.runtime,
+        &driver.script,
+        &install.engine.runtime,
+        &install.engine.script,
+    ];
+    let mut pins = Vec::new();
+    for artifact in artifacts {
+        pins.push(artifact.pin(deadline)?);
+    }
+    if install.engine_args.len() > 32
+        || install
+            .engine_args
+            .iter()
+            .any(|a| a.len() > 4096 || a.contains('\0'))
+        || install.build_id.is_empty()
+        || install.build_id.len() > 128
+    {
+        return Err(failure());
+    }
+    let path = install
+        .deployment_root
+        .join("native-desktop-registration.json");
+    if path.exists() {
+        use std::{io::Read, os::windows::fs::MetadataExt};
+        let mut file = OpenOptions::new()
+            .read(true)
+            .share_mode(1)
+            .custom_flags(0x00200000)
+            .open(path)?;
+        verify_private_file(&file)?;
+        if file.metadata()?.file_attributes() & 0x400 != 0 || file.metadata()?.len() > 16384 {
+            return Err(failure());
+        }
+        let mut bytes = Vec::new();
+        file.read_to_end(&mut bytes)?;
+        let record: Record = serde_json::from_slice(&bytes).map_err(|_| failure())?;
+        if record.version != 1
+            || record.client_tier != "desktop"
+            || record.tier != "trusted_bun_script"
+            || record.helper.program != text(&install.helper.path)?
+            || record.helper.digest != install.helper.digest
+            || record.driver != script_record(driver)?
+            || record.engine != script_record(&install.engine)?
+        {
+            return Err(failure());
+        }
+        let roots = command(&record.resource, &["ROOTS".into()], deadline)?;
+        let roots: Vec<_> = roots.split(' ').collect();
+        if roots.len() != 5
+            || roots[0] != "ROOTS"
+            || roots[3] != record.resource.source_file_id
+            || roots[4] != record.resource.deployment_file_id
+        {
+            return Err(failure());
+        }
+        // Reconnect only to the same OS-birth/DACL-verified custody process. Never adopt an OS engine.
+        return Ok((registration(&record.resource), pins));
+    }
+    if !install.working_directory.exists() {
+        create_restricted_root(&install.working_directory)?;
+    }
+    verify_restricted_root(&install.working_directory)?;
+    let client = super::supervisor::windows_owner::self_identity()?;
+    let mut child = Command::new(&install.helper.path)
+        .args([
+            "--desktop-client",
+            &client.pid.to_string(),
+            &client.created_at.to_string(),
+        ])
+        .args([&install.source_root, &install.deployment_root])
+        .current_dir(&install.working_directory)
+        .env_clear()
+        .env("SystemRoot", trusted_system_root()?)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .creation_flags(0x00000008 | 0x00000200 | 0x08000000)
+        .spawn()?;
+    let identity = process_identity(child.id(), child.as_raw_handle())?;
+    let stdout = child.stdout.take().ok_or_else(failure)?;
+    let (send, receive) = mpsc::sync_channel(4);
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        loop {
+            let mut line = String::new();
+            match reader.read_line(&mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => {
+                    if line.len() > 16384 {
+                        break;
+                    }
+                    if send.send(line.trim_end().to_string()).is_err() {
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    let line = |deadline: Instant| {
+        receive
+            .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+            .map_err(|_| failure())
+    };
+    let lease = match line(deadline) {
+        Ok(line) => line,
+        Err(error) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+    };
+    let parts: Vec<_> = lease.split(' ').collect();
+    if parts.len() != 5
+        || parts[0] != "LEASE"
+        || parts[1] != identity.pid.to_string()
+        || parts[2] != identity.created_at.to_string()
+    {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err(failure());
+    }
+    let pipe_name = format!("managed-desktop-{}-{}", identity.pid, identity.created_at);
+    let mut input = child.stdin.take().ok_or_else(failure)?;
+    writeln!(input, "MANAGED {pipe_name}")?;
+    input.flush()?;
+    if line(deadline)? != "MANAGED" {
+        return Err(failure());
+    }
+    let mut resource = ResourceRecord {
+        pipe_name,
+        owner: Process {
+            pid: identity.pid,
+            created_at: identity.created_at.to_string(),
+        },
+        source_root: text(&install.source_root)?,
+        deployment_root: text(&install.deployment_root)?,
+        source_file_id: String::new(),
+        deployment_file_id: String::new(),
+        source_generation: parts[3].parse().map_err(|_| failure())?,
+        generation: parts[4].parse().map_err(|_| failure())?,
+    };
+    let roots = command(&resource, &["ROOTS".into()], deadline)?;
+    let roots: Vec<_> = roots.split(' ').collect();
+    if roots.len() != 5 || roots[0] != "ROOTS" {
+        return Err(failure());
+    }
+    resource.source_root = unhex(roots[1])?;
+    resource.deployment_root = unhex(roots[2])?;
+    resource.source_file_id = roots[3].into();
+    resource.deployment_file_id = roots[4].into();
+    let mut record = Record {
+        version: 1,
+        tier: "trusted_bun_script".into(),
+        client_tier: "desktop".into(),
+        helper: ArtifactRecord {
+            program: text(&install.helper.path)?,
+            digest: install.helper.digest.clone(),
+        },
+        driver: script_record(driver)?,
+        engine: script_record(&install.engine)?,
+        resource,
+        stage: Stage::Prepared {},
+    };
+    publish(&install.deployment_root, &record)?;
+    for artifact in artifacts {
+        if command(
+            &record.resource,
+            &["PIN".into(), hex(&text(&artifact.path)?)],
+            deadline,
+        )? != "PINNED"
+        {
+            return Err(failure());
+        }
+    }
+    let controller_id = format!("driver-{}", random_reference()?);
+    let controller_key = key(&controller_id, deadline)?;
+    let prepared = serde_json::to_string(&record).map_err(|_| failure())?;
+    let ready = command(
+        &record.resource,
+        &[
+            "CONTROLLER_START".into(),
+            controller_key.clone(),
+            hex(&text(&driver.runtime.path)?),
+            hex(&text(&install.working_directory)?),
+            "1".into(),
+            hex(&text(&driver.script.path)?),
+            hex(&prepared),
+        ],
+        deadline,
+    )?;
+    if !ready.starts_with("CONTROLLER ") {
+        return Err(failure());
+    }
+    if wait_controller(&record.resource, &controller_key, "READY", deadline)? != ready {
+        return Err(failure());
+    }
+    let controller: Vec<_> = ready.split(' ').collect();
+    if controller.len() != 4 {
+        return Err(failure());
+    }
+    let controller = ControllerRecord {
+        launch_id: controller_id,
+        process: Process {
+            pid: controller[2].parse().map_err(|_| failure())?,
+            created_at: controller[3].into(),
+        },
+        generation: controller[1].parse().map_err(|_| failure())?,
+    };
+    let launch_id = format!("bootstrap-{}", random_reference()?);
+    let launch_key = key(&launch_id, deadline)?;
+    let connection_ref = format!("native:{}", random_reference()?);
+    let credential_ref = format!("native:{}", random_reference()?);
+    let token = format!("agha_launch_{}", random_reference()?);
+    let mut fields = vec![
+        "LAUNCH_BOOTSTRAP".into(),
+        launch_key,
+        hex(&text(&install.engine.runtime.path)?),
+        hex(&text(&install.working_directory)?),
+        hex(&connection_ref),
+        hex(&token),
+        String::new(),
+        (install.engine_args.len() + 1).to_string(),
+        hex(&text(&install.engine.script.path)?),
+    ];
+    fields.extend(install.engine_args.iter().map(|a| hex(a)));
+    let started = command(&record.resource, &fields, deadline)?;
+    let started: Vec<_> = started.split(' ').collect();
+    if started.len() != 5 || started[0] != "STARTED" {
+        return Err(failure());
+    }
+    let previous = PreviousRecord {
+        launch_id,
+        connection_ref,
+        process: Process {
+            pid: started[2].parse().map_err(|_| failure())?,
+            created_at: started[3].into(),
+        },
+        generation: started[1].parse().map_err(|_| failure())?,
+        credential_ref,
+        artifact_digest: install.engine.script.digest.clone(),
+        build_id: install.build_id.clone(),
+    };
+    record.stage = Stage::Bootstrapped {
+        previous: previous.clone(),
+        controller,
+    };
+    publish(&install.deployment_root, &record)?;
+    let bootstrapped = serde_json::to_string(&record).map_err(|_| failure())?;
+    if command(
+        &record.resource,
+        &[
+            "CONTROLLER_BOOTSTRAP".into(),
+            controller_key.clone(),
+            hex(&bootstrapped),
+        ],
+        deadline,
+    )? != ready
+    {
+        return Err(failure());
+    }
+    if wait_controller(&record.resource, &controller_key, "BOOTSTRAPPED", deadline)? != ready {
+        return Err(failure());
+    }
+    let offered = command(
+        &record.resource,
+        &[
+            "OFFER".into(),
+            key(&previous.launch_id, deadline)?,
+            "bootstrap".into(),
+            previous.artifact_digest,
+            hex(&previous.build_id),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+        ],
+        deadline,
+    )?;
+    if offered != "OFFERED" {
+        return Err(failure());
+    }
+    // Dropping app-held stdio/process handles deliberately does not stop either native-owned process.
+    drop(input);
+    drop(child);
+    Ok((registration(&record.resource), pins))
+}

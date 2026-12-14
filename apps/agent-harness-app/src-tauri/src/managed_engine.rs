@@ -7,7 +7,11 @@ use std::{
     ffi::{c_void, OsStr},
     fs::File,
     io::{self, Read, Write},
-    os::windows::{ffi::OsStrExt, io::FromRawHandle, fs::MetadataExt},
+    os::windows::{
+        ffi::OsStrExt,
+        fs::MetadataExt,
+        io::{AsRawHandle, FromRawHandle},
+    },
     path::Path,
     ptr,
     sync::mpsc::{self, Receiver, SyncSender},
@@ -102,6 +106,18 @@ struct Accounting {
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn CloseHandle(handle: Handle) -> i32;
+    fn GetCurrentProcess() -> Handle;
+    fn DuplicateHandle(
+        source: Handle,
+        handle: Handle,
+        target: Handle,
+        output: *mut Handle,
+        access: u32,
+        inherit: i32,
+        options: u32,
+    ) -> i32;
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
+    fn IsProcessInJob(process: Handle, job: Handle, result: *mut i32) -> i32;
     fn CreatePipe(
         read: *mut Handle,
         write: *mut Handle,
@@ -166,6 +182,13 @@ impl Drop for OwnedHandle {
     fn drop(&mut self) {
         unsafe {
             CloseHandle(self.0);
+        }
+    }
+}
+fn monitor_exit(process: OwnedHandle, job: OwnedHandle) {
+    if unsafe { WaitForSingleObject(process.0, u32::MAX) } == 0 {
+        unsafe {
+            TerminateJobObject(job.0, 1);
         }
     }
 }
@@ -319,16 +342,75 @@ pub struct ManagedLaunch<'a> {
     pub receipt_id: &'a str,
     pub endpoint_generation: u64,
     pub previous_worker: Option<&'a str>,
+    pub bootstrap: bool,
+    pub owner_ref: Option<&'a str>,
+    pub browser_bootstrap: Option<&'a str>,
 }
 pub struct ManagedEngine {
     process: OwnedHandle,
     job: OwnedHandle,
     input: Option<SyncSender<Input>>,
-    output: Receiver<String>,
+    output: Option<Receiver<String>>,
     identity: ProcessIdentity,
     job_name: String,
 }
+pub struct ProcessGuard {
+    process: File,
+    job: File,
+    identity: ProcessIdentity,
+}
+impl ProcessGuard {
+    pub fn is_running(&self) -> bool {
+        (unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) }) == 258
+    }
+    pub fn contains_process(&self, expected: &ProcessIdentity) -> io::Result<bool> {
+        if !self.is_running() {
+            return Ok(false);
+        }
+        let process = unsafe { OpenProcess(0x1000, 0, expected.pid) };
+        if process.is_null() {
+            return Err(io::Error::other("guard_client_unknown"));
+        }
+        let process = OwnedHandle(process);
+        if super::windows_owner::process_identity(expected.pid, process.0)? != *expected {
+            return Ok(false);
+        }
+        let mut member = 0;
+        if unsafe { IsProcessInJob(process.0, self.job.as_raw_handle(), &mut member) } == 0 {
+            return Err(io::Error::other("guard_membership_unknown"));
+        }
+        Ok(member != 0)
+    }
+    pub fn identity(&self) -> ProcessIdentity {
+        self.identity.clone()
+    }
+}
 impl ManagedEngine {
+    pub fn guard(&self) -> io::Result<ProcessGuard> {
+        let duplicate = |source: Handle| -> io::Result<File> {
+            let mut handle = ptr::null_mut();
+            if unsafe {
+                DuplicateHandle(
+                    GetCurrentProcess(),
+                    source,
+                    GetCurrentProcess(),
+                    &mut handle,
+                    0,
+                    0,
+                    2,
+                )
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(unsafe { File::from_raw_handle(handle) })
+        };
+        Ok(ProcessGuard {
+            process: duplicate(self.process.0)?,
+            job: duplicate(self.job.0)?,
+            identity: self.identity.clone(),
+        })
+    }
     /// Create suspended, assign the entire tree to the owned job, durably record birth, then resume.
     pub fn launch(
         spec: ManagedLaunch<'_>,
@@ -336,9 +418,13 @@ impl ManagedEngine {
         record_birth: impl FnOnce(&ProcessIdentity) -> io::Result<()>,
     ) -> io::Result<Self> {
         verify_restricted_root(spec.working_directory)?;
-        if !spec.program.is_absolute() || !spec.program.is_file() { return Err(io::Error::other("managed_program_refused")); }
+        if !spec.program.is_absolute() || !spec.program.is_file() {
+            return Err(io::Error::other("managed_program_refused"));
+        }
         for path in spec.program.ancestors() {
-            if std::fs::symlink_metadata(path)?.file_attributes() & 0x400 != 0 { return Err(io::Error::other("managed_program_refused")); }
+            if std::fs::symlink_metadata(path)?.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("managed_program_refused"));
+            }
         }
         if Instant::now() >= deadline
             || spec.endpoint_generation == 0
@@ -385,6 +471,18 @@ impl ManagedEngine {
         );
         environment.insert("AGENT_HARNESS_LAUNCH_TOKEN", spec.launch_token.into());
         environment.insert("AGENT_HARNESS_DEPLOYMENT_RECEIPT", spec.receipt_id.into());
+        if spec.bootstrap {
+            environment.insert("AGENT_HARNESS_DEPLOYMENT_BOOTSTRAP", "1".into());
+        }
+        if let Some(reference) = spec.owner_ref {
+            environment.insert("AGENT_HARNESS_NATIVE_OWNER_REF", reference.into());
+        }
+        if let Some(bootstrap) = spec.browser_bootstrap {
+            environment.insert(
+                "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP",
+                bootstrap.into(),
+            );
+        }
         environment.insert(
             "AGENT_HARNESS_DEPLOYMENT_GENERATION",
             spec.endpoint_generation.to_string(),
@@ -508,6 +606,8 @@ impl ManagedEngine {
                         if let Ok(line) = String::from_utf8(std::mem::take(&mut pending)) {
                             if line.contains("\"event\":\"listening\"")
                                 || line.contains("\"event\":\"deployment_control\"")
+                                || line.starts_with("READY ")
+                                || line.starts_with("BOOTSTRAPPED ")
                             {
                                 let _ = sender.try_send(line);
                             }
@@ -536,17 +636,64 @@ impl ManagedEngine {
         if unsafe { ResumeThread(primary_thread.0) } == u32::MAX {
             return Err(io::Error::last_os_error());
         }
+        // A dead main process cannot leave descendants executing under a still-open owner job.
+        // Duplicates belong to this monitor; only the declared stdio handles were inherited by children.
+        let duplicate = |source: &OwnedHandle| -> io::Result<OwnedHandle> {
+            let mut handle = ptr::null_mut();
+            if unsafe {
+                DuplicateHandle(
+                    GetCurrentProcess(),
+                    source.0,
+                    GetCurrentProcess(),
+                    &mut handle,
+                    0,
+                    0,
+                    2,
+                )
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(OwnedHandle(handle))
+        };
+        let monitor_process = duplicate(&process)?;
+        let monitor_job = duplicate(&job)?;
+        thread::spawn(move || monitor_exit(monitor_process, monitor_job));
         Ok(Self {
             process,
             job,
             input: Some(input),
-            output,
+            output: Some(output),
             identity,
             job_name: spec.job_name.into(),
         })
     }
     pub fn active_processes(&self) -> io::Result<u32> {
         active(&self.job)
+    }
+    pub fn contains_process(&self, expected: &ProcessIdentity) -> io::Result<bool> {
+        if self.main_exited() {
+            return Ok(false);
+        }
+        let process = unsafe { OpenProcess(0x1000, 0, expected.pid) };
+        if process.is_null() {
+            return Err(io::Error::other("controller_client_unknown"));
+        }
+        let process = OwnedHandle(process);
+        if super::windows_owner::process_identity(expected.pid, process.0)? != *expected {
+            return Ok(false);
+        }
+        let mut member = 0;
+        if unsafe { IsProcessInJob(process.0, self.job.0, &mut member) } == 0 {
+            return Err(io::Error::other("controller_membership_unknown"));
+        }
+        Ok(member != 0)
+    }
+    pub fn main_exited(&self) -> bool {
+        (unsafe { WaitForSingleObject(self.process.0, 0) }) == 0
+    }
+    pub fn main_running(&self) -> bool {
+        (unsafe { WaitForSingleObject(self.process.0, 0) }) == 258
     }
     pub fn identity(&self) -> ProcessIdentity {
         self.identity.clone()
@@ -559,8 +706,15 @@ impl ManagedEngine {
             .checked_duration_since(Instant::now())
             .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "managed_read_deadline"))?;
         self.output
+            .as_ref()
+            .ok_or_else(|| io::Error::other("managed_metadata_transferred"))?
             .recv_timeout(remaining)
             .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "managed_read_deadline"))
+    }
+    pub fn take_metadata(&mut self) -> io::Result<Receiver<String>> {
+        self.output
+            .take()
+            .ok_or_else(|| io::Error::other("managed_metadata_transferred"))
     }
     pub fn write_control(&self, frame: &str, deadline: Instant) -> io::Result<()> {
         if frame.len() > 16384 || frame.contains('\n') || frame.contains('\r') {

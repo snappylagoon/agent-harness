@@ -2,7 +2,11 @@
 //! Compile the disposable harness with `rustc --edition 2021 --cfg supervisor_fixture supervisor.rs`.
 //! No endpoint credentials, user data or app process are read by this harness.
 #[cfg(windows)]
+#[path = "managed_engine.rs"]
 pub mod managed_engine;
+#[cfg(windows)]
+#[path = "reviewed_artifact.rs"]
+pub mod reviewed_artifact;
 #[cfg(windows)]
 pub mod windows_owner {
     use std::os::windows::{fs::MetadataExt, process::CommandExt};
@@ -61,6 +65,13 @@ pub mod windows_owner {
         ) -> i32;
         fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
         fn GetNamedPipeServerProcessId(pipe: Handle, pid: *mut u32) -> i32;
+        fn GetNamedPipeClientProcessId(pipe: Handle, pid: *mut u32) -> i32;
+        fn QueryFullProcessImageNameW(
+            process: Handle,
+            flags: u32,
+            buffer: *mut u16,
+            size: *mut u32,
+        ) -> i32;
         fn GetFinalPathNameByHandleW(file: Handle, path: *mut u16, size: u32, flags: u32) -> u32;
         fn GetFileInformationByHandleEx(file: Handle, class: u32, data: Handle, size: u32) -> i32;
         fn SetNamedPipeHandleState(
@@ -71,7 +82,6 @@ pub mod windows_owner {
         ) -> i32;
         #[cfg(supervisor_fixture)]
         fn TerminateProcess(process: Handle, code: u32) -> i32;
-        #[cfg(supervisor_fixture)]
         fn WaitForSingleObject(handle: Handle, timeout: u32) -> u32;
     }
     #[link(name = "advapi32")]
@@ -108,6 +118,58 @@ pub mod windows_owner {
             text: *mut *mut u16,
             length: *mut u32,
         ) -> i32;
+    }
+    #[link(name = "iphlpapi")]
+    unsafe extern "system" {
+        fn GetExtendedTcpTable(
+            table: Handle,
+            size: *mut u32,
+            order: i32,
+            family: u32,
+            class: u32,
+            reserved: u32,
+        ) -> u32;
+    }
+    /// Validate the accepted loopback connection before sending a private capability to its peer.
+    pub fn assert_loopback_peer(
+        expected: &ProcessIdentity,
+        server_port: u16,
+        client_port: u16,
+    ) -> io::Result<()> {
+        let process = unsafe { OpenProcess(0x1000 | 0x00100000, 0, expected.pid) };
+        if process.is_null() {
+            return Err(io::Error::other("native_peer_unavailable"));
+        }
+        let process = unsafe { File::from_raw_handle(process) };
+        if process_identity(expected.pid, process.as_raw_handle())? != *expected
+            || (unsafe { WaitForSingleObject(process.as_raw_handle(), 0) }) != 258
+        {
+            return Err(io::Error::other("native_peer_unavailable"));
+        }
+        let mut size = 0;
+        let first = unsafe { GetExtendedTcpTable(ptr::null_mut(), &mut size, 0, 2, 4, 0) };
+        if first != 122 || size < 4 || size > 1024 * 1024 {
+            return Err(io::Error::other("native_peer_unavailable"));
+        }
+        let mut table = vec![0u32; (size as usize + 3) / 4];
+        if unsafe { GetExtendedTcpTable(table.as_mut_ptr().cast(), &mut size, 0, 2, 4, 0) } != 0 {
+            return Err(io::Error::other("native_peer_unavailable"));
+        }
+        let count = table[0] as usize;
+        if count > (table.len() - 1) / 6 {
+            return Err(io::Error::other("native_peer_unavailable"));
+        }
+        if !table[1..1 + count * 6].chunks_exact(6).any(|row| {
+            row[0] == 5
+                && row[1] == u32::from_ne_bytes([127, 0, 0, 1])
+                && row[3] == u32::from_ne_bytes([127, 0, 0, 1])
+                && u16::from_be(row[2] as u16) == server_port
+                && u16::from_be(row[4] as u16) == client_port
+                && row[5] == expected.pid
+        }) {
+            return Err(io::Error::other("native_peer_unavailable"));
+        }
+        Ok(())
     }
     fn wide(text: &str) -> Vec<u16> {
         text.encode_utf16().chain(Some(0)).collect()
@@ -359,6 +421,72 @@ pub mod windows_owner {
     pub struct ProcessIdentity {
         pub pid: u32,
         pub created_at: u64,
+    }
+    /// Retained desktop identity and executable file object; controller code cannot synthesize a desktop ACK.
+    pub struct DesktopClient {
+        process: File,
+        identity: ProcessIdentity,
+        _image: File,
+        image_id: String,
+    }
+    impl DesktopClient {
+        pub fn is_running(&self) -> bool {
+            (unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) }) == 258
+        }
+        pub fn open(expected: &ProcessIdentity) -> io::Result<Self> {
+            let handle = unsafe { OpenProcess(0x1000 | 0x00100000, 0, expected.pid) };
+            if handle.is_null() {
+                return Err(io::Error::other("desktop_client_unavailable"));
+            }
+            let process = unsafe { File::from_raw_handle(handle) };
+            if process_identity(expected.pid, handle)? != *expected {
+                return Err(io::Error::other("desktop_client_birth_mismatch"));
+            }
+            let mut path = vec![0u16; 32768];
+            let mut size = path.len() as u32;
+            if unsafe { QueryFullProcessImageNameW(handle, 0, path.as_mut_ptr(), &mut size) } == 0
+                || size == 0
+                || size as usize >= path.len()
+            {
+                return Err(io::Error::other("desktop_client_image_unavailable"));
+            }
+            use std::os::windows::ffi::OsStringExt;
+            let path =
+                std::path::PathBuf::from(std::ffi::OsString::from_wide(&path[..size as usize]));
+            let image = OpenOptions::new()
+                .read(true)
+                .share_mode(1)
+                .custom_flags(0x00200000)
+                .open(path)?;
+            if image.metadata()?.file_attributes() & 0x400 != 0 {
+                return Err(io::Error::other("desktop_client_image_unavailable"));
+            }
+            let image_id = held_file_identity(&image)?.1;
+            Ok(Self {
+                process,
+                identity: expected.clone(),
+                _image: image,
+                image_id,
+            })
+        }
+        pub fn accepts(&self, caller: &ProcessIdentity) -> bool {
+            *caller == self.identity
+                && (unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) }) == 258
+        }
+        pub fn rebind(&mut self, caller: &ProcessIdentity) -> io::Result<()> {
+            if self.accepts(caller) {
+                return Ok(());
+            }
+            if unsafe { WaitForSingleObject(self.process.as_raw_handle(), 0) } != 0 {
+                return Err(io::Error::other("desktop_client_still_running"));
+            }
+            let replacement = Self::open(caller)?;
+            if replacement.image_id != self.image_id {
+                return Err(io::Error::other("desktop_client_image_mismatch"));
+            }
+            *self = replacement;
+            Ok(())
+        }
     }
     pub fn process_identity(pid: u32, handle: Handle) -> io::Result<ProcessIdentity> {
         let mut creation = FileTime::default();
@@ -648,6 +776,13 @@ pub mod windows_owner {
             deadline: Instant,
             reply: impl FnOnce(&str) -> String,
         ) -> io::Result<()> {
+            self.exchange_from(deadline, |input, _| reply(input))
+        }
+        pub fn exchange_from(
+            &mut self,
+            deadline: Instant,
+            reply: impl FnOnce(&str, ProcessIdentity) -> String,
+        ) -> io::Result<()> {
             loop {
                 let connected =
                     unsafe { ConnectNamedPipe(self.file.as_raw_handle(), ptr::null_mut()) };
@@ -692,7 +827,22 @@ pub mod windows_owner {
                     Ok(count) => {
                         let input =
                             std::str::from_utf8(&bytes[..count]).map_err(io::Error::other)?;
-                        let response = reply(input.trim());
+                        let mut pid = 0;
+                        if unsafe {
+                            GetNamedPipeClientProcessId(self.file.as_raw_handle(), &mut pid)
+                        } == 0
+                        {
+                            break Err(io::Error::other("pipe_client_unknown"));
+                        }
+                        let process = unsafe { OpenProcess(0x1000, 0, pid) };
+                        if process.is_null() {
+                            break Err(io::Error::other("pipe_client_unknown"));
+                        }
+                        let caller = process_identity(pid, process);
+                        unsafe {
+                            CloseHandle(process);
+                        }
+                        let response = reply(input.trim_end_matches(['\r', '\n']), caller?);
                         let result = self.file.write_all(response.as_bytes());
                         break result;
                     }

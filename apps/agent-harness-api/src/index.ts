@@ -12,7 +12,7 @@ export { authenticate, bearerToken, localCaller, scopeAllows } from "./Auth";
 export type { ApiCaller } from "./Auth";
 export { SHUTDOWN_PATH, startApiServer } from "./Server";
 export type { ApiServer, ApiServerOptions } from "./Server";
-export { DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentAdmissionPhase } from "./DeploymentAdmission";
+export { DEPLOYMENT_BOOTSTRAP_ENV, DEPLOYMENT_GENERATION_ENV, DEPLOYMENT_RECEIPT_ENV, DeploymentAdmission, DeploymentAdmissionPhase, DeploymentPurpose } from "./DeploymentAdmission";
 export type { DeploymentContinuity } from "./DeploymentAdmission";
 export type { RequestLog } from "./Rest";
 export type { StreamItem } from "./Streams";
@@ -32,3 +32,7 @@ export type { WebBundle, WebIo, WebPointer } from "./WebBundle";
 export { createDeploymentControl, installDeploymentControl, deploymentControlRequestSchema, deploymentControlReplySchema, DeploymentControlKind, DEPLOYMENT_CONTROL_EVENT } from "./DeploymentControl";
 export type { DeploymentControlRequest, DeploymentControlReply } from "./DeploymentControl";
 export { readDeploymentWitness } from "./Preflight";
+/** Trusted native embedding ports; these do not add any public API install route. */
+export { createBrowserControllerBridge } from "./native/BrowserController";
+export type { BrowserControllerRelay, BrowserControllerOperation } from "./native/BrowserController";
+export { privateBrowserLifecycle } from "./native/BrowserCustody";

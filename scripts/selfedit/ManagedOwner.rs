@@ -714,6 +714,7 @@ impl Owner<'_> {
                 }
                 // Caller durably pins its canonical job before requesting a fresh resource generation.
                 // A torn counter is never guessed or reset. Existing managed engine custody stays here.
+                self.browser.invalidate_cleanup_scope()?;
                 self.sg = advance_counter(self.source)?;
                 self.dg = advance_counter(self.deployment)?;
                 if let Some(live) = &mut self.live {

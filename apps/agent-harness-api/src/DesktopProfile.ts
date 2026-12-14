@@ -6,7 +6,9 @@ export function desktopRows(dataDirectory: string, resourceDirectory: string): r
   const data = resolve(dataDirectory), resources = resolve(resourceDirectory);
   const profile = Bun.YAML.parse(profileText) as { plugins: Record<string, unknown>[] };
   if (!Array.isArray(profile.plugins)) throw new Error("desktop_profile_unavailable");
-  return profile.plugins.map(row => {
+  // Materialize the existing engine-env resolver with its live redactor. No file/DB provider or supplied env map.
+  const rows=profile.plugins.some(row=>row.module==="@agent-harness/plugin-secrets")?profile.plugins:[{id:"managed-normal-secrets",module:"@agent-harness/plugin-secrets",options:{providers:["env"]}},...profile.plugins];
+  return rows.map(row => {
     const options = { ...(row.options as Record<string, unknown> | undefined) };
     switch (row.id) {
       case "storage": options.url = `libsql:${join(data, "agent.db").replaceAll("\\", "/")}`; break;

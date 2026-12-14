@@ -164,6 +164,10 @@ fn main() -> io::Result<()> {
                     let endpoint=format!("{pipe}-acceptance-key");let owner=owner.clone();let frame=format!("KEY_WAIT {} {} {} {}",p[1],p[2],p[3],p[4]);
                     let(send,receive)=std::sync::mpsc::sync_channel(1);std::thread::spawn(move||{let result=private_owner_request(&endpoint,&owner,&frame,Instant::now()+Duration::from_secs(10)).unwrap_or_else(|_|"KEY_REFUSED".into());let _=send.send(result);});key_wait=Some(receive);"WAITING".into()
                 },
+                "NORMAL_WAIT_START" if p.len()==5&&key_wait.is_none()=>{
+                    let endpoint=format!("{pipe}-normal-key");let owner=owner.clone();let frame=format!("NORMAL_KEY_WAIT {} {} {} {}",p[1],p[2],p[3],p[4]);
+                    let(send,receive)=std::sync::mpsc::sync_channel(1);std::thread::spawn(move||{let result=private_owner_request(&endpoint,&owner,&frame,Instant::now()+Duration::from_secs(10)).unwrap_or_else(|_|"NORMAL_KEY_REFUSED".into());let _=send.send(result);});key_wait=Some(receive);"WAITING".into()
+                },
                 "KEY_WAIT_RESULT" if p.len()==1=>key_wait.take().ok_or_else(||io::Error::other("canary_wait_absent"))?.recv_timeout(Duration::from_secs(11)).map_err(|_|io::Error::other("canary_wait_deadline"))?,
                 "CLOSE_EMPTY" => close_empty(true)?,
                 "CLOSE_UNKNOWN" => close_empty(false)?,
@@ -189,6 +193,11 @@ fn main() -> io::Result<()> {
                     Instant::now() + Duration::from_secs(5),
                 )
                 .unwrap_or_else(|_| "REFUSED".into()),
+                // A newly copied measured runtime can still be attaching during the short legacy probe wait.
+                // Match the existing controller's bounded 25-second wait; no owner deadline or authority changes.
+                "NORMAL_CONTROLLER_WAIT" if p.len()==3=>private_owner_request(
+                    &format!("{pipe}-controller"),&owner,&format!("WAIT {} {}",p[1],p[2]),Instant::now()+Duration::from_secs(25)
+                ).unwrap_or_else(|_|"REFUSED".into()),
                 "CUSTODY" | "CLEANUP_CUSTODY" if p.len() == 6 => {
                     let mut measured = owner.clone();
                     if p[5] == "wrong_owner" {

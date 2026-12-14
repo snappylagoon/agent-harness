@@ -210,7 +210,7 @@ struct Live {
     _acceptance_grant:Option<ConsumedEngineGrant>,
     _normal_grant:Option<ConsumedNormalGrant>,
 }
-#[derive(Clone,Copy,PartialEq)]enum StartupCredentialRole{Unbound,Acceptance,Normal,Retired}
+#[derive(Clone,Copy,PartialEq)]enum StartupCredentialRole{Unbound,Acceptance,Normal,NormalRetired,Retired}
 struct ClientOffer {
     metadata: String,
     acknowledged: bool,
@@ -330,7 +330,7 @@ struct Owner<'a> {
     credential_role:StartupCredentialRole,
 }
 impl Owner<'_> {
-    fn revoke_startup_credentials(&mut self){self.acceptance.revoke();self.normal.revoke();self.credential_role=StartupCredentialRole::Retired;}
+    fn revoke_startup_credentials(&mut self){let normal=matches!(self.credential_role,StartupCredentialRole::Normal|StartupCredentialRole::NormalRetired);self.acceptance.revoke();self.normal.revoke();self.credential_role=if normal{StartupCredentialRole::NormalRetired}else{StartupCredentialRole::Retired};}
     fn begin_browser_cleanup(&mut self, deadline: Instant) -> io::Result<String> {
         self.revoke_startup_credentials();
         let Some(live) = self.live.as_ref() else {
@@ -504,9 +504,13 @@ impl Owner<'_> {
                 self.credential_role=StartupCredentialRole::Acceptance;
                 Ok("KEY_PENDING".into())
             }
-            "NORMAL_PROVIDER_BIND" if p.len()>=27=>{
+            "NORMAL_PROVIDER_BIND"=>{
                 if self.credential_role!=StartupCredentialRole::Unbound||self.live.is_some()||!self.controller.as_ref().is_some_and(|controller|matches!(controller.phase(),Ok(ControllerPhase::Ready))){return Err(refused())}
                 let desktop={let slot=self.desktop_client.lock().map_err(|_|refused())?;let desktop=slot.as_ref().filter(|client|client.accepts(caller)).ok_or_else(refused)?;DesktopClient::open(&desktop.identity())?};
+                // One intentional authenticated bind attempt. A malformed scope cannot be corrected into a refetch.
+                // Foreign callers above cannot retire the rightful desktop's intent.
+                self.credential_role=StartupCredentialRole::NormalRetired;
+                if p.len()<27{return Err(refused())}
                 let count=usize::try_from(number(p[26])?).map_err(|_|refused())?;if count>32||p.len()!=27+count*3{return Err(refused())}
                 let file=|fields:&[&str]|->io::Result<NormalFile>{Ok(NormalFile{path:unhex(fields[0])?,digest:fields[1].into(),bytes:number(fields[2])?})};
                 let assets=p[27..].chunks_exact(3).map(file).collect::<io::Result<Vec<_>>>()?;
@@ -843,6 +847,7 @@ impl Owner<'_> {
                     }
                 }
                 self.all_stopped()?;
+                if p[4]=="LAUNCH_BOOTSTRAP"&&self.credential_role==StartupCredentialRole::NormalRetired{return Err(refused())}
                 if self.root.join(format!("engine-{launch_id}.birth")).exists() {
                     return Err(refused());
                 }

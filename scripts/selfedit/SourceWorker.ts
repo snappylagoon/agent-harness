@@ -319,7 +319,10 @@ export async function runSourceWorker(envelopeReference: { path: string; digest:
         const project = await env.uow.projects.get(initial.tenant, binding.projectId); if (!project) throw new Error("source_worker_project_unavailable"); return join(project.rootPath, "workspaces");
       }), envSource: join(initial.target.baseCheckout, ".env"), permittedCredentialNames: config.source.permittedCredentialNames,
       sameUserExposureAccepted: config.source.sameUserExposureAccepted, syncedExposureAccepted: config.source.syncedExposureAccepted, executionMode: initial.authorization.executionMode }).catch(() => { throw new Error("source_worker_preparation_capture_unconfirmed"); });
-    const recovery = envelope.mode.kind === "resume" ? await factory.recover(capture, await canonical(active, envelope)) : undefined;
+    // Refuse invalid retained state before claiming a parent. This only validates an opaque
+    // handle; credentials are opened later against the post-claim canonical fence.
+    if (envelope.mode.kind === "resume") await factory.recover(capture, await canonical(active, envelope));
+    const recovery = envelope.mode.kind === "resume" ? (job: SelfEditJob) => factory.recover(capture, job) : undefined;
     if (observedFailure) throw new Error("source_worker_observer_unconfirmed");
     result = await runSelfEditSource({ host: active.host, jobId: initial.jobId, startAttempt: envelope.startAttempt, preparation: factory.preparation, capture, configurationDigest: envelope.config.digest,
       ...(recovery ? { recovery } : {}), validationStorage: Object.create(active.validationStorage, { unitOfWork: { value: () => { if (observedFailure) throw new Error("source_worker_observer_unconfirmed"); return active.validationStorage.unitOfWork(); } } }),

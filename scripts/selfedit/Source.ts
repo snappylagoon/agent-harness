@@ -109,7 +109,7 @@ export function selfEditSourceFailureCode(error: unknown): (typeof SelfEditSourc
 export type SelfEditSourceOptions = {
   readonly host: IHost; readonly jobId: string; readonly startAttempt: number;
   readonly preparation: SelfEditPreparationAdapter; readonly capture: CapturedPreparation;
-  readonly recovery?: SelfEditPreparationRecovery;
+  readonly recovery?: (job: SelfEditJob) => Promise<SelfEditPreparationRecovery>;
   readonly configurationDigest?: string;
   readonly validationStorage: IStorage;
   readonly watch: (jobId: string, changed: () => void) => () => void;
@@ -207,13 +207,17 @@ function sourceHarness(options: SelfEditSourceOptions, agent: AiAgent, parentTur
             read: work => options.host.withEnv(scope => work(scope.uow)),
             confirmConsumersStopped: (child, operations) => { if (!binding) throw new Error("self_edit_child_binding_unavailable"); return binding.confirmConsumersStopped(child, operations); } });
           let job = await read();
-          const receipt = options.recovery?.receipt ?? await prepared.prepare(job, options.capture);
+          job = await service.bindUsageParent(job, { parentTurnId, startAttempt: options.startAttempt, worker: env.worker,
+            process: { pid: identity.processId, createdAt: identity.creationTime } });
+          await env.uow.commit();
+          const recovery = await options.recovery?.(job);
+          const receipt = recovery?.receipt ?? await prepared.prepare(job, options.capture);
           jobRoot = canonicalSelfEditPath(dirname(receipt.rootPath));
           binding = await SelfEditBindings.open({ env, caller: currentCaller, tenant: options.host.tenant,
             parent: { sessionId: job.sessionId, turnId: parentTurnId, startAttempt: options.startAttempt, agent, pending: frame, acceptContext: value => { context = value; } },
             capture: options.capture, receipt, processIdentity: identity, credentialNames: options.credentialNames, reservePolicy: reserve,
             unitOfWork: () => options.validationStorage.unitOfWork(), watch: options.watch, errorCount: text => reviewCandidateLog(text.split(/\r?\n/)).errors.length,
-            ...(options.recovery ? { recovery: options.recovery } : {}) });
+            ...(recovery ? { recovery } : {}) });
           const owner = binding, runs = owner.runs({ preparation: options.preparation, turns: { startTurn, executeTurn }, reserveChild: reserve });
           const delegate = async (name: string, task: string, role: SelfEditRunRole): Promise<SelfEditChildRunReceipt> => {
             const configured = agent.configuredDelegates.find(one => one.name === name);

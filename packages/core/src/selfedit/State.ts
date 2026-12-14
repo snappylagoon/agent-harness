@@ -22,6 +22,7 @@ export const SelfEditEventKind = {
   StepFailed: "step_failed", CancelRequested: "cancel_requested", CancellationVerified: "cancellation_verified",
   BuilderBound: "builder_bound", ReviewerBound: "reviewer_bound",
   ParentPolicyCaptured: "parent_policy_captured",
+  ParentTurnBound: "parent_turn_bound",
   EffectsReconciled: "effects_reconciled", SourceReconciled: "source_reconciled",
   RetryRequested: "retry_requested", RollbackFailed: "rollback_failed",
 } as const;
@@ -108,6 +109,7 @@ export type SelfEditFact =
   | Fact<"request_validated", { readonly reservationId: string }>
   | Fact<"workspace_ready", { readonly workspace: SelfEditWorkspace }>
   | Fact<"parent_policy_captured", SelfEditParentPolicyPin>
+  | Fact<typeof SelfEditEventKind.ParentTurnBound, Omit<SelfEditUsageParent, "attempt">>
   | Fact<"builder_bound" | "reviewer_bound", SelfEditChildBinding>
   | Fact<"candidate_committed", { readonly candidateSha: string }>
   | Fact<"gates_passed"> | Fact<"review_accepted"> | Fact<"changes_requested">
@@ -151,6 +153,7 @@ const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
   [SelfEditEventKind.RequestValidated]: z.strictObject({ reservationId: receipt }),
   [SelfEditEventKind.WorkspaceReady]: z.strictObject({ workspace: workspaceSchema }),
   [SelfEditEventKind.ParentPolicyCaptured]: policyPinSchema,
+  [SelfEditEventKind.ParentTurnBound]: selfEditUsageParentSchema.omit({ attempt: true }),
   [SelfEditEventKind.BuilderBound]: bindingSchema, [SelfEditEventKind.ReviewerBound]: bindingSchema,
   [SelfEditEventKind.CandidateCommitted]: z.strictObject({ candidateSha: sha }),
   [SelfEditEventKind.GatesPassed]: empty, [SelfEditEventKind.ReviewAccepted]: empty, [SelfEditEventKind.ChangesRequested]: empty,
@@ -199,7 +202,31 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   let leaseGeneration = job.leaseGeneration;
   let leaseReceiptId = job.leaseReceiptId;
   let parentPolicy = job.parentPolicy;
+  let usageProvenance = job.usageProvenance;
+  if (usageProvenance !== undefined && !validUsageProvenance(job) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "invalid_payload" };
+  const appendChildUsage = (role: SelfEditUsageRole, binding: SelfEditChildBinding): boolean => {
+    const parent = usageProvenance?.parents.find(value => value.attempt === job.attempt);
+    // Legacy/lower-level bindings cannot invent the absent original parent provenance.
+    if (!usageProvenance || !parent) return true;
+    if (parent.parentTurnId !== binding.parentTurnId) return false;
+    const value: SelfEditUsageChild = { attempt: job.attempt, role, binding: structuredClone(binding) };
+    const existing = usageProvenance.children.find(child => child.binding.childTurnId === binding.childTurnId);
+    if (existing) return existing.attempt === value.attempt && existing.role === value.role && Object.entries(existing.binding).every(([key, item]) => value.binding[key as keyof SelfEditChildBinding] === item);
+    if (usageProvenance.children.length >= SELF_EDIT_USAGE_MAX_CHILDREN) return false;
+    usageProvenance = { ...usageProvenance, children: [...usageProvenance.children, value] }; return true;
+  };
   switch (event.kind) {
+    case SelfEditEventKind.ParentTurnBound: {
+      if (!usageProvenance || event.payload.startAttempt > job.attempt) break;
+      const value: SelfEditUsageParent = { attempt: job.attempt, ...structuredClone(event.payload) };
+      const existing = usageProvenance.parents.find(parent => parent.attempt === job.attempt);
+      if (existing) return sameUsageParent(existing, value) ? { accepted: true, duplicate: true, job } : { accepted: false, reason: "invalid_payload" };
+      if (![SelfEditPhase.Requested, SelfEditPhase.Preparing, SelfEditPhase.Editing, SelfEditPhase.Verifying, SelfEditPhase.Reviewing, SelfEditPhase.Integrating, SelfEditPhase.Proving, SelfEditPhase.AwaitingPromotion].some(phase => phase === job.phase) || usageProvenance.parents.length >= SELF_EDIT_USAGE_MAX_PARENTS) break;
+      const prior = usageProvenance.parents.find(parent => parent.parentTurnId === value.parentTurnId);
+      if (prior ? !sameUsageParent({ ...prior, attempt: value.attempt }, value) : value.startAttempt !== job.attempt) return { accepted: false, reason: "invalid_payload" };
+      usageProvenance = { ...usageProvenance, parents: [...usageProvenance.parents, value] };
+      state = checkpointOf(job); break;
+    }
     case SelfEditEventKind.RequestValidated:
       if (job.phase === SelfEditPhase.Requested) state = { phase: SelfEditPhase.Preparing, ...event.payload };
       break;
@@ -214,19 +241,19 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       break;
     case SelfEditEventKind.BuilderBound:
       if (parentPolicy.state === SelfEditParentPolicyState.Captured && job.phase === SelfEditPhase.Editing && job.builder.state === SelfEditChildState.Unbound &&
-        bindingMatches(job, job.workspace, event.payload)) {
+        bindingMatches(job, job.workspace, event.payload) && appendChildUsage(SelfEditUsageRole.Builder, event.payload)) {
         state = { phase: SelfEditPhase.Editing, workspace: job.workspace, builder: { state: SelfEditChildState.Bound, binding: event.payload } };
       }
       break;
     case SelfEditEventKind.ReviewerBound:
       if (parentPolicy.state === SelfEditParentPolicyState.Captured && job.phase === SelfEditPhase.Reviewing && job.reviewer.state === SelfEditChildState.Unbound &&
         bindingMatches(job, job.candidate.workspace, event.payload) && event.payload.childSessionId !== job.candidate.builder.childSessionId &&
-        event.payload.projectId === job.candidate.builder.projectId) {
+        event.payload.projectId === job.candidate.builder.projectId && appendChildUsage(SelfEditUsageRole.Reviewer, event.payload)) {
         state = { phase: SelfEditPhase.Reviewing, candidate: job.candidate, reviewer: { state: SelfEditChildState.Bound, binding: event.payload } };
       }
       else if (parentPolicy.state === SelfEditParentPolicyState.Captured && job.phase === SelfEditPhase.Proving && job.finalReviewer.state === SelfEditChildState.Unbound &&
         bindingMatches(job, job.integration.trialWorkspace, event.payload) && event.payload.childSessionId !== job.integration.builder.childSessionId &&
-        event.payload.projectId === job.integration.builder.projectId && (event.payload.childSessionId !== job.integration.reviewer.childSessionId || event.payload.childTurnId !== job.integration.reviewer.childTurnId)) {
+        event.payload.projectId === job.integration.builder.projectId && (event.payload.childSessionId !== job.integration.reviewer.childSessionId || event.payload.childTurnId !== job.integration.reviewer.childTurnId) && appendChildUsage(SelfEditUsageRole.FinalReviewer, event.payload)) {
         state = { phase: SelfEditPhase.Proving, integration: job.integration, finalReviewer: { state: SelfEditChildState.Bound, binding: event.payload } };
       }
       break;
@@ -249,7 +276,14 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       if (job.phase === SelfEditPhase.Proving && job.finalReviewer.state === SelfEditChildState.Bound) state = { phase: SelfEditPhase.AwaitingPromotion, proof: { ...job.integration, ...event.payload, finalReviewer: job.finalReviewer.binding } };
       break;
     case SelfEditEventKind.BaseAdvanced:
-      if (job.phase === SelfEditPhase.AwaitingPromotion) { state = { phase: SelfEditPhase.Integrating, candidate: { workspace: job.proof.workspace, candidateSha: job.proof.candidateSha, builder: job.proof.builder, reviewer: job.proof.reviewer } }; attempt++; }
+      if (job.phase === SelfEditPhase.AwaitingPromotion) {
+        const held = usageProvenance?.parents.find(parent => parent.attempt === job.attempt);
+        if (held && usageProvenance) {
+          if (usageProvenance.parents.length >= SELF_EDIT_USAGE_MAX_PARENTS) break;
+          usageProvenance = { ...usageProvenance, parents: [...usageProvenance.parents, { ...structuredClone(held), attempt: job.attempt + 1 }] };
+        }
+        state = { phase: SelfEditPhase.Integrating, candidate: { workspace: job.proof.workspace, candidateSha: job.proof.candidateSha, builder: job.proof.builder, reviewer: job.proof.reviewer } }; attempt++;
+      }
       break;
     case SelfEditEventKind.PromotionAuthorized:
       if (job.phase === SelfEditPhase.AwaitingPromotion && job.authorization.localMerge && event.payload.leaseGeneration > job.leaseGeneration) {
@@ -329,7 +363,27 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   }
   if (!state) return { accepted: false, reason: "invalid_transition" };
   const { phase: _phase, ...identity } = identityOf(job);
-  return { accepted: true, duplicate: false, job: { ...identity, ...state, parentPolicy, attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
+  return { accepted: true, duplicate: false, job: { ...identity, ...state, parentPolicy, usageProvenance, attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
+}
+function sameUsageParent(a: SelfEditUsageParent, b: SelfEditUsageParent): boolean {
+  return a.attempt === b.attempt && a.parentTurnId === b.parentTurnId && a.startAttempt === b.startAttempt && a.worker === b.worker && a.process.pid === b.process.pid && a.process.createdAt === b.process.createdAt;
+}
+function validUsageProvenance(job: SelfEditJob): boolean {
+  const value = job.usageProvenance;
+  if (!selfEditUsageProvenanceSchema.safeParse(value).success || !value) return false;
+  const attempts = new Set<number>(), parents = new Map<string, SelfEditUsageParent>(), children = new Set<string>();
+  for (const parent of value.parents) {
+    if (parent.startAttempt > parent.attempt || parent.attempt > job.attempt || attempts.has(parent.attempt)) return false;
+    const prior = parents.get(parent.parentTurnId);
+    if (prior && !sameUsageParent({ ...prior, attempt: parent.attempt }, parent)) return false;
+    attempts.add(parent.attempt); parents.set(parent.parentTurnId, parent);
+  }
+  for (const child of value.children) {
+    const parent = value.parents.find(item => item.attempt === child.attempt);
+    if (child.attempt > job.attempt || !parent || parent.parentTurnId !== child.binding.parentTurnId || children.has(child.binding.childTurnId)) return false;
+    children.add(child.binding.childTurnId);
+  }
+  return true;
 }
 function reviewedCandidateOf(value: SelfEditReviewedCandidate): SelfEditReviewedCandidate {
   const { workspace, candidateSha, builder, reviewer } = value; return { workspace, candidateSha, builder, reviewer };

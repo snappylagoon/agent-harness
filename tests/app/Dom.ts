@@ -40,13 +40,20 @@ export const waitUntilGone = (find: () => unknown, options?: Parameters<typeof r
     }
   }, options);
 
-// A DOM for the component tests, only while a file that imports this one runs: happy-dom replaces `fetch`, `WebSocket` and the timers
-// with its own, which the other test files must not see (one `bun test` process runs them all; `bun run test` still runs Ui.test.tsx in its own process, after the rest, because it failed 303 tests when it ran late in a shared process). `releaseDom()` goes in the file's top level.
+// A DOM for the component tests. `DomRegister` runs once per process (module cache) and the testing library binds to that window when it loads, so the
+// window must outlive every file of the process: a per-file `unregister()` removed it for the files that ran after ("document is not defined"), and a
+// second `unregister()` threw "Happy DOM has not previously been globally registered". `releaseDom()` goes in a file's top level and settles that file's
+// work; the window is closed once, when the process ends. `bun run test` still runs Ui.test.tsx and the Automation files in their own processes.
 export function releaseDom(): void {
   afterAll(async () => {
-    // React and Base UI schedule work (animations, focus, toasts) that must run before the window goes away.
+    // React and Base UI schedule work (animations, focus, toasts) that must run before the next file starts.
     rtl.cleanup();
     await new Promise((resolve) => setTimeout(resolve, 50));
-    await GlobalRegistrator.unregister();
   });
 }
+
+process.once("beforeExit", () => {
+  if (GlobalRegistrator.isRegistered) {
+    void GlobalRegistrator.unregister();
+  }
+});

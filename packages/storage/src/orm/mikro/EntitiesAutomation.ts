@@ -18,8 +18,8 @@ export const AutomationArtifactWriteEntity = table("AutomationArtifactWriteRecor
   id: text("id", { primary: true }), tenant: text("tenant"), sessionId: reference(() => SessionEntity, "session_id"), runId: reference(() => AutomationRunEntity, "run_id"), sha256: text("sha256"), bytes: integer("bytes"), phase: text("phase"), revision: integer("revision"), record: json("record"),
 }, { indexes: [{ name: "ix_automation_artifact_writes_phase", properties: ["phase", "id"] }] });
 export const BrowserAutomationRecordEntity = table("BrowserAutomationRecord", "browser_automation_records", {
-  ...executionIdentity(), kind: text("kind"), sha256: text("sha256", { nullable: true }),
-}, { uniques: [uniqueIndex("ux_browser_automation_request", ["tenant", "sessionId", "kind", "callerId", "requestId"])], indexes: [{ name: "ix_browser_automation_session", properties: ["sessionId", "kind", "id"] }] });
+  ...executionIdentity(), kind: text("kind"), sha256: text("sha256", { nullable: true }), nativeRelease: text("native_release", { nullable: true }),
+}, { uniques: [uniqueIndex("ux_browser_automation_request", ["tenant", "sessionId", "kind", "callerId", "requestId"])], indexes: [{ name: "ix_browser_automation_session", properties: ["sessionId", "kind", "id"] }, { name: "ix_browser_automation_pending", properties: ["tenant", "kind", "phase", "id"] }] });
 export const AUTOMATION_ENTITIES: readonly EntitySchema<any>[] = [AutomationScriptEntity, AutomationRunEntity, AutomationGrantEntity, AutomationArtifactEntity, AutomationArtifactWriteEntity, BrowserAutomationRecordEntity];
 export const AUTOMATION_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   AutomationScript: { entity: AutomationScriptEntity, fields: Object.keys(newAutomationScript({ tenant: "default", sessionId: "s", name: "n", sourceSha256: "h", manifest: { apiVersion: 1, language: "typescript" }, createdAt: new Date(0), updatedAt: new Date(0) })) },

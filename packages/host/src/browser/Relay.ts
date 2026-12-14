@@ -1,6 +1,6 @@
 import type { BrowserControllerRelay, BrowserControllerReference, BrowserControllerOperation, BrowserControllerRequest, BrowserActionReceipt, BrowserCaptureRelease, BrowserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
 import { deferred, browserControllerIdentityMatches, BROWSER_CONTROLLER_LIMITS, withTimeout, type AiCaller } from "@agent-harness/core";
-import { browserCaptureId, BrowserCaptureService, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, authorizeBrowser, browserFixtureSession, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
+import { reconcileBrowserActions, browserCaptureId, BrowserCaptureService, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, authorizeBrowser, browserFixtureSession, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
 import { OwnedBrowserFixtures, BROWSER_FIXTURE_LIMITS } from "./Fixtures";
 /** Host-only relay. Native credentials stay in the API bridge; this owner receives detached controller references only. */
 export class HostBrowserAutomationRelay implements BrowserControllerRelay {
@@ -69,7 +69,9 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
   }
   async reconcileFixtures(): Promise<void> {
     await this.fixtures.reconcile();
-    const captures = await this.transaction(env => env.uow.browserAutomation.pendingCaptures(16));
+    const actions = await this.transaction(env => env.uow.browserAutomation.pendingActions(this.tenant(), 100));
+    for (const sessionId of new Set(actions.map(action => action.sessionId))) await this.transaction(env => reconcileBrowserActions(env, sessionId, this.authority()));
+    const captures = await this.transaction(env => env.uow.browserAutomation.pendingCaptures(this.tenant(), 16));
     for (const capture of captures) if (capture.tenant === this.tenant()) await this.captures.reconcile(capture.id);
   }
   private check(reference: BrowserControllerReference, operation: BrowserControllerOperation, cleanup = false) {

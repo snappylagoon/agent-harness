@@ -31,6 +31,12 @@ export function advance(count: number, bindNext = true): SelfEditJob {
   return bindNext ? bindFor(job, path[count]) : job;
 }
 describe("self-edit transitions", () => {
+  test.each([0, 9, 10, 11, 12])("supervisor ownership recovery accepts only source-merged checkpoints %i", checkpoint => {
+    const job = advance(checkpoint);
+    const result = nextSelfEditState(job, event(job, { kind: E.SupervisorRecoveryRequired, payload: { resultReceiptId: "supervisor-recovery" } }));
+    expect(result.accepted).toBe(checkpoint >= 9);
+    if (result.accepted) expect(result.job).toMatchObject({ phase: P.RecoveryRequired, sourceMerged: true });
+  });
   test.each(path.map((fact, i) => [i, fact] as const))("checkpoint %i accepts its next verified fact and replay", (i, fact) => {
     const job = advance(i); const e = event(job, fact); const result = nextSelfEditState(job, e);
     expect(result.accepted).toBe(true);

@@ -34,6 +34,7 @@ pub mod windows_owner {
     #[link(name = "kernel32")]
     unsafe extern "system" {
         fn GetCurrentProcess() -> Handle;
+        fn GetWindowsDirectoryW(buffer: *mut u16, size: u32) -> u32;
         fn CloseHandle(handle: Handle) -> i32;
         fn LocalFree(handle: Handle) -> Handle;
         fn CreateDirectoryW(path: *const u16, attrs: *const SecurityAttributes) -> i32;
@@ -314,6 +315,23 @@ pub mod windows_owner {
     pub fn self_identity() -> io::Result<ProcessIdentity> {
         process_identity(std::process::id(), unsafe { GetCurrentProcess() })
     }
+    /// Winsock's provider paths require SystemRoot. Resolve the OS-owned path, never inherit caller env.
+    fn trusted_system_root() -> io::Result<std::ffi::OsString> {
+        use std::os::windows::ffi::OsStringExt;
+        let mut buffer = vec![0u16; 32768];
+        let length = unsafe { GetWindowsDirectoryW(buffer.as_mut_ptr(), buffer.len() as u32) };
+        if length == 0 {
+            return Err(last());
+        }
+        if length as usize >= buffer.len() || buffer[..length as usize].contains(&0) {
+            return Err(io::Error::other("windows_directory_invalid_length"));
+        }
+        let value = std::ffi::OsString::from_wide(&buffer[..length as usize]);
+        if !Path::new(&value).is_absolute() {
+            return Err(io::Error::other("windows_directory_not_absolute"));
+        }
+        Ok(value)
+    }
     /// OS launcher primitive: no inherited stdio or parent job policy is assumed to prove survival.
     /// The disposable launcher test proves this host's process policy; S7 still owns app registration.
     #[cfg(supervisor_fixture)]
@@ -326,6 +344,11 @@ pub mod windows_owner {
         let child = Command::new(program)
             .args(args)
             .env_clear()
+            // Fixture-only parent input: OwnedEngine must discard unrelated inherited values.
+            .env(
+                "SELF_EDIT_UNRELATED_CANARY",
+                "synthetic-unrelated-environment-canary",
+            )
             .stdin(Stdio::null())
             .stdout(output)
             .stderr(error)
@@ -381,9 +404,11 @@ pub mod windows_owner {
     }
     impl OwnedEngine {
         pub fn spawn(program: &Path, args: &[&str]) -> io::Result<Self> {
+            let system_root = trusted_system_root()?;
             let mut child = Command::new(program)
                 .args(args)
                 .env_clear()
+                .env("SystemRoot", system_root)
                 .stdin(Stdio::piped())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
@@ -591,9 +616,14 @@ pub mod windows_owner {
                 .write(true)
                 .open(root.join("ready"))?;
             let error = output.try_clone()?;
+            let root_text = root.to_string_lossy();
+            let mut launch_args = vec!["--fixture-server", &root_text, pipe];
+            if let Some(program) = args.get(4) {
+                launch_args.push(program);
+            }
             spawn_detached(
                 &std::env::current_exe()?,
-                &["--fixture-server", &root.to_string_lossy(), pipe],
+                &launch_args,
                 output.into(),
                 error.into(),
             )?;
@@ -657,10 +687,11 @@ pub mod windows_owner {
                             .open(root.join("spawn.intent"))?;
                         intent.write_all(request.as_bytes())?;
                         intent.sync_all()?;
-                        child = Some(OwnedEngine::spawn(
-                            &std::env::current_exe()?,
-                            &["--fixture-engine"],
-                        )?);
+                        child = Some(if let Some(program) = args.get(4) {
+                            OwnedEngine::spawn(Path::new(program), &[&root.to_string_lossy()])?
+                        } else {
+                            OwnedEngine::spawn(&std::env::current_exe()?, &["--fixture-engine"])?
+                        });
                         let identity = &child.as_ref().unwrap().identity;
                         let mut receipt = OpenOptions::new()
                             .create_new(true)

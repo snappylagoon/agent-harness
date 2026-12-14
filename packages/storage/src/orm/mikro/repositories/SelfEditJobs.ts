@@ -13,6 +13,11 @@ export class MikroSelfEditJobs implements ISelfEditJobs {
   async byRequest(tenant: string, callerId: string, requestId: string): Promise<SelfEditJob | null> {
     return (await this.unit.one<SelfEditJobRecord>(SelfEditJobEntity, { tenant, callerId, requestId }))?.job ?? null;
   }
+  async page(tenant: string, afterJobId: string | null, limit: number): Promise<readonly SelfEditJob[]> {
+    if (!tenant.trim() || tenant !== tenant.trim() || /[\x00-\x1f\x7f]/.test(tenant) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new Error("self_edit_scan_invalid");
+    const records = await this.unit.rows<SelfEditJobRecord>(SelfEditJobEntity, { tenant, ...(afterJobId === null ? {} : { jobId: { $gt: afterJobId } }) }, { orderBy: { jobId: "asc" }, limit });
+    return records.map(record => record.job);
+  }
   async add(job: SelfEditJob): Promise<SelfEditJob> {
     const inserted = await this.unit.use(em => em.createQueryBuilder(SelfEditJobEntity).insert(selfEditJobRecord(job) as never)
       .onConflict(["tenant", "callerId", "requestId"]).ignore().execute("run"));

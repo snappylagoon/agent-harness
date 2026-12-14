@@ -15,6 +15,7 @@ export const SelfEditEventKind = {
   GatesPassed: "gates_passed", ReviewAccepted: "review_accepted", ChangesRequested: "changes_requested",
   IntegrationCommitted: "integration_committed", FinalProofAccepted: "final_proof_accepted", BaseAdvanced: "base_advanced",
   PromotionAuthorized: "promotion_authorized", BaseFastForwarded: "base_fast_forwarded", SupervisorAccepted: "supervisor_accepted",
+  SupervisorRecoveryRequired: "supervisor_recovery_required",
   OldExitAndSnapshotVerified: "old_exit_and_snapshot_verified", NewEngineStarted: "new_engine_started",
   HealthAndRebindAccepted: "health_and_rebind_accepted", OldHealthAndRebindAccepted: "old_health_and_rebind_accepted",
   StepFailed: "step_failed", CancelRequested: "cancel_requested", CancellationVerified: "cancellation_verified",
@@ -89,6 +90,7 @@ export type SelfEditFact =
   | Fact<"base_advanced"> | Fact<"promotion_authorized", { readonly leaseGeneration: number; readonly leaseReceiptId: string }>
   | Fact<"base_fast_forwarded", { readonly sourceMergeReceiptId: string }>
   | Fact<"supervisor_accepted", { readonly supervisorReceiptId: string }>
+  | Fact<"supervisor_recovery_required", { readonly resultReceiptId: string }>
   | Fact<"old_exit_and_snapshot_verified"> | Fact<"new_engine_started">
   | Fact<"health_and_rebind_accepted" | "old_health_and_rebind_accepted" | "rollback_failed", { readonly resultReceiptId: string }>
   | Fact<"cancellation_verified", { readonly resultReceiptId: string; readonly sourceMerged: boolean }>
@@ -124,6 +126,7 @@ const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
   [SelfEditEventKind.PromotionAuthorized]: z.strictObject({ leaseGeneration: z.number().int().positive(), leaseReceiptId: receipt }),
   [SelfEditEventKind.BaseFastForwarded]: z.strictObject({ sourceMergeReceiptId: receipt }),
   [SelfEditEventKind.SupervisorAccepted]: z.strictObject({ supervisorReceiptId: receipt }),
+  [SelfEditEventKind.SupervisorRecoveryRequired]: resultReceipt,
   [SelfEditEventKind.OldExitAndSnapshotVerified]: empty, [SelfEditEventKind.NewEngineStarted]: empty,
   [SelfEditEventKind.HealthAndRebindAccepted]: resultReceipt, [SelfEditEventKind.OldHealthAndRebindAccepted]: resultReceipt,
   [SelfEditEventKind.RollbackFailed]: resultReceipt,
@@ -153,7 +156,7 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   event = { ...event, payload: parsed.data } as SelfEditEvent;
   if (!event.eventId.trim() || event.attempt !== job.attempt || event.expectedRevision !== job.revision || event.leaseGeneration !== job.leaseGeneration) return { accepted: false, reason: "stale" };
   const recovery = [SelfEditEventKind.StepFailed, SelfEditEventKind.CancelRequested, SelfEditEventKind.CancellationVerified,
-    SelfEditEventKind.RollbackFailed, SelfEditEventKind.OldHealthAndRebindAccepted, SelfEditEventKind.EffectsReconciled, SelfEditEventKind.SourceReconciled];
+    SelfEditEventKind.RollbackFailed, SelfEditEventKind.OldHealthAndRebindAccepted, SelfEditEventKind.EffectsReconciled, SelfEditEventKind.SourceReconciled, SelfEditEventKind.SupervisorRecoveryRequired];
   if (Date.parse(event.occurredAt) >= Date.parse(job.deadline) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "expired" };
   let state: SelfEditState | undefined;
   let attempt = job.attempt;
@@ -218,6 +221,9 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       break;
     case SelfEditEventKind.SupervisorAccepted:
       if (job.phase === SelfEditPhase.Handoff && job.authorization.restart) state = { phase: SelfEditPhase.Draining, runtime: { ...job.source, ...event.payload } };
+      break;
+    case SelfEditEventKind.SupervisorRecoveryRequired:
+      if (job.phase === SelfEditPhase.Handoff || "runtime" in job) state = { phase: SelfEditPhase.RecoveryRequired, sourceMerged: true, ...event.payload };
       break;
     case SelfEditEventKind.OldExitAndSnapshotVerified:
       if (job.phase === SelfEditPhase.Draining) state = { phase: SelfEditPhase.Activating, runtime: job.runtime };

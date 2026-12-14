@@ -39,13 +39,14 @@ try{
   await host.withEnv(env=>updateSessionTypeSettings(env,{caller,code:"chat",config:{operations:{title:{enabled:false},memory:{enabled:false,operations:{recall:{enabled:false}}}}}}));
   const {session}=await host.createSession({caller,title:"Normal browser consent proof"});
   await host.updateSessionSettings({caller,sessionId:session.id,config:{agent:{generation:{text:textSelection({model,maxOutputTokens:128})},permissions:{mode:"manual",allow:tools},tools:{enabled:tools,maxConcurrent:1,maxAttempts:1},budget:{maxSteps:3,maxSeconds:45,maxTotalTokens:10000}}}});
-  let scripted=new ScriptedBinding(["synthetic adapter idle"],false),syntheticCalls=0;
+  let syntheticCalls=0,activeCallId:string|null=null,activeTool:{name:string;input:Record<string,unknown>}|null=null;
+  const reply=(request:Parameters<ScriptedBinding["generate"]>[0])=>new ScriptedBinding(activeCallId&&activeTool&&!JSON.stringify(request.messages).includes(`"tool_call_id":"${activeCallId}"`)?[{tools:[{id:activeCallId,...activeTool}]}]:["Synthetic adapter step complete; no external model."],false);
   const binding=resolveModel(host.kernel.root,model).binding();
-  binding.stream=async function*(request,route,signal){if(++syntheticCalls>30)throw Error("normal_browser_synthetic_budget");yield* scripted.stream(request,route,signal);};
-  binding.generate=async(request,route,signal)=>{if(++syntheticCalls>30)throw Error("normal_browser_synthetic_budget");return scripted.generate(request,route,signal);};
+  binding.stream=async function*(request,route,signal){if(++syntheticCalls>30)throw Error("normal_browser_synthetic_budget");yield* reply(request).stream(request,route,signal);};
+  binding.generate=async(request,route,signal)=>{if(++syntheticCalls>30)throw Error("normal_browser_synthetic_budget");return reply(request).generate(request,route,signal);};
   const invocations:{turnId:string;tool:string;requestKey:string;actionId:string|null;outcome:string;projectionExact:boolean}[]=[];
   const invoke=async(name:string,args:Record<string,unknown>)=>{
-    scripted=new ScriptedBinding([{tools:[{id:`synthetic-${invocations.length+1}`,name,input:args}]} ,"Synthetic adapter step complete; no external model."],false);
+    activeCallId=`synthetic-${invocations.length+1}`;activeTool={name,input:args};
     const output=await withTimeout(50,()=>host.generate({caller,sessionId:session.id,message:"Run the fixed synthetic registered-tool step for this disposable normal-consent test."}));
     const calls=await host.withEnv(env=>env.uow.toolCalls.ofTurn(output.turn.id));const call=calls.find(value=>value.call.name===name);if(!call||calls.length!==1)throw Error("normal_browser_tool_journal_refused");
     const requestKey=defaultContentHash({turnId:output.turn.id,callId:call.callId});

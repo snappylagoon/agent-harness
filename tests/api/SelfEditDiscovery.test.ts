@@ -15,7 +15,7 @@ async function fixture() {
   const running = await startServer({}, { selfEditDiscovery: { handle: request => bridge?.handle(request) ?? Promise.resolve(null), revoke: () => bridge?.revoke() } });
   bridge = createSelfEditDiscoveryBridge({ host: running.host, available: () => available, assertNative: async () => nativeCurrent });
   const { session } = await running.host.createSession({ caller: ANN });
-  const make = async (target = deploymentId, requestId = crypto.randomUUID()) => running.host.withEnv(env => new SelfEditJobsService({ ...env, tenant: running.host.tenant }).create(ANN, { requestId, sessionId: session.id,
+  const make = async (target = deploymentId, requestId = crypto.randomUUID()) => running.host.withEnv(env => new SelfEditJobsService({ ...env, redactor: env.redactor ?? undefined, tenant: running.host.tenant }).create(ANN, { requestId, sessionId: session.id,
     target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId: target, deployedBuildId: "old" },
     authorization: { executionMode: "trusted_same_user", commands: [{ purpose: "gate", argv: ["bun", "--no-env-file", "test"], timeoutMs: 1000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" }));
   const request = (path: string, body: unknown, headers: Record<string, string> = { [SELF_EDIT_DISCOVERY_CAPABILITY_HEADER]: capability }) => fetch(running.url + path, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body), signal: AbortSignal.timeout(10000) });
@@ -44,10 +44,10 @@ test("fresh scan filters deployment and preserves the last raw row cursor throug
   const foreignIndex = sorted.findIndex(row => row.jobId === foreign.jobId);
   const empty = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: foreignIndex === 0 ? null : sorted[foreignIndex - 1]!.jobId, limit: 1 })).json();
   expect(empty).toMatchObject({ jobs: [], complete: false, next_job_id: foreign.jobId });
-  const first = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).json();
+  const first = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).json() as { jobs: { job_id: string }[] };
   expect(first.jobs.map((row: { job_id: string }) => row.job_id)).toEqual([owned.jobId]);
   await f.make();
-  const second = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).json();
+  const second = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).json() as { jobs: { job_id: string }[] };
   expect(second.jobs).toHaveLength(2);
   expect(JSON.stringify(second)).not.toContain("base_checkout");
   expect(JSON.stringify(second)).not.toContain(capability);
@@ -55,10 +55,10 @@ test("fresh scan filters deployment and preserves the last raw row cursor throug
 
 test("transactional stream replays after scan cursor and omits rollback and foreign deployment events", async () => {
   const f = await fixture(); await f.install();
-  const page = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).json();
+  const page = await (await f.request(SelfEditDiscoveryPrivatePath.Scan, { after_job_id: null, limit: 100 })).json() as { cursor: number };
   let rolledBackId = "";
   await f.running.host.withEnv(async env => {
-    const job = await new SelfEditJobsService({ ...env, tenant: f.running.host.tenant }).create(ANN, { requestId: "rollback", sessionId: f.sessionId,
+    const job = await new SelfEditJobsService({ ...env, redactor: env.redactor ?? undefined, tenant: f.running.host.tenant }).create(ANN, { requestId: "rollback", sessionId: f.sessionId,
       target: { repoIdentity: "repo", baseCheckout: "/base", baseRef: "refs/heads/main", capturedBaseSha: "a".repeat(40), deploymentId, deployedBuildId: "old" },
       authorization: { executionMode: "trusted_same_user", commands: [{ purpose: "gate", argv: ["bun"], timeoutMs: 1000 }], worktree: true, envCopy: false, localMerge: true, restart: true }, deadline: "2099-01-01T00:00:00.000Z" });
     rolledBackId = job.jobId;

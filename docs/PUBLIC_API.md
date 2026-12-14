@@ -83,3 +83,4 @@ the entries above, and a change to one is announced in `CHANGELOG.md`:
 - Anything internal (a file, a name an entry does not export) is not listed: it may change in any commit.
 
 Read **Changed (public API)** between your pin and the commit you move to; it is the whole list of what can break you.
+The exact `@agent-harness/protocol/AutomationExecution` entry owns the browser-safe `ManagedExecutor` port, execution identities, immutable policy snapshots, public-origin normalization, hard ceilings and opaque artifact/read/release contracts. Core re-exports these session-facing types and policy helpers. This leaf performs no launch or I/O; its policy cannot grant local/private destinations or application authority. Runtime admission remains unavailable until a supported native backend is proven; the port alone does not provide execution.

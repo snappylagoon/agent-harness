@@ -42,6 +42,6 @@ describe("the protocol package is browser-safe and small", () => {
 
   test("its exports: the root, ./methods, ./wire, ./Never and the delegate entries and ./LocalUrl (light entries without the repo condition) and the repo pattern", () => {
     const manifest = readPackageJson("protocol");
-    expect(Object.keys(manifest.exports ?? {})).toEqual([".", "./methods", "./wire", "./Never", "./DelegateState", "./DelegateResults", "./LocalUrl", "./*"]);
+    expect(Object.keys(manifest.exports ?? {})).toEqual([".", "./methods", "./wire", "./Never", "./DelegateState", "./DelegateResults", "./LocalUrl", "./PanePlacement", "./AutomationExecution", "./*"]);
   });
 });

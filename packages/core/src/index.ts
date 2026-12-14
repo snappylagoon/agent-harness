@@ -10,6 +10,8 @@ export { chunkText } from "./Chunking";
 export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from "./Clock";
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode } from "./ErrorCodes";
+export { AUTOMATION_CEILINGS, AutomationTarget, AutomationArtifactKind, ExecutorRefusalReason, automationOrigin, automationPolicyValid } from "@agent-harness/protocol/AutomationExecution";
+export type { AutomationLimits, AutomationCapturePolicy, AutomationExecutionPolicy, ExecutorRequest, ExecutorIdentity, ExecutorResult, ExecutorHandle, ExecutorResources, ExecutorArtifactCandidate, ManagedExecutor, StopReceipt, StopReason, AssertionRecord } from "@agent-harness/protocol/AutomationExecution";
 export { ForgeId, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "./Projects";
 export * from "./agents/index";
 export * from "./versions/index";

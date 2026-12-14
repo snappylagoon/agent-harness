@@ -32,6 +32,7 @@ export * from "./Secret";
 export * from "./Session";
 export * from "./LegacyConfig";
 export * from "./Settings";
+export * from "./SubAgentLife";
 export * from "./Summary";
 export * from "./Timeline";
 export * from "./ToolCall";

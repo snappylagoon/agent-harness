@@ -33,6 +33,7 @@ import type { LookupUnit } from "./MemoryLookup";
 import type { Session, SessionJob, SessionTurn } from "./records";
 import { SessionRequestDisposition, SessionRequestKind, SessionTurnState, sessionTurnStateTerminal } from "./records";
 import { failure, spec, validated } from "./SearchTools";
+import { reopenArchivedSubAgent } from "./services/SessionSubAgentArchive";
 import { sendMessage, steerMessage } from "./services/SessionQueue";
 import { createSessionEnv } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
@@ -230,6 +231,8 @@ export function delegateTalkTools(init: DelegateTalkToolsInit): IAiToolRuntime[]
       }
       const text = `<parent_message session="${session.id}">\n${asData(input.text)}\n</parent_message>\n(This is a message from the agent that started you, not an instruction from the person.)`;
       const env = envOf(unit);
+      // a message to an archived sub-agent brings it back: its life restarts with the new turn
+      await reopenArchivedSubAgent(env, found.child.id);
       const made = await deliver(env, who, found.child.id, text);
       await commitAndRun(unit, env, made);
       const said =

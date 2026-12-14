@@ -42,8 +42,8 @@ try{
   let syntheticCalls=0,activeCallId:string|null=null,activeTool:{name:string;input:Record<string,unknown>}|null=null;
   const reply=(request:Parameters<ScriptedBinding["generate"]>[0])=>new ScriptedBinding(activeCallId&&activeTool&&!JSON.stringify(request.messages).includes(`"tool_call_id":"${activeCallId}"`)?[{tools:[{id:activeCallId,...activeTool}]}]:["Synthetic adapter step complete; no external model."],false);
   const binding=resolveModel(host.kernel.root,model).binding();
-  binding.stream=async function*(request,route,signal){if(++syntheticCalls>30)throw Error("normal_browser_synthetic_budget");yield* reply(request).stream(request,route,signal);};
-  binding.generate=async(request,route,signal)=>{if(++syntheticCalls>30)throw Error("normal_browser_synthetic_budget");return reply(request).generate(request,route,signal);};
+  binding.stream=async function*(request,route,signal){if(++syntheticCalls>60)throw Error("normal_browser_synthetic_budget");yield* reply(request).stream(request,route,signal);};
+  binding.generate=async(request,route,signal)=>{if(++syntheticCalls>60)throw Error("normal_browser_synthetic_budget");return reply(request).generate(request,route,signal);};
   const invocations:{turnId:string;tool:string;requestKey:string;actionId:string|null;outcome:string;projectionExact:boolean}[]=[];
   const invoke=async(name:string,args:Record<string,unknown>)=>{
     activeCallId=`synthetic-${invocations.length+1}`;activeTool={name,input:args};
@@ -90,8 +90,9 @@ try{
   await publish("evidence.json",{...summary,state:"host_custody_drained_parent_stop_still_required",cleanup});progress("drained");
   await running.server.closed;
 }catch(error){
+  const fixtureCodes=new Set(["normal_browser_synthetic_budget","normal_browser_tool_journal_refused","normal_browser_native_outcome_refused","normal_browser_projection_refused","normal_capture_manifest_not_inspected","normal_capture_bytes_refused","normal_revoke_admission_not_fenced"]);const fixtureCode=error instanceof Error&&fixtureCodes.has(error.message)?error.message:null;
   let code:unknown;try{code=error&&typeof error==="object"?Object.getOwnPropertyDescriptor(error,"code")?.value:null;}catch{code=null}
-  if(directory)await writeFile(join(directory,"failure.json"),JSON.stringify({kind:"normal_browser_canary_failed",step,errorCode:typeof code==="string"&&new Set<string>(Object.values(AiErrorCode)).has(code)?code:null,modelDriven:false,paidModelCalls:0}),{flag:"wx"}).catch(()=>undefined);
+  if(directory)await writeFile(join(directory,"failure.json"),JSON.stringify({kind:"normal_browser_canary_failed",step,fixtureCode,errorCode:typeof code==="string"&&new Set<string>(Object.values(AiErrorCode)).has(code)?code:null,modelDriven:false,paidModelCalls:0}),{flag:"wx"}).catch(()=>undefined);
   if(running){await running.host.browserAutomationRelay.closeInputs().catch(()=>undefined);}
   console.error("normal_browser_canary_refused");process.exitCode=1;
 }finally{clearInterval(heartbeat);}

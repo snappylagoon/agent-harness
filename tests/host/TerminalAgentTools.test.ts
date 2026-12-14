@@ -75,6 +75,13 @@ test("an agent opens a terminal, types, waits and reads it back; the session's e
   expect(await tool("terminal_wait", { id, until: "text", text: "hi", timeout_seconds: 2 })).toMatchObject({ reason: "text" });
   expect(await tool("terminal_read", { id })).toMatchObject({ lines: ["hi"], next_line: 1 });
 
+  // terminal_run: the bash of an agent terminal is started with marks; the command's end mark answers it
+  const pty = driver.spawned[0]!;
+  expect(pty.spec.env).toHaveProperty("PROMPT_COMMAND");
+  pty.emit("\x1b]633;A\x07$ ");
+  setTimeout(() => pty.emit("\x1b]633;C\x07hi\r\n\x1b]633;D;7\x07\x1b]633;A\x07$ "), 20);
+  expect(await tool("terminal_run", { id, command: "echo hi", timeout_seconds: 2 })).toMatchObject({ reason: "finished", exit_code: 7, output: "hi", marks: true });
+
   await host.deleteSession({ caller: ann, sessionId });
   expect(host.listTerminals({ caller: ann })).toEqual([]);
 });

@@ -11,6 +11,8 @@ export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode } from "./ErrorCodes";
 export { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";
+export { AUTOMATION_CEILINGS, AutomationTarget, AutomationArtifactKind, ExecutorRefusalReason, automationOrigin, automationPolicyValid } from "@agent-harness/protocol/AutomationExecution";
+export type { AutomationLimits, AutomationCapturePolicy, AutomationExecutionPolicy, ExecutorRequest, ExecutorIdentity, ExecutorResult, ExecutorHandle, ExecutorResources, ExecutorArtifactCandidate, ManagedExecutor, StopReceipt, StopReason, AssertionRecord } from "@agent-harness/protocol/AutomationExecution";
 export { ForgeId, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource } from "./Projects";
 export * from "./agents/index";
 export * from "./versions/index";

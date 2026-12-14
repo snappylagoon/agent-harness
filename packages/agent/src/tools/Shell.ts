@@ -52,7 +52,10 @@ export function chooseShell(host: ShellHost = processShellHost()): ShellSpec {
 }
 
 /** PowerShell writes its output in the console's code page unless told; a console that is not there makes the setting throw, which is not a failure. */
-const UTF8_OUTPUT = "try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}; ";
+const UTF8_OUTPUT =
+  "try { [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false) } catch {}; " +
+  // Windows PowerShell 5 redirects (`>`) and writes files in UTF-16LE or the ANSI page: a file a model writes would not be text to git or a build
+  "$PSDefaultParameterValues['Out-File:Encoding'] = 'utf8'; $PSDefaultParameterValues['Set-Content:Encoding'] = 'utf8'; $PSDefaultParameterValues['Add-Content:Encoding'] = 'utf8'; ";
 
 /** The program and arguments that run `command` in `shell`. */
 export function shellArgv(shell: ShellSpec, command: string): string[] {

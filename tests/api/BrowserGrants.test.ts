@@ -100,7 +100,8 @@ test.each(["queued", "claimed"] as const)("revoke fences %s input but never fabr
   await f.client.browser.grants.revoke({ grantId: grant.id, expectedRevision: grant.revision });
   expect(await relay.claim(f.controller, open.id, operation)).toBeNull();
   const action = await f.host.withEnv(env => env.uow.browserAutomation.get(open.id));
-  expect(action?.state).toMatchObject({ phase: "terminal", receipt: { kind: phase === "claimed" ? "uncertain" : "refused" } });
+  if (action?.kind !== "action") throw Error("expected the revoked browser action record");
+  expect(action.state).toMatchObject({ phase: "terminal", receipt: { kind: phase === "claimed" ? "uncertain" : "refused" } });
   const replay = await f.host.withEnv(env => prepareBrowserAction(env, { caller: ANN, sessionId: f.session.id, requestId: "owned-open", action: { kind: "open", url: "https://example.com/" } }, relay.authority()));
   expect(replay).toEqual(action);
   await expect(f.host.withEnv(env => prepareBrowserAction(env, { caller: ANN, sessionId: f.session.id, requestId: "new-after-revoke", action: { kind: "open", url: "https://example.com/" } }, relay.authority()))).rejects.toThrow();

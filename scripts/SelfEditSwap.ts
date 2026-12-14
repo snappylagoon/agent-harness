@@ -1,199 +1,100 @@
-/**
- * `bun scripts/SelfEditSwap.ts --new=<binary> --sha=<sha> --data-dir=<dir> --journal=<file> --old-url=<url> --old-token=<token> --old-program=<path> [--db=<file>] [--triple=<t>] [--recover]`
- * runs the supervisor swap (docs/SELF_EDIT.md, "Swap and rollback (handover protocol)") with the REAL ports: Bun.spawn, fetch, the file system and git.
- * Thin on purpose: the logic is `scripts/selfedit/Swap.ts`, tested with fakes. Not run against a real app in this change (pending gate).
- */
-import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname } from "node:path";
+/** Trusted bounded S6 I/O. Managed installation/dispatch remains gated until S7. No token CLI is accepted. */
+import { spawn } from "node:child_process";
+import { resolve } from "node:path";
+import { z } from "zod";
+import { assertManagedSupervisorAvailable } from "./selfedit/SupervisorLauncher";
+import { snapshotProofSchema } from "./selfedit/Swap";
+import { assertSwapDirectory } from "./selfedit/SwapFiles";
+import type { PrivateEndpoint, SwapIo } from "./selfedit/Swap";
+import { PREFLIGHT_EVENT } from "../apps/agent-harness-api/src/PreflightContract";
 
-import { recoverSwap, swap } from "./selfedit/Swap";
-import type { Endpoint, ProcHandle, SwapOptions, SwapPorts } from "./selfedit/Swap";
-
-export type SwapArgs = {
-  newBinary: string;
-  sha: string;
-  dataDir: string;
-  journal: string;
-  oldUrl: string;
-  oldToken: string;
-  oldProgram: string;
-  db: string;
-  triple: string;
-  recover: boolean;
-};
-
-export function parseSwapArgs(argv: readonly string[]): { ok: true; args: SwapArgs } | { ok: false; error: string } {
-  const args: SwapArgs = { newBinary: "", sha: "", dataDir: "", journal: "", oldUrl: "", oldToken: "", oldProgram: "", db: "", triple: "", recover: false };
-  for (const raw of argv) {
-    if (raw === "--recover") {
-      args.recover = true;
-      continue;
-    }
-    const at = raw.indexOf("=");
-    const name = at < 0 ? raw : raw.slice(0, at);
-    const value = at < 0 ? "" : raw.slice(at + 1);
-    if (value === "") return { ok: false, error: `unknown or empty argument ${raw}` };
-    if (name === "--new") args.newBinary = value;
-    else if (name === "--sha") args.sha = value;
-    else if (name === "--data-dir") args.dataDir = value;
-    else if (name === "--journal") args.journal = value;
-    else if (name === "--old-url") args.oldUrl = value;
-    else if (name === "--old-token") args.oldToken = value;
-    else if (name === "--old-program") args.oldProgram = value;
-    else if (name === "--db") args.db = value;
-    else if (name === "--triple") args.triple = value;
-    else return { ok: false, error: `unknown argument ${raw}` };
-  }
-  if (args.dataDir === "" || args.journal === "") return { ok: false, error: "--data-dir=<dir> and --journal=<file> are required" };
-  if (!args.recover && (args.newBinary === "" || args.sha === "" || args.oldUrl === "" || args.oldToken === "" || args.oldProgram === "")) {
-    return { ok: false, error: "--new, --sha, --old-url, --old-token and --old-program are required" };
-  }
-  if (args.db === "") args.db = `${args.dataDir.replace(/[\\/]+$/, "")}/agent-harness.db`;
-  return { ok: true, args };
-}
-
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-function handleOf(child: ReturnType<typeof Bun.spawn>): ProcHandle {
-  let url: Promise<string | null> | null = null;
-  return {
-    pid: child.pid,
-    stdinClose: () => void (child.stdin as { end?: () => void } | undefined)?.end?.(),
-    exited: child.exited,
-    kill: () => child.kill(),
-    listening: (timeoutMs) => {
-      url ??= (async () => {
-        const reader = (child.stdout as ReadableStream<Uint8Array>).getReader();
-        const decoder = new TextDecoder();
-        let buffer = "";
-        const deadline = Date.now() + timeoutMs;
-        while (Date.now() < deadline) {
-          const next = await Promise.race([reader.read(), sleep(Math.max(0, deadline - Date.now())).then(() => null)]);
-          if (next === null || next.done) return null;
-          buffer += decoder.decode(next.value);
-          for (const line of buffer.split(/\r?\n/)) {
-            try {
-              const parsed = JSON.parse(line) as { event?: string; url?: string };
-              if (parsed.event === "listening" && parsed.url) return parsed.url;
-            } catch {
-              // not JSON
-            }
-          }
-        }
-        return null;
-      })();
-      return url;
-    },
-  };
-}
-
-async function call(endpoint: Endpoint, method: string, path: string, body?: unknown): Promise<Record<string, unknown>> {
-  const response = await fetch(`${endpoint.url}${path}`, {
-    method,
-    headers: { authorization: `Bearer ${endpoint.token}`, "content-type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
+export type SwapProcessOptions = { program: string; args: readonly string[]; workingDirectory: string; input?: string; env: Readonly<Record<string, string>>; signal: AbortSignal; timeoutMs: number };
+/** All output stays private until a strict metadata decoder accepts it. Never inherit child stderr/environment. */
+export function runSwapProcess(options: SwapProcessOptions): Promise<{ exitCode: number; stdout: string }> {
+  assertSwapDirectory(options.workingDirectory);
+  if (!Number.isSafeInteger(options.timeoutMs) || options.timeoutMs < 1 || options.timeoutMs > 120_000 || options.signal.aborted) return Promise.reject(new Error("swap_process_refused"));
+  return new Promise((resolveResult, reject) => {
+    const child = spawn(options.program, [...options.args], { cwd: options.workingDirectory, env: { ...options.env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    let stdout = ""; let size = 0; let aborted = false; let stopTimer: ReturnType<typeof setTimeout> | undefined;
+    const stop = () => {
+      if (aborted) return;
+      aborted = true;
+      child.kill();
+      stopTimer = setTimeout(() => reject(new Error("swap_process_exit_unknown")), 2000);
+    };
+    const timeout = setTimeout(stop, options.timeoutMs);
+    options.signal.addEventListener("abort", stop, { once: true });
+    child.stdout.on("data", (data: Buffer) => { size += data.length; if (size > 64 * 1024) stop(); else stdout += data.toString("utf8"); });
+    child.stderr.on("data", (data: Buffer) => { size += data.length; if (size > 64 * 1024) stop(); });
+    child.stdin.on("error", stop);
+    child.once("error", () => { cleanup(); reject(new Error("swap_process_unavailable")); });
+    child.once("close", (code) => { cleanup(); if (aborted || code === null) reject(new Error("swap_process_stopped")); else resolveResult({ exitCode: code, stdout }); });
+    function cleanup() { clearTimeout(timeout); clearTimeout(stopTimer); options.signal.removeEventListener("abort", stop); }
+    child.stdin.end(options.input ?? "");
   });
-  const envelope = (await response.json()) as { ok?: boolean; data?: Record<string, unknown>; error?: unknown };
-  if (!response.ok || envelope.ok === false) throw new Error(`${path}: ${response.status} ${JSON.stringify(envelope.error ?? "")}`);
-  return envelope.data ?? {};
+}
+const preflightMetadata = z.object({ event: z.literal(PREFLIGHT_EVENT), old_build_tolerates: z.boolean(), downgrade_refused: z.boolean(), stored_version: z.number().int().nullable(), build_version: z.number().int(), dropped_columns: z.array(z.unknown()) });
+export function parsePreflight(stdout: string): { compatible: boolean; schemaVersion: number } | null {
+  const reports = stdout.split(/\r?\n/).flatMap((line) => {
+    try { const parsed = preflightMetadata.safeParse(JSON.parse(line)); return parsed.success ? [parsed.data] : []; } catch { return []; }
+  });
+  if (reports.length !== 1) return null;
+  const report = reports[0]!;
+  return { compatible: report.old_build_tolerates && !report.downgrade_refused && report.dropped_columns.length === 0 && report.stored_version !== null && report.build_version >= report.stored_version, schemaVersion: report.build_version };
 }
 
-export function realPorts(dataDir: string, cwd: string = process.cwd()): SwapPorts {
-  const git = (args: string[]): string => {
-    const out = Bun.spawnSync(["git", ...args], { cwd });
-    if (out.exitCode !== 0) throw new Error(`git ${args.join(" ")}: ${out.stderr.toString()}`);
-    return out.stdout.toString().trim();
+export type RealSwapOptions = { bunProgram: string; privateWorkingDirectory: string; sanitizedEnv: Readonly<Record<string, string>>; timeoutMs?: number; storageWorker?: string };
+export function realPorts(options: RealSwapOptions): SwapIo {
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const worker = options.storageWorker ?? resolve(import.meta.dir, "selfedit/SwapStorageWorker.ts");
+  const run = (program: string, args: readonly string[], signal: AbortSignal, input?: string) => runSwapProcess({ program, args, workingDirectory: options.privateWorkingDirectory, env: options.sanitizedEnv, signal, timeoutMs, input });
+  const json = async (endpoint: PrivateEndpoint, path: string, signal: AbortSignal): Promise<unknown> => {
+    const url = new URL(endpoint.url);
+    if (url.protocol !== "http:" || url.hostname !== "127.0.0.1" || url.username || url.password || url.search || url.hash) throw new Error("swap_endpoint_refused");
+    const response = await fetch(new URL(path, url), { headers: { authorization: `Bearer ${endpoint.token}` }, redirect: "error", signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) });
+    if (!response.ok || Number(response.headers.get("content-length") ?? 0) > 65536) throw new Error("swap_http_refused");
+    const reader = response.body?.getReader();
+    if (!reader) throw new Error("swap_http_empty");
+    let text = ""; let bytes = 0;
+    try {
+      for (;;) {
+        const chunk = await reader.read(); if (chunk.done) break;
+        bytes += chunk.value.length;
+        if (bytes > 65536) throw new Error("swap_http_oversize");
+        text += new TextDecoder().decode(chunk.value, { stream: true });
+      }
+    } finally { await reader.cancel().catch(() => undefined); }
+    return JSON.parse(text);
   };
   return {
-    process: {
-      spawn: (program, args, env) => handleOf(Bun.spawn([program, ...args], { env: { ...process.env, ...env }, stdin: "pipe", stdout: "pipe", stderr: "inherit" })),
-      run: async (program, args, env) => {
-        const child = Bun.spawn([program, ...args], { env: { ...process.env, ...env }, stdout: "pipe", stderr: "inherit" });
-        const stdout = await new Response(child.stdout).text();
-        return { exitCode: await child.exited, stdout };
-      },
+    storage: async (operation, source, destination, expected, signal) => {
+      const result = await run(options.bunProgram, ["--no-env-file", worker], signal, JSON.stringify({ operation, source, destination, expected }));
+      if (result.exitCode !== 0) throw new Error("swap_storage_failed");
+      return snapshotProofSchema.parse(JSON.parse(result.stdout));
     },
-    clock: { now: () => Date.now(), sleep },
-    fs: {
-      copy: (from, to) => {
-        mkdirSync(dirname(to), { recursive: true });
-        copyFileSync(from, to);
-      },
-      exists: (path) => existsSync(path),
-      readText: (path) => (existsSync(path) ? readFileSync(path, "utf8") : null),
-      writeText: (path, text) => {
-        mkdirSync(dirname(path), { recursive: true });
-        writeFileSync(path, text);
-      },
-      remove: (path) => rmSync(path, { force: true }),
+    place: async (source, destination, expectedDigest, signal) => {
+      const result = await run(options.bunProgram, ["--no-env-file", worker], signal, JSON.stringify({ operation: "place", source, destination, expectedDigest }));
+      if (result.exitCode !== 0) throw new Error("swap_placement_failed");
     },
-    git: {
-      tag: (name, sha) => void git(["tag", name, sha]),
-      listTags: (prefix) => git(["tag", "--list", `${prefix}*`]).split("\n").filter(Boolean),
-      currentSha: () => git(["rev-parse", "HEAD"]),
+    preflight: async (program, args, snapshot, signal) => {
+      const checked = await run(program, ["--no-env-file", "--check", "--check-database", snapshot, ...args], signal);
+      const report = parsePreflight(checked.stdout);
+      if (!report || checked.exitCode !== 0) return { compatible: false, schemaVersion: 0 };
+      return report;
     },
-    http: {
-      healthz: async (endpoint) => {
-        try {
-          const response = await fetch(`${endpoint.url}/healthz`);
-          const body = (await response.json()) as { status?: string; build_id?: string };
-          return { status: body.status ?? "unreachable", build_id: body.build_id };
-        } catch {
-          return { status: "unreachable" };
-        }
-      },
-      rpc: (endpoint, method, params) =>
-        method === "meta.info" ? call(endpoint, "GET", "/api/v1/harness/meta") : call(endpoint, "POST", `/api/v1/harness/${method.replaceAll(".", "/")}`, params),
-      drain: (endpoint, params) => call(endpoint, "POST", "/api/v1/harness/host/drain", params),
-      shutdown: async (endpoint) => void (await call(endpoint, "POST", "/api/v1/harness/shutdown", {})),
+    health: async (endpoint, expectedBuild, signal) => {
+      try {
+        const health = z.object({ ok: z.literal(true), data: z.object({ status: z.literal("ok"), build_id: z.literal(expectedBuild) }) }).parse(await json(endpoint, "/healthz", signal));
+        const meta = z.object({ ok: z.literal(true), data: z.object({ build_id: z.literal(expectedBuild) }) }).parse(await json(endpoint, "/api/v1/harness/meta", signal));
+        return health.data.build_id === meta.data.build_id;
+      } catch { return false; }
     },
-    notify: {
-      notify: async (note) => {
-        const line = `${new Date().toISOString()} ${note.level} ${note.title}: ${note.message}\n`;
-        process.stderr.write(line);
-        appendFileSync(`${dataDir}/self-edit-notices.log`, line);
-      },
-    },
-    // UNVERIFIED: writes the pointer the app reads. The Rust emit of `sidecar-restart` is not written (docs/SELF_EDIT.md).
-    publish: {
-      publishEndpoint: async (endpoint, program) => {
-        writeFileSync(`${dataDir}/sidecar-endpoint.json`, `${JSON.stringify({ url: endpoint.url, token: endpoint.token, program })}\n`);
-      },
-    },
-    newToken: () => crypto.randomUUID().replaceAll("-", "") + crypto.randomUUID().replaceAll("-", ""),
   };
 }
 
-export async function main(argv: readonly string[]): Promise<number> {
-  const parsed = parseSwapArgs(argv);
-  if (!parsed.ok) {
-    process.stderr.write(`${parsed.error}\n`);
-    return 2;
-  }
-  const a = parsed.args;
-  const ports = realPorts(a.dataDir);
-  if (a.recover) {
-    const result = await recoverSwap(a.journal, ports);
-    console.log(JSON.stringify(result));
-    return result.outcome === "failed" ? 1 : 0;
-  }
-  const opts: SwapOptions = {
-    newBinary: a.newBinary,
-    newSha: a.sha,
-    triple: a.triple,
-    dataDir: a.dataDir,
-    journalPath: a.journal,
-    dbPath: a.db,
-    backupDir: `${a.dataDir.replace(/[\\/]+$/, "")}/swap-backup`,
-    oldProgram: a.oldProgram,
-    oldEndpoint: { url: a.oldUrl, token: a.oldToken },
-    engineArgs: ["--data", a.dataDir],
-  };
-  const result = await swap(opts, ports);
-  console.log(JSON.stringify(result));
-  return result.outcome === "failed" ? 1 : 0;
+/** No argv can supply endpoint credentials or silently take an unmanaged spawn path. */
+export async function main(_argv: readonly string[]): Promise<number> {
+  try { assertManagedSupervisorAvailable(); } catch { process.stderr.write("managed_supervisor_native_integration_unproven\n"); return 2; }
+  return 2;
 }
-
-if (import.meta.main) {
-  process.exit(await main(process.argv.slice(2)));
-}
+if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

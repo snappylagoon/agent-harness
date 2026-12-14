@@ -96,11 +96,10 @@ impl FixtureWindow{
 }
 #[cfg(all(windows,debug_assertions))]
 fn fixture_chat_script(bytes:&[u8])->io::Result<String>{
-    #[derive(serde::Deserialize)]#[serde(deny_unknown_fields)]struct Ready{session_id:String,fixture_url:String,mode:String,model:serde_json::Value,state:String,tools:Vec<String>}
+    #[derive(serde::Deserialize)]#[serde(deny_unknown_fields)]struct Ready{session_id:String,mode:String,model:serde_json::Value,state:String,tools:Vec<String>}
     let ready:Ready=serde_json::from_slice(bytes).map_err(|_|failure())?;
     let uuid=|text:&str|text.len()==36&&text.bytes().enumerate().all(|(index,byte)|if matches!(index,8|13|18|23){byte==b'-'}else{byte.is_ascii_digit()||(b'a'..=b'f').contains(&byte)});
-    let Some((origin,fixture_id))=ready.fixture_url.split_once("/fixture/")else{return Err(failure())};
-    if ready.mode!="cleanup_probe"||ready.state!="select_this_chat_then_create_start_once"||!ready.model.is_null()||!uuid(&ready.session_id)||!uuid(fixture_id)||origin.strip_prefix("http://127.0.0.1:").and_then(|port|port.parse::<u16>().ok()).is_none_or(|port|port==0)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
+    if ready.mode!="cleanup_probe"||ready.state!="select_this_chat_then_create_start_once"||!ready.model.is_null()||!uuid(&ready.session_id)||ready.tools.len()>16||ready.tools.iter().any(|tool|tool.len()>128){return Err(failure())}
     // Same internal route as the app's sessionPath helper; the shared golden
     // fixture is checked on both sides of this Rust/TypeScript boundary.
     let path=format!("/chats/sessions/{}",ready.session_id);
@@ -284,7 +283,7 @@ mod tests {
     #[test]
     fn fixed_chat_setup_has_one_canonical_route_and_refuses_code_or_mode_expansion(){
         let golden:serde_json::Value=serde_json::from_str(include_str!("../../../../tests/scripts/fixtures/FixtureChatRoute.json")).unwrap();
-        let ready=serde_json::json!({"session_id":golden["sessionId"],"fixture_url":"http://127.0.0.1:12345/fixture/11111111-1111-4111-8111-111111111111","mode":"cleanup_probe","model":null,"state":"select_this_chat_then_create_start_once","tools":[]});
+        let ready=serde_json::json!({"session_id":golden["sessionId"],"mode":"cleanup_probe","model":null,"state":"select_this_chat_then_create_start_once","tools":[]});
         assert_eq!(fixture_chat_script(&serde_json::to_vec(&ready).unwrap()).unwrap(),format!("window.location.hash={};",serde_json::to_string(&golden["path"]).unwrap()));
         for(field,value)in[("session_id",serde_json::json!("../outside?script=forged")),("mode",serde_json::json!("model")),("model",serde_json::json!("deepseek")),("state",serde_json::json!("unknown")),("fixture_url",serde_json::json!("https://foreign.invalid/fixture/11111111-1111-4111-8111-111111111111")),("script",serde_json::json!("forged"))]{let mut changed=ready.clone();changed[field]=value;assert!(fixture_chat_script(&serde_json::to_vec(&changed).unwrap()).is_err());}
     }

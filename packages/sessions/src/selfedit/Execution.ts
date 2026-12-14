@@ -1,6 +1,6 @@
 import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
-import { AiToolErrorKind, BuiltinTool, aiToolCompleted, aiToolFailedWith, builtinTools } from "@agent-harness/agent";
+import { AiToolErrorKind, BuiltinTool, aiToolCompleted, aiToolFailedWith, builtinTools, holdsSecrets } from "@agent-harness/agent";
 import type { IAiToolRuntime, AiToolInvocation, AiToolList, AiToolOutcome, AiToolSpec } from "@agent-harness/agent";
 import { AiErrorCode, SelfEditCommandPurpose, SelfEditExecutionMode, newId } from "@agent-harness/core";
 import type { SelfEditCommandScope } from "@agent-harness/core";
@@ -33,6 +33,13 @@ export interface SelfEditCredentialPort {
 export const SelfEditRunRole = { Builder: "builder", Reviewer: "reviewer" } as const;
 export type SelfEditRunRole = (typeof SelfEditRunRole)[keyof typeof SelfEditRunRole];
 
+function ownCommand(command: SelfEditCommandScope): SelfEditCommandScope {
+  return Object.freeze({ purpose: command.purpose, argv: Object.freeze([...command.argv]), timeoutMs: command.timeoutMs });
+}
+function implicitDotenv(rootPath: string): boolean {
+  return readdirSync(rootPath).some(name => /^\.env(?:$|\.(?:local|development|production|test)(?:\.|$))/.test(process.platform === "win32" ? name.toLowerCase() : name));
+}
+
 export interface SelfEditExecutionOptions {
   readonly jobId: string;
   readonly attempt: number;
@@ -49,6 +56,7 @@ export interface SelfEditExecutionOptions {
 
 /** Local operation owner. Same-user commands are authorized code, never an OS/network sandbox. */
 export class SelfEditExecution implements IAiToolRuntime {
+  private readonly options: SelfEditExecutionOptions;
   private readonly files;
   private childSessionId: string | null = null;
   private active = 0;
@@ -59,12 +67,18 @@ export class SelfEditExecution implements IAiToolRuntime {
   private readonly pluginsPath: string;
   private readonly pluginsText: string;
 
-  constructor(private readonly options: SelfEditExecutionOptions) {
+  constructor(options: SelfEditExecutionOptions) {
+    this.options = Object.freeze({ ...options, owner: Object.freeze({ ...options.owner }),
+      commands: Object.freeze(options.commands.map(ownCommand)),
+      credentialNames: Object.freeze(Object.fromEntries(Object.entries(options.credentialNames).map(([name, names]) => [name, Object.freeze([...names])]))),
+      receipt: Object.freeze({ rootPath: options.receipt.rootPath, execution: Object.freeze({ ...options.receipt.execution, bunArgs: Object.freeze([...options.receipt.execution.bunArgs]) as readonly ["--no-env-file"], allowedHostEnvironmentNames: Object.freeze([...options.receipt.execution.allowedHostEnvironmentNames]) }) }),
+    });
+    options = this.options;
     if (options.receipt.execution.network !== SelfEditExecutionMode.TrustedSameUser) throw new Error("An enforced-loopback boundary is unavailable");
     const execution = options.receipt.execution;
     if (execution.inheritEnvironment !== false || execution.dotenvLoaders !== "disabled" || execution.provider !== "fake" || execution.bunArgs.length !== 1 || execution.bunArgs[0] !== "--no-env-file" || execution.allowedHostEnvironmentNames.some(name => !["PATH", "SystemRoot", "TEMP", "TMP"].includes(name)) || resolve(execution.storagePath) !== resolve(dirname(options.receipt.rootPath), "storage", "candidate.db")) throw new Error("Execution manifest violates trusted isolation inputs");
     noLinks(options.receipt.rootPath);
-    if (options.role === SelfEditRunRole.Builder && readdirSync(options.receipt.rootPath).some(name => /^\.env(?:$|\.(?:local|development|production|test)(?:\.|$))/.test(name))) throw new Error("Implicit dotenv input must be removed before child launch");
+    if (options.role === SelfEditRunRole.Builder && implicitDotenv(options.receipt.rootPath)) throw new Error("Implicit dotenv input must be removed before child launch");
     this.files = builtinTools(options.receipt.rootPath, { tools: [BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile, BuiltinTool.Bash] });
     this.pluginsPath = join(dirname(options.receipt.execution.storagePath), "candidate-plugins.json");
     this.pluginsText = JSON.stringify({ plugins: [
@@ -102,7 +116,7 @@ export class SelfEditExecution implements IAiToolRuntime {
       if (![BuiltinTool.ReadFile, BuiltinTool.WriteFile, BuiltinTool.EditFile].some(name => name === call.tool)) throw new Error("Tool is outside the job scope");
       const path = resolve(this.options.receipt.rootPath, String(call.input["path"] ?? ""));
       const rel = relative(this.options.receipt.rootPath, path).replaceAll("\\", "/");
-      if (rel.split("/").some(name => name === ".git" || name.startsWith(".env"))) throw new Error("Secret and Git metadata paths are protected");
+      if (rel.split("/").some(name => name.toLowerCase() === ".git" || holdsSecrets(name))) throw new Error("Secret and Git metadata paths are protected");
       const result = await this.files.invoke(call);
       await this.options.validate();
       if (!this.options.credentials.safe(JSON.stringify(result))) { this.options.quarantine(); throw new Error("Sensitive output quarantined"); }
@@ -123,14 +137,16 @@ export class SelfEditExecution implements IAiToolRuntime {
     return operation.finally(() => this.pending.delete(operation));
   }
   private async gate(command: SelfEditCommandScope, policy: SelfEditGatePolicy): Promise<SelfEditGateReceipt> {
-    if (this.options.role !== SelfEditRunRole.Builder || this.childSessionId === null || command.purpose !== SelfEditCommandPurpose.Gate || !this.options.commands.some(one => selfEditCommandDigest(one) === selfEditCommandDigest(command))) throw new Error("Gate is outside immutable command scope");
+    command = ownCommand(command);
+    const commandDigest = selfEditCommandDigest(command);
+    if (this.options.role !== SelfEditRunRole.Builder || this.childSessionId === null || command.purpose !== SelfEditCommandPurpose.Gate || !this.options.commands.some(one => selfEditCommandDigest(one) === commandDigest)) throw new Error("Gate is outside immutable command scope");
     await this.options.validate();
     await policy.authorize(command);
     if (this.options.signal.aborted) throw new Error("Gate cancelled");
     const result = await this.runCommand(command);
     const errorCount = policy.errorCount(result.output);
     if (!Number.isSafeInteger(errorCount) || errorCount < 0) throw new Error("Screened log review refused");
-    const receipt: SelfEditGateReceipt = { receiptId: result.receipt.operationId, commandDigest: selfEditCommandDigest(command), exitCode: result.receipt.exitCode, durationMs: result.receipt.durationMs, errorCount };
+    const receipt: SelfEditGateReceipt = { receiptId: result.receipt.operationId, commandDigest, exitCode: result.receipt.exitCode, durationMs: result.receipt.durationMs, errorCount };
     const file = openSync(join(dirname(this.options.receipt.execution.storagePath), "operations", `${receipt.receiptId}.command.json`), "wx", 0o600);
     try { writeFileSync(file, JSON.stringify(receipt)); fsyncSync(file); } finally { closeSync(file); }
     return receipt;
@@ -147,7 +163,7 @@ export class SelfEditExecution implements IAiToolRuntime {
     if (git && !["add", "commit", "status", "diff", "log", "show", "rev-parse"].includes(args[0] ?? "")) throw new Error("Git command is outside the candidate scope");
     noLinks(this.pluginsPath);
     if (readFileSync(this.pluginsPath, "utf8") !== this.pluginsText) throw new Error("Candidate configuration changed");
-    if (readdirSync(this.options.receipt.rootPath).some(name => /^\.env(?:$|\.(?:local|development|production|test)(?:\.|$))/.test(name))) throw new Error("Implicit dotenv input reappeared");
+    if (implicitDotenv(this.options.receipt.rootPath)) throw new Error("Implicit dotenv input reappeared");
     const environment: Record<string, string> = {};
     for (const name of this.options.receipt.execution.allowedHostEnvironmentNames) { const value = process.env[name]; if (value !== undefined) environment[name] = value; }
     Object.assign(environment, { AGENT_HARNESS_STORAGE_URL: `libsql:${this.options.receipt.execution.storagePath}`, AGENT_HARNESS_PLUGINS: this.pluginsPath, AGENT_HARNESS_PROVIDER: "fake", GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: process.platform === "win32" ? "NUL" : "/dev/null", GIT_TERMINAL_PROMPT: "0" });

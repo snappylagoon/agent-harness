@@ -85,6 +85,7 @@ pub(crate) struct DesktopInstall {
 #[derive(Clone)]
 pub(crate) struct ModelAcceptanceInstall{
     pub directory:PathBuf,
+    pub data_directory:PathBuf,
     pub configuration:ReviewedArtifact,
     pub manifest:ReviewedArtifact,
     pub publisher_name:String,
@@ -113,7 +114,7 @@ impl ModelAcceptanceInstall{
         let root=self.manifest.path.parent().ok_or_else(failure)?;
         if manifest.version!=1||manifest.tier!="trusted_bun_script"||manifest.build_id!=build_id||manifest.runtime.program.canonicalize()?!=engine.runtime.path.canonicalize()?||manifest.runtime.digest!=engine.runtime.digest||root.join(&manifest.entry.path).canonicalize()?!=engine.script.path.canonicalize()?||manifest.entry.digest!=engine.script.digest||manifest.assets!=engine.assets{return Err(failure())}
         let entry=|value:ScriptAsset|ClosureEntry{path:value.path,digest:value.digest,bytes:value.bytes};
-        Ok(EngineClosure{manifest:self.manifest.clone(),runtime:ReviewedArtifact{path:manifest.runtime.program,digest:manifest.runtime.digest},build_id:manifest.build_id,entry:entry(manifest.entry),assets:manifest.assets.into_iter().map(entry).collect(),configuration:self.configuration.clone(),acceptance_directory:self.directory.clone()})
+        Ok(EngineClosure{manifest:self.manifest.clone(),runtime:ReviewedArtifact{path:manifest.runtime.program,digest:manifest.runtime.digest},build_id:manifest.build_id,entry:entry(manifest.entry),assets:manifest.assets.into_iter().map(entry).collect(),configuration:self.configuration.clone(),acceptance_directory:self.directory.clone(),data_directory:self.data_directory.clone()})
     }
 }
 impl DesktopInstall {

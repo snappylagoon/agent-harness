@@ -147,10 +147,12 @@ fn main() -> io::Result<()> {
                     let fields:Vec<_>=metadata.split_whitespace().collect();if fields.len()!=3||fields[0]!="PUBLISHER"{return Err(io::Error::other("canary_publisher_refused"))}
                     let current=request(sg,dg,"CURRENT")?;let current:Vec<_>=current.split(' ').collect();
                     let directories=request(sg,dg,"DIRECTORIES")?;let directories:Vec<_>=directories.split(' ').collect();
+                    let data=std::path::Path::new(&args[2]).parent().ok_or_else(||io::Error::other("canary_task_root_absent"))?.join("data/engine");
+                    let data_pins=supervisor::reviewed_artifact::pin_path(&data)?;let data_id=supervisor::windows_owner::held_file_identity(data_pins.first().ok_or_else(||io::Error::other("canary_data_identity_absent"))?)?.1;
                     let canary="SYNTHETIC-only-Canary";
                     write.write_all(format!("DEEPSEEK1\t{}\t{}\t{}\t{}\n{}\n",p[1],p[2],p[3],canary.len(),canary).as_bytes())?;
                     // The actual owner begins fetching before ARM_CANARY closes this native input.
-                    write.write_all(format!("ARM1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",owner.pid,owner.created_at,directories[3],directories[4],current[3],current[4],p[4]).as_bytes())?;
+                    write.write_all(format!("ARM1\t{}\t{}\t{}\t{}\t{data_id}\t{}\t{}\t{}\n",owner.pid,owner.created_at,directories[3],directories[4],current[3],current[4],p[4]).as_bytes())?;
                     publisher=Some(CanaryPublisher{child:process,input:Some(write)});
                     format!("PUBLISHER {endpoint} {} {}",fields[1],fields[2])
                 },

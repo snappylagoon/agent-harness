@@ -1,24 +1,26 @@
 import { beforeAll, afterAll, expect, test } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, readdirSync, rmSync, renameSync, symlinkSync, rmdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { withTimeout } from "@agent-harness/core/Async";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 const hex = (text: string) => Buffer.from(text).toString("hex");
 const digest = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
-let build: string, helper: string, client: string;
+let build: string, helper: string, client: string, roots: string;
 beforeAll(() => {
   if (process.platform !== "win32") return;
-  build = mkdtempSync(join(tmpdir(), "acceptance-owner-build-")); helper = join(build, "owner.exe"); client = join(build, "desktop.exe");
-  for (const [source, output] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", client]]) {
-    const built = Bun.spawnSync(["rustc", "--edition", "2021", source!, "-o", output!], { timeout: 20000, windowsHide: true });
+  build = mkdtempSync(join(tmpdir(), "acceptance-owner-build-")); helper = join(build, "owner.exe"); client = join(build, "desktop.exe"); roots=join(build,"roots.exe");
+  for (const [source, output] of [["scripts/selfedit/PromotionLease.rs", helper], ["tests/scripts/fixtures/ManagedDesktopRelayProbe.rs", client], [`apps/${HARNESS_NAME}-app/src-tauri/src/supervisor.rs`,roots]]) {
+    const built = Bun.spawnSync(["rustc", "--edition", "2021", ...(output===roots?["--cfg","supervisor_fixture"]:[]), source!, "-o", output!], { timeout: 20000, windowsHide: true });
     if (built.exitCode !== 0) throw new Error("managed synthetic credential fixture compile refused");
   }
 });
 afterAll(() => { if (build) rmSync(build, { recursive: true, force: true }); });
 
-test.skipIf(process.platform !== "win32").each(["transfer", "revoke", "wait_cancel", "launch_mismatch", "config_tamper", "missing_bind"] as const)("%s: retained native owner binds immutable closure and consumes synthetic credential only in exact model engine", async scenario => {
-  const root = mkdtempSync(join(tmpdir(), "acceptance-owner-")), deployment = join(root, "deployment");
+test.skipIf(process.platform !== "win32").each(["transfer", "data_ancestor", "data_sibling", "data_subdirectory", "data_replaced_alias", "bind_data_ancestor", "revoke", "wait_cancel", "launch_mismatch", "config_tamper", "missing_bind"] as const)("%s: retained native owner binds immutable closure and consumes synthetic credential only in exact model engine", async scenario => {
+  const container = mkdtempSync(join(tmpdir(), "acceptance-owner-")), root=join(container,"private"), deployment = join(root, "deployment");
+  const privateDirectory=(path:string)=>{expect(Bun.spawnSync([roots,"--create-root",path],{env:{},timeout:2000,windowsHide:true}).exitCode).toBe(0);};privateDirectory(root);
   const child = Bun.spawn([client, helper, join(root, "source"), deployment], { env: {}, stdin: "pipe", stdout: "pipe", stderr: "pipe", windowsHide: true });
   const reader = child.stdout.getReader(); let pending = ""; const output: string[] = [];
   const line = () => withTimeout(20, async () => {
@@ -31,7 +33,11 @@ test.skipIf(process.platform !== "win32").each(["transfer", "revoke", "wait_canc
     const lease = (await line()).split(" "), sg = Number(lease[3]), dg = Number(lease[4]), pipe = lease[5]!;
     expect(lease[0]).toBe("LEASE");
     const main = (fields: string[]) => send(`MAIN ${sg} ${dg} ${hex(fields.join("\t"))}`);
-    const cwd = deployment, data = join(deployment, "data"), directory = join(data, "acceptance"); mkdirSync(directory, { recursive: true });
+    const cwd = deployment, data = join(root, "data", "engine"), directory = join(data, "acceptance");privateDirectory(join(root,"data"));privateDirectory(data);privateDirectory(directory);
+    const sibling=join(root,"data","other"), alias=join(root,"data","alias");
+    if(scenario==="data_sibling"||scenario==="data_replaced_alias")privateDirectory(sibling);
+    if(scenario==="data_subdirectory")privateDirectory(join(data,"child"));
+    if(scenario==="data_replaced_alias")symlinkSync(data,alias,"junction");
     const script = join(deployment, "engine.js"), configuration = join(directory, "configuration.json"), manifest = `${script}.manifest.json`;
     writeFileSync(script, `console.log(JSON.stringify({event:"listening",port:1,key_valid:process.env.DEEPSEEK_API_KEY==="SYNTHETIC-only-Canary",no_unrelated_env:process.env.SELF_EDIT_UNRELATED_CANARY===undefined}));process.stdin.on("data",bytes=>{for(const text of bytes.toString().trim().split("\\n")){const request=JSON.parse(text);console.log(JSON.stringify({event:"deployment_control",request_id:request.request_id,ok:true,kind:request.kind}));}});process.stdin.on("end",()=>process.exit(0));process.stdin.resume();`);
     writeFileSync(configuration, JSON.stringify({ version: 1, model: "deepseek:deepseek-flash", provider_id: "deepseek", credential_ref: "secret:env:DEEPSEEK_API_KEY", context_length: 128000, max_completion_tokens: 8192, max_output_tokens: 2048 }));
@@ -40,7 +46,7 @@ test.skipIf(process.platform !== "win32").each(["transfer", "revoke", "wait_canc
     const task = "1".repeat(64), launch = "2".repeat(64), manifestDigest = digest(manifest), configDigest = digest(configuration);
     const publisher = (await send(`CANARY_PUBLISHER ${task} ${manifestDigest} ${configDigest} ${launch}`)).split(" ");
     expect(publisher[0]).toBe("PUBLISHER");
-    const binding = ["ACCEPTANCE_KEY_BIND", task, launch, publisher[1]!, publisher[2]!, publisher[3]!, hex(manifest), manifestDigest, hex(runtime.program), runtime.digest, buildId, hex(entry.path), entry.digest, String(entry.bytes), hex(configuration), configDigest, hex(directory), "0"];
+    const binding = ["ACCEPTANCE_KEY_BIND", task, launch, publisher[1]!, publisher[2]!, publisher[3]!, hex(manifest), manifestDigest, hex(runtime.program), runtime.digest, buildId, hex(entry.path), entry.digest, String(entry.bytes), hex(configuration), configDigest, hex(directory), hex(data), "0"];
     const argv = ["--no-install", "--no-env-file", script, "--data", data, "--browser-acceptance-mode", "model", "--browser-acceptance-dir", directory, "--browser-acceptance-config", configuration];
     const launchFields = ["LAUNCH_BOOTSTRAP", launch, hex(runtime.program), hex(cwd), hex("synthetic-connection"), hex("synthetic-api-token"), "", String(argv.length), ...argv.map(hex)];
     const foreign = Bun.spawnSync([helper, "--owner-request", pipe, lease[1]!, lease[2]!, "2000"], { env: {}, stdin: Buffer.from(`OWNER1\t${sg}\t${dg}\t2000\t${binding.join("\t")}`), timeout: 4000, windowsHide: true });
@@ -51,7 +57,8 @@ test.skipIf(process.platform !== "win32").each(["transfer", "revoke", "wait_canc
     if (scenario === "config_tamper") writeFileSync(configuration, "{}");
     if (scenario === "missing_bind") expect(await main(launchFields)).toBe("REFUSED");
     else {
-      expect(await main(binding)).toBe(scenario === "config_tamper" ? "REFUSED" : "KEY_PENDING");
+      const requestedBinding=[...binding];if(scenario==="bind_data_ancestor")requestedBinding[17]=hex(join(root,"data"));
+      expect(await main(requestedBinding)).toBe(scenario === "config_tamper" ? "REFUSED" : "KEY_PENDING");
       if (scenario !== "config_tamper") {
         // The separate wait remains pending while the actual main owner services current custody.
         expect(await send(`KEY_WAIT_START ${sg} ${dg} ${launch} ${scenario === "wait_cancel" ? 100 : 5000}`)).toBe("WAITING");
@@ -60,11 +67,17 @@ test.skipIf(process.platform !== "win32").each(["transfer", "revoke", "wait_canc
         if (scenario === "revoke") expect(await main(["BROWSER_REVOKE"])).toBe("BROWSER_REVOKED");
         if (scenario === "wait_cancel") expect(await send("KEY_WAIT_RESULT")).toBe("KEY_REFUSED");
         expect(await send("ARM_CANARY")).toBe("ARMED");
-        if (scenario !== "wait_cancel") expect(await send("KEY_WAIT_RESULT")).toBe(scenario === "revoke" ? "KEY_REFUSED" : "KEY_READY");
+        if (scenario !== "wait_cancel") expect(await send("KEY_WAIT_RESULT")).toBe(scenario === "revoke" || scenario==="bind_data_ancestor" ? "KEY_REFUSED" : "KEY_READY");
         expect(await main(binding)).toBe("REFUSED");
         if (scenario === "launch_mismatch") { const wrong = [...launchFields]; wrong[wrong.length - 1] = hex(script); expect(await main(wrong)).toBe("REFUSED"); }
+        if(scenario.startsWith("data_")){
+          if(scenario==="data_replaced_alias"){expect(()=>renameSync(data,join(root,"data","moved"))).toThrow();rmdirSync(alias);symlinkSync(sibling,alias,"junction");}
+          const wrongData=scenario==="data_ancestor"?join(root,"data"):scenario==="data_sibling"?sibling:scenario==="data_subdirectory"?join(data,"child"):alias;
+          const wrong=[...launchFields];wrong[12]=hex(wrongData);expect(await main(wrong)).toBe("REFUSED");
+          expect((await main(["OBSERVE",launch]))).toBe("REFUSED"); // no birth/job was minted
+        }
         const started = (await main(launchFields)).split(" ");
-        if (scenario === "revoke" || scenario === "wait_cancel" || scenario === "launch_mismatch") expect(started).toEqual(["REFUSED"]);
+        if (scenario === "revoke" || scenario === "wait_cancel" || scenario === "launch_mismatch" || scenario.startsWith("data_") || scenario==="bind_data_ancestor") expect(started).toEqual(["REFUSED"]);
         else {
           expect(started[0]).toBe("STARTED");
           expect(JSON.parse(Buffer.from(started[4]!, "hex").toString())).toEqual({ event: "listening", port: 1, key_valid: true, no_unrelated_env: true });
@@ -86,6 +99,6 @@ test.skipIf(process.platform !== "win32").each(["transfer", "revoke", "wait_canc
     if (!closed && child.exitCode === null) child.stdin.end();
     if (child.exitCode === null) await Promise.race([child.exited, Bun.sleep(5000).then(() => child.kill())]);
     reader.releaseLock();
-    if (child.exitCode !== null) rmSync(root, { recursive: true, force: true });
+    if (child.exitCode !== null) rmSync(container, { recursive: true, force: true });
   }
 }, 30000);

@@ -485,14 +485,14 @@ impl Owner<'_> {
             }
         }
         match p[4] {
-            "ACCEPTANCE_KEY_BIND" if p.len()>=22=>{
+            "ACCEPTANCE_KEY_BIND" if p.len()>=23=>{
                 let desktop={let slot=self.desktop_client.lock().map_err(|_|refused())?;let desktop=slot.as_ref().filter(|client|client.accepts(caller)).ok_or_else(refused)?;DesktopClient::open(&desktop.identity())?};
-                let count=usize::try_from(number(p[21])?).map_err(|_|refused())?;
-                if count>32||p.len()!=22+count*3{return Err(refused())}
-                let assets=p[22..].chunks_exact(3).map(|p|Ok(ClosureEntry{path:unhex(p[0])?,digest:p[1].into(),bytes:number(p[2])?})).collect::<io::Result<Vec<_>>>()?;
+                let count=usize::try_from(number(p[22])?).map_err(|_|refused())?;
+                if count>32||p.len()!=23+count*3{return Err(refused())}
+                let assets=p[23..].chunks_exact(3).map(|p|Ok(ClosureEntry{path:unhex(p[0])?,digest:p[1].into(),bytes:number(p[2])?})).collect::<io::Result<Vec<_>>>()?;
                 let artifact=|path:&str,digest:&str|->io::Result<_>{Ok(super::native::reviewed_artifact::ReviewedArtifact{path:unhex(path)?.into(),digest:digest.into()})};
-                let closure=EngineClosure{manifest:artifact(p[10],p[11])?,runtime:artifact(p[12],p[13])?,build_id:p[14].into(),entry:ClosureEntry{path:unhex(p[15])?,digest:p[16].into(),bytes:number(p[17])?},assets,configuration:artifact(p[18],p[19])?,acceptance_directory:unhex(p[20])?.into()}.pin(deadline)?;
-                let scope=AcceptanceScope{task_id:p[5].into(),launch_key:p[6].into(),engine_manifest_digest:p[11].into(),configuration_digest:p[19].into(),source_directory_file_id:held_file_identity(&self.source_directory)?.1,deployment_directory_file_id:held_file_identity(&self.deployment_directory)?.1,source_generation:self.sg,deployment_generation:self.dg};
+                let closure=EngineClosure{manifest:artifact(p[10],p[11])?,runtime:artifact(p[12],p[13])?,build_id:p[14].into(),entry:ClosureEntry{path:unhex(p[15])?,digest:p[16].into(),bytes:number(p[17])?},assets,configuration:artifact(p[18],p[19])?,acceptance_directory:unhex(p[20])?.into(),data_directory:unhex(p[21])?.into()}.pin(deadline)?;
+                let scope=AcceptanceScope{task_id:p[5].into(),launch_key:p[6].into(),engine_manifest_digest:p[11].into(),configuration_digest:p[19].into(),source_directory_file_id:held_file_identity(&self.source_directory)?.1,deployment_directory_file_id:held_file_identity(&self.deployment_directory)?.1,data_directory_file_id:closure.data_directory_file_id.clone(),source_generation:self.sg,deployment_generation:self.dg};
                 self.acceptance.bind(scope,closure,id(p[7])?.into(),ProcessIdentity{pid:u32::try_from(number(p[8])?).map_err(|_|refused())?,created_at:birth_number(p[9])?},desktop,deadline)?;
                 Ok("KEY_PENDING".into())
             }

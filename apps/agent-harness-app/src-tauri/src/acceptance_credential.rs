@@ -58,6 +58,7 @@ pub struct EngineClosure {
     pub assets: Vec<ClosureEntry>,
     pub configuration: ReviewedArtifact,
     pub acceptance_directory: PathBuf,
+    pub data_directory: PathBuf,
 }
 pub struct PinnedEngineClosure {
     pub(crate) program: PathBuf,
@@ -66,6 +67,9 @@ pub struct PinnedEngineClosure {
     pub(crate) manifest_digest: String,
     pub(crate) configuration_digest: String,
     acceptance_directory: PathBuf,
+    data_directory: PathBuf,
+    pub(crate) data_directory_file_id: String,
+    _data_pins: Vec<File>,
     _pins: Vec<PinnedArtifact>,
 }
 fn json_string(value: &str) -> io::Result<String> {
@@ -142,6 +146,17 @@ impl EngineClosure {
             return Err(refused());
         }
         let configuration_root = self.acceptance_directory.canonicalize()?;
+        super::windows_owner::verify_restricted_root(&self.data_directory)?;
+        let data_pins = super::reviewed_artifact::pin_path(&self.data_directory)?;
+        let data_file = data_pins.first().ok_or_else(refused)?;
+        let (data_directory, data_directory_file_id) =
+            super::windows_owner::held_file_identity(data_file)?;
+        if !data_file.metadata()?.is_dir()
+            || configuration_root == data_directory
+            || !configuration_root.starts_with(&data_directory)
+        {
+            return Err(refused());
+        }
         if self.configuration.path.file_name() != Some(std::ffi::OsStr::new("configuration.json"))
             || self
                 .configuration
@@ -200,6 +215,9 @@ impl EngineClosure {
             manifest_digest: self.manifest.digest.clone(),
             configuration_digest: self.configuration.digest.clone(),
             acceptance_directory: self.acceptance_directory.clone(),
+            data_directory,
+            data_directory_file_id,
+            _data_pins: data_pins,
             _pins: pins,
         })
     }
@@ -246,6 +264,7 @@ impl AcceptanceGate {
         scope.validate()?;
         if scope.engine_manifest_digest != closure.manifest_digest
             || scope.configuration_digest != closure.configuration_digest
+            || scope.data_directory_file_id != closure.data_directory_file_id
             || Instant::now() >= deadline
             || deadline.saturating_duration_since(Instant::now()) > Duration::from_secs(30)
         {
@@ -423,10 +442,19 @@ impl AcceptanceGate {
             {
                 return Err(refused());
             }
-            super::reviewed_artifact::safe_absolute(Path::new(&argv[4]))?;
-            let data = Path::new(&argv[4]).canonicalize()?;
-            let acceptance = closure.acceptance_directory.canonicalize()?;
-            if acceptance == data || !acceptance.starts_with(data) {
+            let ordinary = |path: &Path| {
+                path.to_str()
+                    .map(|text| text.strip_prefix("\\\\?\\").unwrap_or(text).to_owned())
+            };
+            // The exact native spelling is fixed too: do not hand Bun a mutable
+            // drive mapping, reparse alias, ancestor or sibling for the same grant.
+            if ordinary(Path::new(&argv[4])) != ordinary(&closure.data_directory) {
+                return Err(refused());
+            }
+            let data = super::reviewed_artifact::pin_path(Path::new(&argv[4]))?;
+            let (data_path, data_id) =
+                super::windows_owner::held_file_identity(data.first().ok_or_else(refused)?)?;
+            if data_path != closure.data_directory || data_id != closure.data_directory_file_id {
                 return Err(refused());
             }
             Ok(())
@@ -509,6 +537,7 @@ pub struct AcceptanceScope {
     pub configuration_digest: String,
     pub source_directory_file_id: String,
     pub deployment_directory_file_id: String,
+    pub data_directory_file_id: String,
     pub source_generation: u64,
     pub deployment_generation: u64,
     pub launch_key: String,
@@ -526,10 +555,13 @@ impl AcceptanceScope {
             || ![
                 &self.source_directory_file_id,
                 &self.deployment_directory_file_id,
+                &self.data_directory_file_id,
             ]
             .iter()
             .all(|v| hex_id(v, 48))
             || self.source_directory_file_id == self.deployment_directory_file_id
+            || self.data_directory_file_id == self.source_directory_file_id
+            || self.data_directory_file_id == self.deployment_directory_file_id
             || self.source_generation == 0
             || self.deployment_generation == 0
             || self.source_generation > 9_007_199_254_740_991
@@ -542,12 +574,13 @@ impl AcceptanceScope {
     pub fn fetch_frame(&self) -> io::Result<String> {
         self.validate()?;
         Ok(format!(
-            "FETCH1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            "FETCH1\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
             self.task_id,
             self.engine_manifest_digest,
             self.configuration_digest,
             self.source_directory_file_id,
             self.deployment_directory_file_id,
+            self.data_directory_file_id,
             self.source_generation,
             self.deployment_generation,
             self.launch_key
@@ -661,7 +694,7 @@ pub fn publisher_from_stdin(outer: &DesktopClient, deadline: Instant) -> io::Res
     }
     let arm = line(&mut input, 512, deadline)?;
     let a: Vec<_> = arm.split('\t').collect();
-    if a.len() != 8 || a[0] != "ARM1" {
+    if a.len() != 9 || a[0] != "ARM1" {
         return Err(refused());
     }
     let owner = DesktopClient::open(&ProcessIdentity {
@@ -674,9 +707,10 @@ pub fn publisher_from_stdin(outer: &DesktopClient, deadline: Instant) -> io::Res
         configuration_digest: h[3].into(),
         source_directory_file_id: a[3].into(),
         deployment_directory_file_id: a[4].into(),
-        source_generation: positive(a[5])?,
-        deployment_generation: positive(a[6])?,
-        launch_key: a[7].into(),
+        data_directory_file_id: a[5].into(),
+        source_generation: positive(a[6])?,
+        deployment_generation: positive(a[7])?,
+        launch_key: a[8].into(),
     };
     acceptance_input_finished(&input, deadline)?;
     if !outer.is_running() {
@@ -717,6 +751,7 @@ mod tests {
             configuration_digest: "3".repeat(64),
             source_directory_file_id: "4".repeat(48),
             deployment_directory_file_id: "5".repeat(48),
+            data_directory_file_id: "7".repeat(48),
             source_generation: 1,
             deployment_generation: 2,
             launch_key: "6".repeat(64),
@@ -755,7 +790,9 @@ mod tests {
                 random_reference().unwrap()
             ));
             create_restricted_root(&root).unwrap();
-            let acceptance = root.join("acceptance");
+            let data = root.join("data");
+            create_restricted_root(&data).unwrap();
+            let acceptance = data.join("acceptance");
             create_restricted_root(&acceptance).unwrap();
             let artifact = |path: PathBuf, bytes: &[u8]| {
                 std::fs::write(&path, bytes).unwrap();
@@ -800,6 +837,7 @@ mod tests {
                     assets: vec![asset],
                     configuration,
                     acceptance_directory: acceptance,
+                    data_directory: data,
                 },
             }
         }

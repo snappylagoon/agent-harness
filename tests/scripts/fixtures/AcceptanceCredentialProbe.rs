@@ -30,6 +30,7 @@ fn scope() -> AcceptanceScope {
         configuration_digest: "3".repeat(64),
         source_directory_file_id: "4".repeat(48),
         deployment_directory_file_id: "5".repeat(48),
+        data_directory_file_id:"7".repeat(48),
         source_generation: 1,
         deployment_generation: 2,
         launch_key: "6".repeat(64),
@@ -187,7 +188,7 @@ fn main() -> io::Result<()> {
     let canary = "SYNTHETIC-only-Canary";
     input.write_all(
         format!(
-            "DEEPSEEK1\t{}\t{}\t{}\t{}\n{}\nARM1\t{}\t{}\t{}\t{}\t1\t2\t{}\n",
+            "DEEPSEEK1\t{}\t{}\t{}\t{}\n{}\nARM1\t{}\t{}\t{}\t{}\t{}\t1\t2\t{}\n",
             scope().task_id,
             scope().engine_manifest_digest,
             scope().configuration_digest,
@@ -197,6 +198,7 @@ fn main() -> io::Result<()> {
             bound_owner.created_at,
             scope().source_directory_file_id,
             scope().deployment_directory_file_id,
+            scope().data_directory_file_id,
             scope().launch_key
         )
         .as_bytes(),

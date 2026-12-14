@@ -65,6 +65,14 @@ test("private HTTP candidate transport uses the durable host relay without an or
     expect((await post(BrowserControllerPrivatePath.Receipt, candidate)).status).toBe(204);
     const stored = await f.host.withEnv(env => getBrowserRecord(env, { caller: ANN, id: f.open.id }, f.scope));
     expect(stored.state.phase).toBe("terminal");
+    const navigation = await f.prepare("navigate", { kind: "navigate", expectedPageEpoch: 1, url: "https://example.com/next" }, f.open.pageId);
+    expect((await post(BrowserControllerPrivatePath.Claim, { ...body, action_id: navigation.id })).status).toBe(200);
+    const wrongKind = toWire(BrowserActionReceiptWireSchema, { identity: navigation.request.identity, actionId: navigation.id, kind: "acted", pageEpoch: 2, documentId: "next_document" });
+    expect((await post(BrowserControllerPrivatePath.Receipt, wrongKind)).status).toBe(403);
+    expect((await f.host.withEnv(env => getBrowserRecord(env, { caller: ANN, id: navigation.id }, f.scope))).state.phase).toBe("claimed");
+    const opened = toWire(BrowserActionReceiptWireSchema, { identity: navigation.request.identity, actionId: navigation.id, kind: "opened", pageEpoch: 2, documentId: "next_document", url: "https://example.com/next", title: "ready navigation fixture" });
+    expect((await post(BrowserControllerPrivatePath.Receipt, opened)).status).toBe(204);
+    expect((await f.host.withEnv(env => getBrowserRecord(env, { caller: ANN, id: navigation.id }, f.scope))).state).toMatchObject({ phase: "terminal", receipt: { kind: "opened", pageEpoch: 2, documentId: "next_document", url: "https://example.com/next" } });
   } finally {
     await f.host.browserAutomationRelay.pageRelease({ identity: f.open.request.identity, cleanupOperationId: f.open.request.cleanupOperationId, fixture: null, kind: "closed" }, { signal: new AbortController().signal, async assertCurrent() {} });
     bridge.revoke(f.scope.controller!); await server.stop(true);

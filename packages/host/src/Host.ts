@@ -4,6 +4,7 @@ import { createManagedExecutor } from "@agent-harness/playwright-runner";
 import { AutomationRunDriver } from "./automation/Driver";
 import { automationCatalogueTools } from "./automation/CatalogueTools";
 import { HostBrowserAutomationRelay } from "./browser/Relay";
+import { browserTools, type BrowserToolsPort } from "./browser/Tools";
 import { AiToolUnion } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
 import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
@@ -1165,6 +1166,7 @@ export function registryAgentSource(
   onNoteSkipped?: (name: string, error: unknown) => void,
   /** The meter note's reader of a session (methods/MeterReader.ts); absent: the meter tells nothing. */
   meterOf?: (session: Session) => () => Promise<MeterReading | null>,
+  browser?: BrowserToolsPort,
 ): IAgentSource {
   return {
     agentFor: async (session, config, options) => {
@@ -1205,7 +1207,9 @@ export function registryAgentSource(
         { onSkip: onNoteSkipped },
       );
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
-      const turnTools = catalogue === undefined ? agent.turnTools : agent.turnTools === undefined ? catalogue : new AiToolUnion([agent.turnTools, catalogue]);
+      const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools);
+      const sources = [agent.turnTools, catalogue, visibleBrowser].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
+      const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       const made = await registryAgent(root, {
         name: "agent",
         redactToolResults: secretsToolRedactor(root),
@@ -1228,8 +1232,8 @@ export function registryAgentSource(
 }
 
 /** `registryAgentSource` with the host's overlay: a session bound to an agent of the catalog runs as it (`BoundAgent.ts`), any other as before. */
-export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>): IAgentSource {
-  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf);
+export function boundAgentSource(root: IKernel["root"], agent: HostAgent, systemPrompt?: SystemPromptSource, offerCatalog = false, bindings?: ProjectBindings, onNoteSkipped?: (name: string, error: unknown) => void, meterOf?: (session: Session) => () => Promise<MeterReading | null>, browser?: BrowserToolsPort): IAgentSource {
+  return registryAgentSource(root, agent, systemPrompt, boundAgentOverlay(root), offerCatalog, bindings, onNoteSkipped, meterOf, browser);
 }
 
 /** The one dispatcher of the host: the one given, or a new one holding the hooks given. It always holds the built-in guards (`BuiltinHooks.ts`), ahead of the others. */
@@ -1551,7 +1555,7 @@ class Host implements IHost {
     const storage = (): StorageService => this.storage;
     return {
       worker: this.worker,
-      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session))),
+      agents: options.agents ?? (options.agent === undefined ? null : boundAgentSource(this.kernel.root, options.agent, options.systemPrompt, options.catalogDelegates === true, this.bindings, (name, error) => this.report({ kind: "note_skipped", name, error }), (session) => meterReaderOf(this, session), { relay: this.browserAutomationRelay, bus: () => this.bus() })),
       cancelPollSeconds: options.polling?.cancelSeconds ?? 2,
       heartbeatSeconds: options.polling?.heartbeatSeconds ?? 15,
       feed: this.feed,

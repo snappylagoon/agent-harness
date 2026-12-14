@@ -31,7 +31,7 @@ export function swapArtifactInvocation(artifact: SwapArtifact, path = artifact.p
   if (swapDigest(saved.runtime.program) !== saved.runtime.digest) throw new Error("swap_runtime_digest_mismatch");
   const bundle = scriptBundleFiles(path);
   if (bundle.manifest.runtime.program !== saved.runtime.program || bundle.manifest.runtime.digest !== saved.runtime.digest || bundle.manifest.buildId !== saved.buildId) throw new Error("swap_script_manifest_mismatch");
-  return { program: saved.runtime.program, args: ["--no-env-file", bundle.entryPath, ...saved.args] };
+  return { program: saved.runtime.program, args: ["--no-install", "--no-env-file", bundle.entryPath, ...saved.args] };
 }
 export const swapPlanSchema = z.object({
   deploymentId: id, jobId: id, attempt: z.number().int().positive(), leaseGeneration: z.number().int().positive(),

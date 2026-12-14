@@ -62,13 +62,9 @@ export type TranscriptTurn = {
 
 export type GetTurnInput = { readonly caller: AiCaller; readonly sessionId: string; readonly turnId: string };
 
-async function transcriptTurn(
-  env: SessionEnv,
-  turn: SessionTurn,
-  messages: readonly SessionMessage[],
-): Promise<TranscriptTurn> {
+function transcriptTurn(turn: SessionTurn, messages: readonly SessionMessage[], toolCalls: readonly SessionToolCall[]): TranscriptTurn {
   const ordered = [...messages].sort((a, b) => a.sequence - b.sequence);
-  return { turn, messages: ordered, toolCalls: await env.uow.toolCalls.ofTurn(turn.id), separators: separatorsOfTurn(turn) };
+  return { turn, messages: ordered, toolCalls, separators: separatorsOfTurn(turn) };
 }
 
 export async function getTurn(env: SessionEnv, input: GetTurnInput): Promise<TranscriptTurn> {
@@ -77,7 +73,7 @@ export async function getTurn(env: SessionEnv, input: GetTurnInput): Promise<Tra
   if (turn === null || turn.sessionId !== session.id) {
     throw new SessionNotFound("turn_not_found", `no turn ${input.turnId} in this session`);
   }
-  return await transcriptTurn(env, turn, await env.uow.messages.ofTurns([turn.id]));
+  return transcriptTurn(turn, await env.uow.messages.ofTurns([turn.id]), await env.uow.toolCalls.ofTurn(turn.id));
 }
 
 export type GetTranscriptInput = {
@@ -104,17 +100,18 @@ export async function getTranscript(env: SessionEnv, input: GetTranscriptInput):
   requireIntRange("limit", limit, 1, 200);
   const session = await loadSession(env, input.sessionId, input.caller, { action: SessionAction.View });
   const timeline = await timelineOf(env, session, input.timelineId);
-  const ahead = (await env.uow.turns.onTimeline(timeline.id)).filter((turn) => turn.depth > afterDepth);
-  const page = ahead.slice(0, limit);
-  const byTurn = new Map<string, SessionMessage[]>(page.map((turn) => [turn.id, []]));
-  for (const stored of await env.uow.messages.ofTurns(page.map((turn) => turn.id))) {
-    byTurn.get(stored.turnId)?.push(stored);
+  // the page is cut in the database (two reads), then the messages and the calls of all its turns are one read each
+  const { turns: page, more } = await env.uow.turns.onTimelinePage(timeline.id, { afterDepth, limit });
+  const ids = page.map((turn) => turn.id);
+  const messagesOf = new Map<string, SessionMessage[]>(ids.map((id) => [id, []]));
+  for (const stored of await env.uow.messages.ofTurns(ids)) {
+    messagesOf.get(stored.turnId)?.push(stored);
   }
-  const items: TranscriptTurn[] = [];
-  for (const turn of page) {
-    items.push(await transcriptTurn(env, turn, byTurn.get(turn.id) ?? []));
+  const callsOf = new Map<string, SessionToolCall[]>(ids.map((id) => [id, []]));
+  for (const call of await env.uow.toolCalls.ofTurns(ids)) {
+    callsOf.get(call.turnId)?.push(call);
   }
-  const more = ahead.length > page.length;
+  const items = page.map((turn) => transcriptTurn(turn, messagesOf.get(turn.id) ?? [], callsOf.get(turn.id) ?? []));
   const last = page[page.length - 1];
   return { timeline, items, nextAfterDepth: more && last !== undefined ? last.depth : null };
 }

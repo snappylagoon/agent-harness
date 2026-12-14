@@ -18,6 +18,15 @@ export class MikroSessionToolCallRepository implements ISessionToolCallRepositor
     return await this.unit.rows<SessionToolCall>(SessionToolCallEntity, { turnId }, { orderBy: { callId: "asc" } });
   }
 
+  async ofTurns(turnIds: readonly string[]): Promise<readonly SessionToolCall[]> {
+    if (turnIds.length === 0) {
+      return [];
+    }
+    const rows = await this.unit.rows<SessionToolCall>(SessionToolCallEntity, { turnId: { $in: [...turnIds] } });
+    const place = new Map(turnIds.map((turnId, index) => [turnId, index] as const));
+    return rows.sort((a, b) => (place.get(a.turnId) ?? 0) - (place.get(b.turnId) ?? 0) || (a.callId < b.callId ? -1 : a.callId > b.callId ? 1 : 0));
+  }
+
   async byParkedToken(token: string): Promise<SessionToolCall | null> {
     return await this.unit.one<SessionToolCall>(SessionToolCallEntity, { parkedToken: token });
   }

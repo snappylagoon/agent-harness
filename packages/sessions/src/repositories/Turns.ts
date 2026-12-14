@@ -217,4 +217,13 @@ export interface ISessionTurnRepository {
   onTimelines(timelineIds: readonly string[]): Promise<ReadonlyMap<string, readonly SessionTurn[]>>;
 
   onTimeline(timelineId: string, options?: { readonly throughDepth?: number | null }): Promise<readonly SessionTurn[]>;
+
+  /**
+   * One page of `onTimeline`: up to `limit` turns deeper than `afterDepth`, in order, and whether more follow. Two reads however long the
+   * timeline is, so a transcript page costs by its size and not by the session's.
+   */
+  onTimelinePage(timelineId: string, options: { readonly afterDepth: number; readonly limit: number }): Promise<{ readonly turns: readonly SessionTurn[]; readonly more: boolean }>;
+
+  /** The last `limit` turns of `onTimeline` (oldest first): what a reader of the latest state needs from a long timeline. */
+  tailOfTimeline(timelineId: string, limit: number): Promise<readonly SessionTurn[]>;
 }

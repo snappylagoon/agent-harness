@@ -6,13 +6,14 @@ import { SESSION_ROUTE } from "../../screens/sessions/paths";
 import { StateBadge } from "../subagents/StateBadge";
 import { countLabel, rollup } from "../subagents/States";
 import { useDelegates } from "../subagents/useDelegates";
+import { isArchived } from "../sessions/Edit";
 import { rowView } from "./Agents";
 
 // Shared by the Chats and Projects lists. Only the visible root reads its whole delegate tree; the disclosure is a sibling of the parent link.
 
 export function NestedChildren({ rootId, currentId, title }: { rootId: string; currentId: string | null; title: string }) {
   const query = useDelegates({ sessionId: rootId });
-  const children = (query.data ?? []).map(rowView);
+  const children = (query.data ?? []).filter((item) => !isArchived(item)).map(rowView);
   const [expanded, setExpanded] = useState(true);
   const listId = useId();
   if (query.isPending) {

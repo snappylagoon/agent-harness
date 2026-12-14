@@ -1,5 +1,6 @@
 import type { MethodResult } from "@agent-harness/client-sdk";
 
+import { isArchived } from "../sessions/Edit";
 import { formatTokens, formatUsd } from "../../lib/Format";
 import { DelegateState, DelegateStateCause, assertNever, delegateState } from "@agent-harness/client-sdk";
 
@@ -153,6 +154,14 @@ export function rollup(views: readonly AgentView[]): AgentView | null {
 export const countLabel = (count: number): string => `${count} ${count === 1 ? "sub-agent" : "sub-agents"}`;
 
 // ── order ────────────────────────────────────────────────────────────────────────
+
+/** The live children oldest first, and the archived ones (a closed session) newest first: an archived child is shown only in its lead's "Archived" group. */
+export function partitionArchived<T extends Pick<SubAgent, "createdAt" | "id" | "state">>(children: readonly T[]): { readonly live: T[]; readonly archived: T[] } {
+  return {
+    live: orderSubAgents(children.filter((child) => !isArchived(child))),
+    archived: orderSubAgents(children.filter(isArchived)).reverse(),
+  };
+}
 
 /** Oldest first (the order work was handed out in); ties by id, so two looks never swap rows. */
 export function orderSubAgents<T extends Pick<SubAgent, "createdAt" | "id">>(children: readonly T[]): T[] {

@@ -42,7 +42,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.ProjectDeleted]: PROJECT,
   [EventType.SessionProjectChanged]: PROJECT,
   [EventType.SessionCreated]: SESSION,
-  [EventType.SessionUpdated]: SESSION,
+  [EventType.SessionUpdated]: [...SESSION, keys.agents.all],
   [EventType.SessionDeleted]: [...SESSION, keys.agents.all, keys.automation.all, keys.browser.all],
   [EventType.TurnStarted]: DELEGATE,
   [EventType.TurnEnded]: TURN_ENDED,

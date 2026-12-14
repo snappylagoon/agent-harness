@@ -340,7 +340,7 @@ import type { HostDoor, HostEvent as HostPhaseEvent, HostPhase } from "./HostPha
 import { changesView, publishHostEvent } from "./methods/Changes";
 import type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
 import { eventsView, readEventsOf } from "./methods/Events";
-import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditOf, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService } from "./methods/Notifications";
+import { NOTIFICATION_PREFERENCES_ENV, answerSelfEditFor, dismissOf, filePreferences, listNotificationsOf, markSeenOf, mergePreferences, startNotificationService } from "./methods/Notifications";
 import type { AnswerSelfEditInput, DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, PresenceInput } from "./methods/Notifications";
 import { Presence } from "@agent-harness/notifications";
 import type { NotificationPreferences, NotificationService, PreferencesStore } from "@agent-harness/notifications";
@@ -2508,7 +2508,7 @@ class Host implements IHost {
   }
 
   async answerSelfEditApproval(input: AnswerSelfEditInput): Promise<void> {
-    await answerSelfEditOf(await this.bus(), input);
+    await answerSelfEditFor(this, await this.bus(), input);
   }
 
   async getNotificationSettings(): Promise<NotificationPreferences> {

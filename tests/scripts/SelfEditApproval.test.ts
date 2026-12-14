@@ -69,6 +69,17 @@ describe("requestApproval", () => {
 });
 
 describe("busApprovalChannel", () => {
+  test("a scoped approval ignores an answer without the exact request identity", async () => {
+    const bus = new MemoryBus(); const channel = busApprovalChannel(bus, () => new Promise(() => undefined));
+    let answered = false;
+    const pending = requestApproval({ bundle: RISKY, policy: POLICY, channel, now: () => AT, newId: () => "scoped", context: CONTEXT }).then(result => { answered = true; return result; });
+    await Bun.sleep(20);
+    await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { approval_id: "scoped", decision: "approve" } });
+    await Bun.sleep(20); expect(answered).toBe(false);
+    const asked = (await bus.read([EventType.SelfEditApprovalRequested], 0, 10)).events[0]!;
+    await bus.publish({ type: EventType.SelfEditApprovalAnswered, source: "host", subject: null, data: { ...asked.data, decision: "approve" } });
+    expect((await pending).approved).toBe(true);
+  });
   test("publishes the request and returns the answer of that id", async () => {
     const bus = new MemoryBus();
     const channel = busApprovalChannel(bus, () => new Promise(() => undefined));

@@ -1,7 +1,8 @@
 /** Actual short Runtime catch-up binding. Desktop ACK/admission checks remain inside the measured worker. */
 import { z } from "zod";
 import { isDeepStrictEqual } from "node:util";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { constants, copyFileSync, statSync } from "node:fs";
 import { SelfEditPhase as P } from "@agent-harness/core";
 import type { SelfEditJob } from "@agent-harness/core";
 import { managedDesktopOffer } from "@agent-harness/app/sidecar/Managed";
@@ -11,7 +12,7 @@ import type { SelfEditDriverPorts, DriverCanonicalRead, DriverRecovery } from ".
 import { runtimeWorkerEnvelopeSchema, runtimeWorkerResultSchema } from "./RuntimeWorker";
 import { runDriverRuntimeWorker, driverRuntimeSnapshot } from "./DriverRuntime";
 import { sourceWorkerFileReferenceSchema, readSourceWorkerReference, readSourceWorkerOperation, sourceWorkerOwnedPath } from "./SourceWorker";
-import { placeSwapArtifact, swapDigest } from "./SwapFiles";
+import { assertSwapFile, flushSwapFile, swapDigest } from "./SwapFiles";
 
 type Reference = { path: string; digest: string };
 type Plan = Extract<DriverRecovery, { kind: "catch_up" }>;
@@ -35,12 +36,17 @@ export function bindDriverCatchUp(input: { execution: Pick<Extract<SelfEditDrive
       const envelope = runtimeWorkerEnvelopeSchema.parse(await readSourceWorkerReference(reference));
       if (envelope.kind !== "commit_runtime" || envelope.jobId !== read.job.jobId || envelope.tenant !== read.job.tenant ||
         envelope.deploymentId !== read.job.target.deploymentId || envelope.config.digest !== execution.configuration.digest ||
-        !isDeepStrictEqual(envelope.offer, offer) || envelope.journal.digest !== plan.journal.digest || resolve(envelope.journal.path) === resolve(plan.journal.path) ||
+        !isDeepStrictEqual(envelope.offer, offer) || envelope.journal.digest !== plan.journal.digest ||
         envelope.engine.generation !== offer.generation || !isDeepStrictEqual(envelope.engine.process, offer.process)) throw new Error();
       sourceWorkerOwnedPath(join(envelope.custody.roots.deploymentRoot, "jobs", read.job.jobId), plan.journal.path);
       sourceWorkerOwnedPath(envelope.operation.directory, envelope.journal.path);
-      // Runtime retains a leaf PIN. Copy exact journal bytes so the supervisor's live append owner remains usable.
-      placeSwapArtifact(plan.journal.path, envelope.journal.path, plan.journal.digest);
+      // Exclusive creation rejects every existing leaf, including case aliases and hard links to the live journal.
+      // A retry gets a new operation-local snapshot; an existing artifact never substitutes for this copy.
+      assertSwapFile(envelope.journal.path);
+      if (swapDigest(plan.journal.path) !== plan.journal.digest) throw new Error();
+      copyFileSync(plan.journal.path, envelope.journal.path, constants.COPYFILE_EXCL);
+      flushSwapFile(envelope.journal.path);
+      if (statSync(envelope.journal.path).nlink !== 1 || swapDigest(envelope.journal.path) !== plan.journal.digest) throw new Error();
       const intent = await readSourceWorkerOperation(envelope.operation.intent, envelope.operation.directory);
       if (intent.jobId !== read.job.jobId || intent.sessionId !== read.job.sessionId || intent.attempt !== read.job.attempt) throw new Error();
       const current = await readCanonical(read.job.jobId, signal, read.job.attempt); signal.throwIfAborted();

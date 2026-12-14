@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { closeSync, existsSync, fsyncSync, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { SelfEditEventKind as E, SelfEditPhase as P, SelfEditChildState, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditCommandScope, type SelfEditTarget, type SelfEditTrialWorkspace, type SelfEditChildBinding } from "@agent-harness/core";
+import { SelfEditEventKind as E, SelfEditPhase as P, SelfEditChildState, SelfEditCommandPurpose, type SelfEditJob, type SelfEditFact, type SelfEditEvent, type SelfEditCommandScope, type SelfEditTarget, type SelfEditTrialWorkspace, type SelfEditChildBinding } from "@agent-harness/core";
 import { trustedWorktreeGit, normalizePath, listWorktrees, type GitRunner } from "@agent-harness/plugin-projects";
 import { requestApproval, type ApprovalChannel } from "./Approval";
 import { type SelfEditPolicy } from "./Policy";
@@ -45,7 +45,7 @@ export type IntegrationPorts = {
   readonly now?: () => number;
 };
 const digest = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
-export const integrationCommandDigest = (command: SelfEditCommandScope): string => digest({ argv: command.argv, timeoutMs: command.timeoutMs });
+export const integrationCommandDigest = (command: SelfEditCommandScope): string => digest({ purpose: command.purpose, argv: command.argv, timeoutMs: command.timeoutMs });
 const equalPath = (a: string, b: string) => normalizePath(a) === normalizePath(b);
 function inside(root: string, path: string): string {
   const actual = canonical(path); const rel = relative(canonical(root), actual);
@@ -201,14 +201,15 @@ export class SelfEditIntegrationAdapter {
     catch { throw new IntegrationRefused("integration_proof_missing"); }
   }
   private validateProof(job: SelfEditJob, proof: FinalCommitProof): void {
+    const gates = this.gateCommands(job);
     if ((job.phase !== P.AwaitingPromotion && job.phase !== P.Promoting) || proof.jobId !== job.jobId || proof.attempt !== job.attempt ||
       !isDeepStrictEqual(proof.target, job.target) || proof.proofId !== job.proof.proofId || proof.mergeSha !== job.proof.mergeSha || proof.treeSha !== job.proof.treeSha ||
       proof.baseSha !== job.proof.integrationBaseSha || proof.candidateSha !== job.proof.candidateSha || proof.artifactDigest !== job.proof.artifactDigest || !equalPath(proof.deploymentRoot, canonical(this.ports.deploymentRoot)) ||
       proof.review.receiptId !== job.proof.reviewId || proof.review.accepted !== true || proof.review.unresolvedFindings !== 0 ||
       !isDeepStrictEqual(proof.trialWorkspace, job.proof.trialWorkspace) || !isDeepStrictEqual(proof.finalReviewer, job.proof.finalReviewer) ||
       proof.expiresAt !== job.proof.expiresAt || this.now() >= Date.parse(proof.expiresAt) || proof.commandDigest !== digest(job.authorization.commands) ||
-      proof.authorizationDigest !== digest(job.authorization) || proof.policyDigest !== digest(this.ports.policy()) || proof.gates.length !== job.authorization.commands.length ||
-      proof.gates.some((g, i) => g.exitCode !== 0 || !g.receiptId?.trim() || g.errorCount !== 0 || g.commandDigest !== integrationCommandDigest(job.authorization.commands[i]!) || !Number.isFinite(g.durationMs) || g.durationMs < 0 || g.durationMs > job.authorization.commands[i]!.timeoutMs) ||
+      proof.authorizationDigest !== digest(job.authorization) || proof.policyDigest !== digest(this.ports.policy()) || proof.gates.length !== gates.length ||
+      proof.gates.some((g, i) => g.exitCode !== 0 || !g.receiptId?.trim() || g.errorCount !== 0 || g.commandDigest !== integrationCommandDigest(gates[i]!) || !Number.isFinite(g.durationMs) || g.durationMs < 0 || g.durationMs > gates[i]!.timeoutMs) ||
       !["approved", "auto_approved"].includes(proof.approval.decision) ||
       !Object.keys(proof.review).filter(key => key in proof && key !== "receiptId").every(key => proof.review[key as keyof IntegrationPins] === proof[key as keyof IntegrationPins])) throw new IntegrationRefused("integration_stale_proof");
     this.candidate(job, job.proof.workspace.rootPath, proof.candidateSha);
@@ -219,13 +220,19 @@ export class SelfEditIntegrationAdapter {
   private async commands(job: SelfEditJob, rootPath: string, signal?: AbortSignal): Promise<IntegrationCommandResult[]> {
     if (job.authorization.executionMode !== "trusted_same_user") throw new IntegrationRefused("integration_boundary_unavailable");
     const result: IntegrationCommandResult[] = [];
-    for (const command of job.authorization.commands) {
+    for (const command of this.gateCommands(job)) {
       await this.current(job, signal);
-      const gate = await this.bounded(Math.min(command.timeoutMs, Date.parse(job.deadline) - this.now()), signal, scoped => this.ports.run(Object.freeze({ argv: Object.freeze([...command.argv]), timeoutMs: command.timeoutMs }), this.context(job, rootPath, scoped)));
+      const gate = await this.bounded(Math.min(command.timeoutMs, Date.parse(job.deadline) - this.now()), signal, scoped => this.ports.run(Object.freeze({ purpose: command.purpose, argv: Object.freeze([...command.argv]), timeoutMs: command.timeoutMs }), this.context(job, rootPath, scoped)));
       if (!gate || gate.exitCode !== 0 || !gate.receiptId?.trim() || gate.errorCount !== 0 || gate.commandDigest !== integrationCommandDigest(command) || !Number.isFinite(gate.durationMs) || gate.durationMs < 0 || gate.durationMs > command.timeoutMs) throw new IntegrationRefused("integration_gate_failed");
       result.push({ exitCode: gate.exitCode, durationMs: gate.durationMs, receiptId: gate.receiptId, commandDigest: gate.commandDigest, errorCount: gate.errorCount });
     }
     await this.current(job, signal); return result;
+  }
+  private gateCommands(job: SelfEditJob): readonly SelfEditCommandScope[] {
+    if (job.authorization.commands.some(command => !Object.values(SelfEditCommandPurpose).includes(command.purpose))) throw new IntegrationRefused("integration_command_scope_invalid");
+    const gates = job.authorization.commands.filter(command => command.purpose === SelfEditCommandPurpose.Gate);
+    if (!gates.length) throw new IntegrationRefused("integration_gate_required");
+    return gates;
   }
   private context(job: SelfEditJob, rootPath: string, signal?: AbortSignal): IntegrationContext { return { job, rootPath, deadline: Date.parse(job.deadline), signal }; }
   private async bounded<T>(timeoutMs: number, signal: AbortSignal | undefined, work: (signal: AbortSignal) => Promise<T>): Promise<T> {

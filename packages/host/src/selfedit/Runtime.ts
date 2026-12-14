@@ -25,7 +25,10 @@ export interface SelfEditRuntime {
  * Each long-lived reader has a different connection from the parent journal and bus.
  */
 export async function createSelfEditRuntime(input: SelfEditRuntimeOptions): Promise<SelfEditRuntime> {
-  const options = { ...input, plugins: structuredClone(input.plugins), modules: Object.freeze({ ...input.modules }) };
+  const { modules, ...captured } = input;
+  let options: SelfEditRuntimeOptions;
+  try { options = { ...structuredClone(captured), modules: Object.freeze({ ...modules }) }; }
+  catch { throw new Error("self_edit_runtime_configuration_not_serializable"); }
   if (input.pluginOverrides || process.env[PLUGIN_OVERRIDES_ENV]) throw new Error("self_edit_runtime_requires_resolved_plugins");
   const storageRows = options.plugins.filter(row => row.module === "@agent-harness/plugin-storage/Storage" && row.enabled !== false);
   const url = storageRows.length === 1 ? storageRows[0]!.options?.["url"] : undefined;

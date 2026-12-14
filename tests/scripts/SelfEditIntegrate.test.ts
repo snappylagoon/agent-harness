@@ -14,6 +14,8 @@ import { NativePromotionFence, reserveSelfEditChild } from "../../scripts/selfed
 import { SelfEditSourceGit } from "../../scripts/selfedit/SourceGit";
 import { SelfEditArtifactKind } from "../../scripts/selfedit/Artifacts";
 import { publishSwapFile, swapDigest } from "../../scripts/selfedit/SwapFiles";
+import { SelfEditUsageState, SelfEditUsageUnavailable } from "@agent-harness/sessions/selfedit/Usage";
+import { usageTotals } from "@agent-harness/sessions/repositories/Usage";
 import { runSelfEditOwnedProcess, selfEditProcessIdentity } from "@agent-harness/sessions/selfedit/Process";
 import { seedSession } from "../db/support";
 import { openTestStore, until } from "../event-bus/StoreSupport";
@@ -73,6 +75,7 @@ async function fixture(bulkFiles = 0) {
   let gateRuns = 0, reviews = 0;
   const behavior = { failGate: false, rejectReview: false, corruptReview: false, throwReview: false, policyChanged: false, interrupt: "" as string, now: Date.now() };
   const ports: IntegrationPorts = { read, trialRoot: trials, proofRoot: proofs, deploymentRoot: deployment, now: () => behavior.now,
+    usage: async () => ({ state: SelfEditUsageState.Priced, costUsd: "0", totals: usageTotals(), turnIds: [binding.parentTurnId], asOfParentTurnId: binding.parentTurnId, asOfParentSeq: 0 }),
     apply: async event => {
       if (behavior.interrupt === "after_ff" && event.kind === E.BaseFastForwarded) throw new Error("fixture crash after FF");
       if (behavior.interrupt === "cancel_after_ff" && event.kind === E.BaseFastForwarded) {
@@ -111,6 +114,24 @@ async function fixture(bulkFiles = 0) {
   cleanups.push(async () => { for (const f of fences) await f.release(); await uow.rollback(); await store.close(); rmSync(root, { recursive: true, force: true }); });
   return { root, base, candidate, proofs, trials, deployment, job, service, uow, read, ports, adapter: new SelfEditIntegrationAdapter(ports), fence, acquire, behavior, counts: () => ({ gateRuns, reviews }) };
 }
+
+test.each([SelfEditUsageUnavailable.Ledger, SelfEditUsageUnavailable.Unpriced])("promotion proof refuses %s usage before approval", async reason => {
+  const f = await fixture(); let asked = 0;
+  const adapter = new SelfEditIntegrationAdapter({ ...f.ports, usage: async () => ({ state: SelfEditUsageState.Unavailable, reason }),
+    approval: { publish: async () => { asked++; }, wait: async () => "approve" } });
+  await expect(adapter.prove()).rejects.toThrow("integration_usage_unavailable");
+  expect(asked).toBe(0);
+  expect((await f.read()).phase).toBe(P.Blocked);
+}, 30000);
+
+test("priced proof preserves the exact above-cap decimal and active-parent snapshot in approval", async () => {
+  const f = await fixture(); const cost = "0.300000000000000001"; let asked: unknown;
+  const adapter = new SelfEditIntegrationAdapter({ ...f.ports, policy: () => ({ ...f.ports.policy(), maxUsd: 0.3 }),
+    usage: async () => ({ state: SelfEditUsageState.Priced, costUsd: cost, totals: usageTotals({ costUsd: cost, messages: 1 }), turnIds: ["pt"], asOfParentTurnId: "pt", asOfParentSeq: 17 }),
+    approval: { publish: async request => { asked = request; }, wait: async () => "reject" } });
+  await expect(adapter.prove()).rejects.toThrow("integration_policy_rejected");
+  expect(asked).toMatchObject({ costUsd: cost, costAsOf: { parentTurnId: "pt", parentSeq: 17, turnCount: 1 } });
+}, 30000);
 
 describe.skipIf(process.platform !== "win32")("S4 real local integration and native fences", () => {
   test.each(["valid", "companion_changed"] as const)("final script manifest pins the whole reviewed build: %s", async mode => {

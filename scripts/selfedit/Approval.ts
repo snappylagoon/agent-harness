@@ -26,7 +26,8 @@ export type ApprovalRequest = {
   approvalId: string;
   sha: string;
   gates: { id: string; status: string }[];
-  costUsd: number;
+  costUsd: number | string;
+  costAsOf?: ProofBundle["costAsOf"];
   protectedTouched: string[];
   diffStat: { files: number; insertions: number; deletions: number };
   reasons: string[];
@@ -64,6 +65,7 @@ export function requestData(request: ApprovalRequest): Record<string, unknown> {
     sha: request.sha,
     gates: request.gates,
     cost_usd: request.costUsd,
+    ...(request.costAsOf ? { cost_as_of: { parent_turn_id: request.costAsOf.parentTurnId, parent_seq: request.costAsOf.parentSeq, turn_count: request.costAsOf.turnCount } } : {}),
     protected_touched: request.protectedTouched,
     diff_stat: request.diffStat,
     reasons: request.reasons,
@@ -85,6 +87,7 @@ export async function requestApproval(deps: ApprovalDeps): Promise<ApprovalOutco
       sha: bundle.sha,
       gates: bundle.gates.map((gate) => ({ id: gate.id, status: gate.status })),
       costUsd: bundle.costUsd,
+      ...(bundle.costAsOf ? { costAsOf: bundle.costAsOf } : {}),
       protectedTouched: bundle.protectedTouched,
       diffStat: { files: bundle.diffStat.files, insertions: bundle.diffStat.insertions, deletions: bundle.diffStat.deletions },
       reasons: result.reasons,

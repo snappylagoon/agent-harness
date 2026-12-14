@@ -66,6 +66,20 @@ function bundle(over: Partial<ProofBundle> = {}, diff: Partial<ProofBundle["diff
 
 describe("evaluate", () => {
   test.each([
+    ["0.300000000000000001", 0.3, PolicyDecision.NeedsUser],
+    ["0.3", 0.3, PolicyDecision.AutoApprove],
+    ["9007199254740993", 9007199254740992, PolicyDecision.NeedsUser],
+    ["0.000000100000000001", 1e-7, PolicyDecision.NeedsUser],
+    ["0.0000001", 1e-7, PolicyDecision.AutoApprove],
+    ["1000000000000000000000", 1e21, PolicyDecision.AutoApprove],
+    ["invalid", 5, PolicyDecision.NeedsUser],
+    [Number.NaN, 5, PolicyDecision.NeedsUser],
+    [Number.POSITIVE_INFINITY, 5, PolicyDecision.NeedsUser],
+    [-1, 5, PolicyDecision.NeedsUser],
+  ] as const)("exact cost %s against cap %s", (costUsd, maxUsd, decision) => {
+    expect(evaluate({ ...policy, maxUsd }, bundle({ costUsd })).decision).toBe(decision);
+  });
+  test.each([
     ["a small docs and tests change", bundle(), PolicyDecision.AutoApprove, ""],
     ["a protected file in the diff", bundle({}, { paths: ["docs/a.md", "tests/guards/x.ts"] }), PolicyDecision.NeedsUser, "protected files touched"],
     ["the policy file itself", bundle({}, { paths: ["config/self-edit.policy.yaml"] }), PolicyDecision.NeedsUser, "protected files touched"],

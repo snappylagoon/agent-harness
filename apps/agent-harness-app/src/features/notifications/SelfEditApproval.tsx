@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { useClient } from "../../client/ClientProvider";
 import { SELF_EDIT_EVENTS } from "./Notifications";
+import { formatUsd } from "../../lib/Format";
 
 // The self-edit approval card (docs/SELF_EDIT.md, "Approval"): a promotion that the policy cannot approve on its own publishes `self_edit.approval_requested`;
 // this window keeps the open requests (replayed from the start of the log, so a window opened late still sees them), shows each as a card in the inbox with
@@ -13,7 +14,8 @@ export type PendingApproval = {
   readonly approvalId: string;
   readonly sha: string;
   readonly gates: readonly { readonly id: string; readonly status: string }[];
-  readonly costUsd: number;
+  readonly costUsd: number | string;
+  readonly costIsSnapshot?: boolean;
   readonly protectedTouched: readonly string[];
   readonly diffStat: { readonly files: number; readonly insertions: number; readonly deletions: number };
   readonly reasons: readonly string[];
@@ -35,11 +37,14 @@ const strings = (value: unknown): string[] => list(value).filter((one): one is s
 export function requestOf(data: Record<string, unknown>): PendingApproval | null {
   const stat = (data["diff_stat"] ?? {}) as Record<string, unknown>;
   if (typeof data["approval_id"] !== "string" || typeof data["sha"] !== "string") return null;
+  const cost = data["cost_usd"];
+  if ((typeof cost !== "string" && typeof cost !== "number") || (typeof cost === "number" && (!Number.isFinite(cost) || cost < 0))) return null;
   return {
     approvalId: data["approval_id"],
     sha: data["sha"],
     gates: list(data["gates"]).map((one) => ({ id: String((one as Record<string, unknown>)["id"]), status: String((one as Record<string, unknown>)["status"]) })),
-    costUsd: Number(data["cost_usd"] ?? 0),
+    costUsd: cost,
+    ...(data["cost_as_of"] ? { costIsSnapshot: true } : {}),
     protectedTouched: strings(data["protected_touched"]),
     diffStat: { files: Number(stat["files"] ?? 0), insertions: Number(stat["insertions"] ?? 0), deletions: Number(stat["deletions"] ?? 0) },
     reasons: strings(data["reasons"]),
@@ -103,7 +108,7 @@ export function ApprovalCard({ request, onAnswer }: { request: PendingApproval; 
         <span>
           Diff: {request.diffStat.files} file(s), +{request.diffStat.insertions} -{request.diffStat.deletions}
         </span>
-        <span>Cost: ${request.costUsd.toFixed(2)}</span>
+        <span>{request.costIsSnapshot ? "Recorded cost so far" : "Cost"}: {formatUsd(request.costUsd)}</span>
         {request.protectedTouched.length === 0 ? null : <span>Protected files: {request.protectedTouched.join(", ")}</span>}
         <ul className="list-disc pl-4 text-muted-foreground">
           {request.reasons.map((reason) => (

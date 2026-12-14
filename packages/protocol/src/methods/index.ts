@@ -1,6 +1,6 @@
 import type { MethodDef } from "../Method";
 import { selfEdit } from "./SelfEdit";
-export { selfEdit, SelfEditCreate, SelfEditStatus, SelfEditExecutionMode } from "./SelfEdit";
+export { selfEdit, SelfEditCreate, SelfEditStatus, SelfEditExecutionMode, SelfEditCommandPurpose } from "./SelfEdit";
 import { admin } from "./Admin";
 import { automation } from "./Automation";
 import { agents } from "./Agents";

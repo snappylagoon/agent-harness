@@ -47,7 +47,10 @@ async function fixture() {
   const job: SelfEditJob = { jobId, requestId: randomUUID(), tenant: "default", callerId: ann.id, sessionId: session.id, issueId: "i", attempt: 1, revision: 0,
     deadline: new Date(Date.now() + 120000).toISOString(), leaseGeneration: 0, leaseReceiptId: null, appliedEventIds: [],
     target: { repoIdentity: git(["rev-parse", "--path-format=absolute", "--git-common-dir"], base), baseCheckout: base, baseRef: "refs/heads/main", capturedBaseSha, deploymentId: "fixture-deployment", deployedBuildId: "fixture-old" },
-    authorization: { worktree: true, envCopy: false, localMerge: true, restart: true, executionMode: "trusted_same_user", commands: [{ argv: [process.execPath, "--no-env-file", gate], timeoutMs: 10000 }] },
+    authorization: { worktree: true, envCopy: false, localMerge: true, restart: true, executionMode: "trusted_same_user", commands: [
+      { purpose: "candidate", argv: ["git", "commit", "-qm", "candidate-only-commit"], timeoutMs: 10000 },
+      { purpose: "gate", argv: [process.execPath, "--no-env-file", gate], timeoutMs: 10000 },
+    ] },
     phase: P.Integrating, candidate: { workspace: { workspaceId: "w", rootPath: candidate, branch: "candidate", receiptId: "prepared" }, candidateSha, builder: binding, reviewer: { ...binding, childSessionId: "reviewer" } } };
   await uow.selfEditJobs.add(job); await uow.commit();
   const service = new SelfEditJobsService({ uow, tenant: "default", access: new OwnerOnly("default") });
@@ -96,6 +99,7 @@ describe.skipIf(process.platform !== "win32")("S4 real local integration and nat
   test("detached final commit is built/reviewed exactly, then FF updates ref, index and source outcome once", async () => {
     const f = await fixture(); const original = git(["rev-parse", "HEAD"], f.base);
     const proof = await f.adapter.prove();
+    expect(proof.gates).toHaveLength(1);
     expect(git(["rev-parse", "HEAD"], f.base)).toBe(original);
     expect(proof.mergeSha).not.toBe(f.job.phase === P.Integrating ? f.job.candidate.candidateSha : "");
     expect(proof.artifactDigest).toBe(createHash("sha256").update(readFileSync(proof.artifactPath)).digest("hex"));

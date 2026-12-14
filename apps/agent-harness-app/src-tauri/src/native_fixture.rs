@@ -192,12 +192,7 @@ mod record {
 }
 #[cfg(all(windows, debug_assertions))]
 fn script_directory(path:&Path)->io::Result<String>{
-    let value=path.to_str().ok_or_else(failure)?;
-    let normalized=value.strip_prefix("\\\\?\\").unwrap_or(value);
-    let script=PathBuf::from(normalized);
-    crate::reviewed_artifact::safe_absolute(&script)?;
-    if script.canonicalize()?!=path.canonicalize()?{return Err(failure())}
-    Ok(normalized.into())
+    crate::desktop_bootstrap::script_directory(path)
 }
 #[cfg(all(windows, debug_assertions))]
 fn private_child(raw_root:&Path,root:&Path,path:&Path)->io::Result<PathBuf>{

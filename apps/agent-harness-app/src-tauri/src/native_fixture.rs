@@ -5,6 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 const FLAG: &str = "--managed-desktop-fixture";
+#[cfg(all(test,windows,debug_assertions))]
+#[path="../../../../tests/scripts/fixtures/WindowsReparse.rs"]mod fixture_reparse;
 fn scoped_path(root: &Path, path: &Path) -> bool {
     path.is_absolute()
         && path.starts_with(root)
@@ -29,22 +31,24 @@ fn requested(args: &[std::ffi::OsString], debug: bool) -> io::Result<Option<Path
 }
 pub(crate) struct Selection {
     pub state: NativeDesktopState,
-    pub fixture: bool,
+    pub window: Option<FixtureWindow>,
+}
+pub(crate) struct FixtureWindow {pub data_directory:PathBuf,pub debug_port:Option<u16>}
+fn fixture_window(profile:PathBuf,debug_port:Option<u16>,global_override:bool)->io::Result<FixtureWindow>{
+    if global_override||debug_port.is_some_and(|port|port<1024){return Err(failure())}Ok(FixtureWindow{data_directory:profile,debug_port})
 }
 pub(crate) fn select() -> io::Result<Selection> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let Some(path) = requested(&args, cfg!(debug_assertions))? else {
         return Ok(Selection {
             state: NativeDesktopState::default(),
-            fixture: false,
+            window: None,
         });
     };
     #[cfg(all(windows, debug_assertions))]
     {
-        return Ok(Selection {
-            state: load(&path)?,
-            fixture: true,
-        });
+        let(state,window)=load(&path)?;
+        return Ok(Selection {state,window:Some(window)});
     }
     #[cfg(not(all(windows, debug_assertions)))]
     {
@@ -72,6 +76,9 @@ mod record {
         pub assets: Vec<crate::desktop_bootstrap::ScriptAsset>,
     }
     #[derive(Deserialize)]
+    #[serde(tag="kind",deny_unknown_fields)]
+    pub enum Acceptance { #[serde(rename="cleanup_probe")] CleanupProbe{directory:PathBuf} }
+    #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     pub struct Install {
         pub version: u32,
@@ -82,6 +89,10 @@ mod record {
         pub driver: Script,
         pub engine: Script,
         pub build_id: String,
+        #[serde(default)]
+        pub acceptance: Option<Acceptance>,
+        #[serde(default)]
+        pub debug_port:Option<u16>,
     }
     impl Script {
         pub fn installation(self) -> crate::desktop_bootstrap::ScriptInstall {
@@ -100,11 +111,31 @@ mod record {
     }
 }
 #[cfg(all(windows, debug_assertions))]
-fn load(path: &Path) -> io::Result<NativeDesktopState> {
+fn script_directory(path:&Path)->io::Result<String>{
+    let value=path.to_str().ok_or_else(failure)?;
+    let normalized=value.strip_prefix("\\\\?\\").unwrap_or(value);
+    let script=PathBuf::from(normalized);
+    crate::reviewed_artifact::safe_absolute(&script)?;
+    if script.canonicalize()?!=path.canonicalize()?{return Err(failure())}
+    Ok(normalized.into())
+}
+#[cfg(all(windows, debug_assertions))]
+fn private_child(raw_root:&Path,root:&Path,path:&Path)->io::Result<PathBuf>{
+    use crate::{reviewed_artifact::safe_absolute,supervisor::windows_owner::{create_restricted_root,verify_restricted_root}};
+    if !scoped_path(raw_root,path){return Err(failure())}
+    let parent=path.parent().ok_or_else(failure)?;safe_absolute(parent)?;
+    if !parent.canonicalize()?.starts_with(root){return Err(failure())}
+    if !path.exists(){create_restricted_root(path)?;}
+    safe_absolute(path)?;let result=path.canonicalize()?;
+    if !result.starts_with(root)||result==root{return Err(failure())}
+    verify_restricted_root(&result)?;Ok(result)
+}
+#[cfg(all(windows, debug_assertions))]
+fn load(path: &Path) -> io::Result<(NativeDesktopState,FixtureWindow)> {
     use crate::{
         reviewed_artifact::{safe_absolute, ReviewedArtifact},
         supervisor::windows_owner::{
-            create_restricted_root, verify_private_file, verify_restricted_root,
+            verify_private_file, verify_restricted_root,
         },
     };
     use std::{fs::OpenOptions, io::Read, os::windows::fs::OpenOptionsExt};
@@ -121,6 +152,8 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     let mut bytes = Vec::new();
     file.read_to_end(&mut bytes)?;
     let record: record::Install = serde_json::from_slice(&bytes).map_err(|_| failure())?;
+    let overridden=std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some()||std::env::var_os("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS").is_some();
+    if overridden{return Err(failure())}
     if record.version != 1 || record.build_id.is_empty() || record.build_id.len() > 128 {
         return Err(failure());
     }
@@ -130,37 +163,28 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
     if path.parent().ok_or_else(failure)?.canonicalize()? != root {
         return Err(failure());
     }
-    let scoped = |path: &Path| -> io::Result<PathBuf> {
-        if !scoped_path(&record.root, path) {
-            return Err(failure());
-        }
-        if !path.exists() {
-            create_restricted_root(path)?;
-        }
-        safe_absolute(path)?;
-        let result = path.canonicalize()?;
-        if !result.starts_with(&root) || result == root {
-            return Err(failure());
-        }
-        verify_restricted_root(&result)?;
-        Ok(result)
-    };
+    let scoped = |path: &Path| private_child(&record.root,&root,path);
     let source = scoped(&record.source_root)?;
     let profile = scoped(&record.profile_root)?;
     let data = scoped(&record.root.join("data"))?;
     let deployment = scoped(&record.root.join("deployment"))?;
     let working = scoped(&record.root.join("deployment/work"))?;
-    for (name, expected) in [
-        ("AGENT_HARNESS_DATA_DIR", &data),
-        ("WEBVIEW2_USER_DATA_FOLDER", &profile),
-    ] {
+    for (name, expected) in [("AGENT_HARNESS_DATA_DIR", &data)] {
         let supplied = std::env::var_os(name).ok_or_else(failure)?;
         if PathBuf::from(supplied).canonicalize()? != *expected {
             return Err(failure());
         }
     }
     let engine_data = scoped(&record.root.join("data/engine"))?;
-    NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
+    let mut engine_args=vec!["--data".into(),script_directory(&engine_data)?,"--host".into(),"127.0.0.1".into(),"--port".into(),"0".into()];
+    if let Some(record::Acceptance::CleanupProbe{directory})=record.acceptance{
+        if !scoped_path(&record.root.join("data/engine"),&directory){return Err(failure())}
+        let directory=scoped(&directory)?;
+        if !directory.starts_with(&engine_data)||directory==engine_data{return Err(failure())}
+        engine_args.extend(["--browser-acceptance-mode".into(),"cleanup_probe".into(),"--browser-acceptance-dir".into(),script_directory(&directory)?]);
+    }
+    let window=fixture_window(PathBuf::from(script_directory(&profile)?),record.debug_port,overridden)?;
+    let state=NativeDesktopState::reviewed(crate::desktop_bootstrap::DesktopInstall {
         helper: ReviewedArtifact {
             path: record.helper.program,
             digest: record.helper.digest,
@@ -170,16 +194,9 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         source_root: source,
         deployment_root: deployment,
         working_directory: working,
-        engine_args: vec![
-            "--data".into(),
-            engine_data.to_str().ok_or_else(failure)?.into(),
-            "--host".into(),
-            "127.0.0.1".into(),
-            "--port".into(),
-            "0".into(),
-        ],
+        engine_args,
         build_id: record.build_id,
-    })
+    })?;Ok((state,window))
 }
 #[cfg(test)]
 mod tests {
@@ -191,6 +208,11 @@ mod tests {
         assert!(requested(&args, false).is_err());
         assert!(requested(&args, true).unwrap().is_some());
         assert!(requested(&[FLAG.into(), "relative.json".into()], true).is_err());
+    }
+    #[test]fn main_window_profile_and_debugging_refuse_global_overrides(){
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),false).is_ok());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(12345),true).is_err());
+        assert!(fixture_window(PathBuf::from("C:/task/profile"),Some(0),false).is_err());
     }
     #[test]
     fn scoped_paths_refuse_escape_before_creating_any_directory() {
@@ -207,6 +229,31 @@ mod tests {
             r#"{"program":"C:/p.exe","digest":"a","capability":"foreign"}"#
         )
         .is_err());
+        assert!(serde_json::from_str::<record::Acceptance>(r#"{"kind":"model","directory":"C:/task/data"}"#).is_err());
+        assert!(serde_json::from_str::<record::Acceptance>(r#"{"kind":"cleanup_probe","directory":"C:/task/data/probe","environment":{}}"#).is_err());
+        assert!(serde_json::from_str::<record::Acceptance>(r#"{"kind":"cleanup_probe","directory":"C:/task/data/probe"}"#).is_ok());
         assert!(serde_json::from_str::<record::Script>(r#"{"program":"C:/bun.exe","programDigest":"a","script":"C:/engine.js","scriptDigest":"b"}"#).is_err());
+    }
+    #[cfg(all(windows,debug_assertions))]
+    #[test]
+    fn private_children_reject_junction_parent_before_creating_outside(){
+        use crate::supervisor::windows_owner::create_restricted_root;
+        let base=PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../work/self-edit-supervisor").canonicalize().unwrap();
+        let command_base=PathBuf::from(base.to_string_lossy().trim_start_matches("\\\\?\\"));
+        let suffix=format!("{}-{}",std::process::id(),std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos());
+        let root=command_base.join(format!("native-selector-{suffix}"));let outside=command_base.join(format!("native-selector-outside-{suffix}"));
+        create_restricted_root(&root).unwrap();create_restricted_root(&outside).unwrap();let link=root.join("link");
+        let result=std::panic::catch_unwind(||{
+            let canonical=root.canonicalize().unwrap();
+            let owned=private_child(&root,&canonical,&root.join("owned")).unwrap();
+            let serialized=script_directory(&owned).unwrap();assert!(!serialized.starts_with("\\\\?\\"));assert_eq!(PathBuf::from(serialized).canonicalize().unwrap(),owned);
+            assert!(private_child(&root,&canonical,&outside.join("refused")).is_err());
+            create_restricted_root(&link).unwrap();assert!(fixture_reparse::set(&link,&outside).unwrap());
+            assert!(private_child(&root,&canonical,&link.join("refused")).is_err());
+            assert!(!outside.join("refused").exists());
+        });
+        if link.exists(){std::fs::remove_dir(&link).unwrap();}
+        for owned in [&root,&outside]{assert_eq!(owned.parent().unwrap().canonicalize().unwrap(),base);std::fs::remove_dir_all(owned).unwrap();}
+        if let Err(error)=result{std::panic::resume_unwind(error)}
     }
 }

@@ -82,7 +82,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "tenant admin (configuration)", scope: Scope.ConfigAdmin, methods: "config.doctor, session_types.settings.update, restore, marketplace.*, mcp.servers.*, agents.save, delete, import, prompts.*, model_catalogue.*, commands.save, delete, import, skills.put, versions.*, ui.plugins.*" },
   { access: "view (traces)", scope: Scope.TracesRead, methods: "traces.*" },
   { access: "view (jobs)", scope: Scope.JobsRead, methods: "jobs.list, get, watch" },
-  { access: "view (events of the sessions the caller may view, and the host's own events)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
+  { access: "view (events of the sessions the caller may view; the scope of the event type too: EVENT_TYPE_SCOPES)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
   { access: "view (the inbox of the sessions the caller may view, the preferences)", scope: Scope.NotificationsRead, methods: "notifications.list, notifications.settings.get" },
   { access: "none (the inbox and the preferences of the host; presence is the client own)", scope: Scope.NotificationsWrite, methods: "notifications.mark_seen, dismiss, settings.set; presence.set" },
   { access: "view (a project and its repos)", scope: Scope.ProjectsRead, methods: "projects.get, list; projects.repos.list; projects.people.list; projects.workspaces.list" },
@@ -96,3 +96,39 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "operator", scope: Scope.AdminOperator, methods: "admin.*, host.events; self_edit.create, cancel, retry" },
   { access: "any caller (a call of a model, spent from the token's limits)", scope: Scope.ModelsCall, methods: "/api/v1/chat/completions, /api/v1/responses, /api/v1/messages, /api/v1/embeddings, /api/v1/rerank, /api/v1/models, /api/v1/models/{author}/{slug}/endpoints, /api/v1/generation, /api/v1/generation/content, /api/v1/systemone, /api/alpha/decisions (HTTP routes, not catalogue methods)" },
 ];
+
+/**
+ * The scope an event type needs besides `events:read` (`events.subscribe`, `events.read`): the first row whose pattern matches. A pattern is an exact
+ * type or `prefix.*` (every type that starts with `prefix.`). A type no row names (the plugin metadata) needs `events:read` alone. A token with `*`
+ * holds every scope.
+ */
+export const EVENT_TYPE_SCOPES: readonly { readonly pattern: string; readonly scope: ScopeName }[] = [
+  { pattern: "session.project_changed", scope: Scope.ProjectsRead },
+  { pattern: "host.restarting", scope: Scope.EventsRead },
+  { pattern: "issue.*", scope: Scope.IssuesRead },
+  { pattern: "project.*", scope: Scope.ProjectsRead },
+  { pattern: "session.*", scope: Scope.SessionsRead },
+  { pattern: "turn.*", scope: Scope.SessionsRead },
+  { pattern: "turn_queue.*", scope: Scope.SessionsRead },
+  { pattern: "turn_changes.*", scope: Scope.SessionsRead },
+  { pattern: "delegate.*", scope: Scope.SessionsRead },
+  { pattern: "approval.*", scope: Scope.ApprovalsRead },
+  { pattern: "job.*", scope: Scope.JobsRead },
+  { pattern: "memory.*", scope: Scope.MemoryRead },
+  { pattern: "notification.*", scope: Scope.NotificationsRead },
+  { pattern: "webhook.*", scope: Scope.WebhooksRead },
+  { pattern: "automation.*", scope: Scope.AutomationRead },
+  { pattern: "browser.*", scope: Scope.BrowserRead },
+  { pattern: "self_edit.*", scope: Scope.AdminOperator },
+  { pattern: "host.*", scope: Scope.AdminOperator },
+];
+
+/** The scope an event type (or a literal type name) needs besides `events:read`. */
+export function eventTypeScope(type: string): ScopeName {
+  for (const row of EVENT_TYPE_SCOPES) {
+    if (row.pattern.endsWith(".*") ? type.startsWith(row.pattern.slice(0, -1)) : type === row.pattern) {
+      return row.scope;
+    }
+  }
+  return Scope.EventsRead;
+}

@@ -119,4 +119,28 @@ describe("self-edit transitions", () => {
     expect(nextSelfEditState(first.job, e)).toEqual({ accepted: true, duplicate: true, job: first.job });
     expect(nextSelfEditState(first.job, event(first.job, { kind: E.BuilderBound, payload: { ...binding, childSessionId: "different" } })).accepted).toBe(false);
   });
+  test.each([
+    [1, P.Preparing], [2, P.Editing], [3, P.Verifying], [4, P.Verifying], [5, P.Integrating], [6, P.Integrating], [7, P.Integrating],
+  ] as const)("stopped checkpoint %i retries only after durable reconciliation into %s", (i, phase) => {
+    const job = advance(i); const failed = nextSelfEditState(job, event(job, { kind: E.StepFailed, payload: { failureCode: "fixture_failed" } }));
+    if (!failed.accepted) throw Error();
+    expect(nextSelfEditState(failed.job, event(failed.job, { kind: E.RetryRequested, payload: {} })).accepted).toBe(false);
+    const stopped = nextSelfEditState(failed.job, event(failed.job, { kind: E.EffectsReconciled, payload: { receiptId: "stopped-owner" } }));
+    if (!stopped.accepted) throw Error();
+    const retry = nextSelfEditState(stopped.job, event(stopped.job, { kind: E.RetryRequested, payload: {} }));
+    expect(retry.accepted && retry.job).toMatchObject({ phase, attempt: 2, authorization: job.authorization });
+    if (retry.accepted) { expect("proof" in retry.job).toBe(false); expect(nextSelfEditState(retry.job, event(job, path[0]!, "late-result")).accepted).toBe(false); }
+  });
+  test.each(["merged", "unchanged", "unknown"] as const)("source reconciliation records %s with a new fenced owner", outcome => {
+    const job = advance(8);
+    expect(nextSelfEditState(job, event(job, { kind: E.SourceReconciled, payload: { outcome, receiptId: "observed", leaseGeneration: job.leaseGeneration, leaseReceiptId: "native-owner" } })).accepted).toBe(false);
+    const result = nextSelfEditState(job, event(job, { kind: E.SourceReconciled, payload: { outcome, receiptId: "observed", leaseGeneration: job.leaseGeneration + 1, leaseReceiptId: "native-owner" } }));
+    expect(result.accepted && result.job.phase).toBe(outcome === "merged" ? P.Handoff : outcome === "unknown" ? P.RecoveryRequired : P.Blocked);
+    if (result.accepted && outcome === "unknown") expect(selfEditSourceMerged(result.job)).toBeNull();
+  });
+  test("a promotion intent cannot be cleared by a generic stopped-effect receipt", () => {
+    const job = advance(8); const failed = nextSelfEditState(job, event(job, { kind: E.StepFailed, payload: { failureCode: "uncertain_ff" } }));
+    if (!failed.accepted) throw Error();
+    expect(nextSelfEditState(failed.job, event(failed.job, { kind: E.EffectsReconciled, payload: { receiptId: "stopped" } })).accepted).toBe(false);
+  });
 });

@@ -19,6 +19,7 @@ export const SelfEditEventKind = {
   HealthAndRebindAccepted: "health_and_rebind_accepted", OldHealthAndRebindAccepted: "old_health_and_rebind_accepted",
   StepFailed: "step_failed", CancelRequested: "cancel_requested", CancellationVerified: "cancellation_verified",
   BuilderBound: "builder_bound", ReviewerBound: "reviewer_bound",
+  EffectsReconciled: "effects_reconciled", SourceReconciled: "source_reconciled",
   RetryRequested: "retry_requested", RollbackFailed: "rollback_failed",
 } as const;
 export type SelfEditEventKind = (typeof SelfEditEventKind)[keyof typeof SelfEditEventKind];
@@ -66,11 +67,14 @@ export type SelfEditState =
   | { readonly phase: typeof SelfEditPhase.AwaitingPromotion | typeof SelfEditPhase.Promoting; readonly proof: SelfEditProof }
   | { readonly phase: typeof SelfEditPhase.Handoff; readonly source: SelfEditSource }
   | { readonly phase: typeof SelfEditPhase.Draining | typeof SelfEditPhase.Activating | typeof SelfEditPhase.Checking | typeof SelfEditPhase.RollingBack; readonly runtime: SelfEditRuntime }
-  | { readonly phase: typeof SelfEditPhase.Blocked; readonly checkpoint: SelfEditCheckpoint; readonly failureCode: string }
+  | { readonly phase: typeof SelfEditPhase.Blocked; readonly checkpoint: SelfEditCheckpoint; readonly failureCode: string; readonly retry: SelfEditRetry }
   | { readonly phase: typeof SelfEditPhase.Cancelling; readonly checkpoint: SelfEditCheckpoint }
-  | { readonly phase: typeof SelfEditPhase.Completed | typeof SelfEditPhase.RolledBack | typeof SelfEditPhase.RecoveryRequired; readonly sourceMerged: true; readonly resultReceiptId: string }
+  | { readonly phase: typeof SelfEditPhase.Completed | typeof SelfEditPhase.RolledBack; readonly sourceMerged: true; readonly resultReceiptId: string }
+  | { readonly phase: typeof SelfEditPhase.RecoveryRequired; readonly sourceMerged: boolean | null; readonly resultReceiptId: string }
   | { readonly phase: typeof SelfEditPhase.Cancelled; readonly sourceMerged: boolean; readonly resultReceiptId: string };
 export type SelfEditCheckpoint = Exclude<SelfEditState, { phase: "blocked" | "cancelling" | "completed" | "cancelled" | "rolled_back" | "recovery_required" }>;
+export type SelfEditRetryCheckpoint = Extract<SelfEditCheckpoint, { phase: "requested" | "preparing" | "editing" | "verifying" | "integrating" }>;
+export type SelfEditRetry = { readonly kind: "reconciliation_required" } | { readonly kind: "ready"; readonly receiptId: string; readonly checkpoint: SelfEditRetryCheckpoint };
 export type SelfEditJob = SelfEditIdentity & SelfEditState;
 type Fact<K extends SelfEditEventKind, P = Record<never, never>> = { readonly kind: K; readonly payload: P };
 export type SelfEditFact =
@@ -88,6 +92,8 @@ export type SelfEditFact =
   | Fact<"health_and_rebind_accepted" | "old_health_and_rebind_accepted" | "rollback_failed", { readonly resultReceiptId: string }>
   | Fact<"cancellation_verified", { readonly resultReceiptId: string; readonly sourceMerged: boolean }>
   | Fact<"step_failed", { readonly failureCode: string }>
+  | Fact<"effects_reconciled", { readonly receiptId: string }>
+  | Fact<"source_reconciled", { readonly outcome: "merged" | "unchanged" | "unknown"; readonly receiptId: string; readonly leaseGeneration: number; readonly leaseReceiptId: string }>
   | Fact<"cancel_requested"> | Fact<"retry_requested">;
 export type SelfEditEvent = SelfEditFact & {
   readonly eventId: string; readonly jobId: string; readonly attempt: number; readonly expectedRevision: number;
@@ -122,6 +128,8 @@ const payloadSchemas: Record<SelfEditEventKind, z.ZodType> = {
   [SelfEditEventKind.RollbackFailed]: resultReceipt,
   [SelfEditEventKind.CancellationVerified]: z.strictObject({ resultReceiptId: receipt, sourceMerged: z.boolean() }),
   [SelfEditEventKind.StepFailed]: z.strictObject({ failureCode: z.string().regex(/^[a-z][a-z0-9_]{0,127}$/) }),
+  [SelfEditEventKind.EffectsReconciled]: z.strictObject({ receiptId: receipt }),
+  [SelfEditEventKind.SourceReconciled]: z.strictObject({ outcome: z.enum(["merged", "unchanged", "unknown"]), receiptId: receipt, leaseGeneration: z.number().int().positive(), leaseReceiptId: receipt }),
   [SelfEditEventKind.CancelRequested]: empty, [SelfEditEventKind.RetryRequested]: empty,
 };
 export function selfEditTerminal(phase: SelfEditPhase): boolean {
@@ -144,7 +152,7 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
   event = { ...event, payload: parsed.data } as SelfEditEvent;
   if (!event.eventId.trim() || event.attempt !== job.attempt || event.expectedRevision !== job.revision || event.leaseGeneration !== job.leaseGeneration) return { accepted: false, reason: "stale" };
   const recovery = [SelfEditEventKind.StepFailed, SelfEditEventKind.CancelRequested, SelfEditEventKind.CancellationVerified,
-    SelfEditEventKind.RollbackFailed, SelfEditEventKind.OldHealthAndRebindAccepted];
+    SelfEditEventKind.RollbackFailed, SelfEditEventKind.OldHealthAndRebindAccepted, SelfEditEventKind.EffectsReconciled, SelfEditEventKind.SourceReconciled];
   if (Date.parse(event.occurredAt) >= Date.parse(job.deadline) && !recovery.some(kind => kind === event.kind)) return { accepted: false, reason: "expired" };
   let state: SelfEditState | undefined;
   let attempt = job.attempt;
@@ -223,7 +231,8 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       if (job.phase === SelfEditPhase.Draining || job.phase === SelfEditPhase.Activating || job.phase === SelfEditPhase.Checking) state = { phase: SelfEditPhase.RollingBack, runtime: job.runtime };
       else if (!selfEditTerminal(job.phase) && job.phase !== SelfEditPhase.RollingBack && (job.phase !== SelfEditPhase.Cancelling || event.kind === SelfEditEventKind.StepFailed)) {
         const checkpoint: SelfEditCheckpoint = job.phase === SelfEditPhase.Blocked || job.phase === SelfEditPhase.Cancelling ? job.checkpoint : checkpointOf(job);
-        state = event.kind === SelfEditEventKind.StepFailed ? { phase: SelfEditPhase.Blocked, checkpoint, failureCode: event.payload.failureCode } : { phase: SelfEditPhase.Cancelling, checkpoint };
+        state = event.kind === SelfEditEventKind.StepFailed ? { phase: SelfEditPhase.Blocked, checkpoint, failureCode: event.payload.failureCode,
+          retry: checkpoint.phase === SelfEditPhase.Requested ? { kind: "ready", receiptId: "no_effects", checkpoint } : { kind: "reconciliation_required" } } : { phase: SelfEditPhase.Cancelling, checkpoint };
       }
       break;
     case SelfEditEventKind.CancellationVerified:
@@ -234,17 +243,49 @@ export function nextSelfEditState(job: SelfEditJob, event: SelfEditEvent): SelfE
       }
       break;
     case SelfEditEventKind.RetryRequested:
-      // Reconcile and fence the prior effect owner before accepting retry. Start at requested so stale proof cannot be reused.
-      if (job.phase === SelfEditPhase.Blocked && job.checkpoint.phase === SelfEditPhase.Requested) {
+      if (job.phase === SelfEditPhase.Blocked && job.retry.kind === "ready") {
         if (Date.parse(event.occurredAt) >= Date.parse(job.deadline)) return { accepted: false, reason: "expired" };
-        state = { phase: SelfEditPhase.Requested }; attempt++;
+        state = job.retry.checkpoint; attempt++;
       }
       break;
+    case SelfEditEventKind.EffectsReconciled:
+      if (job.phase === SelfEditPhase.Blocked && job.retry.kind === "reconciliation_required") {
+        const checkpoint = safeRetryCheckpoint(job.checkpoint);
+        if (checkpoint) state = { phase: SelfEditPhase.Blocked, checkpoint: job.checkpoint, failureCode: job.failureCode,
+          retry: { kind: "ready", receiptId: event.payload.receiptId, checkpoint } };
+      }
+      break;
+    case SelfEditEventKind.SourceReconciled: {
+      const source = job.phase === SelfEditPhase.Promoting ? job : job.phase === SelfEditPhase.Blocked && job.checkpoint.phase === SelfEditPhase.Promoting ? job.checkpoint : null;
+      if (!source || event.payload.leaseGeneration <= job.leaseGeneration) break;
+      leaseGeneration = event.payload.leaseGeneration; leaseReceiptId = event.payload.leaseReceiptId;
+      if (event.payload.outcome === "merged") state = { phase: SelfEditPhase.Handoff, source: { ...source.proof, sourceMergeReceiptId: event.payload.receiptId } };
+      else if (event.payload.outcome === "unknown") state = { phase: SelfEditPhase.RecoveryRequired, sourceMerged: null, resultReceiptId: event.payload.receiptId };
+      else {
+        const checkpoint: SelfEditRetryCheckpoint = { phase: SelfEditPhase.Integrating, candidate: reviewedCandidateOf(source.proof) };
+        state = { phase: SelfEditPhase.Blocked, checkpoint, failureCode: "promotion_not_applied", retry: { kind: "ready", receiptId: event.payload.receiptId, checkpoint } };
+      }
+      break;
+    }
     default: { const exhaustive: never = event; return exhaustive; }
   }
   if (!state) return { accepted: false, reason: "invalid_transition" };
   const { phase: _phase, ...identity } = identityOf(job);
   return { accepted: true, duplicate: false, job: { ...identity, ...state, attempt, leaseGeneration, leaseReceiptId, revision: job.revision + 1, appliedEventIds: [...job.appliedEventIds, event.eventId] } };
+}
+function reviewedCandidateOf(value: SelfEditReviewedCandidate): SelfEditReviewedCandidate {
+  const { workspace, candidateSha, builder, reviewer } = value; return { workspace, candidateSha, builder, reviewer };
+}
+function safeRetryCheckpoint(checkpoint: SelfEditCheckpoint): SelfEditRetryCheckpoint | null {
+  switch (checkpoint.phase) {
+    case SelfEditPhase.Requested: case SelfEditPhase.Preparing: case SelfEditPhase.Verifying: case SelfEditPhase.Integrating: return checkpoint;
+    case SelfEditPhase.Editing: return { phase: SelfEditPhase.Editing, workspace: checkpoint.workspace, builder: { state: SelfEditChildState.Unbound } };
+    case SelfEditPhase.Reviewing: return { phase: SelfEditPhase.Verifying, candidate: checkpoint.candidate };
+    case SelfEditPhase.Proving: return { phase: SelfEditPhase.Integrating, candidate: reviewedCandidateOf(checkpoint.integration) };
+    case SelfEditPhase.AwaitingPromotion: return { phase: SelfEditPhase.Integrating, candidate: reviewedCandidateOf(checkpoint.proof) };
+    case SelfEditPhase.Promoting: case SelfEditPhase.Handoff: case SelfEditPhase.Draining: case SelfEditPhase.Activating: case SelfEditPhase.Checking: case SelfEditPhase.RollingBack: return null;
+    default: { const exhaustive: never = checkpoint; return exhaustive; }
+  }
 }
 function bindingMatches(job: SelfEditJob, workspace: SelfEditWorkspace, binding: SelfEditChildBinding): boolean {
   return binding.workspaceId === workspace.workspaceId && binding.issueId === job.issueId && binding.childSessionId !== job.sessionId;

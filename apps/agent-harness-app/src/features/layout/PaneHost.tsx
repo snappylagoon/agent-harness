@@ -23,7 +23,7 @@ import { AttentionState } from "../attention/Attention";
 import { StateDot } from "../attention/StateDot";
 import { setJumpScope } from "../attention/useAttention";
 import { ISSUE_STATE } from "../board/Board";
-import { ProjectTasksView } from "../board/ProjectTasksView";
+import { TasksForChat } from "../board/DelegateTasksView";
 import { useIssues } from "../board/useBoard";
 import { normalizeAddress, reasonText } from "../browser/Address";
 import { BrowserSurface } from "../browser/BrowserSurface";
@@ -176,12 +176,19 @@ function KeepFeed({ sessionId }: { sessionId: string }) {
   return null;
 }
 
+/** The chat in front of the Tasks pane: the active chat pane, else the first one; null when the layout has none. */
+function chatSessionOf(doc: LayoutDoc): string | null {
+  const chats = Object.entries(doc.panes).filter(([, pane]) => pane.kind === PaneKind.Chat && pane.sessionId !== undefined);
+  const chosen = chats.find(([id]) => id === doc.active) ?? chats[0];
+  return chosen?.[1].sessionId ?? null;
+}
+
 /** Project Tasks is independent of every session and cannot appear outside a validated project. */
-function TasksBody({ paneId, projectId, titleOf }: { paneId: PaneId; projectId: string; titleOf: (paneId: PaneId, title: string) => void }) {
+function TasksBody({ paneId, projectId, chatSessionId, titleOf }: { paneId: PaneId; projectId: string; chatSessionId: string | null; titleOf: (paneId: PaneId, title: string) => void }) {
   const issues = useIssues({ kind: "project", projectId });
   const open = (issues.data ?? []).filter((issue) => issue.state !== ISSUE_STATE.Closed).length;
   useEffect(() => titleOf(paneId, open > 0 ? `Tasks (${open})` : "Tasks"), [paneId, open, titleOf]);
-  return <ProjectTasksView projectId={projectId} />;
+  return <TasksForChat projectId={projectId} chatSessionId={chatSessionId} />;
 }
 
 /** The pane of a plugin entry that is not there (uninstalled, disabled, turned off, or a contract too new): the layout keeps it, this stands in. */
@@ -270,7 +277,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
       </>
     );
   } else if (ref?.kind === PaneKind.Tasks && scope.kind === LayoutScopeKind.Project && isProjectTasksPane(doc, paneId)) {
-    body = <TasksBody paneId={paneId} projectId={scope.id} titleOf={titleOf} />;
+    body = <TasksBody paneId={paneId} projectId={scope.id} chatSessionId={chatSessionOf(doc)} titleOf={titleOf} />;
   } else if (ref?.kind === PaneKind.Browser) {
     body = <BrowserSurface scopeKey={layoutKey(scope.kind,scope.id)} paneId={paneId} url={ref.url} focused={focused} visible={geometry.visible} layoutRevision={geometry.revision} onNavigate={onNavigate} onTitle={title=>titleOf(paneId,title)} onFocus={focus} onClose={()=>actions?.close()} onNewTab={url=>updateLayout(scope,current=>current.panes[paneId]?.kind!==PaneKind.Browser?current:openPane(focusPane(current,paneId),newBrowserPaneId(current),{kind:PaneKind.Browser,url,title:"Browser"}))}/>;
   } else if (ref?.kind === PaneKind.Changes) {

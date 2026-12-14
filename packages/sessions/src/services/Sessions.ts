@@ -201,6 +201,8 @@ export type ListSessionsInput = {
   readonly source?: string | null;
   readonly parentSessionId?: string | null;
   readonly projectId?: string | null;
+  /** Only the sessions bound to no project when true; refused together with `projectId`. */
+  readonly noProject?: boolean | null;
   /** Only the sessions that have no parent (not a sub-agent's) when true. */
   readonly topLevel?: boolean | null;
   /** Every one of them must match. */
@@ -237,10 +239,16 @@ function parseCursor(cursor: string): readonly [Date, string] {
   return [when, ident];
 }
 
+/** `noProject` and `projectId` select opposite sets: asking for both is a mistake, not an empty page. */
+function requireNoProjectAlone(input: { readonly noProject?: boolean | null; readonly projectId?: string | null }): void {
+  requireInput(!(input.noProject === true && input.projectId != null), "no_project and project_id cannot be combined");
+}
+
 /** The caller's sessions, most recently active first, one page at a time. */
 export async function listSessions(env: SessionEnv, input: ListSessionsInput): Promise<ListSessionsOutput> {
   const limit = input.limit ?? 50;
   requireIntRange("limit", limit, 1, 200);
+  requireNoProjectAlone(input);
   const rows = await env.uow.sessions.list({
     ownerId: input.caller.id,
     agentRef: input.agentRef ?? null,
@@ -250,6 +258,7 @@ export async function listSessions(env: SessionEnv, input: ListSessionsInput): P
     source: input.source ?? null,
     parentSessionId: input.parentSessionId ?? null,
     projectId: input.projectId ?? null,
+    noProject: input.noProject ?? null,
     topLevel: input.topLevel ?? null,
     labels: input.labels ?? {},
     before: input.cursor !== null && input.cursor !== undefined ? parseCursor(input.cursor) : null,
@@ -277,6 +286,7 @@ export type ListAllSessionsInput = ListSessionsInput & {
 export async function listAllSessions(env: SessionEnv, input: ListAllSessionsInput): Promise<ListSessionsOutput> {
   const limit = input.limit ?? 50;
   requireIntRange("limit", limit, 1, 200);
+  requireNoProjectAlone(input);
   const visible = env.access.visibility(input.caller);
   if (visibilityNothing(visible)) {
     return { items: [], nextCursor: null };
@@ -291,6 +301,7 @@ export async function listAllSessions(env: SessionEnv, input: ListAllSessionsInp
     source: input.source ?? null,
     parentSessionId: input.parentSessionId ?? null,
     projectId: input.projectId ?? null,
+    noProject: input.noProject ?? null,
     topLevel: input.topLevel ?? null,
     labels: input.labels ?? {},
     createdFrom: input.createdFrom ?? null,

@@ -134,7 +134,9 @@ fn load(path: &Path) -> io::Result<NativeDesktopState> {
         if !scoped_path(&record.root, path) {
             return Err(failure());
         }
-        create_restricted_root(path)?;
+        if !path.exists() {
+            create_restricted_root(path)?;
+        }
         safe_absolute(path)?;
         let result = path.canonicalize()?;
         if !result.starts_with(&root) || result == root {

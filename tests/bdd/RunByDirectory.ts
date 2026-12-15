@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 const STALE_MS = 2 * 60 * 1000;
 const DIRECTORY_MS = 30 * 60 * 1000;
-const LOG_DIR = process.env.TEST_DIRS_LOG ?? join(process.env.TEMP ?? "/tmp", "agent-harness-test-dirs");
+const LOG_DIR = process.env.TEST_DIRS_LOG ?? join(process.env.TEMP ?? "/tmp", "test-dirs");
 // The UI files are heavy and keep their own process, as in the `test` script.
 const SOLO = ["tests/app/Ui.test.tsx", "tests/app/AutomationUi.test.tsx", "tests/app/AutomationHostUi.test.tsx", "tests/bdd/Fake.bdd.test.ts"];
 

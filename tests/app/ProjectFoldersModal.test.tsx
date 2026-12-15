@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
 // Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
 import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
@@ -55,6 +55,8 @@ describe("the Folders modal in a project", () => {
 
   test("Add folder adds the path to the project's folders", async () => {
     const ui = await projectPage();
+    const projectAdd = spyOn(ui.client.projects.repos, "add");
+    const chatAdd = spyOn(ui.client.workspace.folders, "add");
     const trigger = ui.form.getByRole("button", { name: "Add" });
     trigger.focus();
     fireEvent.click(trigger);
@@ -63,6 +65,9 @@ describe("the Folders modal in a project", () => {
     fireEvent.change(await waitFor(() => within(form).getByLabelText("Folder")), { target: { value: String.raw`C:\Demo\Docs` } });
     fireEvent.click(within(form).getByRole("button", { name: "Add folder" }));
     await waitFor(async () => expect((await ui.client.projects.repos.list({ projectId: ui.project.id })).items.map((repo) => repo.path)).toContain(String.raw`C:\Demo\Docs`));
+    expect(projectAdd.mock.calls).toEqual([[{ projectId: ui.project.id, path: String.raw`C:\Demo\Docs` }]]);
+    expect(chatAdd).not.toHaveBeenCalled();
+    expect((await ui.client.workspace.folders.list()).items.map((folder) => folder.path)).not.toContain(String.raw`C:\Demo\Docs`);
   });
 });
 

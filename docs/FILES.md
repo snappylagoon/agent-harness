@@ -240,3 +240,19 @@ The read-only file viewer reads one file of a folder the explorer lists (`files.
 The app caches an answer under `keys.files.view(projectId, path)`; the explorer's refresh invalidates every one of the project (`keys.files.viewOf`).
 
 **In the app.** In the right sidebar Files tab, Enter or a double click on a file opens it in a file tab of the main-area dock, a read-only CodeMirror 6 viewer (a single click only selects; opening the same file again focuses its tab; the tree stays in the sidebar). The viewer is lazily loaded, so it is not in the entry bundle. Highlighted languages: JavaScript, TypeScript, JSX, TSX, JSON, CSS, HTML, Markdown, Python, Rust and YAML; any other file is plain text. A document with a line over 100 000 characters is shown unwrapped and with no language. Limits: the read is capped at 1 MiB by default (2 MiB at most); a larger file shows a "too large" message with the size and the limit, a binary file a "binary" message, a path outside the granted folders a "not granted" message, each with a Retry button. See [APP.md](APP.md) for the viewer's states and files.
+
+# Finding files by name (`files.find`)
+
+The composer's `@` mention searches the granted folders by name. The method is `files.find`, `GET /api/v1/harness/files/find`, any caller (the access policy gates the session or project); its host method is `filesFind` (docs/HOST.md). It is read-only and never returns file content.
+
+| | |
+|---|---|
+| Input | `session_id` or `project_id` (exactly one), `query`, optional `kind` (`file` or `folder`) and `limit` |
+| Result | `{ items: [{ name, path, dir, kind, root }], truncated }` |
+| Roots | those of `files.tree`: a session's workspace and shared folders; a project's folder, then its repos. A root inside an earlier one is walked once. No root is an empty list |
+| Skipped | the folders `list_files` skips; a link is neither listed nor followed; each folder is proved inside its real root |
+| Ranking | without case: name starts with the query, then name contains it, then path contains it; shorter paths first. An empty query lists the shallowest entries |
+| Limit | `limit` defaults to 30 and is clamped to 100 |
+| Bounds | the walk visits at most 20000 entries and runs at most 1.5 s; `truncated` is true when a bound or the limit cut the answer |
+
+The demo host serves it over its invented file tree (`apps/agent-harness-app/src/demo/FileTree.ts`), with the same ranking, kind filter and limit.

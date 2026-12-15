@@ -430,7 +430,7 @@ function SidebarHeader({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-header"
       data-sidebar="header"
-      className={cn("flex h-(--chrome-height) shrink-0 items-center justify-center px-1", className)}
+      className={cn("flex h-(--chrome-height) shrink-0 items-center justify-center px-0.5", className)}
       {...props}
     />
   )
@@ -441,7 +441,7 @@ function SidebarFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="sidebar-footer"
       data-sidebar="footer"
-      className={cn("flex h-(--chrome-height) shrink-0 items-center gap-1 px-1", className)}
+      className={cn("flex h-(--chrome-height) shrink-0 items-center gap-1 px-0.5", className)}
       {...props}
     />
   )

@@ -79,11 +79,11 @@ describe("the Back link of the settings sidebar", () => {
 });
 
 describe("the title row of a management page", () => {
-  test("is inset by the same 4px as the surface below it (.headed-surface), so the title lines up with the surface's border", () => {
+  test("is inset by the same 2px as the surface below it (.headed-surface), so the title lines up with the surface's border", () => {
     const page = sourceOf("features/settings/ManagementPage.tsx");
     const css = sourceOf("layout/shell-surfaces.css");
-    expect(css).toMatch(/\.headed-surface\s*\{\s*margin:\s*0 4px 8px;/);
-    expect(page.slice(page.indexOf("<header"), page.indexOf(">", page.indexOf("<header")))).toContain("px-1");
+    expect(css).toMatch(/\.headed-surface\s*\{\s*margin:\s*0 2px 8px;/);
+    expect(page.slice(page.indexOf("<header"), page.indexOf(">", page.indexOf("<header")))).toContain("px-0.5");
   });
 });
 
@@ -143,7 +143,7 @@ describe("the content slot of the settings sidebar", () => {
   test("has the same horizontal padding as the header slot above it", () => {
     const frame = sourceOf("components/ui/sidebar.tsx");
     const header = frame.slice(frame.indexOf("function SidebarHeader"), frame.indexOf("function SidebarFooter"));
-    const padding = /\bpx-\d+\b/.exec(header)?.[0];
+    const padding = /\bpx-[\d.]+\b/.exec(header)?.[0];
     expect(padding).toBeDefined();
     expect(sourceOf("features/settings/SettingsSidebar.tsx")).toContain(`<SidebarContent className="gap-0 ${padding} pb-2">`);
   });

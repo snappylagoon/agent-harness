@@ -36,7 +36,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "Capabilities", operator: true },
   { id: "plugins", label: "Plugins", about: "What the host mounted and what each part registers.", group: "Extensibility", operator: true },
   { id: "extensions", label: "Extensions", about: "The UI plugins the app loads: turn one off or on, go back to an older version, preview the ones still being tried, and see what the app could not show.", group: "Extensibility", operator: true },
-  { id: "folders", label: "Folders", about: "Folders the model's file tools can reach besides each session's own.", group: "Data", operator: true },
+  { id: "folders", label: "Folders", about: "Folders for chats.", group: "Data", operator: true },
   { id: "files", label: "Files and embedding", about: "How files are read and how the engine searches by meaning.", group: "Data", operator: true },
   { id: "webhooks", label: "Webhooks", about: "Send the events of this engine to a URL, signed, with a history of what was delivered.", group: "Data", operator: true },
   { id: "experimental", label: "Experimental", about: "Options that belong to this app only, and the experimental parts the host loaded.", group: "This app", operator: false },

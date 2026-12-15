@@ -24,6 +24,7 @@ export * from "./ApprovalAsk";
 export * from "./Job";
 export * from "./Memory";
 export * from "./MemoryLabel";
+export * from "./ToolGroup";
 export * from "./Message";
 export * from "./OperationRun";
 export * from "./QueueLease";

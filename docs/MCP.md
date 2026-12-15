@@ -74,6 +74,8 @@ They are action commands for someone who may administer the session; a refusal i
 
 ## Protocol
 
+Each server is also a derived tool group, `mcp:<server>` (docs/TOOL_GROUPS.md): `tool_groups.list` answers its tools, how many are enabled in a session and their tokens, and a custom group may name its tools with a pattern such as `docs___*`.
+
 `mcp.servers.list`, `mcp.servers.connect`, `mcp.servers.disconnect`, `mcp.servers.set_loading` (`PATCH /api/v1/harness/mcp/servers/{server_id}`, `{ loading: always | on_demand }`, answers the server; the server view carries `loading`), `mcp.servers.remove` (answers `version`, the tombstone; docs/specs/PROTOCOL_CATALOGUE.md, 4.17; scope `config:admin`). Errors: `mcp_not_configured` (501), `mcp_server_not_found` (404), `mcp_server_exists` (409), `mcp_server_invalid` and `mcp_server_refused` (422), `mcp_connect_failed` (502). A server that does not connect stays declared as `failed` with the reason, so the list shows it. In the host: `listMcpServers`, `connectMcpServer`, `disconnectMcpServer`, `setMcpServerLoading`, `removeMcpServer`; the state is the `mcp` service of the plugin.
 
 ## History

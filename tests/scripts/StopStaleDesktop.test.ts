@@ -109,3 +109,14 @@ describe("a registration of another build", () => {
     expect(calls).toEqual([]);
   });
 });
+
+describe("when the registration is checked", () => {
+  test("the desktop scripts check it after the managed build is prepared, not only before", async () => {
+    const scripts = (JSON.parse(await Bun.file(new URL("../../package.json", import.meta.url)).text()) as { scripts: Record<string, string> }).scripts;
+    for (const name of ["app:desktop", "app:desktop:watch", "app:desktop:build"]) {
+      const command = scripts[name]!;
+      expect(command.indexOf("app:sidecar")).toBeLessThan(command.indexOf("StopStaleDesktop.ts --registration"));
+      expect(command.indexOf("StopStaleDesktop.ts --registration")).toBeLessThan(command.indexOf("tauri"));
+    }
+  });
+});

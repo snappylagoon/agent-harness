@@ -134,10 +134,14 @@ export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts):
 if (import.meta.main) {
   try {
     const data = appData();
+    // `--registration`: only the registration check. It runs AFTER the preparation of the managed build (which rewrites `install.json` to the build about to start), so it compares with that build and
+    // not with the one before it; the processes are stopped before the preparation, by the plain run (the pre-hook).
+    const registrationOnly = process.argv.includes("--registration");
     if (data !== null && process.platform === "win32") {
       const result = clearStaleRegistration(ROOT, data, { read: (path) => JSON.parse(readFileSync(path, "utf8")), exists: existsSync, backup: (from, to) => cpSync(from, to, { recursive: true }), remove: (path) => rmSync(path), running: listRunning });
       console.log(`desktop: ${result.note}`);
     }
+    if (registrationOnly) process.exit(process.exitCode ?? 0);
     const { stopped, failed } = stopStaleDesktop();
     console.log(stopped.length === 0 ? "desktop: nothing left over from an earlier run" : `desktop: stopped what an earlier run left: ${stopped.map((one) => `${one.name} (${one.id})`).join(", ")}`);
     for (const one of failed) {

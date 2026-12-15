@@ -38691,7 +38691,7 @@
     "/api/v1/harness/files/tree": {
       "get": {
         "operationId": "files_tree",
-        "summary": "One level of the folders granted to a session or a project (read-only, never file content): the roots with no `path`, else the entries of a folder under a root",
+        "summary": "One level of the folders granted to a session or a project (read-only, never file content): the roots (a project: its own folder, then its repos) with no `path`, else the entries of a folder under a root",
         "tags": [
           "files"
         ],
@@ -38717,7 +38717,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): its roots are its repos",
+              "description": "A project (id or slug): its roots are its own root folder, then its repos",
               "type": "string",
               "minLength": 1
             }
@@ -38762,6 +38762,15 @@
                                   },
                                   "path": {
                                     "type": "string"
+                                  },
+                                  "kind": {
+                                    "description": "What the root is: the project's own folder (listed first), one of its repos, or a folder granted to the file tools; left out for a session's working folder",
+                                    "type": "string",
+                                    "enum": [
+                                      "project",
+                                      "repo",
+                                      "granted"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -38770,7 +38779,7 @@
                                 ],
                                 "additionalProperties": false
                               },
-                              "description": "The granted roots; empty when there are none (never the disk)"
+                              "description": "The granted roots, a folder once; empty when there are none (never the disk)"
                             }
                           },
                           "required": [

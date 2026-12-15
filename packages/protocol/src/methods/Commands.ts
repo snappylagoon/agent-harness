@@ -142,13 +142,13 @@ const sessionIdQuery = Id.optional().meta({ description: "With a session: what i
 const FilesTreeParams = z
   .strictObject({
     session_id: Id.optional().meta({ description: "A session: its roots are its working folder and the folders given to the file tools" }),
-    project_id: Id.optional().meta({ description: "A project (id or slug): its roots are its repos" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): its roots are its own root folder, then its repos" }),
     path: str.min(1).optional().meta({ description: "An absolute folder under a root (a path of an earlier answer); left out, the roots are listed" }),
   })
   .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
 
 const FilesTreeResult = z.union([
-  z.object({ roots: z.array(z.object({ name: str, path: str })).meta({ description: "The granted roots; empty when there are none (never the disk)" }) }),
+  z.object({ roots: z.array(z.object({ name: str, path: str, kind: z.enum(["project", "repo", "granted"]).optional().meta({ description: "What the root is: the project's own folder (listed first), one of its repos, or a folder granted to the file tools; left out for a session's working folder" }) })).meta({ description: "The granted roots, a folder once; empty when there are none (never the disk)" }) }),
   z.object({
     path: str,
     entries: z.array(z.object({ name: str, path: str, kind: z.enum(["dir", "file", "link"]), size: Count.optional().meta({ description: "Bytes, files only" }) })).meta({ description: "Folders first, then files, by name without case; a link is listed and never followed" }),
@@ -450,7 +450,7 @@ export const commands = methodsOf([
     method: "files.tree",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/files/tree`, status: 200 },
-    summary: "One level of the folders granted to a session or a project (read-only, never file content): the roots with no `path`, else the entries of a folder under a root",
+    summary: "One level of the folders granted to a session or a project (read-only, never file content): the roots (a project: its own folder, then its repos) with no `path`, else the entries of a folder under a root",
     params: FilesTreeParams,
     result: FilesTreeResult,
     errors: ["session_not_found", "project_not_found", "path_not_granted", "invalid_params"],

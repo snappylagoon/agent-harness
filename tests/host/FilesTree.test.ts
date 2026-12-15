@@ -87,10 +87,43 @@ describe("files.tree", () => {
     expect(await tree(host, { sessionId: "s" })).toEqual({ roots: [] });
     await expect(tree(host, { sessionId: "s", path: outside })).rejects.toMatchObject({ code: AiErrorCode.PathNotGranted });
   });
+});
 
-  test("a project lists its repos", async () => {
-    const host = hostOf(null, [{ name: "one", path: work }, { name: "two", path: extra }]);
-    const out = await tree(host, { projectId: "p" });
-    expect(out.roots.map((root: { name: string }) => root.name)).toEqual(["one", "two"]);
+describe("files.tree: the project root", () => {
+  const projectHost = (rootPath: string, repos: { name: string; path: string }[] = [], viewable = true): IHost =>
+    ({
+      getProject: async () => {
+        if (!viewable) {
+          throw Object.assign(new Error("no such project"), { code: AiErrorCode.ProjectNotFound });
+        }
+        return { project: { rootPath } };
+      },
+      workspaceFoldersFile: foldersFile,
+      listProjectRepos: async () => repos,
+    }) as unknown as IHost;
+  const names = (out: { roots: { name: string }[] }) => out.roots.map((root) => root.name);
+
+  test.each<[string, () => { root: string; repos: { name: string; path: string }[] }, string[]]>([
+    ["the root is listed first, then the repo", () => ({ root: work, repos: [{ name: "two", path: extra }] }), ["work", "two"]],
+    ["a repo that is the root is listed once, as the root", () => ({ root: work, repos: [{ name: "same", path: work }, { name: "two", path: extra }] }), ["work", "two"]],
+    ["a root that is not there is left out", () => ({ root: join(base, "gone"), repos: [{ name: "two", path: extra }] }), ["two"]],
+  ])("%s", async (_name, make, expected) => {
+    const { root, repos } = make();
+    expect(names(await tree(projectHost(root, repos), { projectId: "p" }))).toEqual(expected);
+  });
+
+  test("the kinds say which is which", async () => {
+    const out = await tree(projectHost(work, [{ name: "two", path: extra }]), { projectId: "p" });
+    expect(out.roots.map((root: { kind: string }) => root.kind)).toEqual(["project", "repo"]);
+  });
+
+  test("a path under the root is served, one outside every root is path_not_granted", async () => {
+    const host = projectHost(work);
+    expect((await tree(host, { projectId: "p", path: join(work, "src") })).path).toBe(join(work, "src"));
+    await expect(tree(host, { projectId: "p", path: outside })).rejects.toMatchObject({ code: AiErrorCode.PathNotGranted });
+  });
+
+  test("a caller who may not view the project gets project_not_found", async () => {
+    await expect(tree(projectHost(work, [], false), { projectId: "p" })).rejects.toMatchObject({ code: AiErrorCode.ProjectNotFound });
   });
 });

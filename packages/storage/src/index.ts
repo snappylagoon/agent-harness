@@ -29,4 +29,4 @@ export type {
   WebhookSubscriptionPatch,
   WebhookSubscriptionRecord,
 } from "./Webhooks";
-export type { INotificationRepository, NotificationRecord } from "./Notifications";
+export type { INotificationRepository, NotificationPreferenceRecord, NotificationRecipientRecord, NotificationRecord } from "./Notifications";

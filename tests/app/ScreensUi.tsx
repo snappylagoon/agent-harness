@@ -497,11 +497,11 @@ export function screenTests(): void {
         expect(ui.view.getByRole("tab", { name: "Host" }).getAttribute("aria-selected")).toBe("true");
       });
 
-      test("the Tools tab is a read-only catalogue: title and search, then view and refresh, a row of filters, then the tools with their access", async () => {
+      test("the Tools tab is a catalogue (its groups aside): title and search, then view and refresh, a row of filters, then the tools with their access", async () => {
         const ui = open("#/settings?tab=tools");
         const region = await waitFor(() => ui.view.getByRole("region", { name: "Tool catalogue" }));
         const toolbar = within(region).getByRole("toolbar", { name: "Tools for the tools" });
-        expect([...toolbar.querySelectorAll("input, button")].map((one) => one.getAttribute("aria-label"))).toEqual(["Search tools", "List view", "Grid view", "Refresh tools"]);
+        expect([...toolbar.querySelectorAll("input, button")].map((one) => one.getAttribute("aria-label"))).toEqual(["Search tools", "List view", "Grid view", "Refresh tools", null]); // the last is the New group button, which has no aria-label
         expect(within(toolbar).queryByRole("heading")).toBeNull(); // the page's own header names the option
         expect(toolbar.querySelector("[aria-label=\"Add tools\"]")).toBeNull();
         expect(within(region).getByRole("group", { name: "Filters for the tools" })).toBeTruthy();

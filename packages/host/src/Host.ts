@@ -7,7 +7,7 @@ import { HostBrowserAutomationRelay } from "./browser/Relay";
 import { browserTools, type BrowserToolsPort } from "./browser/Tools";
 import { AiToolUnion } from "@agent-harness/agent";
 import * as automationCatalogue from "@agent-harness/sessions/services";
-import type { AutomationScriptDocument, AutomationScriptSummary } from "@agent-harness/sessions";
+import { type AutomationScriptDocument, type AutomationScriptSummary, ProjectTeam } from "@agent-harness/sessions";
 import { ensureProjectOrchestrator } from "@agent-harness/sessions/services";
 import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/services";
 
@@ -23,7 +23,6 @@ import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harn
 import { registryClient } from "@agent-harness/plugin-providers";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
-import { ProjectTeam } from "@agent-harness/sessions/Access";
 import { ProjectRoleIndex } from "./methods/SessionAccess";
 import type { IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
 import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";

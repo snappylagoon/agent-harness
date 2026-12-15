@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { BUILT_IN_GROUP, groupOf, groupSkills, looksLikeSource, notLoaded, trustLines } from "@agent-harness/app/features/settings/Skills";
+import { SkillReferenceSource, SkillReferenceStatus } from "../../packages/core/src/SkillReferences";
+import { SOURCE_VIEW, STATUS_VIEW, brokenBadge, chipView, mcpLink, toolLink } from "@agent-harness/app/features/settings/SkillReferences";
 
 // The pure part of the Skills tab of the settings (docs/MARKETPLACE.md, "The app").
 
@@ -47,4 +49,30 @@ test.each([
   ["C:\My Skills", true],
 ])("%p is %p as something to add", (text, expected) => {
   expect(looksLikeSource(text)).toBe(expected);
+});
+
+describe("the references of a skill", () => {
+  test.each([
+    [0, null],
+    [1, { label: "1", title: "1 reference is not usable" }],
+    [3, { label: "3", title: "3 references are not usable" }],
+  ])("a broken count of %d gives the badge %o", (count, badge) => {
+    expect(brokenBadge(count)).toEqual(badge);
+  });
+
+  test.each(Object.values(SkillReferenceStatus).flatMap((status) => Object.values(SkillReferenceSource).map((source) => [status, source] as const)))("a %s reference from %s has a chip", (status, source) => {
+    const view = chipView(status, source);
+    expect(view.label).toBe(STATUS_VIEW[status].label);
+    expect(view.variant).toBe(STATUS_VIEW[status].variant);
+    expect(view.note).toBe(SOURCE_VIEW[source].note);
+    expect(view.className.includes("border-dashed")).toBe(source === SkillReferenceSource.Detected);
+  });
+
+  test.each([
+    ["a tool", toolLink("write_file"), "/settings?tab=tools&search=write_file"],
+    ["a tool with a symbol", toolLink("docs___search"), "/settings?tab=tools&search=docs___search"],
+    ["an MCP server", mcpLink(), "/settings?tab=mcp"],
+  ])("the chip of %s leads to %s", (_what, link, expected) => {
+    expect(link).toBe(expected);
+  });
 });

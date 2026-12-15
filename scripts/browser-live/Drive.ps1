@@ -1,4 +1,4 @@
-# One person action on the real desktop window, by Windows UI Automation (docs/BROWSER.md, "Live run in the native pane"). Called by scripts/BrowserLive.ts:
+﻿# One person action on the real desktop window, by Windows UI Automation (docs/BROWSER.md, "Live run in the native pane"). Called by scripts/BrowserLive.ts:
 #   powershell -File Drive.ps1 -AppPid <pid> -Action NewChat|Consent|Send|NewProject [-Text ...] [-Origins "a,b"] [-Model "Claude Haiku 5.5"]
 # Every wait is bounded; a missing control prints `STALE: <what>` and exits 1.
 param([int]$AppPid, [string]$Action, [string]$Text = "", [string]$Origins = "", [string]$Model = "Claude Haiku 5.5")  # -Model: the picker's button name, wildcards allowed (the first match is taken)
@@ -14,8 +14,16 @@ try {
   switch ($Action) {
     "NewChat" {
       Wait-Ui "New session" Hyperlink | Out-Null; Click-Ui "New session" Hyperlink; Start-Sleep 2
-      Wait-Ui "Choose model" Button | Out-Null; Click-Ui "Choose model" Button; Start-Sleep 1.5
-      Wait-Ui $Model Button -Like -Seconds 45 | Out-Null; Click-Ui $Model Button -Like; Start-Sleep 1
+      $picked = $false
+      # a new session may already carry the last model: the composer button then shows its name, and pressing it would close the picker
+      if ($null -ne (Find-Ui $Model Button -Like) -and $null -eq (Find-Ui "Search models" Edit)) { $picked = $true }
+      for ($try = 1; $try -le 4 -and -not $picked; $try++) {
+        Wait-Ui "Choose model" Button | Out-Null; Click-Ui "Choose model" Button; Start-Sleep 1.5
+        try { Wait-Ui $Model Button -Like -Seconds 12 | Out-Null; Click-Ui $Model Button -Like; $picked = $true }
+        catch { [System.Windows.Forms.SendKeys]::SendWait("{ESC}"); Start-Sleep 2 }
+      }
+      if (-not $picked) { throw "STALE: the model picker never listed $Model" }
+      Start-Sleep 1
       Click-Ui "Permissions: *" Button -Like; Start-Sleep 1; Wait-Ui "Full access" RadioButton | Out-Null; Click-Ui "Full access" RadioButton; Start-Sleep 1
       Set-Ui "Message" $Text; Start-Sleep 0.5; Click-Ui "Send" Button
     }
@@ -36,3 +44,5 @@ try {
   }
   "done $Action"
 } catch { Write-Output $_.Exception.Message; exit 1 }
+
+

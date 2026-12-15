@@ -24,7 +24,7 @@ export type TreeEntry = { readonly name: string; readonly path: string; readonly
 export type FilesTreeInput = { readonly caller: AiCaller; readonly sessionId?: string | undefined; readonly projectId?: string | undefined; readonly path?: string | undefined };
 export type FilesTreeOutput = { readonly roots: readonly TreeRoot[] } | { readonly path: string; readonly entries: readonly TreeEntry[]; readonly truncated: boolean };
 
-function realOf(path: string): string | null {
+export function realOf(path: string): string | null {
   try {
     return realpathSync(path);
   } catch {
@@ -32,12 +32,12 @@ function realOf(path: string): string | null {
   }
 }
 
-function insideRoot(root: string, path: string): boolean {
+export function insideRoot(root: string, path: string): boolean {
   const rel = relative(root, path);
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly TreeRoot[]> {
+export async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly TreeRoot[]> {
   const found: TreeRoot[] = [];
   if (input.sessionId !== undefined) {
     // refused as `getSession` refuses: a caller who cannot view the session lists nothing
@@ -71,7 +71,7 @@ async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly Tre
   return kept;
 }
 
-function refused(path: string): SessionForbidden {
+export function refused(path: string): SessionForbidden {
   return new SessionForbidden(AiErrorCode.PathNotGranted, `'${path}' is not inside a folder granted to this session or project`);
 }
 

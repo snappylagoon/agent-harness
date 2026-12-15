@@ -1,7 +1,7 @@
 /**
  * `files.tree` (docs/specs/UI_PLUGINS_PLAN.md, the file-explorer proof): one level of the folders granted to a session or a project, for a plugin's file tree.
  * Read-only and never file content. The roots are what the model's file tools may reach: for a session its working folder and the folders given to the file
- * tools, for a project its repos; none granted is an empty list, never the disk. A path is served only when its real location (links resolved) is inside a real
+ * tools, for a project its own root folder first, then its repos; none granted is an empty list, never the disk. A path is served only when its real location (links resolved) is inside a real
  * root, so `..` and a link that points out are refused `path_not_granted`. A link is listed as `link` and never followed. Ignored folders are the ones `list_files` skips.
  */
 
@@ -10,7 +10,7 @@ import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { SEARCH_SKIPPED, workspaceFolderStore } from "@agent-harness/agent";
+import { SEARCH_SKIPPED, samePlace, workspaceFolderStore } from "@agent-harness/agent";
 import { SessionForbidden } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -18,7 +18,8 @@ import type { IHost } from "../Host";
 /** The most entries of one level; the rest is left out and `truncated` says so. */
 export const TREE_MAX_ENTRIES = 1000;
 
-export type TreeRoot = { readonly name: string; readonly path: string };
+export type TreeRootKind = "project" | "repo" | "granted";
+export type TreeRoot = { readonly name: string; readonly path: string; readonly kind?: TreeRootKind };
 export type TreeEntry = { readonly name: string; readonly path: string; readonly kind: "dir" | "file" | "link"; readonly size?: number };
 export type FilesTreeInput = { readonly caller: AiCaller; readonly sessionId?: string | undefined; readonly projectId?: string | undefined; readonly path?: string | undefined };
 export type FilesTreeOutput = { readonly roots: readonly TreeRoot[] } | { readonly path: string; readonly entries: readonly TreeEntry[]; readonly truncated: boolean };
@@ -47,16 +48,27 @@ async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly Tre
     const file = host.workspaceFoldersFile;
     if (file !== null) {
       for (const folder of workspaceFolderStore(file).list()) {
-        found.push({ name: basename(folder.path) || folder.path, path: folder.path });
+        found.push({ name: basename(folder.path) || folder.path, path: folder.path, kind: "granted" });
       }
     }
   } else if (input.projectId !== undefined) {
+    // refused as `getProject` refuses: a caller who cannot view the project lists nothing
+    const { project } = await host.getProject({ caller: input.caller, projectId: input.projectId });
+    found.push({ name: basename(project.rootPath) || project.rootPath, path: project.rootPath, kind: "project" });
     for (const repo of await host.listProjectRepos({ caller: input.caller, projectId: input.projectId })) {
-      found.push({ name: repo.name, path: repo.path });
+      found.push({ name: repo.name, path: repo.path, kind: "repo" });
     }
   }
   // a root that is not there (a working folder made on first use) has nothing to show
-  return found.filter((root) => realOf(root.path) !== null);
+  // and one folder is listed once, under its first role
+  const kept: TreeRoot[] = [];
+  for (const root of found) {
+    const real = realOf(root.path);
+    if (real !== null && !kept.some((one) => samePlace(realOf(one.path) as string, real))) {
+      kept.push(root);
+    }
+  }
+  return kept;
 }
 
 function refused(path: string): SessionForbidden {

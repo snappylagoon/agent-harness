@@ -1,12 +1,13 @@
-// The state machine of the sidebar's project selector row: when its Settings button is available. One named union, one reducer; the row's
-// `data-reveal` attribute is derived from it, so the selector's slide and the button's fade run from the same state.
+// The state machine of a sidebar row that reveals a trailing button on hover (the project selector's Settings button, a session row's More options
+// button; `RowReveal.ts` is the hook that runs it). One named union, one reducer; the row's `data-reveal` attribute is derived from it, so the
+// row's slide and the button's fade run from the same state.
 //
 //   state  | PointerEnter | PointerLeave | KeyboardFocus | FocusLeave | MenuOpen | MenuClose    | ProjectLost
 //   -------+--------------+--------------+---------------+------------+----------+--------------+------------
 //   rest   | hover        | rest         | focus         | rest       | menu     | rest         | rest
 //   hover  | hover        | rest         | hover         | hover      | menu     | hover        | rest
 //   focus  | hover        | focus        | focus         | rest       | menu     | rest         | rest
-//   menu   | menu, back=hover | menu, back=rest | menu    | menu       | menu     | its `back`   | rest
+//   menu   | menu, back=hover | menu, back=rest (focus keeps back=focus) | menu, back=focus if it was rest | menu | menu | its `back` | rest
 //
 // Why the old button stuck: it was shown by CSS `group-focus-within`, and closing the menu without a choice gives focus back to the trigger, so
 // the row was "focused" for good. Now only keyboard focus (`:focus-visible`) reveals, and closing the menu always goes back to rest or hover.
@@ -18,7 +19,7 @@ export type RowState =
   | { readonly kind: typeof RowStateKind.Rest }
   | { readonly kind: typeof RowStateKind.Hover }
   | { readonly kind: typeof RowStateKind.Focus }
-  | { readonly kind: typeof RowStateKind.Menu; readonly back: typeof RowStateKind.Rest | typeof RowStateKind.Hover };
+  | { readonly kind: typeof RowStateKind.Menu; readonly back: typeof RowStateKind.Rest | typeof RowStateKind.Hover | typeof RowStateKind.Focus };
 
 export const RowEventKind = {
   PointerEnter: "pointerEnter",
@@ -42,18 +43,22 @@ export function reduceRow(state: RowState, event: RowEvent): RowState {
     case RowEventKind.PointerEnter:
       return state.kind === RowStateKind.Menu ? { kind: RowStateKind.Menu, back: RowStateKind.Hover } : HOVER;
     case RowEventKind.PointerLeave:
-      return state.kind === RowStateKind.Menu ? { kind: RowStateKind.Menu, back: RowStateKind.Rest } : state.kind === RowStateKind.Hover ? REST : state;
+      return state.kind === RowStateKind.Menu ? (state.back === RowStateKind.Focus ? state : { kind: RowStateKind.Menu, back: RowStateKind.Rest }) : state.kind === RowStateKind.Hover ? REST : state;
     case RowEventKind.KeyboardFocus:
-      return state.kind === RowStateKind.Rest ? FOCUS : state;
+      // Keyboard focus coming back to the trigger while its menu is open (the pointer is gone) is kept for the close.
+      return state.kind === RowStateKind.Rest ? FOCUS : state.kind === RowStateKind.Menu && state.back === RowStateKind.Rest ? { kind: RowStateKind.Menu, back: RowStateKind.Focus } : state;
     case RowEventKind.FocusLeave:
       return state.kind === RowStateKind.Focus ? REST : state;
     case RowEventKind.MenuOpen:
-      return state.kind === RowStateKind.Menu ? state : { kind: RowStateKind.Menu, back: state.kind === RowStateKind.Hover ? RowStateKind.Hover : RowStateKind.Rest };
+      return state.kind === RowStateKind.Menu ? state : { kind: RowStateKind.Menu, back: state.kind === RowStateKind.Hover || state.kind === RowStateKind.Focus ? state.kind : RowStateKind.Rest };
     case RowEventKind.MenuClose:
-      return state.kind === RowStateKind.Menu ? (state.back === RowStateKind.Hover ? HOVER : REST) : state;
+      return state.kind === RowStateKind.Menu ? (state.back === RowStateKind.Hover ? HOVER : state.back === RowStateKind.Focus ? FOCUS : REST) : state;
   }
 }
 
-/** Whether the Settings button is available: there is a project, and the pointer or the keyboard is on the row. An open menu keeps the layout it opened with (no jump under the popup). */
-export const settingsRevealed = (state: RowState, hasProject: boolean): boolean =>
-  hasProject && (state.kind === RowStateKind.Hover || state.kind === RowStateKind.Focus || (state.kind === RowStateKind.Menu && state.back === RowStateKind.Hover));
+/** Whether the trailing button is available: the pointer or the keyboard is on the row. An open menu keeps the layout it opened with (no jump under the popup). */
+export const rowRevealed = (state: RowState): boolean =>
+  state.kind === RowStateKind.Hover || state.kind === RowStateKind.Focus || (state.kind === RowStateKind.Menu && state.back !== RowStateKind.Rest);
+
+/** The Settings button also needs a project. */
+export const settingsRevealed = (state: RowState, hasProject: boolean): boolean => hasProject && rowRevealed(state);

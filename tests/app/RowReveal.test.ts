@@ -1,0 +1,23 @@
+import { describe, expect, test } from "bun:test";
+
+import { REVEAL_CELL, REVEAL_ROW } from "@agent-harness/app/features/sidebar/RowReveal";
+
+// The reveal classes shared by the project selector's Settings button and the session rows' More options button. happy-dom cannot lay out,
+// so the rules are asserted as text; the real geometry is checked in a browser.
+
+describe("reveal classes", () => {
+  test.each<[string, string, string]>([
+    ["row: content column shrinks to the button column", REVEAL_ROW, "data-[reveal=true]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)]"],
+    ["row: closed column is 0px", REVEAL_ROW, "grid-cols-[minmax(0,1fr)_0px]"],
+    ["row: animated", REVEAL_ROW, "transition-[grid-template-columns] duration-150 ease-out"],
+    ["row: no animation under reduced motion", REVEAL_ROW, "motion-reduce:transition-none"],
+    ["row: no hover, button column always open", REVEAL_ROW, "[@media(hover:none)]:grid-cols-[minmax(0,1fr)_var(--chrome-control-height)]"],
+    ["cell: hidden until revealed", REVEAL_CELL, "opacity-0"],
+    ["cell: fades in", REVEAL_CELL, "data-[reveal=true]:opacity-100"],
+    ["cell: no animation under reduced motion", REVEAL_CELL, "motion-reduce:transition-none"],
+    ["cell: no hover, always visible", REVEAL_CELL, "[@media(hover:none)]:opacity-100"],
+  ])("%s", (_name, classes, rule) => {
+    expect(classes.split(" ")).toContain(rule.split(" ")[0]!);
+    expect(classes).toContain(rule);
+  });
+});

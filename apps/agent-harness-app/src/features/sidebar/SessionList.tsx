@@ -24,19 +24,21 @@ import { groupSessions, modelOf, sessionTitle } from "./Grouping";
 import { NestedChildren } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
+import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
+import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
 
 // The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
-// own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (hover, focus, always on touch) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
+// own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (it slides in and pushes the row's content aside on hover and keyboard focus, always there on touch; `RowReveal.ts`) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
 // sessions (the engine's `closed`) are not in the list: the "Archived" button under it switches to them (Restore, Delete). It shares the
 // sessions list query, so what refreshes the chat refreshes it.
 
 function Time({ iso }: { iso: string }) {
   const display = useDisplayFormat();
   return (
-    <time dateTime={iso} title={display.formatTime(iso)} className="shrink-0 text-xs text-muted-foreground tabular-nums [@media(hover:hover)]:group-focus-within/row:opacity-0 [@media(hover:hover)]:group-hover/row:opacity-0">
+    <time dateTime={iso} title={display.formatTime(iso)} className="shrink-0 text-xs text-muted-foreground tabular-nums">
       {display.formatShort(iso)}
     </time>
   );
@@ -54,7 +56,7 @@ function RowDot({ blocked }: { blocked: boolean }) {
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
 }
 
-const ROW = "block rounded-lg px-2 py-1 [@media(hover:none)]:pr-9 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent";
+const ROW = "block rounded-lg px-2 py-1 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent";
 
 /** The second line of every row: the model (truncating) and the time. */
 function Secondary({ row }: { row: SessionRow }) {
@@ -97,6 +99,19 @@ export function PlainItem({ row, current }: { row: SessionRow; current: boolean 
   );
 }
 
+/** A row and its More options button: the button's column opens on hover or keyboard focus and pushes the row's content aside (`RowReveal.ts`); the right mouse button opens the context menu. */
+function MenuRow({ label, actions, run, menu, children }: { label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; children: ReactNode }) {
+  const reveal = useRowReveal();
+  return (
+    <RowContextMenu className={REVEAL_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
+      {children}
+      <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
+        {menu(reveal.onMenuOpenChange)}
+      </div>
+    </RowContextMenu>
+  );
+}
+
 export function SessionList({ query, currentId, projectId }: { query: string; currentId: string | null; projectId: string | null }) {
   const [view, setView] = useState<"live" | "archived">("live");
   const sessions = useScopedSessions(projectId);
@@ -113,15 +128,14 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const run = useRowActionRunner();
   const withMenu = (row: SessionRow & SessionMenuRow, item: ReactNode) => (
     <li key={row.id}>
-      <RowContextMenu
-        className="group/row relative"
+      <MenuRow
         label={`Actions for ${sessionTitle(row)}`}
         actions={rowActions(rowKind({ archived: view === "archived", subAgent: false, inProject: projectId !== null }), { dock, running: false, unseen: false })}
         run={(action) => run(action, { id: row.id, rootId: null, dialogs: handlers(row) })}
+        menu={(onOpenChange) => menu(row, { onOpenChange })}
       >
         {item}
-        {menu(row)}
-      </RowContextMenu>
+      </MenuRow>
       {row.id === rootId ? <NestedChildren rootId={row.id} currentId={currentId} title={sessionTitle(row)} /> : null}
     </li>
   );

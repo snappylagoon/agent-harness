@@ -199,6 +199,8 @@ Local Ollama (`ollama` provider, `http://localhost:11434`; override with `OLLAMA
 In `pc-aws-sso` Claude Haiku 5.5 is the first Haiku of `bedrock-eu`; GLM 5.3 is `bedrock-eu:global.zai.glm-5.3` (the only GLM 5.3 profile in eu-west-1; GLM 5.4 also exists in the Bedrock listing but has no card here). Pick Haiku as `bedrock-eu:eu.anthropic.claude-haiku-5-5` (regional rate) or `bedrock-eu:global.anthropic.claude-haiku-5-5` (global rate, 10 percent cheaper). Haiku 4.5 is `bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0` and the `global.` twin. All four are priced from the AWS Price List API as read on 2026-12-14 (the profile's YAML comment names the source); a prompt over 100,000 tokens pays Haiku 5.5's long-context override.
 
 
+`bun run app:desktop:aws` runs `bun run app:desktop` with both variables set (`pc-aws-sso` and `apex-dev`; `--model-profile` and `--aws-profile` change them), the same on every shell (`scripts/DesktopAws.ts`).
+
 The desktop engine runs with a cleared environment, so it cannot find the AWS SSO login on its own. For a local dev build only, set `AGENT_HARNESS_DEV_AWS_PROFILE=<aws profile>` when running the managed-desktop build (the preparation step hands it, and `USERPROFILE`, to the engine's bundle step only): the engine bundle then restores `AWS_PROFILE` and `USERPROFILE` (the builder's home folder, where `~/.aws` lives) at start. Unset (the default) leaves the engine environment as it was. Never ship a build made with it.
 
 ### Edit it from the app, the host or the agent

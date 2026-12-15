@@ -4,6 +4,8 @@
 mod engine;
 #[cfg(test)]
 mod fake;
+mod observe;
 mod state;
 pub(crate) use engine::*;
+pub(crate) use observe::*;
 pub(crate) use state::*;

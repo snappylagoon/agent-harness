@@ -324,7 +324,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       return
     }
     drag.current = null
-    wrapper(event.currentTarget)?.removeAttribute("data-resizing")
+    const shell = wrapper(event.currentTarget)
+    // `data-resizing` (no easing) stays until the new width is drawn, so the content does not slide to the width it already follows
+    requestAnimationFrame(() => shell?.removeAttribute("data-resizing"))
     document.body.style.removeProperty("user-select")
     document.body.style.removeProperty("cursor")
     try {
@@ -334,6 +336,8 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
     }
     if (commit) {
       setWidth(current.start + event.clientX - current.x)
+    } else {
+      shell?.style.setProperty("--sidebar-width", `${current.start}px`) // a cancelled drag goes back to the width it started with
     }
     setLive(null)
   }

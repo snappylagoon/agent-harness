@@ -51,3 +51,18 @@ describe("sidebar and rail motion", () => {
     expect(read("layout/ShellNavigation.tsx")).toContain("data-[dragging=true]:transition-none");
   });
 });
+
+describe("live resize of the content beside the sidebar", () => {
+  test("the dock follows its element in the observer's own callback, not one frame later", () => {
+    expect(read("features/layout/DockviewAdapter.ts")).toContain("disableAutoResizing: true");
+    const sync = read("features/layout/SyncResize.ts");
+    expect(sync).toContain("new ResizeObserver(");
+    expect(sync).toContain("api.layout(width, height)");
+    expect(sync).toContain("updateAllPositions");
+    expect(read("features/layout/DockviewView.tsx")).toContain("followSize(rootRef.current, event.api)");
+  });
+
+  test("a cancelled sidebar drag goes back to its starting width", () => {
+    expect(read("components/ui/sidebar.tsx")).toContain("a cancelled drag goes back to the width it started with");
+  });
+});

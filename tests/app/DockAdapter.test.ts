@@ -38,7 +38,7 @@ describe("toDockview and fromDockview", () => {
   });
 
   test("every panel stays mounted and nothing floats", () => {
-    expect(DOCKVIEW_OPTIONS).toEqual({ defaultRenderer: "always", disableFloatingGroups: true });
+    expect(DOCKVIEW_OPTIONS).toEqual({ defaultRenderer: "always", disableFloatingGroups: true, disableAutoResizing: true });
   });
 });
 

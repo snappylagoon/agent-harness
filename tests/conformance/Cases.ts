@@ -212,6 +212,9 @@ export const CASES: readonly Case[] = [
   { method: "approvals.list", params: sid },
   { method: "approvals.answer", params: (w) => ({ ...sid(w), askId: "approve:nothing", approved: true }), error: "ask_not_found" },
   { method: "approvals.waiting", params: () => ({}) },
+  { method: "approvals.inbox", params: () => ({}) },
+  { method: "approvals.claim", params: () => ({ approvalId: "apr_nothing" }), error: "ask_not_found" },
+  { method: "approvals.release", params: () => ({ approvalId: "apr_nothing" }), error: "ask_not_found" },
 
   { method: "files.attach", params: async (_w, c) => ({ sessionId: await freshSession(c), name: "again.txt" }), body: new TextEncoder().encode("bytes") },
   { method: "files.list", params: sid },

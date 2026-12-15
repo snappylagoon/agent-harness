@@ -31,6 +31,8 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const shownWidth = isMobile ? RAIL_COLLAPSED_WIDTH : clampRailWidth(width);
   const expanded = shownWidth === RAIL_EXPANDED_WIDTH;
   const drag = useRef<{ x: number; width: number } | null>(null);
+  // A drag follows the pointer with no easing; any other change of width (double click, keys) eases: slower to open than to close.
+  const [dragging, setDragging] = useState(false);
   const newSession = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
   const newSessionLabel = engine.t(newSessionLabelId(newSession.kind));
   const tip = (label: string, control: ReactElement) => expanded ? control : <Tip label={label} side="right">{control}</Tip>;
@@ -39,13 +41,14 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
   const finishDrag = (element: HTMLDivElement, pointerId: number, cancel: boolean) => {
     const start = drag.current;
     drag.current = null;
+    setDragging(false);
     if (cancel && start !== null) onWidthChange(start.width);
     try { element.releasePointerCapture(pointerId); } catch { /* capture may already be released */ }
   };
 
   return (
     <TooltipGroup>
-      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground" style={{ width: shownWidth }}>
+      <nav aria-label={engine.t("app.shell.navigation")} data-slot="shell-navigation" data-expanded={expanded} data-dragging={dragging} className="relative z-20 flex h-full shrink-0 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) data-[expanded=false]:duration-(--sidebar-close-duration) data-[expanded=false]:ease-(--sidebar-close-ease) data-[dragging=true]:transition-none motion-reduce:transition-none" style={{ width: shownWidth }}>
         <header className={rowClass}>
           {tip(engine.t("app.shell.home"), <Link to={home} aria-label={engine.t("app.shell.home")} onClick={() => setOpenMobile(false)} className={controlClass}><span className={`${iconClass} text-xs font-semibold`} aria-hidden="true">AH</span>{label(engine.t("app.shell.home"))}</Link>)}
         </header>
@@ -72,10 +75,11 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
           event.preventDefault();
           event.currentTarget.focus();
           drag.current = { x: event.clientX, width: shownWidth };
+          setDragging(true);
           try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* test DOM */ }
         }} onPointerMove={(event) => {
           if (drag.current !== null) onWidthChange(clampRailWidth(drag.current.width + event.clientX - drag.current.x));
-        }} onPointerUp={(event) => finishDrag(event.currentTarget, event.pointerId, false)} onPointerCancel={(event) => finishDrag(event.currentTarget, event.pointerId, true)} onLostPointerCapture={() => { drag.current = null; }} />}
+        }} onPointerUp={(event) => finishDrag(event.currentTarget, event.pointerId, false)} onPointerCancel={(event) => finishDrag(event.currentTarget, event.pointerId, true)} onLostPointerCapture={() => { drag.current = null; setDragging(false); }} />}
       </nav>
     </TooltipGroup>
   );

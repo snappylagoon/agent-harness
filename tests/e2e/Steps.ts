@@ -109,7 +109,7 @@ export async function newChat(page: Page): Promise<void> {
   await page.getByRole("textbox", { name: "Message", exact: true }).first().waitFor({ state: "visible", timeout: 30_000 });
 }
 
-/** Choose a permission mode ("Full access", "Ask for approval") in the composer footer's selector. */
+/** Choose a permission mode ("Full access", "Always ask") in the composer footer's selector. */
 export async function setPermission(page: Page, label: string): Promise<void> {
   await page.locator('[data-slot="permission-selector"]').click();
   await page.getByRole("menuitemradio", { name: label }).click();

@@ -18,7 +18,7 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
  * |---|---|---|---|
  * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
  * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_create`; a lookup that fails blocks |
- * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), `approve_for_me` or a standing approval; no model judges it |
+ * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
  * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_install` |
  * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about unless the effective mode is Full access; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
  * | `builtin:secret_scrub` | `post_tool_use` | every tool | what looks like a secret in a result (`scrubPatterns`) is replaced by `[secret:detected:<kind>]` before the model reads it |
@@ -110,7 +110,7 @@ export function scrubbedResult(response: unknown): { readonly text: string; read
 /**
  * The `ask` of the UI install gate, naming the plugin and its version (from the call's inline files or, best effort, the manifest in its `path`).
  * Why only a person can satisfy it (verified in the agent's `Approval.ts`): a hook's `ask` marks the call `forced`, and a forced call skips the allow
- * verdict of every mode (`bypass_permissions`, autonomous, `approve_for_me`), the decision model's check and a standing approval, and goes to the
+ * verdict of every mode (`bypass_permissions`, autonomous, Auto decide (`auto`)), the decision model's check and a standing approval, and goes to the
  * approval route. `PermissionSafety.test.ts` proves it with `ui_plugin_install`.
  */
 export function uiInstallDecision(input: unknown): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } {

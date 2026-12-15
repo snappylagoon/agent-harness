@@ -881,7 +881,10 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...sessionAgents.script,
     ...createFolders(context, projects),
     ...projects.script,
-    ...createFileTree((projectId) => (projects.script["projects.repos.list"] as (input: { projectId: string }) => { items: { name: string; path: string }[] })({ projectId }).items),
+    ...createFileTree((projectId) => {
+      const detail = (projects.script["projects.get"] as (input: { projectId: string }) => { rootPath: string; repos: { name: string; path: string }[] })({ projectId });
+      return { root: detail.rootPath, repos: detail.repos };
+    }),
     "projects.summaries": () => {
       const list = projects.script["projects.list"] as () => { items: { id: string }[] };
       const detail = projects.script["projects.get"] as (input: { projectId: string }) => { repos: { name: string; path: string; kind: string }[] };

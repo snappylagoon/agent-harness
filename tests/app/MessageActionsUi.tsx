@@ -164,6 +164,19 @@ export function messageActionsTests(): void {
     });
 
     test.each([
+      ["link", "Open trace"],
+      ["button", "Copy turn id"],
+      ["button", "Download trace (JSON lines)"],
+    ] as const)("the trace action %s %j is a full-width left-aligned row of the same size", async (role, name) => {
+      const chat = await openChat();
+      const options = await optionsOf(chat, "assistant");
+      const classes = options.getByRole(role, { name }).classList;
+      for (const expected of ["w-full", "justify-start", "h-7", "px-2.5"]) {
+        expect(classes.contains(expected)).toBe(true);
+      }
+    });
+
+    test.each([
       ["demo:fast", "demo:fast"],
       [null, "Model not recorded"],
     ] as const)("the model %j of a stored turn is shown as %j", async (model, shown) => {

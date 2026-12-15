@@ -11,7 +11,7 @@
  *
  * Exports: `RefPhase`, `RefEvent`, `RefState`, `nextRefState`, `Fingerprint`, `fingerprintOf`, `ResolvedRef`, `RefTable`, `createRefTable`.
  */
-import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverScript";
+import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverCodes";
 import { children, isConnected, localName, ownerDocument, parentElement, rootCall } from "./Primordials";
 import { accessibleName, roleOf } from "./Roles";
 

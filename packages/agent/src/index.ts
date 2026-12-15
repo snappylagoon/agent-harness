@@ -284,6 +284,7 @@ export type {
 
 // The tool surface a consumer writes tools against and the loop's built-in tools (docs/GETTING_STARTED.md).
 export { BuiltinRuntime, builtinTools } from "./tools/Builtin";
+export { fnmatchCase } from "./tools/Fnmatch";
 export { holdsSecrets } from "./tools/FilePaths";
 export { ProcessRegistry } from "./tools/Processes";
 // The names of the built-in tools, the default set, and the working folder per session the file tools resolve (docs/PLUGINS.md).

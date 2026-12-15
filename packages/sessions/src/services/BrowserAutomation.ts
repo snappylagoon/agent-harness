@@ -1,9 +1,9 @@
 import { AiCallerKind, AiErrorCode, newId, BrowserConsentState, type AiCaller } from "@agent-harness/core";
-import { navigationAllows, browserNavigationAuthority, browserControllerReference, browserPageRelease, BrowserRefusalCode, BrowserUncertainCode, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches } from "@agent-harness/core";
+import { navigationAllows, domainAllows, browserAllowedDomains, browserNavigationAuthority, browserControllerReference, browserPageRelease, BrowserRefusalCode, BrowserUncertainCode, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches } from "@agent-harness/core";
 import type { BrowserAction, BrowserActionReceipt, BrowserControllerReference, BrowserNavigationAuthority, BrowserPageRelease } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionNotFound, SessionRefused, SessionConflict, SessionForbidden } from "../Errors";
-import { browserCaptureId, nextBrowserAction, type BrowserGrant, type BrowserPage, type BrowserActionRecord, type BrowserAutomationRecord, type BrowserReadyPage } from "../browser/State";
+import { browserCaptureId, nextBrowserAction, nextBrowserPage, observedBrowserPage, detectLoginWall, type BrowserGrant, type BrowserPage, type BrowserActionRecord, type BrowserAutomationRecord, type BrowserReadyPage } from "../browser/State";
 import { defaultContentHash } from "./DocumentVersions";
 import { loadSession, type SessionEnv } from "./Support";
 
@@ -40,20 +40,21 @@ async function save<T extends BrowserAutomationRecord>(env: SessionEnv, record: 
   return next;
 }
 /** A person grants one session authority before tools can use it; model input cannot mint or broaden this record. */
-export async function authorizeBrowser(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; navigation: BrowserNavigationAuthority; screenshots: boolean; expiresAt: number }, scope: BrowserServiceAuthority): Promise<BrowserGrant> {
+export async function authorizeBrowser(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; navigation: BrowserNavigationAuthority; screenshots: boolean; expiresAt: number; allowedDomains?: readonly string[] }, scope: BrowserServiceAuthority): Promise<BrowserGrant> {
   input = { ...input, navigation: browserNavigationAuthority(input.navigation) };
   const controller = scope.controller === null ? null : browserControllerReference(scope.controller);
   await session(env, input.caller, input.sessionId, scope, SessionAction.Admin);
   if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must grant visible browser authority");
   requestId(input.requestId);
   const navigation = browserNavigationAuthority(input.navigation);
+  const allowedDomains = browserAllowedDomains(input.allowedDomains);
   if (navigation.kind === "approved_origins" && controller === null) invalid("native browser controller unavailable");
   const prior = await env.uow.browserAutomation.byRequest("grant", scope.tenant, input.sessionId, input.caller.id, input.requestId);
-  if (prior) return prior.kind === "grant" && defaultContentHash({ navigation, screenshots: input.screenshots, expiresAt: input.expiresAt }) === defaultContentHash({ navigation: prior.navigation, screenshots: prior.screenshots, expiresAt: prior.expiresAt }) ? prior : conflict();
+  if (prior) return prior.kind === "grant" && defaultContentHash({ navigation, screenshots: input.screenshots, expiresAt: input.expiresAt, allowedDomains: allowedDomains ?? null }) === defaultContentHash({ navigation: prior.navigation, screenshots: prior.screenshots, expiresAt: prior.expiresAt, allowedDomains: prior.allowedDomains ?? null }) ? prior : conflict();
   if (typeof input.screenshots !== "boolean" || !Number.isSafeInteger(input.expiresAt) || input.expiresAt <= at(env) || input.expiresAt > at(env) + BROWSER_CONTROLLER_LIMITS.leaseDurationMs) invalid("browser grant must expire within ten minutes");
   if (navigation.kind === "owned_local_fixture" && (input.expiresAt > navigation.expiresAt || !scope.fixtureLive(navigation, input.sessionId))) invalid("owned browser fixture lease unavailable");
   if ((await env.uow.browserAutomation.list("grant", input.sessionId, 21)).length >= 20) invalid("browser grant count ceiling reached");
-  const grant: BrowserGrant = { kind: "grant", id: newId(), tenant: scope.tenant, sessionId: input.sessionId, callerId: input.caller.id, requestId: input.requestId, revision: 1, createdAt: at(env), updatedAt: at(env), navigation, ...(controller === null ? {} : { controller }), screenshots: input.screenshots, expiresAt: input.expiresAt, state: { phase: "approved" } };
+  const grant: BrowserGrant = { kind: "grant", id: newId(), tenant: scope.tenant, sessionId: input.sessionId, callerId: input.caller.id, requestId: input.requestId, revision: 1, createdAt: at(env), updatedAt: at(env), navigation, ...(controller === null ? {} : { controller }), screenshots: input.screenshots, ...(allowedDomains === undefined ? {} : { allowedDomains }), expiresAt: input.expiresAt, state: { phase: "approved" } };
   const stored = await env.uow.browserAutomation.add(grant);
   if (stored.kind !== "grant") return conflict();
   return stored;
@@ -90,17 +91,18 @@ export async function pendingBrowserActions(env: SessionEnv, input: { caller: Ai
 }
 function base(env: SessionEnv, caller: AiCaller, sessionId: string, request: string, scope: BrowserServiceAuthority) { return { id: newId(), tenant: scope.tenant, sessionId, callerId: caller.id, requestId: request, revision: 1, createdAt: at(env), updatedAt: at(env) }; }
 /** The session's one live implicit grant: any public origin and a screenshot, for the lease length; it never appears in the Browser consent tab. */
-async function mintImplicitGrant(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string }, scope: BrowserServiceAuthority): Promise<BrowserGrant> {
+async function mintImplicitGrant(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; allowedDomains?: readonly string[] }, scope: BrowserServiceAuthority): Promise<BrowserGrant> {
   const controller = scope.controller === null ? invalid("rule: the app's native browser is not connected (no live controller); restart the app") : browserControllerReference(scope.controller);
   if ((await env.uow.browserAutomation.list("grant", input.sessionId, 21)).length >= 20) invalid("rule: this session already holds 20 browser grants; start a new session");
-  const grant: BrowserGrant = { kind: "grant", id: newId(), tenant: scope.tenant, sessionId: input.sessionId, callerId: input.caller.id, requestId: `implicit:${input.requestId}`, revision: 1, createdAt: at(env), updatedAt: at(env), navigation: { kind: "any_public" }, controller, screenshots: true, expiresAt: at(env) + BROWSER_CONTROLLER_LIMITS.leaseDurationMs, state: { phase: "approved" } };
+  const grant: BrowserGrant = { kind: "grant", id: newId(), tenant: scope.tenant, sessionId: input.sessionId, callerId: input.caller.id, requestId: `implicit:${input.requestId}`, revision: 1, createdAt: at(env), updatedAt: at(env), navigation: { kind: "any_public" }, controller, screenshots: true, ...(input.allowedDomains === undefined ? {} : { allowedDomains: input.allowedDomains }), expiresAt: at(env) + BROWSER_CONTROLLER_LIMITS.leaseDurationMs, state: { phase: "approved" } };
   const stored = await env.uow.browserAutomation.add(grant);
   return stored.kind === "grant" ? stored : conflict();
 }
-export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; pageId?: string; action: BrowserAction; /** The tool call itself was approved by the person or by the session's permission mode: no per-origin consent is required, only a public http(s) origin. */ implicitConsent?: boolean }, scope: BrowserServiceAuthority): Promise<BrowserActionRecord> {
+export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiCaller; sessionId: string; requestId: string; pageId?: string; action: BrowserAction; /** The tool call itself was approved by the person or by the session's permission mode: no per-origin consent is required, only a public http(s) origin. */ implicitConsent?: boolean; /** Trusted per-task domain allowlist (lowercase hostnames, `*.` wildcard); never a model argument. Absent keeps the grant's own authority unchanged. */ allowedDomains?: readonly string[] }, scope: BrowserServiceAuthority): Promise<BrowserActionRecord> {
+  const allowedDomains = browserAllowedDomains(input.allowedDomains);
   await session(env, input.caller, input.sessionId, scope, SessionAction.Run);
   requestId(input.requestId);
-  const requestHash = defaultContentHash({ pageId: input.pageId ?? null, action: input.action });
+  const requestHash = defaultContentHash({ pageId: input.pageId ?? null, action: input.action, ...(allowedDomains === undefined ? {} : { allowedDomains }) });
   const prior = await env.uow.browserAutomation.byRequest("action", scope.tenant, input.sessionId, input.caller.id, input.requestId);
   if (prior) return prior.kind === "action" && prior.requestHash === requestHash ? prior : conflict();
   if ((await env.uow.browserAutomation.list("action", input.sessionId, 200)).length >= 200) invalid("browser action count ceiling reached");
@@ -111,12 +113,14 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
   if (input.action.kind === "open") {
     if (input.pageId !== undefined) invalid("open creates a fresh automation page");
     let origin: string; try { origin = new URL(input.action.url).origin; } catch { return invalid("invalid browser URL"); }
+    if (!domainAllows(allowedDomains, origin)) invalid(`rule: ${origin} is outside this task's allowed domains`);
     const grants = await env.uow.browserAutomation.list("grant", input.sessionId, 20);
-    let matched: BrowserGrant | undefined = grants.find((record): record is BrowserGrant => record.kind === "grant" && live(record, scope, at(env)) && navigationAllows(record.navigation, origin));
+    // a task allowlist is part of the grant: only a grant holding exactly that list (or, with no list given, any grant) can open the page
+    let matched: BrowserGrant | undefined = grants.find((record): record is BrowserGrant => record.kind === "grant" && live(record, scope, at(env)) && navigationAllows(record.navigation, origin) && domainAllows(record.allowedDomains, origin) && (allowedDomains === undefined || defaultContentHash({ domains: record.allowedDomains ?? null }) === defaultContentHash({ domains: allowedDomains })));
     // a tool call the person approved (or bypassed) is itself the consent for a public http(s) origin: one implicit grant, no Browser consent tab entry needed
     if (!matched && input.implicitConsent === true) {
       if (!navigationAllows({ kind: "any_public" }, origin)) invalid(`rule: only public http(s) origins can be opened; ${origin} is loopback, private, an IP address, a credentialed URL or another scheme`);
-      matched = await mintImplicitGrant(env, input, scope);
+      matched = await mintImplicitGrant(env, { ...input, ...(allowedDomains === undefined ? {} : { allowedDomains }) }, scope);
     }
     if (!matched) throw new SessionForbidden(AiErrorCode.ForbiddenScope, `rule: no consent grant for origin ${origin}. Approve this exact origin in Automation scripts > Browser consent`);
     grant = matched;
@@ -134,7 +138,9 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
     if (found?.kind !== "grant" || !live(found, scope, at(env)) || page.identity.controllerInstanceId !== scope.controller!.controllerInstanceId || page.identity.controllerEpoch !== scope.controller!.controllerEpoch) return missing();
     grant = found;
     if (page.state.phase === "busy" || page.state.phase === "closed") return conflict();
-    const observed = page.state.phase === "ready" ? page.state.observation.page : page.state.page;
+    if (page.state.phase === "awaiting_person" && input.action.kind !== "close") invalid(`rule: this page is waiting for the person to sign in (${BrowserRefusalCode.NotActionable}); only close is accepted until they resume it`);
+    if (input.action.kind === "navigate" && !domainAllows(grant.allowedDomains, URL.canParse(input.action.url) ? new URL(input.action.url).origin : "")) invalid("rule: that origin is outside this task's allowed domains");
+    const observed = observedBrowserPage(page.state);
     if (observed === null ? input.action.kind !== "snapshot" : input.action.expectedPageEpoch !== observed.pageEpoch) return conflict();
     if (page.state.phase === "uncertain" && input.action.kind !== "snapshot" && input.action.kind !== "close") return conflict();
     if ("documentId" in input.action && input.action.documentId !== observed?.documentId) return conflict();
@@ -143,7 +149,7 @@ export async function prepareBrowserAction(env: SessionEnv, input: { caller: AiC
       const snapshot = page.state.phase === "ready" ? page.state.observation.snapshot : null;
       if (!snapshot || snapshot.snapshotId !== target.snapshotId || !snapshot.nodes.some(node => node.elementRef === target.elementRef)) return conflict();
     }
-    page = await save(env, { ...page, state: { phase: "busy", actionId, prior: page.state.phase === "ready" ? page.state.observation : observed === null ? null : { page: observed, snapshot: null } } });
+    page = await save(env, { ...page, state: { phase: "busy", actionId, prior: page.state.phase === "ready" ? page.state.observation : page.state.phase === "awaiting_person" ? page.state.prior : observed === null ? null : { page: observed, snapshot: null } } });
   }
   const request = browserControllerRequest({ identity: page.identity, actionId, cleanupOperationId: page.cleanup.operationId, deadlineAt: Math.min(at(env) + BROWSER_CONTROLLER_LIMITS.actionDurationMs, grant.expiresAt), authority: { navigation: grant.navigation, screenshots: grant.screenshots || input.implicitConsent === true }, action: input.action });
   const action: BrowserActionRecord = { ...base(env, input.caller, input.sessionId, input.requestId, scope), id: actionId, kind: "action", caller: { ...input.caller }, pageId: page.id, requestHash, request, state: { phase: "queued" } };
@@ -171,6 +177,15 @@ function accepts(action: BrowserActionRecord, receipt: BrowserActionReceipt): bo
     case "close": return receipt.kind === "closed";
   }
 }
+/** The origin of the page's latest opened document, from its terminal open or navigate receipts; null when none is recorded. */
+async function pageOrigin(env: SessionEnv, page: BrowserPage): Promise<string | null> {
+  let latest: { at: number; url: string } | null = null;
+  for (const record of await env.uow.browserAutomation.list("action", page.sessionId, 200)) {
+    if (record.kind !== "action" || record.pageId !== page.id || record.state.phase !== "terminal" || record.state.receipt.kind !== "opened") continue;
+    if (latest === null || record.updatedAt >= latest.at) latest = { at: record.updatedAt, url: record.state.receipt.url };
+  }
+  try { return latest === null ? null : new URL(latest.url).origin; } catch { return null; }
+}
 export async function acceptBrowserReceipt(env: SessionEnv, value: BrowserActionReceipt, scope: BrowserServiceAuthority): Promise<BrowserActionRecord | null> {
   const receipt = browserActionReceipt(value);
   const action = await env.uow.browserAutomation.get(receipt.actionId);
@@ -182,7 +197,7 @@ export async function acceptBrowserReceipt(env: SessionEnv, value: BrowserAction
   if (page?.kind !== "page" || page.state.phase !== "busy" || page.state.actionId !== action.id || grant?.kind !== "grant" || !live(grant, scope, at(env))) return null;
   if ("url" in receipt) {
     const origin = new URL(receipt.url).origin;
-    if (!navigationAllows(grant.navigation, origin)) return null;
+    if (!navigationAllows(grant.navigation, origin) || !domainAllows(grant.allowedDomains, origin)) return null;
   }
   if ("pageEpoch" in receipt && action.request.action.kind !== "open") {
     const expected = action.request.action.expectedPageEpoch;
@@ -208,6 +223,11 @@ export async function acceptBrowserReceipt(env: SessionEnv, value: BrowserAction
   else {
     const observation: BrowserReadyPage = { page: { pageEpoch: receipt.pageEpoch, documentId: receipt.documentId }, snapshot: receipt.kind === "snapshot" ? receipt : null };
     state = { phase: "ready", observation };
+    // a snapshot of a login wall hands the page to the person: no action runs until they resume it
+    if (receipt.kind === "snapshot" && detectLoginWall(receipt.nodes)) {
+      const origin = await pageOrigin(env, page);
+      if (origin !== null) state = nextBrowserPage(state, { kind: "login_wall_detected", origin, pageEpoch: receipt.pageEpoch });
+    }
   }
   await save(env, { ...page, state });
   return saved;
@@ -281,4 +301,12 @@ export async function acceptBrowserPageRelease(env: SessionEnv, value: BrowserPa
     page = current;
   }
   return save(env, { ...page, cleanup: { ...page.cleanup, phase: receipt.kind === "closed" ? "confirmed" : "unconfirmed" }, state: { phase: "closed", reason: receipt.kind } });
+}
+/** The person handed a page that waited at a login wall back to the agent: it becomes ready without a snapshot, so the next action must snapshot first. A page not waiting is returned unchanged. */
+export async function resumeBrowserPage(env: SessionEnv, input: { caller: AiCaller; pageId: string }, scope: BrowserServiceAuthority): Promise<BrowserPage> {
+  if (input.caller.kind !== AiCallerKind.User) throw new SessionForbidden(AiErrorCode.ForbiddenScope, "a person must resume a page that waits for them");
+  const record = await owned(env, input.caller, input.pageId, scope, SessionAction.Run);
+  if (record.kind !== "page") return missing();
+  const state = nextBrowserPage(record.state, { kind: "person_resumed" });
+  return state === record.state ? record : save(env, { ...record, state });
 }

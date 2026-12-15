@@ -6,6 +6,10 @@
 export const EventType = {
   BrowserActionChanged: "browser.action_changed",
   BrowserGrantChanged: "browser.grant_changed",
+  /** A page shows a login wall and waits for the person; `data` is `{ session_id, page_id, origin, epoch }`. */
+  BrowserLoginWallDetected: "browser.login_wall_detected",
+  /** The person handed the page back to the agent; same `data`. */
+  BrowserPersonResumed: "browser.person_resumed",
   AutomationScriptChanged: "automation.script_changed",
   AutomationRunChanged: "automation.run_changed",
   AutomationGrantChanged: "automation.grant_changed",

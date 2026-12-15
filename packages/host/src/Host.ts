@@ -1071,9 +1071,9 @@ export interface IHost {
   /** `skills.export`: a skill of this host as a zip of its folder or in the inline form of an agent file. */
   exportSkill(name: string, format: "zip" | "inline"): ExportSkillOutput;
   /** The skills mounted. */
-  listSkills(): { readonly items: readonly SkillListed[] };
+  listSkills(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }>;
   /** One skill in full: its instructions and how it is called; `skill_not_found` when none is mounted by that name. */
-  getSkill(name: string): SkillDetailed;
+  getSkill(name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed>;
   /** `skills.put`: write a user-owned skill (SKILL.md and its text files); recorded in the history. A skill of another origin is refused. */
   putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill>;
   /** One tool in full: the JSON Schemas of its input and, when it declares one, its result; `tool_not_found` when none is mounted by that name. */
@@ -3039,12 +3039,12 @@ class Host implements IHost {
     return exportSkillOf(this, name, format);
   }
 
-  listSkills(): { readonly items: readonly SkillListed[] } {
-    return listSkills(this);
+  listSkills(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
+    return listSkills(this, input);
   }
 
-  getSkill(name: string): SkillDetailed {
-    return getSkill(this, name);
+  getSkill(name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
+    return getSkill(this, name, input);
   }
 
   putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill> {

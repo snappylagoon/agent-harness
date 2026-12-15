@@ -382,7 +382,7 @@ describe("skills.list, tools.list and plugins.list", () => {
   test("no list shows the secret in a plugin row's options", async () => {
     const { host } = await open();
     const sessionId = await sessionOf(host);
-    const everything = JSON.stringify([host.listPlugins(), host.listSkills(), await host.listTools({ caller: ann, sessionId }), await host.listCommands({ caller: ann, sessionId })]);
+    const everything = JSON.stringify([host.listPlugins(), await host.listSkills({ caller: ann }), await host.listTools({ caller: ann, sessionId }), await host.listCommands({ caller: ann, sessionId })]);
     expect(everything).not.toContain(SECRET);
   });
 });

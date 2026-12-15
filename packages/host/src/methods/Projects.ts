@@ -6,7 +6,7 @@ import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
 import { ProjectService, ProjectWorkspaceService, getSessionProject } from "@agent-harness/sessions/services";
-import type { CreateWorkspaceInput, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 
@@ -60,6 +60,10 @@ export async function hostGetProject(host: ProjectsHost, input: CallerInput & { 
 
 export async function hostListProjects(host: ProjectsHost, input: CallerInput): Promise<Project[]> {
   return [...(await run(host, (service) => service.list(input.caller)))];
+}
+
+export async function hostListProjectSummaries(host: ProjectsHost, input: CallerInput): Promise<ProjectSummary[]> {
+  return [...(await run(host, (service) => service.summaries(input.caller)))];
 }
 
 export async function hostUpdateProject(host: ProjectsHost, input: CallerInput & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {

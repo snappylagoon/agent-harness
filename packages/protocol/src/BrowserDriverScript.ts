@@ -45,18 +45,51 @@ export interface BrowserDriverActRequest { readonly kind: BrowserDriverActionKin
 export const BrowserDriverActRequestWireSchema = z.strictObject({ kind: z.enum(BrowserDriverActionKind), ref, text: z.string().max(BROWSER_CONTROLLER_LIMITS.typeChars).refine(text => text.isWellFormed()).nullable(), deadline_ms: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.actionDurationMs), interior: point.nullable() })
   .refine(request => BROWSER_DRIVER_TEXT_KINDS.includes(request.kind) === (request.text !== null), "text is required for type, fill, select and press, and only for those");
 
+/**
+ * Observe-after-act: an internal engine capability, not a tool surface. A request asks for the changed snapshot lines (`diff`) and a bounded network settle
+ * wait; the result carries an `observation` only when one was requested and only on `ok`. An engine may only honour it when it reports `EngineCapability.NetworkObserve`.
+ * Every string in an observation comes from the page and is untrusted: the consumer fences it like any other page text.
+ */
+export const BROWSER_OBSERVE_LIMITS = { settleMs: 10000, changedLines: 200, lineChars: 512, networkEntries: 20, urlChars: 2048, methodChars: 16, reasonChars: 256, pageErrors: 20, pageErrorChars: 512 } as const;
+export interface BrowserObserveRequest { readonly diff: boolean; readonly settleMs: number }
+export const BrowserObserveRequestWireSchema = z.strictObject({ diff: z.boolean(), settle_ms: z.number().int().min(0).max(BROWSER_OBSERVE_LIMITS.settleMs) });
+const wireText = (max: number) => z.string().max(max).refine(text => text.isWellFormed());
+const networkUrl = wireText(BROWSER_OBSERVE_LIMITS.urlChars);
+const networkMethod = wireText(BROWSER_OBSERVE_LIMITS.methodChars);
+export interface BrowserNetworkPending { readonly url: string; readonly method: string }
+export interface BrowserNetworkFailed { readonly url: string; readonly method: string; readonly reason: string }
+export interface BrowserNetworkSettleReport { readonly settled: boolean; readonly pending: readonly BrowserNetworkPending[]; readonly failed: readonly BrowserNetworkFailed[]; readonly pageErrors: readonly string[] }
+export const BrowserNetworkSettleReportWireSchema = z.strictObject({
+  settled: z.boolean(),
+  pending: z.array(z.strictObject({ url: networkUrl, method: networkMethod })).max(BROWSER_OBSERVE_LIMITS.networkEntries),
+  failed: z.array(z.strictObject({ url: networkUrl, method: networkMethod, reason: wireText(BROWSER_OBSERVE_LIMITS.reasonChars) })).max(BROWSER_OBSERVE_LIMITS.networkEntries),
+  page_errors: z.array(wireText(BROWSER_OBSERVE_LIMITS.pageErrorChars)).max(BROWSER_OBSERVE_LIMITS.pageErrors),
+});
+export interface BrowserObservation { readonly changedLines: readonly string[]; readonly changedLinesTruncated: boolean; readonly network: BrowserNetworkSettleReport }
+export const BrowserObservationWireSchema = z.strictObject({
+  changed_lines: z.array(wireText(BROWSER_OBSERVE_LIMITS.lineChars)).max(BROWSER_OBSERVE_LIMITS.changedLines),
+  changed_lines_truncated: z.boolean(),
+  network: BrowserNetworkSettleReportWireSchema,
+});
+
 export type BrowserDriverResult =
-  | { readonly status: typeof BrowserDriverStatus.Ok; readonly mutated: boolean }
+  | { readonly status: typeof BrowserDriverStatus.Ok; readonly mutated: boolean; readonly observation?: BrowserObservation }
   | { readonly status: typeof BrowserDriverStatus.Refused | typeof BrowserDriverStatus.Uncertain; readonly code: BrowserDriverResultCode; readonly mutated: boolean };
 const resultCode = z.enum(BrowserDriverResultCode);
 const failure = (status: typeof BrowserDriverStatus.Refused | typeof BrowserDriverStatus.Uncertain) => z.strictObject({ status: z.literal(status), code: resultCode, mutated: z.boolean() }).refine(result => BROWSER_DRIVER_RESULT_CODE_MAP[result.code].kind === status, "code does not belong to this status");
-export const BrowserDriverResultWireSchema = z.discriminatedUnion("status", [z.strictObject({ status: z.literal(BrowserDriverStatus.Ok), mutated: z.boolean() }), failure(BrowserDriverStatus.Refused), failure(BrowserDriverStatus.Uncertain)]);
+export const BrowserDriverResultWireSchema = z.discriminatedUnion("status", [z.strictObject({ status: z.literal(BrowserDriverStatus.Ok), mutated: z.boolean(), observation: BrowserObservationWireSchema.optional() }), failure(BrowserDriverStatus.Refused), failure(BrowserDriverStatus.Uncertain)]);
 
 export function browserDriverSnapshotRequest(value: unknown): BrowserDriverSnapshotRequest {
   return fromWire(BrowserDriverSnapshotRequestWireSchema, BrowserDriverSnapshotRequestWireSchema.parse(toWire(BrowserDriverSnapshotRequestWireSchema, value))) as BrowserDriverSnapshotRequest;
 }
 export function browserDriverActRequest(value: unknown): BrowserDriverActRequest {
   return fromWire(BrowserDriverActRequestWireSchema, BrowserDriverActRequestWireSchema.parse(toWire(BrowserDriverActRequestWireSchema, value))) as BrowserDriverActRequest;
+}
+export function browserObserveRequest(value: unknown): BrowserObserveRequest {
+  return fromWire(BrowserObserveRequestWireSchema, BrowserObserveRequestWireSchema.parse(toWire(BrowserObserveRequestWireSchema, value))) as BrowserObserveRequest;
+}
+export function browserObservation(value: unknown): BrowserObservation {
+  return fromWire(BrowserObservationWireSchema, BrowserObservationWireSchema.parse(toWire(BrowserObservationWireSchema, value))) as BrowserObservation;
 }
 export function browserDriverResult(value: unknown): BrowserDriverResult {
   return fromWire(BrowserDriverResultWireSchema, BrowserDriverResultWireSchema.parse(toWire(BrowserDriverResultWireSchema, value))) as BrowserDriverResult;

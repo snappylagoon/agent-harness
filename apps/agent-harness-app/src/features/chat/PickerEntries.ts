@@ -96,8 +96,8 @@ export function skillRow(item: SkillItem): PickerRow {
   };
 }
 
-/** A hit of `files.find` (defined here: the method is built elsewhere). */
-export type FileHit = { readonly name: string; readonly path: string; readonly dir: string; readonly kind: "file" | "folder"; readonly root: string };
+/** A hit of `files.find`. */
+export type FileHit = MethodResult<"files.find">["items"][number];
 
 export function fileRow(hit: FileHit): PickerRow {
   return {

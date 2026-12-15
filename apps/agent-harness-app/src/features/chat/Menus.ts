@@ -1,4 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+
+import type { AgentClient } from "@agent-harness/client-sdk";
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -33,4 +36,14 @@ export function useToolList(sessionId: string | null, enabled: boolean) {
 export function usePluginList(enabled: boolean) {
   const client = useClient();
   return useQuery({ queryKey: keys.commands.plugins, queryFn: async () => (await client.plugins.list({})).items, enabled });
+}
+
+/** One `@` search: files and folders of a session matching the query (`kind` null: both). The raw result sits under keys.files.find; a search is never served from the cache. */
+export function findFiles(queries: QueryClient, client: AgentClient, sessionId: string, kind: "file" | "folder" | null, query: string) {
+  return queries.fetchQuery({
+    queryKey: keys.files.find(sessionId, kind, query),
+    queryFn: () => client.files.find({ sessionId, query, ...(kind === null ? {} : { kind }) }),
+    staleTime: 0,
+    retry: false,
+  });
 }

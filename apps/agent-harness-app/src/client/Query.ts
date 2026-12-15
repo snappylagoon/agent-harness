@@ -85,6 +85,8 @@ export const keys = {
   approvals: {
     all: ["approvals"] as const,
     waiting: ["approvals", "waiting"] as const,
+    /** `approvals.inbox`: the asks the caller may run, with their live claims; the four `approval.*` events invalidate `all`. */
+    inbox: ["approvals", "inbox"] as const,
     list: (sessionId: string) => ["approvals", "list", sessionId] as const,
   },
   files: {

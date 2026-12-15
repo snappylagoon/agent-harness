@@ -85,9 +85,9 @@ describe("a host with the marketplace mounted", () => {
     expect(host.marketplaceInspect({ kind: "plugin", ref: "tools@team" })).toMatchObject({ version: "1.0.0", contents: { skills: 1 } });
     expect(codeOf(() => host.marketplaceAdd({ kind: "plugin", ref: "tools@team" }))).toBe("marketplace_needs_trust");
     host.marketplaceAdd({ kind: "plugin", ref: "tools@team", trusted: true });
-    await until(() => host.listSkills().items.some((skill) => skill.name === "tools:lint"), "the installed skill is mounted");
+    await until(async () => (await host.listSkills({ caller: { id: "ann" } as never })).items.some((skill) => skill.name === "tools:lint"), "the installed skill is mounted");
     host.marketplaceSetEnabled({ ref: "tools@team", enabled: false });
-    await until(() => !host.listSkills().items.some((skill) => skill.name === "tools:lint"), "a disabled plugin's skill is gone");
+    await until(async () => !(await host.listSkills({ caller: { id: "ann" } as never })).items.some((skill) => skill.name === "tools:lint"), "a disabled plugin's skill is gone");
   });
 
   test("a store refusal leaves with a marketplace_ code and its details", async () => {

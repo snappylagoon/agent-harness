@@ -8,13 +8,15 @@
  * may hold secrets).
  */
 
-import { AiErrorCode, CommandErrorCode, InspectErrorCode, assertNever, commandInvocation, roughTextTokens } from "@agent-harness/core";
+import { AiErrorCode, CommandErrorCode, InspectErrorCode, SkillReferenceSource, assertNever, commandInvocation, roughTextTokens } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { CommandKind, CommandOrigin, CommandRequires, PluginStatus } from "@agent-harness/kernel";
 import type { CommandValues, ICommandArgument, ICommandEntry, IVersionApplier, RegistryKey } from "@agent-harness/kernel";
 import { CommandStanding, DEFAULT_COMMAND_POLICY, ResolutionKind, argumentHint, buildCatalogue, describeProblem, disabledReason, requiresOf, resolveCommand } from "@agent-harness/plugin-commands";
 import type { ICommandPolicy, ICommandRow, ICommandSource, Resolution } from "@agent-harness/plugin-commands";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { countBroken, resolveSkillReferences } from "@agent-harness/plugin-skills";
+import type { IReferenceServer, IRegistryTool, ISkillReferenceScope, ISkillReferences } from "@agent-harness/plugin-skills";
 import { SKILL_NAME_RULE, writeSkillFolder } from "@agent-harness/plugin-skills/Authored";
 import { readSkillFiles, skillFolderSnapshot } from "@agent-harness/plugin-skills/Directory";
 import type { ISkillFolderEntry, SkillsFiles } from "@agent-harness/plugin-skills/Directory";
@@ -24,6 +26,7 @@ import type { CommandExpansion, ICommandGate, Session } from "@agent-harness/ses
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, effectiveCommandSettings, loadSession, sessionConfigOf, toolServerOf } from "@agent-harness/sessions/services";
 import type { SendMessageOutput, SessionEnv } from "@agent-harness/sessions/services";
 import { defaultContentHash, scrubbedContentHash } from "@agent-harness/sessions/services";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
@@ -345,6 +348,9 @@ export type SkillListed = {
   readonly origin: string;
   /** Only a user-owned skill can be written with `skills.put`: the others are copied to edit. */
   readonly editable: boolean;
+  /** How many tools and MCP servers the skill refers to, and how many of those are not `found`. */
+  readonly referenceCount: number;
+  readonly brokenCount: number;
 };
 
 const INTERNAL_SKILLS_MODULE = "@agent-harness/plugin-skills/Internal";
@@ -367,11 +373,69 @@ function originOf(host: IHost, id: string, entry: object, owner: string | undefi
 
 const loadingOf = (entry: object): string => (entry as { readonly skill?: { readonly loading?: string } }).skill?.loading ?? "on_demand";
 
-/** `skills.list`: the skills mounted now. */
-export function listSkills(host: IHost): { readonly items: readonly SkillListed[] } {
+// ── what a skill refers to ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** The resolutions kept per host: valid for one registry revision, keyed by skill content and by the scope (MCP servers, session tool list). */
+type ReferenceCache = { revision: number; readonly entries: Map<string, ISkillReferences> };
+
+const referenceCaches = new WeakMap<IHost, ReferenceCache>();
+const MAX_CACHED_REFERENCES = 2000;
+
+/** How many resolutions were computed (not served from the cache): for the cache test. */
+export const referenceResolutions = { count: 0 };
+
+type ReferenceScope = { readonly scope: ISkillReferenceScope; readonly fingerprint: string };
+
+/** The scope of a call: with a session, the tools its agent has on (unset: every tool); without, none. */
+async function referenceScopeOf(host: IHost, input: { readonly caller?: AiCaller; readonly sessionId?: string | null }): Promise<ReferenceScope> {
+  if (input.sessionId === undefined || input.sessionId === null || input.caller === undefined) {
+    return { scope: {}, fingerprint: "" };
+  }
+  const caller = input.caller;
+  const sessionId = input.sessionId;
+  const enabled = await host.withEnv(async (env) => {
+    const session = await loadSession(env, sessionId, caller);
+    return (await sessionConfigOf(env, session)).agent?.tools?.enabled ?? null;
+  });
+  return enabled === null ? { scope: {}, fingerprint: "" } : { scope: { enabledTools: new Set(enabled) }, fingerprint: [...enabled].sort().join(",") };
+}
+
+/** The references of every mounted skill (or the one named), resolved against the live registry and MCP servers. */
+function referencesOf(host: IHost, rows: readonly { readonly id: string; readonly entry: { readonly render: () => string; readonly allowedTools?: readonly string[] } }[], scoped: ReferenceScope): Map<string, ISkillReferences> {
+  const tools = host.kernel.root.tools;
+  let cache = referenceCaches.get(host);
+  if (cache === undefined || cache.revision !== tools.revision || cache.entries.size > MAX_CACHED_REFERENCES) {
+    cache = { revision: tools.revision, entries: new Map() };
+    referenceCaches.set(host, cache);
+  }
+  // with no `mcp-servers` row mounted there are no servers to refer to
+  const servers: IReferenceServer[] = host.kernel.root.get("mcp") === undefined ? [] : host.listMcpServers().items.map((server) => ({ id: server.id, enabled: server.enabled }));
+  const registry: IRegistryTool[] = tools.list().map(({ id, owner }) => ({ name: id, server: toolServerOf(id), plugin: owner ?? null, enabled: true }));
+  const context = createHash("sha1").update(JSON.stringify([servers, scoped.fingerprint])).digest("hex");
+  const result = new Map<string, ISkillReferences>();
+  for (const { id, entry } of rows) {
+    const body = entry.render();
+    const allowedTools = [...(entry.allowedTools ?? [])];
+    const key = createHash("sha1").update(JSON.stringify([id, body, allowedTools, context])).digest("hex");
+    let references = cache.entries.get(key);
+    if (references === undefined) {
+      referenceResolutions.count += 1;
+      references = resolveSkillReferences({ allowedTools, body, tools: [] }, registry, servers, scoped.scope);
+      cache.entries.set(key, references);
+    }
+    result.set(id, references);
+  }
+  return result;
+}
+
+/** `skills.list`: the skills mounted now, with how many tools each refers to (in the session, when one is given). */
+export async function listSkills(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
+  const rows = host.kernel.root.skills.list();
+  const references = referencesOf(host, rows, await referenceScopeOf(host, input));
   return {
-    items: host.kernel.root.skills.list().map(({ id, entry, owner }) => {
+    items: rows.map(({ id, entry, owner }) => {
       const origin = originOf(host, id, entry, owner);
+      const found = references.get(id) as ISkillReferences;
       return {
         name: id,
         description: entry.description ?? "",
@@ -380,6 +444,8 @@ export function listSkills(host: IHost): { readonly items: readonly SkillListed[
         inputs: Object.entries(entry.inputs ?? {}).map(([name, description]) => ({ name, description })),
         origin,
         editable: origin === SkillOrigin.User,
+        referenceCount: found.tools.length + found.mcp_servers.length,
+        brokenCount: countBroken(found),
       };
     }),
   };
@@ -389,16 +455,22 @@ export type SkillDetailed = SkillListed & {
   readonly body: string;
   readonly userInvocable: boolean;
   readonly allowedTools: readonly string[];
+  readonly references: ISkillReferences;
 };
 
-/** `skills.get`: one skill in full, with what the model reads of it. */
-export function getSkill(host: IHost, name: string): SkillDetailed {
+/** `skills.get`: one skill in full, with what the model reads of it and what it refers to (in the session, when one is given). */
+export async function getSkill(host: IHost, name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
+  return skillDetailed(host, name, await referenceScopeOf(host, input));
+}
+
+function skillDetailed(host: IHost, name: string, scoped: ReferenceScope): SkillDetailed {
   const row = host.kernel.root.skills.list().find((one) => one.id === name);
   if (row === undefined) {
     throw new SessionNotFound(InspectErrorCode.SkillNotFound, `no skill named '${name}' is mounted`);
   }
   const { entry, owner } = row;
   const origin = originOf(host, name, entry, owner);
+  const references = referencesOf(host, [row], scoped).get(name) as ISkillReferences;
   return {
     name,
     description: entry.description ?? "",
@@ -407,9 +479,12 @@ export function getSkill(host: IHost, name: string): SkillDetailed {
     inputs: Object.entries(entry.inputs ?? {}).map(([inputName, description]) => ({ name: inputName, description })),
     origin,
     editable: origin === SkillOrigin.User,
+    referenceCount: references.tools.length + references.mcp_servers.length,
+    brokenCount: countBroken(references),
     body: entry.render(),
     userInvocable: entry.userInvocable !== false,
     allowedTools: [...(entry.allowedTools ?? [])],
+    references,
   };
 }
 
@@ -500,7 +575,7 @@ export async function putSkill(
     }
   }
   return {
-    skill: getSkill(host, input.name),
+    skill: skillDetailed(host, input.name, { scope: {}, fingerprint: "" }),
     contentHash: skillContentHash(String(snapshot["skillMd"]), snapshot["files"] as Record<string, string>),
     version,
     ...(history === undefined ? {} : { history }),
@@ -546,6 +621,8 @@ export type ToolDetailed = {
   readonly outputSchema: Readonly<Record<string, unknown>> | null;
   readonly server: string | null;
   readonly tokens: number;
+  /** The skills that refer to it (declared or detected), without a session's scope. */
+  readonly usedBySkills: readonly string[];
 };
 
 /** A rough count of the tokens a tool's definition adds to every request (the estimate the context measure uses for it). */
@@ -571,7 +648,15 @@ export function getTool(host: IHost, name: string): ToolDetailed {
     outputSchema: entry.outputSchema ?? null,
     server: toolServerOf(name),
     tokens: definitionTokens(name, entry),
+    usedBySkills: usedBySkills(host, name),
   };
+}
+
+/** The names of the skills whose references name the tool, declared or detected. */
+function usedBySkills(host: IHost, tool: string): string[] {
+  const rows = host.kernel.root.skills.list();
+  const references = referencesOf(host, rows, { scope: {}, fingerprint: "" });
+  return rows.filter(({ id }) => (references.get(id) as ISkillReferences).tools.some((one) => one.name === tool && one.source !== SkillReferenceSource.Own)).map(({ id }) => id);
 }
 
 export type ToolListed = {

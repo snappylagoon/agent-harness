@@ -21,6 +21,8 @@ type Ui = Awaited<ReturnType<typeof chat>>;
 const key = (box: HTMLElement, name: string, init: KeyboardEventInit = {}) => fireEvent.keyDown(box, { key: name, ...init });
 const picker = (label: "Commands" | "Skills") => body().getByRole("listbox", { name: label });
 const optionNames = (list: HTMLElement) => within(list).getAllByRole("option").map((option) => option.querySelector("span.font-mono")?.textContent ?? "");
+/** The commands of a `/` list (it lists the skills after them, as `$name`). */
+const commandNames = (list: HTMLElement) => optionNames(list).filter((name) => name.startsWith("/"));
 const openPicker = async (ui: Ui, text: string, label: "Commands" | "Skills" = "Commands") => {
   type(ui.box, text);
   return waitFor(() => within(picker(label)).getAllByRole("option"), { timeout: 3000 }).then(() => picker(label));
@@ -40,17 +42,17 @@ export function pickerTests(): void {
   describe("the / picker", () => {
     test("a slash at the start opens the commands, and typing filters them by name", async () => {
       const ui = await chat(false);
-      const all = optionNames(await openPicker(ui, "/"));
+      const all = commandNames(await openPicker(ui, "/"));
       expect(all.length).toBeGreaterThan(20);
       type(ui.box, "/arch");
-      await waitFor(() => expect(optionNames(picker("Commands"))).toEqual(["/archive", "/restore"])); // the name first, then a description that says archived
+      await waitFor(() => expect(commandNames(picker("Commands"))).toEqual(["/archive", "/restore"])); // the name first, then a description that says archived
     });
 
     test("the description and the namespace are searched too", async () => {
       const ui = await chat(false);
       await openPicker(ui, "/");
       type(ui.box, "/changed");
-      await waitFor(() => expect(optionNames(picker("Commands"))).toEqual(["/git:status"]));
+      await waitFor(() => expect(commandNames(picker("Commands"))).toEqual(["/git:status"]));
     });
 
     test("the number of results is announced", async () => {

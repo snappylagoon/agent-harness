@@ -77,6 +77,7 @@ export function Shell({ routes, home }: { routes: readonly RouteDef[]; home: str
     <ShellFrame
       navigation={<ShellNavigation routes={routes} home={home} width={railWidth} onWidthChange={setRailWidth} />}
       navigationWidth={railWidth}
+      settingsActive={match?.route.id === "settings"}
       before={<NotificationSync />}
       left={navigation !== null && displayed === null ? null : match?.route.sidebar === undefined ? <SidebarFrame routes={routes} /> : <match.route.sidebar />}
       main={<MainArea title={match?.route.title ?? "Agent Harness"} fullBleed={fullBleed} workspaceHeader={parseWorkspaceRoute(acceptedPath).kind === WorkspaceRouteKind.Workspace} outlet={outlet} pending={navigation?.state.phase === NavigationPhase.Resolving} />}

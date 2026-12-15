@@ -26,9 +26,9 @@ function CloseSheetOnNavigate() {
 }
 
 /** The frame of the shell: the sidebar provider, the left sidebar slot, the main area, the right sidebar slot, and the overlays (children) after them. */
-export function ShellFrame({ before, navigation, navigationWidth = 0, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; navigationWidth?: number; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
+export function ShellFrame({ before, navigation, navigationWidth = 0, settingsActive = false, left, main, right, children }: { before?: ReactNode; navigation?: ReactNode; navigationWidth?: number; settingsActive?: boolean; left: ReactNode; main: ReactNode; right: ReactNode; children?: ReactNode }) {
   return (
-    <SidebarProvider className="desktop-shell h-svh min-h-0 overflow-hidden" style={{ "--shell-navigation-width": `${navigationWidth}px` } as CSSProperties}>
+    <SidebarProvider settingsActive={settingsActive} className="desktop-shell h-svh min-h-0 overflow-hidden" style={{ "--shell-navigation-width": `${navigationWidth}px` } as CSSProperties}>
       <ShellFrameContents before={before} navigation={navigation} left={left} main={main} right={right}>{children}</ShellFrameContents>
     </SidebarProvider>
   );

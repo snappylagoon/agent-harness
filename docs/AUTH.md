@@ -130,3 +130,12 @@ The checks run in that order before any call, so a refused call sends nothing to
 Scopes enforcement on the protocol methods, the `tokens.*` and `whoami` methods, the CLI (`agha tokens create|ls|revoke|hash`), the tokens screen, the `jwt`/`oidc` authenticators, and closing a connected WebSocket on revocation. They need the API server ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
 
 The model API seam keeps its records in memory (a restart forgets them and the daily spend), has no durable ledger table yet, and has no CLI or screen to set a token's limits. The routes are served ([API_SERVER.md](API_SERVER.md), "The model API").
+
+## Session access by project role
+
+The shipped policy, `OwnerOnly`, lets a caller see and run only their own sessions of their tenant. `ProjectTeam` (`packages/sessions/src/Access.ts`) adds the project role for a session bound to a project, through `canViewIn`, `canRunIn` and `canAdminIn` (the action x role table is in `docs/PROJECTS.md`, "Session access by project role"). It is off by default: the host mounts it only with `HostOptions.projectRoles` (the setting `access.project_roles`); a policy given as `access` wins. No schema change.
+
+- **One resolver.** `sessionAccess(env, caller, session, action)` (`sessions/services/Support.ts`) is the single place that answers. It reads the session's project binding and the caller's role once, asks the policy's `...In` check (or the plain `canView`/`canRun`/`canAdmin` when the policy has none), and lets a sub-agent follow its root for View. Direct `env.access.canView(` calls elsewhere are a guard failure (`tests/guards/SessionAccessResolver.test.ts`).
+- **The host door.** The doors that are not a session service (watches, streams, the event log, notifications) ask `canViewSession(host, env, caller, session)` (`host/methods/SessionAccess.ts`): the host's tenant plus `sessionAccess`. A watch therefore cannot disagree with a read.
+- **404, not 403.** A session the caller may not view is `session_not_found`, so existence is not leaked; only a viewer who lacks Run or Admin gets `session_forbidden`.
+- **Listing.** `visibility(caller)` has a `projects` axis (project id to role) that the listing puts in its query (docs/AGENT_SESSIONS.md, section 9).

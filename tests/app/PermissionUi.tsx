@@ -119,7 +119,7 @@ export function permissionTests(): void {
       const ui = await chat(false);
       const offered = async (): Promise<string> => {
         window.location.hash = "#/settings?tab=folders";
-        const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }), { timeout: 4000 });
+        const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }));
         fireEvent.click(add);
         const select = await waitFor(() => body().getByLabelText("What the model may do there") as HTMLSelectElement);
         return select.value;

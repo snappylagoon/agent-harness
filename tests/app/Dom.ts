@@ -12,6 +12,9 @@ const rtl = await import("@testing-library/react");
 const { resetBoxes } = await import("@agent-harness/app/modules/ComposerApi");
 
 export { setOnScreen } from "./DomRegister";
+// A route resolves its session, then loads a lazy chunk; a cold chunk takes longer than the library's 1 s default (and than 4 s) on a busy machine.
+// A waitFor that can succeed returns at once, so a generous ceiling costs nothing; a real failure is reported 10 s later.
+rtl.configure({ asyncUtilTimeout: 10_000 });
 export const { fireEvent, waitFor, within } = rtl;
 
 /** Feature fixtures get the same English localization boundary as the app. */

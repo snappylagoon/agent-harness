@@ -490,6 +490,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.orchestrator.ensure": (c, p) => c.host.ensureProjectOrchestrator({ caller: who(c), projectId: p.projectId }),
   "projects.list": async (c) => pageOf(await c.host.listProjects({ caller: who(c) })),
   "projects.summaries": async (c) => pageOf(await c.host.listProjectSummaries({ caller: who(c) })),
+  "projects.folders.shared": async (c, p) => pageOf(await c.host.listSharedFolders({ caller: who(c), excludeProjectId: p.excludeProjectId })),
   "projects.update": async (c, p) =>
     projectView(await c.host.updateProject({ caller: who(c), projectId: p.projectId, name: p.name, kind: p.kind, expectedUpdatedAt: dateOf(p.expectedUpdatedAt) })),
   "projects.remove": (c, p) => c.host.removeProject({ caller: who(c), projectId: p.projectId }),

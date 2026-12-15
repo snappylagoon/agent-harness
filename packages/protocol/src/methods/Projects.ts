@@ -5,7 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, Workspace, WorkspaceCreated } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, SharedFolder, Workspace, WorkspaceCreated } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -88,6 +88,19 @@ export const projects = methodsOf([
     summary: "One summary per project the caller may view, in the order of `projects.list`: its repos, how many chats it has, how many are open and when the latest was active",
     params: z.strictObject({}),
     result: page(ProjectSummary),
+    errors: [],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.folders.shared",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/folders/shared`, status: 200 },
+    summary: "Every folder that is a repo of two or more projects the caller may view, with those projects; exclude_project_id leaves out the folders that project already holds",
+    params: z.strictObject({ exclude_project_id: projectId.optional().meta({ description: "A project whose folders are left out of the answer" }) }),
+    result: page(SharedFolder),
     errors: [],
     scope: Scope.ProjectsRead,
     host: "NEW",

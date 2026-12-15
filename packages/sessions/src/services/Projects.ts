@@ -12,7 +12,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join, relative, resolve, isAbsolute } from "node:path";
 
-import { WorkspaceFolderRefused, validWorkspaceFolder } from "@agent-harness/agent";
+import { WorkspaceFolderRefused, samePlace, validWorkspaceFolder } from "@agent-harness/agent";
 import { AiErrorCode, ProjectKind, ProjectRepoKind, ProjectRepoProbe, ProjectRepoSource, ProjectRole, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
 import { dedupeKeys, parseCloneUrl, probeOrMarker, readRemotes, redactUrl, runGit, sameRepo } from "@agent-harness/plugin-projects";
@@ -73,6 +73,9 @@ export type ProjectSummary = {
   /** The latest `updatedAt` of those chats; null with none. */
   readonly lastActiveAt: Date | null;
 };
+
+/** A folder held by two or more projects, with those projects. */
+export type SharedFolder = { readonly path: string; readonly projects: readonly { readonly id: string; readonly name: string }[] };
 
 /** A project name as a folder name: lower case words joined with `-`; never empty. */
 export function slugOf(name: string): string {
@@ -178,6 +181,29 @@ export class ProjectService {
       }
       return views.find((one) => one.keys.some((other) => sameRepo(keys, other)))?.view ?? null;
     });
+  }
+
+  /**
+   * The folders that two or more projects the caller may view hold as a repo (a project counts once however many repos it has at the path), each with its
+   * projects in the order of `list`. A folder a project `excludeProjectId` holds is left out. Folders keep the order they are first met; the path is the first spelling.
+   */
+  async sharedFolders(caller: AiCaller, input: { readonly excludeProjectId?: string } = {}): Promise<SharedFolder[]> {
+    const groups: { path: string; projects: { id: string; name: string }[] }[] = [];
+    const visible = await this.list(caller);
+    const excluded = input.excludeProjectId === undefined ? undefined : visible.find((one) => one.id === input.excludeProjectId || one.slug === input.excludeProjectId)?.id;
+    for (const project of visible) {
+      for (const repo of await this.projects.listRepos(project.id)) {
+        let group = groups.find((one) => samePlace(one.path, repo.path));
+        if (group === undefined) {
+          group = { path: repo.path, projects: [] };
+          groups.push(group);
+        }
+        if (!group.projects.some((one) => one.id === project.id)) {
+          group.projects.push({ id: project.id, name: project.name });
+        }
+      }
+    }
+    return groups.filter((group) => group.projects.length >= 2 && (excluded === undefined || !group.projects.some((one) => one.id === excluded)));
   }
 
   async get(caller: AiCaller, id: string): Promise<ProjectView> {

@@ -34,6 +34,7 @@
     "eval:decisions": "bun scripts/EvaluateDecisions.ts",
     "golden": "bun scripts/Golden.ts",
     "bench": "bun scripts/Bench.ts",
+    "bus:measure": "bun scripts/BusMeasure.ts",
     "golden:fast": "bun scripts/Golden.ts --tier=fast",
     "golden:live": "bun scripts/Golden.ts --tier=live",
     "golden:app": "bun scripts/Golden.ts --tier=app",

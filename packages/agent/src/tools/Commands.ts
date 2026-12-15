@@ -102,6 +102,7 @@ function split(text: string, separators: readonly string[]): string[] {
   let current: string[] = [];
   let quote: string | null = null;
   let depth = 0;
+  let brace = 0;
   let i = 0;
   const ordered = [...separators].sort((a, b) => b.length - a.length);
   while (i < text.length) {
@@ -137,7 +138,13 @@ function split(text: string, separators: readonly string[]): string[] {
       i += 1;
       continue;
     }
-    const found = depth === 0 ? ordered.find((separator) => text.startsWith(separator, i)) : undefined;
+    // a PowerShell script block (`ForEach-Object { $i++; $_ }`) is one piece: what it holds is read as a whole
+    if (char === "{") {
+      brace += 1;
+    } else if (char === "}" && brace > 0) {
+      brace -= 1;
+    }
+    const found = depth === 0 && brace === 0 ? ordered.find((separator) => text.startsWith(separator, i)) : undefined;
     if (found !== undefined) {
       parts.push(current.join(""));
       current = [];

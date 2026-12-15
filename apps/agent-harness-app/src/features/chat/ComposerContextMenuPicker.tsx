@@ -32,9 +32,11 @@ export type ComposerContextMenuPickerProps = {
   readonly onActive: (ids: { readonly item: string; readonly list: string } | null) => void;
 };
 
+const LABEL: Readonly<Record<PickerTrigger, string>> = { [PickerTrigger.Commands]: "Commands", [PickerTrigger.Skills]: "Skills", [PickerTrigger.Mention]: "Files and folders" };
 const WORD: Readonly<Record<PickerTrigger, { readonly plural: string; readonly one: string; readonly empty: string }>> = {
   [PickerTrigger.Commands]: { plural: "commands", one: "command", empty: "No command matches." },
   [PickerTrigger.Skills]: { plural: "skills", one: "skill", empty: "No skill matches." },
+  [PickerTrigger.Mention]: { plural: "files and folders", one: "file or folder", empty: "No file or folder matches." },
 };
 
 export default function ComposerContextMenuPicker({ anchor, trigger, source, query, rows, status, index, popupId, onQuery, onChoose, onSearchKeyDown, onSearchBlur, onActive }: ComposerContextMenuPickerProps) {
@@ -67,7 +69,7 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
         sideOffset={8}
         initialFocus={source === PickerSource.Shortcut}
         finalFocus={false}
-        aria-label={trigger === PickerTrigger.Commands ? "Commands" : "Skills"}
+        aria-label={LABEL[trigger]}
         className="w-(--anchor-width) max-w-[calc(100vw-2rem)] gap-0 p-0"
         // The box keeps the focus when a row is clicked.
         onMouseDown={(event) => {
@@ -78,7 +80,7 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
       >
         <Command shouldFilter={false} value={selected} onValueChange={() => undefined} loop={false} label={`Search ${words.plural}`} onKeyDown={onSearchKeyDown} className="rounded-lg!">
           {source === PickerSource.Shortcut ? <CommandInput value={query} onValueChange={onQuery} onBlur={onSearchBlur} placeholder={`Search ${words.plural}`} aria-label={`Search ${words.plural}`} autoFocus /> : null}
-          <CommandList ref={list} label={trigger === PickerTrigger.Commands ? "Commands" : "Skills"} className="[scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
+          <CommandList ref={list} label={LABEL[trigger]} className="[scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
             {status === LoadState.Loading ? (
               <div role="status" className="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
                 <Spinner className="size-4" />

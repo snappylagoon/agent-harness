@@ -79,11 +79,11 @@ describe("the Back link of the settings sidebar", () => {
 });
 
 describe("the title row of a management page", () => {
-  test("is inset by the same 3px as the surface below it (.headed-surface), so the title lines up with the surface's border", () => {
+  test("is inset by the same 4px as the surface below it (.headed-surface), so the title lines up with the surface's border", () => {
     const page = sourceOf("features/settings/ManagementPage.tsx");
     const css = sourceOf("layout/shell-surfaces.css");
-    expect(css).toMatch(/\.headed-surface\s*\{\s*margin:\s*0 3px 8px;/);
-    expect(page.slice(page.indexOf("<header"), page.indexOf(">", page.indexOf("<header")))).toContain("px-0.75");
+    expect(css).toMatch(/\.headed-surface\s*\{\s*margin:\s*0 4px 8px;/);
+    expect(page.slice(page.indexOf("<header"), page.indexOf(">", page.indexOf("<header")))).toContain("px-1");
   });
 });
 

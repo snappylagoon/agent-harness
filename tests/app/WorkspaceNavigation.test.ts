@@ -4,7 +4,7 @@ import type { AgentClient } from "@agent-harness/client-sdk";
 import { createQueryClient } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { createWorkspaceNavigation } from "@agent-harness/app/features/navigation/Controller";
-import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, sessionPath, sessionsBesidePath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
+import { CHATS_PATH, GLOBAL_WORKSPACE, panePath, parseWorkspaceRoute, sessionPath, sessionsGridPath, workspacePath } from "@agent-harness/app/features/navigation/Routes";
 import { NavigationEventKind, NavigationPhase, navigationTransition } from "@agent-harness/app/features/navigation/State";
 import type { NavigationState } from "@agent-harness/app/features/navigation/State";
 import { Axis, LayoutScopeKind, PaneKind } from "@agent-harness/app/features/layout/Constants";
@@ -172,19 +172,22 @@ describe("navigation lifecycle", () => {
 });
 
 describe("scope-resolved activation", () => {
-  test("explicit multi-session split resolves each scope and keeps duplicate semantics separate", async () => {
+  test("the sub-agents button lays them out as one grid beside the lead, once", async () => {
     const demo = createDemoBackend({ validate: true });
     const p = await demo.client.projects.create({ name: "Project" });
-    const a = (await demo.client.sessions.create({ title: "First", project: p.id, agent: "orchestrator" })).session;
-    const b = (await demo.client.sessions.create({ title: "Second", project: p.id })).session;
+    const lead = (await demo.client.sessions.create({ title: "Lead", project: p.id, agent: "orchestrator" })).session;
+    const kids = await Promise.all([1, 2, 3, 4].map(async (n) => (await demo.client.sessions.create({ title: `Kid ${n}`, project: p.id })).session.id));
     const { nav } = owner(demo.client);
-    await nav.request(`/sessions/${a.id}`);
-    await nav.request(sessionsBesidePath([a.id, b.id])!);
-    const doc = getLayout(projectScope(p.id));
-    expect(Object.values(doc.panes).filter((ref) => ref.kind === PaneKind.Chat).map((ref) => ref.sessionId)).toEqual([a.id, a.id, b.id]);
-    expect(groupsOf(doc.dock)).toHaveLength(3);
+    await nav.request(`/sessions/${lead.id}`);
+    for (let press = 0; press < 2; press += 1) {
+      await nav.request(sessionsGridPath(kids)!);
+      const doc = getLayout(projectScope(p.id));
+      const chats = Object.values(doc.panes).filter((ref) => ref.kind === PaneKind.Chat).map((ref) => ref.sessionId);
+      expect(chats).toEqual([lead.id, ...kids]);
+      expect(groupsOf(doc.dock).filter((group) => group.tabs.some((id) => doc.panes[id]?.kind === PaneKind.Chat))).toHaveLength(5);
+    }
     expect(Object.keys(getLayout(GLOBAL_WORKSPACE).panes)).toHaveLength(0);
-    expect(nav.snapshot().target).toBe(sessionPath(projectScope(p.id), b.id));
+    expect(nav.snapshot().target).toBe(sessionPath(projectScope(p.id), kids[0]!));
   });
   test.each([true, false])("confirmed legacy transfer requires durable destination=%s and preserves unrelated refs", async (confirmed) => {
     setDurableStore(confirmed ? { put: () => undefined, putConfirmed: async () => undefined, remove: () => undefined, clear: () => undefined, all: async () => ({}) } : null);

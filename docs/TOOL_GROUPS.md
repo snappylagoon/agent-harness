@@ -40,6 +40,12 @@ The pure functions are `deriveToolGroups`, `resolveGroupMembers` and `resolveToo
 
 Errors: `tool_group_not_found` (404), `tool_group_name_taken` (409), `tool_group_derived` (422), `invalid_input` (a name of 1 to 80 characters with a letter or digit, a description of at most 300, at most 500 members of at most 200 characters). The catalogue is docs/specs/PROTOCOL_CATALOGUE.md, 4.29.
 
+## Events and `tools.list`
+
+A `put` or a `delete` that removed a row appends `tool_groups.changed` (`data`: `{ group_id }`) in the same transaction as the write (`packages/storage/src/orm/mikro/repositories/ToolGroups.ts`), so a rollback publishes nothing. The event has no session, so it carries no tenant; it is listed in the host-wide metadata types of `packages/host/src/methods/Events.ts` and reaches every caller. A client that shows tools or groups refreshes both on it.
+
+`tools.list` and `tools.get` give each tool `groups`: the ids of the groups it belongs to, the derived ones and the custom ones, sorted and unique (`groupIdsByTool` in `packages/host/src/methods/ToolGroupResolve.ts`, which also holds the pure `deriveToolGroups` and `resolveGroupMembers`).
+
 ## CLI
 
 ```
@@ -54,4 +60,4 @@ One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array 
 
 ## Not built
 
-The `tool_groups.changed` event, the `groups` field of `tools.list`, the grouped Tools tab, enabling a whole group in a session (`@group` in an agent's `tools.enabled`, `tool_groups.set_enabled`) and skill references. See docs/specs/2026-12-15-tool-groups-and-skill-references-plan.md.
+The grouped Tools tab, enabling a whole group in a session (`@group` in an agent's `tools.enabled`, `tool_groups.set_enabled`) and skill references. See docs/specs/2026-12-15-tool-groups-and-skill-references-plan.md.

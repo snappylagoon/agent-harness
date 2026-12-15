@@ -36912,6 +36912,13 @@
                               "minimum": 0,
                               "description": "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request"
                             },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
+                            },
                             "input_schema": {
                               "type": "object",
                               "propertyNames": {
@@ -36952,6 +36959,7 @@
                             "plugin",
                             "server",
                             "tokens",
+                            "groups",
                             "input_schema",
                             "output_schema",
                             "used_by_skills"
@@ -37129,6 +37137,13 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request"
+                              },
+                              "groups": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
                               }
                             },
                             "required": [
@@ -37139,7 +37154,8 @@
                               "workspace",
                               "plugin",
                               "server",
-                              "tokens"
+                              "tokens",
+                              "groups"
                             ],
                             "additionalProperties": false
                           }

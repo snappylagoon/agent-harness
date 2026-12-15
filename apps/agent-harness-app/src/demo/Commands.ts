@@ -4,6 +4,7 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
+import { ToolGroupAccessId, ToolGroupPrefix } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
@@ -193,6 +194,12 @@ const countsOf = (skillName: string) => {
 
 /** The demo tools that work in the session's working folder. */
 const FOLDER_TOOLS = new Set(["bash"]);
+
+/** The group ids of a demo tool, as the host derives them: its plugin, its MCP server when it has one, and its access. */
+function groupsOf(plugin: string, server: string | null, access: "read" | "write"): string[] {
+  const accessId = access === "read" ? ToolGroupAccessId.Read : ToolGroupAccessId.Write;
+  return [accessId, `${ToolGroupPrefix.Plugin}${plugin}`, ...(server === null ? [] : [`${ToolGroupPrefix.Mcp}${server}`])].sort();
+}
 const TOOLS: readonly { name: string; description: string; access: "read" | "write" }[] = [
   { name: "bash", description: "Run a shell command in the working folder (a read-only command runs, the rest ask first)", access: "write" },
   { name: "current_time", description: "The time now", access: "read" },
@@ -320,14 +327,14 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       const name = String(params.name);
       const tool = TOOLS.find((one) => one.name === name);
       if (tool !== undefined) {
-        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: 20 + tool.description.length, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf("builtin", null, tool.access), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: 20 + tool.description.length, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
       }
       // a tool of a demo MCP server: `<server>___<tool>`, as the servers' own list has it
       const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
       for (const server of listed.items) {
         const found = server.tools.find((one) => one.name === name);
         if (found !== undefined) {
-          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: 40, usedBySkills: [] } };
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf("mcp", server.id, found.access === "read" ? "read" : "write"), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: 40, usedBySkills: [] } };
         }
       }
       throw fail("tool_not_found", `no tool named '${name}' is mounted`);
@@ -337,7 +344,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", server: null, tokens: 20 + tool.description.length })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: groupsOf("builtin", null, tool.access), server: null, tokens: 20 + tool.description.length })),
         nextCursor: null,
       };
     },

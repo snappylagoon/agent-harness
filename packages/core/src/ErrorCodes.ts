@@ -19,6 +19,8 @@ export const AiErrorCode = {
   InvalidInput: "invalid_input",
   /** An agent a session is bound to names a skill, server or tool this host does not have (docs/AGENTS.md). */
   AgentUnresolved: "agent_unresolved",
+  /** A live claim by another person holds this pending approval (advisory: an answer still settles it). */
+  ApprovalClaimed: "approval_claimed",
   ApprovalDenied: "approval_denied",
   ApprovalTimeout: "approval_timeout",
   ApproverFailed: "approver_failed",

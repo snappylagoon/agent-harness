@@ -13,6 +13,7 @@ import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
 import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
+import type { IApprovalClaimRepository } from "@agent-harness/sessions/repositories/ApprovalClaims";
 import type {
   IEmbeddingJobRepository,
   ISessionTurnEdgeRepository,
@@ -52,6 +53,7 @@ import type { IVectorIndex } from "@agent-harness/sessions/repositories/VectorIn
 import { MikroApiTokens } from "./repositories/ApiTokens";
 import { MikroSelfEditJobs } from "./repositories/SelfEditJobs";
 import { MikroSessionApprovalAskRepository } from "./repositories/ApprovalAsks";
+import { MikroApprovalClaimRepository } from "./repositories/ApprovalClaims";
 import { MikroEventLog } from "./repositories/EventLog";
 import { MikroNotificationRepository } from "./repositories/Notifications";
 import { MikroWebhookStore } from "./repositories/Webhooks";
@@ -165,6 +167,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly jobs: ISessionJobRepository;
 
   readonly approvalAsks: ISessionApprovalAskRepository;
+  readonly approvalClaims: IApprovalClaimRepository;
 
   readonly sessionFiles: ISessionUnitOfWork["sessionFiles"];
   readonly sessionFileUnits: ISessionUnitOfWork["sessionFileUnits"];
@@ -220,6 +223,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.requests = new MikroSessionRequestRepository(unit);
     this.jobs = new MikroSessionJobRepository(unit);
     this.approvalAsks = new MikroSessionApprovalAskRepository(unit);
+    this.approvalClaims = new MikroApprovalClaimRepository(unit);
     this.sessionFiles = new MikroSessionFiles(unit);
     this.sessionFileUnits = new MikroSessionFileUnits(unit);
     this.secrets = new MikroSecrets(unit);

@@ -114,7 +114,7 @@ describe("the binding table", () => {
     expect(bound.filter((name) => !names.includes(name))).toEqual([]);
     expect(names.filter((name) => !bound.includes(name) && !(name in UNBOUND_EXCEPTIONS))).toEqual([]);
     expect(running.server.dispatch.unbound().filter((name) => !(name in UNBOUND_EXCEPTIONS))).toEqual([]);
-    expect(names.length).toBe(257);
+    expect(names.length).toBe(259);
   });
 
   test("a method with no binding answers not_implemented (the code stays for a method added before its binding)", async () => {

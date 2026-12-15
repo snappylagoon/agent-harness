@@ -110,6 +110,8 @@ export class StoredBus implements Bus {
   private stopWake: (() => void) | null = null;
   private stopListen: (() => void) | null = null;
   private closed = false;
+  /** The highest floor this bus made by a trim (`trim`, `trimTo`): a floor at or below it is a trim, not a commit still to come. */
+  private trimmedBelow = 0;
   private readonly closing = new AbortController();
 
   private constructor(
@@ -208,18 +210,22 @@ export class StoredBus implements Bus {
     return await this.run(async (log) => {
       // head first: a row appended while reading is then never covered by the head returned
       const realHead = await log.head();
-      const floor = await log.floor();
+      // never above the head read first: an empty log derives its floor from the sequence, which an insert in flight has already moved
+      let floor = Math.min(await log.floor(), realHead + 1);
       const events: BusEvent[] = [];
       let head = realHead;
       let held = false;
       let cursor = Math.max(after, floor - 1);
-      let previous = cursor;
+      // The floor is the lowest row there is: the seqs below it are a trim or a commit still to come. Only a trim of this bus is
+      // known, so otherwise the first row is checked against `after` like any other (a young one holds the read).
+      let previous = floor <= this.trimmedBelow ? cursor : Math.min(cursor, after);
       scan: while (filter.length > 0 && events.length < limit && cursor < realHead) {
         const rows = await log.read(cursor, PAGE);
         for (const row of rows) {
           if (row.seq > previous + 1 && this.now() - Date.parse(row.time) < this.holeWaitMs) {
             head = previous;
             held = true;
+            floor = Math.min(floor, previous + 1); // a held read reports no gap: nothing below the hole is known to be lost
             break scan;
           }
           previous = row.seq;
@@ -262,6 +268,7 @@ export class StoredBus implements Bus {
   /** Test hook of the contract harness: drops every event with seq below `floor`, so the floor becomes `floor`. */
   async trimTo(floor: number): Promise<void> {
     await this.run(async (log) => await log.trimBefore(floor), true);
+    this.trimmedBelow = Math.max(this.trimmedBelow, floor);
   }
 
   /** Applies the retention (age, then count). */
@@ -269,8 +276,10 @@ export class StoredBus implements Bus {
     const maxAgeMs = this.options.maxAgeMs ?? DEFAULT_MAX_AGE_MS;
     const maxEvents = this.options.maxEvents ?? DEFAULT_MAX_EVENTS;
     await this.run(async (log) => {
-      await log.trimByAge(new Date(this.now() - maxAgeMs));
-      await log.trimToCount(maxEvents);
+      const removed = (await log.trimByAge(new Date(this.now() - maxAgeMs))) + (await log.trimToCount(maxEvents));
+      if (removed > 0) {
+        this.trimmedBelow = Math.max(this.trimmedBelow, await log.floor());
+      }
     }, true);
   }
 

@@ -21,7 +21,9 @@ import { notifySuccess } from "../../lib/Toast";
 import { matchesSearch } from "./Collection";
 import { HistoryDialog } from "./HistoryDialog";
 import type { HistoryRow } from "../history/History";
+import { inspect } from "../inspect/Inspect";
 import { InspectLink } from "../inspect/InspectLink";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
 import { LoadingToggle } from "./LoadingToggle";
@@ -127,7 +129,7 @@ function ServersTable({ servers, acting, act }: { servers: readonly McpServer[];
       </TableHeader>
       <TableBody>
         {servers.map((server) => (
-          <TableRow key={server.id} data-server={server.id} data-status={server.status}>
+          <TableRow key={server.id} data-server={server.id} data-status={server.status} onActivate={() => inspect({ kind: "mcp", id: server.id })}>
             <TableCell className="align-top">
               <div className="font-medium"><InspectLink target={{ kind: "mcp", id: server.id }} what={server.id}>{server.id}</InspectLink></div>
               <div className="mt-1 flex flex-wrap gap-1">
@@ -151,9 +153,9 @@ function ServersTable({ servers, acting, act }: { servers: readonly McpServer[];
 
 function ServersGrid({ servers, acting, act }: { servers: readonly McpServer[]; acting: string | null; act: Act }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3" aria-label="MCP servers grid">
+    <CollectionGrid minRem={18} aria-label="MCP servers grid">
       {servers.map((server) => (
-        <li key={server.id} className="flex flex-col gap-2 rounded-md border p-3" data-server={server.id} data-status={server.status}>
+        <CollectionCard key={server.id} data-server={server.id} data-status={server.status} onActivate={() => inspect({ kind: "mcp", id: server.id })}>
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-medium"><InspectLink target={{ kind: "mcp", id: server.id }} what={server.id}>{server.id}</InspectLink></span>
             <StatusBadge server={server} />
@@ -167,9 +169,9 @@ function ServersGrid({ servers, acting, act }: { servers: readonly McpServer[]; 
           <Tools server={server} />
           <div><LoadingToggle server={server} /></div>
           <div className="mt-auto pt-1"><Actions server={server} busy={acting === server.id} act={act} /></div>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 

@@ -82,6 +82,15 @@ export type { TraceLine } from "./Trace";
 export type { EditMessageFeedbackInput, EditTurnFeedbackInput, RateMessageInput, RateTurnInput, RemoveMessageFeedbackInput, RemoveTurnFeedbackInput, Tally } from "./services/SessionFeedback";
 export { answerApproval, listPendingApprovals } from "./services/SessionApprovals";
 export type { AnswerApprovalInput, AnswerApprovalOutput, ListPendingApprovalsInput, PendingApproval } from "./services/SessionApprovals";
+export { APPROVAL_CLAIM_TTL_SECONDS, claimApproval, eligibleApprovers, listApprovalInbox, releaseApproval } from "./services/SessionApprovalClaims";
+export type {
+  ApprovalInboxPage,
+  ClaimApprovalInput,
+  ClaimApprovalOutput,
+  InboxApproval,
+  ListApprovalInboxInput,
+  ReleaseApprovalInput,
+} from "./services/SessionApprovalClaims";
 export { listWaiting } from "./services/SessionWaiting";
 export type { ListWaitingInput, ListWaitingOutput, WaitingItem } from "./services/SessionWaiting";
 // the operation runs of a session (list, get, run by hand: `/compact`, `/rename`) and exporting it on demand (`/export`)

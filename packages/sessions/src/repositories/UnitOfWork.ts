@@ -12,6 +12,7 @@ import type { ISessionMemoryRepository } from "./Memories";
 import type { ISessionMessageRepository } from "./Messages";
 import type { ISessionQueueLeaseRepository } from "./QueueLeases";
 import type { ITurnActionRepository } from "./TurnActions";
+import type { IApprovalClaimRepository } from "./ApprovalClaims";
 import type { ISessionRequestRepository } from "./Requests";
 import type { ISecretKeys, ISecrets } from "./Secrets";
 import type { ISessionSearchRepository } from "./Search";
@@ -98,6 +99,7 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly requests: ISessionRequestRepository;
   readonly jobs: ISessionJobRepository;
   readonly approvalAsks: ISessionApprovalAskRepository;
+  readonly approvalClaims: IApprovalClaimRepository;
   /** The metadata of attachments: leaf rows, written after the session and removed before it. */
   readonly sessionFiles: ISessionFiles;
   /** The text units of extracted files: derived data, removed with their file, their session, and when the file is extracted again. */

@@ -6,7 +6,7 @@
 import type { EntitySchema } from "@mikro-orm/core";
 
 import { AiMessageSchema } from "@agent-harness/core";
-import { newSessionApprovalAsk, newSessionQueueLease, newSessionRequest, newSessionTurnAction } from "@agent-harness/sessions";
+import { newSessionApprovalAsk, newSessionApprovalClaim, newSessionQueueLease, newSessionRequest, newSessionTurnAction } from "@agent-harness/sessions";
 import { type RecordEntity, epoch, integer, json, nullableText, partialUnique, reference, table, text, typedJson } from "./Columns";
 import { SessionEntity } from "./EntitiesCore";
 
@@ -111,12 +111,22 @@ export const SessionApprovalAskEntity: EntitySchema<any> = table(
   },
 );
 
+// A table of its own: who looks at a pending ask, one row per ask (advisory). No foreign keys: the row goes when the ask settles.
+export const SessionApprovalClaimEntity: EntitySchema<any> = table("SessionApprovalClaim", "approval_claims", {
+  approvalId: text("approval_id", { primary: true }),
+  tenant: text("tenant"),
+  claimedBy: text("claimed_by"),
+  claimedAt: epoch("claimed_at", { nullable: false }),
+  expiresAt: epoch("expires_at", { nullable: false }),
+});
+
 /** This group's entities, in the order `createSchema` may make them. */
 export const ASKS_ENTITIES: readonly EntitySchema<any>[] = [
   SessionRequestEntity,
   SessionQueueLeaseEntity,
   SessionTurnActionEntity,
   SessionApprovalAskEntity,
+  SessionApprovalClaimEntity,
 ];
 
 const fieldsOf = (record: object): string[] => Object.keys(record);
@@ -140,5 +150,9 @@ export const ASKS_ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
     fields: fieldsOf(
       newSessionApprovalAsk({ askId: "a", rootSessionId: "r", raisedSessionId: "s", raisedTurnId: "t", path: [], tool: "x", createdAt: new Date() }),
     ),
+  },
+  SessionApprovalClaim: {
+    entity: SessionApprovalClaimEntity,
+    fields: fieldsOf(newSessionApprovalClaim({ approvalId: "a", claimedBy: "p", claimedAt: new Date(), expiresAt: new Date() })),
   },
 };

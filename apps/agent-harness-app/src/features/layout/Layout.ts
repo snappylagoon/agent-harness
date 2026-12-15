@@ -14,6 +14,9 @@ export type PaneRef = {
   readonly sessionId?: string;
   readonly terminalId?: string;
   readonly cwd?: string;
+  /** A file pane: the project the file belongs to and its absolute path (the content is read again on restore, never saved). */
+  readonly projectId?: string;
+  readonly path?: string;
   readonly url?: string;
   readonly profile?: string;
   /** A plugin pane: the id (`<owner>/<id>`) of its `app.pane` entry. */
@@ -139,7 +142,7 @@ function validTree(tree: unknown, depth = 0): boolean {
   );
 }
 
-const textFields = ["title", "sessionId", "terminalId", "cwd", "url", "profile", "pluginEntry"] as const;
+const textFields = ["title", "sessionId", "terminalId", "cwd", "projectId", "path", "url", "profile", "pluginEntry"] as const;
 function validPane(pane: unknown): pane is PaneRef {
   return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean");
 }
@@ -380,6 +383,19 @@ export function openChangesPane(doc: LayoutDoc, sessionId?: string): LayoutDoc {
 export function setPaneUrl(doc: LayoutDoc, id: PaneId, url: string): LayoutDoc {
   const ref = doc.panes[id];
   return ref === undefined || ref.url === url ? doc : { ...doc, panes: { ...doc.panes, [id]: { ...ref, url } } };
+}
+
+// ---- file panes
+
+/** The id of the pane of a file: one pane per project and path, so opening the same file again finds it. */
+export const filePaneId = (projectId: string, path: string): PaneId => `file:${projectId}:${path}`;
+
+/** The name a file pane's tab shows: the last segment of the path. */
+export const fileTabTitle = (path: string): string => path.split(/[\\/]/).filter((part) => part !== "").pop() ?? path;
+
+/** Open the file as a tab of the focused group and focus it; when its pane exists it is only focused (never a second tab). */
+export function openFilePane(doc: LayoutDoc, projectId: string, path: string): LayoutDoc {
+  return openPane(doc, filePaneId(projectId, path), { kind: PaneKind.File, projectId, path, title: fileTabTitle(path) });
 }
 
 // ---- plugin panes

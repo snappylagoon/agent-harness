@@ -37,6 +37,7 @@ import { useWorkspaceNavigation } from "../navigation/WorkspaceNavigation";
 import { sessionName } from "../sessions/Edit";
 import { useFlag } from "../settings/Flags";
 import { useTerminalsAvailable } from "../terminal/Available";
+import { FilePane } from "../files/FilePane";
 import { TerminalPane } from "../terminal/TerminalPane";
 import { useCloseRemovedTerminals } from "../terminal/useCloseRemoved";
 import { Axis, LayoutScopeKind, PaneKind, layoutKey } from "./Constants";
@@ -65,6 +66,7 @@ export const paneKindsAvailable = (host: { readonly terminals: boolean; readonly
   PaneKind.Tasks,
   PaneKind.Browser,
   PaneKind.Changes,
+  PaneKind.File,
   ...(host.terminals ? [PaneKind.Terminal] : []),
   ...(host.pluginPanes === true ? [PaneKind.Plugin] : []),
 ];
@@ -283,6 +285,8 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
     body = <BrowserSurface scopeKey={layoutKey(scope.kind,scope.id)} paneId={paneId} url={ref.url} focused={focused} visible={geometry.visible} layoutRevision={geometry.revision} onNavigate={onNavigate} onTitle={title=>titleOf(paneId,title)} onFocus={focus} onClose={()=>actions?.close()} onNewTab={url=>updateLayout(scope,current=>current.panes[paneId]?.kind!==PaneKind.Browser?current:openPane(focusPane(current,paneId),newBrowserPaneId(current),{kind:PaneKind.Browser,url,title:"Browser"}))}/>;
   } else if (ref?.kind === PaneKind.Changes) {
     body = <ChangesPane sessionId={sessionId} />;
+  } else if (ref?.kind === PaneKind.File) {
+    body = ref.projectId === undefined || ref.path === undefined ? null : <FilePane projectId={ref.projectId} path={ref.path} />;
   } else if (ref?.kind === PaneKind.Terminal) {
     body = terminals ? <TerminalPane paneId={paneId} scope={scope} terminal={ref} /> : <p className="p-4 text-sm text-muted-foreground">This host does not run terminals.</p>;
   }

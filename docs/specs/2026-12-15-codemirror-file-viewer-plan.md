@@ -1,6 +1,6 @@
 # CodeMirror 6 read-only file viewer: plan
 
-Status: Built (steps cm0 to cm3). The how-it-works text now lives in [FILES.md](../FILES.md) (the `files.view` method and the viewer's limits) and [APP.md](../APP.md) (the right sidebar Files tab and the viewer). The host method actually built is `files.view`, not `files.read` (which stays the attachment download). Placement decision: the viewer opens inside the right sidebar Files tab with a Back control; a main-area dock tab needs a new persisted `PaneKind` across the layout code and is a later slice. Editing, Office files, PDFs and images are later slices.
+Status: Built (steps cm0 to cm3). The how-it-works text now lives in [FILES.md](../FILES.md) (the `files.view` method and the viewer's limits) and [APP.md](../APP.md) (the right sidebar Files tab and the viewer). The host method actually built is `files.view`, not `files.read` (which stays the attachment download). Placement: the file opens in a tab of the main-area dock (`PaneKind.File`, one tab per project and path, params `projectId` and `path`, read again on restore); the first build put the viewer inside the right sidebar with a Back control, and that placement was removed. Editing, Office files, PDFs and images are later slices.
 
 ## Why CodeMirror 6
 

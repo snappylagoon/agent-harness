@@ -3,7 +3,7 @@ import { REPLACEABLE_PANES } from "../../slots/Mirror.generated";
 // The one home of the dock layout's fixed strings: the pane kinds (snake_case wire strings, as saved in the layout doc), the scope kinds, the axes,
 // the directions, the state key and owner of the persisted doc, its version and its size cap. Import them; do not write the literal.
 
-export const PaneKind = { Chat: "chat", Tasks: "tasks", Terminal: "terminal", Browser: "browser", Changes: "changes", Plugin: "plugin" } as const;
+export const PaneKind = { Chat: "chat", Tasks: "tasks", Terminal: "terminal", Browser: "browser", Changes: "changes", File: "file", Plugin: "plugin" } as const;
 export type PaneKind = (typeof PaneKind)[keyof typeof PaneKind];
 
 export const LayoutScopeKind = { Project: "project", Global: "global" } as const;

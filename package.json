@@ -23,6 +23,7 @@
     "kernel": "bun examples/Kernel.ts",
     "bdd:live": "LIVE=1 bun test tests/bdd/Live.bdd.test.ts",
     "check": "bun run typecheck && bun test",
+    "test:dirs": "bun tests/bdd/RunByDirectory.ts",
     "test:guards": "bun tests/bdd/RunGuards.ts",
     "docs:check": "bun scripts/CheckDocs.ts",
     "protocol:generate": "bun scripts/GenerateProtocol.ts",

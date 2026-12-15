@@ -1,5 +1,6 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 // `files.tree` and `files.view` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
 // else the entries of a folder, folders first). No disk is read. Every root shows the same small project; the `locked` folder is refused
@@ -12,7 +13,7 @@ const file = (name: string): Node => ({ name });
 
 const LAYOUT: readonly Node[] = [
   dir("src", dir("components", file("Button.tsx"), file("Card.tsx")), dir("lib", file("format.ts")), file("App.tsx"), file("index.ts")),
-  dir("docs", file("README.md"), file("design.md")),
+  dir("docs", file("README.md"), file("design.md"), file("diagram.png"), file("dump.log")),
   dir(".tmp", file("cache.bin")),
   dir("locked", file("secret.txt")),
   file(".gitignore"),
@@ -21,6 +22,12 @@ const LAYOUT: readonly Node[] = [
 ];
 
 const LOCKED = "locked";
+
+/** The demo files `files.view` refuses as the host does: a binary one, and one over the size limit. */
+export const DEMO_BINARY_FILE = "diagram.png";
+export const DEMO_LARGE_FILE = "dump.log";
+const LARGE_SIZE = 5_000_000;
+const LARGE_LIMIT = 1_000_000;
 
 export const DEMO_LOCKED_FOLDER = LOCKED;
 
@@ -86,6 +93,12 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders): S
       const { node } = locate(projectId === undefined ? [] : rootsOf(foldersOf(projectId)), params.path as string);
       if (node === undefined || node.children !== undefined) {
         throw refused(params.path as string);
+      }
+      if (node.name === DEMO_BINARY_FILE) {
+        throw fail(AiErrorCode.BinaryFile, `'${params.path as string}' is a binary file`);
+      }
+      if (node.name === DEMO_LARGE_FILE) {
+        throw fail(AiErrorCode.FileTooLarge, `'${params.path as string}' is too large`, { size: LARGE_SIZE, maxBytes: LARGE_LIMIT });
       }
       const content = `// ${node.name}\n`;
       return { path: params.path, content, size: content.length, mtimeMs: 0, truncated: false, encoding: "utf8", bom: false, lineEnding: "lf" };

@@ -1,4 +1,4 @@
-Status: Plan; slices 1 to 5 (engine, nonce IPC, contract fields, docs) and slice 6 (macOS and Linux surfaces, written but never compiled or run there) built (see "Built so far" under section 6): an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
+Status: Built (slices 1 to 7): the protocol contract, the in-page bundle, the `BrowserEngine` trait with a fake engine, the WebView2 CDP adapter with observe-after-act, the in-page engine (nonce IPC, login handoff, per-site profile, secret placeholders, untrusted-content fence), the macOS and Linux surfaces behind `cfg(target_os)`, and the docs ([docs/BROWSER.md](../BROWSER.md) describes how it works). Pending: manual macOS and Linux proofs (never compiled or run there), live wiring of an `in_page` pane on Windows (still refuses `native_unavailable`), macOS hidden-window trusted input and Linux (Wayland) input, the CEF decision (not built), and a benchmark report before any tool-description or system-prompt change or any new agent-visible tool (login handoff, secrets, engine choice).
 
 # Engine-neutral browser agent layer: plan — 2026-12-15
 
@@ -146,13 +146,21 @@ Changes:
 | 4 | WebView2 CDP adapter with identical output; `diff` / observe-after-act | `tests/e2e/BrowserSkill.ts`, `scripts/BrowserLive.ts` unchanged and green |
 | 5 | In-page engine on the Windows pane; login handoff, per-site persistent profile, secret placeholders, untrusted-content fence | native fixtures; `tests/api/BrowserIsolation.test.ts`; handoff transition table |
 | 6 | macOS and Linux surfaces: neutral `windows.rs`, platform-keyed `BrowserCustody` assertion, dialog/download/popup watchdogs | `BrowserCustody` and bridge tests with a per-OS fake owner; per-OS manual proof |
-| 7 | Docs: update `docs/BROWSER.md`, finalise this spec | `bun run docs:check` |
+| 7 (done) | Docs: update `docs/BROWSER.md`, finalise this spec | `bun run docs:check` |
 
-Built so far: slice 1 (the protocol contract `BrowserDriverScript.ts`, its golden fixture and result-code table) and slice 2 (the in-page driver script in `apps/agent-harness-app/src/features/browser/script/`, bundled by `driver:build` into `src-tauri/src/browser/driver/driver_script.js`; how it works is in `docs/BROWSER.md`, "In-page driver script"). Nothing loads the script yet; slices 3 onward are not started. The constants the script imports live in `packages/protocol/src/BrowserDriverCodes.ts` so the bundle carries no zod.
+Built so far: slice 1 (the protocol contract `BrowserDriverScript.ts`, its golden fixture and result-code table) and slice 2 (the in-page driver script in `apps/agent-harness-app/src/features/browser/script/`, bundled by `driver:build` into `src-tauri/src/browser/driver/driver_script.js`; how it works is in `docs/BROWSER.md`, "In-page driver script"). The in-page engine (slice 5) now loads it. The constants the script imports live in `packages/protocol/src/BrowserDriverCodes.ts` so the bundle carries no zod.
 
 Slice 5 (Rust side): `driver/inpage.rs` (`InPageEngine`, `ScriptHost`, `ChannelHost`), `driver/nonce.rs` (`NonceGuard`), the `engine` and `profile` fields of the Rust `open` request; an `in_page` pane still refuses `native_unavailable` until the Windows wiring is proven live. Needs a benchmark report before shipping: any tool-description wording, and any agent-visible tool for login handoff, secrets or engine choice.
 
-Slice 6: the neutral surface `browser/surface/` (`SurfaceOwner`, `SurfacePlan`, wry owners for macOS and Linux, the Unix socket owner transport, watchdog facts on the existing facts channel), with the watchdog reducer and the platform-keyed `BrowserCustody` assertion. Pending: every macOS and Linux behaviour is unproven (list in `docs/BROWSER.md`, "macOS and Linux surfaces"); the agent claim, prepare and perform flow is not ported off Windows; the `--owner-request` entry is not extended for Unix sockets.
+Slice 3: `src-tauri/src/browser/driver/` (`engine.rs`: the `BrowserEngine` trait, capability flags, fault kinds; `state.rs`: the pure reducer `step` over `Page`, `Visibility`, `Disposal`, `Phase`; `fake.rs`: the test-only `FakeEngine`); the Windows controller in `automation.rs` imports these types and derives the uncertain receipt from the reducer, and the `automation_owner_*` tests stay green.
+
+Slice 4: `driver/cdp.rs` (the WebView2 CDP adapter, engine 1, same output as before) and `driver/observe.rs` (line diff and network ledger reducer); the protocol side is `BrowserObserveRequest` and `BrowserObservation` in `BrowserDriverScript.ts`. Observe-after-act is internal and off by default; no tool text mentions it.
+
+Slice 5 (TypeScript side): the login handoff state in `packages/sessions/src/browser/State.ts` (`awaiting_person`, events on the bus), the nonce-fenced untrusted page content in `packages/host/src/browser/Fence.ts`, secret placeholders in `packages/host/src/browser/Secrets.ts`, per-site profile custody, the task domain allowlist and the `engine` and `profile` wire fields of `open`.
+
+Slice 6: the neutral surface `browser/surface/` (`SurfaceOwner`, `SurfacePlan`, wry owners for macOS and Linux, the Unix socket owner transport, watchdog facts on the existing facts channel), `driver/watchdog.rs` (dialog, download and popup reducer) and the platform-keyed `BrowserCustody` assertion in `apps/agent-harness-api/src/native/BrowserCustody.ts`. All macOS and Linux code sits behind `cfg(target_os)` and has never been compiled or run there; the agent claim, prepare and perform flow is not ported off Windows (see `docs/BROWSER.md`, "macOS and Linux surfaces").
+
+Slice 7: `docs/BROWSER.md` describes how the layer works (this spec keeps plans and decisions); the status line above lists what is pending.
 
 Optional after slice 5 (own spec): CEF engine behind the same trait, only if measured limits justify it.
 
@@ -182,11 +190,13 @@ Optional after slice 5 (own spec): CEF engine behind the same trait, only if mea
 
 ## 10. Open questions
 
-1. CEF: ship, or stay on system webviews until measured limits justify it? (size, update treadmill, Tauri 3 alpha)
-2. macOS trusted input in hidden windows and Linux input under Wayland **(U)**: native backends, or accept untrusted events there?
-3. WebView2 `args.Source` for iframe IPC, WebKitGTK per-world scripts through wry, Linux file choosers **(U)**.
-4. Bundle size and licence NOTICE handling for the Playwright fork.
-5. Which agents get the browser tools after the benchmark (today only `web-researcher`).
+State as of slice 7 (original questions kept).
+
+1. CEF: ship, or stay on system webviews until measured limits justify it? (size, update treadmill, Tauri 3 alpha). Still open: not built, no measurement taken; needs its own spec.
+2. macOS trusted input in hidden windows and Linux input under Wayland **(U)**: native backends, or accept untrusted events there? Still open: the macOS and Linux code is unproven; no native input backend exists.
+3. WebView2 `args.Source` for iframe IPC, WebKitGTK per-world scripts through wry, Linux file choosers **(U)**. Partly answered: the nonce IPC guard (`driver/nonce.rs`, `NonceGuard`) checks the view id and the origin of each message, with tests. The live WebView2 check, WebKitGTK per-world scripts and Linux file choosers are still open (manual proof).
+4. Bundle size and licence NOTICE handling for the Playwright fork. Answered for licensing: `apps/agent-harness-app/src/features/browser/script/NOTICE.md` and `NOTICE-extract.md` keep the Apache-2.0 notices and mark modifications; no axe-core or BrowserOS code was copied. Bundle size is not measured here.
+5. Which agents get the browser tools after the benchmark (today only `web-researcher`). Still open: it waits for the benchmark report (evidence gate).
 
 ## 11. Not covered
 

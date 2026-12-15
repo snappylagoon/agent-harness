@@ -396,6 +396,7 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const onFocusPane = useCallback((paneId: PaneId) => { if (!syncing.current) updateLayout(scope, (current) => current.active === paneId || current.panes[paneId] === undefined ? current : focusPane(current, paneId)); }, [scope]);
   const onExternalDrop = useCallback((drop: ExternalDrop) => navigate(sessionDropPath(drop.sessionId, drop.edge, drop.paneId)), []);
   const onClosePane = useCallback((paneId: PaneId) => updateLayout(scope, (current) => closePane(current, paneId)), [scope]);
+  const onUpdate = useCallback((change: (current: LayoutDoc) => LayoutDoc) => updateLayout(scope, change), [scope]);
   const headerActions = useMemo(() => function HeaderActions(props: IDockviewHeaderActionsProps) {
     return <DockPlusMenu scope={scope} group={props.group} />;
   }, [scope]);
@@ -412,7 +413,7 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
       </section>
     ) : !dock ? <FallbackWorkspace doc={doc} renderPane={renderPane} onFocusPane={onFocusPane} onClosePane={onClosePane} /> : (
     <div data-dock-host="true" data-dock-scope={scope.kind} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <DockHost key={`${scope.kind}:${scope.id}`} doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} onClosePane={onClosePane} />
+      <DockHost key={`${scope.kind}:${scope.id}`} doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} onClosePane={onClosePane} onUpdate={onUpdate} />
     </div>
     )}
   </div>;

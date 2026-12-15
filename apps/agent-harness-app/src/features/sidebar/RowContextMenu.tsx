@@ -35,7 +35,7 @@ export function menuPoint(event: Pick<MouseEvent, "clientX" | "clientY">, row: P
   return event.clientX === 0 && event.clientY === 0 ? { x: row.left + 16, y: row.bottom } : { x: event.clientX, y: event.clientY };
 }
 
-const virtualAnchor = ({ x, y }: Point) => ({ getBoundingClientRect: () => ({ x, y, left: x, top: y, right: x, bottom: y, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect });
+export const virtualAnchor = ({ x, y }: Point) => ({ getBoundingClientRect: () => ({ x, y, left: x, top: y, right: x, bottom: y, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect });
 
 /** The row with its context menu; `rowProps` go on the row element (the hover reveal's handlers). `actions` empty: the browser's own menu is left alone. */
 export function RowContextMenu({ actions, label, run, className, rowProps, children }: { actions: readonly RowAction[]; label: string; run: (action: RowAction) => void; className?: string; rowProps?: HTMLAttributes<HTMLDivElement> & { "data-reveal"?: boolean }; children: ReactNode }) {

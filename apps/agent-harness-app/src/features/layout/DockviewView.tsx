@@ -1,7 +1,7 @@
 import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IDockviewPanelProps } from "dockview-react";
 import { DockviewReact } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
-import { KanbanIcon } from "lucide-react";
+import { KanbanIcon, PinIcon } from "lucide-react";
 import type { FunctionComponent, ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
@@ -14,6 +14,9 @@ import type { LayoutDoc } from "./Layout";
 import { bindOverflowList } from "./OverflowList";
 import { groupsOf } from "./Layout";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
+import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
+import type { TabMenuPoint } from "./TabContextMenu";
+import { isTabColor, TAB_COLOR_PAINT, renameTab } from "./TabMenu";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
 
@@ -35,6 +38,8 @@ export type DockviewViewProps = {
   /** What the right end of each group's tab header draws (the "+" menu). A stable component. */
   /** The close mark of a tab was pressed. */
   readonly onClosePane?: (paneId: string) => void;
+  /** Change the layout doc (the tab menu: pin, colour, title, close others, move to a split). */
+  readonly onUpdate?: (change: (doc: LayoutDoc) => LayoutDoc) => void;
   readonly headerActions?: FunctionComponent<IDockviewHeaderActionsProps>;
 };
 
@@ -43,6 +48,7 @@ type PaneParams = { paneId: string };
 /** What the close mark of a tab does: the host closes the pane through the layout (`closePane`, which also closes the Tasks tab of a chat); without a host the library closes the panel. */
 const CloseTab = createContext<((paneId: string) => void) | null>(null);
 const LayoutContext = createContext<LayoutDoc | null>(null);
+const UpdateLayout = createContext<DockviewViewProps["onUpdate"]>(undefined);
 const NativeLayoutRevision = createContext(0);
 import { PanelGeometry } from "./PaneGeometry";
 export { useDockPanelGeometry,useDockPanelVisible } from "./PaneGeometry";
@@ -66,7 +72,14 @@ function MainHeaderSpace({ containerApi, api, group }: IDockviewHeaderActionsPro
 function DockTab({ api }: IDockviewPanelHeaderProps) {
   const closeTab = useContext(CloseTab);
   const doc = useContext(LayoutContext);
-  const pinned = doc !== null && isProjectTasksPane(doc, api.id);
+  const update = useContext(UpdateLayout);
+  const [menuAt, setMenuAt] = useState<TabMenuPoint | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const ref = doc?.panes[api.id];
+  const tasks = doc !== null && isProjectTasksPane(doc, api.id);
+  const pinned = tasks || ref?.pinned === true;
+  const colorName = ref?.color;
+  const color = isTabColor(colorName) ? TAB_COLOR_PAINT[colorName] : null;
   const [title, setTitle] = useState(api.title);
   useEffect(() => {
     setTitle(api.title);
@@ -74,8 +87,9 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     return () => subscription.dispose();
   }, [api]);
   return (
-    <div className="dv-default-tab gap-2">
-      {pinned ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : null}
+    <div className="dv-default-tab gap-2" onContextMenu={update === undefined || doc === null ? undefined : (event) => { event.preventDefault(); setMenuAt({ x: event.clientX, y: event.clientY }); }}>
+      {color === null ? null : <span data-tab-color className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />}
+      {tasks ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : pinned ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       <div className="dv-default-tab-content">{title}</div>
       {pinned ? null : <div
         className="dv-default-tab-action"
@@ -94,13 +108,15 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
           <path d="M2.1 27.3L0 25.2L11.55 13.65L0 2.1L2.1 0L13.65 11.55L25.2 0L27.3 2.1L15.75 13.65L27.3 25.2L25.2 27.3L13.65 15.75L2.1 27.3Z" />
         </svg>
       </div>}
+      {update === undefined || doc === null ? null : <TabContextMenu doc={doc} paneId={api.id} point={menuAt} update={update} onRename={() => { setMenuAt(null); setRenaming(true); }} onClose={() => setMenuAt(null)} />}
+      {renaming && update !== undefined ? <RenameTabDialog open title={title ?? ""} onSave={(next) => { update((current) => renameTab(current, api.id, next)); if (next.trim() !== "") api.setTitle(next.trim()); }} onClose={() => setRenaming(false)} /> : null}
     </div>
   );
 }
 
 const carriesSession = (event: unknown): event is DragEvent => typeof DragEvent !== "undefined" && event instanceof DragEvent && event.dataTransfer?.types.includes(SESSION_DRAG_MIME) === true;
 
-export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, onClosePane }: DockviewViewProps) {
+export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, onClosePane, onUpdate }: DockviewViewProps) {
   const dragOcclusion = useRef<(() => void) | null>(null);
   const menuOcclusion = useRef<(() => void) | null>(null);
   const beginDrag = (): void => { dragOcclusion.current ??= occludeBrowsers(); };
@@ -181,9 +197,9 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
 
   return (
     <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
-      <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><CloseTab.Provider value={onClosePane ?? null}>
+      <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><UpdateLayout.Provider value={onUpdate}><CloseTab.Provider value={onClosePane ?? null}>
         <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
-      </CloseTab.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
+      </CloseTab.Provider></UpdateLayout.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
     </div>
   );
 }

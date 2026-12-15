@@ -37,3 +37,20 @@ test.each(Object.values(EventType).filter(type => type !== EventType.SessionDele
   expect(await mayReceive(host, { id: "ann" } as never, fact)).toBe(true);
   expect(await mayReceive(host, { id: "ops" } as never, fact)).toBe(true);
 });
+
+test.each([
+  ["the recipient", EventType.NotificationCreated, { recipient_id: "ann", session_id: "s1" }, "ann", true],
+  ["another person", EventType.NotificationCreated, { recipient_id: "ann", session_id: "s1" }, "bob", false],
+  ["an operator, for another person's", EventType.NotificationCreated, { recipient_id: "ann", session_id: "s1" }, "ops", false],
+  ["the recipient of a seen notice", EventType.NotificationSeen, { recipient_id: "ann", session_id: "s1" }, "ann", true],
+  ["another person, of a seen notice", EventType.NotificationSeen, { recipient_id: "ann", session_id: "s1" }, "bob", false],
+  ["an old event with no recipient: the owner of the session", EventType.NotificationCreated, { session_id: "s1" }, "ann", true],
+  ["an old event with no recipient: another person", EventType.NotificationCreated, { session_id: "s1" }, "bob", false],
+] as const)("notification events reach only their recipient: %s", async (_name, type, data, callerId, expected) => {
+  const session = { id: "s1", ownerId: "ann", tenant: "default" };
+  const policy = { ...OWNER_ONLY, canConfigureTypes: (caller: { id: string }) => caller.id === "ops" };
+  const root = { get: (key: string) => (key === "access" ? { policy } : undefined) };
+  const env = { access: OWNER_ONLY, uow: { sessions: { get: async () => session }, sessionProjects: { get: async () => null } } };
+  const host = { tenant: "default", kernel: { root }, withEnv: async (run: (env: unknown) => unknown) => run(env) } as unknown as OpsHost;
+  expect(await mayReceive(host, { id: callerId } as never, event(type, { ...data, tenant: "default" }))).toBe(expected);
+});

@@ -531,8 +531,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
     await c.host.answerSelfEditApproval({ caller: who(c), approvalId: p.approvalId, decision: p.decision });
     return { ok: true };
   },
-  "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings() }),
-  "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(p.preferences) }),
+  "notifications.settings.get": async (c) => ({ preferences: await c.host.getNotificationSettings(who(c)) }),
+  "notifications.settings.set": async (c, p) => ({ preferences: await c.host.setNotificationSettings(who(c), p.preferences) }),
   "presence.set": async (c, p) => {
     try {
       c.host.setPresence({ caller: who(c), clientId: p.clientId, visible: p.visible, focusedSessionId: p.focusedSessionId ?? null, typing: p.typing ?? false });

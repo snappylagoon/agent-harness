@@ -9,7 +9,7 @@
  *
  * Exports: `ReadRequest`, `ReadResult`, `GrepRequest`, `GrepResult`, `read`, `grep`, `toMarkdown`, `readableLines`.
  */
-import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverScript";
+import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverCodes";
 import type { DriverContext } from "./Bootstrap";
 import { fenceUntrusted } from "./Fence";
 import { childNodes, getAttribute, localName, NodeKind, nodeType, textData } from "./Primordials";

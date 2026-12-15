@@ -1,4 +1,4 @@
-Status: Plan (nothing built); the five open questions are decided (section 9). Two features: groups of tools that a person organises and can switch on or off as a unit, and, for each skill, a resolved list of the tools and MCP servers it refers to, so a person can see what a skill depends on and what is broken. Read from the code on `dev` at `74d7676`; nothing run.
+Status: Built, waves 1 to 3 (G1, G2, G3, R1, R2, R3); G4 (@group in tools.enabled, tool_groups.set_enabled, session picker toggle) not built, by decision (section 9). Derived and custom tool groups with a grouped Tools tab and editor, and per-skill references to tools and MCP servers with the reverse view on a tool; how it works is in docs/TOOL_GROUPS.md.
 
 # Tool groups and skill references: implementation plan
 

@@ -1,6 +1,6 @@
 import type { Row } from "./Row";
 
-const view = { name: "session_search", description: "Search sessions", access: "read", enabled: true, workspace: null, plugin: "memory", server: null, tokens: 120, groups: ["access:read", "plugin:memory"] };
+const view = { name: "session_search", description: "Search sessions", access: "read", enabled: true, workspace: null, plugin: "memory", server: null, tokens: 120, groups: ["topic:sessions"] };
 
 export const ROWS: readonly Row[] = [
   { name: "tools ls", argv: ["tools", "ls", "--session", "ses_1"], script: { "tools.list": { items: [view], nextCursor: null } }, method: "tools.list", params: { session_id: "ses_1" }, human: ["NAME", "session_search", "read", "yes"], json: { items: [{ name: "session_search" }] } },

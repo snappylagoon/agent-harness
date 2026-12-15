@@ -38,6 +38,8 @@ Two kinds:
 
 A tool may belong to several groups. A group id is a slug of its name; derived ids are prefixed (`plugin:`, `mcp:`, `access:`) so they cannot clash with a custom one.
 
+> Changed after the build: the derived groups are now semantic (`topic:<what a tool is for>` and `mcp:<server>`); `plugin:` and `access:` are gone. See docs/TOOL_GROUPS.md.
+
 ### 2.2 Storage
 
 One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array of strings, `created_at`, `updated_at`) in the existing SQL store, through a repository next to the other settings repositories, snake_case columns and camelCase entity fields (`AGENTS.md` naming rule). A table, not a file, so it works on libSQL and PostgreSQL and is visible to every client of the host. The `members` array is one column because a group is always read and written whole and has no member-level queries. Scope is the whole host in this plan (section 9, decision 1).

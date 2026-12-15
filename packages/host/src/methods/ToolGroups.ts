@@ -1,7 +1,7 @@
 /**
  * The host's tool group methods (docs/TOOL_GROUPS.md): `tool_groups.list`, `put` and `delete`. A group is a name, a description and
  * members (tool names or fnmatch patterns), resolved against the live registry on every call and never copied. The derived groups
- * (one per plugin, one per MCP server, `access:read` and `access:write`) are built here from the registry and are not stored; the
+ * (one per topic a tool is for, one per MCP server) are built here from the registry and are not stored; the
  * custom ones are rows of `tool_groups`, host-wide. `deriveToolGroups` and `resolveGroupMembers` are pure.
  */
 

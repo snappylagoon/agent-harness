@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
-import { ToolGroupAccessId, ToolGroupPrefix } from "@agent-harness/core";
+import { ToolGroupPrefix, ToolTopic } from "@agent-harness/core";
 
 // The demo's commands and lists through the real client, every answer checked against the protocol (validate: true): what the composer's
 // pickers and menus will read (docs/COMMANDS.md, "The demo backend"). The engine's own behaviour is tested in tests/host/Commands.test.ts.
@@ -49,8 +49,8 @@ describe("the demo lists", () => {
   test("tools carry the ids of their groups", async () => {
     const { client } = await setup();
     const { items } = await client.tools.list({});
-    expect(items.find((tool) => tool.name === "bash")?.groups).toEqual([ToolGroupAccessId.Write, `${ToolGroupPrefix.Plugin}builtin`]);
-    expect(items.find((tool) => tool.name === "current_time")?.groups).toContain(ToolGroupAccessId.Read);
+    expect(items.find((tool) => tool.name === "bash")?.groups).toEqual([`${ToolGroupPrefix.Topic}${ToolTopic.Shell}`]);
+    expect(items.find((tool) => tool.name === "current_time")?.groups).toEqual([`${ToolGroupPrefix.Topic}${ToolTopic.Utilities}`]);
   });
 
   test("tools of a session show the working folder of the file tools", async () => {

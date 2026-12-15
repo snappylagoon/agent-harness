@@ -1196,6 +1196,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...(options.terminals === false ? {} : terminals.streams),
     "ui.watch": (params, request) => demoBus.watch([EventType.UiPluginChanged], afterOf(params), request.signal, (event) => ({ revision: event.data.revision })),
     "events.subscribe": (params, request) => demoBus.watch(params.types as string[], afterOf(params), request.signal, (event) => toWire(event) as unknown as Record<string, unknown>),
+    "presence.watch": (params, request) => notifications.watchPresence(String(params.sessionId), request.signal),
     "sessions.watch": (params, request) =>
       demoBus.watch(["session.*"], afterOf(params), request.signal, (event) => {
         if (typeof params.sessionId === "string" && params.sessionId !== event.subject) {

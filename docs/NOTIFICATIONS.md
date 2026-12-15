@@ -42,6 +42,8 @@ A boolean per kind and per channel (`inbox`, `os`, `webhook`), all on by default
 
 A client reports `presence.set { client_id, visible, focused_session_id }` when it changes and as a heartbeat every 15 s. The server keeps it in memory only; a client is forgotten after 45 s of silence or when the socket that sent the report closes (`removePresence`). `chooseOsClient` picks `os_client_id`: none when a client has that session focused; else the visible client with the latest report; else the latest client that reported; else none. Exactly one window shows the OS notice, however many are open.
 
+**Presence v2: person, viewers and typing.** The entry of a client is `{ client_id, person_id, visible, focused_session_id, typing_session_id, at, typing_until }`. `person_id` is the authenticated caller, never a parameter. A `client_id` is bound to the person that reports it first: a second person reporting the same id is refused (`presence_client_bound`). `presence.set` takes an optional `typing` (default false): `true` marks the person as typing in `focused_session_id` for 5 s, so a client that stops reporting stops typing by itself; `false` (or a report without it) ends it. Only the fact is reported, never the text. `presence.watch { session_id }` (WebSocket, scope `sessions:read`, the caller must be able to view the session) yields `{ kind: "snapshot", viewers }` and then `{ kind: "changed", viewers }` with the whole list after each change; a viewer is `{ person_id, client_id, focused, typing }`. It has no log position and no replay: a reconnect gets a new snapshot. Presence is in memory, never stored, never on the bus or in the event log, so it is seen by one server process only (viewers on another process are not). The scope of `presence.set` stays `notifications:write`.
+
 ## Wire
 
 | Method | Scope | Params | Result |
@@ -51,7 +53,8 @@ A client reports `presence.set { client_id, visible, focused_session_id }` when 
 | `notifications.dismiss` | `notifications:write` | `ids` | the rows changed |
 | `notifications.settings.get` | `notifications:read` | none | the preferences |
 | `notifications.settings.set` | `notifications:write` | `preferences` | the preferences |
-| `presence.set` | `notifications:write` | `client_id`, `visible`, `focused_session_id` | `{}` |
+| `presence.set` | `notifications:write` | `client_id`, `visible`, `focused_session_id`, `typing` (optional) | `{}` |
+| `presence.watch` (stream) | `sessions:read` | `session_id` | `snapshot`, then `changed`: `viewers` of `{ person_id, client_id, focused, typing }` |
 
 Bus events (ids only): `notification.created` (`notification_id`, `kind`, `session_id`, `os_client_id`; subject the notification id) and `notification.seen` (`notification_id`, `kind`, `session_id`; one per row marked seen or dismissed, so every window clears its badge). The CLI is `agha notifications list|seen|dismiss|settings`. `IHost` has `listNotifications`, `markNotificationsSeen`, `dismissNotifications`, `getNotificationSettings`, `setNotificationSettings`, `setPresence` and `removePresence`.
 

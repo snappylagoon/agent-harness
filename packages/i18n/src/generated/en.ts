@@ -268,6 +268,44 @@ export const messages: Messages = {
     ],
     " unseen"
   ],
+  "app.presence.typing": [
+    [
+      "name"
+    ],
+    " is typing"
+  ],
+  "app.presence.typingMany": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " person is typing"
+        ],
+        "other": [
+          "#",
+          " people are typing"
+        ]
+      }
+    ]
+  ],
+  "app.presence.viewers": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " other person is viewing this chat"
+        ],
+        "other": [
+          "#",
+          " other people are viewing this chat"
+        ]
+      }
+    ]
+  ],
   "app.projects.addFolder": [
     "Add folder"
   ],

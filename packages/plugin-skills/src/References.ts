@@ -28,15 +28,21 @@ export interface ISkillReferenceScope {
   readonly enabledTools?: ReadonlySet<string>;
 }
 
-export interface ISkillToolReference {
+/** Who provides a registry tool: an MCP server, a plugin, or neither. */
+interface IToolOwner {
+  readonly server: string | null;
+  readonly plugin: string | null;
+}
+
+interface ISkillToolReferenceState {
   readonly name: string;
   readonly source: SkillReferenceSource;
   readonly status: SkillReferenceStatus;
-  readonly server: string | null;
-  readonly plugin: string | null;
   /** The registry ids a bare name fits, when it is `ambiguous`. */
   readonly candidates: readonly string[];
 }
+
+export type ISkillToolReference = ISkillToolReferenceState & IToolOwner;
 
 export interface ISkillServerReference {
   readonly id: string;

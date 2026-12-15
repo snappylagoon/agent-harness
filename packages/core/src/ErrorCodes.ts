@@ -45,6 +45,8 @@ export const AiErrorCode = {
   DeniedByRule: "denied_by_rule",
   EmbeddingCount: "embedding_count",
   ExecutorLost: "executor_lost",
+  /** A file the viewer would not show as text: a NUL byte in its first bytes (`files.view`). */
+  BinaryFile: "binary_file",
   Failed: "failed",
   FakeDown: "fake_down",
   FileLimitReached: "file_limit_reached",

@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "../FileView";
 import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
@@ -155,6 +156,26 @@ const FilesTreeResult = z.union([
     truncated: z.boolean().meta({ description: "True when the folder holds more than 1000 entries and the rest is left out" }),
   }),
 ]);
+
+const FilesViewParams = z
+  .strictObject({
+    session_id: Id.optional().meta({ description: "A session: the file must be inside its working folder or a folder given to the file tools" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): the file must be inside its own root folder or one of its repos" }),
+    path: str.min(1).meta({ description: "An absolute path of a file under a root (a path of a `files.tree` answer)" }),
+    max_bytes: Count.optional().meta({ description: `The most bytes the file may have; the default is ${FILE_VIEW_DEFAULT_BYTES} (1 MiB), a larger value is clamped to ${FILE_VIEW_MAX_BYTES} (2 MiB)` }),
+  })
+  .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
+
+const FilesViewResult = z.object({
+  path: str,
+  content: str.meta({ description: "The file as UTF-8 text with a leading BOM stripped; the line endings are left as they are" }),
+  size: Count.meta({ description: "Bytes on disk" }),
+  mtime_ms: z.number().meta({ description: "Last modified, milliseconds since the epoch" }),
+  truncated: z.boolean().meta({ description: "Always false today: a file over the cap is refused `file_too_large`, never cut" }),
+  encoding: z.literal("utf8"),
+  bom: z.boolean().meta({ description: "True when the file began with a UTF-8 byte order mark (stripped from `content`)" }),
+  line_ending: z.enum([LineEnding.Lf, LineEnding.Crlf, LineEnding.Mixed]).meta({ description: "`lf`, `crlf` or `mixed`; a file with no newline is `lf`" }),
+});
 
 export const commands = methodsOf([
   defineMethod({
@@ -454,6 +475,19 @@ export const commands = methodsOf([
     params: FilesTreeParams,
     result: FilesTreeResult,
     errors: ["session_not_found", "project_not_found", "path_not_granted", "invalid_params"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "files.view",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/files/view`, status: 200 },
+    summary: "The text of one file inside a granted folder of a session or project, for the read-only file viewer (named `view` because `files.read` is the attachment download): refused `binary_file` (a NUL byte in the first 8 KB) and `file_too_large` (over the cap), never with content",
+    params: FilesViewParams,
+    result: FilesViewResult,
+    errors: ["session_not_found", "project_not_found", "path_not_granted", "binary_file", "file_too_large", "invalid_params"],
     scope: Scope.Any,
     host: "NEW",
     hostStatus: "NEW",

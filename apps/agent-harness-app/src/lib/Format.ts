@@ -27,6 +27,21 @@ export function formatBytes(bytes: number, preferences: DisplayPreferences = {})
 /** `0.0004` as `$0.0004`; null as a dash. */
 export const formatUsd = (value: string | number | null | undefined): string => (value === null || value === undefined ? "-" : `$${value}`);
 
+/** A cost for a narrow place: rounded UP to 2 significant digits (`0.000639551` is `$0.00064`), so it never reads lower than it is; the exact text goes in a tooltip. */
+export function formatUsdShort(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) {
+    return "-";
+  }
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) {
+    return `$${n === 0 ? "0" : value}`;
+  }
+  const exp = Math.floor(Math.log10(n));
+  const step = 10 ** (exp - 1);
+  const rounded = Math.ceil(Number((n / step).toFixed(6))) * step;
+  return `$${rounded.toFixed(Math.max(0, 1 - exp))}`;
+}
+
 /** Decimal strings added exactly (up to 18 places, as the protocol spells money), never as floats: `"0.1"` and `"0.2"` are `"0.3"`. */
 export function sumDecimals(values: readonly string[]): string {
   const scale = 18;

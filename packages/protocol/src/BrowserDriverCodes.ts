@@ -57,7 +57,7 @@ export type EngineCapabilities = Readonly<Record<EngineCapability, boolean>>;
 export const BrowserOwnerPlatform = { Windows: "windows", Macos: "macos", Linux: "linux" } as const;
 export type BrowserOwnerPlatform = typeof BrowserOwnerPlatform[keyof typeof BrowserOwnerPlatform];
 
-/** Maps a Node `process.platform` to the owner platform, or null when no owner exists for it. */
+/** Maps a Node platform name to the owner platform, or null when no owner exists for it. */
 export function browserOwnerPlatform(nodePlatform: string): BrowserOwnerPlatform | null {
   if (nodePlatform === "win32") return BrowserOwnerPlatform.Windows;
   if (nodePlatform === "darwin") return BrowserOwnerPlatform.Macos;

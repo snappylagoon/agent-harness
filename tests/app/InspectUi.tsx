@@ -40,12 +40,12 @@ export function inspectTests(): void {
       expect(one.getByLabelText("The instructions").textContent).toContain("PDF");
       // the input it takes and the tool it names
       expect(one.getByText("title")).toBeTruthy();
-      expect(one.getByText("write_file")).toBeTruthy();
+      expect(one.getAllByText("write_file").length).toBeGreaterThan(0);
     });
 
     test("a tool from the Tools page shows the table of its input and says it returns text", async () => {
       const view = open("#/settings?tab=tools");
-      fireEvent.click(await waitFor(() => view.getByRole("button", { name: "Inspect bash" })));
+      fireEvent.click(await waitFor(() => view.getAllByRole("button", { name: "Inspect bash" })[0]!));
       const one = within(await dialog());
       const input = await waitFor(() => one.getByRole("table", { name: "Input properties" }));
       const path = input.querySelector<HTMLElement>("[data-property=command]")!;

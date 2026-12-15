@@ -4,7 +4,7 @@
  */
 
 import { fnmatchCase } from "@agent-harness/agent";
-import { ToolGroupAccessId, ToolGroupKind, ToolGroupPrefix } from "@agent-harness/core";
+import { TOOL_TOPICS, ToolGroupKind, ToolGroupPrefix, toolTopicOf } from "@agent-harness/core";
 
 /** The part of a tool a group is built from. */
 export type GroupedTool = {
@@ -25,31 +25,27 @@ export type ToolGroupDefinition = {
 
 const derived = (id: string, name: string, description: string, members: readonly string[]): ToolGroupDefinition => ({ id, name, description, kind: ToolGroupKind.Derived, members });
 
-/** The derived groups of a registry: a plugin's tools, an MCP server's tools, and the read and the write tools. Empty ones are left out; by id. */
+/**
+ * The derived groups of a registry: one per topic a tool is for (`TOOL_TOPICS`, in its order; a tool no row names is in "Other") and one per
+ * MCP server, named after it, which holds that server's tools only. Access (read or write) is no group: it is the tools' own `access`, a filter.
+ * Empty groups are left out; the topics come first, the servers by name.
+ */
 export function deriveToolGroups(tools: readonly GroupedTool[]): ToolGroupDefinition[] {
-  const byPlugin = new Map<string, string[]>();
+  const byTopic = new Map<string, string[]>();
   const byServer = new Map<string, string[]>();
-  const byAccess = { read: [] as string[], write: [] as string[] };
   for (const tool of tools) {
-    if (tool.plugin !== null) {
-      byPlugin.set(tool.plugin, [...(byPlugin.get(tool.plugin) ?? []), tool.name]);
-    }
     if (tool.server !== null) {
       byServer.set(tool.server, [...(byServer.get(tool.server) ?? []), tool.name]);
+    } else {
+      const topic = toolTopicOf(tool.name);
+      byTopic.set(topic, [...(byTopic.get(topic) ?? []), tool.name]);
     }
-    byAccess[tool.access].push(tool.name);
   }
-  const groups: ToolGroupDefinition[] = [
-    ...[...byPlugin].map(([plugin, names]) => derived(`${ToolGroupPrefix.Plugin}${plugin}`, plugin, `The tools of the ${plugin} plugin`, names)),
-    ...[...byServer].map(([server, names]) => derived(`${ToolGroupPrefix.Mcp}${server}`, server, `The tools of the ${server} MCP server`, names)),
-  ];
-  if (byAccess.read.length > 0) {
-    groups.push(derived(ToolGroupAccessId.Read, "read", "The tools that only read", byAccess.read));
-  }
-  if (byAccess.write.length > 0) {
-    groups.push(derived(ToolGroupAccessId.Write, "write", "The tools that change something", byAccess.write));
-  }
-  return groups.sort((a, b) => a.id.localeCompare(b.id));
+  const topics = TOOL_TOPICS.filter((row) => byTopic.has(row.topic)).map((row) => derived(`${ToolGroupPrefix.Topic}${row.topic}`, row.name, row.description, byTopic.get(row.topic)!));
+  const servers = [...byServer]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([server, names]) => derived(`${ToolGroupPrefix.Mcp}${server}`, server, `The tools of the ${server} MCP server`, names));
+  return [...topics, ...servers];
 }
 
 const isPattern = (member: string): boolean => /[*?[]/.test(member);

@@ -367,9 +367,9 @@ describe("skills.list, tools.list and plugins.list", () => {
     const { host } = await open();
     await host.putToolGroup({ caller: ann, name: "Reading", members: ["read_*"] });
     const { items } = await host.listTools({ caller: ann });
-    expect(items.find((tool) => tool.name === "read_file")?.groups).toEqual(["access:read", "plugin:builtin", "reading"]);
-    expect(items.find((tool) => tool.name === "write_file")?.groups).toEqual(["access:write", "plugin:builtin"]);
-    expect((await host.getTool("read_file")).groups).toEqual(["access:read", "plugin:builtin", "reading"]);
+    expect(items.find((tool) => tool.name === "read_file")?.groups).toEqual(["reading", "topic:files"]);
+    expect(items.find((tool) => tool.name === "write_file")?.groups).toEqual(["topic:files"]);
+    expect((await host.getTool("read_file")).groups).toEqual(["reading", "topic:files"]);
   });
 
   test("tools the session's own list leaves out are not enabled", async () => {

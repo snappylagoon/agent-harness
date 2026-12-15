@@ -179,7 +179,11 @@ impl NormalPublisher{
         match std::mem::replace(&mut*state,PublisherState::Consumed){PublisherState::Armed(credentials)=>credentials.response(),prior=>{*state=prior;"REFUSED".into()}}
     }
     pub fn serve(&mut self,pipe:&mut super::windows_owner::RestrictedPipe)->io::Result<()>{
-        while Instant::now()<self.deadline&&self.owner.is_running()&&self.outer.is_running(){pipe.exchange_from(self.deadline,|frame,caller|self.request(frame,&caller))?;}
+        while Instant::now()<self.deadline&&self.owner.is_running()&&self.outer.is_running(){
+            // A client that rejects our identity closes without a frame: the read times out, the instance is
+            // disconnected, and the slot keeps serving the rightful owner. Other failures end the publisher.
+            match pipe.exchange_from(self.deadline,|frame,caller|self.request(frame,&caller)){Err(error) if error.kind()==io::ErrorKind::TimedOut&&error.to_string()=="STALE: pipe_read"=>continue,other=>other?}
+        }
         self.revoke();Ok(())
     }
 }

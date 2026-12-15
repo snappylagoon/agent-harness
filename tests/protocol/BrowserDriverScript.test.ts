@@ -11,7 +11,7 @@ const expected: [string, string, string][] = [
   ["timeout", "uncertain", BrowserUncertainCode.MutationOutcomeUnknown], ["outcome_unknown", "uncertain", BrowserUncertainCode.MutationOutcomeUnknown], ["cancelled", "uncertain", BrowserUncertainCode.CancelledAfterDispatch],
 ];
 test.each(expected)("result code %s maps to %s %s", (code, kind, target) => {
-  expect(browserDriverResultToReceiptCode(code as never)).toEqual({ kind, code: target });
+  expect(browserDriverResultToReceiptCode(code as never)).toEqual({ kind, code: target } as never);
 });
 test("the map is total and every target is a valid receipt code", () => {
   expect(Object.keys(BROWSER_DRIVER_RESULT_CODE_MAP).sort()).toEqual(Object.values(BrowserDriverResultCode).sort());

@@ -1,0 +1,36 @@
+import { expect, test } from "bun:test";
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative, sep } from "node:path";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
+
+const SRC = join(import.meta.dir, "..", "..", "apps", `${HARNESS_NAME}-app`, "src");
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return sources(path);
+    return /\.(ts|tsx)$/.test(entry.name) ? [path] : [];
+  });
+}
+
+const files = sources(SRC).map((path) => ({ name: relative(SRC, path).split(sep).join("/"), text: readFileSync(path, "utf8") }));
+const holders = (pattern: RegExp) => files.filter((file) => pattern.test(file.text)).map((file) => file.name);
+
+// A static import statement (not `import type`, not a dynamic `import(`).
+const STATIC_CODEMIRROR = /^import\s+(?!type\b)[^;]*?from\s+"@(codemirror|lezer)\//m;
+const STATIC_VIEWER_CODEMIRROR = /^import\s+(?!type\b)[^;]*?from\s+"[^"]*ViewerCodeMirror"/m;
+const STATIC_CODE_VIEWER = /^import\s+(?!type\b)[^;]*?from\s+"[^"]*\/CodeViewer"/m;
+const DYNAMIC_CODE_VIEWER = /import\(\s*"[^"]*\/CodeViewer"\s*\)/;
+
+test("only the viewer's editor module statically imports CodeMirror", () => {
+  expect(holders(STATIC_CODEMIRROR)).toEqual(["features/viewer/ViewerCodeMirror.ts"]);
+});
+
+test("only CodeViewer imports the editor module", () => {
+  expect(holders(STATIC_VIEWER_CODEMIRROR)).toEqual(["features/viewer/CodeViewer.tsx"]);
+});
+
+test("CodeViewer is reached only by the lazy wrapper's dynamic import", () => {
+  expect(holders(STATIC_CODE_VIEWER)).toEqual([]);
+  expect(holders(DYNAMIC_CODE_VIEWER)).toEqual(["features/viewer/LazyCodeViewer.tsx"]);
+});

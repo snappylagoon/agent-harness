@@ -61,14 +61,14 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
   // the session's own settings (the cache entry the permission selector and the settings dialog share) say which model a message without a choice runs on
   const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
   const inherited = settings.data === undefined ? null : String(getIn(settings.data.settings.effective as never, MODEL_PATH) ?? "");
-  const shown = resolvedModel(current.model, inherited, entries);
-  const entry = entries.find((one) => one.address === shown);
+  const modelAddress = resolvedModel(current.model, inherited, entries);
+  const entry = entries.find((one) => one.address === modelAddress);
   const effort = carryEffort(entry, current.reasoning);
-  const name = shown === "" ? "Choose a model" : entry === undefined ? shown : shortName(entry, groups.find((one) => one.id === entry.groupId));
+  const name = modelAddress === "" ? "Choose a model" : entry === undefined ? modelAddress : shortName(entry, groups.find((one) => one.id === entry.groupId));
   return (
     <Popover>
       <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
-        {shown === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? shown} />}
+        {modelAddress === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? modelAddress} />}
         <span className="max-w-[min(10rem,30cqw)] truncate">{name}</span>
         {effort === "" ? null : <span className="text-muted-foreground">{effortLabel(effort)}</span>}
         <ChevronDownIcon aria-hidden />
@@ -77,7 +77,7 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
         <ModelList
           input={search}
           entries={entries}
-          value={shown}
+          value={modelAddress}
           onChoose={(address) => apply({ model: address, reasoning: carryEffort(entries.find((one) => one.address === address), current.reasoning) })}
           reasoning={{ value: current.reasoning, onChange: (level) => apply({ model: current.model, reasoning: level }) }}
         />

@@ -74,7 +74,7 @@ const REFUSED = [
   "self_edit_invalid",
   "invalid_input", "invalid_cursor", "bad_cursor", "invalid_limit", "approval_needs_answer", "invalid_answer", "cancel_is_not_a_resolution",
   "conflicting_resolutions", "redirect_is_a_steer", "resolution_not_outstanding", "not_due", "not_a_steer", "not_a_user_message",
-  "not_running", "not_steerable", "nothing_to_steer", "not_editable", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
+  "binary_file", "not_running", "not_steerable", "nothing_to_steer", "not_editable", "empty_user_message", "escalation_unbound", "feedback_not_collected", "message_not_rateable",
   "graph_setting_not_allowed", "session_graph_required", "unknown_session_graph", "unknown_harness", "unknown_session_type",
   "unknown_timeline", "state_not_settable", "turn_not_on_timeline", "not_a_final_answer", "not_an_assistant_message", "history_unusable",
   "memory_kind_not_allowed", "memory_label_invalid", "memory_not_shared", "not_resolved", "memory_superseded", "nothing_to_edit", "nothing_to_remember_from",
@@ -145,7 +145,7 @@ const LOOKUP: readonly (readonly [number, string])[] = [
 export const AI_ERROR_CODES = [
   "self_edit_invalid", "self_edit_not_found", "self_edit_conflict",
   "automation_script_not_found", "automation_resource_not_found", "browser_resource_not_found", "automation_authorization_required", "invalid_input",
-  "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "budget_spent", "canceled",
+  "agent_unresolved", "approval_denied", "approval_timeout", "approver_failed", "ask_failed", "auth_invalid", "auth_not_configured", "auth_required", "bad_secret_reference", "binary_file", "budget_spent", "canceled",
   "catalogue_unavailable", "cli_api_error", "cli_exit_code", "cli_no_result", "cli_route_unresolvable", "cli_route_unsupported", "closed",
   "content_filter", "context_overflow", "context_window_exceeded", "deferral_unavailable", "delegate_not_found", "delegate_not_yours", "delegate_stopped_by_person", "denied_by_rule", "embedding_count",
   "executor_lost", "failed", "fake_down", "file_limit_reached", "file_not_found", "files_not_configured", "file_too_large",

@@ -132,3 +132,36 @@ describe("read chains a Windows agent writes", () => {
     expect(classifyCommand(command).risk).not.toBe("safe");
   });
 });
+
+describe("PowerShell and wrapped reads", () => {
+  const SAFE_MORE = [
+    String.raw`Get-ChildItem -Force C:\work\repo | Select-Object -ExpandProperty Name`,
+    String.raw`Set-Location C:\work\repo; Get-ChildItem | Select-Object -First 5`,
+    "Get-Content a.txt -TotalCount 5 | ForEach-Object { $_.ToUpper() }",
+    "Get-ChildItem | Where-Object { $_.Length -gt 5 } | Sort-Object Name",
+    "git ls-files | Select-String -NotMatch '^docs/' | Select-Object -First 300",
+    String.raw`cmd /c "cd /d C:\work\repo && dir /b docs"`,
+    'cmd /c "findstr /s /i atlas *.md 2>nul"',
+    'powershell -NoProfile -Command "Get-ChildItem | Select-Object Name"',
+    "git ls-tree -d --name-only HEAD packages/ apps/",
+  ];
+  const NOT_SAFE_MORE = [
+    "Get-ChildItem | ForEach-Object { Remove-Item $_ }",
+    "Get-ChildItem | ForEach-Object { [IO.File]::Delete($_) }",
+    "Get-ChildItem | ForEach-Object { $_.Delete() }",
+    "Get-ChildItem | Where-Object { Start-Process $_ }",
+    'cmd /c "del a.txt"',
+    'cmd /c "dir > out.txt"',
+    'cmd /c "dir && rd /s x"',
+    'powershell -Command "Remove-Item a"',
+    "{ rm a; }",
+  ];
+
+  test.each(SAFE_MORE)("safe: %s", (command) => {
+    expect(classifyCommand(command).risk).toBe("safe");
+  });
+
+  test.each(NOT_SAFE_MORE)("not safe: %s", (command) => {
+    expect(classifyCommand(command).risk).not.toBe("safe");
+  });
+});

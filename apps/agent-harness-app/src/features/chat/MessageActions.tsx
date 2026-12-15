@@ -1,20 +1,23 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRightIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EllipsisIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpRightIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EllipsisIcon, ThumbsDownIcon, ThumbsUpIcon } from "lucide-react";
+import { useId, useState } from "react";
 import type { ReactElement } from "react";
 
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import type { TurnView } from "../../feed/TurnView";
-import { formatCacheHit, formatTokens, formatUsd } from "../../lib/Format";
+import { formatCacheHit, formatUsd } from "../../lib/Format";
 import { notifyError } from "../../lib/Toast";
 import { useCopied } from "../../lib/UseCopied";
 import { Link } from "../../router/Router";
 import { Tip } from "../sidebar/Tip";
 import { badgeOf } from "../../feed/TurnStage";
 import { contextUsage } from "./Adapter";
+import { callRowCells } from "./CallRows";
+import { useMessageMenu } from "./MessageReveal";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycle } from "./Versions";
 import { TurnSection } from "./TurnSections";
@@ -74,6 +77,8 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
   const client = useClient();
   const usage = view.usage;
   const [open, setOpen] = useState(false);
+  const [callsOpen, setCallsOpen] = useState(false); // an independent yes/no: whether the list of model calls is unfolded
+  const menuChanged = useMessageMenu();
   const calls = useQuery({ queryKey: keys.usage.calls(sessionId, view.turnId), queryFn: () => client.turns.calls({ sessionId, turnId: view.turnId }), enabled: open });
   const context = usage === null ? null : contextUsage(usage, contextWindow);
   const download = async (): Promise<void> => {
@@ -84,6 +89,7 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
     }
   };
   const { copied, copy } = useCopied();
+  const callsId = useId();
   const turnContext = { sessionId, turnId: view.turnId, turnState: view.state, sessionType, route: "chat" };
   const rows: readonly (readonly [string, string])[] = [
     ["Model", view.model ?? MODEL_NOT_RECORDED],
@@ -96,37 +102,63 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
     ...(usage?.costUsd == null ? [] : ([["Cost", formatUsd(usage.costUsd)]] as const)),
   ];
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        menuChanged(next);
+      }}
+    >
       <PopoverTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Message options" />}>
         <EllipsisIcon />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-72" aria-label="Message options" data-turn-options={view.turnId}>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+      <PopoverContent align="start" className="w-80 max-w-[calc(100vw-1rem)] max-h-[min(32rem,var(--available-height,100vh))] overflow-y-auto overflow-x-hidden" aria-label="Message options" data-turn-options={view.turnId}>
+        <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-xs">
           {rows.map(([name, value]) => (
             <div key={name} className="contents">
               <dt className="text-muted-foreground">{name}</dt>
-              <dd className="min-w-0 break-words text-right tabular-nums">{value}</dd>
+              <dd className="min-w-0 break-all text-right tabular-nums" title={value}>
+                {value}
+              </dd>
             </div>
           ))}
         </dl>
         {calls.data === undefined || calls.data.items.length === 0 ? null : (
           <div className="flex flex-col gap-1 border-t pt-2 text-xs">
-            <span className="font-medium">Model calls ({calls.data.items.length})</span>
-            <ul aria-label="Model calls" className="flex flex-col gap-0.5">
-              {calls.data.items.map((call) => (
-                <li key={call.messageId} data-call={call.messageId} className="grid grid-cols-[1fr_auto_auto] gap-x-3">
-                  <span className="min-w-0 truncate">
-                    {call.purpose} {call.step}
-                  </span>
-                  <span className="tabular-nums text-muted-foreground">
-                    {call.context === null ? "" : `${call.context.reported ? "" : "~"}${formatTokens(call.context.requestTokens)} context, `}
-                    {formatTokens(call.inputTokens)} in, {formatTokens(call.outputTokens)} out
-                    {formatCacheHit(call) === null ? "" : `, ${formatCacheHit(call)} cached`}
-                  </span>
-                  <span className="w-16 text-right tabular-nums text-muted-foreground">{call.priced ? formatUsd(call.costUsd) : "unpriced"}</span>
-                </li>
-              ))}
-            </ul>
+            <button
+              type="button"
+              className="flex w-full items-center justify-between gap-2 rounded-sm text-left font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              aria-expanded={callsOpen}
+              aria-controls={callsId}
+              onClick={() => setCallsOpen(!callsOpen)}
+            >
+              <span>Model calls ({calls.data.items.length})</span>
+              <ChevronDownIcon className={cn("size-3.5 transition-transform motion-reduce:transition-none", callsOpen ? "rotate-180" : "")} aria-hidden="true" />
+            </button>
+            {callsOpen ? (
+              <ul id={callsId} aria-label="Model calls" tabIndex={0} className="flex max-h-48 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+                {calls.data.items.map((call) => {
+                  const cells = callRowCells(call);
+                  return (
+                    <li key={call.messageId} data-call={call.messageId} className="flex flex-col gap-0.5 rounded-md bg-muted/40 px-2 py-1">
+                      <div className="flex items-baseline justify-between gap-2">
+                        <span className="min-w-0 truncate" title={cells.title}>
+                          {cells.title}
+                        </span>
+                        <span className="shrink-0 text-right tabular-nums text-muted-foreground">{cells.cost}</span>
+                      </div>
+                      <div className="grid grid-cols-4 gap-x-2 tabular-nums text-muted-foreground">
+                        {cells.figures.map(([label, value]) => (
+                          <span key={label} className="min-w-0 truncate" title={`${value} ${label}`}>
+                            {value} {label}
+                          </span>
+                        ))}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
           </div>
         )}
         <TurnSection slot={UiSlot.TurnPanel} heading="More" ctx={turnContext} />

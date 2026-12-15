@@ -3,6 +3,7 @@ import type { Row } from "./Row";
 const repo = { projectId: "prj_1", id: "prr_1", name: "api", path: "/work/api", source: "linked", kind: "git", position: 0, detected: { gitRoot: "/work/api", branch: "main", defaultBranch: "main", remotes: [] }, createdAt: "2026-12-02T09:00:00.000Z" };
 const project = { id: "prj_1", tenant: "default", ownerId: "u1", name: "Shop", slug: "shop", kind: "coding", rootPath: "/base/shop", createdAt: "2026-12-02T09:00:00.000Z", updatedAt: "2026-12-02T09:00:00.000Z" };
 const person = { projectId: "prj_1", person: "ana", role: "editor" };
+const sharedFolder = { path: "/work/api", projects: [{ id: "prj_1", name: "Shop" }, { id: "prj_2", name: "Blog" }] };
 const detail = { ...project, repos: [repo] };
 const SHOWN = ["Shop", "shop", "coding", "api", "main"];
 
@@ -18,6 +19,8 @@ export const ROWS: readonly Row[] = [
   { name: "projects update", argv: ["projects", "update", "shop", "--name", "Shop 2"], script: { "projects.get": detail, "projects.update": { ...detail, name: "Shop 2" } }, method: "projects.get", params: { project_id: "shop" }, human: ["Shop 2"], json: { name: "Shop 2" } },
   { name: "projects rm", argv: ["projects", "rm", "shop", "--yes"], script: { "projects.remove": {} }, method: "projects.remove", params: { project_id: "shop" }, human: ["removed shop"], json: {} },
   { name: "projects repos ls", argv: ["projects", "repos", "ls", "shop"], script: { "projects.repos.list": { items: [repo], nextCursor: null } }, method: "projects.repos.list", params: { project_id: "shop" }, human: ["prr_1", "api", "git", "linked", "main", "/work/api"], json: { items: [{ id: "prr_1" }] } },
+  { name: "projects folders shared", argv: ["projects", "folders", "shared"], script: { "projects.folders.shared": { items: [sharedFolder], nextCursor: null } }, method: "projects.folders.shared", params: {}, human: ["/work/api", "Shop, Blog"], json: { items: [{ path: "/work/api" }] } },
+  { name: "projects folders shared exclude", argv: ["projects", "folders", "shared", "--exclude", "shop"], script: { "projects.folders.shared": { items: [], nextCursor: null } }, method: "projects.folders.shared", params: { exclude_project_id: "shop" }, human: ["no shared folders"], json: { items: [] } },
   { name: "projects repos add", argv: ["projects", "repos", "add", "shop", "/work/api", "--name", "api"], script: { "projects.repos.add": repo }, method: "projects.repos.add", params: { project_id: "shop", path: "/work/api", name: "api" }, human: ["prr_1", "api"], json: { id: "prr_1" } },
   { name: "projects repos rm", argv: ["projects", "repos", "rm", "shop", "api"], script: { "projects.repos.remove": {} }, method: "projects.repos.remove", params: { project_id: "shop", repo_id: "api" }, human: ["removed api from shop"], json: {} },
   { name: "projects repos redetect", argv: ["projects", "repos", "redetect", "shop", "api"], script: { "projects.repos.redetect": repo }, method: "projects.repos.redetect", params: { project_id: "shop", repo_id: "api" }, human: ["prr_1", "git"], json: { id: "prr_1", kind: "git" } },

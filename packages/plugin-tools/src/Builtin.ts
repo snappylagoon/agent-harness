@@ -35,6 +35,11 @@ export interface IBuiltinToolsOptions {
    */
   readonly sessionFolders?: (context: ToolCallContext) => readonly WorkspaceFolder[];
   /**
+   * Whether the session of a call is bound to a project. Such a session reaches only `sessionFolders` (its project's repos and reference
+   * folders), never the folders given for chats, and the unasked checks read the same list. Set programmatically by the host, not from yaml.
+   */
+  readonly projectBound?: (context: ToolCallContext) => boolean;
+  /**
    * The task folders' checkouts of a session (a bound project's repos that have a worktree in the session's task folder): `bash` refuses a
    * `workdir` in a linked checkout of one of them. Set programmatically by the host, not from yaml.
    */
@@ -80,6 +85,9 @@ export default definePlugin<IBuiltinToolsOptions>({
     // the given folders plus the session's own, de-duplicated by path (the session's entry wins)
     const foldersOf = (context?: ToolCallContext): readonly WorkspaceFolder[] => {
       const own = context === undefined ? [] : (options.sessionFolders?.(context) ?? []);
+      if (context !== undefined && options.projectBound?.(context) === true) {
+        return own;
+      }
       const paths = new Set(own.map((folder) => resolve(folder.path)));
       return [...own, ...(store?.list() ?? []).filter((folder) => !paths.has(resolve(folder.path)))];
     };
@@ -102,13 +110,16 @@ export default definePlugin<IBuiltinToolsOptions>({
     const writes: readonly string[] = [BuiltinTool.WriteFile, BuiltinTool.EditFile];
     // a move is unasked only when both ends are in a folder given with full access
     const moves: readonly string[] = [BuiltinTool.MoveFile];
+    type Session = { readonly allow: readonly string[]; readonly conversationId: string | null };
+    // the folders the call's session reaches: a project-bound session has not the chat list
+    const reach = (session?: Session): readonly WorkspaceFolder[] => foldersOf(session === undefined ? undefined : toolCallContext(session.conversationId));
     await registerRuntime(ctx, runtime, options.prefix, (tool) => ({
-      ...(shell !== null && tool === BuiltinTool.Bash ? { shell: describeShell(shell), unasked: (input: Readonly<Record<string, unknown>>, session?: { readonly allow: readonly string[]; readonly conversationId: string | null }) => bashUnasked(input, store?.list() ?? [], session === undefined ? undefined : { allow: session.allow, root: folder(session), shell: shell.kind }) } : {}),
+      ...(shell !== null && tool === BuiltinTool.Bash ? { shell: describeShell(shell), unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => bashUnasked(input, reach(session), session === undefined ? undefined : { allow: session.allow, root: folder(session), shell: shell.kind }) } : {}),
       ...(tool === BuiltinTool.TerminalSend ? { unasked: terminalSendUnasked } : {}),
       ...(tool === BuiltinTool.TerminalRun ? { unasked: terminalRunUnasked } : {}),
       ...(FOLDER_TOOLS.includes(tool as BuiltinTool) ? { workspace: folder, ...(withFolders ? { folders: (where?: { readonly conversationId: string | null }) => foldersOf(where === undefined ? undefined : toolCallContext(where.conversationId)) } : {}) } : {}),
-      ...(store !== null && writes.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>) => inFullFolder(store.list(), input["path"]) } : {}),
-      ...(store !== null && moves.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>) => inFullFolder(store.list(), input["from"]) && inFullFolder(store.list(), input["to"]) } : {}),
+      ...(store !== null && writes.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => inFullFolder(reach(session), input["path"]) } : {}),
+      ...(store !== null && moves.includes(tool) ? { unasked: (input: Readonly<Record<string, unknown>>, session?: Session) => inFullFolder(reach(session), input["from"]) && inFullFolder(reach(session), input["to"]) } : {}),
     }));
   },
 });

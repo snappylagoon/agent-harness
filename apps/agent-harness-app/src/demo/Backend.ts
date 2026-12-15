@@ -20,6 +20,7 @@ import { createMarketplace } from "./Marketplace";
 import { SKILLS, createCommands, withSkillMentions } from "./Commands";
 import type { DemoContext } from "./Context";
 import { createFiles, createHistorySearch } from "./Files";
+import { createFileTree } from "./FileTree";
 import { createFolders } from "./Folders";
 import { createMcp } from "./Mcp";
 import { createModelCatalogue } from "./ModelCatalogue";
@@ -880,6 +881,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...sessionAgents.script,
     ...createFolders(context, projects),
     ...projects.script,
+    ...createFileTree((projectId) => (projects.script["projects.repos.list"] as (input: { projectId: string }) => { items: { name: string; path: string }[] })({ projectId }).items),
     "projects.summaries": () => {
       const list = projects.script["projects.list"] as () => { items: { id: string }[] };
       const detail = projects.script["projects.get"] as (input: { projectId: string }) => { repos: { name: string; path: string; kind: string }[] };

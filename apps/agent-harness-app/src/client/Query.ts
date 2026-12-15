@@ -94,6 +94,10 @@ export const keys = {
     list: (sessionId: string) => ["files", "list", sessionId] as const,
     get: (fileId: string) => ["files", "get", fileId] as const,
     units: (fileId: string, from: number) => ["files", "units", fileId, from] as const,
+    /** The project file explorer (`files.tree`): the roots of a project, one folder level of it, and the prefix of both (a refresh invalidates it). */
+    treeOf: (projectId: string) => ["files", "tree", projectId] as const,
+    roots: (projectId: string) => ["files", "tree", projectId, "roots"] as const,
+    folder: (projectId: string, path: string) => ["files", "tree", projectId, "folder", path] as const,
   },
   memory: {
     all: ["memory"] as const,
@@ -172,6 +176,8 @@ export const keys = {
     people: (id: string) => ["projects", "people", id] as const,
     /** The folders (repos) of one project (`projects.repos.list`): what the composer names in a project. */
     repos: (id: string) => ["projects", "repos", id] as const,
+    /** The folders that two or more other projects share (`projects.folders.shared`): the Add folder picker of project `id`. */
+    sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },
   /** The webhooks (`webhooks.*`): the subscriptions and the deliveries of one. */
   webhooks: {

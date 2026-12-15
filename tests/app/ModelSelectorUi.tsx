@@ -110,9 +110,10 @@ export function modelSelectorTests(): void {
       expect(trigger.textContent).toContain("xHigh");
     });
 
-    test("with no model the trigger says the default model", async () => {
+    test("with no model the trigger names the model that will run, never \"Default model\"", async () => {
       const { trigger } = await openSelector({});
-      expect(trigger.textContent).toContain("Default model");
+      expect(trigger.textContent).not.toContain("Default model");
+      expect((trigger.textContent ?? "").trim().length).toBeGreaterThan(0);
     });
 
     test("it opens on All with the search focused and the first four rows numbered", async () => {
@@ -217,14 +218,11 @@ export function modelSelectorTests(): void {
       expect(slider(body).getAttribute("max")).toBe(String(expected.length - 1));
     });
 
-    test.each([
-      ["a model with no reasoning control", { model: "northwind:atlas-mini" }, "This model does not let you choose a reasoning level."],
-      ["the default model", {}, "The session's default model and reasoning level apply."],
-    ])("%s: the slider is disabled and says why", async (_label, labels, note) => {
-      const { body } = await openSelector(labels);
+    test("a model with no reasoning control: the slider is disabled and says why", async () => {
+      const { body } = await openSelector({ model: "northwind:atlas-mini" });
       expect(slider(body).disabled).toBe(true);
       expect(steps(body)).toEqual([]);
-      expect(body.getByText(note)).toBeTruthy();
+      expect(body.getByText("This model does not let you choose a reasoning level.")).toBeTruthy();
     });
 
     test("the slider is on the chosen level, speaks its name, and the region names the model", async () => {
@@ -258,15 +256,14 @@ export function modelSelectorTests(): void {
     test.each([
       ["sets that were not encoded ({})", { ...WIRE_SONNET.capabilities.input.reasoning, supportedEfforts: {} }],
       ["no reasoning at all", undefined],
-    ])("%s: the levels are unknown, not absent, and Default model stays available", async (_label, reasoning) => {
+    ])("%s: the levels are unknown, not absent", async (_label, reasoning) => {
       const input = { ...WIRE_SONNET.capabilities.input, reasoning };
       const offering = { ...WIRE_SONNET, capabilities: { ...WIRE_SONNET.capabilities, input } };
       const { body, labelsNow } = await openSelector({ model: offering.address }, withOfferings([offering]));
       expect(slider(body).disabled).toBe(true);
       expect(body.getByText("Reasoning levels unknown.")).toBeTruthy();
       expect(body.queryByText("This model does not let you choose a reasoning level.")).toBeNull();
-      fireEvent.click(body.getByRole("button", { name: "Default model" }));
-      await waitFor(async () => expect(await labelsNow()).toEqual({}));
+      expect(body.queryByRole("button", { name: "Default model" })).toBeNull();
     });
 
     test("choosing a model keeps the level it honours", async () => {
@@ -308,12 +305,6 @@ export function modelSelectorTests(): void {
       fireEvent.click(chip(body, "northwind"));
       fireEvent.click(body.getByRole("button", { name: "Atlas Mini" }));
       await waitFor(async () => expect(await labelsNow()).toEqual({ model: "northwind:atlas-mini" }));
-    });
-
-    test("Default model clears both labels", async () => {
-      const { body, labelsNow } = await openSelector();
-      fireEvent.click(body.getByRole("button", { name: "Default model" }));
-      await waitFor(async () => expect(await labelsNow()).toEqual({}));
     });
 
     test.each([

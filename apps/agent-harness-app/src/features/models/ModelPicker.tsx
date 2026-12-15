@@ -32,7 +32,8 @@ export type ModelListProps = {
   readonly entries: readonly ModelEntry[];
   readonly value: string;
   readonly onChoose: (address: string) => void;
-  readonly emptyLabel: string;
+  /** The row that clears the choice ("Default model"); without it the list has no such row. */
+  readonly emptyLabel?: string;
   readonly filter?: (entry: ModelEntry) => boolean;
   /** Only when given the reasoning footer shows (the agent form omits it). */
   readonly reasoning?: ReasoningProp;
@@ -353,7 +354,7 @@ export function ModelList({ input, entries: all, value, onChoose, emptyLabel, fi
             ))}
           </div>
         )}
-        {query.trim() !== "" ? null : (
+        {query.trim() !== "" || emptyLabel === undefined ? null : (
           <button
             type="button"
             aria-current={value === "" || undefined}

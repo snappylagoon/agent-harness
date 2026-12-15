@@ -4,6 +4,7 @@ import {
   ALL_CHIP,
   FAVORITES_CHIP,
   carryEffort,
+  resolvedModel,
   chipKey,
   chipGroups,
   displayOrder,
@@ -221,5 +222,18 @@ describe("chipKey", () => {
     ["a storageKey gets its own", "models.field", `${FILTER_KEY}:models.field`],
   ])("%s", (_label, storageKey, expected) => {
     expect(chipKey(storageKey)).toBe(expected);
+  });
+});
+
+describe("resolvedModel: the model the composer names", () => {
+  const offered = [{ address: "a:first" }, { address: "b:second" }];
+  test.each<[string, string, string | null, readonly { address: string }[], string]>([
+    ["a chosen model wins", "b:second", "a:first", offered, "b:second"],
+    ["none chosen: the session's own setting", "", "b:second", offered, "b:second"],
+    ["none chosen, no setting: the first on offer", "", null, offered, "a:first"],
+    ["an empty setting is no setting", "", "", offered, "a:first"],
+    ["nothing on offer: nothing to name", "", null, [], ""],
+  ])("%s", (_name, chosen, effective, list, expected) => {
+    expect(resolvedModel(chosen, effective, list)).toBe(expected);
   });
 });

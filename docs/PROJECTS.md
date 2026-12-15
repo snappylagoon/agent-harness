@@ -203,3 +203,5 @@ The demo backend (`apps/agent-harness-app/src/demo/Projects.ts`) serves the same
 ## Live project refresh
 
 Project and membership changes flow through the app's central event bridge. Deletion refreshes projects, sessions/root membership, the session tree and issues. An unchanged binding, missing unbind, missing removal or losing compare-and-set emits no change fact. Navigation reconciles refreshed current data rather than treating an old fact as an instruction to open a session.
+
+Adding, re-roling or removing a person publishes `project.people_changed` (with the project's tenant), and adding, updating or removing a repo publishes `project.updated`, in the same transaction as the change (`docs/EVENT_BUS.md`).

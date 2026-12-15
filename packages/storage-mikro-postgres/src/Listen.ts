@@ -7,7 +7,7 @@
 
 import { Client } from "pg";
 
-import { eventChannel } from "@agent-harness/storage/EventWake";
+import { eventChannel } from "@agent-harness/storage";
 
 /** The `application_name` of the listener connection (a test or an operator finds it in `pg_stat_activity`). */
 export const LISTENER_NAME = "ah_events_listener";

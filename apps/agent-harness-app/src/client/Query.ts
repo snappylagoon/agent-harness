@@ -170,6 +170,8 @@ export const keys = {
     summaries: ["projects", "summaries"] as const,
     get: (id: string) => ["projects", "get", id] as const,
     people: (id: string) => ["projects", "people", id] as const,
+    /** The folders (repos) of one project (`projects.repos.list`): what the composer names in a project. */
+    repos: (id: string) => ["projects", "repos", id] as const,
   },
   /** The webhooks (`webhooks.*`): the subscriptions and the deliveries of one. */
   webhooks: {

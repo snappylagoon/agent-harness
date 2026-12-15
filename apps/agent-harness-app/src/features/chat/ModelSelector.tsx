@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BotIcon, ChevronDownIcon } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 
@@ -10,7 +10,8 @@ import { notifyError } from "../../lib/Toast";
 import { Mark, ModelList } from "../models/ModelPicker";
 import { useOfferings } from "../models/Offerings";
 import type { DraftModel } from "../models/Offerings";
-import { carryEffort, chipGroups, effortLabel, entryOf, shortName } from "./Models";
+import { MODEL_PATH, getIn } from "../settings/TypeSettings";
+import { carryEffort, chipGroups, effortLabel, entryOf, resolvedModel, shortName } from "./Models";
 import { SETTLED, finished, picked, shownChoice } from "./ModelPick";
 import type { Pick, PickStep } from "./ModelPick";
 import { choiceOf, withChoice } from "./Settings";
@@ -57,13 +58,17 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
     }
   };
 
-  const entry = entries.find((one) => one.address === current.model);
+  // the session's own settings (the cache entry the permission selector and the settings dialog share) say which model a message without a choice runs on
+  const settings = useQuery({ queryKey: keys.sessions.settings(sessionId ?? ""), enabled: sessionId !== null, queryFn: () => client.sessions.settings.get({ sessionId: sessionId as string }), retry: false });
+  const inherited = settings.data === undefined ? null : String(getIn(settings.data.settings.effective as never, MODEL_PATH) ?? "");
+  const shown = resolvedModel(current.model, inherited, entries);
+  const entry = entries.find((one) => one.address === shown);
   const effort = carryEffort(entry, current.reasoning);
-  const name = current.model === "" ? "Default model" : entry === undefined ? current.model : shortName(entry, groups.find((one) => one.id === entry.groupId));
+  const name = shown === "" ? "Choose a model" : entry === undefined ? shown : shortName(entry, groups.find((one) => one.id === entry.groupId));
   return (
     <Popover>
       <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
-        {current.model === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? current.model} />}
+        {shown === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? shown} />}
         <span className="max-w-[min(10rem,30cqw)] truncate">{name}</span>
         {effort === "" ? null : <span className="text-muted-foreground">{effortLabel(effort)}</span>}
         <ChevronDownIcon aria-hidden />
@@ -72,8 +77,7 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
         <ModelList
           input={search}
           entries={entries}
-          value={current.model}
-          emptyLabel="Default model"
+          value={shown}
           onChoose={(address) => apply({ model: address, reasoning: carryEffort(entries.find((one) => one.address === address), current.reasoning) })}
           reasoning={{ value: current.reasoning, onChange: (level) => apply({ model: current.model, reasoning: level }) }}
         />

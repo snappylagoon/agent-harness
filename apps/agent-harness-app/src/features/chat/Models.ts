@@ -134,6 +134,16 @@ export function shortcutIndex(key: string, rows: number): number | null {
   return position >= 0 && position < Math.min(SHORTCUT_COUNT, rows) ? position : null;
 }
 
+/**
+ * The model a session runs when none is chosen, for the composer to name (it never says "Default model"): the choice, else the model the session's own settings resolve
+ * (`agent.generation.text.model`), else the first model on offer. "" only when no model is offered at all.
+ */
+export function resolvedModel(chosen: string, effective: string | null, offered: readonly { readonly address: string }[]): string {
+  if (chosen !== "") return chosen;
+  if (effective !== null && effective !== "") return effective;
+  return offered[0]?.address ?? "";
+}
+
 /** The level a model gets: the current one when it honours it, else its own default; "" for a model with no (or unknown) reasoning levels. */
 export function carryEffort(entry: ModelEntry | undefined, current: string): string {
   if (entry === undefined || entry.efforts.length === 0) {

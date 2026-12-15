@@ -53,7 +53,7 @@ export function SettingsSidebar() {
       <SidebarHeader className="justify-start">
         <h2 className="min-w-0 truncate px-2 text-sm font-semibold">{engine.t("app.settings.title")}</h2>
       </SidebarHeader>
-      <SidebarContent className="gap-0 px-1 pb-2">
+      <SidebarContent className="gap-0 px-0.5 pb-2">
         <div role="tablist" aria-orientation="vertical" aria-label={engine.t("app.settings.title")} className="app-tabs">
           {groups.map((group) => (
             <div key={group.title} role="presentation" className="flex flex-col gap-1.5">

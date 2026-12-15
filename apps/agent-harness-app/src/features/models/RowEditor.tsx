@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
@@ -7,22 +7,20 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 
-import { messageOf } from "../../lib/Errors";
-import { notifySuccess } from "../../lib/Toast";
 import { SettingsCategory, SettingsGroup } from "../settings/Group";
 import { KIND, fieldsOf, labOf, nameOf, providerOfLink } from "./Catalogue";
 import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
 import { FieldKind, LINK_OWN_FIELDS, MODEL_FIELDS, PROVIDER_FIELDS, buildPatch, getAt, initialDraft, isLocked, splitNulls } from "./Fields";
 import type { Dict, FieldSpec } from "./Fields";
-import { useApplyOps } from "./Hooks";
 import type { CatalogueOp } from "./Hooks";
 import { LAYER_NAME, LINK_FIELDS, inheritedView } from "./Inherit";
+import type { RowTarget } from "./RowDialog";
 import { toYaml } from "./Yaml";
 
-// The form of one row: a card (model), a provider or a provider model (link). It edits the user layer through `model_catalogue.apply`: only what changed is sent,
+// The form of one row (the Models tab shows it in a dialog and owns the dialog's lifecycle: `RowDialog.ts`): a card (model), a provider or a provider model (link). It edits the user layer through `model_catalogue.apply`: only what changed is sent,
 // a shipped row is patched, not copied. Save stays off while the local check fails; the host's refusal (`model_invalid`) shows under the form.
 
-export type Editing = { readonly kind: "model" | "provider" | "link"; readonly id: string | null; readonly preset?: Dict };
+export type Editing = RowTarget;
 
 const ID_SHAPE: Readonly<Record<"model" | "provider", { readonly pattern: RegExp; readonly say: string }>> = {
   model: { pattern: /^[a-z0-9][a-z0-9_.-]*\/[A-Za-z0-9][A-Za-z0-9_.:-]*$/, say: "The id is the lab and the model, such as acme/model-1." },
@@ -79,7 +77,18 @@ function FieldInput({ field, id, value, onChange, locked, invalid }: { field: Fi
   );
 }
 
-export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCatalogue; editing: Editing; onClose: () => void }) {
+/** What the form asks of its owner: save these ops (with the words of the toast), say whether it holds unsaved input, cancel. `failure` is the host's refusal, shown under the form. */
+export type RowEditorProps = {
+  readonly catalogue: ModelCatalogue;
+  readonly editing: Editing;
+  readonly saving: boolean;
+  readonly failure: string | null;
+  readonly onDirty: (dirty: boolean) => void;
+  readonly onSave: (ops: CatalogueOp[], notice: string) => void;
+  readonly onCancel: () => void;
+};
+
+export function RowEditor({ catalogue, editing, saving, failure, onDirty, onSave, onCancel }: RowEditorProps) {
   const { kind } = editing;
   const row = editing.id === null ? null : (rowsOfKind(catalogue, kind).find((one) => one.id === editing.id) ?? null);
   const isNew = row === null;
@@ -90,7 +99,7 @@ export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCat
   const [providerId, setProviderId] = useState(String(editing.preset?.["provider"] ?? catalogue.providers[0]?.id ?? ""));
   const [patchText, setPatchText] = useState("");
   const [patchError, setPatchError] = useState<string | null>(null);
-  const apply = useApplyOps();
+  const opened = useRef(JSON.stringify(draft));
 
   const { patch, errors } = buildPatch(specs, current, draft);
   const address = kind === KIND.Link ? `${providerId}:${idText.trim()}` : idText.trim();
@@ -105,7 +114,7 @@ export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCat
     ...(isNew ? missing(kind, patch) : []),
   ];
   const changed = Object.keys(patch).length > 0;
-  const canSave = problems.length === 0 && changed && !apply.isPending;
+  const canSave = problems.length === 0 && changed && !saving;
 
   const save = (): void => {
     const full: Dict = isNew && kind === KIND.Link ? { ...patch, provider: providerId } : patch;
@@ -114,12 +123,7 @@ export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCat
       ...(isNew && kind === KIND.Model && !catalogue.labs.some((one) => one.id === lab) ? [{ kind: KIND.Lab, op: "upsert" as const, id: lab, patch: { name: lab } }] : []),
       ...opsOf(kind, id, full),
     ];
-    apply.mutate(ops, {
-      onSuccess: () => {
-        notifySuccess(`${isNew ? "Added" : "Saved"} ${id}`);
-        onClose();
-      },
-    });
+    onSave(ops, `${isNew ? "Added" : "Saved"} ${id}`);
   };
 
   const applyPatch = (): void => {
@@ -129,11 +133,15 @@ export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCat
         throw new Error("a map");
       }
       setPatchError(null);
-      apply.mutate(opsOf(kind, id, parsed as Dict), { onSuccess: () => { notifySuccess(`Saved ${id}`); onClose(); } });
+      onSave(opsOf(kind, id, parsed as Dict), `Saved ${id}`);
     } catch {
       setPatchError("The patch must be a JSON object, such as {\"overrides\": {\"input\": {\"modalities\": [\"text\"]}}}.");
     }
   };
+
+  // what the person typed, against how the form opened: the owner asks about discarding only when there is something to lose
+  const dirty = JSON.stringify(draft) !== opened.current || idText !== "" || patchText.trim() !== "";
+  useEffect(() => onDirty(dirty), [dirty, onDirty]);
 
   const set = (field: FieldSpec, next: string): void => setDraft({ ...draft, [field.id]: next });
   const box = (field: FieldSpec, extraId = "") => (
@@ -248,14 +256,14 @@ export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCat
           ))}
         </ul>
       ) : null}
-      {apply.isError ? <ProblemAlert message={messageOf(apply.error)} /> : null}
+      {failure === null ? null : <ProblemAlert message={failure} />}
 
       <div className="flex gap-2">
         <Button type="submit" disabled={!canSave}>
-          {apply.isPending ? <Spinner className="mr-1 size-3.5" /> : null}
+          {saving ? <Spinner className="mr-1 size-3.5" /> : null}
           Save
         </Button>
-        <Button type="button" variant="outline" onClick={onClose}>
+        <Button type="button" variant="outline" onClick={onCancel}>
           Cancel
         </Button>
       </div>
@@ -269,7 +277,7 @@ export function RowEditor({ catalogue, editing, onClose }: { catalogue: ModelCat
             <Textarea value={patchText} rows={4} placeholder={'{"overrides": {"input": {"modalities": ["text"]}}}'} onChange={(event) => setPatchText(event.target.value)} />
           </label>
           {patchError === null ? null : <p className="mt-1 text-sm text-destructive">{patchError}</p>}
-          <Button type="button" size="sm" variant="outline" className="mt-2" disabled={patchText.trim() === "" || apply.isPending} onClick={applyPatch}>
+          <Button type="button" size="sm" variant="outline" className="mt-2" disabled={patchText.trim() === "" || saving} onClick={applyPatch}>
             Apply patch
           </Button>
         </details>

@@ -1,29 +1,34 @@
-import { PlusIcon } from "lucide-react";
-import { useState } from "react";
-import type { ReactNode } from "react";
+import { useReducer, useState } from "react";
+import type { Dispatch, ReactNode } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
 import { navigate, useHashPath } from "../../router/Router";
 import { matchesSearch } from "../settings/Collection";
-import { SettingsCategory, SettingsGroup } from "../settings/Group";
+import { CollectionCard, CollectionGrid } from "../settings/CollectionGrid";
+import { CollectionToolbar, useCollectionView } from "../settings/CollectionToolbar";
+import { ScrollPages } from "../settings/ScrollPages";
 import { KIND, connectionText, fieldsOf, groupByLab, linksOfProvider, modalitiesOf, modelOfLink, nameOf, originBadge, providerOfLink, servedBy, windowOf, wireIdOf } from "./Catalogue";
-import type { CatalogueRow, ModelCatalogue, RowKind } from "./Catalogue";
+import type { CatalogueRow, ModelCatalogue } from "./Catalogue";
 import { useApplyOps, useModelCatalogue, useTestConnection } from "./Hooks";
-import { MODELS_VIEWS, MODELS_VIEW_LABEL, ModelsView, modelsViewFromAddress, withModelsView } from "./View";
-import { RowEditor } from "./RowEditor";
-import type { Editing } from "./RowEditor";
+import { CLOSED, DialogEvent, isEditable, reduceRowDialog } from "./RowDialog";
+import type { RowDialogEvent, RowTarget } from "./RowDialog";
 
-// The Models tab (General): the model catalogue in three lists, switched by a segmented control that the address keeps (`?tab=models&view=providers`):
-// Models (the cards, by lab), Providers and Provider models (the links between them). Everything is written to the user layer through
-// `model_catalogue.apply`; a shipped row is patched, not copied. docs/MODELS.md, docs/specs/MODELS_EDITING_PLAN.md.
+type RowKind = RowTarget["kind"];
+import { RowDialogs } from "./RowDialogs";
+import { MODELS_VIEWS, MODELS_VIEW_LABEL, ModelsView, modelsViewFromAddress, withModelsView } from "./View";
+
+// The Models tab (General): the model catalogue in three collections, switched by a segmented control that the address keeps (`?tab=models&view=providers`):
+// Models (by lab), Providers and Provider models (the links between them). Each is a table or a grid under the shared toolbar, inside `ScrollPages` (the header is locked,
+// the body scrolls). A click on a row or card opens the editor, or the read-only view for a row that cannot be edited; the form and the view are dialogs, driven by one
+// reducer (`RowDialog.ts`). Everything is written to the user layer through `model_catalogue.apply`; a shipped row is patched, not copied. docs/MODELS.md, docs/specs/MODELS_EDITING_PLAN.md.
 
 /** The segmented control that picks the view; the choice is the address, so a link opens the same view. */
 export function ModelsViewToggle({ address }: { address: string }) {
@@ -73,13 +78,22 @@ function TestButton({ target, label }: { target: { readonly provider: string } |
   );
 }
 
-/** A row's own buttons: Edit, and Reset when the user layer changes a shipped row (asks nothing: a reset only drops your change). */
-function RowActions({ kind, row, onEdit, children }: { kind: RowKind; row: CatalogueRow; onEdit: () => void; children?: ReactNode }) {
+type Open = (target: RowTarget) => void;
+type Show = { readonly open: Open; readonly view: Open };
+
+/** A row's own buttons: Edit (a row that can be edited), View, and Reset when the user layer changes a shipped row (asks nothing: a reset only drops your change). */
+function RowActions({ kind, row, show, children }: { kind: RowKind; row: CatalogueRow; show: Show; children?: ReactNode }) {
   const apply = useApplyOps();
+  const target: RowTarget = { kind: kind, id: row.id };
   return (
     <div className="flex flex-wrap items-start gap-2">
-      <Button type="button" size="sm" variant="outline" aria-label={`Edit ${nameOf(row)}`} onClick={onEdit}>
-        Edit
+      {isEditable(row) ? (
+        <Button type="button" size="sm" variant="outline" aria-label={`Edit ${nameOf(row)}`} onClick={() => show.open(target)}>
+          Edit
+        </Button>
+      ) : null}
+      <Button type="button" size="sm" variant="outline" aria-label={`View ${nameOf(row)}`} onClick={() => show.view(target)}>
+        View
       </Button>
       {row.origin === "patched" ? (
         <Button type="button" size="sm" variant="outline" aria-label={`Reset ${nameOf(row)}`} disabled={apply.isPending} onClick={() => apply.mutate([{ kind, op: "reset", id: row.id }], { onSuccess: () => notifySuccess(`Reset ${row.id}`) })}>
@@ -103,136 +117,233 @@ function Badges({ row }: { row: CatalogueRow }) {
   );
 }
 
-function Line({ row, kind, children }: { row: CatalogueRow; kind: RowKind; children: ReactNode }) {
+/** The name of a row as the one tab stop of its table row or card: Enter does what a click on the rest of the row does. */
+function NameButton({ row, kind, show, mono = false, children }: { row: CatalogueRow; kind: RowKind; show: Show; mono?: boolean; children: ReactNode }) {
+  const target: RowTarget = { kind: kind, id: row.id };
   return (
-    <div className="flex flex-col gap-2 p-3 sm:flex-row sm:items-start sm:justify-between" data-row={row.id} data-kind={kind} data-origin={row.origin}>
+    <button type="button" className={`text-left font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none ${mono ? "font-mono text-sm" : ""}`} onClick={() => (isEditable(row) ? show.open(target) : show.view(target))}>
       {children}
-    </div>
+    </button>
   );
 }
 
-function ModelsList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: (editing: Editing) => void }) {
-  const [search, setSearch] = useState("");
-  const groups = groupByLab(catalogue, search);
+/** What a row-click does: the editor for a row that can be edited, else the view. */
+const activate = (show: Show, kind: RowKind, row: CatalogueRow) => (): void => {
+  const target: RowTarget = { kind: kind, id: row.id };
+  (isEditable(row) ? show.open : show.view)(target);
+};
+
+const rowData = (row: CatalogueRow, kind: RowKind) => ({ "data-row": row.id, "data-kind": kind, "data-origin": row.origin });
+
+const joined = (parts: readonly (string | null)[]): string => parts.filter((one) => one !== null && one !== "").join(" · ");
+
+/** The two shapes of one collection, with what differs: the head cells, the row cells and the card body. */
+type Shape<T> = {
+  readonly label: string;
+  readonly head: readonly string[];
+  readonly kind: RowKind;
+  readonly rowOf: (item: T) => CatalogueRow;
+  readonly cells: (item: T) => ReactNode;
+  readonly card: (item: T) => ReactNode;
+  readonly actions: (item: T) => ReactNode;
+};
+
+function Collection<T>({ shape, items, view, show }: { shape: Shape<T>; items: readonly T[]; view: "list" | "grid"; show: Show }) {
   return (
-    <div className="flex flex-col gap-6" data-slot="models-view">
-      <div role="toolbar" aria-label="Model tools" className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
-        <Input className="h-(--chrome-control-height) min-w-24" aria-label="Search models" type="search" placeholder="Search models" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <Button type="button" onClick={() => onEdit({ kind: KIND.Model, id: null })}>
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
-          Add model
-        </Button>
-      </div>
-      {groups.length === 0 ? <p className="px-1 text-sm text-muted-foreground">No model matches.</p> : null}
-      {groups.map((group) => (
-        <SettingsCategory key={group.id} title={group.name}>
-          <SettingsGroup>
-            {group.models.map((row) => {
-              const serving = servedBy(catalogue, row.id);
+    <ScrollPages items={items} resetKey={`${shape.label}|${items.length}`}>
+      {(visible) =>
+        view === "list" ? (
+          <Table aria-label={`${shape.label} list`}>
+            <TableHeader>
+              <TableRow>
+                {shape.head.map((one) => (
+                  <TableHead key={one}>{one}</TableHead>
+                ))}
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {visible.map((item) => {
+                const row = shape.rowOf(item);
+                return (
+                  <TableRow key={row.id} {...rowData(row, shape.kind)} onActivate={activate(show, shape.kind, row)}>
+                    {shape.cells(item)}
+                    <TableCell className="align-top">{shape.actions(item)}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        ) : (
+          <CollectionGrid aria-label={`${shape.label} grid`}>
+            {visible.map((item) => {
+              const row = shape.rowOf(item);
               return (
-                <Line key={row.id} row={row} kind={KIND.Model}>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-medium">{nameOf(row)}</span>
-                      <Badges row={row} />
-                    </div>
-                    <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {[windowOf(row) === "" ? null : `${windowOf(row)} window`, modalitiesOf(row) === "" ? null : modalitiesOf(row), `served by ${serving} ${serving === 1 ? "provider" : "providers"}`].filter((one) => one !== null).join(" · ")}
-                    </p>
-                    {row.refused === null ? null : <p className="text-sm text-destructive">{row.refused}</p>}
-                  </div>
-                  <RowActions kind={KIND.Model} row={row} onEdit={() => onEdit({ kind: KIND.Model, id: row.id })}>
-                    <Button type="button" size="sm" variant="outline" aria-label={`Serve ${nameOf(row)} from a provider`} onClick={() => onEdit({ kind: KIND.Link, id: null, preset: { model: row.id } })}>
-                      Serve it from…
-                    </Button>
-                  </RowActions>
-                </Line>
+                <CollectionCard key={row.id} {...rowData(row, shape.kind)} onActivate={activate(show, shape.kind, row)}>
+                  {shape.card(item)}
+                  <div className="mt-auto">{shape.actions(item)}</div>
+                </CollectionCard>
               );
             })}
-          </SettingsGroup>
-        </SettingsCategory>
-      ))}
-    </div>
+          </CollectionGrid>
+        )
+      }
+    </ScrollPages>
   );
 }
 
-function ProvidersList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: (editing: Editing) => void }) {
-  return (
-    <div className="flex flex-col gap-4" data-slot="providers-view">
-      <div role="toolbar" aria-label="Provider tools" className="flex h-(--chrome-height) shrink-0 items-center overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
-        <Button type="button" onClick={() => onEdit({ kind: KIND.Provider, id: null })}>
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
-          Add provider
+const Muted = ({ children }: { children: ReactNode }) => <span className="text-sm text-muted-foreground">{children}</span>;
+const Refused = ({ row }: { row: CatalogueRow }) => (row.refused === null ? null : <p className="text-sm text-destructive">{row.refused}</p>);
+const Cell = ({ children }: { children: ReactNode }) => <TableCell className="align-top whitespace-normal">{children}</TableCell>;
+
+type ModelItem = { readonly row: CatalogueRow; readonly lab: string };
+
+function modelsShape(catalogue: ModelCatalogue, show: Show): Shape<ModelItem> {
+  const facts = (row: CatalogueRow): string => {
+    const serving = servedBy(catalogue, row.id);
+    return joined([windowOf(row) === "" ? null : `${windowOf(row)} window`, modalitiesOf(row), `served by ${serving} ${serving === 1 ? "provider" : "providers"}`]);
+  };
+  return {
+    label: "Models",
+    head: ["Model", "Lab", "Facts", "State"],
+    kind: KIND.Model,
+    rowOf: (item) => item.row,
+    cells: ({ row, lab }) => (
+      <>
+        <Cell>
+          <NameButton row={row} kind={KIND.Model} show={show}>{nameOf(row)}</NameButton>
+          <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
+        </Cell>
+        <Cell>{lab}</Cell>
+        <Cell><Muted>{facts(row)}</Muted><Refused row={row} /></Cell>
+        <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
+      </>
+    ),
+    card: ({ row, lab }) => (
+      <>
+        <NameButton row={row} kind={KIND.Model} show={show}>{nameOf(row)}</NameButton>
+        <p className="font-mono text-xs text-muted-foreground">{row.id}</p>
+        <div className="flex flex-wrap gap-1"><Badge variant="outline">{lab}</Badge><Badges row={row} /></div>
+        <Muted>{facts(row)}</Muted>
+        <Refused row={row} />
+      </>
+    ),
+    actions: ({ row }) => (
+      <RowActions kind={KIND.Model} row={row} show={show}>
+        <Button type="button" size="sm" variant="outline" aria-label={`Serve ${nameOf(row)} from a provider`} onClick={() => show.open({ kind: KIND.Link, id: null, preset: { model: row.id } })}>
+          Serve it from…
         </Button>
-      </div>
-      <SettingsGroup>
-        {catalogue.providers.map((row) => {
-          const fields = fieldsOf(row);
-          const links = linksOfProvider(catalogue, row.id);
-          return (
-            <Line key={row.id} row={row} kind={KIND.Provider}>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{row.id}</span>
-                  <Badges row={row} />
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {[String(fields["protocol"] ?? ""), connectionText(row), typeof fields["credential_ref"] === "string" ? `credential ${fields["credential_ref"]}` : ""].filter((one) => one !== "").join(" · ")}
-                </p>
-                {row.refused === null ? null : <p className="text-sm text-destructive">{row.refused}</p>}
-                <p className="mt-1 text-xs text-muted-foreground" aria-label={`Provider models of ${row.id}`}>
-                  {links.length === 0 ? "No provider models." : links.map((one) => wireIdOf(one.id)).join(", ")}
-                </p>
-              </div>
-              <RowActions kind={KIND.Provider} row={row} onEdit={() => onEdit({ kind: KIND.Provider, id: row.id })}>
-                <TestButton target={{ provider: row.id }} label="Test connection" />
-              </RowActions>
-            </Line>
-          );
-        })}
-      </SettingsGroup>
-    </div>
-  );
+      </RowActions>
+    ),
+  };
 }
 
-function LinksList({ catalogue, onEdit }: { catalogue: ModelCatalogue; onEdit: (editing: Editing) => void }) {
+function providersShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> {
+  const how = (row: CatalogueRow): string => {
+    const fields = fieldsOf(row);
+    return joined([String(fields["protocol"] ?? ""), connectionText(row), typeof fields["credential_ref"] === "string" ? `credential ${fields["credential_ref"]}` : ""]);
+  };
+  const links = (row: CatalogueRow): string => {
+    const own = linksOfProvider(catalogue, row.id);
+    return own.length === 0 ? "No provider models." : own.map((one) => wireIdOf(one.id)).join(", ");
+  };
+  return {
+    label: "Providers",
+    head: ["Provider", "Connection", "Provider models", "State"],
+    kind: KIND.Provider,
+    rowOf: (row) => row,
+    cells: (row) => (
+      <>
+        <Cell><NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton></Cell>
+        <Cell><Muted>{how(row)}</Muted><Refused row={row} /></Cell>
+        <Cell><span className="text-xs text-muted-foreground" aria-label={`Provider models of ${row.id}`}>{links(row)}</span></Cell>
+        <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
+      </>
+    ),
+    card: (row) => (
+      <>
+        <NameButton row={row} kind={KIND.Provider} show={show}>{row.id}</NameButton>
+        <div className="flex flex-wrap gap-1"><Badges row={row} /></div>
+        <Muted>{how(row)}</Muted>
+        <Refused row={row} />
+        <p className="text-xs text-muted-foreground" aria-label={`Provider models of ${row.id}`}>{links(row)}</p>
+      </>
+    ),
+    actions: (row) => (
+      <RowActions kind={KIND.Provider} row={row} show={show}>
+        <TestButton target={{ provider: row.id }} label="Test connection" />
+      </RowActions>
+    ),
+  };
+}
+
+function linksShape(catalogue: ModelCatalogue, show: Show): Shape<CatalogueRow> {
+  const serves = (row: CatalogueRow): string => {
+    const model = modelOfLink(catalogue, row);
+    return model === undefined ? "complete on its own" : nameOf(model);
+  };
+  const key = (row: CatalogueRow): string => {
+    const value = fieldsOf(row)["key"];
+    return typeof value === "string" ? `key ${value}` : "";
+  };
+  return {
+    label: "Provider models",
+    head: ["Provider model", "Provider", "Model", "State"],
+    kind: KIND.Link,
+    rowOf: (row) => row,
+    cells: (row) => (
+      <>
+        <Cell>
+          <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
+          <Refused row={row} />
+        </Cell>
+        <Cell>{providerOfLink(row.id)}</Cell>
+        <Cell><Muted>{joined([serves(row), key(row)])}</Muted></Cell>
+        <Cell><span className="flex flex-wrap gap-1"><Badges row={row} /></span></Cell>
+      </>
+    ),
+    card: (row) => (
+      <>
+        <NameButton row={row} kind={KIND.Link} show={show} mono>{row.id}</NameButton>
+        <div className="flex flex-wrap gap-1"><Badges row={row} /></div>
+        <Muted>{joined([`provider ${providerOfLink(row.id)}`, serves(row), key(row)])}</Muted>
+        <Refused row={row} />
+      </>
+    ),
+    actions: (row) => (
+      <RowActions kind={KIND.Link} row={row} show={show}>
+        <TestButton target={{ link: row.id }} label="Test" />
+      </RowActions>
+    ),
+  };
+}
+
+/** The one collection the address names: its toolbar (search, list or grid, refresh, add) and its table or grid. The search is its own, so another view starts empty. */
+function ModelsPane({ view, catalogue, show, refresh, refreshing }: { view: ModelsView; catalogue: ModelCatalogue; show: Show; refresh: () => void; refreshing: boolean }) {
   const [search, setSearch] = useState("");
-  const shown = catalogue.links.filter((row) => matchesSearch(search, row.id, nameOf(modelOfLink(catalogue, row) ?? row)));
+  const [mode, setMode] = useCollectionView("models");
+  const [more, empty] =
+    view === ModelsView.Models
+      ? [{ noun: "models", label: "Add model", target: { kind: KIND.Model, id: null } as RowTarget }, "No model matches."]
+      : view === ModelsView.Providers
+        ? [{ noun: "providers", label: "Add provider", target: { kind: KIND.Provider, id: null } as RowTarget }, "No provider matches."]
+        : [{ noun: "provider models", label: "Add provider model", target: { kind: KIND.Link, id: null } as RowTarget }, "No provider model matches."];
+  const models: ModelItem[] = view === ModelsView.Models ? groupByLab(catalogue, search).flatMap((group) => group.models.map((row) => ({ row, lab: group.name }))) : [];
+  const providers = catalogue.providers.filter((row) => matchesSearch(search, row.id, String(fieldsOf(row)["protocol"] ?? "")));
+  const links = catalogue.links.filter((row) => matchesSearch(search, row.id, nameOf(modelOfLink(catalogue, row) ?? row)));
+  const count = view === ModelsView.Models ? models.length : view === ModelsView.Providers ? providers.length : links.length;
   return (
-    <div className="flex flex-col gap-4" data-slot="links-view">
-      <div role="toolbar" aria-label="Provider model tools" className="flex h-(--chrome-height) shrink-0 items-center gap-2 overflow-x-auto [scrollbar-width:none] [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
-        <Input className="h-(--chrome-control-height) min-w-24" aria-label="Search provider models" type="search" placeholder="Search provider models" value={search} onChange={(event) => setSearch(event.target.value)} />
-        <Button type="button" onClick={() => onEdit({ kind: KIND.Link, id: null })}>
-          <PlusIcon aria-hidden="true" data-icon="inline-start" />
-          Add provider model
-        </Button>
-      </div>
-      <SettingsGroup>
-        {shown.map((row) => {
-          const model = modelOfLink(catalogue, row);
-          const key = fieldsOf(row)["key"];
-          return (
-            <Line key={row.id} row={row} kind={KIND.Link}>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-medium">{row.id}</span>
-                  <Badges row={row} />
-                </div>
-                <p className="text-sm text-muted-foreground">
-                  {[`provider ${providerOfLink(row.id)}`, model === undefined ? "complete on its own" : nameOf(model), typeof key === "string" ? `key ${key}` : ""].filter((one) => one !== "").join(" · ")}
-                </p>
-                {row.refused === null ? null : <p className="text-sm text-destructive">{row.refused}</p>}
-              </div>
-              <RowActions kind={KIND.Link} row={row} onEdit={() => onEdit({ kind: KIND.Link, id: row.id })}>
-                <TestButton target={{ link: row.id }} label="Test" />
-              </RowActions>
-            </Line>
-          );
-        })}
-      </SettingsGroup>
-      {shown.length === 0 ? <p className="px-1 text-sm text-muted-foreground">No provider model matches.</p> : null}
-    </div>
+    <>
+      <CollectionToolbar noun={more.noun} search={search} onSearch={setSearch} view={mode} onView={setMode} newLabel={more.label} onNew={() => show.open(more.target)} onRefresh={refresh} refreshing={refreshing} />
+      {count === 0 ? <p className="px-1 text-sm text-muted-foreground">{empty}</p> : null}
+      {count === 0 ? null : view === ModelsView.Models ? (
+        <Collection shape={modelsShape(catalogue, show)} items={models} view={mode} show={show} />
+      ) : view === ModelsView.Providers ? (
+        <Collection shape={providersShape(catalogue, show)} items={providers} view={mode} show={show} />
+      ) : (
+        <Collection shape={linksShape(catalogue, show)} items={links} view={mode} show={show} />
+      )}
+    </>
   );
 }
 
@@ -240,26 +351,25 @@ export function ModelsTab() {
   const address = useHashPath();
   const view = modelsViewFromAddress(address);
   const catalogue = useModelCatalogue();
-  const [editing, setEditing] = useState<Editing | null>(null);
+  const [dialog, dispatch]: [ReturnType<typeof reduceRowDialog>, Dispatch<RowDialogEvent>] = useReducer(reduceRowDialog, CLOSED);
   // an edit that points at another list (Serve it from…) opens in that view
-  const open = (next: Editing): void => {
-    setEditing(next);
+  const open: Open = (next) => {
+    dispatch({ type: DialogEvent.Edit, target: next });
     const target = next.kind === KIND.Model ? ModelsView.Models : next.kind === KIND.Provider ? ModelsView.Providers : ModelsView.ProviderModels;
     if (target !== view) {
       navigate(withModelsView(address, target));
     }
   };
+  const show: Show = { open, view: (target) => dispatch({ type: DialogEvent.View, target }) };
   return (
-    <div className="flex flex-col gap-6" aria-label="Models" role="region">
+    <div className="flex flex-col gap-3" aria-label="Models" role="region">
       <ModelsViewToggle address={address} />
       {catalogue.isError ? <ProblemAlert message={messageOf(catalogue.error)} /> : null}
       {catalogue.isPending ? <Spinner className="size-4" /> : null}
       {catalogue.isSuccess ? (
         <>
-          {editing === null ? null : <RowEditor key={`${editing.kind}:${editing.id ?? "new"}`} catalogue={catalogue.data} editing={editing} onClose={() => setEditing(null)} />}
-          {view === ModelsView.Models ? <ModelsList catalogue={catalogue.data} onEdit={open} /> : null}
-          {view === ModelsView.Providers ? <ProvidersList catalogue={catalogue.data} onEdit={open} /> : null}
-          {view === ModelsView.ProviderModels ? <LinksList catalogue={catalogue.data} onEdit={open} /> : null}
+          <ModelsPane key={view} view={view} catalogue={catalogue.data} show={show} refresh={() => void catalogue.refetch()} refreshing={catalogue.isFetching} />
+          <RowDialogs catalogue={catalogue.data} state={dialog} dispatch={dispatch} />
         </>
       ) : null}
     </div>

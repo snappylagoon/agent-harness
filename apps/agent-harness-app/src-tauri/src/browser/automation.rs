@@ -452,6 +452,7 @@ enum Phase {
 enum AuthoritySource {
     RetainedParent,
     #[cfg(debug_assertions)]
+    #[allow(dead_code)]
     OwnedFixture,
 }
 struct Operation {
@@ -1084,6 +1085,7 @@ async fn app_ui<T: Send + 'static>(
 }
 
 #[derive(Debug)]
+#[allow(dead_code)]
 pub(crate) enum BrowserPageDrain {
     Closed { pages: usize },
     CleanupUnconfirmed { pages: usize, remaining: usize },
@@ -1139,6 +1141,7 @@ pub(crate) async fn close_automation(
     .map_err(|e| e.to_string())?
 }
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) async fn fixture_cleanup(
     app: &tauri::AppHandle,
     deadline: Instant,
@@ -1320,12 +1323,14 @@ pub(super) async fn control(window: WebviewWindow, value: Value) -> Result<Value
 /// It exercises the same claim store and COM operations, without representing
 /// a retained parent or model-driven tool acceptance.
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) async fn fixture_prepare(window: &WebviewWindow, value: Value) -> Result<Value, String> {
     let request = Request::parse(value, now()).map_err(|e| format!("Fixture request: {e:?}"))?;
     let app = window.app_handle().clone();
     ui(window, move || store(request, Some(app))).await
 }
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) async fn fixture_atomic_delay(window: &WebviewWindow, ms: u64) -> Result<(), String> {
     if ms > 1000 {
         return Err("Owned fixture delay ceiling".into());
@@ -1337,6 +1342,7 @@ pub(crate) async fn fixture_atomic_delay(window: &WebviewWindow, ms: u64) -> Res
     .await
 }
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) async fn fixture_denied(
     window: &WebviewWindow,
     instance: String,
@@ -1349,6 +1355,7 @@ pub(crate) async fn fixture_denied(
     .await
 }
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) async fn fixture_perform(
     window: &WebviewWindow,
     action_id: String,

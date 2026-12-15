@@ -97,6 +97,7 @@ impl FixtureWindow{
     }
 }
 #[cfg(all(windows,debug_assertions))]
+#[allow(dead_code)]
 fn fixture_chat_script(bytes:&[u8])->io::Result<String>{
     fixture_chat_script_for(bytes,FixtureMode::CleanupProbe)
 }

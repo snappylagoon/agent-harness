@@ -267,6 +267,7 @@ pub(crate) fn request_at(
     deadline: std::time::Instant,
 ) -> Result<String, String> {
     use crate::supervisor::windows_owner::{private_owner_request, ProcessIdentity};
+    #[allow(unused_imports)]
     use std::time::{Duration, Instant};
     let owner = ProcessIdentity {
         pid: registration.owner.pid,

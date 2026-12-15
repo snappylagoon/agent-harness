@@ -24,6 +24,7 @@ fn hex(value: &str) -> String {
         .map(|b| format!("{b:02x}"))
         .collect()
 }
+#[allow(dead_code)]
 pub(crate) fn browser_custody(
     scope: &RetainedScope<'_>,
     binding: &EngineBinding<'_>,

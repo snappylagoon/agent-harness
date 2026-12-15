@@ -69,6 +69,7 @@ pub(super) fn apply(view: &wry::WebView, g: &Geometry) -> Result<(), String> {
         Ok(())
     }
 }
+#[allow(dead_code)]
 pub(super) fn inspect(view: &wry::WebView) -> serde_json::Value {
     unsafe {
         let region = Region(CreateRectRgn(0, 0, 0, 0));

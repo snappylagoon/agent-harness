@@ -1,6 +1,9 @@
 //! Windows primitives for the external supervisor. Not registered in lib.rs: managed activation is gated.
 //! Compile the disposable harness with `rustc --edition 2021 --cfg supervisor_fixture supervisor.rs`.
 //! No endpoint credentials, user data or app process are read by this harness.
+// This file and its submodules are compiled into several programs (the app, the owner, the publisher, the disposable harnesses), each using a part of them,
+// and `supervisor_fixture` is a flag of the harness build: so a program sees the rest as unused code and the flag as unknown. Neither is a defect.
+#![allow(dead_code, unexpected_cfgs)]
 #[cfg(windows)]
 #[path = "acceptance_credential.rs"]
 pub mod acceptance_credential;

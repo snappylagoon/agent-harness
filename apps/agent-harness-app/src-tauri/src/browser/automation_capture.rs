@@ -212,6 +212,7 @@ impl CaptureBytes {
         owner.acknowledge(id, relay, deadline)
     }
     #[cfg(debug_assertions)]
+    #[allow(dead_code)]
     pub(super) fn fixture_bytes(mut self) -> Vec<u8> {
         std::mem::take(&mut self.bytes)
     }

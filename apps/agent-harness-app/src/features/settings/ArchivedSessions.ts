@@ -1,6 +1,6 @@
 import { assertNever } from "@agent-harness/client-sdk";
 
-import { modelOf } from "../sidebar/Grouping";
+import { MODEL_LABEL } from "../chat/Settings";
 import { matchesSearch } from "./Collection";
 
 // Settings > Sessions > Archived, as plain data: the rows (every archived session: a chat, a project session or a sub-agent under its lead), the search
@@ -59,7 +59,7 @@ export function archivedRows(sessions: readonly ArchivedSession[], projectOf: Re
         kind: kindOf(session, project?.id ?? null),
         projectId: project?.id ?? null,
         projectName: project?.name ?? null,
-        model: modelOf(session),
+        model: session.labels[MODEL_LABEL] ?? null,
         agentRef: session.agentRef,
         archivedAt: session.updatedAt,
         parentSessionId: session.parentSessionId,

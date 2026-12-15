@@ -32,6 +32,8 @@ pub(crate) enum Navigation {
     ApprovedOrigins {
         origins: Vec<String>,
     },
+    /// Any public http(s) origin (the authority of an approved or bypassed tool call); loopback, private, IP and other schemes stay refused.
+    AnyPublic,
     OwnedLocalFixture {
         fixture_grant_id: String,
         listener_identity: String,
@@ -141,6 +143,7 @@ impl Navigation {
         let origin = url.origin().ascii_serialization();
         match self {
             Self::ApprovedOrigins { origins } => origins.contains(&origin),
+            Self::AnyPublic => public_origin(&origin),
             Self::OwnedLocalFixture {
                 origin: allowed,
                 expires_at,
@@ -150,6 +153,7 @@ impl Navigation {
     }
     fn valid(&self, deadline: u64) -> bool {
         match self {
+            Self::AnyPublic => true,
             Self::ApprovedOrigins { origins } => {
                 !origins.is_empty()
                     && origins.len() <= 16

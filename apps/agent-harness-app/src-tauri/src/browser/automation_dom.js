@@ -30,7 +30,7 @@ function(kind, text, origins, deadlineAt, nativeInterior) {
       if (tag === "a") {
         const href = get(HTMLAnchorElement.prototype, "href", node);
         const url = new URL(href);
-        if (!["http:", "https:"].includes(url.protocol) || !origins.includes(url.origin)
+        if (!["http:", "https:"].includes(url.protocol) || (origins !== null && !origins.includes(url.origin))
             || attribute("download") !== null || ![null, "", "_self"].includes(attribute("target"))) return "unsupported_target";
       }
     } else return "unsupported_target";

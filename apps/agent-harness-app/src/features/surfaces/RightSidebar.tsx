@@ -1,156 +1,172 @@
 import { FolderTreeIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
-import { SidebarSide, SidebarToggleIcon, sidebarWidthMotion } from "@/components/SidebarToggleIcon";
-import { Button } from "@/components/ui/button";
+import { sidebarResizeHandleClass, sidebarWidthMotion } from "@/components/SidebarToggleIcon";
 import { cn } from "cn";
-import { usePluginState } from "../../lib/PluginState";
 import { useHashPath } from "../../router/Router";
 import { useSidebarEntries } from "../../slots/Entries";
 import { SlotEntry } from "../../slots/Slot";
 import { FileExplorer } from "../files/FileExplorer";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "../sidebar/CurrentProject";
-import { KEY_STEP, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
+import { KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
+import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, shownWidth, useRightSidebar } from "./RightSidebarState";
+import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
 
 // The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
 // project. Each entry is a tab, and a project adds the built-in Files tab (the file explorer) first. The column exists when there is a tab: with no project and
-// no plugin entry the window is unchanged. Open state, width and the
-// active tab are kept through the plugin state (`app` / `sidebar-right`) and come back after a route change and a reload.
+// no plugin entry the window is unchanged. Its state (closed, open, resizing), width and active tab live in `RightSidebarState.ts` and come back after a route
+// change and a reload. Closed, the column is a zero-width frame with nothing inside: it takes no room, and the main area's header holds the toggle.
 
-type Saved = { readonly open: boolean; readonly width: number; readonly tab: string | null };
-
-const OWNER = "app";
-const KEY = "sidebar-right";
 /** The id of the built-in Files tab in the saved state; a plugin entry id never has this shape. */
 const FILES_TAB = "builtin:files";
-const FRESH: Saved = { open: true, width: SIDEBAR_DEFAULT, tab: null };
-
-/** What was saved, read defensively: anything that is not the expected shape falls back to the default for that field. */
-function normalize(raw: unknown): Saved {
-  const value = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
-  return {
-    open: typeof value["open"] === "boolean" ? value["open"] : FRESH.open,
-    width: typeof value["width"] === "number" ? value["width"] : FRESH.width,
-    tab: typeof value["tab"] === "string" ? value["tab"] : null,
-  };
-}
 
 export function RightSidebar() {
-  const path = useHashPath();
+  useHashPath();
   const sessionId = useResolvedSession();
   const projectId = useSidebarProject();
   const ctx = useMemo(() => ({ ...(sessionId === undefined ? {} : { sessionId }), ...(projectId === null ? {} : { projectId }) }), [sessionId, projectId]);
   const entries = useSidebarEntries(ctx);
-  const [raw, save] = usePluginState<Saved>(OWNER, KEY, FRESH);
-  const saved = normalize(raw);
-  const [live, setLive] = useState<number | null>(null);
-  const last = useRef(saved.width);
-  const stopDrag = useRef<(() => void) | null>(null);
-  useEffect(() => () => stopDrag.current?.(), []);
+  const { state, tab } = useRightSidebar();
+  const drag = useRef<{ x: number; start: number } | null>(null);
 
   const withFiles = projectId !== null;
-  if ((entries.length === 0 && !withFiles) || (sessionId === undefined && projectId === null)) {
+  const available = (entries.length > 0 || withFiles) && (sessionId !== undefined || projectId !== null);
+  useEffect(() => {
+    setRightSidebarAvailable(available);
+    return () => setRightSidebarAvailable(false);
+  }, [available]);
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent): void => {
+      if (isRightSidebarKey(event)) {
+        event.preventDefault();
+        dispatchRightSidebar({ kind: RightSidebarEventKind.Toggle });
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  useEffect(
+    () => () => {
+      document.body.style.removeProperty("user-select");
+      document.body.style.removeProperty("cursor");
+    },
+    [],
+  );
+
+  if (!available) {
     return null;
   }
-  const commit = (next: Partial<Saved>): void => save({ ...saved, ...next });
-  // One frame for both states, so its width animates with the left sidebar's tokens (none while the edge is dragged or under reduced motion).
-  const frame = (children: ReactNode, frameWidth: string | number) => (
-    <div data-slot="right-sidebar-frame" style={{ width: frameWidth }} className={cn("flex min-h-0 shrink-0 overflow-hidden", live === null && sidebarWidthMotion(saved.open))}>
+  const isOpen = state.phase !== RightSidebarPhase.Closed;
+  const resizing = state.phase === RightSidebarPhase.Resizing;
+  const width = clampWidth(shownWidth(state), window.innerWidth);
+  // One frame for every state, so its width animates with the left sidebar's tokens (none while the edge is dragged or under reduced motion) and ends at 0 when closed.
+  const frame = (children: ReactNode) => (
+    <div data-slot="right-sidebar-frame" data-state={state.phase} style={{ width: isOpen ? width : 0 }} className={cn("relative flex min-h-0 shrink-0", !resizing && sidebarWidthMotion(isOpen))}>
       {children}
     </div>
   );
-  if (!saved.open) {
-    return frame(
-      <div className="flex w-(--chrome-height) shrink-0 flex-col items-center border-l" data-surface="sidebar-right-closed">
-        <div className="flex h-(--chrome-height) shrink-0 items-center">
-          <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="Show the right sidebar" aria-expanded={false} onClick={() => commit({ open: true })}>
-            <SidebarToggleIcon side={SidebarSide.Right} open={saved.open} />
-          </Button>
-        </div>
-      </div>,
-      "var(--chrome-height)",
-    );
+  if (!isOpen) {
+    return frame(null);
   }
-  const width = clampWidth(live ?? saved.width, window.innerWidth);
   const tabCount = entries.length + (withFiles ? 1 : 0);
-  const found = entries.find((entry) => entry.id === saved.tab);
-  const filesActive = withFiles && (saved.tab === FILES_TAB || found === undefined);
+  const found = entries.find((entry) => entry.id === tab);
+  const filesActive = withFiles && (tab === FILES_TAB || found === undefined);
   const active = filesActive ? null : (found ?? entries[0]!);
 
-  const startDrag = (event: PointerEvent<HTMLElement>): void => {
-    event.preventDefault();
-    const move = (moved: globalThis.PointerEvent): void => {
-      last.current = clampWidth(window.innerWidth - moved.clientX, window.innerWidth);
-      setLive(last.current);
-    };
-    const end = (): void => {
-      stopDrag.current?.();
-      commit({ width: last.current });
-      setLive(null);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    stopDrag.current = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      stopDrag.current = null;
-    };
+  const endDrag = (event: PointerEvent<HTMLElement>, commit: boolean): void => {
+    if (drag.current === null) {
+      return;
+    }
+    drag.current = null;
+    document.body.style.removeProperty("user-select");
+    document.body.style.removeProperty("cursor");
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+      // The capture is already gone.
+    }
+    dispatchRightSidebar({ kind: commit ? RightSidebarEventKind.DragEnd : RightSidebarEventKind.DragCancel });
   };
   const onKey = (event: KeyboardEvent<HTMLElement>): void => {
     const next = event.key === "ArrowLeft" ? width + KEY_STEP : event.key === "ArrowRight" ? width - KEY_STEP : event.key === "Home" ? SIDEBAR_MIN : event.key === "End" ? SIDEBAR_MAX : null;
     if (next !== null) {
       event.preventDefault();
-      commit({ width: clampWidth(next, window.innerWidth) });
+      dispatchRightSidebar({ kind: RightSidebarEventKind.SetWidth, width: next });
     }
   };
 
   return frame(
-    <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width }} className="relative flex shrink-0 flex-col border-l bg-background">
+    <>
+      <div className="flex min-h-0 w-full overflow-hidden">
+        <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width }} className="flex shrink-0 flex-col border-l bg-background">
+          <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
+            {tabCount > 1 || withFiles ? (
+              <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1 [--tab-strip-background:transparent]">
+                {withFiles ? (
+                  <button type="button" role="tab" className="app-tab" aria-label="Files" title="Files" aria-selected={filesActive} onClick={() => setRightSidebarTab(FILES_TAB)}>
+                    <FolderTreeIcon className="size-4" />
+                  </button>
+                ) : null}
+                {entries.map((entry) => (
+                  <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active?.id} onClick={() => setRightSidebarTab(entry.id)}>
+                    {entry.label ?? entry.id}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active!.label ?? active!.id}>{active!.label ?? active!.id}</span>
+            )}
+            <RightSidebarToggle site={RightSidebarToggleSite.Column} />
+          </div>
+          {active === null ? (
+            <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <FileExplorer key={projectId} projectId={projectId!} />
+            </div>
+          ) : (
+            <div role={tabCount > 1 || withFiles ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
+              <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
+            </div>
+          )}
+        </aside>
+      </div>
+      {/* Outside the clipping box, so the whole 16px hit area straddles the edge as the left sidebar's does. */}
       <div
+        data-slot="right-sidebar-resize"
         role="separator"
         aria-orientation="vertical"
         aria-label="Resize the right sidebar"
+        aria-valuenow={width}
         aria-valuemin={SIDEBAR_MIN}
         aria-valuemax={SIDEBAR_MAX}
-        aria-valuenow={width}
         tabIndex={0}
-        onPointerDown={startDrag}
+        title="Drag to resize, double click to reset"
+        className={cn(sidebarResizeHandleClass, "left-0")}
+        onPointerDown={(event) => {
+          if (event.button !== 0) {
+            return;
+          }
+          drag.current = { x: event.clientX, start: width };
+          dispatchRightSidebar({ kind: RightSidebarEventKind.DragStart });
+          document.body.style.setProperty("user-select", "none");
+          document.body.style.setProperty("cursor", "col-resize");
+          try {
+            event.currentTarget.setPointerCapture(event.pointerId);
+          } catch {
+            // No capture (a test DOM): the drag still follows the events it gets.
+          }
+        }}
+        onPointerMove={(event) => {
+          if (drag.current !== null) {
+            dispatchRightSidebar({ kind: RightSidebarEventKind.DragMove, width: drag.current.start + drag.current.x - event.clientX });
+          }
+        }}
+        onPointerUp={(event) => endDrag(event, true)}
+        onPointerCancel={(event) => endDrag(event, false)}
+        onDoubleClick={() => dispatchRightSidebar({ kind: RightSidebarEventKind.ResetWidth })}
         onKeyDown={onKey}
-        className="absolute inset-y-0 -left-2 z-10 w-4 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-border focus-visible:after:bg-ring"
       />
-      <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
-        {tabCount > 1 || withFiles ? (
-          <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1 [--tab-strip-background:transparent]">
-            {withFiles ? (
-              <button type="button" role="tab" className="app-tab" aria-label="Files" title="Files" aria-selected={filesActive} onClick={() => commit({ tab: FILES_TAB })}>
-                <FolderTreeIcon className="size-4" />
-              </button>
-            ) : null}
-            {entries.map((entry) => (
-              <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active?.id} onClick={() => commit({ tab: entry.id })}>
-                {entry.label ?? entry.id}
-              </button>
-            ))}
-          </div>
-        ) : (
-          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active!.label ?? active!.id}>{active!.label ?? active!.id}</span>
-        )}
-        <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0 aria-expanded:bg-transparent aria-expanded:hover:bg-muted" aria-label="Hide the right sidebar" aria-expanded onClick={() => commit({ open: false })}>
-          <SidebarToggleIcon side={SidebarSide.Right} open={saved.open} />
-        </Button>
-      </div>
-      {active === null ? (
-        <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <FileExplorer key={projectId} projectId={projectId!} />
-        </div>
-      ) : (
-        <div role={tabCount > 1 || withFiles ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
-          <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
-        </div>
-      )}
-    </aside>,
-    width,
+    </>,
   );
 }

@@ -31,7 +31,7 @@ export const inspectShellSurfaces = `(() => {
     for (const footer of document.querySelectorAll('.desktop-shell [data-slot=sidebar-footer]')) {
       if (parseFloat(getComputedStyle(footer).borderTopWidth)) problems.push('left footer separator');
     }
-    for (const seam of document.querySelectorAll('[data-slot=sidebar-container], [data-surface=sidebar-right], [data-surface=sidebar-right-closed]')) {
+    for (const seam of document.querySelectorAll('[data-slot=sidebar-container], [data-surface=sidebar-right]')) {
       const s=getComputedStyle(seam);
       if (parseFloat(s.borderLeftWidth) || parseFloat(s.borderRightWidth)) problems.push('persistent shell seam');
     }

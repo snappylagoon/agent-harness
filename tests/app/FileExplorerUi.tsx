@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { resetRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import { clearPluginState } from "@agent-harness/app/lib/PluginState";
 import { resetSession } from "@agent-harness/app/slots/Session";
 
@@ -40,6 +41,7 @@ export function fileExplorerTests(): void {
     resetSession();
     window.localStorage.clear();
     clearPluginState("app", "sidebar-right");
+    resetRightSidebar();
   });
 
   describe("the Files tab of the right sidebar", () => {

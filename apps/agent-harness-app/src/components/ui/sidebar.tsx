@@ -33,7 +33,7 @@ import {
   saveSidebarWidth,
   widthAfterKey,
 } from "@/components/ui/lib/sidebar-width"
-import { SidebarSide, SidebarToggleIcon } from "@/components/SidebarToggleIcon"
+import { SidebarSide, SidebarToggleIcon, sidebarResizeHandleClass } from "@/components/SidebarToggleIcon"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -388,8 +388,8 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
         }
       }}
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 touch-none cursor-col-resize outline-none transition-colors after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
-        "[[data-resizing]_&]:after:bg-sidebar-ring",
+        sidebarResizeHandleClass,
+        "group-data-[side=left]:-right-4 group-data-[side=right]:left-0",
         className
       )}
       {...props}

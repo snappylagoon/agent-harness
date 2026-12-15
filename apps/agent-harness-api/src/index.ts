@@ -35,7 +35,7 @@ export { readDeploymentWitness } from "./Preflight";
 /** Trusted native embedding ports; these do not add any public API install route. */
 export { createBrowserControllerBridge } from "./native/BrowserController";
 export type { BrowserControllerRelay, BrowserControllerOperation } from "./native/BrowserController";
-export { privateBrowserLifecycle } from "./native/BrowserCustody";
+export { privateBrowserLifecycle, type NativeOwnerAssertion } from "./native/BrowserCustody";
 /** Fixed private metadata transport; no ordinary-token registration route. */
 export { createSelfEditDiscoveryBridge, SelfEditDiscoveryPrivatePath, SELF_EDIT_DISCOVERY_CAPABILITY_HEADER, SelfEditDiscoveryPrivateKind, selfEditDiscoveryRegistrationSchema } from "./native/SelfEditDiscovery";
 export type { SelfEditDiscoveryRegistration } from "./native/SelfEditDiscovery";

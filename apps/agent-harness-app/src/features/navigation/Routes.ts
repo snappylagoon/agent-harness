@@ -9,7 +9,9 @@ export const GLOBAL_WORKSPACE: WorkspaceScope = { kind: LayoutScopeKind.Global, 
 export const SessionPlacement = { Tab: "center", Left: "left", Right: "right", Above: "top", Below: "bottom" } as const;
 export type SessionPlacement = (typeof SessionPlacement)[keyof typeof SessionPlacement];
 export const sessionDropPath = (sessionId: string, placement: SessionPlacement, near?: string): string => `/sessions/${encodeURIComponent(sessionId)}?placement=${placement}${near === undefined ? "" : `&near=${encodeURIComponent(near)}`}`;
-export const sessionsBesidePath = (sessionIds: readonly string[]): string | null => sessionIds[0] === undefined ? null : `${sessionDropPath(sessionIds[0], SessionPlacement.Right)}&duplicate=1${sessionIds.slice(1).map((id) => `&beside_session=${encodeURIComponent(id)}`).join("")}`;
+/** The address of "open these sessions as a grid in one split region beside the focused chat" (`features/layout/SplitGrid.ts`): the first is the route's session, the rest ride as `beside_session`. */
+export const GRID_PARAM = "grid";
+export const sessionsGridPath = (sessionIds: readonly string[]): string | null => sessionIds[0] === undefined ? null : `${sessionDropPath(sessionIds[0], SessionPlacement.Right)}&${GRID_PARAM}=1${sessionIds.slice(1).map((id) => `&beside_session=${encodeURIComponent(id)}`).join("")}`;
 export type WorkspaceSelection = { readonly kind: "session"; readonly sessionId: string } | { readonly kind: "pane"; readonly paneId: string } | { readonly kind: "restore" };
 export type ParsedWorkspaceRoute =
   | { readonly kind: "workspace"; readonly scope: WorkspaceScope; readonly selection: WorkspaceSelection }

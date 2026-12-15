@@ -2,7 +2,7 @@
 
 A **tool group** is a name, a description and a list of **members**. A member is a tool name or a shell pattern over tool names (`browser_*`, `docs___*`; the same `fnmatch` the permission rules use: `*`, `?`, `[seq]`, case-sensitive). Members are resolved against the tools mounted **now**, on every read, and never copied: a pattern keeps matching tools that appear later, such as those of a newly connected MCP server. A tool may be in any number of groups.
 
-This page says what is built: the groups, their storage, the three host methods and the CLI. How the skills of the plan use them (references) is described where it is built.
+This page says what is built: the groups, their storage, the three host methods, the CLI, the Tools tab and the references of a skill to tools and MCP servers.
 
 ## Derived and custom
 
@@ -62,10 +62,29 @@ One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array 
 
 Settings, Tools reads `tool_groups.list` and draws the tools as one section per group, with a **Group** switcher, a folding heading (`enabled / member`, tokens) and, for a custom group, Edit and Delete; **New group** and Edit open an editor with a tool picker and a pattern box with a live preview, whose lifecycle is one reducer (`features/settings/ToolGroupEditor.ts`). `tool_groups.changed` refreshes the lists and marks an open draft outdated. Derived groups are read-only. The details are in docs/APP.md ("Tools tab and tool groups").
 
+## Skill references
+
+`skills.get` says which tools and MCP servers a skill refers to, resolved against the live registry (never a grant). The pure resolver is `resolveSkillReferences` in `packages/plugin-skills/src/References.ts`; the words are in `packages/core/src/SkillReferences.ts` (`SkillReferenceStatus`, `SkillReferenceSource`).
+
+| Source | A reference that is |
+|---|---|
+| `declared` | an `allowed-tools` entry: an exact tool id, a bare MCP tool name or a pattern |
+| `detected` | a registry tool id or MCP server id written as a whole word of the body. Detection is exact, on word boundaries: prose is never guessed at |
+| `own` | a script tool of the skill's own folder |
+
+| Status | Meaning |
+|---|---|
+| `found` | mounted and on |
+| `disabled` | mounted but switched off, or not on in the session given |
+| `missing` | nothing answers to it |
+| `ambiguous` | a bare name fits tools of more than one MCP server; `candidates` lists them |
+
+`skills.list` rows carry `reference_count` and `broken_count` (every status but `found`); `skills.get` carries `references` (`tools`, `mcp_servers`). Both take an optional `session_id`: with it `found` and `disabled` mean on or off in that session, without it a mounted tool is `found`. `tools.get` carries `used_by_skills`, the skills that declare or mention the tool. The host keeps the resolved references in a cache that is dropped when the tool registry's revision changes (`packages/host/src/methods/Commands.ts`), so a connected or removed server shows at the next read. A broken reference adds no entry to `skills/warned`. A skill cannot name a tool group in `allowed-tools`: `allowed-tools` is recorded, never enforced. See config/skills/README.md.
+
 ## Skill references in the app
 
-Settings, Skills marks a skill that has a reference that is not usable with a badge of the count; its inspect dialog lists each tool and MCP server it refers to as a chip with its status and source, linking to the Tools tab (filtered to the name) or the MCP servers tab; a tool shows the skills that name it (**Used by skills**) in the Tools tab and its inspect dialog. See docs/APP.md.
+Settings, Skills marks a skill that has a reference that is not usable with a badge of the count; its inspect dialog has a References section that lists each tool and MCP server it refers to as a chip with its status and source, linking to the Tools tab (filtered to the name) or the MCP servers tab; a tool shows the skills that name it (**Used by skills**) in the Tools tab and its inspect dialog. See docs/APP.md.
 
 ## Not built
 
-Enabling a whole group in a session (`@group` in an agent's `tools.enabled`, `tool_groups.set_enabled`) and skill references. See docs/specs/2026-12-15-tool-groups-and-skill-references-plan.md.
+Enabling a whole group in a session is not built, by decision (plan, section 9): no `@group` in an agent's `tools.enabled`, no `tool_groups.set_enabled`, no toggle in the session picker. Groups organise and describe tools; they switch nothing on or off. See docs/specs/2026-12-15-tool-groups-and-skill-references-plan.md.

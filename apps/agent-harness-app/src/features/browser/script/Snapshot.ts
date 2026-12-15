@@ -13,7 +13,8 @@
  * Exports: `SnapshotResult`, `SnapshotFailure`, `SnapshotOutcome`, `INTERACTIVE_ROLES`, `refusal`, `pageOrigin`, `isInteractive`, `isHidden`, `snapshot`,
  * `snapshotAndDiff`, `previousSnapshot`, `snapshotDiff`, `SnapshotDiff`, `MODAL_NOTE`.
  */
-import { BrowserDriverResultCode, BrowserDriverStatus, type BrowserDriverResult, type BrowserDriverSnapshotRequest } from "@agent-harness/protocol/BrowserDriverScript";
+import { BrowserDriverResultCode, BrowserDriverStatus } from "@agent-harness/protocol/BrowserDriverCodes";
+import type { BrowserDriverResult, BrowserDriverSnapshotRequest } from "@agent-harness/protocol/BrowserDriverScript";
 import type { DriverContext } from "./Bootstrap";
 import { fenceUntrusted, FENCE_CLOSE, FENCE_OPEN } from "./Fence";
 import { computedValue, getAttribute, hasAttribute, localName, NodeKind, nodeType, randomHex, rootCall, textData } from "./Primordials";

@@ -10,4 +10,4 @@ This folder holds the TypeScript source of the script that runs inside a page fo
   `// Modified:` comment and be listed here.
 - `Primordials.ts` follows the technique of the project's own `src-tauri/src/browser/automation_dom.js` (captured prototype accessors, `Reflect.apply`).
 - Code from axe-core (MPL-2.0) and from BrowserOS (AGPL-3.0) is not used, copied or adapted anywhere in this folder.
-- The script adds no npm dependency; the only import is the constants of `@agent-harness/protocol/BrowserDriverScript`.
+- The script adds no npm dependency; the only import is the constants of `@agent-harness/protocol/BrowserDriverCodes` (types excepted).

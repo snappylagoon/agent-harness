@@ -75,7 +75,7 @@ function labelsOf(element: Element): Element[] {
   const labels: Element[] = [];
   const id = attr(element, "id");
   const root = getRootNode(element);
-  if (id) for (const label of rootCall<ArrayLike<Element>>("querySelectorAll")(root, "label[for]") ?? []) if (attr(label, "for") === id) labels.push(label);
+  if (id) for (const label of Array.from(rootCall<ArrayLike<Element>>("querySelectorAll")(root, "label[for]") ?? [])) if (attr(label, "for") === id) labels.push(label);
   for (let parent = flatParent(element); parent !== null; parent = flatParent(parent)) {
     if (nodeType(parent) === NodeKind.Element && localName(parent) === "label" && !labels.includes(parent as Element) && !hasAttribute(parent as Element, "for")) labels.push(parent as Element);
   }

@@ -2,21 +2,14 @@
 import { z } from "zod";
 import { fromWire, toWire } from "./case/Case";
 import { BROWSER_CONTROLLER_LIMITS, BrowserRefusalCode, BrowserUncertainCode } from "./BrowserAutomation";
-
-export const BrowserDriverActionKind = { Click: "click", Hover: "hover", Type: "type", Fill: "fill", Select: "select", Check: "check", Press: "press", Scroll: "scroll", Drag: "drag", Upload: "upload", Focus: "focus", Wait: "wait" } as const;
-export type BrowserDriverActionKind = typeof BrowserDriverActionKind[keyof typeof BrowserDriverActionKind];
-/** The kinds that carry `text` (typed text, option value or key name). */
-export const BROWSER_DRIVER_TEXT_KINDS: readonly BrowserDriverActionKind[] = [BrowserDriverActionKind.Type, BrowserDriverActionKind.Fill, BrowserDriverActionKind.Select, BrowserDriverActionKind.Press];
+import { BROWSER_DRIVER_TEXT_KINDS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "./BrowserDriverCodes";
+export { BROWSER_DRIVER_BRIDGE_VERSION, BROWSER_DRIVER_CODE_STATUS, BROWSER_DRIVER_GLOBAL_KEY, BROWSER_DRIVER_INIT_GLOBAL, BROWSER_DRIVER_LIMITS, BROWSER_DRIVER_TEXT_KINDS, BrowserDriverCommand, BROWSER_DRIVER_TEXT_MAX_CHARS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "./BrowserDriverCodes";
 
 export const EngineCapability = { TrustedInput: "trusted_input", AxTree: "ax_tree", CrossOriginFrames: "cross_origin_frames", NetworkObserve: "network_observe", Dialogs: "dialogs", Downloads: "downloads", FileUpload: "file_upload", Screenshot: "screenshot" } as const;
 export type EngineCapability = typeof EngineCapability[keyof typeof EngineCapability];
 export type EngineCapabilities = Readonly<Record<EngineCapability, boolean>>;
 export const EngineCapabilitiesWireSchema = z.strictObject(Object.fromEntries(Object.values(EngineCapability).map(flag => [flag, z.boolean()])) as Record<EngineCapability, z.ZodBoolean>);
 
-export const BrowserDriverStatus = { Ok: "ok", Refused: "refused", Uncertain: "uncertain" } as const;
-/** Script-side failure codes; each maps to exactly one receipt code (`BROWSER_DRIVER_RESULT_CODE_MAP`). */
-export const BrowserDriverResultCode = { StaleElement: "stale_element", NotFound: "not_found", Detached: "detached", NotVisible: "not_visible", NotEnabled: "not_enabled", Occluded: "occluded", NotStable: "not_stable", UnsupportedKind: "unsupported_kind", InvalidRequest: "invalid_request", Timeout: "timeout", OutcomeUnknown: "outcome_unknown", Cancelled: "cancelled" } as const;
-export type BrowserDriverResultCode = typeof BrowserDriverResultCode[keyof typeof BrowserDriverResultCode];
 export type BrowserDriverReceiptCode = { readonly kind: typeof BrowserDriverStatus.Refused; readonly code: typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode] } | { readonly kind: typeof BrowserDriverStatus.Uncertain; readonly code: typeof BrowserUncertainCode[keyof typeof BrowserUncertainCode] };
 const refused = (code: typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode]): BrowserDriverReceiptCode => ({ kind: BrowserDriverStatus.Refused, code });
 const uncertain = (code: typeof BrowserUncertainCode[keyof typeof BrowserUncertainCode]): BrowserDriverReceiptCode => ({ kind: BrowserDriverStatus.Uncertain, code });

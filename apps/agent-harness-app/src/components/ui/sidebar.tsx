@@ -33,6 +33,7 @@ import {
   saveSidebarWidth,
   widthAfterKey,
 } from "@/components/ui/lib/sidebar-width"
+import { SidebarOpenEventKind, reduceSidebarOpen } from "@/components/ui/lib/sidebar-open"
 import { SidebarSide, SidebarToggleIcon, sidebarResizeHandleClass } from "@/components/SidebarToggleIcon"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
@@ -69,6 +70,7 @@ function SidebarProvider({
   defaultOpen = true,
   open: openProp,
   onOpenChange: setOpenProp,
+  settingsActive = false,
   className,
   style,
   children,
@@ -77,6 +79,8 @@ function SidebarProvider({
   defaultOpen?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
+  /** The settings route is shown: entering it opens a collapsed sidebar, leaving restores (see lib/sidebar-open). Not applied to the mobile sheet. */
+  settingsActive?: boolean
 }) {
   const isMobile = useIsMobile()
   const [openMobile, setOpenMobile] = React.useState(false)
@@ -89,22 +93,30 @@ function SidebarProvider({
 
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
-  const [_open, _setOpen] = React.useState(defaultOpen)
-  const open = openProp ?? _open
+  const [openState, dispatchOpen] = React.useReducer(reduceSidebarOpen, { open: defaultOpen, forced: false })
+  const open = openProp ?? openState.open
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
-      const openState = typeof value === "function" ? value(open) : value
+      const next = typeof value === "function" ? value(open) : value
       if (setOpenProp) {
-        setOpenProp(openState)
-      } else {
-        _setOpen(openState)
+        setOpenProp(next)
       }
+      dispatchOpen({ kind: SidebarOpenEventKind.UserSet, open: next })
 
-      // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
+      // This sets the cookie to keep the sidebar state (the person's choice only; a settings-forced open is not stored).
+      document.cookie = `${SIDEBAR_COOKIE_NAME}=${next}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
     },
     [setOpenProp, open]
   )
+
+  // Entering or leaving the settings route is an event of the open-state reducer, once per change of the route (not per tab, not on the sheet).
+  const wasSettings = React.useRef(false)
+  React.useEffect(() => {
+    if (wasSettings.current === settingsActive) return
+    wasSettings.current = settingsActive
+    if (isMobile) return
+    dispatchOpen({ kind: settingsActive ? SidebarOpenEventKind.EnterSettings : SidebarOpenEventKind.LeaveSettings })
+  }, [settingsActive, isMobile])
 
   // Helper to toggle the sidebar.
   const toggleSidebar = React.useCallback(() => {

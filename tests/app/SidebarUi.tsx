@@ -508,4 +508,52 @@ export function sidebarTests(): void {
       expect(nested.querySelector("[aria-current=page]")).toBeNull();
     });
   });
+
+  describe("settings opens the sidebar", () => {
+    const state = () => sidebar().getAttribute("data-state");
+    const toggle = () => fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+    const categories = () => within(sidebar()).getAllByRole("tab").length;
+    const leave = async () => fireEvent.click(await within(document.body).findByLabelText("Home")); // a link; the rail Chats button opens the sidebar itself
+
+    test("collapsed, then settings opens it with the categories, and leaving collapses it again", async () => {
+      open("#/chats");
+      await waitFor(() => sidebar());
+      toggle();
+      await waitFor(() => expect(state()).toBe("collapsed"));
+      fireEvent.click(await within(document.body).findByLabelText("Settings"));
+      await waitFor(() => expect(state()).toBe("expanded"));
+      await waitFor(() => expect(categories()).toBeGreaterThan(0));
+      await leave();
+      await waitFor(() => expect(state()).toBe("collapsed"));
+    });
+
+    test("open before: settings and leaving keep it open", async () => {
+      open("#/chats");
+      await waitFor(() => expect(state()).toBe("expanded"));
+      fireEvent.click(await within(document.body).findByLabelText("Settings"));
+      await waitFor(() => expect(categories()).toBeGreaterThan(0));
+      await leave();
+      await waitFor(() => within(sidebar()).getByLabelText("Search session list"));
+      expect(state()).toBe("expanded");
+    });
+
+    test("a manual close inside settings is respected", async () => {
+      open("#/chats");
+      await waitFor(() => sidebar());
+      toggle();
+      await waitFor(() => expect(state()).toBe("collapsed"));
+      fireEvent.click(await within(document.body).findByLabelText("Settings"));
+      await waitFor(() => expect(state()).toBe("expanded"));
+      toggle();
+      await waitFor(() => expect(state()).toBe("collapsed"));
+      await pause(50);
+      expect(state()).toBe("collapsed");
+    });
+
+    test("a direct load of the settings route shows the categories in an open sidebar", async () => {
+      open("#/settings");
+      await waitFor(() => expect(categories()).toBeGreaterThan(0));
+      expect(state()).toBe("expanded");
+    });
+  });
 }

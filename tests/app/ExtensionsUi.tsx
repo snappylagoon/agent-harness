@@ -73,6 +73,23 @@ export function extensionsTests(): void {
       await waitFor(() => expect(view.container.querySelector(switchOf("Enable Acme board"))?.getAttribute("aria-checked")).toBe("false"), WAIT);
     });
 
+    test.each([
+      ["a plugin of yours", "[data-ui-plugin=acme-board]", "Version"],
+      ["a shipped plugin", "[data-system-plugin=storage]", "Registries"],
+    ])("a click on the row of %s opens its detail; the switch does not", async (_name, selector, label) => {
+      const { view } = world();
+      const row = (await found(view, selector)).closest<HTMLElement>("[data-slot=extension-row]")!;
+      fireEvent.click(row.querySelector("[role=switch]")!);
+      expect(document.body.querySelector("[data-slot=detail-dialog]")).toBeNull();
+      fireEvent.click(row);
+      const dialog = await waitFor(() => {
+        const found = document.body.querySelector<HTMLElement>("[data-slot=detail-dialog]");
+        expect(found).not.toBeNull();
+        return found!;
+      }, WAIT);
+      expect(within(dialog).getByText(label)).toBeTruthy();
+    });
+
     test("Remove asks first, deletes the plugin, and Undo brings it back", async () => {
       const { demo, view } = world();
       await rowOf(view, "acme-board");

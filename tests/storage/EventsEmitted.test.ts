@@ -7,6 +7,7 @@ import {
   newSessionApprovalAsk,
   newSessionJob,
   newSessionMemoryChange,
+  newToolGroup,
   SessionApprovalState,
   SessionMoveKind,
   SessionTurnState,
@@ -166,6 +167,26 @@ describe("storage writes append their events", () => {
     expect(event.subject).toBe(row.subject(seeded));
     expect(Object.keys(event.data).sort()).toEqual([...row.keys, "tenant", "owner_id"].sort());
     expect(event.data).toMatchObject({ tenant: seeded.session.tenant, owner_id: seeded.session.ownerId });
+  });
+
+  const group = () => newToolGroup({ id: "web", name: "Web", description: "", members: ["browser_*"] });
+
+  test.each([
+    ["put creates", async (u: ISessionUnitOfWork) => void (await u.toolGroups.put(group())), 1],
+    ["put replaces", async (u: ISessionUnitOfWork) => { await u.toolGroups.put(group()); await u.toolGroups.put({ ...group(), members: ["bash"] }); }, 2],
+    ["delete of a row", async (u: ISessionUnitOfWork) => { await u.toolGroups.put(group()); await u.toolGroups.delete("web"); }, 2],
+    ["delete of a missing id", async (u: ISessionUnitOfWork) => void (await u.toolGroups.delete("missing")), 0],
+  ])("tool group %s: tool_groups.changed with the group id only, %#", async (_name, run, count) => {
+    const { uow, head } = await open();
+    const before = await head();
+    await run(uow);
+    await uow.commit();
+    const found = (await eventsAfter(before)).filter((event) => event.type === EventType.ToolGroupsChanged);
+    expect(found.length).toBe(count);
+    for (const event of found) {
+      expect(event.data).toEqual({ group_id: event.subject });
+    }
+    await store.storage.unitOfWork().then(async (fresh) => { await fresh.toolGroups.delete("web"); await fresh.commit(); });
   });
 
   test("a rolled back unit appends nothing", async () => {

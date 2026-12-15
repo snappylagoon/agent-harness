@@ -5,8 +5,7 @@
  * custom ones are rows of `tool_groups`, host-wide. `deriveToolGroups` and `resolveGroupMembers` are pure.
  */
 
-import { fnmatchCase } from "@agent-harness/agent";
-import { ToolGroupAccessId, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug } from "@agent-harness/core";
+import { ToolGroupErrorCode, ToolGroupKind, isDerivedToolGroupId, toolGroupSlug } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { newToolGroup } from "@agent-harness/sessions";
 import type { ToolGroupRecord } from "@agent-harness/sessions";
@@ -15,6 +14,8 @@ import { SessionConflict, SessionNotFound, SessionRefused } from "@agent-harness
 import type { IHost } from "../Host";
 import { listTools } from "./Commands";
 import type { ToolListed } from "./Commands";
+import { deriveToolGroups, resolveGroupMembers } from "./ToolGroupResolve";
+import type { ToolGroupDefinition } from "./ToolGroupResolve";
 
 /** Most members a custom group holds, and the longest member (a name or a pattern). */
 export const TOOL_GROUP_MAX_MEMBERS = 500;
@@ -22,17 +23,8 @@ export const TOOL_GROUP_MAX_MEMBER_LENGTH = 200;
 const MAX_NAME = 80;
 const MAX_DESCRIPTION = 300;
 
-/** The part of a tool a group is built from. */
-export type GroupedTool = Pick<ToolListed, "name" | "access" | "plugin" | "server">;
-
-/** A group before it is resolved: its members as written. */
-export type ToolGroupDefinition = {
-  readonly id: string;
-  readonly name: string;
-  readonly description: string;
-  readonly kind: ToolGroupKind;
-  readonly members: readonly string[];
-};
+export { deriveToolGroups, resolveGroupMembers } from "./ToolGroupResolve";
+export type { GroupedTool, ToolGroupDefinition } from "./ToolGroupResolve";
 
 export type ToolGroupListed = ToolGroupDefinition & {
   /** How many tools the members resolve to now (a name that is not mounted, or a pattern that matches nothing, adds none). */
@@ -44,44 +36,6 @@ export type ToolGroupListed = ToolGroupDefinition & {
   /** The resolved tool names, in the registry's order. */
   readonly tools: readonly string[];
 };
-
-const derived = (id: string, name: string, description: string, members: readonly string[]): ToolGroupDefinition => ({ id, name, description, kind: ToolGroupKind.Derived, members });
-
-/** The derived groups of a registry: a plugin's tools, an MCP server's tools, and the read and the write tools. Empty ones are left out; by id. */
-export function deriveToolGroups(tools: readonly GroupedTool[]): ToolGroupDefinition[] {
-  const byPlugin = new Map<string, string[]>();
-  const byServer = new Map<string, string[]>();
-  const byAccess = { read: [] as string[], write: [] as string[] };
-  for (const tool of tools) {
-    if (tool.plugin !== null) {
-      byPlugin.set(tool.plugin, [...(byPlugin.get(tool.plugin) ?? []), tool.name]);
-    }
-    if (tool.server !== null) {
-      byServer.set(tool.server, [...(byServer.get(tool.server) ?? []), tool.name]);
-    }
-    byAccess[tool.access].push(tool.name);
-  }
-  const groups: ToolGroupDefinition[] = [
-    ...[...byPlugin].map(([plugin, names]) => derived(`${ToolGroupPrefix.Plugin}${plugin}`, plugin, `The tools of the ${plugin} plugin`, names)),
-    ...[...byServer].map(([server, names]) => derived(`${ToolGroupPrefix.Mcp}${server}`, server, `The tools of the ${server} MCP server`, names)),
-  ];
-  if (byAccess.read.length > 0) {
-    groups.push(derived(ToolGroupAccessId.Read, "read", "The tools that only read", byAccess.read));
-  }
-  if (byAccess.write.length > 0) {
-    groups.push(derived(ToolGroupAccessId.Write, "write", "The tools that change something", byAccess.write));
-  }
-  return groups.sort((a, b) => a.id.localeCompare(b.id));
-}
-
-const isPattern = (member: string): boolean => /[*?[]/.test(member);
-
-/** The tool names a member list resolves to: an exact name that is mounted, or every name a pattern matches; unique, in the registry's order. */
-export function resolveGroupMembers(members: readonly string[], toolNames: readonly string[]): string[] {
-  const exact = new Set(members.filter((member) => !isPattern(member)));
-  const patterns = members.filter(isPattern);
-  return toolNames.filter((name) => exact.has(name) || patterns.some((pattern) => fnmatchCase(name, pattern)));
-}
 
 /** A definition resolved against the tools: counts, tokens and names. */
 export function resolveToolGroup(group: ToolGroupDefinition, tools: readonly ToolListed[]): ToolGroupListed {

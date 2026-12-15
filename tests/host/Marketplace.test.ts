@@ -105,9 +105,9 @@ describe("a host without the marketplace rows", () => {
 });
 
 /** Wait until `done` holds; the plugin re-applies on a change, so the skill list follows a moment later. */
-async function until(done: () => boolean, what: string): Promise<void> {
+async function until(done: () => boolean | Promise<boolean>, what: string): Promise<void> {
   const stop = Date.now() + 10_000;
-  while (!done()) {
+  while (!(await done())) {
     if (Date.now() > stop) {
       throw new Error(`STALE: ${what}`);
     }

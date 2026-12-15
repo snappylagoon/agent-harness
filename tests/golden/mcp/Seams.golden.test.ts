@@ -45,10 +45,10 @@ const put = (root: string, path: string, content: string): void => {
   writeFileSync(join(root, path), content);
 };
 
-async function until(check: () => boolean, step: string, ms = 10_000): Promise<void> {
+async function until(check: () => boolean | Promise<boolean>, step: string, ms = 10_000): Promise<void> {
   const stop = Date.now() + ms;
   while (Date.now() < stop) {
-    if (check()) {
+    if (await check()) {
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 30));

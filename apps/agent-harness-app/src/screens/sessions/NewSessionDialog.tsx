@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation } from "@tanstack/react-query";
 import { ChevronDownIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -8,8 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenu
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from "@/components/ui/input-group";
-import { useClient } from "../../client/ClientProvider";
-import { keys } from "../../client/Query";
+import { useOfferings } from "../../features/models/Offerings";
 import { notifyError, notifySuccess } from "../../lib/Toast";
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "./paths";
@@ -21,11 +20,10 @@ import { useCreateSession } from "./useCreateSession";
 const DEFAULT_MODEL = "Default model";
 
 export function NewSessionDialog({ onClose }: { onClose: () => void }) {
-  const client = useClient();
   const createSession = useCreateSession();
   const [model, setModel] = useState("");
   const [title, setTitle] = useState("");
-  const models = useQuery({ queryKey: keys.models, queryFn: async () => (await client.models.list({})).items.filter((offering) => offering.enabled) });
+  const models = useOfferings();
   const chosen = models.data?.find((offering) => offering.address === model);
 
   const create = useMutation({

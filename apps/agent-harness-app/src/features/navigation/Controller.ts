@@ -9,7 +9,7 @@ import { closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPan
 import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 import { getLayout, observeLayouts, relocateSessionPanes, updateLayout } from "../layout/LayoutStore";
-import { rootOf, projectOfRoot } from "../sessions/RootSession";
+import { rootScopeQuery } from "../sessions/RootSession";
 import { NavigationEventKind, NavigationPhase, navigationTransition } from "./State";
 import type { NavigationState } from "./State";
 import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH, SessionPlacement, WorkspaceRouteKind, newSessionPath, panePath, parseWorkspaceRoute, sessionPath, workspacePath } from "./Routes";
@@ -51,7 +51,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const resolveSession = async (sessionId: string, refresh: boolean, signal: AbortSignal) => {
     const detail = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.get(sessionId), queryFn: () => client.sessions.get({ sessionId }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
-    const root = await activeResult(queries.fetchQuery({ queryKey: keys.sessions.root(sessionId), queryFn: async () => { const resolved = await rootOf(client, sessionId); return { rootId: resolved.rootId, projectId: await projectOfRoot(client, resolved.rootId) }; }, staleTime: refresh ? 0 : 5_000, retry: false }), signal);
+    const root = await activeResult(queries.fetchQuery({ ...rootScopeQuery(client, sessionId), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     const scope: WorkspaceScope = root.projectId === null ? GLOBAL_WORKSPACE : { kind: LayoutScopeKind.Project, id: root.projectId };
     if (scope.kind === LayoutScopeKind.Project) await activeResult(queries.fetchQuery({ queryKey: keys.projects.get(scope.id), queryFn: () => client.projects.get({ projectId: scope.id }), staleTime: refresh ? 0 : 5_000, retry: false }), signal);
     return { sessionId, title: detail.session.title ?? "Untitled session", rootId: root.rootId, scope };

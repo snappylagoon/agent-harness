@@ -8,6 +8,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoUiView } from "@agent-harness/app/demo/Ui";
 import { ReplaceableComposer } from "@agent-harness/app/features/surfaces/ComposerSlot";
 import { clampPoint, clampWidth, sidebarEntryKey } from "@agent-harness/app/features/surfaces/Geometry";
+import { resetRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
 import { clearPluginState, readPluginState } from "@agent-harness/app/lib/PluginState";
 import { SlotsProvider } from "@agent-harness/app/slots/Slot";
 import { resetSession } from "@agent-harness/app/slots/Session";
@@ -33,6 +34,7 @@ const clock = (): DemoUiView => entry("clock", { slot: "app.floating", order: 1,
 
 const column = (): HTMLElement | null => document.querySelector<HTMLElement>('aside[aria-label="Right sidebar"]');
 const handle = (): HTMLElement => document.querySelector<HTMLElement>('[role="separator"][aria-label="Resize the right sidebar"]')!;
+const frame = (): HTMLElement => document.querySelector<HTMLElement>('[data-slot="right-sidebar-frame"]')!;
 const widget = (): HTMLElement | null => document.querySelector<HTMLElement>('[data-surface="floating"]');
 const width = (): number => Number(handle().getAttribute("aria-valuenow"));
 const END = Math.min(640, Math.round(window.innerWidth * 0.6));
@@ -59,6 +61,7 @@ export function surfacesTests(): void {
     cleanup();
     resetSession();
     clearPluginState("app", "sidebar-right");
+    resetRightSidebar();
     clearPluginState("demo-ui", "floating.demo-ui/clock");
   });
 
@@ -162,18 +165,66 @@ export function surfacesTests(): void {
       expect(width()).toBe(expected);
     });
 
-    test("resize by pointer drag, clamped to the limits", async () => {
+    test("resize by pointer drag on the handle, clamped to the limits, with no width motion while dragging", async () => {
       const { demo, connection } = world();
       demo.setUi([side("notes", "Notes", "Hello side")]);
       const view = open(`#/sessions/${await chat(connection)}`, connection);
       await view.findByText("Hello side");
       pointer(handle(), "pointerdown", window.innerWidth - 320, 10);
-      pointer(window, "pointermove", window.innerWidth - 400, 10);
+      pointer(handle(), "pointermove", window.innerWidth - 400, 10);
       expect(width()).toBe(400);
-      pointer(window, "pointermove", window.innerWidth - 10, 10);
+      expect(frame().className).not.toContain("transition-[width]");
+      pointer(handle(), "pointermove", window.innerWidth - 10, 10);
       expect(width()).toBe(240);
-      pointer(window, "pointerup", window.innerWidth - 10, 10);
+      pointer(handle(), "pointerup", window.innerWidth - 10, 10);
       expect(width()).toBe(240);
+      expect(frame().className).toContain("transition-[width]");
+      expect(readPluginState<{ width: number }>("app", "sidebar-right")!.width).toBe(240);
+    });
+
+    test("a double click on the handle restores the default width", async () => {
+      const { demo, connection } = world();
+      demo.setUi([side("notes", "Notes", "Hello side")]);
+      const view = open(`#/sessions/${await chat(connection)}`, connection);
+      await view.findByText("Hello side");
+      fireEvent.keyDown(handle(), { key: "Home" });
+      fireEvent.doubleClick(handle());
+      expect(width()).toBe(320);
+    });
+
+    test("the handle is outside the clipping box, so its whole hit area straddles the edge", async () => {
+      const { demo, connection } = world();
+      demo.setUi([side("notes", "Notes", "Hello side")]);
+      const view = open(`#/sessions/${await chat(connection)}`, connection);
+      await view.findByText("Hello side");
+      expect(handle().parentElement).toBe(frame());
+      expect(handle().className).toContain("w-4");
+      expect(column()!.parentElement!.className).toContain("overflow-hidden");
+    });
+
+    test("Ctrl+Shift+B toggles the column; closed, it is a zero-width frame with nothing inside, and the main area holds the toggle", async () => {
+      const { demo, connection } = world();
+      demo.setUi([side("notes", "Notes", "Hello side")]);
+      const view = open(`#/sessions/${await chat(connection)}`, connection);
+      await view.findByText("Hello side");
+      expect(frame().style.width).toBe("320px");
+      fireEvent.keyDown(window, { key: "B", ctrlKey: true, shiftKey: true });
+      await waitUntilGone(column);
+      expect(frame().style.width).toBe("0px");
+      expect(frame().childElementCount).toBe(0);
+      expect(view.getByRole("button", { name: "Show the right sidebar" }).getAttribute("data-right-sidebar-toggle")).toBe("main");
+      fireEvent.keyDown(window, { key: "B", ctrlKey: true, shiftKey: true });
+      await view.findByText("Hello side");
+      expect(frame().style.width).toBe("320px");
+    });
+
+    test("plain Ctrl+B leaves the right column alone", async () => {
+      const { demo, connection } = world();
+      demo.setUi([side("notes", "Notes", "Hello side")]);
+      const view = open(`#/sessions/${await chat(connection)}`, connection);
+      await view.findByText("Hello side");
+      fireEvent.keyDown(window, { key: "b", ctrlKey: true });
+      expect(column()).not.toBeNull();
     });
 
     test("re-roots when another chat is opened, with no refresh", async () => {

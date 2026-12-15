@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { SidebarInset } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "cn";
+import { RightSidebarToggle, RightSidebarToggleSite } from "../features/surfaces/RightSidebarToggle";
 import { MainSidebarToggle } from "./MainSidebarToggle";
 
 /** The gutters of a page: a padded route's wrapper has them, a full-bleed route lays out its own. */
@@ -26,7 +27,8 @@ export function MainArea({ title, fullBleed, outlet, pending = false, workspaceH
     <SidebarInset className="min-h-0 min-w-0 overflow-hidden">
       {!workspaceHeader ? <header data-main-mobile-header className={cn("flex h-(--chrome-height) shrink-0 items-center gap-2 border-b px-2", fullBleed && "md:hidden")}>
         <MainSidebarToggle />
-        <span className="min-w-0 truncate text-sm font-semibold">{title}</span>
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</span>
+        <RightSidebarToggle site={RightSidebarToggleSite.Main} />
       </header> : null}
       <div inert={pending} aria-busy={pending} className={fullBleed ? "flex min-h-0 min-w-0 flex-1 flex-col" : `main-surface routed-surface min-h-0 min-w-0 flex-1 overflow-auto ${PAGE_GUTTERS} py-4`}>
         <Suspense fallback={<ScreenSkeleton fullBleed={fullBleed} />}>{outlet}</Suspense>

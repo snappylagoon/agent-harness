@@ -33,10 +33,6 @@
       "reason": "file bookkeeping, no domain subscriber yet"
     },
     {
-      "file": "packages/storage/src/orm/mikro/repositories/Issues.ts",
-      "reason": "silent until I4 adds issue events; I4 removes this row"
-    },
-    {
       "file": "packages/storage/src/orm/mikro/repositories/MemoryLabels.ts",
       "reason": "label rows follow their memory, which emits"
     },

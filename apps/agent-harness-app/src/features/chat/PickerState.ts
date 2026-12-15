@@ -1,11 +1,13 @@
 import { assertNever } from "@agent-harness/client-sdk";
 
+import { AT, MentionScope, SLASH, mentionToken, parseMention } from "./MentionSyntax";
+
 // The state machine of the composer's inline pickers (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3), pure. Three things are known: which picker (the
 // commands behind `/`, the skills behind `$` or Ctrl+Shift+K), where it came from (a trigger typed in the box, or the shortcut, which gives the
 // picker a search box of its own) and the query and the highlighted row. Closed, Open and Dismissed (Esc was pressed for this very token: it
 // stays shut until the token is gone, so typing on does not reopen it) are the only states, and every event has one answer in each.
 
-export const PickerTrigger = { Commands: "commands", Skills: "skills" } as const;
+export const PickerTrigger = { Commands: "commands", Skills: "skills", Mention: "mention" } as const;
 export type PickerTrigger = (typeof PickerTrigger)[keyof typeof PickerTrigger];
 
 /** Where the picker came from: `Typed` reads its query from the box, `Shortcut` from a search box of its own (and inserts at the caret). */
@@ -23,6 +25,8 @@ export type PickerState =
       readonly source: PickerSource;
       /** Where the token starts in the draft (the caret, for the shortcut): what a choice replaces runs from here to the caret. */
       readonly anchor: number;
+      /** Which kinds of row the typed prefix asks for (`/skill:` skills only, `@file:` files only). */
+      readonly scope: MentionScope;
       readonly query: string;
       readonly index: number;
     }
@@ -33,25 +37,29 @@ export const CLOSED: PickerState = { kind: PickerKind.Closed };
 // ── what the box holds ───────────────────────────────────────────────────────────
 
 /** A trigger found in the box at the caret. */
-export type Detected = { readonly trigger: PickerTrigger; readonly anchor: number; readonly query: string };
+export type Detected = { readonly trigger: PickerTrigger; readonly anchor: number; readonly scope: MentionScope; readonly query: string };
 
 const SKILL_WORD = /^\$([A-Za-z][\w:-]*)?$/;
 
 /**
- * The picker the text before the caret asks for. `/` as the very first character of the draft opens the commands while the caret is still in
- * that first word (once a space comes the arguments are being typed). `$` followed by a letter, at the start of a word, opens the skills: `$5`
- * (an amount) and `a$b` (not a word start) do not.
+ * The picker the text before the caret asks for. `/` as the very first character of the draft opens the commands and skills while the caret is
+ * still in that first word (once a space comes the arguments are being typed). `$` followed by a letter, at the start of a word, opens the skills:
+ * `$5` (an amount) and `a$b` (not a word start) do not. `@` at the start of any word opens the files and folders: `a@b` (an email) does not.
+ * A scope prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query.
  */
 export function detectTrigger(draft: string, caret: number): Detected | null {
   const before = draft.slice(0, Math.max(0, Math.min(caret, draft.length)));
   const wordStart = Math.max(before.lastIndexOf(" "), before.lastIndexOf("\n"), before.lastIndexOf("\t")) + 1;
   const word = before.slice(wordStart);
-  if (wordStart === 0 && word.startsWith("/")) {
-    return { trigger: PickerTrigger.Commands, anchor: 0, query: word.slice(1) };
+  if (wordStart === 0 && word.startsWith(SLASH)) {
+    return { trigger: PickerTrigger.Commands, anchor: 0, ...parseMention(SLASH, word.slice(1)) };
+  }
+  if (word.startsWith(AT)) {
+    return { trigger: PickerTrigger.Mention, anchor: wordStart, ...parseMention(AT, word.slice(1)) };
   }
   const skill = SKILL_WORD.exec(word);
   if (skill !== null && word.length >= 2) {
-    return { trigger: PickerTrigger.Skills, anchor: wordStart, query: word.slice(1) };
+    return { trigger: PickerTrigger.Skills, anchor: wordStart, scope: MentionScope.Skills, query: word.slice(1) };
   }
   return null;
 }
@@ -117,19 +125,21 @@ function moved(index: number, step: 1 | -1, selectable: readonly boolean[]): num
   return index;
 }
 
+const opened = (found: Detected): PickerState => ({ kind: PickerKind.Open, trigger: found.trigger, source: PickerSource.Typed, anchor: found.anchor, scope: found.scope, query: found.query, index: 0 });
+
 function textChanged(state: PickerState, draft: string, caret: number): PickerState {
   const found = detectTrigger(draft, caret);
   switch (state.kind) {
     case PickerKind.Closed:
-      return found === null ? state : { kind: PickerKind.Open, trigger: found.trigger, source: PickerSource.Typed, anchor: found.anchor, query: found.query, index: 0 };
+      return found === null ? state : opened(found);
     case PickerKind.Dismissed:
-      return found !== null && found.trigger === state.trigger && found.anchor === state.anchor ? state : found === null ? CLOSED : { kind: PickerKind.Open, trigger: found.trigger, source: PickerSource.Typed, anchor: found.anchor, query: found.query, index: 0 };
+      return found !== null && found.trigger === state.trigger && found.anchor === state.anchor ? state : found === null ? CLOSED : opened(found);
     case PickerKind.Open:
       if (state.source === PickerSource.Shortcut) {
         // The shortcut's picker lives on its own search box; the text behind it is not its business.
         return state;
       }
-      return found === null ? CLOSED : found.trigger === state.trigger && found.anchor === state.anchor && found.query === state.query ? state : { ...state, trigger: found.trigger, anchor: found.anchor, query: found.query, index: 0 };
+      return found === null ? CLOSED : found.trigger === state.trigger && found.anchor === state.anchor && found.scope === state.scope && found.query === state.query ? state : { ...state, trigger: found.trigger, anchor: found.anchor, scope: found.scope, query: found.query, index: 0 };
     default:
       return assertNever(state, "picker state");
   }
@@ -141,7 +151,7 @@ export function reducePicker(state: PickerState, event: PickerEvent): PickerStat
     case PickerEventType.TextChanged:
       return textChanged(state, event.draft, event.caret);
     case PickerEventType.ShortcutOpened:
-      return state.kind === PickerKind.Open ? state : { kind: PickerKind.Open, trigger: PickerTrigger.Skills, source: PickerSource.Shortcut, anchor: event.caret, query: "", index: 0 };
+      return state.kind === PickerKind.Open ? state : { kind: PickerKind.Open, trigger: PickerTrigger.Skills, source: PickerSource.Shortcut, anchor: event.caret, scope: MentionScope.Skills, query: "", index: 0 };
     case PickerEventType.Typed:
       return state.kind === PickerKind.Open ? { ...state, query: event.query, index: 0 } : state;
     case PickerEventType.Moved:
@@ -201,18 +211,24 @@ export const isSkillShortcut = (facts: KeyFacts): boolean => facts.key.toLowerCa
 export const ChoiceKind = { Insert: "insert", Run: "run" } as const;
 export type Choice = { readonly kind: typeof ChoiceKind.Insert; readonly token: string } | { readonly kind: typeof ChoiceKind.Run; readonly text: string };
 
-export type Pickable = { readonly name: string; readonly requiredArguments: number };
+/** A row as a choice sees it. `kind` is what the row is (a command, a skill, a file or a folder); without it the trigger decides. */
+export type Pickable = { readonly name: string; readonly requiredArguments: number; readonly kind?: "command" | "skill" | "file" | "folder"; readonly path?: string };
 
 /**
- * What choosing a row does. A skill is always inserted as `$name `. A command with arguments to give is inserted as `/name ` (the picker shuts
- * and the person types them); one without is run, with Enter (`how` is `Choose`); Tab (`Insert`) always inserts. Without a session (the landing)
- * nothing can run, so a command is inserted.
+ * What choosing a row does. A skill is always inserted as `$name ` (also from `/`). A command with arguments to give is inserted as `/name ` (the
+ * picker shuts and the person types them); one without is run, with Enter (`how` is `Choose`); Tab (`Insert`) always inserts. Without a session
+ * (the landing) nothing can run, so a command is inserted. A file or folder is inserted as `@path ` (absolute; quoted when it has whitespace).
  */
 export function choiceOf(trigger: PickerTrigger, row: Pickable, how: typeof PickerKey.Choose | typeof PickerKey.Insert, canRun: boolean): Choice {
   switch (trigger) {
     case PickerTrigger.Skills:
       return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
+    case PickerTrigger.Mention:
+      return { kind: ChoiceKind.Insert, token: mentionToken(row.path ?? row.name) };
     case PickerTrigger.Commands:
+      if (row.kind === "skill") {
+        return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
+      }
       return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}` } : { kind: ChoiceKind.Insert, token: `/${row.name} ` };
     default:
       return assertNever(trigger, "picker trigger");

@@ -7,7 +7,7 @@ import { InputGroupButton } from "@/components/ui/input-group";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
-import { Tip } from "../sidebar/Tip";
+import { Tip, TooltipGroup } from "../sidebar/Tip";
 import { PERMISSION_MODES, PermissionChoice, choiceOfConfig, configOf, loadPermissionChoice, permissionModeOf, savePermissionChoice } from "./PermissionMode";
 
 // The permission selector of the composer footer: one choice for how every approval of the session is answered (a tool, a file, an MCP server): Always ask,
@@ -63,11 +63,12 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
           {current.label}
         </DropdownMenuTrigger>
       </Tip>
-      <DropdownMenuContent side="top" align="start" className="w-56">
+      <DropdownMenuContent side="top" align="start" className="w-48">
         <DropdownMenuRadioGroup value={shown} onValueChange={(next) => {
             setOpen(false);
             choose.mutate(next as PermissionChoice);
           }} aria-label="Permissions">
+          <TooltipGroup>
           {PERMISSION_MODES.map((mode) => (
             <Tip key={mode.id} label={mode.tooltip} side="right">
               <DropdownMenuRadioItem value={mode.id} aria-describedby={`${describedBy}-${mode.id}`}>
@@ -76,6 +77,7 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
               </DropdownMenuRadioItem>
             </Tip>
           ))}
+          </TooltipGroup>
         </DropdownMenuRadioGroup>
         {PERMISSION_MODES.map((mode) => (
           <span key={mode.id} id={`${describedBy}-${mode.id}`} hidden>

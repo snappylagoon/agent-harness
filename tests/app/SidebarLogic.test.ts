@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { groupSessions, matchesQuery } from "@agent-harness/app/features/sidebar/Grouping";
+import { groupSessions, matchesQuery, ownerLabel } from "@agent-harness/app/features/sidebar/Grouping";
 import type { SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
 import { formatShort } from "@agent-harness/app/lib/Format";
 
@@ -62,5 +62,18 @@ describe("formatShort", () => {
     ["not a date", "-"],
   ])("%s reads %s", (iso, text) => {
     expect(formatShort(iso, NOW)).toBe(text);
+  });
+});
+
+describe("ownerLabel", () => {
+  const owned = (ownerId: string | null | undefined): SessionRow => ({ ...row("s", "Shared", 5), ...(ownerId === undefined ? {} : { ownerId }) });
+
+  test.each([
+    ["your own session shows no owner", owned("me"), "me", null],
+    ["a team member's session shows a short owner id", owned("alice-the-reviewer-01"), "me", "alice-the-re"],
+    ["an owner the list does not say shows nothing", owned(undefined), "me", null],
+    ["before the host says who you are, nothing shows", owned("alice"), null, null],
+  ] as [string, SessionRow, string | null, string | null][])("%s", (_name, item, me, expected) => {
+    expect(ownerLabel(item, me)).toBe(expected);
   });
 });

@@ -6,7 +6,7 @@ import { automationIdentityMatches, type AutomationRun } from "../automation/Sta
 import type { AutomationArtifact, AutomationArtifactWrite } from "../automation/Records";
 import { attachFile, requireFileStore } from "./SessionFiles";
 import { automationRunAuthorized, getAutomationRun } from "./AutomationRuns";
-import type { SessionEnv } from "./Support";
+import { sessionAccess, type SessionEnv } from "./Support";
 
 export type AutomationTransactions = <T>(work: (env: SessionEnv) => Promise<T>) => Promise<T>;
 export type AutomationArtifactInput = { caller: AiCaller; artifactId: string };
@@ -150,7 +150,7 @@ async function ownedArtifact(env: SessionEnv, input: AutomationArtifactInput): P
   if (artifact.sensitive) {
     const session = await env.uow.sessions.get(artifact.sessionId);
     const grant = await env.uow.automationGrants.get(run.snapshot.grantId);
-    if (input.caller.kind !== AiCallerKind.User || !session || !env.access.canAdmin(input.caller, session) || grant?.state.kind !== "approved" || grant.state.policy.capture.kind !== "sensitive_trace") throw new SessionForbidden(AiErrorCode.AutomationAuthorizationRequired, "sensitive artifacts require current person/admin capture authority");
+    if (input.caller.kind !== AiCallerKind.User || !session || !(await sessionAccess(env, input.caller, session, SessionAction.Admin)) || grant?.state.kind !== "approved" || grant.state.policy.capture.kind !== "sensitive_trace") throw new SessionForbidden(AiErrorCode.AutomationAuthorizationRequired, "sensitive artifacts require current person/admin capture authority");
   }
   return artifact;
 }

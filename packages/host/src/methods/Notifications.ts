@@ -7,6 +7,7 @@
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { AiErrorCode, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
 import { canConfigureTypes, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
+import { canSessionDo, canViewSession } from "./SessionAccess";
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
@@ -56,7 +57,7 @@ export async function answerSelfEditFor(host: OpsHost, bus: Bus, input: AnswerSe
     if (["session_id", "job_id", "attempt", "evidence"].some(key => key in data)) {
       if (typeof data.session_id !== "string" || typeof data.job_id !== "string" || !Number.isSafeInteger(data.attempt) || !data.evidence || typeof data.evidence !== "object") throw hidden();
       const session = await env.uow.sessions.get(data.session_id);
-      if (!session || session.tenant !== host.tenant || !env.access.canView(input.caller, session) || !env.access.canAdmin(input.caller, session)) throw hidden();
+      if (!session || !(await canViewSession(host, env, input.caller, session)) || !(await canSessionDo(host, env, input.caller, session, SessionAction.Admin))) throw hidden();
       const job = await env.uow.selfEditJobs.get(host.tenant, data.job_id);
       const proof = data.evidence as Record<string, unknown>;
       if (!job || job.sessionId !== session.id) throw hidden();
@@ -136,7 +137,7 @@ async function visibleTo(host: OpsHost, caller: AiCaller, rows: readonly Notific
       }
       if (!seen.has(row.sessionId)) {
         const session = await env.uow.sessions.get(row.sessionId);
-        seen.set(row.sessionId, session !== null && env.access.canView(caller, session));
+        seen.set(row.sessionId, session !== null && (await canViewSession(host, env, caller, session)));
       }
       if (seen.get(row.sessionId) === true) {
         kept.push(row);

@@ -9,6 +9,7 @@
 
 import type { AiCaller } from "@agent-harness/core";
 import { SessionRefused } from "@agent-harness/sessions/services";
+import { canViewSession } from "./SessionAccess";
 import { MemoryQuerySchema } from "@agent-harness/sessions/services";
 import type { MemoryEmbedding, MemoryScope, MemorySearchResult } from "@agent-harness/sessions/services";
 import type { SessionEnv } from "@agent-harness/sessions/services";
@@ -83,7 +84,7 @@ async function viewableSessionId(host: MemoryHost, env: SessionEnv, caller: AiCa
     return null;
   }
   const found = await env.uow.sessions.get(sessionId);
-  return found !== null && found.tenant === host.tenant && env.access.canView(caller, found) ? found.id : null;
+  return found !== null && (await canViewSession(host, env, caller, found)) ? found.id : null;
 }
 
 export async function searchMemory(host: MemoryHost, input: HostMemorySearch): Promise<MemorySearched> {

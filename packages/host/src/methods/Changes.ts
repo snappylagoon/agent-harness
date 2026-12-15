@@ -6,7 +6,7 @@
  *
  * - **seq**: every change carries the `seq` of its event; a client resumes with `after: seq`.
  * - **gap**: a cursor older than the retention floor gets `{ kind: "gap", floor, head }` first, then the events from the floor.
- * - **session**: `created` / `updated` read the session by id; `deleted` carries its recorded tenant and owner for subscriber filtering.
+ * - **session**: `created` / `updated` read the session by id; `deleted` carries its recorded tenant, owner and (when it was bound) project for subscriber filtering.
  * - **turn**: `turn.*` events; `turn.waiting` (a turn held for an approval or a question) lets a client see a pending approval live.
  * - **turn_changes**: `turn_changes.recorded`, published once the end-of-turn snapshot of the working folder is taken: `{ turnId, files }` (the number of files the turn changed), so a client refreshes its changes without polling.
  * - **job**, **approval**, **memory**: the row the event names, read by id (a row that is gone is skipped).
@@ -23,7 +23,7 @@ import { eventInHostTenant } from "./Events";
 
 export type DomainChange =
   | { readonly seq: number; readonly kind: "session"; readonly change: "created" | "updated"; readonly sessionId: string; readonly tenant: string; readonly session: Session }
-  | { readonly seq: number; readonly kind: "session"; readonly change: "deleted"; readonly sessionId: string; readonly tenant: string; readonly ownerId: string }
+  | { readonly seq: number; readonly kind: "session"; readonly change: "deleted"; readonly sessionId: string; readonly tenant: string; readonly ownerId: string; readonly projectId?: string | null }
   | { readonly seq: number; readonly kind: "turn"; readonly change: "started" | "ended" | "failed" | "cancelled"; readonly sessionId: string; readonly turnId: string; readonly state: string }
   | { readonly seq: number; readonly kind: "turn_waiting"; readonly sessionId: string; readonly turnId: string; readonly reason: string; readonly askId: string | null }
   | { readonly seq: number; readonly kind: "turn_changes"; readonly sessionId: string; readonly turnId: string; readonly files: number }
@@ -59,7 +59,7 @@ async function changeOf(host: OpsHost, uiRevision: () => number, event: BusEvent
   const sessionId = str(data["session_id"]);
   switch (type) {
     case EventType.SessionDeleted:
-      return typeof data["owner_id"] !== "string" ? null : { seq, kind: "session", change: "deleted", sessionId: sessionId || (event.subject ?? ""), tenant: host.tenant, ownerId: data["owner_id"] };
+      return typeof data["owner_id"] !== "string" ? null : { seq, kind: "session", change: "deleted", sessionId: sessionId || (event.subject ?? ""), tenant: host.tenant, ownerId: data["owner_id"], ...(str(data["project_id"]) === "" ? {} : { projectId: str(data["project_id"]) }) };
     case EventType.SessionCreated:
     case EventType.SessionUpdated: {
       const session = await host.withEnv((env) => env.uow.sessions.get(sessionId));

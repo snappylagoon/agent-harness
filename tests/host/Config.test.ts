@@ -7,7 +7,7 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { MemoryFileStore } from "@agent-harness/sessions/FileStores";
-import { OwnerOnly } from "@agent-harness/sessions/Access";
+import { OwnerOnly, createVisibility } from "@agent-harness/sessions/Access";
 import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 
 // The models, usage, configuration, files and meta methods of docs/specs/PROTOCOL_CATALOGUE.md section 5 (G5, G6, G0, G4), through the host.
@@ -60,7 +60,7 @@ const policy: IAccessPolicy = (() => {
     canSearchHistory: () => true,
     canReadFull: () => true,
     canConfigureTypes: (c) => c.id === "root",
-    visibility: (c) => (c.id === "root" ? { everything: true, ownerIds: new Set(), labels: {}, tenant: null } : owner.visibility(c)),
+    visibility: (c) => (c.id === "root" ? createVisibility({ everything: true }) : owner.visibility(c)),
   };
 })();
 

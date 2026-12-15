@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
+import { AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
 import { EventType } from "@agent-harness/event-bus";
 import { newSessionRequest, RequestEventKind, SessionRequestKind } from "@agent-harness/sessions";
 import { seedSession } from "../db/support";
@@ -10,7 +11,7 @@ afterAll(() => store.close());
 async function world() {
   const uow = await store.storage.unitOfWork();
   const { session } = await seedSession(uow, { tenant: "acme" });
-  const request = newSessionRequest({ sessionId: session.id, seq: 1, content: "hi", authorId: "ann", kind: SessionRequestKind.Steer });
+  const request = newSessionRequest({ sessionId: session.id, seq: 1, content: aiMessageFromText(AiRole.USER, "hi", { id: "q" }), authorId: "ann", kind: SessionRequestKind.Steer });
   await uow.requests.add(request);
   await uow.commit();
   const head = await inLog(store.storage, log => log.head());
@@ -24,7 +25,7 @@ test("a queued steer emits turn_queue.changed with the session's tenant", async 
   await uow.commit();
   const head = await inLog(store.storage, log => log.head());
   const writer = await store.storage.unitOfWork();
-  const request = newSessionRequest({ sessionId: session.id, seq: 1, content: "hi", authorId: "ann", kind: SessionRequestKind.Steer });
+  const request = newSessionRequest({ sessionId: session.id, seq: 1, content: aiMessageFromText(AiRole.USER, "hi", { id: "q" }), authorId: "ann", kind: SessionRequestKind.Steer });
   await writer.requests.add(request);
   await writer.commit();
   const events = (await after(head)).filter(e => e.type === EventType.TurnQueueChanged);
@@ -38,7 +39,7 @@ describe("a queue change emits its change", () => {
     { name: "promote", change: "promoted", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.move(w.request, RequestEventKind.Apply) },
     { name: "take", change: "taken", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.move({ ...w.request, appliedToTurnId: "t1" }, RequestEventKind.Apply) },
     { name: "drop", change: "dropped", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.move(w.request, RequestEventKind.Drop) },
-    { name: "edit", change: "edited", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.saveWhileQueued({ ...w.request, content: "edited" }) },
+    { name: "edit", change: "edited", run: async (w: Awaited<ReturnType<typeof world>>) => await w.uow.requests.saveWhileQueued({ ...w.request, content: aiMessageFromText(AiRole.USER, "edited", { id: "q" }) }) },
   ];
   test.each(rows)("$name", async (row) => {
     const w = await world();

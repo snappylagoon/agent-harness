@@ -184,7 +184,7 @@ mod tests {
         use super::super::{BrowserEngine, ScriptCall};
         let mut engine = FakeEngine::default();
         engine.fail_next(EngineFault::Crashed);
-        let call = ScriptCall { command: "click".into(), args: serde_json::json!({}), deadline: std::time::Instant::now() };
+        let call = ScriptCall { command: "click".into(), args: serde_json::json!({}), deadline: std::time::Instant::now(), observe: None };
         let mut state = OperationState::reserved(false);
         state = step(state, OperationEvent::Dispatch).0;
         let fault = engine.evaluate_script(call).unwrap_err();

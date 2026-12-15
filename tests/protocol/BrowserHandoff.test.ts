@@ -3,7 +3,7 @@ import { BrowserActionWireSchema, BrowserEngineKind, BrowserProfileMode } from "
 import { BrowserHandoffEventWireSchema, browserHandoffEventData } from "@agent-harness/protocol/BrowserHandoff";
 import { EventType } from "@agent-harness/event-bus";
 
-const open = { kind: "open", url: "https://example.com/" };
+const open = { kind: "open", url: "https://example.com/" } as const;
 
 test("an open action without engine or profile parses and stays without them (cdp and fresh are the defaults)", () => {
   expect(BrowserActionWireSchema.parse(open)).toEqual(open);

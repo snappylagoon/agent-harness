@@ -26,7 +26,7 @@ describe("the notification service", () => {
 
   test("through the bus: one inbox row and one created event with ids only", async () => {
     const { bus, repository, service } = setup();
-    service.presence.set({ clientId: "w1", visible: true, focusedSessionId: null });
+    service.presence.set("p1", { clientId: "w1", visible: true, focusedSessionId: null });
     const handle = await service.start();
     await bus.publish({ type: EventType.TurnWaiting, source: "host", subject: "s1", data: { session_id: "s1", turn_id: "t1", reason: "approval", ask_id: "a1", text: "secret" } });
     await handle.settled();
@@ -96,7 +96,7 @@ describe("the notification service", () => {
 
   test("a client with that session focused suppresses it; another session does not", async () => {
     const { repository, service } = setup();
-    service.presence.set({ clientId: "w1", visible: true, focusedSessionId: "s1" });
+    service.presence.set("p1", { clientId: "w1", visible: true, focusedSessionId: "s1" });
     await service.handleEvent(waiting("approval", "a1", "s1"));
     expect(repository.rows.size).toBe(0);
     await service.handleEvent(waiting("approval", "a2", "s2"));
@@ -113,7 +113,7 @@ describe("the notification service", () => {
   test.each(preferenceCases)("preferences: %s", async (_name, stored, rows, hooks, osClient) => {
     const hook = new RecordingChannel();
     const { bus, repository, service } = setup({ channels: [hook], preferences: memoryPreferences(stored) });
-    service.presence.set({ clientId: "w1", visible: true, focusedSessionId: null });
+    service.presence.set("p1", { clientId: "w1", visible: true, focusedSessionId: null });
     await service.handleEvent(waiting("approval", "a1"));
     expect(repository.rows.size).toBe(rows);
     expect(hook.delivered).toHaveLength(hooks);

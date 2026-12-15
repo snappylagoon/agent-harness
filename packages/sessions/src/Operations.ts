@@ -72,12 +72,12 @@ export { editMessageFeedback, editTurnFeedback, getFeedback, rateMessage, rateTu
 // the host's traces, jobs and access checks
 export { getTurnTrace, openTurnTrace, streamTurnTrace, type GetTurnTraceInput, type GetTurnTraceOutput, type StreamTurnTraceInput, type TraceSpan } from "./services/SessionTrace";
 export { cancelJob, getJob, listJobs, type CancelJobInput, type CancelJobOutput, type GetJobInput, type ListJobsInput } from "./services/SessionJobs";
-export { loadSession } from "./services/Support";
+export { loadSession, sessionAccess } from "./services/Support";
 export { effectiveCommandSettings, sessionConfigOf } from "./Commands";
 export type { CommandSettings } from "./Commands";
 export { SessionAction, canConfigureTypes } from "./Access";
-export { OWNER_ONLY, createVisibility } from "./Access";
-export type { IAccessPolicy } from "./Access";
+export { OWNER_ONLY, ProjectTeam, createVisibility, sessionRoleAllows, visibilityAllows } from "./Access";
+export type { IAccessPolicy, SessionMembership, Visibility } from "./Access";
 export type { TraceLine } from "./Trace";
 export type { EditMessageFeedbackInput, EditTurnFeedbackInput, RateMessageInput, RateTurnInput, RemoveMessageFeedbackInput, RemoveTurnFeedbackInput, Tally } from "./services/SessionFeedback";
 export { answerApproval, listPendingApprovals } from "./services/SessionApprovals";

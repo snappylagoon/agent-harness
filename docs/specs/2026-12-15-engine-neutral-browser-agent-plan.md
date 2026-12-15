@@ -1,4 +1,4 @@
-Status: Plan. Slice 3: built (trait, FakeEngine, state reducer; WebView2 adapter is slice 4). Rest not built: an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
+Status: Plan; slices 1 to 5 (engine, nonce IPC, contract fields, docs) built (see "Built so far" under section 6): an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
 
 # Engine-neutral browser agent layer: plan — 2026-12-15
 
@@ -147,6 +147,10 @@ Changes:
 | 5 | In-page engine on the Windows pane; login handoff, per-site persistent profile, secret placeholders, untrusted-content fence | native fixtures; `tests/api/BrowserIsolation.test.ts`; handoff transition table |
 | 6 | macOS and Linux surfaces: neutral `windows.rs`, platform-keyed `BrowserCustody` assertion, dialog/download/popup watchdogs | `BrowserCustody` and bridge tests with a per-OS fake owner; per-OS manual proof |
 | 7 | Docs: update `docs/BROWSER.md`, finalise this spec | `bun run docs:check` |
+
+Built so far: slice 1 (the protocol contract `BrowserDriverScript.ts`, its golden fixture and result-code table) and slice 2 (the in-page driver script in `apps/agent-harness-app/src/features/browser/script/`, bundled by `driver:build` into `src-tauri/src/browser/driver/driver_script.js`; how it works is in `docs/BROWSER.md`, "In-page driver script"). Nothing loads the script yet; slices 3 onward are not started. The constants the script imports live in `packages/protocol/src/BrowserDriverCodes.ts` so the bundle carries no zod.
+
+Slice 5 (Rust side): `driver/inpage.rs` (`InPageEngine`, `ScriptHost`, `ChannelHost`), `driver/nonce.rs` (`NonceGuard`), the `engine` and `profile` fields of the Rust `open` request; an `in_page` pane still refuses `native_unavailable` until the Windows wiring is proven live. Needs a benchmark report before shipping: any tool-description wording, and any agent-visible tool for login handoff, secrets or engine choice.
 
 Optional after slice 5 (own spec): CEF engine behind the same trait, only if measured limits justify it.
 

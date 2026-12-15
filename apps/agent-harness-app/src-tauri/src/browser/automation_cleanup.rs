@@ -224,18 +224,7 @@ impl PageCleanup {
                 }
                 // The path was exclusively created by this allocation, never a
                 // shell/model path. The browser collection has released its UDF.
-                loop {
-                    match std::fs::remove_dir_all(&root) {
-                        Ok(()) => break,
-                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => break,
-                        Err(_) => {
-                            if Instant::now() >= deadline {
-                                return Err("profile_cleanup_unconfirmed".into());
-                            }
-                            std::thread::sleep(Duration::from_millis(100));
-                        }
-                    }
-                }
+                settle_profile(super::driver::profile::ProfileMode::Fresh, &root, deadline)?;
                 Ok(())
             })();
             if let Err(code) = &result {
@@ -269,6 +258,30 @@ impl PageCleanup {
                 )
             });
         });
+    }
+}
+/// Apply the profile lifecycle after the browser released its folder: a fresh root is deleted
+/// (retrying until `deadline`); a site root is kept, so it is only released, never deleted here.
+pub(super) fn settle_profile(
+    mode: super::driver::profile::ProfileMode,
+    root: &std::path::Path,
+    deadline: Instant,
+) -> Result<(), String> {
+    use super::driver::profile::{cleanup_action, CleanupAction};
+    if cleanup_action(mode) == CleanupAction::ReleaseOnly {
+        return Ok(());
+    }
+    loop {
+        match std::fs::remove_dir_all(root) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(_) => {
+                if Instant::now() >= deadline {
+                    return Err("profile_cleanup_unconfirmed".into());
+                }
+                std::thread::sleep(Duration::from_millis(100));
+            }
+        }
     }
 }
 /// A claim that never allocated any view can attest absence, but an allocated

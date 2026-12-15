@@ -9,6 +9,7 @@ import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
 import type { OpsHost } from "./Context";
 import { isOperator } from "./Admin";
+import { canViewSession, isProjectMember } from "./SessionAccess";
 import { ProjectAction, projectAllowed, withProjectPeople } from "@agent-harness/sessions/services";
 
 export type ReadEventsInput = { readonly caller: AiCaller; readonly types: readonly string[]; readonly after?: number; readonly limit?: number };
@@ -38,12 +39,16 @@ export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEven
   if (!eventInHostTenant(host, event)) return false;
   const sessionId = event.data["session_id"];
   if (event.type === EventType.SessionDeleted) {
-    return typeof sessionId === "string" && sessionId !== "" && event.data["owner_id"] === caller.id;
+    if (typeof sessionId !== "string" || sessionId === "") return false;
+    if (event.data["owner_id"] === caller.id) return true;
+    // a member of the project the session was bound to is told too (the tombstone names it); only under a policy with project roles
+    const bound = event.data["project_id"];
+    return typeof bound === "string" && bound !== "" && (await host.withEnv(async (env) => isProjectMember(env, caller, bound)));
   }
   return await host.withEnv(async (env) => {
     if (typeof sessionId === "string" && sessionId !== "") {
       const session = await env.uow.sessions.get(sessionId);
-      return session !== null && session.tenant === host.tenant && env.access.canView(caller, session);
+      return session !== null && (await canViewSession(host, env, caller, session));
     }
     const projectId = event.data["project_id"];
     if (typeof projectId === "string" && projectId !== "") {

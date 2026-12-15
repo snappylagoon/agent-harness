@@ -5,7 +5,7 @@ import { nextAutomationRun, type AutomationRun, type AutomationRunEvent } from "
 import type { AutomationGrant, AutomationGrantIntent } from "../automation/Records";
 import { defaultContentHash } from "./DocumentVersions";
 import { getAutomationScript } from "./AutomationScripts";
-import { loadSession, type SessionEnv } from "./Support";
+import { loadSession, sessionAccess, type SessionEnv } from "./Support";
 
 export interface RequestAutomationGrantInput {
   caller: AiCaller; sessionId: string; requestId: string; scriptId: string; revision: number;
@@ -174,7 +174,7 @@ export async function applyAutomationRunEvent(env: SessionEnv, runId: string, ev
 export async function automationRunAuthorized(env: SessionEnv, run: AutomationRun): Promise<boolean> {
   const session = await env.uow.sessions.get(run.sessionId);
   const grant = await env.uow.automationGrants.get(run.snapshot.grantId);
-  if (!session || session.tenant !== run.tenant || !env.access.canView(run.caller, session) || !env.access.canRun(run.caller, session) || !grant || grant.tenant !== run.tenant || grant.sessionId !== run.sessionId || grant.state.kind !== "approved" || grant.intent.expiresAt <= now(env)) return false;
+  if (!session || session.tenant !== run.tenant || !(await sessionAccess(env, run.caller, session, SessionAction.View)) || !(await sessionAccess(env, run.caller, session, SessionAction.Run)) || !grant || grant.tenant !== run.tenant || grant.sessionId !== run.sessionId || grant.state.kind !== "approved" || grant.intent.expiresAt <= now(env)) return false;
   if (defaultContentHash({ intent: grant.intent, policy: grant.state.policy }) !== run.snapshot.grantHash) return false;
   try { await uploadAuthority(env, session.tenant, session.id, run.snapshot.policy); } catch { return false; }
   return true;

@@ -94,6 +94,7 @@ describe("what an event invalidates", () => {
   test.each([
     [EventType.ProjectCreated, [keys.projects.all]],
     [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
+    [EventType.SessionCreated, [keys.sessions.all, keys.tree.all, keys.projects.summaries]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.BrowserActionChanged, [keys.browser.all]],

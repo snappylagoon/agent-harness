@@ -160,6 +160,8 @@ export const keys = {
   projects: {
     all: ["projects"] as const,
     list: ["projects", "list"] as const,
+    /** The counts and folders beside each project (`projects.summaries`): refreshed with the sessions too (`useBusInvalidation`). */
+    summaries: ["projects", "summaries"] as const,
     get: (id: string) => ["projects", "get", id] as const,
     people: (id: string) => ["projects", "people", id] as const,
   },

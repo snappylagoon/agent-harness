@@ -26,6 +26,7 @@ import { ComposerMenu } from "./ComposerMenu";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
+import { FOOTER_ROW } from "./ComposerCompact";
 import { ContextMeter } from "./ContextMeter";
 import { FolderPathNotices } from "./FolderPathNotices";
 import { FoldersChip } from "./FoldersChip";
@@ -518,12 +519,12 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             }
           }}
         />
-        <InputGroupAddon align="block-end" className="flex-wrap gap-y-1">
+        <InputGroupAddon align="block-end" className={FOOTER_ROW}>
           <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
           <PermissionSelector sessionId={sessionId} />
           <FoldersChip onOpen={() => openModal(ComposerModalKind.Folders)} />
           {sessionId === null ? null : <SubAgentChip sessionId={sessionId} />}
-          <div className="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+          <div className="ml-auto flex items-center gap-1.5 [&>*]:shrink-0">
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
             <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} />
             {controls.cancelEdit === "hidden" ? null : (

@@ -80,6 +80,8 @@ struct Pane {
     disposal: Cell<Disposal>,
     app: Option<tauri::AppHandle>,
     denied_navigation: Cell<u64>,
+    /// Engine chosen by the trusted `open` request; `Cdp` unless it said `in_page`.
+    engine: super::driver::EngineKind,
 }
 enum Claim {
     Prepared(Request),
@@ -143,6 +145,10 @@ fn store(request: Request, app: Option<tauri::AppHandle>) -> Result<Value, Strin
                     disposal: Cell::new(Disposal::Open),
                     app,
                     denied_navigation: Cell::new(0),
+                    engine: match &request.action {
+                        Action::Open { engine, .. } => engine.unwrap_or_default(),
+                        _ => Default::default(),
+                    },
                 }),
             )
         });
@@ -173,7 +179,7 @@ pub(super) fn profile(
     base: PathBuf,
 ) -> Result<PathBuf, String> {
     let p = pane(instance).ok_or("Automation claim missing")?;
-    let valid=CLAIMS.with(|c|matches!(c.borrow().get(action_id),Some(Claim::Prepared(r)) if r.identity==p.identity && r.deadline_at>now() && matches!(&r.action,Action::Open{url:target} if target==url)));
+    let valid=CLAIMS.with(|c|matches!(c.borrow().get(action_id),Some(Claim::Prepared(r)) if r.identity==p.identity && r.deadline_at>now() && matches!(&r.action,Action::Open{url:target,..} if target==url)));
     if !valid
         || p.scope != scope
         || p.identity.pane_id != pane_id
@@ -895,6 +901,11 @@ fn begin(
     *p.active.borrow_mut() = Some(op.clone());
     if let Err(code) = op.check() {
         op.fail(code);
+        return Ok(());
+    }
+    // The in-page engine is driven off the UI thread through `driver::inpage::ChannelHost`; its Windows wiring is a pending manual proof, so the page refuses instead of silently using CDP.
+    if p.engine == super::driver::EngineKind::InPage {
+        op.fail(super::driver::code::NATIVE_UNAVAILABLE);
         return Ok(());
     }
     let action = op.request.action.clone();

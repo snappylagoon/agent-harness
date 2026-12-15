@@ -24,11 +24,16 @@ import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionT
 import { folderAccessFor, loadPermissionChoice } from "../chat/PermissionMode";
 import { ACCESS_LABEL, ACCESS_LEGEND, KIND_LABEL, type FolderAccess, type GivenFolder } from "./Folders";
 import { useWorkspaceFolders } from "./FolderLists";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
+import { DetailDialog } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
 
 // The Folders tab of the settings screen: the folders given to the model's file tools besides each session's own (docs/PLUGINS.md, "Folders you add"), the same for
 // every session. A folder is added by its path (the system dialog fills it in where the app has one), and each has an access: **Ask** (a write or an edit asks
 // first, as in the session's own folder) or **Full** (it runs without asking). Reads there run unasked; keys and credentials stay unreadable.
+
+type Show = (folder: GivenFolder) => void;
 
 type Access = "all" | FolderAccess;
 const ACCESS_FILTER: readonly { readonly value: Access; readonly label: string }[] = [
@@ -114,7 +119,16 @@ export function AddFolderForm({ onAdded }: { onAdded: () => void }) {
   );
 }
 
-function FoldersTable({ folders, busy, onAccess, onRemove }: { folders: readonly GivenFolder[]; busy: boolean; onAccess: (folder: GivenFolder, access: FolderAccess) => void; onRemove: (folder: GivenFolder) => void }) {
+/** The path as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
+function PathButton({ folder, onShow }: { folder: GivenFolder; onShow: Show }) {
+  return (
+    <button type="button" className="text-left font-mono text-xs font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(folder)}>
+      {folder.path}
+    </button>
+  );
+}
+
+function FoldersTable({ folders, busy, onShow, onAccess, onRemove }: { folders: readonly GivenFolder[]; busy: boolean; onShow: Show; onAccess: (folder: GivenFolder, access: FolderAccess) => void; onRemove: (folder: GivenFolder) => void }) {
   return (
     <Table aria-label="Folders list">
       <TableHeader>
@@ -127,8 +141,8 @@ function FoldersTable({ folders, busy, onAccess, onRemove }: { folders: readonly
       </TableHeader>
       <TableBody>
         {folders.map((folder) => (
-          <TableRow key={folder.path} data-folder={folder.path} data-access={folder.access}>
-            <TableCell className="align-top font-mono text-xs break-all whitespace-normal">{folder.path}</TableCell>
+          <TableRow key={folder.path} data-folder={folder.path} data-access={folder.access} onActivate={() => onShow(folder)}>
+            <TableCell className="align-top whitespace-normal"><PathButton folder={folder} onShow={onShow} /></TableCell>
             <TableCell className="align-top"><AccessSelect folder={folder} disabled={busy} onChange={(access) => onAccess(folder, access)} /></TableCell>
             <TableCell className="align-top text-sm" data-project-kind={folder.project?.kind ?? "none"}>{folder.project === undefined ? "—" : KIND_LABEL[folder.project.kind]}</TableCell>
             <TableCell className="text-right align-top">
@@ -144,12 +158,12 @@ function FoldersTable({ folders, busy, onAccess, onRemove }: { folders: readonly
   );
 }
 
-function FoldersGrid({ folders, busy, onAccess, onRemove }: { folders: readonly GivenFolder[]; busy: boolean; onAccess: (folder: GivenFolder, access: FolderAccess) => void; onRemove: (folder: GivenFolder) => void }) {
+function FoldersGrid({ folders, busy, onShow, onAccess, onRemove }: { folders: readonly GivenFolder[]; busy: boolean; onShow: Show; onAccess: (folder: GivenFolder, access: FolderAccess) => void; onRemove: (folder: GivenFolder) => void }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3" aria-label="Folders grid">
+    <CollectionGrid aria-label="Folders grid">
       {folders.map((folder) => (
-        <li key={folder.path} className="flex flex-col gap-2 rounded-md border p-3" data-folder={folder.path} data-access={folder.access}>
-          <code className="font-mono text-xs font-medium break-all">{folder.path}</code>
+        <CollectionCard key={folder.path} data-folder={folder.path} data-access={folder.access} onActivate={() => onShow(folder)}>
+          <PathButton folder={folder} onShow={onShow} />
           <div className="flex flex-wrap gap-1">
             <Badge variant={folder.access === "full" ? "outline" : "secondary"} className="w-fit">{ACCESS_LABEL[folder.access]}</Badge>
             {folder.project === undefined ? null : <Badge variant="outline" className="w-fit">{KIND_LABEL[folder.project.kind]}</Badge>}
@@ -161,9 +175,9 @@ function FoldersGrid({ folders, busy, onAccess, onRemove }: { folders: readonly 
               Remove
             </Button>
           </div>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 
@@ -174,6 +188,7 @@ export function FoldersTab() {
   const [access, setAccess] = useState<Access>("all");
   const [view, setView] = useCollectionView("folders");
   const [adding, setAdding] = useState(false);
+  const detail = useDetail<GivenFolder>();
   const list = useWorkspaceFolders();
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.workspaceFolders });
   const change = useMutation({
@@ -219,11 +234,21 @@ export function FoldersTab() {
             {(visible) => {
               const onAccess = (folder: GivenFolder, next: FolderAccess): void => change.mutate({ folder, access: next });
               const onRemove = (folder: GivenFolder): void => change.mutate({ folder, remove: true });
-              return view === "list" ? <FoldersTable folders={visible} busy={change.isPending} onAccess={onAccess} onRemove={onRemove} /> : <FoldersGrid folders={visible} busy={change.isPending} onAccess={onAccess} onRemove={onRemove} />;
+              return view === "list" ? <FoldersTable folders={visible} busy={change.isPending} onShow={detail.show} onAccess={onAccess} onRemove={onRemove} /> : <FoldersGrid folders={visible} busy={change.isPending} onShow={detail.show} onAccess={onAccess} onRemove={onRemove} />;
             }}
           </ScrollPages>
         )
       ) : null}
+      <DetailDialog
+        open={detail.shown !== null}
+        onOpenChange={(open) => (open ? undefined : detail.hide())}
+        title={detail.shown?.path ?? ""}
+        fields={detail.shown === null ? [] : [
+          { label: "Path", value: detail.shown.path, mono: true, copy: true, wide: true },
+          { label: "Access", value: ACCESS_LABEL[detail.shown.access] },
+          { label: "Project kind", value: detail.shown.project === undefined ? "No project" : KIND_LABEL[detail.shown.project.kind] },
+        ]}
+      />
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

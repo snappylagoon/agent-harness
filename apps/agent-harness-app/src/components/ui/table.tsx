@@ -1,6 +1,8 @@
 import * as React from "react"
 import { cn } from "cn"
 
+import { rowActivates } from "../../features/settings/RowActivation"
+
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
     <div
@@ -49,14 +51,23 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
   )
 }
 
-function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
+/** `onActivate` (opt-in) makes a click on the row open it: clicks on a link, button or field inside are left alone, and the row is no tab stop (its name link is). */
+function TableRow({ className, onActivate, onClick, ...props }: React.ComponentProps<"tr"> & { onActivate?: (event: React.MouseEvent<HTMLTableRowElement>) => void }) {
   return (
     <tr
       data-slot="table-row"
+      data-activatable={onActivate === undefined ? undefined : ""}
       className={cn(
         "border-b transition-colors hover:bg-muted/50 has-aria-expanded:bg-muted/50 data-[state=selected]:bg-muted",
+        onActivate !== undefined && "cursor-pointer",
         className
       )}
+      onClick={onActivate === undefined ? onClick : (event) => {
+        onClick?.(event)
+        if (rowActivates(event)) {
+          onActivate(event)
+        }
+      }}
       {...props}
     />
   )

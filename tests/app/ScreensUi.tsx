@@ -621,6 +621,20 @@ export function screenTests(): void {
         await waitUntilGone(row);
       });
 
+      test.each(["List view", "Grid view"])("the Folders tab (%s): a click on a folder opens its detail, a click on its Access select does not", async (view) => {
+        const ui = open("#/settings?tab=folders");
+        const region = await waitFor(() => ui.view.getByRole("region", { name: "Folders for the model" }));
+        fireEvent.click(within(region).getByRole("button", { name: view }));
+        const row = await waitFor(() => region.querySelector<HTMLElement>("[data-folder]")!);
+        const path = row.dataset["folder"]!;
+        fireEvent.click(within(row).getByLabelText(/^Access of /));
+        expect(ui.view.queryByRole("dialog", { name: path })).toBeNull();
+        fireEvent.click(row.querySelector("[data-project-kind]") ?? row);
+        const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: path }));
+        expect(within(dialog).getByText("Project kind")).toBeTruthy();
+        expect(within(dialog).getByText("Access")).toBeTruthy();
+      });
+
       test("the Projects tab creates a project, adds a second repo, shows each repo's kind, branch and remotes, and refuses a repeat", async () => {
         const GIT = String.raw`C:\Work\agent-harness`;
         const PLAIN = String.raw`C:\Work\notes`;

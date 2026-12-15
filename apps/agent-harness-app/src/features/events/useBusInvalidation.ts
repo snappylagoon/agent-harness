@@ -25,6 +25,8 @@ export const busTiming = { debounceMs: 200, firstPauseMs: 1_000, longestPauseMs:
 
 const EVERYTHING: readonly QueryKey[] = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all];
 const SESSION = [keys.sessions.all, keys.tree.all];
+/** A session made, changed or deleted changes the chat counts and last activity the projects page shows (`projects.summaries`). */
+const SESSION_COUNTED = [...SESSION, keys.projects.summaries];
 const PROJECT = [keys.projects.all, ...SESSION, keys.issues.all];
 const TURN_ENDED = [keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all];
 const DELEGATE = [keys.sessions.all, keys.tree.all, keys.agents.all];
@@ -41,9 +43,9 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.ProjectUpdated]: [keys.projects.all, ...SESSION],
   [EventType.ProjectDeleted]: PROJECT,
   [EventType.SessionProjectChanged]: PROJECT,
-  [EventType.SessionCreated]: SESSION,
-  [EventType.SessionUpdated]: [...SESSION, keys.agents.all],
-  [EventType.SessionDeleted]: [...SESSION, keys.agents.all, keys.automation.all, keys.browser.all],
+  [EventType.SessionCreated]: SESSION_COUNTED,
+  [EventType.SessionUpdated]: [...SESSION_COUNTED, keys.agents.all],
+  [EventType.SessionDeleted]: [...SESSION_COUNTED, keys.agents.all, keys.automation.all, keys.browser.all],
   [EventType.TurnStarted]: DELEGATE,
   [EventType.TurnEnded]: TURN_ENDED,
   [EventType.TurnFailed]: TURN_ENDED,

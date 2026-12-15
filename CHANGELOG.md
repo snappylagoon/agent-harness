@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the method `projects.summaries` (`GET /api/v1/harness/project-summaries`, scope `projects:read`, host `listProjectSummaries`, SDK `projects.summaries`): per project its repos, top-level chat count, open chat count and last activity, in one call. The app's `/projects` route is now a management page (docs/APP.md, "Projects page").
+
 - Added the agent tool `terminal_run(id, command, timeout_seconds)` and OSC 633 command marks for agent shells (D7.4 of docs/specs/DOCK_WORKSPACE_PLAN.md, docs/PLUGINS.md, "The terminal tools"): `BuiltinTool.TerminalRun` in `TERMINAL_TOOLS`, `AgentTerminalPort.run`, `TerminalRunReason`; a shell-style tool for the permission layer (`HIGH_RISK_TOOLS.shell`). No wire method changed.
 
 - Added server-only `@agent-harness/sessions/selfedit` preparation entry: canonical worktree capture, restricted opaque environment copy, owned receipts/cleanup and callback-disabled trusted Git. Automatic lifecycle execution remains separate.

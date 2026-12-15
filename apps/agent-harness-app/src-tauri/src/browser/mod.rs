@@ -32,6 +32,8 @@ mod requests;
 mod region;
 #[cfg(windows)]
 pub(crate) mod windows;
+#[allow(dead_code)]
+pub(crate) mod surface;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Geometry {
@@ -153,7 +155,11 @@ pub async fn browser_connect(
     {
         dispatch(window, move |_| windows::connect(adapter_id, facts)).await
     }
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        dispatch(window, move |_| surface::wry_owner::connect(adapter_id, facts)).await
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (window, adapter_id, facts);
         Err("Native browser is currently supported on Windows only".into())
@@ -173,7 +179,15 @@ pub async fn browser_command(
         })
         .await
     }
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        dispatch(window, move |native| {
+            let facts = surface::wry_owner::session_channel(&adapter_id)?;
+            surface::wry_owner::command(native, command, facts)
+        })
+        .await
+    }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     {
         let _ = (window, adapter_id, command);
         Err("Native browser is currently supported on Windows only".into())
@@ -187,6 +201,8 @@ pub async fn browser_control(window: WebviewWindow, operation: serde_json::Value
     trusted(&window)?;
     #[cfg(windows)]
     { automation::control(window, operation).await }
-    #[cfg(not(windows))]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    { let _ = window; surface::wry_owner::control(operation) }
+    #[cfg(not(any(windows, target_os = "macos", target_os = "linux")))]
     { let _ = operation; Err("Native browser control is unavailable on this platform".into()) }
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 
+import { PERMISSION_MODES, PermissionChoice, permissionModeOf } from "@agent-harness/app/features/chat/PermissionMode";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -9,6 +10,8 @@ import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Do
 
 // The permission selector of the composer: one choice for how the session's approvals are answered, kept in its settings and remembered for the next session.
 
+const [ASK, AUTO, FULL] = PERMISSION_MODES;
+const labelOf = (choice: PermissionChoice): string => permissionModeOf(choice).label;
 const KEY = "agent-harness.permission-mode";
 const trigger = (form: ReturnType<typeof within>) => form.getByRole("button", { name: /^Permissions:/ });
 const shownChoice = (form: ReturnType<typeof within>): string => trigger(form).getAttribute("aria-label")!.replace("Permissions: ", "");
@@ -35,22 +38,34 @@ export function permissionTests(): void {
   });
 
   describe("the permission selector", () => {
-    test("lists the four choices, and a session starts with Ask for approval", async () => {
+    test("lists exactly three choices, a session starts with Always ask, and the trigger shows the mode name", async () => {
       const ui = await chat(false);
-      expect(shownChoice(ui.form)).toBe("Ask for approval");
-      expect(trigger(ui.form).textContent).toBe("");
+      expect(shownChoice(ui.form)).toBe(ASK!.label);
+      expect(trigger(ui.form).textContent).toBe(ASK!.label);
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));
-      expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(["Ask for approval", "Accept edits", "Approve for me", "Full access"]);
+      expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(PERMISSION_MODES.map((mode) => mode.label));
     });
 
-    test.each(["Ask for approval", "Accept edits", "Approve for me", "Full access"])("with %s selected the trigger is an icon only and only its row shows the check mark", async (label) => {
+    test.each(PERMISSION_MODES.map((mode) => [mode.label, mode.tooltip]))("the item %s shows its tooltip on hover or focus and names it as its description", async (label, tooltip) => {
       const ui = await chat(false);
-      if (label !== "Ask for approval") {
+      fireEvent.click(trigger(ui.form));
+      const menu = await waitFor(() => body().getByRole("menu"));
+      const item = within(menu).getByRole("menuitemradio", { name: label });
+      expect(document.getElementById(item.getAttribute("aria-describedby")!)?.textContent).toBe(tooltip);
+      fireEvent.pointerEnter(item, { pointerType: "mouse" });
+      fireEvent.mouseEnter(item);
+      fireEvent.focus(item);
+      await waitFor(() => expect(document.body.querySelector("[data-slot=tooltip-content]")?.textContent).toBe(tooltip));
+    });
+
+    test.each(PERMISSION_MODES.map((mode) => [mode.label, mode.id]))("with %s selected the trigger names it and only its row shows the check mark", async (label, id) => {
+      const ui = await chat(false);
+      if (id !== PermissionChoice.Ask) {
         await pick(ui.form, label);
         await waitFor(() => expect(shownChoice(ui.form)).toBe(label));
       }
-      expect(trigger(ui.form).textContent).toBe("");
+      expect(trigger(ui.form).textContent).toBe(label);
       expect(trigger(ui.form).querySelector("svg")).not.toBeNull();
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));
@@ -61,9 +76,8 @@ export function permissionTests(): void {
     });
 
     test.each([
-      ["Accept edits", "accept_edits", "manual", ["write_file", "edit_file", "move_file", "bash:inside_folder"]],
-      ["Approve for me", "approve_for_me", "auto", []],
-      ["Full access", "full_access", "bypass_permissions", []],
+      [labelOf(PermissionChoice.AutoDecide), "auto_decide", "auto", []],
+      [labelOf(PermissionChoice.FullAccess), "full_access", "bypass_permissions", []],
     ])("choosing %s writes the session's permissions and the app remembers it", async (label, choice, mode, allow) => {
       const ui = await chat(false);
       await pick(ui.form, label);
@@ -73,18 +87,31 @@ export function permissionTests(): void {
       expect(window.localStorage.getItem(KEY)).toBe(choice);
     });
 
-    test("going back to Ask for approval replaces the allow list", async () => {
+    test("going back to Always ask replaces the mode", async () => {
       const ui = await chat(false);
-      await pick(ui.form, "Accept edits");
-      await waitFor(() => expect(shownChoice(ui.form)).toBe("Accept edits"));
-      await pick(ui.form, "Ask for approval");
-      await waitFor(() => expect(shownChoice(ui.form)).toBe("Ask for approval"));
+      await pick(ui.form, labelOf(PermissionChoice.AutoDecide));
+      await waitFor(() => expect(shownChoice(ui.form)).toBe(labelOf(PermissionChoice.AutoDecide)));
+      await pick(ui.form, labelOf(PermissionChoice.Ask));
+      await waitFor(() => expect(shownChoice(ui.form)).toBe(labelOf(PermissionChoice.Ask)));
       expect(permissionsIn((await settingsOf(ui.client, ui.sessionId)).config)).toEqual({ mode: "manual", allow: [] });
+    });
+
+    test.each([
+      ["accept_edits", PermissionChoice.Ask],
+      ["approve_for_me", PermissionChoice.AutoDecide],
+    ])("an old app's stored %s is migrated when the landing reads it", async (old, choice) => {
+      window.localStorage.setItem(KEY, old);
+      const demo = createDemoBackend({ validate: true });
+      const connection: Connection = { mode: "demo", client: demo.client, label: "Demo", dispose: () => demo.client.close() };
+      window.location.hash = "#/sessions";
+      const view = render(<App connection={connection} />);
+      const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
+      expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(choice));
     });
 
     test("Full access reads as a warning", async () => {
       const ui = await chat(false);
-      await pick(ui.form, "Full access");
+      await pick(ui.form, labelOf(PermissionChoice.FullAccess));
       await waitFor(() => expect(trigger(ui.form).className).toContain("text-amber"));
     });
 
@@ -95,7 +122,7 @@ export function permissionTests(): void {
       window.location.hash = `#/sessions/${ui.sessionId}`;
       const view = render(<App connection={connectionOf(ui.client)} />);
       const box = await waitFor(() => view.getByLabelText("Message"));
-      await waitFor(() => expect(shownChoice(within(box.closest("form")!))).toBe("Approve for me"));
+      await waitFor(() => expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.AutoDecide)));
     });
 
     test("a new session starts with the last choice, and the landing shows it", async () => {
@@ -105,7 +132,7 @@ export function permissionTests(): void {
       window.location.hash = "#/sessions";
       const view = render(<App connection={connection} />);
       const box = await waitFor(() => view.getByLabelText("Message") as HTMLTextAreaElement);
-      expect(shownChoice(within(box.closest("form")!))).toBe("Full access");
+      expect(shownChoice(within(box.closest("form")!))).toBe(labelOf(PermissionChoice.FullAccess));
       type(box, "hello");
       press(box, {});
       const created = await waitFor(async () => {

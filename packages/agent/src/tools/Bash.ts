@@ -28,7 +28,7 @@ import type { Workspace } from "./FilePaths";
  *
  * **It is not path-guarded, and it is not a sandbox.** The folder guard stops the cwd, not the command: a shell can read and write any path the
  * process can, and `cd ..` is a command. What stands between a command and the machine is the approval (`classifyCommand`: read-only commands run unasked,
- * the rest ask, except in "Accept edits": a command whose every write is inside the session's folder, `ShellWrites.ts`), the command rules (`denyCommands`), the environment without secrets, and the folder a call starts in.
+ * the rest ask, except in the retired "Accept edits" mode (the `bash:inside_folder` allow rule): a command whose every write is inside the session's folder, `ShellWrites.ts`), the command rules (`denyCommands`), the environment without secrets, and the folder a call starts in.
  */
 
 /** The code of the refusal of a `workdir` in the linked checkout of a repo the session's task folder holds. */

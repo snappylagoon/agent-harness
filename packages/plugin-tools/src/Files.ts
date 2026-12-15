@@ -28,7 +28,6 @@ export type FileToolOptions = z.input<typeof FileToolOptionsSchema>;
 /** The storage seam as this plugin uses it: a unit of work, and whether each unit has a connection of its own. */
 interface IStorageSeam {
   unitOfWork(): Promise<Awaited<ReturnType<FileToolsInit["open"]>>["uow"]>;
-  readonly capabilities?: { readonly concurrentUnits?: boolean };
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -48,7 +47,7 @@ export default definePlugin<FileToolOptions>({
     const open: FileToolsInit["open"] = async () => {
       const storage = storageOf(ctx);
       const uow = await storage.unitOfWork();
-      return { uow, release: async () => (storage.capabilities?.concurrentUnits === true ? await uow.commit() : undefined) };
+      return { uow, release: async () => await uow.commit() };
     };
     const runtimes = fileTools({
       open,

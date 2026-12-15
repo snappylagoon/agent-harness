@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { Service, bootHarness } from "@agent-harness/kernel";
+import { Service, UI_CONTRACT, bootHarness } from "@agent-harness/kernel";
 import type { IKernel, IVersionRecordOptions } from "@agent-harness/kernel";
 import { restoreSnapshot } from "@agent-harness/plugin-ui/Store";
 import { scaffoldManifest } from "@agent-harness/plugin-ui/Tools";
@@ -155,7 +155,7 @@ describe("the ui plugin tools", () => {
     const path = join(folder, "ui.plugin.json");
     writeFileSync(path, readFileSync(path, "utf8").replace('"contract": 1', '"contract": 99'));
     const result = await answer("ui_plugin_install", { folder });
-    expect(result).toMatchObject({ application: "failed", refusal: { code: "incompatible", unmet: { contract: { need: 99, have: 6 } } } });
+    expect(result).toMatchObject({ application: "failed", refusal: { code: "incompatible", unmet: { contract: { need: 99, have: UI_CONTRACT } } } });
     expect(existsSync(join(live, "acme"))).toBe(false);
     expect(versions().kept).toHaveLength(0);
   });

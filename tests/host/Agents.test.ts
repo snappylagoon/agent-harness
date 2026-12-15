@@ -66,6 +66,7 @@ describe("agents.list and agents.get", () => {
       ["orchestrator", "shipped", false],
       ["researcher", "shipped", false],
       ["reviewer", "shipped", false],
+      ["web-researcher", "shipped", false],
     ]);
   });
 
@@ -100,7 +101,7 @@ describe("agents.save, agents.delete, agents.import and agents.export", () => {
     const host = await open();
     expect((await host.saveAgent({ yaml: yamlOf("fresh") })).agent).toMatchObject({ id: "fresh", origin: "user", canEdit: true });
     await host.saveAgent({ definition: { version: 1, agent: "from-object", description: "d", instructions: "i" } });
-    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "explorer", "fresh", "from-object", "mixed", "orchestrator", "researcher", "reviewer"]);
+    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "explorer", "fresh", "from-object", "mixed", "orchestrator", "researcher", "reviewer", "web-researcher"]);
   });
 
   test.each([
@@ -118,9 +119,9 @@ describe("agents.save, agents.delete, agents.import and agents.export", () => {
   test("an update with a new name renames the file, and a delete removes it", async () => {
     const host = await open();
     await host.saveAgent({ yaml: yamlOf("renamed"), agentId: "mixed" });
-    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "explorer", "orchestrator", "renamed", "researcher", "reviewer"]);
+    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "explorer", "orchestrator", "renamed", "researcher", "reviewer", "web-researcher"]);
     await host.deleteAgent("renamed");
-    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "explorer", "orchestrator", "researcher", "reviewer"]);
+    expect(host.listAgents().items.map((one) => one.id)).toEqual(["builder", "code-reviewer", "explorer", "orchestrator", "researcher", "reviewer", "web-researcher"]);
   });
 
   test("import reports what is missing and writes nothing until asked", async () => {

@@ -478,7 +478,7 @@ export function screenTests(): void {
         const ui = open("#/settings");
         await waitFor(() => ui.view.getByRole("tab", { name: "Skills" }));
         // the demo plugin's tab comes after the built-in ones, once the host's list has arrived
-        await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Prompts", "Tools", "MCP servers", "Skills", "Agents", "Projects", "Plugins", "Extensions", "Folders", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]));
+        await waitFor(() => expect(ui.view.getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "MCP servers", "Agents", "Projects", "Plugins", "Extensions", "Folders", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]));
       });
 
       test("without operator rights the operator sections are not there at all", async () => {
@@ -547,7 +547,7 @@ export function screenTests(): void {
         const ui = open("#/settings?tab=tools");
         const list = await waitFor(() => ui.view.getByRole("tablist", { name: "Settings" }));
         await waitFor(() => within(list).getByRole("tab", { name: "Folders" }));
-        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Prompts", "Tools", "MCP servers", "Skills", "Agents", "Projects", "Plugins", "Extensions", "Folders", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]);
+        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Skills", "Prompts", "Tools", "MCP servers", "Agents", "Projects", "Plugins", "Extensions", "Folders", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]);
         expect(["General", "Capabilities", "Extensibility", "Data", "This app", "Extensions"].every((group) => list.textContent!.includes(group))).toBe(true);
         // no session list and no icon bar: the page has its own sidebar
         expect(ui.view.queryByLabelText("Search session list")).toBeNull();

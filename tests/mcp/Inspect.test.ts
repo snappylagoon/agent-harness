@@ -90,7 +90,7 @@ describe("tools.get", () => {
   test("gives a built-in tool's input schema, and no output schema (it returns text)", async () => {
     const host = await open();
     const tool = await host.getTool("read_file");
-    expect(tool).toMatchObject({ name: "read_file", access: "read", server: null, outputSchema: null, workspace: null, groups: ["access:read", "plugin:builtin"] });
+    expect(tool).toMatchObject({ name: "read_file", access: "read", server: null, outputSchema: null, workspace: null, groups: ["topic:files"] });
     expect(tool.inputSchema).toMatchObject({ type: "object", properties: { path: { type: "string" } }, required: ["path"] });
   });
 

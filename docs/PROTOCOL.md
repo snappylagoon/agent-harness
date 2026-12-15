@@ -95,7 +95,7 @@ Error codes (in `AiErrorCode` and the error table): `terminal_not_found` (404), 
 
 ## Tool groups
 
-The `tool_groups.*` methods (catalogue 4.29, docs/TOOL_GROUPS.md): `tool_groups.list` (`GET /tool-groups`, any caller; `session_id` optional) answers the derived groups (`plugin:<id>`, `mcp:<server>`, `access:read`, `access:write`) and the custom ones, each with `member_count`, `enabled_count`, `tokens` and its resolved `tools`; `tool_groups.put` (`PUT /tool-groups`, `config:admin`) creates or replaces a custom group (`group_id` to replace, else the slug of `name`); `tool_groups.delete` (`DELETE /tool-groups/{group_id}`, `config:admin`). Error codes: `tool_group_not_found` (404), `tool_group_name_taken` (409), `tool_group_derived` (422).
+The `tool_groups.*` methods (catalogue 4.29, docs/TOOL_GROUPS.md): `tool_groups.list` (`GET /tool-groups`, any caller; `session_id` optional) answers the derived groups (`topic:<what a tool is for>`, `mcp:<server>`) and the custom ones, each with `member_count`, `enabled_count`, `tokens` and its resolved `tools`; `tool_groups.put` (`PUT /tool-groups`, `config:admin`) creates or replaces a custom group (`group_id` to replace, else the slug of `name`); `tool_groups.delete` (`DELETE /tool-groups/{group_id}`, `config:admin`). Error codes: `tool_group_not_found` (404), `tool_group_name_taken` (409), `tool_group_derived` (422).
 
 ## Version history
 

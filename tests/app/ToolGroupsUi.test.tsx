@@ -8,7 +8,7 @@ import { QueryClientProvider, createQueryClient } from "@agent-harness/app/clien
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { ToolGroupEditorDialog } from "@agent-harness/app/features/settings/ToolGroupEditorDialog";
 import type { GroupDraft } from "@agent-harness/app/features/settings/ToolGroupEditor";
-import { ToolGroupAccessId, ToolGroupPrefix } from "../../packages/core/src/ToolGroups";
+import { ToolGroupPrefix, ToolTopic } from "../../packages/core/src/ToolGroups";
 
 
 // The Tools tab with tool groups (docs/TOOL_GROUPS.md, "Tools tab") on the demo world: the grouped list, the switcher, folding a section, and the editor dialog.
@@ -38,43 +38,40 @@ function fill(name: string, pattern: string): void {
   fireEvent.click(body().getByRole("button", { name: "Add pattern" }));
 }
 
+const topic = (one: ToolTopic): string => `${ToolGroupPrefix.Topic}${one}`;
+
 describe("the grouped Tools tab", () => {
   test.each([
-    [ToolGroupAccessId.Read, "2 / 2 enabled"],
-    [ToolGroupAccessId.Write, "2 / 2 enabled"],
-    [`${ToolGroupPrefix.Plugin}builtin`, "4 / 4 enabled"],
+    [topic(ToolTopic.Shell), "1 / 1 enabled"],
+    [topic(ToolTopic.Utilities), "1 / 1 enabled"],
+    [topic(ToolTopic.Other), "2 / 2 enabled"],
   ])("the section %s says %s in its heading", async (id, count) => {
     const ui = await open();
     expect(section(ui.region, id).querySelector("[data-slot=group-count]")!.textContent).toContain(count);
   });
 
-  test("a tool in several groups is listed under each", async () => {
-    const ui = await open();
-    expect(ui.region.querySelectorAll("[data-tool=bash]").length).toBe(2);
-  });
-
   test("the switcher narrows the list to one group", async () => {
     const ui = await open();
-    fireEvent.change(within(ui.region).getByLabelText("Group"), { target: { value: ToolGroupAccessId.Read } });
+    fireEvent.change(within(ui.region).getByLabelText("Group"), { target: { value: topic(ToolTopic.Utilities) } });
     await waitFor(() => expect(ui.region.querySelectorAll("[data-group]").length).toBe(1));
     expect(ui.region.querySelector("[data-tool=bash]")).toBeNull();
-    expect(ui.region.querySelector("[data-tool=lookup]")).not.toBeNull();
+    expect(ui.region.querySelector("[data-tool=current_time]")).not.toBeNull();
   });
 
   test("a heading folds its section and opens it again", async () => {
     const ui = await open();
-    const head = within(section(ui.region, ToolGroupAccessId.Read)).getByRole("button", { name: /^Read/ });
+    const head = within(section(ui.region, topic(ToolTopic.Utilities))).getByRole("button", { name: /^Utilities/ });
     expect(head.getAttribute("aria-expanded")).toBe("true");
     fireEvent.click(head);
     expect(head.getAttribute("aria-expanded")).toBe("false");
-    expect(section(ui.region, ToolGroupAccessId.Read).querySelector("[data-tool]")).toBeNull();
+    expect(section(ui.region, topic(ToolTopic.Utilities)).querySelector("[data-tool]")).toBeNull();
     fireEvent.click(head);
-    expect(section(ui.region, ToolGroupAccessId.Read).querySelector("[data-tool]")).not.toBeNull();
+    expect(section(ui.region, topic(ToolTopic.Utilities)).querySelector("[data-tool]")).not.toBeNull();
   });
 
   test("a derived group has no Edit or Delete", async () => {
     const ui = await open();
-    expect(within(section(ui.region, ToolGroupAccessId.Read)).queryByRole("button", { name: /^(Edit|Delete)/ })).toBeNull();
+    expect(within(section(ui.region, topic(ToolTopic.Utilities))).queryByRole("button", { name: /^(Edit|Delete)/ })).toBeNull();
   });
 });
 
@@ -130,7 +127,7 @@ describe("the editor dialog by itself", () => {
     await waitFor(() => body().getByRole("dialog"));
     return { rerender: (props: { current: GroupDraft | null; tools: string[] }) => view.rerender(page(props)) };
   };
-  const derived: GroupDraft = { id: `${ToolGroupPrefix.Plugin}builtin`, name: "builtin", description: "", members: ["bash"] };
+  const derived: GroupDraft = { id: topic(ToolTopic.Shell), name: "Shell", description: "", members: ["bash"] };
   const own: GroupDraft = { id: "mine", name: "Mine", description: "", members: ["bash"] };
 
   test("a derived id is refused with the host's message", async () => {

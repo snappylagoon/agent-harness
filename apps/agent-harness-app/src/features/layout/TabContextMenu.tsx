@@ -1,4 +1,4 @@
-import { ChevronRightIcon, CopyIcon, ExternalLinkIcon, PencilIcon, PinIcon, PinOffIcon, SquareSplitHorizontalIcon, SquareTerminalIcon, XIcon, ListXIcon } from "lucide-react";
+import { CopyIcon, ExternalLinkIcon, PencilIcon, PinIcon, PinOffIcon, SquareSplitHorizontalIcon, SquareTerminalIcon, XIcon, ListXIcon } from "lucide-react";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -23,12 +23,11 @@ export function TabContextMenu({ doc, paneId, point, update, onRename, onClose }
   return (
     <DropdownMenu open={point !== null} onOpenChange={(open) => (open ? undefined : onClose())}>
       {point === null ? null : (
-        <DropdownMenuContent aria-label="Tab" anchor={virtualAnchor(point)} side="bottom" align="start" sideOffset={0} className="w-56">
+        <DropdownMenuContent aria-label="Tab" anchor={virtualAnchor(point)} side="bottom" align="start" sideOffset={0} className="w-60">
           <DropdownMenuSub>
             <DropdownMenuSubTrigger {...reason(model.split)}>
               <SquareSplitHorizontalIcon aria-hidden="true" />
               Move Tab to Split
-              <ChevronRightIcon className="ml-auto" aria-hidden="true" />
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent>
               {SPLIT_DIRECTIONS.map(([direction, label]) => (
@@ -55,7 +54,7 @@ export function TabContextMenu({ doc, paneId, point, update, onRename, onClose }
           <DropdownMenuSeparator />
           <div role="group" aria-label="Tab Color" className="px-2 py-1.5">
             <p className="mb-1.5 text-xs font-medium text-muted-foreground">Tab Color</p>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2 p-0.5">
               <button type="button" role="menuitemradio" aria-checked={model.color === null} aria-label="No color" onClick={() => { update((current) => setTabColor(current, paneId, null)); onClose(); }} className="relative size-5 rounded-full border-2 border-border outline-none after:absolute after:inset-x-0 after:top-1/2 after:h-px after:-rotate-45 after:bg-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground/60" />
               {TAB_COLORS.map((color) => (
                 <button key={color} type="button" role="menuitemradio" aria-checked={model.color === color} aria-label={color} onClick={() => { update((current) => setTabColor(current, paneId, color)); onClose(); }} style={{ backgroundColor: TAB_COLOR_PAINT[color] }} className="size-5 rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50 aria-checked:ring-2 aria-checked:ring-foreground/60 aria-checked:ring-offset-1 aria-checked:ring-offset-popover" />

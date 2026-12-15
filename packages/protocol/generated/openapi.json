@@ -52828,7 +52828,7 @@
     "/api/v1/harness/notifications/settings": {
       "get": {
         "operationId": "notifications_settings_get",
-        "summary": "The notification preferences: per kind and per channel, on or off",
+        "summary": "The caller's notification preferences: per kind and per channel, on or off",
         "tags": [
           "notifications"
         ],
@@ -52943,7 +52943,7 @@
       },
       "put": {
         "operationId": "notifications_settings_set",
-        "summary": "Change the notification preferences (what is not named keeps its value); answers the whole set",
+        "summary": "Change the caller's notification preferences (what is not named keeps its value); answers the whole set",
         "tags": [
           "notifications"
         ],

@@ -114,3 +114,47 @@ describe("seen, dismiss and settings", () => {
     await rpc("notifications.settings.set", { preferences: { approval_needed: { inbox: true, os: true } } });
   });
 });
+
+describe("per person", () => {
+  type Prefs = { preferences: Record<string, Record<string, boolean>> };
+  const set = (caller: typeof ANN, preferences: Record<string, Record<string, boolean>>) => rpc<Prefs>("notifications.settings.set", { preferences }, caller);
+
+  test("a person's preferences do not change another's delivery", async () => {
+    await set(BOB, { approval_needed: { inbox: false, os: false } });
+    expect((await rpc<Prefs>("notifications.settings.get", {}, BOB)).preferences["approval_needed"]).toMatchObject({ inbox: false });
+    expect((await rpc<Prefs>("notifications.settings.get", {}, ANN)).preferences["approval_needed"]).toMatchObject({ inbox: true });
+    const annSession = await sessionOf(ANN);
+    expect((await waiting(annSession)).created).toHaveLength(1);
+    const bobSession = await sessionOf(BOB);
+    expect((await waiting(bobSession)).created).toHaveLength(0);
+    await set(BOB, { approval_needed: { inbox: true, os: true } });
+  });
+
+  test("marking seen by one person leaves the other's inbox unseen", async () => {
+    const sessionId = await sessionOf(ANN);
+    await waiting(sessionId);
+    await rpc("notifications.mark_seen", { all: true }, ANN);
+    expect((await list({}, ANN)).unseen_count).toBe(0);
+    const bobSession = await sessionOf(BOB);
+    await waiting(bobSession);
+    expect((await list({}, BOB)).unseen_count).toBeGreaterThan(0);
+    await rpc("notifications.mark_seen", { all: true }, ANN);
+    expect((await list({}, BOB)).unseen_count).toBeGreaterThan(0);
+  });
+
+  test("issue.assigned notifies the assignee and not the actor", async () => {
+    const projectId = (await running.host.createProject({ caller: ANN, name: "Board" })).project.id;
+    const bus = await running.host.bus();
+    const start = await bus.head();
+    const issue = await rpc<{ id: string }>("issues.create", { title: "Fix it", project_id: projectId }, ANN);
+    await rpc("issues.update", { issue_id: issue.id, assignee: { kind: "person", ref: BOB.id } }, ANN);
+    const deadline = Date.now() + 4000;
+    while ((await list({}, BOB)).items.every((item) => item.kind !== "issue_assigned") && Date.now() < deadline) {
+      await Bun.sleep(25);
+    }
+    expect((await list({}, BOB)).items.filter((item) => item.kind === "issue_assigned")).toHaveLength(1);
+    expect((await list({}, ANN)).items.some((item) => item.kind === "issue_assigned")).toBe(false);
+    const created = (await bus.read([EventType.NotificationCreated], start, 100)).events.filter((entry) => entry.data["kind"] === "issue_assigned");
+    expect(created.map((entry) => entry.data["recipient_id"])).toEqual([BOB.id]);
+  });
+});

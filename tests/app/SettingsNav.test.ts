@@ -73,3 +73,12 @@ describe("the Back link of the settings sidebar", () => {
     expect(link).not.toContain("shrink-0");
   });
 });
+
+describe("the title row of a management page", () => {
+  test("is inset by the same 4px as the surface below it (.headed-surface), so the title lines up with the surface's border", () => {
+    const page = readFileSync(new URL("../../apps/agent-harness-app/src/features/settings/ManagementPage.tsx", import.meta.url), "utf8");
+    const css = readFileSync(new URL("../../apps/agent-harness-app/src/layout/shell-surfaces.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.headed-surface\s*\{\s*margin:\s*0 4px 8px;/);
+    expect(page.slice(page.indexOf("<header"), page.indexOf(">", page.indexOf("<header")))).toContain("px-1");
+  });
+});

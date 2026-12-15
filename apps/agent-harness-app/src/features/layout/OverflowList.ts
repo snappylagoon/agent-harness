@@ -6,6 +6,8 @@
 //   Open --ArrowDown / ArrowUp / Home / End--> Open(row: n')   Open --Enter on a row--> Closed (the library activates the tab)
 //   Open --Escape, outside pointer, a row picked, resize--> Closed (the library removes the list; the observer below sees it)
 
+import { STRIP, measureStrip, setStripMode, stripModeOf } from "./TabStripFit";
+
 export const OVERFLOW = { trigger: ".dv-tabs-overflow-dropdown-root", list: ".dv-tabs-overflow-container", rows: ".dv-tab", popover: ".dv-popover-anchor" } as const;
 
 export const NO_ROW = -1;
@@ -135,18 +137,31 @@ export function bindOverflowList(root: HTMLElement, hooks: OverflowHooks): () =>
   };
   const tagAll = (): void => root.querySelectorAll(OVERFLOW.trigger).forEach(tag);
   const watch = new MutationObserver((changes) => {
+    refit();
     for (const change of changes) {
       for (const node of change.addedNodes) {
         if (node instanceof Element && (node.matches(OVERFLOW.trigger) || node.querySelector(OVERFLOW.trigger) !== null)) tagAll();
       }
     }
   });
+  // The same watch measures each strip for the "+" (`TabStripFit.ts`): a tab or an action added or removed, or a strip, its tab list or a tab resized, may change whether the tabs fit.
+  const sizes = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => refit());
+  const refit = (): void => {
+    root.querySelectorAll<HTMLElement>(STRIP.strip).forEach((strip) => {
+      sizes?.observe(strip);
+      strip.querySelectorAll(`${STRIP.tabs}, ${STRIP.tabs} > *`).forEach((part) => sizes?.observe(part));
+      const measure = measureStrip(strip);
+      if (measure !== null) setStripMode(strip, stripModeOf(measure));
+    });
+  };
   watch.observe(root, { childList: true, subtree: true });
   tagAll();
+  refit();
   root.addEventListener("click", onClick, true);
   root.addEventListener("keydown", onKeyDown);
   return () => {
     watch.disconnect();
+    sizes?.disconnect();
     popoverWatch?.disconnect();
     root.removeEventListener("click", onClick, true);
     root.removeEventListener("keydown", onKeyDown);

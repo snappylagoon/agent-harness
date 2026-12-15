@@ -1,12 +1,40 @@
+import { assertNever } from "@agent-harness/client-sdk";
+import { FileIcon, FolderIcon } from "lucide-react";
+
 import { Badge } from "@/components/ui/badge";
 import { KIND_LABEL, RowKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 
 // One row of a picker or of a "+" menu list: the name (`/name` or `$name`) with the argument hint, the description, and the badges: asks first,
 // untrusted (a command of the working folder), where it came from, and what kind it is. A row that cannot be chosen also says why, for a screen reader.
+// A file or folder of `@` is an icon, the name and the folder it is in, without badges.
 
 export function RowView({ row }: { row: PickerRow }) {
-  const prefix = row.kind === RowKind.Command ? "/" : "$";
+  switch (row.kind) {
+    case RowKind.Command:
+      return <NameRow row={row} prefix="/" />;
+    case RowKind.Skill:
+      return <NameRow row={row} prefix="$" />;
+    case RowKind.File:
+    case RowKind.Folder:
+      return <PathRow row={row} />;
+    default:
+      return assertNever(row.kind, "row kind");
+  }
+}
+
+function PathRow({ row }: { row: PickerRow }) {
+  const Icon = row.kind === RowKind.Folder ? FolderIcon : FileIcon;
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2">
+      <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+      <span className="truncate text-sm font-medium">{row.name}</span>
+      {row.description === "" ? null : <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">{row.description}</span>}
+    </span>
+  );
+}
+
+function NameRow({ row, prefix }: { row: PickerRow; prefix: string }) {
   return (
     <>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">

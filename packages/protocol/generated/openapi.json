@@ -95,6 +95,9 @@
       "name": "mcp"
     },
     {
+      "name": "tool_groups"
+    },
+    {
       "name": "traces"
     },
     {
@@ -35712,7 +35715,7 @@
     "/api/v1/harness/skills": {
       "get": {
         "operationId": "skills_list",
-        "summary": "The skills mounted: name, description, loading, the plugin, the inputs",
+        "summary": "The skills mounted: name, description, loading, the plugin, the inputs, and how many tools they refer to and how many of those are broken (in the session, with `session_id`)",
         "tags": [
           "skills"
         ],
@@ -35723,6 +35726,16 @@
         "x-host-status": "NEW",
         "x-idempotent": true,
         "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "With a session: what is on in it, and what the caller may do there; the caller needs to view it",
+              "type": "string",
+              "minLength": 1
+            }
+          },
           {
             "$ref": "#/components/parameters/ProtocolVersionHeader"
           }
@@ -35787,6 +35800,16 @@
                               "editable": {
                                 "type": "boolean",
                                 "description": "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit"
+                              },
+                              "reference_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)"
+                              },
+                              "broken_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many of them are not `found`: disabled, missing or ambiguous"
                               }
                             },
                             "required": [
@@ -35796,7 +35819,9 @@
                               "plugin",
                               "inputs",
                               "origin",
-                              "editable"
+                              "editable",
+                              "reference_count",
+                              "broken_count"
                             ],
                             "additionalProperties": false
                           }
@@ -35862,6 +35887,19 @@
               "forbidden_scope"
             ]
           },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
           "500": {
             "description": "Error: internal_error",
             "content": {
@@ -35900,6 +35938,16 @@
               "type": "string",
               "minLength": 1,
               "description": "The skill's name, as `skills.list` gives it"
+            }
+          },
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "With a session: what is on in it, and what the caller may do there; the caller needs to view it",
+              "type": "string",
+              "minLength": 1
             }
           },
           {
@@ -35965,6 +36013,16 @@
                               "type": "boolean",
                               "description": "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit"
                             },
+                            "reference_count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)"
+                            },
+                            "broken_count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "How many of them are not `found`: disabled, missing or ambiguous"
+                            },
                             "body": {
                               "type": "string",
                               "description": "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)"
@@ -35979,6 +36037,110 @@
                                 "type": "string"
                               },
                               "description": "The `allowed-tools` of its front matter: recorded, never a grant"
+                            },
+                            "references": {
+                              "type": "object",
+                              "properties": {
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "description": "A registry id, a bare MCP tool name or a pattern, as the skill writes it"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "declared",
+                                          "detected",
+                                          "own"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "found",
+                                          "disabled",
+                                          "missing",
+                                          "ambiguous"
+                                        ]
+                                      },
+                                      "server": {
+                                        "description": "The MCP server of the tool it resolves to; null for another tool or a pattern",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "plugin": {
+                                        "description": "The plugin that registered the tool it resolves to",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "candidates": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "description": "For `ambiguous`: the registry ids the bare name fits"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "source",
+                                      "status",
+                                      "server",
+                                      "plugin",
+                                      "candidates"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "mcp_servers": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "declared",
+                                          "detected",
+                                          "own"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "found",
+                                          "disabled",
+                                          "missing",
+                                          "ambiguous"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "source",
+                                      "status"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "tools",
+                                "mcp_servers"
+                              ],
+                              "additionalProperties": false,
+                              "description": "What the skill refers to, against the live registry. With a `session_id`, `found` means on in that session and `disabled` off in it; with none, a mounted tool is `found`"
                             }
                           },
                           "required": [
@@ -35989,9 +36151,12 @@
                             "inputs",
                             "origin",
                             "editable",
+                            "reference_count",
+                            "broken_count",
                             "body",
                             "user_invocable",
-                            "allowed_tools"
+                            "allowed_tools",
+                            "references"
                           ],
                           "additionalProperties": false
                         }
@@ -36050,7 +36215,7 @@
             ]
           },
           "404": {
-            "description": "Error: skill_not_found",
+            "description": "Error: session_not_found, skill_not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -36059,6 +36224,7 @@
               }
             },
             "x-error-codes": [
+              "session_not_found",
               "skill_not_found"
             ]
           },
@@ -36203,6 +36369,16 @@
                               "type": "boolean",
                               "description": "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit"
                             },
+                            "reference_count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)"
+                            },
+                            "broken_count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "How many of them are not `found`: disabled, missing or ambiguous"
+                            },
                             "body": {
                               "type": "string",
                               "description": "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)"
@@ -36217,6 +36393,110 @@
                                 "type": "string"
                               },
                               "description": "The `allowed-tools` of its front matter: recorded, never a grant"
+                            },
+                            "references": {
+                              "type": "object",
+                              "properties": {
+                                "tools": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": "string",
+                                        "description": "A registry id, a bare MCP tool name or a pattern, as the skill writes it"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "declared",
+                                          "detected",
+                                          "own"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "found",
+                                          "disabled",
+                                          "missing",
+                                          "ambiguous"
+                                        ]
+                                      },
+                                      "server": {
+                                        "description": "The MCP server of the tool it resolves to; null for another tool or a pattern",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "plugin": {
+                                        "description": "The plugin that registered the tool it resolves to",
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "candidates": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        },
+                                        "description": "For `ambiguous`: the registry ids the bare name fits"
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "source",
+                                      "status",
+                                      "server",
+                                      "plugin",
+                                      "candidates"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "mcp_servers": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "object",
+                                    "properties": {
+                                      "id": {
+                                        "type": "string"
+                                      },
+                                      "source": {
+                                        "type": "string",
+                                        "enum": [
+                                          "declared",
+                                          "detected",
+                                          "own"
+                                        ]
+                                      },
+                                      "status": {
+                                        "type": "string",
+                                        "enum": [
+                                          "found",
+                                          "disabled",
+                                          "missing",
+                                          "ambiguous"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "id",
+                                      "source",
+                                      "status"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                }
+                              },
+                              "required": [
+                                "tools",
+                                "mcp_servers"
+                              ],
+                              "additionalProperties": false,
+                              "description": "What the skill refers to, against the live registry. With a `session_id`, `found` means on in that session and `disabled` off in it; with none, a mounted tool is `found`"
                             }
                           },
                           "required": [
@@ -36227,9 +36507,12 @@
                             "inputs",
                             "origin",
                             "editable",
+                            "reference_count",
+                            "broken_count",
                             "body",
                             "user_invocable",
-                            "allowed_tools"
+                            "allowed_tools",
+                            "references"
                           ],
                           "additionalProperties": false
                         },
@@ -36545,7 +36828,7 @@
     "/api/v1/harness/tools/{name}": {
       "get": {
         "operationId": "tools_get",
-        "summary": "One tool in full: its description, access, and the JSON Schemas of its input and its result",
+        "summary": "One tool in full: its description, access, the JSON Schemas of its input and its result, and the skills that refer to it",
         "tags": [
           "tools"
         ],
@@ -36629,6 +36912,13 @@
                               "minimum": 0,
                               "description": "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request"
                             },
+                            "groups": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
+                            },
                             "input_schema": {
                               "type": "object",
                               "propertyNames": {
@@ -36651,6 +36941,13 @@
                                 }
                               ],
                               "description": "The JSON Schema of the structured result, when the tool declares one (an MCP server may); null: it returns text"
+                            },
+                            "used_by_skills": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The skills that refer to the tool, declared in `allowed-tools` or detected in the body (no session scope)"
                             }
                           },
                           "required": [
@@ -36662,8 +36959,10 @@
                             "plugin",
                             "server",
                             "tokens",
+                            "groups",
                             "input_schema",
-                            "output_schema"
+                            "output_schema",
+                            "used_by_skills"
                           ],
                           "additionalProperties": false
                         }
@@ -36838,6 +37137,13 @@
                                 "type": "integer",
                                 "minimum": 0,
                                 "description": "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request"
+                              },
+                              "groups": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
                               }
                             },
                             "required": [
@@ -36848,7 +37154,8 @@
                               "workspace",
                               "plugin",
                               "server",
-                              "tokens"
+                              "tokens",
+                              "groups"
                             ],
                             "additionalProperties": false
                           }
@@ -45071,6 +45378,577 @@
             },
             "x-error-codes": [
               "version_record_failed"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/tool-groups": {
+      "get": {
+        "operationId": "tool_groups_list",
+        "summary": "The tool groups, derived (a plugin, an MCP server, read, write) and custom, each resolved against the tools mounted now",
+        "tags": [
+          "tool_groups"
+        ],
+        "x-method": "tool_groups.list",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "With a session: `enabled_count` is for that session's tool list; the caller needs to view it",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "kind": {
+                                "type": "string",
+                                "enum": [
+                                  "derived",
+                                  "custom"
+                                ]
+                              },
+                              "members": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "As written: tool names and shell patterns over tool names (`browser_*`); for a derived group, its tools' names"
+                              },
+                              "member_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many tools the members resolve to now; a name that is not mounted and a pattern that matches nothing add none"
+                              },
+                              "enabled_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "How many of those are enabled: in the session when `session_id` is given, else all of them"
+                              },
+                              "tokens": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "A rough count of the tokens the resolved tools' definitions add to every request"
+                              },
+                              "tools": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "The resolved tool names, in the registry's order"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "description",
+                              "kind",
+                              "members",
+                              "member_count",
+                              "enabled_count",
+                              "tokens",
+                              "tools"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "put": {
+        "operationId": "tool_groups_put",
+        "summary": "Create or replace one custom group (host-wide). Its id is the slug of its name unless `group_id` names the group to replace, which is how a rename keeps the id",
+        "tags": [
+          "tool_groups"
+        ],
+        "x-method": "tool_groups.put",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "group_id": {
+                    "description": "The group to replace; never a derived id. Left out, the id is the slug of `name`",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Unique among the groups"
+                  },
+                  "description": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "members": {
+                    "maxItems": 500,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200
+                    },
+                    "description": "Tool names and shell patterns over tool names; resolved against the registry on every read"
+                  }
+                },
+                "required": [
+                  "name",
+                  "members"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "group": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "kind": {
+                              "type": "string",
+                              "enum": [
+                                "derived",
+                                "custom"
+                              ]
+                            },
+                            "members": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "As written: tool names and shell patterns over tool names (`browser_*`); for a derived group, its tools' names"
+                            },
+                            "member_count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "How many tools the members resolve to now; a name that is not mounted and a pattern that matches nothing add none"
+                            },
+                            "enabled_count": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "How many of those are enabled: in the session when `session_id` is given, else all of them"
+                            },
+                            "tokens": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "description": "A rough count of the tokens the resolved tools' definitions add to every request"
+                            },
+                            "tools": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "The resolved tool names, in the registry's order"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "kind",
+                            "members",
+                            "member_count",
+                            "enabled_count",
+                            "tokens",
+                            "tools"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "group"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "409": {
+            "description": "Error: tool_group_name_taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "tool_group_name_taken"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, tool_group_derived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "tool_group_derived"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/tool-groups/{group_id}": {
+      "delete": {
+        "operationId": "tool_groups_delete",
+        "summary": "Remove one custom group; the tools it named are untouched",
+        "tags": [
+          "tool_groups"
+        ],
+        "x-method": "tool_groups.delete",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "group_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "removed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: tool_group_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "tool_group_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: tool_group_derived",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "tool_group_derived"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
             ]
           }
         }
@@ -55225,6 +56103,9 @@
           "token_revoked",
           "tombstone_lift_forbidden",
           "tombstone_not_found",
+          "tool_group_derived",
+          "tool_group_name_taken",
+          "tool_group_not_found",
           "tool_not_found",
           "trace_not_configured",
           "turn_abandoned",

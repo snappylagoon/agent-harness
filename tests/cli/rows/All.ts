@@ -10,6 +10,7 @@ import { ROWS as QueueRows } from "./Queue.rows";
 import { ROWS as AgentsRows } from "./Agents.rows";
 import { ROWS as SkillsRows } from "./Skills.rows";
 import { ROWS as ToolsRows } from "./Tools.rows";
+import { ROWS as ToolGroupsRows } from "./ToolGroups.rows";
 import { ROWS as McpRows } from "./Mcp.rows";
 import { ROWS as MarketplaceRows } from "./Marketplace.rows";
 import { ROWS as PluginsRows } from "./Plugins.rows";
@@ -44,6 +45,7 @@ export const GROUPS: Record<string, readonly Row[]> = {
   Agents: AgentsRows,
   Skills: SkillsRows,
   Tools: ToolsRows,
+  ToolGroups: ToolGroupsRows,
   Mcp: McpRows,
   Marketplace: MarketplaceRows,
   Plugins: PluginsRows,

@@ -62,6 +62,10 @@ One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array 
 
 Settings, Tools reads `tool_groups.list` and draws the tools as one section per group, with a **Group** switcher, a folding heading (`enabled / member`, tokens) and, for a custom group, Edit and Delete; **New group** and Edit open an editor with a tool picker and a pattern box with a live preview, whose lifecycle is one reducer (`features/settings/ToolGroupEditor.ts`). `tool_groups.changed` refreshes the lists and marks an open draft outdated. Derived groups are read-only. The details are in docs/APP.md ("Tools tab and tool groups").
 
+## Skill references in the app
+
+Settings, Skills marks a skill that has a reference that is not usable with a badge of the count; its inspect dialog lists each tool and MCP server it refers to as a chip with its status and source, linking to the Tools tab (filtered to the name) or the MCP servers tab; a tool shows the skills that name it (**Used by skills**) in the Tools tab and its inspect dialog. See docs/APP.md.
+
 ## Not built
 
 Enabling a whole group in a session (`@group` in an agent's `tools.enabled`, `tool_groups.set_enabled`) and skill references. See docs/specs/2026-12-15-tool-groups-and-skill-references-plan.md.

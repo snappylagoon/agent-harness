@@ -17,7 +17,7 @@ import type { ApprovalAsk } from "./ComposerContextMenuAsk";
 // answer holds, and Approve and Deny. It is a protected surface: no plugin replaces it.
 
 export type ComposerContextMenuApprovalProps = {
-  readonly ask: Pick<ApprovalAsk, "tool" | "input">;
+  readonly ask: Pick<ApprovalAsk, "askId" | "tool" | "input">;
   readonly title?: string;
   readonly description?: string;
   /** Send the answer; a rejection is shown in the card and the choices stay. */

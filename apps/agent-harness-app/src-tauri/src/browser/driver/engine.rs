@@ -12,6 +12,54 @@ pub(crate) mod code {
     pub const STALE_ELEMENT: &str = "stale_element";
     pub const NATIVE_UNAVAILABLE: &str = "native_unavailable";
     pub const MUTATION_OUTCOME_UNKNOWN: &str = "mutation_outcome_unknown";
+    pub const CANCELLED_AFTER_DISPATCH: &str = "cancelled_after_dispatch";
+    pub const INVALID_REQUEST: &str = "invalid_request";
+    pub const UNSUPPORTED_TARGET: &str = "unsupported_target";
+    pub const OCCLUDED: &str = "occluded";
+    pub const NOT_STABLE: &str = "not_stable";
+    pub const NOT_ACTIONABLE: &str = "not_actionable";
+}
+
+/// Failure codes of the in-page driver script, spelled as `BrowserDriverResultCode` in
+/// `packages/protocol/src/BrowserDriverCodes.ts`.
+pub(crate) mod driver_code {
+    pub const STALE_ELEMENT: &str = "stale_element";
+    pub const NOT_FOUND: &str = "not_found";
+    pub const DETACHED: &str = "detached";
+    pub const NOT_VISIBLE: &str = "not_visible";
+    pub const NOT_ENABLED: &str = "not_enabled";
+    pub const OCCLUDED: &str = "occluded";
+    pub const NOT_STABLE: &str = "not_stable";
+    pub const UNSUPPORTED_KIND: &str = "unsupported_kind";
+    pub const INVALID_REQUEST: &str = "invalid_request";
+    pub const TIMEOUT: &str = "timeout";
+    pub const OUTCOME_UNKNOWN: &str = "outcome_unknown";
+    pub const CANCELLED: &str = "cancelled";
+}
+
+/// Mirror of `BROWSER_DRIVER_RESULT_CODE_MAP`: driver code -> (status, receipt code). `None` for an unknown code.
+pub(crate) fn receipt_for_driver_code(driver: &str) -> Option<(ScriptStatus, &'static str)> {
+    use driver_code as d;
+    Some(match driver {
+        d::STALE_ELEMENT | d::NOT_FOUND | d::DETACHED => (ScriptStatus::Refused, code::STALE_ELEMENT),
+        d::NOT_VISIBLE | d::NOT_ENABLED => (ScriptStatus::Refused, code::NOT_ACTIONABLE),
+        d::OCCLUDED => (ScriptStatus::Refused, code::OCCLUDED),
+        d::NOT_STABLE => (ScriptStatus::Refused, code::NOT_STABLE),
+        d::UNSUPPORTED_KIND => (ScriptStatus::Refused, code::UNSUPPORTED_TARGET),
+        d::INVALID_REQUEST => (ScriptStatus::Refused, code::INVALID_REQUEST),
+        d::TIMEOUT | d::OUTCOME_UNKNOWN => (ScriptStatus::Uncertain, code::MUTATION_OUTCOME_UNKNOWN),
+        d::CANCELLED => (ScriptStatus::Uncertain, code::CANCELLED_AFTER_DISPATCH),
+        _ => return None,
+    })
+}
+
+/// Which engine drives a page (protocol `BrowserEngineKind`): `cdp` is the default.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum EngineKind {
+    #[default]
+    Cdp,
+    InPage,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +142,7 @@ pub(crate) struct Observation {
 pub(crate) enum ScriptStatus {
     Ok,
     Refused,
+    Uncertain,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

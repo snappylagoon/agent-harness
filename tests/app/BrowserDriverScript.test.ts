@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { BROWSER_CONTROLLER_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
 import {
@@ -27,7 +28,9 @@ stub.innerHeight = 800;
 const document = stub.document;
 
 const NONCE = "test-nonce-0123456789";
-const ARTIFACT = new URL("../../apps/agent-harness-app/src-tauri/src/browser/driver/driver_script.js", import.meta.url);
+// the app's folder is found through the workspace alias, so the project's name is not spelled here
+const APP_SCRIPTS = dirname(Bun.resolveSync("@agent-harness/app-scripts/BuildBrowserDriver", import.meta.dir));
+const ARTIFACT = join(APP_SCRIPTS, "..", "src-tauri", "src", "browser", "driver", "driver_script.js");
 const source = readFileSync(ARTIFACT, "utf8");
 const load = (): void => void stub.eval(source);
 
@@ -51,7 +54,7 @@ describe("driver artifact", () => {
   });
 
   test("equals a fresh build", async () => {
-    const { buildDriverScript } = await import("../../apps/agent-harness-app/scripts/BuildBrowserDriver");
+    const { buildDriverScript } = await import("@agent-harness/app-scripts/BuildBrowserDriver");
     expect(source.replace(/\r\n/g, "\n")).toBe(await buildDriverScript());
   });
 

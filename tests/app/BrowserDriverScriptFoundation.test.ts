@@ -14,7 +14,8 @@ const { createRefTable, nextRefState, RefEvent, RefPhase } = await import("@/fea
 const { accessibleDescription, accessibleName, implicitRole, roleOf } = await import("@/features/browser/script/Roles");
 const { REDACTED_VALUE, readStates } = await import("@/features/browser/script/States");
 const { hitTarget, isVisible, looksClickable } = await import("@/features/browser/script/Visibility");
-import type { RefEvent, RefState } from "@/features/browser/script/Refs";
+import type { RefState } from "@/features/browser/script/Refs";
+type RefEventName = (typeof RefEvent)[keyof typeof RefEvent];
 
 const html = (markup: string): HTMLElement => {
   document.body.innerHTML = markup;
@@ -179,7 +180,7 @@ describe("refs", () => {
 
   const stale = (code: typeof BrowserDriverResultCode.StaleElement | typeof BrowserDriverResultCode.Detached): RefState => ({ phase: RefPhase.Stale, code });
   const live: RefState = { phase: RefPhase.Live };
-  test.each<[string, RefState, RefEvent, RefState]>([
+  test.each<[string, RefState, RefEventName, RefState]>([
     ["live, navigated", live, RefEvent.Navigated, stale(BrowserDriverResultCode.StaleElement)],
     ["live, disconnected", live, RefEvent.Disconnected, stale(BrowserDriverResultCode.Detached)],
     ["live, collected", live, RefEvent.Collected, { phase: RefPhase.Stale, code: BrowserDriverResultCode.NotFound }],

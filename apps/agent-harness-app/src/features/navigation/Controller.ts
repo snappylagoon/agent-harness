@@ -6,13 +6,14 @@ import { keys } from "../../client/Query";
 import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
 import { closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPane, splitActive } from "../layout/Layout";
+import { openGrid } from "../layout/SplitGrid";
 import { projectTasksPaneId } from "../layout/ProjectTasksIdentity";
 import type { LayoutDoc, LayoutScope } from "../layout/Layout";
 import { getLayout, observeLayouts, relocateSessionPanes, updateLayout } from "../layout/LayoutStore";
 import { rootOf, projectOfRoot } from "../sessions/RootSession";
 import { NavigationEventKind, NavigationPhase, navigationTransition } from "./State";
 import type { NavigationState } from "./State";
-import { CHATS_PATH, GLOBAL_WORKSPACE, PROJECTS_PATH, SessionPlacement, WorkspaceRouteKind, newSessionPath, panePath, parseWorkspaceRoute, sessionPath, workspacePath } from "./Routes";
+import { CHATS_PATH, GLOBAL_WORKSPACE, GRID_PARAM, PROJECTS_PATH, SessionPlacement, WorkspaceRouteKind, newSessionPath, panePath, parseWorkspaceRoute, sessionPath, workspacePath } from "./Routes";
 import type { ParsedWorkspaceRoute, WorkspaceScope } from "./Routes";
 
 const RESUME_KEY = "navigation.last_route";
@@ -144,7 +145,10 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
         applying = true;
         try {
           const { scope, selection } = route;
-          if (selection.kind === "session") {
+          if (selection.kind === "session" && requestParams.get(GRID_PARAM) === "1") {
+            // the sub-agents' split: one region beside the focused chat, laid out as a grid; open chats are focused, not opened again
+            updateLayout(scope, (doc) => openGrid(doc, [{ sessionId: selection.sessionId, title: sessionTitle ?? "Untitled session" }, ...beside.map((extra) => ({ sessionId: extra.sessionId, title: extra.title }))]).doc);
+          } else if (selection.kind === "session") {
             updateLayout(scope, (doc) => {
               if (placement === null || !Object.values(SessionPlacement).some((value) => value === placement) || (requestParams.get("duplicate") !== "1" && Object.values(doc.panes).some((ref) => ref.kind === PaneKind.Chat && ref.sessionId === selection.sessionId))) return openSessionPane(doc, selection.sessionId, { mode: "open-or-activate", title: sessionTitle ?? "Untitled session" });
               const targetDoc = near !== null && doc.panes[near] !== undefined ? focusPane(doc, near) : doc;

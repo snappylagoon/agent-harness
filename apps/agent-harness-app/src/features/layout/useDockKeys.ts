@@ -3,7 +3,7 @@ import { useEffect } from "react";
 
 import { navigate, pathFor } from "../../router/Router";
 import { SESSION_ROUTE } from "../../screens/sessions/paths";
-import { sessionsBesidePath } from "../navigation/Routes";
+import { sessionsGridPath } from "../navigation/Routes";
 import { jumpToNextBlocked } from "../attention/useAttention";
 import type { LayoutCommand } from "./Constants";
 import { Axis, Direction, DockCommand, PaneKind } from "./Constants";
@@ -158,7 +158,7 @@ export function openSessionOnDock(sessionId: string): void {
 
 /** Open sessions each to the right of the focused pane (the "Open beside" buttons of a delegation). */
 export function openSessionsBeside(sessionIds: readonly string[]): void {
-  const path = sessionsBesidePath(sessionIds);
+  const path = sessionsGridPath(sessionIds);
   if (path !== null) navigate(path);
 }
 

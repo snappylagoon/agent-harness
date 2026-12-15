@@ -34,15 +34,17 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | approvals | `approval.asked`, `approval.settled` |
 | approval claims | `approval.claimed`, `approval.released` |
 | issues | `issue.created`, `issue.updated`, `issue.commented`, `issue.assigned` |
-| project people | `project.people_changed` |
-| turn queue and steer | `turn.cancel_requested`, `turn.steered`, `turn_queue.changed` |
+| project people | `project.people_changed` (`project_id`, `person_id`, `role` or null when removed, `change`: `added`, `changed` or `removed`, `tenant`; subject the project id; published by the project person repository, `remove` only when a row was deleted). Project repo changes (`addRepo`, `updateRepo`, `removeRepo`) publish `project.updated` |
+| turn queue and steer | `turn.cancel_requested`, `turn.steered`, `turn_queue.changed` (`session_id`, `request_id`, `change`: `queued`, `withdrawn`, `promoted`, `edited`, `dropped` or `taken` (applied into a running turn), `tenant`, `owner_id`; subject the session id; published by the request repository on add, a won move and a won edit while queued) |
 | memory | `memory.changed` |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
 | plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled` |
 | notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
 
-The issue, project people, turn queue and steer, and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
+The issue, steer (`turn.cancel_requested`, `turn.steered`) and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
+
+The coverage guard `tests/guards/EventCoverage.test.ts` requires every repository that writes to call `emitEvent` or be listed with a reason in `tests/guards/event-coverage.json`; the list may only shrink.
 
 `data` carries ids and small state only: never message text, tool output or a secret. A subscriber that needs the content reads it by id.
 

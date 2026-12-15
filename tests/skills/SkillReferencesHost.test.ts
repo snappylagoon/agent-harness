@@ -87,9 +87,9 @@ describe("skills.get and skills.list", () => {
 describe("tools.get", () => {
   test("names the skills that refer to the tool", async () => {
     const host = await open();
-    expect(host.getTool("read_file").usedBySkills).toEqual(["reader"]);
-    expect(host.getTool("write_file").usedBySkills).toEqual(["reader"]);
-    expect(host.getTool("list_files").usedBySkills).toEqual([]);
+    expect((await host.getTool("read_file")).usedBySkills).toEqual(["reader"]);
+    expect((await host.getTool("write_file")).usedBySkills).toEqual(["reader"]);
+    expect((await host.getTool("list_files")).usedBySkills).toEqual([]);
   });
 });
 

@@ -60,7 +60,7 @@ A token carries scopes; the effective permission is the intersection of the scop
 | run | `turns:run` | `turns.start`, `steer`, `cancel`, `answer`, `queue.withdraw`, `queue.promote`, `queue.edit.begin`, `queue.edit.commit`, `queue.edit.cancel`; `sessions.regenerate`, `edit_and_regenerate`; `approvals.answer`; `jobs.cancel` |
 | view, and a person | `feedback:write` | `turns.feedback.rate`, `edit`, `remove` |
 | view approvals | `approvals:read` | `approvals.list`, `waiting`, `watch` |
-| view files / run (files) | `files:read` / `files:write` | `files.list`, `get`, `read`, `units.read` / `files.attach`, `delete` |
+| view files / run (files) | `files:read` / `files:write` | `files.list`, `get`, `read`, `units.read` (`files.view`, the file viewer's read of a granted folder, is open to any caller) / `files.attach`, `delete` |
 | view turn changes / undo them | `turn_changes:read` / `turn_changes:undo` | `sessions.turn_changes.list`, `diff` / `sessions.turn_changes.undo` |
 | search_history, view; read_full | `history:read` | `history.search`, `history.read` |
 | search_memory, view (facts) | `memory:read` | `memory.search`, `memory.facts.list`, `get`, `history`, `members`; `memory.watch` |

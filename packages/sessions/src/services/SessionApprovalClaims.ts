@@ -13,8 +13,7 @@
  * `eligibleApprovers` is who may be told about an ask and may claim it: the people who may run its origin session.
  */
 
-import { AiCallerKind, type AiCaller } from "@agent-harness/core/Caller";
-import { AiErrorCode } from "@agent-harness/core";
+import { AiCallerKind, AiErrorCode, type AiCaller } from "@agent-harness/core";
 import { SessionAction } from "../Access";
 import { SessionConflict, SessionNotFound } from "../Errors";
 import { type SessionApprovalAsk, SessionApprovalState, approvalClaimState, ApprovalClaimStateKind } from "../records";

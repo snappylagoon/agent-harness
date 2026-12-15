@@ -59,3 +59,47 @@ export function useAnswer() {
     },
   });
 }
+
+export type InboxItem = MethodResult<"approvals.inbox">["items"][number];
+
+/** Who holds an ask: a claim is advisory, so every state still lets the person answer. */
+export const ClaimKind = { Unclaimed: "unclaimed", ClaimedByMe: "claimed_by_me", ClaimedByOther: "claimed_by_other" } as const;
+export type ClaimState =
+  | { readonly kind: typeof ClaimKind.Unclaimed }
+  | { readonly kind: typeof ClaimKind.ClaimedByMe }
+  | { readonly kind: typeof ClaimKind.ClaimedByOther; readonly by: string };
+
+/** The claim state of an ask from its holder (`claimed_by`, null when nobody holds a live claim) and the caller's id (null while unknown). */
+export function claimState(claimedBy: string | null | undefined, me: string | null): ClaimState {
+  if (claimedBy === null || claimedBy === undefined) {
+    return { kind: ClaimKind.Unclaimed };
+  }
+  return me !== null && claimedBy === me ? { kind: ClaimKind.ClaimedByMe } : { kind: ClaimKind.ClaimedByOther, by: claimedBy };
+}
+
+/** The asks the caller may run, oldest first, with who holds each. Not polled: the four `approval.*` events invalidate `keys.approvals.all`. */
+export function useApprovalInbox() {
+  const client = useClient();
+  return useQuery({
+    queryKey: keys.approvals.inbox,
+    queryFn: async () => (await client.approvals.inbox({})).items,
+  });
+}
+
+export function useClaimApproval() {
+  const client = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (approvalId: string) => client.approvals.claim({ approvalId }),
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.approvals.all }),
+  });
+}
+
+export function useReleaseApproval() {
+  const client = useClient();
+  const queries = useQueryClient();
+  return useMutation({
+    mutationFn: (approvalId: string) => client.approvals.release({ approvalId }),
+    onSettled: () => queries.invalidateQueries({ queryKey: keys.approvals.all }),
+  });
+}

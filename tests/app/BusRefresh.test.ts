@@ -64,7 +64,7 @@ describe("what an event invalidates", () => {
     expect(calls).toEqual([EVERYTHING]);
   });
 
-  const cases = Object.entries(INVALIDATES).filter(([type]) => [EventType.SessionUpdated, EventType.TurnEnded, EventType.ApprovalAsked, EventType.DelegateStarted, EventType.MemoryChanged].includes(type as never));
+  const cases = Object.entries(INVALIDATES).filter(([type]) => [EventType.SessionUpdated, EventType.TurnEnded, EventType.ApprovalAsked, EventType.ApprovalClaimed, EventType.ApprovalReleased, EventType.DelegateStarted, EventType.MemoryChanged].includes(type as never));
   test.each(cases)("%s invalidates its keys once", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();

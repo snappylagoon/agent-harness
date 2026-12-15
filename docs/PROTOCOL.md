@@ -83,11 +83,19 @@ The `/api/v1/ai` routes are outside the method catalogue (they are not in `opena
 
 The table is `SCOPE_TABLE` in `src/Scopes.ts`; a test checks that every method names a scope of it.
 
+## Events, claims and presence
+
+The methods the events and pub/sub work added, all in the scope table above:
+
+- **`events.subscribe`, `events.read`**: `events:read` and the scope of every type asked for (`EVENT_TYPE_SCOPES`); the rules are in [EVENT_BUS.md](EVENT_BUS.md).
+- **`approvals.claim`, `approvals.release`** (`turns:run`) and **`approvals.inbox`** (`approvals:read`): an advisory claim on a waiting ask (a second person gets `approval_claimed` until it expires; any eligible person may still answer) and the asks the caller may run ([AGENT_SESSIONS.md](AGENT_SESSIONS.md)).
+- **`presence.set`** (reuses `notifications:write`, no scope of its own) and **`presence.watch`** (`sessions:read`): in memory only, never stored and never an event ([NOTIFICATIONS.md](NOTIFICATIONS.md)).
+- **Who did it** is on the events (`actor_id`, `actor_kind` of `turn.started`, `turn.cancel_requested`, `turn.steered`, `turn.cancelled`, `approval.settled`), decided by the host from the caller; `turns.get` does not show it.
+- **Capability negotiation.** `meta.info` `features.event_types` lists the `EventType` values the host publishes. A client subscribes to the intersection of its own table and that list (a `<domain>.*` pattern stays when the host lists a type of the domain), keeps a slow poll for a group the host does not publish, and treats a missing field (an older host) as unknown: it subscribes to everything and the poll stays.
+
 ## Terminals
 
 The `terminals.*` methods run a shell on a pty in the host (catalogue 4.26). A terminal is a shell, so `terminals:run` is enforced for these methods (a token without it and without `*` is refused `forbidden_scope`), a caller that is not an operator is refused, and an agent session token never holds it without a human approval. A host with `terminals.enabled` off answers `terminals_not_configured`; `meta.info` `features.terminals` tells a client whether to offer the kind.
-
-`meta.info` `features.event_types` lists the `EventType` values the host publishes. A client subscribes to the intersection of its own table and that list (a `<domain>.*` pattern stays when the host lists a type of the domain), keeps a slow poll for a group the host does not publish, and treats a missing field (an older host) as unknown: it subscribes to everything and the poll stays.
 
 The stream is JSON on the existing WebSocket: `terminals.attach` pushes `{ kind: "output", data_b64, offset }` (the cursor is the byte offset after the event), `resized` and `exit`; `after` replays out of a ring of about 1 MB, an older `after` gets the gap marker (and the kept screen with `restore: "tail"`). `terminals.input` sends typed bytes (base64, at most 65536 decoded), and the client acks the characters it has written to its screen with `terminals.ack` about every 5000: the host pauses reading the pty above 100000 unacked characters and resumes below 5000, and output is coalesced about every 16 ms. One client owns the size (`terminals.resize` with `intent: "claim"`); the others letterbox. A socket that falls behind is closed with `closed.reason: "lagged"` and subscribes again from its last cursor. At most 8 terminals per session and 16 in the host (`terminal_limit_reached`).
 

@@ -166,7 +166,7 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const empty = groups.attention.length === 0 && groups.rest.length === 0;
   const none = query.trim() === "" ? "No sessions yet." : "No session matches.";
   return (
-    <div className="flex flex-col gap-2 pb-2">
+    <div className="flex flex-col gap-2 px-1 pb-2">
       {dock ? <NeedsYou /> : null}
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>

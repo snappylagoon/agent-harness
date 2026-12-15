@@ -13,12 +13,8 @@ import { scopeAllows } from "./Auth";
 import { Download, Lines } from "./Context";
 import type { ByteRange, CallContext } from "./Context";
 import { ApiError } from "./Errors";
-<<<<<<< HEAD
 import { requireEventScopes, subscribeEvents } from "./EventsStream";
-=======
-import { subscribeEvents } from "./EventsStream";
 import { watchPresence } from "./PresenceWatch";
->>>>>>> step/s7
 import { hostEvents } from "./Streams";
 import type { StreamItem } from "./Streams";
 import { attachTerminal, shellView, watchTerminals } from "./Terminals";

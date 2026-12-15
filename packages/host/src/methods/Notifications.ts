@@ -6,12 +6,8 @@
 
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { AiErrorCode, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
-<<<<<<< HEAD
-import { canConfigureTypes, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
 import { canSessionDo, canViewSession } from "./SessionAccess";
-=======
 import { canConfigureTypes, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
->>>>>>> step/s7
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";

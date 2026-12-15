@@ -8,6 +8,7 @@ import type { RowState } from "@agent-harness/app/features/sidebar/ProjectRowSta
 const hover: RowState = { kind: RowStateKind.Hover };
 const focus: RowState = { kind: RowStateKind.Focus };
 const menuBackRest: RowState = { kind: RowStateKind.Menu, back: RowStateKind.Rest };
+const menuBackFocus: RowState = { kind: RowStateKind.Menu, back: RowStateKind.Focus };
 const menuBackHover: RowState = { kind: RowStateKind.Menu, back: RowStateKind.Hover };
 
 describe("project row transitions", () => {
@@ -20,10 +21,12 @@ describe("project row transitions", () => {
     ["hover, keyboard focus stays hover", hover, RowEventKind.KeyboardFocus, hover],
     ["hover, focus leaves stays hover", hover, RowEventKind.FocusLeave, hover],
     ["hover, menu opens", hover, RowEventKind.MenuOpen, menuBackHover],
-    ["focus, menu opens", focus, RowEventKind.MenuOpen, menuBackRest],
+    ["focus, menu opens keeps the focus layout", focus, RowEventKind.MenuOpen, menuBackFocus],
     ["menu, pointer leaves", menuBackHover, RowEventKind.PointerLeave, menuBackRest],
     ["menu, pointer enters", menuBackRest, RowEventKind.PointerEnter, menuBackHover],
-    ["menu, focus returns to the trigger", menuBackRest, RowEventKind.KeyboardFocus, menuBackRest],
+    ["menu opened by mouse, keyboard focus returns to the trigger", menuBackRest, RowEventKind.KeyboardFocus, menuBackFocus],
+    ["menu with focus layout, pointer leaves", menuBackFocus, RowEventKind.PointerLeave, menuBackFocus],
+    ["menu with focus layout, closes", menuBackFocus, RowEventKind.MenuClose, focus],
     ["menu closed, pointer away: the stuck-button case", menuBackRest, RowEventKind.MenuClose, REST],
     ["menu closed, pointer over", menuBackHover, RowEventKind.MenuClose, hover],
     ["menu closed twice (stale event)", REST, RowEventKind.MenuClose, REST],
@@ -34,12 +37,13 @@ describe("project row transitions", () => {
   });
 });
 
-describe("project row settings button", () => {
+describe("row trailing button", () => {
   test.each<[RowState, boolean, boolean]>([
     [REST, true, false],
     [hover, true, true],
     [focus, true, true],
     [menuBackHover, true, true],
+    [menuBackFocus, true, true],
     [menuBackRest, true, false],
     [hover, false, false],
     [focus, false, false],

@@ -20,7 +20,7 @@ import { useOpenAutomation } from "../automation/AutomationProvider";
 
 export type SessionMenuRow = SessionRef & { readonly state: string };
 
-export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, className?: string) => ReactNode; /** The same actions as plain handlers, for the row's context menu. */ handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
+export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) => void } = {}): { menu: (row: SessionMenuRow, options?: { className?: string; onOpenChange?: (open: boolean) => void }) => ReactNode; /** The same actions as plain handlers, for the row's context menu. */ handlers: (row: SessionMenuRow) => SessionMenuHandlers; dialogs: ReactNode } {
   const actions = useSessionActions();
   const openAutomation = useOpenAutomation();
   const [dialog, send] = useReducer(reduceSessionDialog, CLOSED_SESSION_DIALOG);
@@ -36,7 +36,7 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
   });
   return {
     handlers,
-    menu: (row, className) => <SessionMenu row={row} {...(className === undefined ? {} : { className })} {...handlers(row)} />,
+    menu: (row, options = {}) => <SessionMenu row={row} {...(options.className === undefined ? {} : { className: options.className })} {...(options.onOpenChange === undefined ? {} : { onOpenChange: options.onOpenChange })} {...handlers(row)} />,
     dialogs: (
       <>
         <RenameSessionDialog session={sessionOfDialog(dialog, SessionDialogKind.Rename)} onClose={close(SessionDialogKind.Rename)} />
@@ -55,19 +55,19 @@ export function useSessionMenu({ onDeleted }: { onDeleted?: (sessionId: string) 
 export type SessionMenuHandlers = { onRename: () => void; onSettings: () => void; onAutomation: () => void; onArchive: () => void; onRestore: () => void; onDelete: () => void };
 
 /**
- * The ellipsis button. It sits over the right end of a row (`group/row` on the row): shown while the pointer is on the row, while focus is in
- * it, while its menu is open, and always where there is no hover (touch). A sibling of the row's link, so opening it never navigates.
+ * The ellipsis button. The row reveals it (`sidebar/RowReveal.ts`: on hover, keyboard focus and while its menu is open, always on touch) in a column
+ * of its own that pushes the row's content aside. A sibling of the row's link, so opening it never navigates; it is always in the DOM.
  */
-function SessionMenu({ row, className, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string } & SessionMenuHandlers) {
+function SessionMenu({ row, className, onOpenChange, onRename, onSettings, onAutomation, onArchive, onRestore, onDelete }: { row: SessionMenuRow; className?: string; onOpenChange?: (open: boolean) => void } & SessionMenuHandlers) {
   const archived = isArchived(row);
   const name = sessionName(row.title);
   return (
-    <DropdownMenu>
+    <DropdownMenu {...(onOpenChange === undefined ? {} : { onOpenChange })}>
       <Tip label="More options" side="top">
         <DropdownMenuTrigger
           aria-label={`More options for ${name}`}
           className={cn(
-            "absolute top-1/2 right-1.5 inline-flex size-7 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:opacity-100 focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-background aria-expanded:text-foreground aria-expanded:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/row:opacity-100 [@media(hover:hover)]:group-hover/row:opacity-100",
+            "inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg text-muted-foreground outline-none hover:bg-background hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-expanded:bg-background aria-expanded:text-foreground",
             className,
           )}
         >

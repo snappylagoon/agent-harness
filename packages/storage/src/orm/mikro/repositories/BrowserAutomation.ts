@@ -21,10 +21,18 @@ export class MikroBrowserAutomation implements IBrowserAutomationRepository {
     return stored;
   }
   async replace(record: BrowserAutomationRecord, expectedRevision: number): Promise<boolean> {
+    const before = record.kind === "page" ? await this.get(record.id) : null;
     if (!(await this.unit.race(BrowserAutomationRecordEntity, { id: record.id, tenant: record.tenant, kind: record.kind, revision: expectedRevision }, row(record)))) return false;
-    await this.changed(record); return true;
+    await this.changed(record); await this.handoff(before, record); return true;
   }
   async deleteForSession(sessionId: string): Promise<void> { await this.unit.delete(BrowserAutomationRecordEntity, { sessionId }); }
+  /** Login handoff facts: a page entering or leaving awaiting_person (a cancelled or closed page is not a resume). */
+  private async handoff(before: BrowserAutomationRecord | null, record: BrowserAutomationRecord): Promise<void> {
+    if (record.kind !== "page" || before?.kind !== "page") return;
+    const waiting = record.state.phase === "awaiting_person" ? record.state : null, was = before.state.phase === "awaiting_person" ? before.state : null;
+    if (waiting && !was) await emitEvent(this.unit, EventType.BrowserLoginWallDetected, record.id, { session_id: record.sessionId, page_id: record.id, origin: waiting.origin, epoch: record.revision });
+    else if (was && !waiting && record.state.phase !== "closed") await emitEvent(this.unit, EventType.BrowserPersonResumed, record.id, { session_id: record.sessionId, page_id: record.id, origin: was.origin, epoch: record.revision });
+  }
   private async changed(record: BrowserAutomationRecord): Promise<void> {
     if (!record.sessionId) throw new Error("browser record requires a session");
     if (record.kind !== "action" && record.kind !== "grant") return;

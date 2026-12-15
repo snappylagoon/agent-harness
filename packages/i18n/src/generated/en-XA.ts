@@ -267,23 +267,13 @@ export const messages: Messages = {
   "app.notifications.markSeen": [
     "Máárk ááll sëëëën"
   ],
-  "app.notifications.title": [
-    "Nôôtïïfïïcáátïïôôns"
-  ],
-  "app.notifications.unseen": [
-    "Nôôtïïfïïcáátïïôôns, ",
-    [
-      "count"
-    ],
-    " üünsëëëën"
-  ],
-  "app.presence.typing": [
+  "app.notifications.presenceTyping": [
     [
       "name"
     ],
     " ïïs typïïng"
   ],
-  "app.presence.typingMany": [
+  "app.notifications.presenceTypingMany": [
     [
       "count",
       "plural",
@@ -299,7 +289,7 @@ export const messages: Messages = {
       }
     ]
   ],
-  "app.presence.viewers": [
+  "app.notifications.presenceViewers": [
     [
       "count",
       "plural",
@@ -314,6 +304,16 @@ export const messages: Messages = {
         ]
       }
     ]
+  ],
+  "app.notifications.title": [
+    "Nôôtïïfïïcáátïïôôns"
+  ],
+  "app.notifications.unseen": [
+    "Nôôtïïfïïcáátïïôôns, ",
+    [
+      "count"
+    ],
+    " üünsëëëën"
   ],
   "app.projects.addFolder": [
     "ÁÁdd fôôldëër"

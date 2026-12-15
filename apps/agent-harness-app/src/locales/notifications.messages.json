@@ -5,7 +5,7 @@
   { "id": "app.notifications.markSeen", "message": "Mark all seen", "comment": "Inbox action." },
   { "id": "app.notifications.empty", "message": "Nothing new.", "comment": "Empty inbox text." },
   { "id": "app.notifications.list", "message": "Notification list", "comment": "Accessible name of the inbox list." },
-  { "id": "app.presence.viewers", "message": "{count, plural, one {# other person is viewing this chat} other {# other people are viewing this chat}}", "comment": "Chat header: accessible name of the list of other people who have this chat open; count is numeric." },
-  { "id": "app.presence.typing", "message": "{name} is typing", "comment": "Chat header: one other person is typing in this chat; name is an external person id and must stay intact." },
-  { "id": "app.presence.typingMany", "message": "{count, plural, one {# person is typing} other {# people are typing}}", "comment": "Chat header: several other people are typing in this chat; count is numeric." }
+  { "id": "app.notifications.presenceViewers", "message": "{count, plural, one {# other person is viewing this chat} other {# other people are viewing this chat}}", "comment": "Chat header: accessible name of the list of other people who have this chat open; count is numeric." },
+  { "id": "app.notifications.presenceTyping", "message": "{name} is typing", "comment": "Chat header: one other person is typing in this chat; name is an external person id and must stay intact." },
+  { "id": "app.notifications.presenceTypingMany", "message": "{count, plural, one {# person is typing} other {# people are typing}}", "comment": "Chat header: several other people are typing in this chat; count is numeric." }
 ]

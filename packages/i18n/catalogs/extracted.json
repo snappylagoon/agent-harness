@@ -271,6 +271,18 @@
     "message": "Mark all seen",
     "comment": "Inbox action."
   },
+  "app.notifications.presenceTyping": {
+    "message": "{name} is typing",
+    "comment": "Chat header: one other person is typing in this chat; name is an external person id and must stay intact."
+  },
+  "app.notifications.presenceTypingMany": {
+    "message": "{count, plural, one {# person is typing} other {# people are typing}}",
+    "comment": "Chat header: several other people are typing in this chat; count is numeric."
+  },
+  "app.notifications.presenceViewers": {
+    "message": "{count, plural, one {# other person is viewing this chat} other {# other people are viewing this chat}}",
+    "comment": "Chat header: accessible name of the list of other people who have this chat open; count is numeric."
+  },
   "app.notifications.title": {
     "message": "Notifications",
     "comment": "Rail label, tooltip and inbox accessible name and heading."
@@ -278,18 +290,6 @@
   "app.notifications.unseen": {
     "message": "Notifications, {count} unseen",
     "comment": "Bell accessible name when there are unseen notifications."
-  },
-  "app.presence.typing": {
-    "message": "{name} is typing",
-    "comment": "Chat header: one other person is typing in this chat; name is an external person id and must stay intact."
-  },
-  "app.presence.typingMany": {
-    "message": "{count, plural, one {# person is typing} other {# people are typing}}",
-    "comment": "Chat header: several other people are typing in this chat; count is numeric."
-  },
-  "app.presence.viewers": {
-    "message": "{count, plural, one {# other person is viewing this chat} other {# other people are viewing this chat}}",
-    "comment": "Chat header: accessible name of the list of other people who have this chat open; count is numeric."
   },
   "app.projects.addFolder": {
     "message": "Add folder",

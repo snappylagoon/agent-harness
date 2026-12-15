@@ -4,10 +4,11 @@ import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/hover-card";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Progress, ProgressLabel, ProgressValue } from "@/components/ui/progress";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
-import { formatTokens, formatUsd } from "../../lib/Format";
+import { formatTokens, formatUsd, formatUsdShort } from "../../lib/Format";
 import { contextMeter } from "./Adapter";
 import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, ringDashOffset, ringFraction, ringWarnT } from "./ContextRing";
 import type { ContextMeasure, ContextTone } from "./Adapter";
@@ -23,6 +24,19 @@ const TONE: Readonly<Record<ContextTone, string>> = {
   warn: "text-amber-600 dark:text-amber-400 [&_[data-slot=progress-indicator]]:bg-amber-500",
   danger: "text-red-600 dark:text-red-400 [&_[data-slot=progress-indicator]]:bg-red-500",
 };
+
+/** A cost rounded up for the narrow column; hovering shows the exact amount. */
+function Cost({ value }: { value: string | number | null | undefined }) {
+  if (value === null || value === undefined) {
+    return <>-</>;
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger render={<span className="cursor-default" />}>{formatUsdShort(value)}</TooltipTrigger>
+      <TooltipContent>{formatUsd(value)}</TooltipContent>
+    </Tooltip>
+  );
+}
 
 /** A row of the table: the name, then tokens (with the share) and cost, in the same columns for a group and for each part under it. */
 const COLUMNS = "grid grid-cols-[1fr_6.5rem_5.5rem] items-baseline gap-x-2";
@@ -73,7 +87,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
                   {approxMark}
                   {formatTokens(row.tokens)} ({row.percent}%)
                 </span>
-                <span className="text-right tabular-nums text-muted-foreground">{recorded ? formatUsd(row.costUsd) : "-"}</span>
+                <span className="text-right tabular-nums text-muted-foreground">{recorded ? <Cost value={row.costUsd} /> : "-"}</span>
               </>
             );
             return (
@@ -94,7 +108,7 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
                             {approxMark}
                             {formatTokens(part.tokens)}
                           </span>
-                          <span className="text-right tabular-nums text-muted-foreground">{recorded ? formatUsd(part.costUsd) : "-"}</span>
+                          <span className="text-right tabular-nums text-muted-foreground">{recorded ? <Cost value={part.costUsd} /> : "-"}</span>
                         </li>
                       ))}
                     </ul>
@@ -118,13 +132,13 @@ export function ContextBreakdown({ data, window }: { data: ContextMeasure; windo
             {approx}
             {formatTokens(meter.tokens)}
             {meter.window === null ? "" : ` of ${formatTokens(meter.window)}`}
-            {recorded ? `, ${formatUsd(data.inputCostUsd)}` : ""}
+            {recorded ? <>, <Cost value={data.inputCostUsd} /></> : ""}
           </dd>
           {recorded && data.outputTokens !== null ? (
             <>
               <dt className="text-muted-foreground">Output of that call</dt>
               <dd className="tabular-nums text-muted-foreground">
-                {formatTokens(data.outputTokens)}, {formatUsd(data.outputCostUsd)}
+                {formatTokens(data.outputTokens)}, <Cost value={data.outputCostUsd} />
               </dd>
             </>
           ) : null}

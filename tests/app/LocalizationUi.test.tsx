@@ -7,7 +7,7 @@ import { AppLocalization } from "@agent-harness/app/features/localization/AppLoc
 import { LanguageSettings } from "@agent-harness/app/features/localization/LanguageSettings";
 import { explicitLanguage, languagePreference, readLanguagePreference, saveLanguagePreference } from "@agent-harness/app/features/localization/Preferences";
 import { ComposerStop } from "@agent-harness/app/features/chat/StopButton";
-import { formatBytes, formatRelative, formatShort, formatUsd } from "@agent-harness/app/lib/Format";
+import { formatBytes, formatRelative, formatShort, formatUsd, formatUsdShort } from "@agent-harness/app/lib/Format";
 import { resetPluginState } from "@agent-harness/app/lib/PluginState";
 
 releaseDom();
@@ -106,4 +106,16 @@ test("display helpers receive locale explicitly while money keeps its exact USD 
   expect(formatBytes(1024, { translate: engine.t })).toContain("1.0");
   expect(formatRelative(ago, now, { regionLocale: "fr-FR" })).toBe(new Intl.RelativeTimeFormat("fr-FR", { numeric: "auto" }).format(-5, "minute"));
   expect(formatUsd("0.000000000000000001")).toBe("$0.000000000000000001");
+});
+
+test.each([
+  ["0.000639551", "$0.00064"],
+  ["0.000052197955801976", "$0.000053"],
+  ["0.0021", "$0.0021"],
+  ["0.00201", "$0.0021"],
+  ["1.234", "$1.3"],
+  ["12", "$12"],
+  ["0", "$0"],
+])("formatUsdShort rounds %s up to %s", (input, expected) => {
+  expect(formatUsdShort(input)).toBe(expected);
 });

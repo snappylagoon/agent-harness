@@ -213,7 +213,7 @@ export function chatTests(): void {
       const tools = within(kinds).getByRole("list", { name: "Tool definitions in detail" });
       expect(within(tools).getAllByRole("listitem").map((item) => item.getAttribute("data-part")).sort()).toEqual(["Built-in tools (3)", "docs (2)"]);
       expect(ui.view.getByText("The last request to demo:fast: the total is what the provider counted", { exact: false })).toBeTruthy();
-      expect(ui.view.getByText("of 200k, $0.00024", { exact: false })).toBeTruthy();
+      expect(ui.view.getByText("of 200k,", { exact: false }).textContent).toContain("$0.00024");
     });
 
     test("an approval is a confirmation: it names the tool and the input, and Approve answers it", async () => {

@@ -172,6 +172,9 @@ Missing and partial first inside each table. "Today" = the real command.
 | skills.get | none | missing | one skill in full | `skills show <name>` | P1 | S | P/Commands.ts:237 |
 | tools.list | none | missing | mounted/enabled tools | `tools ls [sid]` | P1 | S | P/Commands.ts:284 |
 | tools.get | none | missing | description, schemas | `tools show <name>` | P1 | S | P/Commands.ts:271 |
+| tool_groups.list | `session_id` | covered | derived and custom tool groups | `tool-groups ls [--session sid]` | P2 | S | P/ToolGroups.ts; C/commands/ToolGroups.ts |
+| tool_groups.put | `group_id`, `name`, `description`, `members` | covered | create or replace a custom group | `tool-groups put <name> [--member m]...` | P2 | S | P/ToolGroups.ts; C/commands/ToolGroups.ts |
+| tool_groups.delete | `group_id` | covered | remove a custom group | `tool-groups rm <group-id>` | P2 | S | P/ToolGroups.ts; C/commands/ToolGroups.ts |
 | mcp.servers.list | none | missing | servers and tools | `mcp ls` | P1 | S | P/Mcp.ts:38 |
 | marketplace.list | none | missing | marketplaces, plugins, skill repos | `marketplace ls` | P1 | S | P/Marketplace.ts:83 |
 | agents.save | none | missing | save from YAML | `agents save <file\|-> [--id i] [--scope user\|project]` | P2 | S | P/Agents.ts:92 |

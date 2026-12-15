@@ -99,6 +99,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
 
   const refresh = (): void => {
     void queries.invalidateQueries({ queryKey: keys.files.treeOf(projectId), refetchType: "none" });
+    void queries.invalidateQueries({ queryKey: keys.files.viewOf(projectId), refetchType: "none" });
     void roots.refetch();
     dispatch({ type: FileTreeEventKind.Refresh });
   };

@@ -40,9 +40,9 @@ describe("sidebar and main gutters", () => {
 
   test.each<[string, string, RegExp]>([
     ["session list has no side padding of its own", "features/sidebar/SessionList.tsx", /flex flex-col gap-2 pb-2"/],
-    ["routed surface keeps the 2px side margin", "layout/shell-surfaces.css", /\.routed-surface \{\s*margin: 8px 2px;/],
-    ["right sidebar header gutter", "features/surfaces/RightSidebar.tsx", /border-b px-0.5"/],
-    ["right sidebar body gutter", "features/surfaces/RightSidebar.tsx", /overflow-auto px-0.5 py-3"/],
+    ["routed surface keeps the 3px side margin", "layout/shell-surfaces.css", /\.routed-surface \{\s*margin: 8px 3px;/],
+    ["right sidebar header gutter", "features/surfaces/RightSidebar.tsx", /border-b px-0.75"/],
+    ["right sidebar body gutter", "features/surfaces/RightSidebar.tsx", /overflow-auto px-0.75 py-3"/],
   ])("%s", (_name, path, pattern) => {
     expect(read(path)).toMatch(pattern);
   });

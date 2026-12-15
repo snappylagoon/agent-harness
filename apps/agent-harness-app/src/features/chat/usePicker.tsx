@@ -4,7 +4,8 @@ import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 import { assertNever } from "@agent-harness/client-sdk";
 import { useCommandList, useSkillList } from "./Menus";
 import { loadState } from "../../client/LoadState";
-import { commandRow, filterRows, skillRow } from "./PickerEntries";
+import { MentionScope } from "./MentionSyntax";
+import { RowKind, commandRow, filterRows, mergedRows, rowsForScope, skillRow } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, insertToken, isSkillShortcut, pickerKeyOf, reducePicker, settleIndex } from "./PickerState";
 import type { KeyFacts } from "./PickerState";
@@ -55,12 +56,18 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
   const after = useRef<number | null>(null);
   const report = useCallback((ids: { readonly item: string; readonly list: string } | null): void => setActive((before) => (before?.item === ids?.item && before?.list === ids?.list ? before : ids)), []);
   const open = state.kind === PickerKind.Open ? state : null;
-  const commands = useCommandList(sessionId, open?.trigger === PickerTrigger.Commands);
-  const skills = useSkillList(open?.trigger === PickerTrigger.Skills);
-  const source = open?.trigger === PickerTrigger.Skills ? skills : commands;
+  // The `/` list holds the commands and the skills (`/skill:` and `/cmd:` narrow it); `$` and the shortcut hold the skills.
+  const wantsCommands = open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Skills;
+  const wantsSkills = open?.trigger === PickerTrigger.Skills || (open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Commands);
+  const commands = useCommandList(sessionId, wantsCommands);
+  const skills = useSkillList(wantsSkills);
+  const source = wantsCommands ? commands : skills;
 
-  const all: readonly PickerRow[] = useMemo(() => (open?.trigger === PickerTrigger.Skills ? (skills.data ?? []).map(skillRow) : (commands.data ?? []).map(commandRow)), [open?.trigger, commands.data, skills.data]);
-  const rows = useMemo(() => filterRows(all, open?.query ?? ""), [all, open?.query]);
+  const all: readonly PickerRow[] = useMemo(
+    () => rowsForScope(MentionScope.All, { commands: wantsCommands ? (commands.data ?? []).map(commandRow) : [], skills: wantsSkills ? (skills.data ?? []).map(skillRow) : [], files: [] }),
+    [wantsCommands, wantsSkills, commands.data, skills.data],
+  );
+  const rows = useMemo(() => (open?.trigger === PickerTrigger.Commands ? mergedRows(filterRows(all.filter((row) => row.kind === RowKind.Command), open.query), filterRows(all.filter((row) => row.kind === RowKind.Skill), open.query)) : filterRows(all, open?.query ?? "")), [all, open?.trigger, open?.query]);
   const selectable = useMemo(() => rows.map((row) => row.selectable), [rows]);
   const index = open === null ? -1 : settleIndex(open.index, selectable);
   const status = loadState(source);

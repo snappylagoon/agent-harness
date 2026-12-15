@@ -994,10 +994,10 @@ export interface IHost {
   dismissNotifications(input: DismissNotificationsInput): Promise<number>;
   /** Publishes the answer of a self-edit approval card (`self_edit.approval_answered`) for the waiting promotion script. */
   answerSelfEditApproval(input: AnswerSelfEditInput): Promise<void>;
-  /** The notification preferences, per kind and per channel. */
-  getNotificationSettings(): Promise<NotificationPreferences>;
-  /** Lays a partial change over the preferences; the whole set after it. */
-  setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
+  /** The caller's notification preferences, per kind and per channel (a person with none stored reads the legacy host-wide file). */
+  getNotificationSettings(caller: AiCaller): Promise<NotificationPreferences>;
+  /** Lays a partial change over the caller's preferences; the whole set after it. Another person's delivery is not changed. */
+  setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences>;
   /** A client reports what it shows (in memory, forgotten after 45 s). */
   setPresence(report: PresenceInput): void;
   /** Who looks at or types in a session the caller may view: a snapshot, then the list after each change (in memory, one process). `session_not_found` when hidden. */
@@ -2642,13 +2642,13 @@ class Host implements IHost {
     await answerSelfEditFor(this, await this.bus(), input);
   }
 
-  async getNotificationSettings(): Promise<NotificationPreferences> {
-    return await (await this.notifications()).getPreferences();
+  async getNotificationSettings(caller: AiCaller): Promise<NotificationPreferences> {
+    return await (await this.notifications()).getPreferences(caller.id);
   }
 
-  async setNotificationSettings(change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
+  async setNotificationSettings(caller: AiCaller, change: Readonly<Record<string, Readonly<Record<string, boolean>>>>): Promise<NotificationPreferences> {
     const service = await this.notifications();
-    return await service.setPreferences(mergePreferences(await service.getPreferences(), change));
+    return await service.setPreferences(mergePreferences(await service.getPreferences(caller.id), change), caller.id);
   }
 
   setPresence({ caller, ...report }: PresenceInput): void {

@@ -1,17 +1,19 @@
 /**
  * Notifications for a client (`notifications.*`, `presence.set`): the inbox, the preferences and the presence of the one {@link NotificationService} of the host.
  * The service sees every session; each caller is checked here: a row that names a session is listed only when the caller may view that session, as
- * `events.read` does for an event. Preferences live in one small JSON file (`AGENT_HARNESS_NOTIFICATION_PREFERENCES`; with no file they live in memory).
+ * `events.read` does for an event. Inbox state and preferences are per person (the caller): a person with no preference rows reads the legacy one-file
+ * setting (`AGENT_HARNESS_NOTIFICATION_PREFERENCES`; with no file it lives in memory) as the default.
  */
 
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
-import { AiErrorCode, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
-import { canConfigureTypes, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
+import { AiErrorCode, IssueActorKind, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
+import { canConfigureTypes, eligibleApprovers, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
 import { canSessionDo, canViewSession } from "./SessionAccess";
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
-import { NotificationService } from "@agent-harness/notifications";
+import { NotificationService, repositoryPreferences } from "@agent-harness/notifications";
+import type { RecipientContext } from "@agent-harness/notifications";
 import type { NotificationPreferences, Presence, PreferencesStore, PresenceReport, PresenceViewer } from "@agent-harness/notifications";
 import type { INotificationRepository, NotificationRecord, EventUnit } from "@agent-harness/storage";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -88,6 +90,14 @@ export function hostNotificationRepository(host: Pick<OpsHost, "withEnv">): INot
     unseenCount: () => host.withEnv((env) => inboxOf(env).unseenCount()),
     markSeen: (ids, at) => host.withEnv((env) => inboxOf(env).markSeen(ids, at)),
     dismiss: (id, at) => host.withEnv((env) => inboxOf(env).dismiss(id, at)),
+    addRecipients: (id, people) => host.withEnv((env) => inboxOf(env).addRecipients(id, people)),
+    listForPerson: (person, options) => host.withEnv((env) => inboxOf(env).listForPerson(person, options)),
+    unseenCountFor: (person) => host.withEnv((env) => inboxOf(env).unseenCountFor(person)),
+    markSeenFor: (person, ids, at) => host.withEnv((env) => inboxOf(env).markSeenFor(person, ids, at)),
+    dismissFor: (person, id, at) => host.withEnv((env) => inboxOf(env).dismissFor(person, id, at)),
+    findUnseenFor: (person, kind, subject) => host.withEnv((env) => inboxOf(env).findUnseenFor(person, kind, subject)),
+    getPreferences: (person) => host.withEnv((env) => inboxOf(env).getPreferences(person)),
+    setPreferences: (person, rows) => host.withEnv((env) => inboxOf(env).setPreferences(person, rows)),
   };
 }
 
@@ -116,10 +126,35 @@ export function filePreferences(path: string | undefined): PreferencesStore {
   };
 }
 
-/** The one service of a host over its bus: started here (a durable consumer), stopped by the host. */
-export async function startNotificationService(host: Pick<OpsHost, "withEnv">, bus: Bus, presence: Presence, preferences: PreferencesStore): Promise<NotificationService> {
+/** How the rules find people: from the host's own units (session owner, eligible approvers of an ask, issue assignee and creator). */
+export function notificationRecipients(host: Pick<OpsHost, "withEnv" | "tenant">): RecipientContext {
+  return {
+    ownerOf: (sessionId) => host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.ownerId ?? null),
+    eligibleApproversOf: (event, sessionId) => host.withEnv(async env => {
+      if (sessionId === null) return [];
+      const askId = event.data["ask_id"];
+      const ask = typeof askId === "string" ? (await env.uow.approvalAsks.pendingOf(sessionId)).find(one => one.askId === askId) : undefined;
+      return await eligibleApprovers(env, { rootSessionId: ask?.rootSessionId ?? sessionId });
+    }),
+    issueOf: (issueId) => host.withEnv(async env => {
+      const issue = await env.uow.issues.get(host.tenant, issueId);
+      return issue === null ? null : {
+        assigneeKind: issue.assigneeKind, assigneeRef: issue.assigneeRef,
+        createdBy: issue.createdByKind === IssueActorKind.Person ? issue.createdByRef : null,
+      };
+    }),
+  };
+}
+
+/**
+ * The one service of a host over its bus: started here (a durable consumer), stopped by the host. Preferences are per person in the
+ * repository; `legacy` (the one file of before there were people) is the default of a person with no rows.
+ */
+export async function startNotificationService(host: Pick<OpsHost, "withEnv" | "tenant">, bus: Bus, presence: Presence, legacy: PreferencesStore): Promise<NotificationService> {
+  const repository = hostNotificationRepository(host);
   const service = new NotificationService({
-    bus: bus as Bus & { consumer: ConsumerFactory }, repository: hostNotificationRepository(host), presence, preferences,
+    bus: bus as Bus & { consumer: ConsumerFactory }, repository, presence, preferences: repositoryPreferences(repository, legacy),
+    recipients: notificationRecipients(host),
     tenant: async (sessionId) => sessionId === null ? null : host.withEnv(async env => (await env.uow.sessions.get(sessionId))?.tenant ?? null),
   });
   await service.start();
@@ -157,25 +192,28 @@ const viewOf = (row: NotificationRecord): NotificationView => ({
   dismissedAt: row.dismissedAt,
 });
 
-/** The caller's inbox: unseen rows (and seen ones with `includeSeen`) of the sessions it may view; the count is of its own unseen rows. */
+/** The caller's inbox: its own unseen rows (and seen ones with `includeSeen`) of the sessions it may view; the count is of its own unseen rows. */
 export async function listNotificationsOf(host: OpsHost, service: NotificationService, input: ListNotificationsInput): Promise<ListNotificationsOutput> {
-  const shown = await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: input.includeSeen ?? false, ...(input.limit === undefined ? {} : { limit: input.limit }) }));
-  const unseen = input.includeSeen === true ? await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: false })) : shown;
+  const person = input.caller.id;
+  const shown = await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: input.includeSeen ?? false, ...(input.limit === undefined ? {} : { limit: input.limit }) }));
+  const unseen = input.includeSeen === true ? await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: false })) : shown;
   return { items: shown.map(viewOf), unseenCount: unseen.length };
 }
 
-/** Marks the caller's rows seen (`ids` null: all of its unseen ones); other callers' rows are left. Returns how many changed. */
+/** Marks the caller's own rows seen (`ids` null: all of its unseen ones); other people's state is left. Returns how many changed. */
 export async function markSeenOf(host: OpsHost, service: NotificationService, input: MarkNotificationsSeenInput): Promise<number> {
-  const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: input.ids !== null }))).map((row) => row.id));
+  const person = input.caller.id;
+  const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: input.ids !== null }))).map((row) => row.id));
   const ids = (input.ids ?? [...mine]).filter((id) => mine.has(id));
-  return ids.length === 0 ? 0 : (await service.markSeen(ids)).length;
+  return ids.length === 0 ? 0 : (await service.markSeen(person, ids)).length;
 }
 
 export async function dismissOf(host: OpsHost, service: NotificationService, input: DismissNotificationsInput): Promise<number> {
-  const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list({ includeSeen: true }))).map((row) => row.id));
+  const person = input.caller.id;
+  const mine = new Set((await visibleTo(host, input.caller, await service.inbox.list(person, { includeSeen: true }))).map((row) => row.id));
   let dismissed = 0;
   for (const id of input.ids) {
-    if (mine.has(id) && (await service.dismiss(id)) !== null) {
+    if (mine.has(id) && (await service.dismiss(person, id)) !== null) {
       dismissed += 1;
     }
   }

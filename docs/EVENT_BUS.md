@@ -183,7 +183,7 @@ The app reads the host through one bus subscription and polls nothing for an eve
 
 ## Notifications
 
-The `notifications` package turns `turn.waiting`, `turn.ended`, `turn.failed` and `turn.cancelled` into `notification.created` and a mark-seen or dismiss into `notification.seen`, with presence deciding which one window shows the OS notice. Rules, channels, preferences, de-duplication, presence, the methods and the app inbox are in [NOTIFICATIONS.md](NOTIFICATIONS.md).
+The `notifications` package turns `turn.waiting`, `turn.ended`, `turn.failed`, `turn.cancelled` and the issue events `issue.assigned` and `issue.commented` into one `notification.created` per recipient (`notification_id`, `kind`, `session_id`, `recipient_id`, `os_client_id`; delivered only to `recipient_id`) and a mark-seen or dismiss into `notification.seen` (also with `recipient_id`), with presence deciding which one window shows the OS notice. Rules, channels, preferences, de-duplication, presence, the methods and the app inbox are in [NOTIFICATIONS.md](NOTIFICATIONS.md).
 
 ## Self-edit approval
 

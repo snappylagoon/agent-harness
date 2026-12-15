@@ -30,6 +30,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { IHost } from "../Host";
 import { sessionWorkspace } from "../Workspace";
 import { originOfRow, providesSeam } from "./PluginOverrides";
+import { groupIdsByTool } from "./ToolGroupResolve";
 import { versionsOf } from "./Versions";
 
 /** The registry the commands come from, as a hook event and a trace name it. */
@@ -546,6 +547,8 @@ export type ToolDetailed = {
   readonly outputSchema: Readonly<Record<string, unknown>> | null;
   readonly server: string | null;
   readonly tokens: number;
+  /** The ids of the tool groups it belongs to: derived and custom, sorted. */
+  readonly groups: readonly string[];
 };
 
 /** A rough count of the tokens a tool's definition adds to every request (the estimate the context measure uses for it). */
@@ -554,12 +557,13 @@ function definitionTokens(name: string, entry: { readonly description?: string; 
 }
 
 /** `tools.get`: one tool in full: the schemas of its input and, when it declares one, of its result. Never a session's working folder. */
-export function getTool(host: IHost, name: string): ToolDetailed {
+export async function getTool(host: IHost, name: string): Promise<ToolDetailed> {
   const row = host.kernel.root.tools.list().find((one) => one.id === name);
   if (row === undefined) {
     throw new SessionNotFound(InspectErrorCode.ToolNotFound, `no tool named '${name}' is mounted`);
   }
   const { entry, owner } = row;
+  const groups = (await toolGroupIds(host)).get(name) ?? [];
   return {
     name,
     description: entry.description ?? "",
@@ -571,6 +575,7 @@ export function getTool(host: IHost, name: string): ToolDetailed {
     outputSchema: entry.outputSchema ?? null,
     server: toolServerOf(name),
     tokens: definitionTokens(name, entry),
+    groups,
   };
 }
 
@@ -587,10 +592,20 @@ export type ToolListed = {
   readonly server: string | null;
   /** A rough count of the tokens its definition adds to every request. */
   readonly tokens: number;
+  /** The ids of the tool groups it belongs to: the derived ones (plugin, MCP server, access) and the custom ones, sorted. */
+  readonly groups: readonly string[];
 };
+
+/** The group ids of every mounted tool, by tool name: derived groups of the registry plus the host-wide custom ones. */
+async function toolGroupIds(host: IHost): Promise<Map<string, string[]>> {
+  const custom = await host.withEnv((env) => env.uow.toolGroups.list());
+  const tools = host.kernel.root.tools.list().map(({ id, entry, owner }) => ({ name: id, access: entry.access ?? "write", plugin: owner ?? null, server: toolServerOf(id) }));
+  return groupIdsByTool(tools, custom);
+}
 
 /** `tools.list`: the tools mounted, and for a session whether each is enabled in it. */
 export async function listTools(host: IHost, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
+  const groups = await toolGroupIds(host);
   return await host.withEnv(async (env) => {
     const session = input.sessionId === undefined || input.sessionId === null ? null : await loadSession(env, input.sessionId, input.caller);
     const enabled = session === null ? null : ((await sessionConfigOf(env, session)).agent?.tools?.enabled ?? null);
@@ -606,6 +621,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         plugin: plugin ?? null,
         server: toolServerOf(id),
         tokens: definitionTokens(id, entry),
+        groups: groups.get(id) ?? [],
       })),
     };
   });

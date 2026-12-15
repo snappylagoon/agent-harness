@@ -5,6 +5,8 @@ import {
   chatPanesToSuspend,
   closePane,
   defaultLayout,
+  fileTabTitle,
+  filePaneId,
   focusDirection,
   focusPane,
   groupsOf,
@@ -13,6 +15,7 @@ import {
   newChangesPaneId,
   normalize,
   openChangesPane,
+  openFilePane,
   openPane,
   openPluginPane,
   openSessionPane,
@@ -392,5 +395,37 @@ describe("terminal panes", () => {
     const respawned = updatePaneRef(doc, "terminal:term_1", { terminalId: "term_2" });
     expect(respawned.panes["terminal:term_1"]).toMatchObject({ terminalId: "term_2", cwd: "/work" });
     expect(updatePaneRef(doc, "nope", { terminalId: "x" })).toBe(doc);
+  });
+});
+
+describe("file panes", () => {
+  const base = defaultLayout(scope);
+  const file = (path: string) => ({ kind: PaneKind.File, projectId: "p1", path, title: fileTabTitle(path) });
+
+  test.each([
+    ["/w/src/a.ts", "a.ts"],
+    ["C:\\w\\src\\b.ts", "b.ts"],
+    ["/w/dir/", "dir"],
+  ])("the tab title of %s is %s", (path, title) => {
+    expect(fileTabTitle(path)).toBe(title);
+  });
+
+  test.each([
+    ["the same file again focuses its tab", ["/w/a.ts", "/w/b.ts", "/w/a.ts"], 2, "/w/a.ts"],
+    ["another file adds a tab", ["/w/a.ts", "/w/b.ts"], 2, "/w/b.ts"],
+  ])("%s", (_name, paths, tabs, active) => {
+    const next = paths.reduce((current, path) => openFilePane(current, "p1", path), base);
+    expect(Object.keys(next.panes)).toHaveLength(tabs);
+    expect(next.active).toBe(filePaneId("p1", active!));
+    expect(next.panes[filePaneId("p1", active!)]).toEqual(file(active!));
+  });
+
+  test("the same path of another project is another tab", () => {
+    expect(Object.keys(openFilePane(openFilePane(base, "p1", "/w/a.ts"), "p2", "/w/a.ts").panes)).toHaveLength(2);
+  });
+
+  test("the saved layout restores the pane with its project and path", () => {
+    const saved = JSON.parse(JSON.stringify(openFilePane(base, "p1", "/w/a.ts"))) as unknown;
+    expect(parseLayout(saved, scope).panes[filePaneId("p1", "/w/a.ts")]).toEqual(file("/w/a.ts"));
   });
 });

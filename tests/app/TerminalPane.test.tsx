@@ -153,7 +153,7 @@ describe("terminal pane", () => {
 
   test("the terminal kind is hidden unless the host advertises terminals", async () => {
     fakeScreen();
-    expect(paneKindsAvailable()).toEqual([PaneKind.Chat, PaneKind.Tasks, PaneKind.Browser, PaneKind.Changes]);
+    expect(paneKindsAvailable()).toEqual([PaneKind.Chat, PaneKind.Tasks, PaneKind.Browser, PaneKind.Changes, PaneKind.File]);
     expect(paneKindsAvailable({ terminals: true })).toContain(PaneKind.Terminal);
     const { view } = await openDock({ terminals: false });
     const dialog = await palette(view);

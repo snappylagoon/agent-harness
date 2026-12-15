@@ -17,9 +17,7 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
-import { ViewerEventKind, ViewerStatus, initialViewer, viewerReducer } from "../viewer/ViewerState";
-import { FileViewerPanel } from "./FileViewerPanel";
-import { reasonOf } from "./ViewerMessages";
+import { openFile as openFileTab } from "./OpenFile";
 import { FileTreeEventKind, RowKind, TreeKey, fileTreeReducer, initialFileTree, keyAction, pendingFolders, visibleRows } from "./FileTreeState";
 import type { FileEntry, TreeRow } from "./FileTreeState";
 
@@ -48,9 +46,6 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   const queries = useQueryClient();
   const [state, dispatch] = useReducer(fileTreeReducer, initialFileTree);
   const [searching, setSearching] = useState(false);
-  const [viewer, dispatchViewer] = useReducer(viewerReducer, initialViewer);
-  const requests = useRef(0);
-  const lastOpened = useRef<string | null>(null);
   const inFlight = useRef(new Set<string>());
   const moved = useRef(false);
 
@@ -103,34 +98,8 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
     }
   }, [state.selected]);
 
-  // one read of a file: a fresh request id per Open or Retry, the answer comes back under it (an old one is dropped by the reducer)
-  const read = (path: string, start: (requestId: string) => void): void => {
-    const requestId = `view-${++requests.current}`;
-    start(requestId);
-    queries
-      .fetchQuery({ queryKey: keys.files.view(projectId, path), staleTime: CACHE_MS, queryFn: () => client.files.view({ projectId, path }) })
-      .then(
-        (file) => dispatchViewer({ type: ViewerEventKind.Loaded, requestId, file: { path: file.path, content: file.content, size: file.size, mtimeMs: file.mtimeMs, truncated: file.truncated, encoding: file.encoding } }),
-        (error: unknown) => dispatchViewer({ type: ViewerEventKind.Failed, requestId, reason: reasonOf(error) }),
-      );
-  };
-  const openFile = (path: string): void => {
-    lastOpened.current = path;
-    read(path, (requestId) => dispatchViewer({ type: ViewerEventKind.Open, path, requestId }));
-  };
-  const retryFile = (): void => {
-    if (viewer.status === ViewerStatus.Error) {
-      read(viewer.path, (requestId) => dispatchViewer({ type: ViewerEventKind.Retry, requestId }));
-    }
-  };
-  const closeFile = (): void => {
-    dispatchViewer({ type: ViewerEventKind.Close });
-    // the tree comes back: its row of the file takes the focus
-    const path = lastOpened.current;
-    if (path !== null) {
-      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[role="treeitem"][data-path="${CSS.escape(path)}"]`)?.focus());
-    }
-  };
+  // Enter or a double click opens the file as a tab of the main area (the dock owns the tab; this tree stays as it is)
+  const openFile = (path: string): void => openFileTab(projectId, path);
 
   const refresh = (): void => {
     void queries.invalidateQueries({ queryKey: keys.files.treeOf(projectId), refetchType: "none" });
@@ -159,10 +128,6 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
 
   const current = list.find((root) => root.path === state.root);
   const rootName = current === undefined ? "" : labelOf(current);
-
-  if (viewer.status !== ViewerStatus.Idle) {
-    return <FileViewerPanel viewer={viewer} onBack={closeFile} onRetry={retryFile} />;
-  }
 
   return (
     <div data-slot="file-explorer" className="flex min-h-0 flex-1 flex-col">

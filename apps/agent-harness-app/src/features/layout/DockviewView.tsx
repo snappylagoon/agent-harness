@@ -104,7 +104,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
     <div className="dv-default-tab gap-2" onContextMenu={update === undefined || doc === null ? undefined : (event) => { event.preventDefault(); setMenuAt({ x: event.clientX, y: event.clientY }); }}>
       {color === null ? null : <span data-tab-color className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />}
       {tasks ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : pinned ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
-      <div className="dv-default-tab-content">{title}</div>
+      <div className="dv-default-tab-content" title={ref?.kind === PaneKind.File ? ref.path : undefined}>{title}</div>
       {pinned ? null : <div
         className="dv-default-tab-action"
         aria-hidden="true"

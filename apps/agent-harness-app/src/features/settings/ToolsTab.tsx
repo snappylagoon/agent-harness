@@ -10,6 +10,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
+import { hashParam } from "../../lib/Hash";
 import { formatTokens } from "../../lib/Format";
 import { notifyError } from "../../lib/Toast";
 import { serverLabel } from "../chat/Adapter";
@@ -37,9 +38,19 @@ const ACCESS_FILTER: readonly { readonly value: Access; readonly label: string }
   { value: "write", label: "Write" },
 ];
 
-/** The room for more per-tool detail under a tool's description (the skills that name it will go here); nothing is drawn yet. */
-function ToolDetail(_props: { tool: ToolItem }) {
-  return null;
+/** Under a tool's description: the skills that name it (read lazily from `tools.get`, the query the inspect dialog shares); nothing while loading, on an error or for none. */
+function ToolDetail({ tool }: { tool: ToolItem }) {
+  const client = useClient();
+  const detail = useQuery({ queryKey: keys.commands.tool(tool.name), queryFn: async () => (await client.tools.get({ name: tool.name })).tool, retry: false });
+  const skills = detail.data?.usedBySkills ?? [];
+  return skills.length === 0 ? null : (
+    <span className="mt-1 flex flex-wrap items-center gap-1 text-xs" data-slot="used-by-skills">
+      Used by skills:
+      {skills.map((skill) => (
+        <InspectLink key={skill} target={{ kind: "skill", name: skill }} what={skill}><code className="font-mono">{skill}</code></InspectLink>
+      ))}
+    </span>
+  );
 }
 
 function Badges({ tool }: { tool: ToolItem }) {
@@ -132,7 +143,7 @@ export function ToolsTab() {
   const queries = useQueryClient();
   const tools = useToolList(null, true);
   const groups = useToolGroups();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(() => hashParam("search") ?? "");
   const [access, setAccess] = useState<Access>("all");
   const [group, setGroup] = useState(ALL_GROUPS);
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());

@@ -175,22 +175,33 @@ export const SKILLS = [
   { name: "house-style", description: "The writing rules of the team: plain words, short sentences, no filler", loading: "inline", plugin: "skills", inputs: [], origin: "internal", editable: false },
 ];
 
-/** What the demo skills refer to: pdf-report declares one tool that is mounted and one that is not. */
-const SKILL_TOOL_REFERENCES: Readonly<Record<string, readonly { name: string; status: SkillReferenceStatus }[]>> = {
+/** What the demo skills refer to: pdf-report declares one tool that is mounted and one that is not, names a third in its body, and meets an ambiguous name, an MCP server and one that is off. */
+type DemoReference = { readonly name: string; readonly status: SkillReferenceStatus; readonly source?: SkillReferenceSource; readonly candidates?: readonly string[] };
+const SKILL_TOOL_REFERENCES: Readonly<Record<string, readonly DemoReference[]>> = {
   "pdf-report": [
     { name: "write_note", status: SkillReferenceStatus.Found },
     { name: "write_file", status: SkillReferenceStatus.Missing },
+    { name: "bash", status: SkillReferenceStatus.Found, source: SkillReferenceSource.Detected },
+    { name: "search", status: SkillReferenceStatus.Ambiguous, candidates: ["docs___search", "web___search"] },
+  ],
+};
+
+const SKILL_MCP_REFERENCES: Readonly<Record<string, readonly { id: string; status: SkillReferenceStatus; source: SkillReferenceSource }[]>> = {
+  "pdf-report": [
+    { id: "docs", status: SkillReferenceStatus.Found, source: SkillReferenceSource.Declared },
+    { id: "files", status: SkillReferenceStatus.Disabled, source: SkillReferenceSource.Detected },
   ],
 };
 
 function referencesOf(skillName: string) {
-  const tools = (SKILL_TOOL_REFERENCES[skillName] ?? []).map((one) => ({ ...one, source: SkillReferenceSource.Declared, server: null, plugin: null, candidates: [] as string[] }));
-  return { tools, mcpServers: [] as { id: string; source: SkillReferenceSource; status: SkillReferenceStatus }[] };
+  const tools = (SKILL_TOOL_REFERENCES[skillName] ?? []).map((one) => ({ name: one.name, status: one.status, source: one.source ?? SkillReferenceSource.Declared, server: null, plugin: null, candidates: [...(one.candidates ?? [])] }));
+  return { tools, mcpServers: [...(SKILL_MCP_REFERENCES[skillName] ?? [])] };
 }
 
-const countsOf = (skillName: string) => {
+export const countsOf = (skillName: string) => {
   const refs = referencesOf(skillName);
-  return { referenceCount: refs.tools.length, brokenCount: refs.tools.filter((one) => one.status !== SkillReferenceStatus.Found).length };
+  const all = [...refs.tools, ...refs.mcpServers];
+  return { referenceCount: all.length, brokenCount: all.filter((one) => one.status !== SkillReferenceStatus.Found).length };
 };
 
 /** The demo tools that work in the session's working folder. */

@@ -2,6 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { ArrowLeftIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { MethodResult } from "@agent-harness/client-sdk";
+import type { SkillReferenceSource, SkillReferenceStatus } from "../../../../../packages/core/src/SkillReferences";
+
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +15,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
+import { Link } from "../../router/Router";
+import { chipView, mcpLink, toolLink } from "../settings/SkillReferences";
 import { originLabel, readOnlyTools } from "../settings/Mcp";
 import { StatusBadge } from "../settings/McpServers";
 import { closeInspect, inspect, inspectBack, useInspected } from "./Inspect";
@@ -85,6 +90,44 @@ function SchemaView({ schema, label }: { schema: Readonly<Record<string, unknown
   );
 }
 
+type References = MethodResult<"skills.get">["skill"]["references"];
+
+/** One reference: a chip with its status (and the source, when it is told apart), a link to where the thing is listed. */
+function ReferenceChip({ id, status, source, to, detail }: { id: string; status: SkillReferenceStatus; source: SkillReferenceSource; to: string; detail: string | null }) {
+  const view = chipView(status, source);
+  return (
+    <li data-reference={id} data-status={status} data-source={source}>
+      <Link to={to} onClick={closeInspect} className="inline-flex max-w-full items-center gap-1.5">
+        <Badge variant={view.variant} className={`font-mono ${view.className}`}>{id}</Badge>
+        <span className="text-xs text-muted-foreground">{[view.label, view.note, detail].filter((part) => part !== null).join(", ")}</span>
+      </Link>
+    </li>
+  );
+}
+
+function ReferencesSection({ references }: { references: References }) {
+  const empty = references.tools.length === 0 && references.mcpServers.length === 0;
+  return (
+    <Section title="References">
+      {empty ? (
+        <Muted>It refers to no tool or MCP server.</Muted>
+      ) : (
+        <>
+          <ul className="flex flex-col gap-1.5">
+            {references.tools.map((tool) => (
+              <ReferenceChip key={`tool:${tool.name}`} id={tool.name} status={tool.status} source={tool.source} to={toolLink(tool.name)} detail={[tool.server === null ? null : `server ${tool.server}`, tool.plugin === null ? null : `plugin ${tool.plugin}`, tool.candidates.length === 0 ? null : `fits ${tool.candidates.join(" or ")}`].filter((part) => part !== null).join("; ") || null} />
+            ))}
+            {references.mcpServers.map((server) => (
+              <ReferenceChip key={`mcp:${server.id}`} id={server.id} status={server.status} source={server.source} to={mcpLink()} detail="MCP server" />
+            ))}
+          </ul>
+          <Muted>Detected ones were found by name in the instructions and are advisory.</Muted>
+        </>
+      )}
+    </Section>
+  );
+}
+
 function SkillBody({ name }: { name: string }) {
   const client = useClient();
   const skill = useQuery({ queryKey: keys.commands.skill(name), queryFn: async () => (await client.skills.get({ name })).skill, retry: false });
@@ -131,10 +174,24 @@ function SkillBody({ name }: { name: string }) {
           <Muted>Recorded only: the permission choice decides what runs.</Muted>
         </Section>
       )}
+      <ReferencesSection references={one.references} />
       <Section title="Instructions">
         <pre aria-label="The instructions" className="max-h-80 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{one.body}</pre>
       </Section>
     </div>
+  );
+}
+
+/** The skills that name a tool, each opening the skill. */
+function UsedBySkills({ skills }: { skills: readonly string[] }) {
+  return skills.length === 0 ? null : (
+    <Section title="Used by skills">
+      <div className="flex flex-wrap gap-1.5">
+        {skills.map((skill) => (
+          <Button key={skill} type="button" variant="outline" size="xs" className="font-mono" onClick={() => inspect({ kind: "skill", name: skill })}>{skill}</Button>
+        ))}
+      </div>
+    </Section>
   );
 }
 
@@ -156,6 +213,7 @@ function ToolBody({ name }: { name: string }) {
         )}
       </div>
       <Muted>{one.description}</Muted>
+      <UsedBySkills skills={one.usedBySkills} />
       <Section title="Input">
         <SchemaView schema={one.inputSchema} label="Input" />
       </Section>

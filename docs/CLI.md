@@ -142,6 +142,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects update <project>` | Rename a project or pin its kind (reads the project first, so a write over a newer copy is project_conflict) |
 | `projects rm <project>` | Remove a project and the folder the engine made for it (linked repos stay where they are) |
 | `projects repos ls <project>` | The repos of a project, in order |
+| `projects folders shared [--exclude <project>]` | Folders that two or more projects share |
 | `projects repos add <project> [path-or-url]` | Add a repo to a project: link a folder, or clone a url (https://, ssh://, user@host:path, or --clone) into the project's repos folder |
 | `projects repos rm <project> <repo>` | Take a repo out of a project (a linked folder is never touched; a clone the engine made is deleted, a dirty one only with --force) |
 | `projects repos redetect <project> <repo>` | Probe a repo again (a folder that became a git working tree is git now) |

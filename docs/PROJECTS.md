@@ -148,6 +148,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.get` | `GET /projects/{project_id}` | read | |
 | `projects.list` | `GET /projects` | read | |
 | `projects.summaries` | `GET /project-summaries` | read | |
+| `projects.folders.shared` | `GET /projects/folders/shared` | read | |
 | `projects.update` | `PATCH /projects/{project_id}` | write | `project_conflict` |
 | `projects.remove` | `DELETE /projects/{project_id}` | write | |
 | `projects.repos.list` | `GET /projects/{project_id}/repos` | read | |
@@ -163,6 +164,10 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 
 `projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
 
+### Shared folders
+
+`projects.folders.shared` answers with every folder that is a repo of two or more projects the caller may view, each with those projects (`{ path, projects: [{ id, name }] }`). A folder counts once per project (distinct project ids), and two paths are the same place by the rule the file tools use (case-insensitive on Windows, any separator, no trailing separator); `path` is the first spelling seen. Only projects' repos count: the folders given in the chat list (`workspace.folders.*`) are not offered. `exclude_project_id` leaves out every folder that project already holds, so a picker for that project lists only what it could still add. The app's picker that uses it is not built yet.
+
 ## CLI
 
 `agha projects ...` (`apps/agent-harness-cli/src/commands/Projects.ts`; all need a server, see `docs/CLI.md`). `<project>` is an id or a slug.
@@ -176,6 +181,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects update <project> [--name <name>] [--kind <kind>]` | rename, or pin the kind (`folder`, `coding`, or `auto` to remove the pin); reads first, so a newer copy is `project_conflict` |
 | `projects rm <project> [--yes]` | remove the project and its own folder (linked repos stay) |
 | `projects repos ls <project>` | the repos |
+| `projects folders shared [--exclude <project>]` | the folders two or more projects share, with those projects |
 | `projects repos add <project> [path-or-url] [--name <name>] [--clone <url>]` | link a folder or clone a url (`https://`, `ssh://`, `user@host:path`, or `--clone`); exactly one |
 | `projects repos rm <project> <repo> [--force]` | take a repo out (a dirty clone only with `--force`) |
 | `projects repos redetect <project> <repo>` | probe a repo again |

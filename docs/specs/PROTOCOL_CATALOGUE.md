@@ -1273,6 +1273,7 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 | `notifications.settings.get` | rest+ws | `GET /api/v1/harness/notifications/settings` | NEW over `getNotificationSettings` | NEW | notifications:read |
 | `notifications.settings.set` | rest+ws | `PUT /api/v1/harness/notifications/settings` | NEW over `setNotificationSettings` | NEW | notifications:write |
 | `presence.set` | rest+ws | `PUT /api/v1/harness/presence` | NEW over `setPresence` | NEW | notifications:write |
+| `presence.watch` | ws | none | NEW | NEW | view (`sessions:read`) |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
@@ -1282,7 +1283,8 @@ The inbox of the host, its preferences and the presence a client reports ([EVENT
 | `notifications.answer_self_edit` | `approval_id` *req*; `decision` *req* (`approve`, `reject`) | `{ ok }` | `self_edit_not_found`, `self_edit_conflict` | Answers only a retained approval card in the visible session at its current attempt and proof pins; missing/private cards return 404 and stale cards return 409 |
 | `notifications.settings.get` | none | `{ preferences }`: kind to channel (`inbox`, `os`, `webhook`) to boolean | none | everything on by default |
 | `notifications.settings.set` | `preferences`: the same shape, partial | `{ preferences }` (the whole set) | none | what is not named keeps its value |
-| `presence.set` | `client_id`; `visible`; `focused_session_id` or null | `{ ok: true }` | none | a heartbeat every 15 s; forgotten after 45 s or when its socket closes; in memory only |
+| `presence.set` | `client_id`; `visible`; `focused_session_id` or null; `typing` = false | `{ ok: true }` | `presence_client_bound` | a heartbeat every 15 s; forgotten after 45 s or when its socket closes; `typing: true` lapses after 5 s; a client id belongs to the first person that reports it; in memory only |
+| `presence.watch` | `session_id` | `{ sub, cursor }`, then events `{ kind: "snapshot" \| "changed", viewers: { person_id, client_id, focused, typing }[] }` | `session_not_found` | no replay: a reconnect gets a new snapshot; in memory on one server process only |
 ### 4.16 Webhooks
 
 Outbound webhooks ([EVENT_BUS.md](../EVENT_BUS.md)): a subscription is a URL and the topic patterns it wants; each matching event is POSTed signed with the subscription's secret, retried, and the subscription is switched off after repeated failures (`disabled_reason`). The signing secret is in the `webhooks.create` answer once and never again.

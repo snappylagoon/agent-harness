@@ -134,6 +134,23 @@ const FilesTreeResult = z.union([
   }),
 ]);
 
+const FilesFindParams = z
+  .strictObject({
+    session_id: Id.optional().meta({ description: "A session: the search covers its working folder and the folders given to the file tools" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): the search covers its folder and its repos" }),
+    query: z.string().meta({ description: "Matched without case against the name, then the path; an empty query lists the shallowest entries" }),
+    kind: z.enum(["file", "folder"]).optional().meta({ description: "Only files, or only folders; left out, both" }),
+    limit: z.number().int().min(1).max(100).optional().meta({ description: "The most items to return (default 30, at most 100)" }),
+  })
+  .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
+
+const FilesFindResult = z.object({
+  items: z
+    .array(z.object({ name: str, path: str, dir: str.meta({ description: "The folder that holds it" }), kind: z.enum(["file", "folder"]), root: str.meta({ description: "The granted root it was found under" }) }))
+    .meta({ description: "Name starts with the query first, then name contains it, then path contains it; shorter paths first. Links are never listed" }),
+  truncated: z.boolean().meta({ description: "True when more matched than `limit`, or the walk hit its entry or time bound" }),
+});
+
 export const commands = methodsOf([
   defineMethod({
     method: "commands.list",
@@ -432,6 +449,19 @@ export const commands = methodsOf([
     params: FilesTreeParams,
     result: FilesTreeResult,
     errors: ["session_not_found", "project_not_found", "path_not_granted", "invalid_params"],
+    scope: Scope.Any,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "files.find",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/files/find`, status: 200 },
+    summary: "Files and folders by name under the folders granted to a session or a project (read-only, never file content; ranked, bounded, links never followed)",
+    params: FilesFindParams,
+    result: FilesFindResult,
+    errors: ["session_not_found", "project_not_found", "invalid_params"],
     scope: Scope.Any,
     host: "NEW",
     hostStatus: "NEW",

@@ -145,6 +145,9 @@ export const REPLACEABLE_PANES: readonly string[] = ["chat", "terminal", "browse
 
 /** The scope each method of the catalogue needs, by dotted wire name (`sessions.list`): what `api.client` of a module is narrowed by. */
 export const METHOD_SCOPES: Readonly<Record<string, string>> = {
+  "browser.grants.list": "browser:read",
+  "browser.grants.create": "browser:authorize",
+  "browser.grants.revoke": "browser:authorize",
   "browser.actions.pending": "browser:read",
   "browser.captures.get": "browser:read",
   "browser.captures.list": "browser:read",
@@ -300,6 +303,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "ui.plugins.list": "config:admin",
   "ui.slots.list": "*",
   "files.tree": "*",
+  "files.find": "*",
   "ui.plugins.validate": "config:admin",
   "ui.plugins.install": "config:admin",
   "ui.plugins.set_status": "config:admin",
@@ -383,7 +387,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "notifications.list": "notifications:read",
   "notifications.mark_seen": "notifications:write",
   "notifications.dismiss": "notifications:write",
-  "notifications.answer_self_edit": "notifications:write",
+  "notifications.answer_self_edit": "admin:operator",
   "notifications.settings.get": "notifications:read",
   "notifications.settings.set": "notifications:write",
   "presence.set": "notifications:write",

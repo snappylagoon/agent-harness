@@ -8,13 +8,68 @@
 export const ToolGroupKind = { Derived: "derived", Custom: "custom" } as const;
 export type ToolGroupKind = (typeof ToolGroupKind)[keyof typeof ToolGroupKind];
 
-/** The prefixes of derived ids: a custom id never has one, so the two cannot clash. */
-export const ToolGroupPrefix = { Plugin: "plugin:", Mcp: "mcp:", Access: "access:" } as const;
+/** The prefixes of derived ids (`topic:<topic>` for what a tool is for, `mcp:<server>` for a server's tools): a custom id never has one, so the two cannot clash. */
+export const ToolGroupPrefix = { Topic: "topic:", Mcp: "mcp:" } as const;
 export type ToolGroupPrefix = (typeof ToolGroupPrefix)[keyof typeof ToolGroupPrefix];
 
-/** The two derived groups by `access`. */
-export const ToolGroupAccessId = { Read: "access:read", Write: "access:write" } as const;
-export type ToolGroupAccessId = (typeof ToolGroupAccessId)[keyof typeof ToolGroupAccessId];
+/** What a tool is for: the semantic derived groups, in the order they are listed. `Other` holds a tool no row of `TOOL_TOPICS` names (a plugin of the deployment's own). */
+export const ToolTopic = {
+  Files: "files",
+  Shell: "shell",
+  Candidates: "candidates",
+  Browser: "browser",
+  Skills: "skills",
+  Agents: "agents",
+  Sessions: "sessions",
+  Memory: "memory",
+  Issues: "issues",
+  Models: "models",
+  Prompts: "prompts",
+  UiPlugins: "ui-plugins",
+  McpSetup: "mcp-setup",
+  Automation: "automation",
+  Questions: "questions",
+  Utilities: "utilities",
+  Other: "other",
+} as const;
+export type ToolTopic = (typeof ToolTopic)[keyof typeof ToolTopic];
+
+export type ToolTopicRow = {
+  readonly topic: ToolTopic;
+  readonly name: string;
+  readonly description: string;
+  /** Tool names, exact. */
+  readonly tools: readonly string[];
+  /** A tool whose name starts with one of these is in the topic too, so a tool added to a family needs no row. */
+  readonly prefixes: readonly string[];
+};
+
+/** The one table of the semantic groups: every built-in tool is named here (or by a prefix); the tools of an MCP server are not (each server has its own group). */
+export const TOOL_TOPICS: readonly ToolTopicRow[] = [
+  { topic: ToolTopic.Files, name: "Files", description: "Read, search, write and move files", tools: ["list_files", "read_file", "write_file", "edit_file", "move_file", "grep", "glob", "file_list", "file_read"], prefixes: ["file_"] },
+  { topic: ToolTopic.Shell, name: "Shell", description: "Run commands, terminals and background processes, and read their logs", tools: ["bash", "log_read"], prefixes: ["terminal_", "process_"] },
+  { topic: ToolTopic.Candidates, name: "Candidates", description: "Run a candidate copy of the program, look at it and call it", tools: [], prefixes: ["candidate_"] },
+  { topic: ToolTopic.Browser, name: "Browser", description: "Browse pages and fetch web content", tools: ["http_get"], prefixes: ["browser_"] },
+  { topic: ToolTopic.Skills, name: "Skills", description: "Load and write skills", tools: ["skills"], prefixes: ["skill_"] },
+  { topic: ToolTopic.Agents, name: "Agents", description: "Talk to delegates and to the lead", tools: ["send_message", "delegate_output", "ask_parent"], prefixes: [] },
+  { topic: ToolTopic.Sessions, name: "Sessions", description: "Search and read earlier sessions", tools: ["session_search", "session_read"], prefixes: [] },
+  { topic: ToolTopic.Memory, name: "Memory", description: "Search and read the facts earlier sessions kept", tools: ["memory_search", "memory_read"], prefixes: [] },
+  { topic: ToolTopic.Issues, name: "Issues", description: "The task board of the chat", tools: [], prefixes: ["issue_"] },
+  { topic: ToolTopic.Models, name: "Models", description: "Read, edit and test the model catalogue", tools: [], prefixes: ["model_"] },
+  { topic: ToolTopic.Prompts, name: "Prompts", description: "Read and edit operation prompts", tools: [], prefixes: ["prompt_"] },
+  { topic: ToolTopic.UiPlugins, name: "UI plugins", description: "Author, preview and install interface plugins", tools: [], prefixes: ["ui_plugin_"] },
+  { topic: ToolTopic.McpSetup, name: "MCP setup", description: "Connect MCP servers", tools: ["mcp_install"], prefixes: [] },
+  { topic: ToolTopic.Automation, name: "Automation", description: "Save and read automation scripts", tools: [], prefixes: ["automation_script_"] },
+  { topic: ToolTopic.Questions, name: "Questions", description: "Ask the person a question", tools: ["ask_user_question"], prefixes: [] },
+  { topic: ToolTopic.Utilities, name: "Utilities", description: "Small helpers such as the time", tools: ["current_time"], prefixes: [] },
+  { topic: ToolTopic.Other, name: "Other", description: "Tools of plugins this table does not know", tools: [], prefixes: [] },
+];
+
+/** The semantic group of a tool: its row of `TOOL_TOPICS` by exact name, then by prefix, else `Other`. An MCP server's tool is not asked (it is in `mcp:<server>`). */
+export function toolTopicOf(name: string): ToolTopic {
+  const row = TOOL_TOPICS.find((one) => one.tools.includes(name)) ?? TOOL_TOPICS.find((one) => one.prefixes.some((prefix) => name.startsWith(prefix)));
+  return row?.topic ?? ToolTopic.Other;
+}
 
 /** The codes the group methods refuse with (each a row of the protocol's error table). */
 export const ToolGroupErrorCode = {

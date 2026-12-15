@@ -6,6 +6,8 @@ pub(crate) mod profile;
 #[cfg(test)]
 mod fake;
 mod observe;
+pub(crate) mod inpage;
+pub(crate) mod nonce;
 #[cfg(windows)]
 pub(crate) mod cdp;
 mod state;

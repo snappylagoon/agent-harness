@@ -69,7 +69,7 @@ describe("skills.put history", () => {
     expect(first.contentHash).not.toBe(second.contentHash);
     expect(first.skill).toMatchObject({ name: "notes", origin: "user", editable: true });
     expect(readFileSync(join(mine, "notes", "refs", "a.txt"), "utf8")).toBe("a");
-    expect(host.getSkill("notes").body).toBe("two");
+    expect((await host.getSkill("notes", { caller: { id: "u1" } as never })).body).toBe("two");
     const rows = await versionsOf(host, "notes");
     expect(rows.map((row) => [row.version, row.source])).toEqual([[2, "api"], [1, "api"]]);
     expect(rows.at(-1)?.author).toBe("u1");
@@ -110,8 +110,8 @@ describe("skills.list origin and editable", () => {
   ])("%s", async (_what, name, origin, editable) => {
     const { host } = await open();
     await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: {} });
-    expect(host.listSkills().items.find((item) => item.name === name)).toMatchObject({ origin, editable });
-    expect(host.getSkill(name)).toMatchObject({ origin, editable });
+    expect((await host.listSkills({ caller: { id: "u1" } as never })).items.find((item) => item.name === name)).toMatchObject({ origin, editable });
+    expect(await host.getSkill(name, { caller: { id: "u1" } as never })).toMatchObject({ origin, editable });
   });
 });
 
@@ -119,7 +119,7 @@ describe("the file hook and the restore", () => {
   test("a hand edit is source file after the reload, and an unchanged reload writes nothing", async () => {
     const { host, mine } = await open(true);
     await host.putSkill({ name: "notes", skillMd: md("notes", "one"), files: {} });
-    await until(async () => host.listSkills().items.some((item) => item.name === "notes"));
+    await until(async () => (await host.listSkills({ caller: { id: "u1" } as never })).items.some((item) => item.name === "notes"));
     writeFileSync(join(mine, "notes", "SKILL.md"), md("notes", "by hand"));
     host.kernel.root.skillsFiles.refresh();
     await until(async () => (await versionsOf(host, "notes")).length === 2);
@@ -137,7 +137,7 @@ describe("the file hook and the restore", () => {
     expect(restored).toMatchObject({ restoredFrom: 1, changed: true, version: { version: 3, source: "restore", restoredFrom: 1 } });
     expect(readFileSync(join(mine, "notes", "SKILL.md"), "utf8")).toBe(md("notes", "one"));
     expect(readFileSync(join(mine, "notes", "a.txt"), "utf8")).toBe("a");
-    expect(host.getSkill("notes").body).toBe("one");
+    expect((await host.getSkill("notes", { caller: { id: "u1" } as never })).body).toBe("one");
   });
 
   test("a restore after the folder changed on disk is version_conflict", async () => {

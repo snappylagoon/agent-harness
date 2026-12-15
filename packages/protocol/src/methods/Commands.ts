@@ -69,6 +69,23 @@ const PromptRun = z.object({
 const ActionRun = z.object({ kind: z.literal("action"), command: str, ok: z.boolean(), message: str, effects: z.array(str) });
 const ClientRun = z.object({ kind: z.literal("client"), command: str, client_action: str, arguments: OpenMap });
 
+const SkillReferenceSourceWire = z.enum(["declared", "detected", "own"]);
+const SkillReferenceStatusWire = z.enum(["found", "disabled", "missing", "ambiguous"]);
+
+const SkillReferences = z.object({
+  tools: z.array(
+    z.object({
+      name: str.meta({ description: "A registry id, a bare MCP tool name or a pattern, as the skill writes it" }),
+      source: SkillReferenceSourceWire,
+      status: SkillReferenceStatusWire,
+      server: str.nullable().meta({ description: "The MCP server of the tool it resolves to; null for another tool or a pattern" }),
+      plugin: str.nullable().meta({ description: "The plugin that registered the tool it resolves to" }),
+      candidates: z.array(str).meta({ description: "For `ambiguous`: the registry ids the bare name fits" }),
+    }),
+  ),
+  mcp_servers: z.array(z.object({ id: str, source: SkillReferenceSourceWire, status: SkillReferenceStatusWire })),
+});
+
 const SkillView = z.object({
   name: str,
   description: str,
@@ -77,12 +94,15 @@ const SkillView = z.object({
   inputs: z.array(z.object({ name: str, description: str })),
   origin: str.meta({ description: "Where the skill comes from: `user` (a folder or file the person owns), `bundle:<name>`, `internal` (a plugin's own) or `shipped`" }),
   editable: z.boolean().meta({ description: "A user-owned skill can be written with `skills.put` and has a history; the others are copied to edit" }),
+  reference_count: Count.meta({ description: "How many tools and MCP servers the skill refers to (declared in `allowed-tools`, detected in its body, or its own)" }),
+  broken_count: Count.meta({ description: "How many of them are not `found`: disabled, missing or ambiguous" }),
 });
 
 const SkillDetail = SkillView.extend({
   body: str.meta({ description: "What the skill tells the model to do: its instructions, as the model reads them (a skill with parameters is shown as its template)" }),
   user_invocable: z.boolean().meta({ description: "A person may call it with `$name` or `/name`" }),
   allowed_tools: z.array(str).meta({ description: "The `allowed-tools` of its front matter: recorded, never a grant" }),
+  references: SkillReferences.meta({ description: "What the skill refers to, against the live registry. With a `session_id`, `found` means on in that session and `disabled` off in it; with none, a mounted tool is `found`" }),
 });
 
 const ToolView = z.object({
@@ -100,6 +120,7 @@ const ToolDetail = ToolView.extend({
   input_schema: OpenMap.meta({ description: "The JSON Schema of the tool's input, as the model is given it" }),
   output_schema: OpenMap.nullable().meta({ description: "The JSON Schema of the structured result, when the tool declares one (an MCP server may); null: it returns text" }),
   server: str.nullable().meta({ description: "For a tool of an MCP server: the server's id; null for any other tool" }),
+  used_by_skills: z.array(str).meta({ description: "The skills that refer to the tool, declared in `allowed-tools` or detected in the body (no session scope)" }),
 });
 
 const PluginView = z.object({
@@ -250,10 +271,10 @@ export const commands = methodsOf([
     method: "skills.list",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/skills`, status: 200 },
-    summary: "The skills mounted: name, description, loading, the plugin, the inputs",
-    params: z.strictObject({}),
+    summary: "The skills mounted: name, description, loading, the plugin, the inputs, and how many tools they refer to and how many of those are broken (in the session, with `session_id`)",
+    params: z.strictObject({ session_id: sessionIdQuery }),
     result: page(SkillView),
-    errors: [],
+    errors: ["session_not_found"],
     scope: Scope.Any,
     host: "NEW",
     hostStatus: "NEW",
@@ -264,9 +285,9 @@ export const commands = methodsOf([
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/skills/{name}`, status: 200 },
     summary: "One skill in full: its instructions, how it is called, its inputs and the tools it names",
-    params: z.strictObject({ name: str.min(1).meta({ description: "The skill's name, as `skills.list` gives it" }) }),
+    params: z.strictObject({ name: str.min(1).meta({ description: "The skill's name, as `skills.list` gives it" }), session_id: sessionIdQuery }),
     result: z.object({ skill: SkillDetail }),
-    errors: ["skill_not_found"],
+    errors: ["skill_not_found", "session_not_found"],
     scope: Scope.Any,
     host: "NEW",
     hostStatus: "NEW",
@@ -321,7 +342,7 @@ export const commands = methodsOf([
     method: "tools.get",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/tools/{name}`, status: 200 },
-    summary: "One tool in full: its description, access, and the JSON Schemas of its input and its result",
+    summary: "One tool in full: its description, access, the JSON Schemas of its input and its result, and the skills that refer to it",
     params: z.strictObject({ name: str.min(1).meta({ description: "The tool's registry id, as `tools.list` gives it (`server___tool` for an MCP server's)" }) }),
     result: z.object({ tool: ToolDetail }),
     errors: ["tool_not_found"],

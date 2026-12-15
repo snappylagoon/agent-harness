@@ -1,5 +1,5 @@
 import { ArchiveIcon } from "lucide-react";
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -36,6 +36,9 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   const found = useSubAgents(sessionId);
   const open = useSubAgentMenuOpen();
   const count = found.children.length;
+  // opening a sub-agent leaves this chat: the menu closing must not hand focus back to this chip, whose pane would take the dock's focus back from the sub-agent just opened
+  const left = useRef(false);
+  const leave = (): void => { left.current = true; closeSubAgentMenu(); };
   // With none, the chip is not there: forget a request to open it, so the first sub-agent does not arrive with the menu open.
   useEffect(() => {
     if (found.loaded && count === 0 && found.archived.length === 0) {
@@ -53,9 +56,9 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
         {found.state === null ? `Archived (${found.archived.length})` : countLabel(count)}
         {found.state === null ? null : <span className="sr-only">{`, ${labelOf(found.state)}`}</span>}
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents">
+      <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents" finalFocus={() => { const moved = left.current; left.current = false; return !moved; }}>
         <Suspense fallback={null}>
-          <SubAgentMenu sessionId={sessionId} found={found} onNavigate={closeSubAgentMenu} />
+          <SubAgentMenu sessionId={sessionId} found={found} onNavigate={leave} />
         </Suspense>
       </PopoverContent>
     </Popover>

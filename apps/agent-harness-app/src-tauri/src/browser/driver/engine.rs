@@ -1,0 +1,110 @@
+//! Engine traits and value types. Wire strings (codes) are defined once here, spelled as in
+//! `packages/protocol/src/BrowserAutomation.ts`.
+use serde::{Deserialize, Serialize};
+use std::path::Path;
+use std::time::Instant;
+
+pub(crate) mod code {
+    pub const CANCELLED_BEFORE_DISPATCH: &str = "cancelled_before_dispatch";
+    pub const EXPIRED: &str = "expired";
+    pub const LEASE_REVOKED: &str = "lease_revoked";
+    pub const STALE_PAGE: &str = "stale_page";
+    pub const STALE_ELEMENT: &str = "stale_element";
+    pub const NATIVE_UNAVAILABLE: &str = "native_unavailable";
+    pub const MUTATION_OUTCOME_UNKNOWN: &str = "mutation_outcome_unknown";
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) struct EngineCapabilities {
+    pub trusted_input: bool,
+    pub ax_tree: bool,
+    pub cross_origin_frames: bool,
+    pub network_observe: bool,
+    pub dialogs: bool,
+    pub downloads: bool,
+    pub file_upload: bool,
+    pub screenshot: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum EngineFault {
+    Unavailable,
+    Crashed,
+    Timeout,
+    Interrupted,
+}
+
+#[derive(Clone, Debug)]
+pub(crate) struct ScriptCall {
+    pub command: String,
+    pub args: serde_json::Value,
+    pub deadline: Instant,
+}
+
+/// Status of a script run, mirroring the TS script contract.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum ScriptStatus {
+    Ok,
+    Refused,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ScriptOutcome {
+    pub status: ScriptStatus,
+    pub code: Option<String>,
+    pub mutated: bool,
+    pub value: serde_json::Value,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct DocumentFact {
+    pub epoch: u64,
+    pub url: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CleanupFact {
+    pub native_closed: bool,
+    pub profile_released: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct CaptureLimits {
+    pub max_bytes: usize,
+    pub max_width: u32,
+    pub max_height: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CapturedPng {
+    pub bytes: Vec<u8>,
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct PageSpec {
+    pub url: String,
+    pub width: u32,
+    pub height: u32,
+}
+
+pub(crate) trait BrowserEngine {
+    fn capabilities(&self) -> EngineCapabilities;
+    fn evaluate_script(&mut self, call: ScriptCall) -> Result<ScriptOutcome, EngineFault>;
+    fn capture_viewport(&mut self, limits: CaptureLimits) -> Result<CapturedPng, EngineFault>;
+    fn current_document(&self) -> DocumentFact;
+    fn interrupt(&mut self);
+    fn close(&mut self) -> CleanupFact;
+}
+
+pub(crate) trait BrowserEngineFactory {
+    fn open_page(&mut self, spec: PageSpec) -> Result<Box<dyn BrowserEngine>, EngineFault>;
+}
+
+pub(crate) trait BrowserProfileGuard {
+    fn preflight(&self) -> Result<(), String>;
+    fn attest(&self, profile: &Path) -> Result<(), String>;
+}

@@ -12,6 +12,7 @@ use super::{
     automation_contract::{Action, Identity, Request},
     automation_relay,
     driver::{
+        cdp::{self, Step},
         step, Disposal, EngineFault, OperationEvent, OperationState, Outcome, Page, Phase,
         Visibility,
     },
@@ -34,9 +35,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 use tauri::{Manager, WebviewWindow};
-use webview2_com::{
-    CallDevToolsProtocolMethodCompletedHandler, Microsoft::Web::WebView2::Win32::*,
-};
+use webview2_com::Microsoft::Web::WebView2::Win32::*;
 
 pub(super) fn now() -> u64 {
     SystemTime::now()
@@ -451,6 +450,11 @@ struct Operation {
     object_group: String,
     context: Cell<i64>,
     object: RefCell<Option<String>>,
+    /// Internal observe-after-act request. No current code path sets it (always `None`).
+    #[allow(dead_code)]
+    observe: Option<super::driver::ObserveRequest>,
+    #[allow(dead_code)]
+    observer: RefCell<Option<cdp::CdpNetworkObserver>>,
 }
 impl Operation {
     fn check(&self) -> Result<(), &'static str> {
@@ -486,25 +490,12 @@ impl Operation {
         }
     }
     fn release_objects(&self) {
-        unsafe {
-            let _ = self.core.CallDevToolsProtocolMethod(
-                &HSTRING::from("Runtime.releaseObjectGroup"),
-                &HSTRING::from(json!({"objectGroup":self.object_group}).to_string()),
-                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
-            );
-        }
+        self.observer.borrow_mut().take();
+        cdp::release_objects(&self.core, &self.object_group);
     }
     fn interrupt(&self) {
         if matches!(*self.phase.borrow(), Phase::Dispatched) && self.object.borrow().is_some() {
-            // Cancel only the already-dispatched operation in this exclusive
-            // page. This cannot undo prior effects and never produces success.
-            unsafe {
-                let _ = self.core.CallDevToolsProtocolMethod(
-                    &HSTRING::from("Runtime.terminateExecution"),
-                    &HSTRING::from("{}"),
-                    &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|_, _| Ok(()))),
-                );
-            }
+            cdp::terminate_execution(&self.core);
         }
     }
     fn fail(&self, code: &str) {
@@ -538,16 +529,6 @@ impl Operation {
             self.fail("stale_page");
         }
     }
-}
-#[derive(Clone, Copy)]
-enum Step {
-    Ax,
-    SnapshotDocument,
-    InputDocument,
-    World,
-    Resolve,
-    Atomic,
-    Capture,
 }
 fn call(op: Rc<Operation>, step: Step) -> Result<(), String> {
     let delay = 0;
@@ -607,52 +588,44 @@ fn call(op: Rc<Operation>, step: Step) -> Result<(), String> {
 fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
     op.check().map_err(str::to_string)?;
     let selected = op.selected.borrow().clone();
-    let backend = selected.as_ref().map(|e| e.backend).unwrap_or(0);
-    let (method, params) = match step {
-        Step::Ax => ("Accessibility.getFullAXTree", json!({"depth":12})),
-        Step::SnapshotDocument | Step::InputDocument => {
-            ("DOMSnapshot.captureSnapshot", json!({"computedStyles":[]}))
-        }
-        Step::World => {
-            let selected = selected.as_ref().ok_or("stale_element")?;
-            (
-                "Page.createIsolatedWorld",
-                json!({"frameId":selected.frame,"worldName":format!("browser-native-{}",op.pane.scope),"grantUniveralAccess":false}),
-            )
-        }
-        Step::Resolve => (
-            "DOM.resolveNode",
-            json!({"backendNodeId":backend,"executionContextId":op.context.get(),"objectGroup":op.object_group}),
-        ),
-        Step::Atomic => {
-            let native_interior =
-                windows::automation_input_bounds(&op.request.identity.instance_id)?;
-            let object = op.object.borrow().clone().ok_or("stale_element")?;
-            let (kind, text) = match &op.request.action {
-                Action::Type { text, .. } => ("type", text.as_str()),
-                Action::Click { .. } => ("click", ""),
-                _ => return Err("unsupported_target".into()),
-            };
-            // null: any public http(s) origin (the page script then checks only the scheme)
-            let origins = match &op.pane.authority.navigation {
-                super::automation_contract::Navigation::ApprovedOrigins { origins } => {
-                    Some(origins.clone())
-                }
-                super::automation_contract::Navigation::AnyPublic => None,
-                super::automation_contract::Navigation::OwnedLocalFixture { origin, .. } => {
-                    Some(vec![origin.clone()])
-                }
-            };
-            (
-                "Runtime.callFunctionOn",
-                json!({"objectId":object,"functionDeclaration":include_str!("automation_dom.js"),"arguments":[{"value":kind},{"value":text},{"value":origins},{"value":op.request.deadline_at},{"value":native_interior}],"returnByValue":true,"awaitPromise":false,"userGesture":false,"objectGroup":op.object_group}),
-            )
-        }
-        Step::Capture => (
-            "Page.captureScreenshot",
-            json!({"format":"png","captureBeyondViewport":false}),
-        ),
+    let object = op.object.borrow().clone();
+    let atomic = if matches!(step, Step::Atomic) {
+        let native_interior = windows::automation_input_bounds(&op.request.identity.instance_id)?;
+        // null: any public http(s) origin (the page script then checks only the scheme)
+        let origins = match &op.pane.authority.navigation {
+            super::automation_contract::Navigation::ApprovedOrigins { origins } => {
+                Some(origins.clone())
+            }
+            super::automation_contract::Navigation::AnyPublic => None,
+            super::automation_contract::Navigation::OwnedLocalFixture { origin, .. } => {
+                Some(vec![origin.clone()])
+            }
+        };
+        let input = match &op.request.action {
+            Action::Type { text, .. } => Some(("type", text.as_str())),
+            Action::Click { .. } => Some(("click", "")),
+            _ => None,
+        };
+        Some(cdp::AtomicInput {
+            native_interior,
+            object: object.as_deref(),
+            input,
+            origins,
+            deadline_at: op.request.deadline_at,
+        })
+    } else {
+        None
     };
+    let (method, params) = cdp::step_call(
+        step,
+        &cdp::StepInput {
+            selected: selected.as_ref().map(|e| (e.backend, e.frame.as_str())),
+            scope: &op.pane.scope,
+            context: op.context.get(),
+            object_group: &op.object_group,
+            atomic,
+        },
+    )?;
     // One fixed node-bound synchronous DOM operation may run reentrant handlers.
     op.check().map_err(str::to_string)?;
     if matches!(step, Step::Atomic) {
@@ -660,51 +633,27 @@ fn call_attested(op: Rc<Operation>, step: Step) -> Result<(), String> {
         *op.pane.snapshot.borrow_mut() = None;
     }
     let owner = op.clone();
-    unsafe {
-        op.core
-            .CallDevToolsProtocolMethod(
-                &HSTRING::from(method),
-                &HSTRING::from(params.to_string()),
-                &CallDevToolsProtocolMethodCompletedHandler::create(Box::new(
-                    move |status, output| {
-                        let result = (|| -> Result<(), String> {
-                            status.map_err(|e| e.to_string())?;
-                            owner.check().map_err(str::to_string)?;
-                            let ceiling = if matches!(step, Step::Capture) {
-                                24 * 1024 * 1024
-                            } else {
-                                1024 * 1024
-                            };
-                            if output.len() > ceiling {
-                                return Err("unsupported_target".into());
-                            }
-                            let value: Value =
-                                serde_json::from_str(&output).map_err(|_| "unsupported_target")?;
-                            advance(owner.clone(), step, value)
-                        })();
-                        if let Err(code) = result {
-                            owner.release_objects();
-                            owner.fail(
-                                if matches!(
-                                    code.as_str(),
-                                    "stale_page"
-                                        | "stale_element"
-                                        | "stale_snapshot"
-                                        | "lease_revoked"
-                                        | "expired"
-                                ) {
-                                    &code
-                                } else {
-                                    "unsupported_target"
-                                },
-                            );
-                        }
-                        Ok(())
-                    },
-                )),
-            )
-            .map_err(|e| e.to_string())
-    }
+    cdp::cdp_send(&op.core, method, &params, move |reply| {
+        let result = (|| -> Result<(), String> {
+            let output = reply?;
+            owner.check().map_err(str::to_string)?;
+            let value = cdp::parse_reply(step, &output)?;
+            advance(owner.clone(), step, value)
+        })();
+        if let Err(code) = result {
+            owner.release_objects();
+            owner.fail(
+                if matches!(
+                    code.as_str(),
+                    "stale_page" | "stale_element" | "stale_snapshot" | "lease_revoked" | "expired"
+                ) {
+                    &code
+                } else {
+                    "unsupported_target"
+                },
+            );
+        }
+    })
 }
 fn bounded(text: &str, limit: usize) -> String {
     let mut count = 0;
@@ -932,7 +881,13 @@ fn begin(
         ),
         context: Cell::new(0),
         object: RefCell::new(None),
+        observe: None,
+        observer: RefCell::new(None),
     });
+    if op.observe.is_some() {
+        // Opt-in only: starts the CDP network observer; no current request sets `observe`.
+        *op.observer.borrow_mut() = cdp::CdpNetworkObserver::start(&op.core).ok();
+    }
     let prior = p.active.borrow().clone();
     if prior.is_some_and(|old| !matches!(*old.phase.borrow(), Phase::Done)) {
         op.fail("authority_unavailable");

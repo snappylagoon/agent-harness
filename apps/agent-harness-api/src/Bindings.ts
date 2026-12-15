@@ -12,7 +12,7 @@ import { scopeAllows } from "./Auth";
 import { Download, Lines } from "./Context";
 import type { ByteRange, CallContext } from "./Context";
 import { ApiError } from "./Errors";
-import { subscribeEvents } from "./EventsStream";
+import { requireEventScopes, subscribeEvents } from "./EventsStream";
 import { hostEvents } from "./Streams";
 import type { StreamItem } from "./Streams";
 import { attachTerminal, shellView, watchTerminals } from "./Terminals";
@@ -507,7 +507,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "jobs.cancel": (c, p) => c.host.cancelJob({ caller: who(c), jobId: p.jobId }),
 
   // events
-  "events.read": (c, p) => c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head })),
+  "events.read": (c, p) => (requireEventScopes(c, p.types), c.host.readEvents({ caller: who(c), types: p.types, after: p.after, limit: p.limit }).then((page) => ({ events: page.events, floor: page.floor, head: page.head }))),
 
   // notifications and presence
   "notifications.list": (c, p) => c.host.listNotifications({ caller: who(c), includeSeen: p.includeSeen, limit: p.limit }),

@@ -1,13 +1,14 @@
 /**
  * The event log for a client (`events.subscribe`, `events.read`): the stored events of the bus whose type matches a topic pattern. The bus tells
  * everybody everything, so readers require recorded Host-tenant provenance before checking the caller's resource access. Deleted sessions
- * retain their tenant and owner; unknown provenance fails closed. Only the explicit UI/plugin metadata types are deployment-global.
+ * retain their tenant and owner; unknown provenance fails closed. Only the explicit UI/plugin metadata types and the restart notice are deployment-global; any other event without a session or a project goes to its `owner_id` and to an operator.
  */
 
 import type { AiCaller } from "@agent-harness/core";
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent, BusGap } from "@agent-harness/event-bus";
 import type { OpsHost } from "./Context";
+import { isOperator } from "./Admin";
 import { ProjectAction, projectAllowed, withProjectPeople } from "@agent-harness/sessions/services";
 
 export type ReadEventsInput = { readonly caller: AiCaller; readonly types: readonly string[]; readonly after?: number; readonly limit?: number };
@@ -20,6 +21,9 @@ const PUBLIC_METADATA = new Set<string>([
   EventType.UiPluginInstalled, EventType.UiPluginRemoved, EventType.UiPluginChanged,
   EventType.PluginEnabled, EventType.PluginDisabled,
 ]);
+
+/** Sessionless, projectless events every caller of the tenant may see: the plugin metadata and the host's restart notice. */
+export const DEPLOYMENT_WIDE: ReadonlySet<string> = new Set<string>([...PUBLIC_METADATA, EventType.HostRestarting]);
 
 /** Old sensitive facts without provenance are withheld, including tombstones and arbitrary sessionless payloads. */
 export function eventInHostTenant(host: Pick<OpsHost, "tenant">, event: BusEvent): boolean {
@@ -48,7 +52,8 @@ export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEven
       const access = withProjectPeople(env.access, await env.uow.projectPeople.list(projectId), host.tenant);
       return project !== null && projectAllowed(access, caller, project, ProjectAction.View);
     }
-    return true;
+    // no session and no project: fail closed. Only the deployment-wide types, the owner (`owner_id`) and an operator see it
+    return DEPLOYMENT_WIDE.has(event.type) || event.data["owner_id"] === caller.id || isOperator(host, caller);
   });
 }
 

@@ -642,6 +642,8 @@ A page adopts them in five lines: keep `<ScrollPages>` around the list or grid (
 
 Adopted by: Folders (reference), Settings > Projects, Settings > Plugins, the Folders modal of a project (`ProjectFoldersTab.tsx`, a bounded column so the header locks inside the modal's scrolling body) and the `/projects` page.
 
+Adopted by: Agents (`AgentsTab.tsx`) and Prompts (`PromptLibraryTab.tsx`): a click on a row or card opens the same editor (or read-only view) as its Edit or View button; the name is a button, the row actions do not open it.
+
 Tests: `tests/app/RowActivation.test.tsx`, `tests/app/SettingsCollections.test.tsx` (happy-dom has no layout: they check the classes, data hooks and masks, not pixels) and the Folders test in `tests/app/ScreensUi.tsx`. The sticky header, the feather under it and nested group tables need a look in the real app.
 
 ### Layout: full-bleed screens

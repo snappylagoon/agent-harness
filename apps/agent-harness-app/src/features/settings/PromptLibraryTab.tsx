@@ -26,6 +26,7 @@ import { native } from "../../native/Native";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { ARGUMENT_TYPES, NEW_ARGUMENT, NEW_PROMPT, ORIGIN_FILTERS, checkPrompt, checkPromptText, duplicateOf, originLabel, originOf, parsePrompt, promptsOf, serializePrompt, visiblePrompts } from "./PromptCommands";
 import type { ArgumentType, OriginFilter, PromptArgumentForm, PromptCheck, PromptForm, PromptRow } from "./PromptCommands";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 
 // The Prompts tab of the settings screen (docs/APP.md, "Prompts"): the person's own reusable prompts, the prompt commands that run as `/name` in the composer.
@@ -89,6 +90,15 @@ function Actions({ row, act, busy }: { row: PromptRow; act: Act; busy: boolean }
   );
 }
 
+/** The name as the one tab stop of its row or card: Enter opens the same editor or view as the Edit or View button, as a click on the rest of the row does. */
+function NameButton({ row, act }: { row: PromptRow; act: Act }) {
+  return (
+    <button type="button" className="text-left font-mono text-sm font-medium hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => act.open(row)}>
+      /{row.name}
+    </button>
+  );
+}
+
 function PromptsTable({ rows, act, acting }: { rows: readonly PromptRow[]; act: Act; acting: string | null }) {
   return (
     <Table aria-label="Prompts list">
@@ -101,9 +111,9 @@ function PromptsTable({ rows, act, acting }: { rows: readonly PromptRow[]; act: 
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.id} data-command={row.name}>
+          <TableRow key={row.id} data-command={row.name} onActivate={() => act.open(row)}>
             <TableCell className="align-top">
-              <code className="font-mono text-sm font-medium">/{row.name}</code>
+              <NameButton row={row} act={act} />
               <div className="mt-1"><Badges row={row} /></div>
             </TableCell>
             <TableCell className="max-w-96 align-top whitespace-normal text-muted-foreground">
@@ -120,17 +130,17 @@ function PromptsTable({ rows, act, acting }: { rows: readonly PromptRow[]; act: 
 
 function PromptsGrid({ rows, act, acting }: { rows: readonly PromptRow[]; act: Act; acting: string | null }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3" aria-label="Prompts grid">
+    <CollectionGrid aria-label="Prompts grid">
       {rows.map((row) => (
-        <li key={row.id} className="flex flex-col gap-2 rounded-md border p-3" data-command={row.name}>
-          <code className="font-mono text-sm font-medium">/{row.name}</code>
+        <CollectionCard key={row.id} data-command={row.name} onActivate={() => act.open(row)}>
+          <NameButton row={row} act={act} />
           <Badges row={row} />
           <p className="text-sm text-muted-foreground">{row.description}</p>
           {row.argumentHint === "" ? null : <p className="font-mono text-xs text-muted-foreground">{row.argumentHint}</p>}
           <div className="mt-auto pt-1"><Actions row={row} act={act} busy={acting === row.id} /></div>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 

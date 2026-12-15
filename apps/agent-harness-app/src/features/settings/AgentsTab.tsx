@@ -35,6 +35,7 @@ import { matchesSearch } from "./Collection";
 import { HistoryDialog } from "./HistoryDialog";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
 import { settingsAddress } from "./SettingsNav";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { ScrollPages } from "./ScrollPages";
 
 // The Agents tab of the settings screen (docs/AGENTS.md, "In the app"): <search> <list or grid> <Import> <New agent>, then the agents of the catalogue with
@@ -116,6 +117,15 @@ function Actions({ agent, act, busy }: { agent: AgentRow; act: Act; busy: boolea
   );
 }
 
+/** The name as the one tab stop of its row or card: Enter opens the same editor or view as the Edit or View button, as a click on the rest of the row does. */
+function NameButton({ agent, act }: { agent: AgentRow; act: Act }) {
+  return (
+    <button type="button" className="text-left font-medium hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => act.open(agent)}>
+      {agent.name}
+    </button>
+  );
+}
+
 function AgentsTable({ agents, act, acting }: { agents: readonly AgentRow[]; act: Act; acting: string | null }) {
   return (
     <Table aria-label="Agents list">
@@ -129,9 +139,9 @@ function AgentsTable({ agents, act, acting }: { agents: readonly AgentRow[]; act
       </TableHeader>
       <TableBody>
         {agents.map((agent) => (
-          <TableRow key={agent.id} data-agent={agent.id}>
+          <TableRow key={agent.id} data-agent={agent.id} onActivate={() => act.open(agent)}>
             <TableCell className="align-top">
-              <div className="font-medium">{agent.name}</div>
+              <div><NameButton agent={agent} act={act} /></div>
               <div className="mt-1"><Badges agent={agent} /></div>
             </TableCell>
             <TableCell className="max-w-80 align-top whitespace-normal text-muted-foreground">{agent.description}</TableCell>
@@ -146,17 +156,17 @@ function AgentsTable({ agents, act, acting }: { agents: readonly AgentRow[]; act
 
 function AgentsGrid({ agents, act, acting }: { agents: readonly AgentRow[]; act: Act; acting: string | null }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3" aria-label="Agents grid">
+    <CollectionGrid aria-label="Agents grid">
       {agents.map((agent) => (
-        <li key={agent.id} className="flex flex-col gap-2 rounded-md border p-3" data-agent={agent.id}>
-          <span className="font-medium">{agent.name}</span>
+        <CollectionCard key={agent.id} data-agent={agent.id} onActivate={() => act.open(agent)}>
+          <NameButton agent={agent} act={act} />
           <Badges agent={agent} />
           <p className="text-sm text-muted-foreground">{agent.description}</p>
           <p className="text-xs text-muted-foreground">Model: {agent.model ?? "the session's own"}</p>
           <div className="mt-auto pt-1"><Actions agent={agent} act={act} busy={acting === agent.id} /></div>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 

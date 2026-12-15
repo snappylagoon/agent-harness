@@ -9,6 +9,7 @@ import { holdsSecrets, isInside, resolveReal } from "./FilePaths";
 import { AiToolFailure, LocalRuntime } from "./Local";
 import type { AiToolContext } from "./Local";
 import { classifyCommand } from "./ShellRisk";
+import { shellUnavailableText, withFailureHint } from "./ShellHints";
 import { BASH_INSIDE_FOLDER, writesInsideFolder } from "./ShellWrites";
 import { describeShell, detachedIdiom, runShell, scrubbedEnvironment, type ShellKind, type ShellResult, type ShellSpec } from "./Shell";
 import { inFullFolder } from "./WorkspaceFolders";
@@ -147,9 +148,9 @@ export function registerBash(runtime: LocalRuntime, workspaceOf: (context: AiToo
       const spill = options.spillDir === undefined ? undefined : { path: join(options.spillDir, spillFolderOf(context.conversationId), `bash-${Date.now()}-${newShortId(8)}.txt`) };
       try {
         const result = await runShell({ shell: options.shell, command, cwd, timeoutMs: limit * 1000, maxBytes: BASH_OUTPUT_BYTES, ...(spill === undefined ? {} : { spill }), signal: context.signal, env: scrubbedEnvironment() });
-        return bashResultText(result, limit);
+        return withFailureHint(options.shell, command, bashResultText(result, limit), result.exitCode);
       } catch (error) {
-        throw new AiToolFailure(AiToolErrorKind.Target, "shell_unavailable", `the shell could not be started in ${cwd}: ${error instanceof Error ? error.message : String(error)}`);
+        throw new AiToolFailure(AiToolErrorKind.Target, "shell_unavailable", shellUnavailableText(options.shell, cwd, error));
       }
     },
   });

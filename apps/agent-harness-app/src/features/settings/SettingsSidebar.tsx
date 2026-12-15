@@ -35,7 +35,7 @@ export function SettingsSidebar() {
         <Link
           to={placeBeforeOwnSidebar() ?? BACK_PATH}
           aria-label={engine.t("app.settings.backSessions")}
-          className="flex h-(--chrome-control-height) shrink-0 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
+          className="flex h-(--chrome-control-height) min-w-0 flex-1 items-center gap-1.5 rounded-lg px-2 text-sm text-muted-foreground outline-none hover:bg-sidebar-accent hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
         >
           <ArrowLeftIcon className="size-4" aria-hidden="true" />
           {engine.t("app.settings.back")}

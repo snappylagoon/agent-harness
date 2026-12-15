@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [CodeMirror 6 read-only file viewer: plan](2026-12-15-codemirror-file-viewer-plan.md) | Plan (nothing built): `files.read`, viewer registry and lifecycle reducer, lazy read-only CodeMirror 6 viewer, open from the file explorer; 4 steps |
 | [Engine-neutral browser agent layer: plan](2026-12-15-engine-neutral-browser-agent-plan.md) | Built as engine code and tests, not yet live for agents (slices 1 to 7; how it works: [BROWSER.md](../BROWSER.md)): shared in-page snapshot/act bundle behind a `BrowserEngine` trait, WebView2/CDP as engine 1, macOS and Linux surfaces unproven; pending: manual macOS/Linux proof, live Windows `in_page` wiring, CEF decision, benchmark report before any tool-text change |
 | [Tool groups and skill references: plan](2026-12-15-tool-groups-and-skill-references-plan.md) | Plan (nothing built): named tool groups (derived by plugin, MCP server or access, and custom) that organise the Tools tab and later enable tools as a unit; per-skill resolved references to tools and MCP servers (found, disabled, missing) with the reverse view on a tool; 3 waves |
 | [SpacetimeDB evaluation for tasks and multi-user](2026-12-14-spacetimedb-evaluation.md) | Investigation: no SpacetimeDB as system of record; add issue events and project-role session access first; optional read-only projection spike after licence clearance |

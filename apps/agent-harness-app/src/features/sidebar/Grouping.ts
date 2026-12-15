@@ -3,7 +3,7 @@ import { isArchived } from "../sessions/Edit";
 
 // What the sidebar's session list shows, as plain data: the filter and the order (the archived sessions are not listed: Settings > Sessions > Archived has them). The component only draws it.
 
-export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string | null };
+export type SessionRow = { readonly id: string; readonly title: string | null; readonly agentRef: string; readonly state: string; readonly updatedAt: string; readonly labels: Readonly<Record<string, string>>; readonly ownerId?: string };
 
 /** The list in the order it is drawn: `attention` (a pending approval) first, then `rest`. There is no header between them. */
 export type SessionGroups<T extends SessionRow> = { readonly attention: T[]; readonly rest: T[] };

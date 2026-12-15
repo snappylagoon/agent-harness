@@ -372,6 +372,15 @@ describe("skills.list, tools.list and plugins.list", () => {
     expect((await host.getTool("read_file")).groups).toEqual(["access:read", "plugin:builtin", "reading"]);
   });
 
+  test("tools: the visible-browser turn tools are listed with their access, once", async () => {
+    const { host } = await open();
+    const { items } = await host.listTools({ caller: ann });
+    const browser = items.filter((tool) => tool.name.startsWith("browser_"));
+    expect(browser.map((tool) => [tool.name, tool.access])).toEqual(expect.arrayContaining([["browser_open", "write"], ["browser_snapshot", "read"], ["browser_capture_get", "read"], ["browser_click", "write"]]));
+    expect(new Set(browser.map((tool) => tool.name)).size).toBe(browser.length);
+    expect(browser.every((tool) => tool.description !== "" && tool.enabled)).toBe(true);
+  });
+
   test("tools the session's own list leaves out are not enabled", async () => {
     const { host } = await open();
     await typeSettings(host, { agent: { tools: { enabled: ["read_file"] } } });

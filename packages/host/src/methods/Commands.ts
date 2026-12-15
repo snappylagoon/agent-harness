@@ -35,6 +35,7 @@ import { sessionWorkspace } from "../Workspace";
 import { originOfRow, providesSeam } from "./PluginOverrides";
 import { groupIdsByTool } from "./ToolGroupResolve";
 import { versionsOf } from "./Versions";
+import { browserToolCatalogue } from "../browser/Tools";
 
 /** The registry the commands come from, as a hook event and a trace name it. */
 export const COMMANDS_SOURCE = "commands";
@@ -696,8 +697,14 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
     const enabled = session === null ? null : ((await sessionConfigOf(env, session)).agent?.tools?.enabled ?? null);
     const owner = session !== null && session.ownerId === input.caller.id;
     const conversationId = session === null ? null : session.id.replaceAll("-", "");
+    const registered = host.kernel.root.tools.list();
+    const names = new Set(registered.map(({ id }) => id));
+    // the visible-browser tools are turn tools (built per turn with the native controller): the registry does not hold them, so they are listed here, never twice
+    const turnTools = browserToolCatalogue().filter(({ name }) => !names.has(name)).map(({ name, description, access }) => ({
+      name, description, access, enabled: enabled === null || enabled.includes(name), workspace: null, plugin: null, server: null, tokens: definitionTokens(name, { description }), groups: groups.get(name) ?? [],
+    }));
     return {
-      items: host.kernel.root.tools.list().map(({ id, entry, owner: plugin }) => ({
+      items: [...registered.map(({ id, entry, owner: plugin }) => ({
         name: id,
         description: entry.description ?? "",
         access: entry.access ?? "write",
@@ -707,7 +714,7 @@ export async function listTools(host: IHost, input: { readonly caller: AiCaller;
         server: toolServerOf(id),
         tokens: definitionTokens(id, entry),
         groups: groups.get(id) ?? [],
-      })),
+      })), ...turnTools],
     };
   });
 }

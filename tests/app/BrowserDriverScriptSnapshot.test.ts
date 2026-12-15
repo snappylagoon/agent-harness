@@ -19,7 +19,7 @@ const html = (markup: string): void => {
   document.body.innerHTML = markup;
 };
 const q = (selector: string): HTMLElement => document.querySelector(selector) as HTMLElement;
-const REQUEST = { maxNodes: 500, maxTextChars: 20_000, interactiveOnly: false, scopeRef: null };
+const REQUEST: { maxNodes: number; maxTextChars: number; interactiveOnly: boolean; scopeRef: string | null } = { maxNodes: 500, maxTextChars: 20_000, interactiveOnly: false, scopeRef: null };
 const shot = (ctx: DriverContext, over: Partial<typeof REQUEST> = {}): SnapshotResult => {
   const out = snapshot({ ...REQUEST, ...over }, ctx);
   if ("status" in out) throw new Error(`refused: ${out.code}`);

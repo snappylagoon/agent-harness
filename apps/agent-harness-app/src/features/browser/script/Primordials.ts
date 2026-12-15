@@ -17,7 +17,7 @@ const proto = (name: string): Proto => (globalThis as unknown as Record<string, 
 
 function read<T>(owner: Proto, key: string): (target: object) => T {
   const getter = owner === undefined ? undefined : descriptor(owner, key)?.get;
-  return getter === undefined ? (target) => (target as Record<string, T>)[key] : (target) => apply(getter, target, []) as T;
+  return getter === undefined ? (target) => (target as Record<string, T>)[key] as T : (target) => apply(getter, target, []) as T;
 }
 
 function call<R>(owner: Proto, key: string): (target: object, ...args: unknown[]) => R | undefined {

@@ -20,8 +20,8 @@
  * Exports: `ActionabilityCheck`, `STABLE_FRAMES`, `checksFor`, `ActionabilityState`, `ActionabilityEvent`, `startActionability`, `nextActionability`,
  * `ActResult`, `failure`, `ActionEnv`, `ActionOptions`, `legacyRefusal`, `kindRefusal`, `runActionability`, `pointIn`, `describeElement`, `isTypeable`.
  */
-import { BROWSER_CONTROLLER_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
-import { BROWSER_DRIVER_RESULT_CODE_MAP, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus, type BrowserDriverActRequest, type BrowserDriverPoint, type BrowserDriverResult } from "@agent-harness/protocol/BrowserDriverScript";
+import { BROWSER_DRIVER_CODE_STATUS, BROWSER_DRIVER_TEXT_MAX_CHARS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "@agent-harness/protocol/BrowserDriverCodes";
+import type { BrowserDriverActRequest, BrowserDriverPoint, BrowserDriverResult } from "@agent-harness/protocol/BrowserDriverScript";
 import { control, getAttribute, hasAttribute, isConnected, localName, namespaceURI, now } from "./Primordials";
 import { accessibleName, roleOf } from "./Roles";
 import { isDisabled, isReadOnly } from "./States";
@@ -99,7 +99,7 @@ export function nextActionability(state: ActionabilityState, event: Actionabilit
 export type ActResult = BrowserDriverResult & { readonly detail?: string };
 
 export function failure(code: BrowserDriverResultCode, mutated = false, detail?: string): ActResult {
-  const status = BROWSER_DRIVER_RESULT_CODE_MAP[code].kind;
+  const status = BROWSER_DRIVER_CODE_STATUS[code];
   return { status, code, mutated, ...(detail === undefined ? {} : { detail }) } as ActResult;
 }
 export const success = (mutated: boolean): ActResult => ({ status: BrowserDriverStatus.Ok, mutated });
@@ -163,7 +163,7 @@ export function isTypeable(element: Element): boolean {
 export function kindRefusal(element: Element, request: BrowserDriverActRequest): BrowserDriverResultCode | null {
   const tag = localName(element);
   const kind = request.kind;
-  if (request.text !== null && request.text.length > BROWSER_CONTROLLER_LIMITS.typeChars) return BrowserDriverResultCode.InvalidRequest;
+  if (request.text !== null && request.text.length > BROWSER_DRIVER_TEXT_MAX_CHARS) return BrowserDriverResultCode.InvalidRequest;
   if (kind === K.Type || kind === K.Fill) {
     // Password fields are never written (as on the CDP path); neither are file or non-text inputs.
     if (!isTypeable(element)) return BrowserDriverResultCode.UnsupportedKind;

@@ -225,6 +225,6 @@ describe("rows", () => {
   });
 
   test("a skill row has no kind or origin and can always be chosen", () => {
-    expect(skillRow({ name: "pdf", description: "d", loading: "on_demand", plugin: null, origin: "user", editable: false, inputs: [{ name: "title", description: "" }] })).toMatchObject({ kind: "skill", badge: "", origin: "", selectable: true, hint: "<title>" });
+    expect(skillRow({ name: "pdf", description: "d", loading: "on_demand", plugin: null, origin: "user", editable: false, referenceCount: 0, brokenCount: 0, inputs: [{ name: "title", description: "" }] })).toMatchObject({ kind: "skill", badge: "", origin: "", selectable: true, hint: "<title>" });
   });
 });

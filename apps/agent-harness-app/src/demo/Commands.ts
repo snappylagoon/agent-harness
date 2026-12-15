@@ -3,9 +3,12 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
+import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
+import { ToolGroupAccessId, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
+import { matchMembers } from "../features/settings/ToolGroupEditor";
 import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
 
@@ -172,8 +175,43 @@ export const SKILLS = [
   { name: "house-style", description: "The writing rules of the team: plain words, short sentences, no filler", loading: "inline", plugin: "skills", inputs: [], origin: "internal", editable: false },
 ];
 
+/** What the demo skills refer to: pdf-report declares one tool that is mounted and one that is not, names a third in its body, and meets an ambiguous name, an MCP server and one that is off. */
+type DemoReference = { readonly name: string; readonly status: SkillReferenceStatus; readonly source?: SkillReferenceSource; readonly candidates?: readonly string[] };
+const SKILL_TOOL_REFERENCES: Readonly<Record<string, readonly DemoReference[]>> = {
+  "pdf-report": [
+    { name: "write_note", status: SkillReferenceStatus.Found },
+    { name: "write_file", status: SkillReferenceStatus.Missing },
+    { name: "bash", status: SkillReferenceStatus.Found, source: SkillReferenceSource.Detected },
+    { name: "search", status: SkillReferenceStatus.Ambiguous, candidates: ["docs___search", "web___search"] },
+  ],
+};
+
+const SKILL_MCP_REFERENCES: Readonly<Record<string, readonly { id: string; status: SkillReferenceStatus; source: SkillReferenceSource }[]>> = {
+  "pdf-report": [
+    { id: "docs", status: SkillReferenceStatus.Found, source: SkillReferenceSource.Declared },
+    { id: "files", status: SkillReferenceStatus.Disabled, source: SkillReferenceSource.Detected },
+  ],
+};
+
+function referencesOf(skillName: string) {
+  const tools = (SKILL_TOOL_REFERENCES[skillName] ?? []).map((one) => ({ name: one.name, status: one.status, source: one.source ?? SkillReferenceSource.Declared, server: null, plugin: null, candidates: [...(one.candidates ?? [])] }));
+  return { tools, mcpServers: [...(SKILL_MCP_REFERENCES[skillName] ?? [])] };
+}
+
+export const countsOf = (skillName: string) => {
+  const refs = referencesOf(skillName);
+  const all = [...refs.tools, ...refs.mcpServers];
+  return { referenceCount: all.length, brokenCount: all.filter((one) => one.status !== SkillReferenceStatus.Found).length };
+};
+
 /** The demo tools that work in the session's working folder. */
 const FOLDER_TOOLS = new Set(["bash"]);
+
+/** The group ids of a demo tool, as the host derives them: its plugin, its MCP server when it has one, and its access. */
+function groupsOf(plugin: string, server: string | null, access: "read" | "write"): string[] {
+  const accessId = access === "read" ? ToolGroupAccessId.Read : ToolGroupAccessId.Write;
+  return [accessId, `${ToolGroupPrefix.Plugin}${plugin}`, ...(server === null ? [] : [`${ToolGroupPrefix.Mcp}${server}`])].sort();
+}
 const TOOLS: readonly { name: string; description: string; access: "read" | "write" }[] = [
   { name: "bash", description: "Run a shell command in the working folder (a read-only command runs, the rest ask first)", access: "write" },
   { name: "current_time", description: "The time now", access: "read" },
@@ -219,8 +257,56 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     const enabled = switched.get(id) ?? shipped;
     return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id) };
   };
+  // the person's own tool groups (tool_groups.put), host-wide, in memory; the members are resolved against the tools on every read
+  const custom = new Map<string, { name: string; description: string; members: string[] }>();
+  const customIdsOf = (name: string): string[] => [...custom].filter(([, group]) => group.members.some((member) => matchMembers(member, [name]).length > 0)).map(([id]) => id);
+  const toolGroupViews = () => {
+    const names = TOOLS.map((tool) => tool.name);
+    const view = (id: string, name: string, description: string, kind: ToolGroupKind, members: readonly string[], resolved: readonly string[]) => {
+      const mine = TOOLS.filter((tool) => resolved.includes(tool.name));
+      return { id, name, description, kind, members, memberCount: mine.length, enabledCount: mine.length, tokens: mine.reduce((sum, tool) => sum + 20 + tool.description.length, 0), tools: mine.map((tool) => tool.name) };
+    };
+    const ofAccess = (access: "read" | "write") => TOOLS.filter((tool) => tool.access === access).map((tool) => tool.name);
+    const derived = [
+      view(ToolGroupAccessId.Read, "Read", "Tools that only read", ToolGroupKind.Derived, ofAccess("read"), ofAccess("read")),
+      view(ToolGroupAccessId.Write, "Write", "Tools that change something", ToolGroupKind.Derived, ofAccess("write"), ofAccess("write")),
+      view(`${ToolGroupPrefix.Plugin}builtin`, "builtin", "The tools of the builtin plugin", ToolGroupKind.Derived, names, names),
+    ];
+    const own = [...custom].map(([id, group]) => view(id, group.name, group.description, ToolGroupKind.Custom, group.members, names.filter((name) => group.members.some((member) => matchMembers(member, [name]).length > 0))));
+    return [...own, ...derived];
+  };
   const script: Script = {
     ...files.script,
+    "tool_groups.list": () => ({ items: toolGroupViews(), nextCursor: null }),
+    "tool_groups.put": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const { groupId, name, description, members } = params as { groupId?: string; name: string; description?: string; members: string[] };
+      if (groupId !== undefined && isDerivedToolGroupId(groupId)) {
+        throw fail(ToolGroupErrorCode.Derived, `${groupId} is derived from the registry: it cannot be replaced`);
+      }
+      const id = groupId ?? toolGroupSlug(name);
+      const taken = [...custom].some(([other, group]) => other !== id && group.name.toLowerCase() === name.trim().toLowerCase());
+      if (id === "" || taken) {
+        throw fail(ToolGroupErrorCode.NameTaken, `a group named "${name}" exists`);
+      }
+      custom.set(id, { name: name.trim(), description: description ?? "", members });
+      return { group: toolGroupViews().find((group) => group.id === id)! };
+    },
+    "tool_groups.delete": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const id = String(params.groupId);
+      if (isDerivedToolGroupId(id)) {
+        throw fail(ToolGroupErrorCode.Derived, `${id} is derived from the registry: it cannot be removed`);
+      }
+      if (!custom.delete(id)) {
+        throw fail(ToolGroupErrorCode.NotFound, `no tool group "${id}"`);
+      }
+      return { removed: true };
+    },
     "commands.list": (params) => {
       if (params.sessionId !== undefined) {
         context.sessionOf(params.sessionId);
@@ -262,13 +348,13 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
           return assertNever(command.kind, "command kind");
       }
     },
-    "skills.list": { items: SKILLS, nextCursor: null },
+    "skills.list": { items: SKILLS.map((skill) => ({ ...skill, ...countsOf(skill.name) })), nextCursor: null },
     "skills.get": (params) => {
       const skill = SKILLS.find((one) => one.name === params.name);
       if (skill === undefined) {
         throw fail("skill_not_found", `no skill named '${String(params.name)}' is mounted`);
       }
-      return { skill: { ...skill, body: SKILL_BODIES[skill.name] ?? (skill.name === "pdf-report" ? "Write the report titled $title as a PDF: a summary of a few lines, then a table of the findings." : `The instructions of ${skill.name}.`), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_file"] : [] } };
+      return { skill: { ...skill, ...countsOf(skill.name), references: referencesOf(skill.name), body: SKILL_BODIES[skill.name] ?? (skill.name === "pdf-report" ? "Write the report titled $title as a PDF: a summary of a few lines, then a table of the findings." : `The instructions of ${skill.name}.`), userInvocable: true, allowedTools: skill.name === "pdf-report" ? ["write_note", "write_file"] : [] } };
     },
     "skills.put": (params) => {
       if (!context.operator) {
@@ -280,7 +366,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       }
       const content = { name, skillMd, files };
       const version = versions.record("skill", name, content, "app", note ?? null);
-      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, body: skillMd, userInvocable: true, allowedTools: [] };
+      const skill = { name, description: "", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0, references: { tools: [], mcpServers: [] }, body: skillMd, userInvocable: true, allowedTools: [] };
       return { skill, contentHash: hashOf(content), version };
     },
     "skills.export": (params) => {
@@ -301,14 +387,14 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
       const name = String(params.name);
       const tool = TOOLS.find((one) => one.name === name);
       if (tool !== undefined) {
-        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: 20 + tool.description.length } };
+        return { tool: { ...tool, enabled: true, workspace: null, plugin: "builtin", groups: groupsOf("builtin", null, tool.access), inputSchema: TOOL_SCHEMAS[name] ?? { type: "object", properties: {} }, outputSchema: null, server: null, tokens: 20 + tool.description.length, usedBySkills: Object.keys(SKILL_TOOL_REFERENCES).filter((skill) => SKILL_TOOL_REFERENCES[skill]?.some((one) => one.name === name)) } };
       }
       // a tool of a demo MCP server: `<server>___<tool>`, as the servers' own list has it
       const listed = hooks.call("mcp.servers.list", {}) as { items: readonly { id: string; tools: readonly { name: string; description: string; access: string }[] }[] };
       for (const server of listed.items) {
         const found = server.tools.find((one) => one.name === name);
         if (found !== undefined) {
-          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: 40 } };
+          return { tool: { ...found, access: found.access === "read" ? "read" : "write", enabled: true, workspace: null, plugin: "mcp", groups: groupsOf("mcp", server.id, found.access === "read" ? "read" : "write"), inputSchema: { type: "object", properties: { query: { type: "string", description: "What to look for" } }, required: ["query"] }, outputSchema: found.name.endsWith("___search") ? { type: "object", properties: { hits: { type: "array", items: { type: "string" } } } } : null, server: server.id, tokens: 40, usedBySkills: [] } };
         }
       }
       throw fail("tool_not_found", `no tool named '${name}' is mounted`);
@@ -318,7 +404,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", server: null, tokens: 20 + tool.description.length })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf("builtin", null, tool.access), ...customIdsOf(tool.name)].sort(), server: null, tokens: 20 + tool.description.length })),
         nextCursor: null,
       };
     },

@@ -296,6 +296,8 @@ import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
 import { editMemory, getMemory, importMemories, listMemory, memoryMembers, readMemory, removeMemory, searchMemory } from "./methods/Memory";
 import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
 import { createLabel, deleteLabel, listLabels, updateLabel } from "./methods/MemoryLabels";
+import { deleteToolGroup, listToolGroups, putToolGroup } from "./methods/ToolGroups";
+import type { PutToolGroupInput, ToolGroupListed } from "./methods/ToolGroups";
 import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelInput } from "./methods/MemoryLabels";
 import { exportMemoriesOf, liftTombstone, listTombstones, memoryEmbeddingStatusOf, tagMemories } from "./methods/MemoryAdmin";
 import type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";
@@ -1069,15 +1071,21 @@ export interface IHost {
   /** `skills.export`: a skill of this host as a zip of its folder or in the inline form of an agent file. */
   exportSkill(name: string, format: "zip" | "inline"): ExportSkillOutput;
   /** The skills mounted. */
-  listSkills(): { readonly items: readonly SkillListed[] };
+  listSkills(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }>;
   /** One skill in full: its instructions and how it is called; `skill_not_found` when none is mounted by that name. */
-  getSkill(name: string): SkillDetailed;
+  getSkill(name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed>;
   /** `skills.put`: write a user-owned skill (SKILL.md and its text files); recorded in the history. A skill of another origin is refused. */
   putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill>;
   /** One tool in full: the JSON Schemas of its input and, when it declares one, its result; `tool_not_found` when none is mounted by that name. */
-  getTool(name: string): ToolDetailed;
+  getTool(name: string): Promise<ToolDetailed>;
   /** The tools mounted, and for a session which it has enabled. */
   listTools(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }>;
+  /** `tool_groups.list`: the derived and the custom tool groups, each resolved against the live registry (for a session, how many of its tools are enabled). */
+  listToolGroups(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolGroupListed[] }>;
+  /** `tool_groups.put`: create or replace a custom group; `tool_group_derived` for a derived id, `tool_group_name_taken` for a name in use. */
+  putToolGroup(input: PutToolGroupInput): Promise<{ readonly group: ToolGroupListed }>;
+  /** `tool_groups.delete`: remove a custom group; `tool_group_not_found` when there is none. */
+  deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }>;
   /** The plugins rows: what they are, never their options. */
   listPlugins(): { readonly items: readonly PluginListed[] };
   /** What plugins and `config/ui/` put in the app's slots, for a caller that holds these scopes (default: all). Docs: specs/UI_SLOTS.md. */
@@ -3031,24 +3039,36 @@ class Host implements IHost {
     return exportSkillOf(this, name, format);
   }
 
-  listSkills(): { readonly items: readonly SkillListed[] } {
-    return listSkills(this);
+  listSkills(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly SkillListed[] }> {
+    return listSkills(this, input);
   }
 
-  getSkill(name: string): SkillDetailed {
-    return getSkill(this, name);
+  getSkill(name: string, input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<SkillDetailed> {
+    return getSkill(this, name, input);
   }
 
   putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill> {
     return putSkill(this, input);
   }
 
-  getTool(name: string): ToolDetailed {
+  getTool(name: string): Promise<ToolDetailed> {
     return getTool(this, name);
   }
 
   listTools(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }> {
     return listTools(this, input);
+  }
+
+  listToolGroups(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolGroupListed[] }> {
+    return listToolGroups(this, input);
+  }
+
+  putToolGroup(input: PutToolGroupInput): Promise<{ readonly group: ToolGroupListed }> {
+    return putToolGroup(this, input);
+  }
+
+  deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }> {
+    return deleteToolGroup(this, groupId);
   }
 
   listPlugins(): { readonly items: readonly PluginListed[] } {

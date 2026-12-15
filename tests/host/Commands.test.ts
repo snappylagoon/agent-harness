@@ -363,6 +363,15 @@ describe("skills.list, tools.list and plugins.list", () => {
     expect((await host.listTools({ caller: ann })).items.every((tool) => tool.workspace === null)).toBe(true);
   });
 
+  test("tools: groups are the derived ids and the custom ones that name the tool", async () => {
+    const { host } = await open();
+    await host.putToolGroup({ caller: ann, name: "Reading", members: ["read_*"] });
+    const { items } = await host.listTools({ caller: ann });
+    expect(items.find((tool) => tool.name === "read_file")?.groups).toEqual(["access:read", "plugin:builtin", "reading"]);
+    expect(items.find((tool) => tool.name === "write_file")?.groups).toEqual(["access:write", "plugin:builtin"]);
+    expect((await host.getTool("read_file")).groups).toEqual(["access:read", "plugin:builtin", "reading"]);
+  });
+
   test("tools the session's own list leaves out are not enabled", async () => {
     const { host } = await open();
     await typeSettings(host, { agent: { tools: { enabled: ["read_file"] } } });
@@ -382,7 +391,7 @@ describe("skills.list, tools.list and plugins.list", () => {
   test("no list shows the secret in a plugin row's options", async () => {
     const { host } = await open();
     const sessionId = await sessionOf(host);
-    const everything = JSON.stringify([host.listPlugins(), host.listSkills(), await host.listTools({ caller: ann, sessionId }), await host.listCommands({ caller: ann, sessionId })]);
+    const everything = JSON.stringify([host.listPlugins(), await host.listSkills({ caller: ann }), await host.listTools({ caller: ann, sessionId }), await host.listCommands({ caller: ann, sessionId })]);
     expect(everything).not.toContain(SECRET);
   });
 });

@@ -41,6 +41,8 @@ export class Registry<T> extends Service {
 
   private readonly owners = new Map<string, string>();
 
+  private counter = 0;
+
   constructor(ctx: Context, key: string) {
     super(ctx, key);
   }
@@ -100,7 +102,13 @@ export class Registry<T> extends Service {
     return [...this.rows.keys()];
   }
 
+  /** Grows by one on every add and removal: a cache keyed on it knows when the registry changed. */
+  get revision(): number {
+    return this.counter;
+  }
+
   protected changed(kind: IRegistryChange["kind"], id: string): void {
+    this.counter += 1;
     this.ctx.emit("registry/changed", { registry: this.name, kind, id });
   }
 }

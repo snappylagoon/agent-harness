@@ -19,6 +19,8 @@ const MAX_PAGE = 500;
 const PUBLIC_METADATA = new Set<string>([
   EventType.UiPluginInstalled, EventType.UiPluginRemoved, EventType.UiPluginChanged,
   EventType.PluginEnabled, EventType.PluginDisabled,
+  // Host-wide custom tool groups: the event carries a group id only, no session, so no tenant.
+  EventType.ToolGroupsChanged,
 ]);
 
 /** Old sensitive facts without provenance are withheld, including tombstones and arbitrary sessionless payloads. */

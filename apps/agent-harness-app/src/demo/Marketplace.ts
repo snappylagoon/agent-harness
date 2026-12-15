@@ -5,6 +5,7 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
+import { countsOf } from "./Commands";
 import { readBytes } from "./Files";
 
 // The marketplace in the demo world (docs/MARKETPLACE.md, "The app"): any `owner/repo` is a marketplace of two plugins, a plugin installs only when trusted,
@@ -95,12 +96,12 @@ export function createMarketplace(context: DemoContext, baseSkills: readonly Dic
     },
     "skills.list": () => ({
       items: [
-        ...baseSkills,
+        ...baseSkills.map((skill) => ({ ...skill, ...countsOf(String(skill["name"])) })),
         ...installed.filter((one) => one.enabled).flatMap((one) => {
           const { entry } = pluginOf(one.spec);
-          return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false }));
+          return entry.skills.map((skill) => ({ name: `${entry.plugin}:${skill}`, description: `${skill} from ${one.spec}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${entry.plugin}`, editable: false, referenceCount: 0, brokenCount: 0 }));
         }),
-        ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false }))),
+        ...imports.flatMap((one) => one.skills.map((skill) => ({ name: `${one.name}:${skill}`, description: `${skill} from ${one.source}`, loading: "on_demand", plugin: "bundles", inputs: [], origin: `bundle:${one.name}`, editable: false, referenceCount: 0, brokenCount: 0 }))),
       ],
       nextCursor: null,
     }),

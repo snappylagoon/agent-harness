@@ -297,6 +297,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.get", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "projects.list", params: () => ({}) },
   { method: "projects.summaries", params: () => ({}) },
+  { method: "projects.folders.shared", params: () => ({}) },
   { method: "projects.update", params: () => ({ projectId: "nope", name: "x" }), error: "project_not_found" },
   { method: "projects.remove", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "projects.repos.list", params: () => ({ projectId: "nope" }), error: "project_not_found" },

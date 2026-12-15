@@ -18,14 +18,15 @@ import { FileTreeEventKind, RowKind, fileTreeReducer, initialFileTree, keyAction
 import type { FileEntry, TreeRow } from "./FileTreeState";
 
 // The Files tab of the right sidebar (docs/APP.md, "Right sidebar"): the folders of the open project, read-only and never a file's content. The roots come from
-// `files.tree` with no path (the project's repos and any other folder granted to it); a folder's children are read when it opens, cached per project and path.
+// `files.tree` with no path (the project's own folder first, then its repos and any other folder granted to it; `kind` says which); a folder's children are read when it opens, cached per project and path.
 // The state is `FileTreeState` (one reducer); this component draws it, runs the reads it asks for and answers with the result as an event.
 
 const INDENT = 20;
 const CACHE_MS = 30_000;
 const ROW = "flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-accent-foreground";
 
-type Root = { readonly name: string; readonly path: string };
+type Root = { readonly name: string; readonly path: string; readonly kind?: "project" | "repo" | "granted" | undefined };
+const labelOf = (root: Root): string => (root.kind === "project" ? "Project root" : root.name);
 const NO_ROOTS: readonly Root[] = [];
 
 export function FileExplorer({ projectId }: { readonly projectId: string }) {
@@ -111,7 +112,8 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   };
   const copyPath = (): void => void navigator.clipboard?.writeText(state.selected ?? state.root ?? "");
 
-  const rootName = list.find((root) => root.path === state.root)?.name ?? "";
+  const current = list.find((root) => root.path === state.root);
+  const rootName = current === undefined ? "" : labelOf(current);
 
   return (
     <div data-slot="file-explorer" className="flex min-h-0 flex-1 flex-col">
@@ -127,7 +129,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
             <DropdownMenuRadioGroup value={state.root ?? ""} onValueChange={(root) => dispatch({ type: FileTreeEventKind.SelectRoot, root })}>
               {list.map((root) => (
                 <DropdownMenuRadioItem key={root.path} value={root.path} title={root.path}>
-                  <span className="min-w-0 truncate">{root.name}</span>
+                  <span className="min-w-0 truncate">{labelOf(root)}</span>
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>

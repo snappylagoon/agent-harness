@@ -40,6 +40,10 @@ A person calls it with `$name text` (a mention, docs/COMMANDS.md) or `/name text
 
 `allowed-tools` is recorded and listed, never enforced: the permission settings only narrow what a turn may do (`docs/AGENT_LOOP.md`), so a skill cannot widen them the way Claude Code's pre-approval does.
 
+## What a skill refers to
+
+`skills.get` lists the tools and MCP servers a skill refers to, resolved against the live registry (never a grant). A reference is `declared` (an `allowed-tools` entry: an exact id, a bare MCP tool name or a pattern), `detected` (a registry tool id or MCP server id written as a whole word of the body, on word boundaries) or `own` (a script tool of the skill's own folder). Its status is `found` (mounted and on), `disabled` (mounted, switched off, or in a session that does not have it on), `missing` (nothing answers to it) or `ambiguous` (a bare name fits tools of more than one MCP server; `candidates` lists them). `skills.list` gives the `reference_count` and the `broken_count` (every status but `found`). Pass a `session_id` to judge them in that session; with none, a mounted tool is `found`. A skill cannot name a tool group in `allowed-tools`, and a broken reference raises no load-time warning (nothing is added to `skills/warned`).
+
 ## Where skills come from
 
 `skills-directory` reads the folders of `directory` and `directories` in order. When two skills have one name, the first folder wins and the other is named in `skills/warned` (mount one row with `directories` to set the order; a second row with the same names fails on the registry). `prefix: "plugin:"` makes the names `plugin:skill`, and the `/plugin:skill` command.

@@ -347,7 +347,7 @@ test.skipIf(!live)(
       const skillFile = join(rig.skillsDir, "fx-sum", "SKILL.md");
       expect(existsSync(skillFile), "SKILL.md is on disk").toBe(true);
       expect(skillFileProblems(readFileSync(skillFile, "utf8"), "fx-sum")).toEqual([]);
-      expect(host.listSkills().items.map((one) => one.name), "listed without a restart").toContain("fx-sum");
+      expect((await host.listSkills({ caller: ann })).items.map((one) => one.name), "listed without a restart").toContain("fx-sum");
       const created = callsOfTool(calls8, SKILL_CREATE_TOOL)[0];
       const proved = echoCall;
       expect(created?.startedSeq).not.toBeNull();

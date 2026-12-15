@@ -46,6 +46,10 @@ Build first (PowerShell, after `aws sso login --profile root-dev`): `$env:AGENT_
 
 `src-tauri/src/browser/driver` compiles on every platform. It holds the `BrowserEngine` trait, the engine capability flags and fault kinds, the result codes, a pure operation state reducer (`Page`, `Visibility`, `Disposal`, `Phase`, `step`) and a test-only `FakeEngine`. The Windows controller in `automation.rs` imports these state types and derives its uncertain receipt (`mutation_outcome_unknown` once an action is dispatched) from the reducer; its CDP calls and receipts are unchanged. The WebView2 adapter implementing the trait is a later slice.
 
+### Observe after act
+
+Observe-after-act is an internal engine capability, off by default and not exposed to the model: no tool, tool description or output field mentions it. The contract lives in `packages/protocol/src/BrowserDriverScript.ts`: a `BrowserObserveRequest` (`diff`, `settleMs`, at most `BROWSER_OBSERVE_LIMITS.settleMs`) and, on an `ok` result only, an optional `BrowserObservation` (the changed snapshot lines, whether they were truncated, and a network settle report of pending and failed requests plus page errors, each list and string capped). An observation is only valid when the engine reports `network_observe`; the WebView2 CDP engine reports it, the in-page engine will later. Every string in it comes from the page and is untrusted. Showing it to the agent needs a benchmark report first (evidence gate).
+
 ## Verification and limits
 
 ### Agent control of a visible page

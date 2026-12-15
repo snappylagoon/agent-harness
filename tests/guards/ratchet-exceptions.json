@@ -125,5 +125,6 @@
     "packages/sessions/src/services/SessionContext.ts": 1,
     "packages/sessions/src/SessionJournal.ts": 1
   },
-  "sm:nullableUseState": {}
+  "sm:nullableUseState": {},
+  "sessionAccess": {}
 }

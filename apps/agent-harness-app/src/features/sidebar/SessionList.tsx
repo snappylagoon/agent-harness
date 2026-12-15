@@ -20,7 +20,8 @@ import type { SessionMenuRow } from "../sessions/SessionMenu";
 import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import type { SessionRow } from "./Grouping";
-import { groupSessions, modelOf, sessionTitle } from "./Grouping";
+import { groupSessions, modelOf, ownerLabel, sessionTitle } from "./Grouping";
+import { useWhoami } from "./Whoami";
 import { NestedChildren } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
@@ -58,8 +59,10 @@ const ROW = "block rounded-lg px-2 py-1 [@media(hover:none)]:pr-9 outline-none h
 
 /** The second line of every row: the model (truncating) and the time. */
 function Secondary({ row }: { row: SessionRow }) {
+  const owner = ownerLabel(row, useWhoami());
   return (
     <span className="flex items-baseline gap-2">
+      {owner === null ? null : <span data-owner-label className="shrink-0 text-xs opacity-70">{owner}</span>}
       <span className="min-w-0 flex-1 truncate text-xs opacity-70">{modelOf(row) ?? ""}</span>
       <Time iso={row.updatedAt} />
     </span>

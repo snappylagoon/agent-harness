@@ -60,7 +60,7 @@ import type { AgentSpec } from "../Spec";
 import { agentSpecDump } from "../Spec";
 import { drainQueue } from "./QueueDrain";
 import { LeaseKind, leaseState } from "./QueueLeases";
-import { type SessionEnv, loadSession, requireState, timelineOf } from "./Support";
+import { type SessionEnv, loadSession, sessionAccess, requireState, timelineOf } from "./Support";
 import { loadRunSettings } from "./TurnRunner";
 import { actorOfCaller } from "./TurnStart";
 
@@ -422,7 +422,7 @@ export async function withdrawRequest(env: SessionEnv, input: WithdrawRequestInp
   if (request === null || request.sessionId !== session.id) {
     throw new SessionNotFound("request_not_found", `no request ${input.requestId} in this session`);
   }
-  if (request.authorId !== input.caller.id && !env.access.canAdmin(input.caller, session)) {
+  if (request.authorId !== input.caller.id && !(await sessionAccess(env, input.caller, session, SessionAction.Admin))) {
     throw new SessionNotFound("request_not_found", `no request ${input.requestId} in this session`);
   }
   if (request.state !== SessionRequestState.Queued) {

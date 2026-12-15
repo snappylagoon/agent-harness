@@ -2,7 +2,8 @@ import { AiCallerKind, AiErrorCode, newId, SelfEditParentPolicyState, SelfEditPa
 import type { AiCaller, SelfEditUsageParent, SelfEditChildBinding } from "@agent-harness/core";
 import { SelfEditCreateSchema, type CreateSelfEditInput } from "@agent-harness/core";
 import { nextSelfEditState, SelfEditEventKind, SelfEditPhase, selfEditTerminal, type SelfEditEvent, type SelfEditJob } from "@agent-harness/core";
-import { canConfigureTypes, type IAccessPolicy } from "../Access";
+import { canConfigureTypes, SessionAction, type IAccessPolicy } from "../Access";
+import { sessionAccess } from "./Support";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { ISecretRedactor } from "../secrets/SecretStore";
@@ -119,6 +120,6 @@ export class SelfEditJobsService {
   private async session(caller: AiCaller, sessionId: string, write: boolean): Promise<void> {
     if ([sessionId, caller.id, this.options.tenant].some(value => !value.trim() || value !== value.trim() || value.length > 2048 || /[\x00-\x1f\x7f]/.test(value))) throw new SessionRefused(AiErrorCode.SelfEditInvalid, "nonempty sanitized session, caller and tenant required");
     const session = await this.options.uow.sessions.get(sessionId);
-    if (!session || session.tenant !== this.options.tenant || !this.options.access.canView(caller, session) || (write && (!this.options.access.canAdmin(caller, session) || !canConfigureTypes(this.options.access, caller)))) throw new SessionNotFound(AiErrorCode.SelfEditNotFound, "self-edit job not found");
+    if (!session || session.tenant !== this.options.tenant || !(await sessionAccess({ uow: this.options.uow, access: this.options.access }, caller, session, SessionAction.View)) || (write && (!(await sessionAccess({ uow: this.options.uow, access: this.options.access }, caller, session, SessionAction.Admin)) || !canConfigureTypes(this.options.access, caller)))) throw new SessionNotFound(AiErrorCode.SelfEditNotFound, "self-edit job not found");
   }
 }

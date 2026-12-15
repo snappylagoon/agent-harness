@@ -1,10 +1,13 @@
 import type { BrowserControllerRelay, BrowserControllerReference, BrowserControllerOperation, BrowserControllerRequest, BrowserActionReceipt, BrowserCaptureRelease, BrowserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
 import { deferred, browserControllerIdentityMatches, BROWSER_CONTROLLER_LIMITS, withTimeout, type AiCaller } from "@agent-harness/core";
 import { reconcileBrowserActions, browserCaptureId, BrowserCaptureService, claimBrowserAction, acceptBrowserReceipt, acceptBrowserPageRelease, authorizeBrowser, browserFixtureSession, defaultContentHash, type AutomationTransactions, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
+import type { SecretPlaceholders } from "./Secrets";
 import { OwnedBrowserFixtures, BROWSER_FIXTURE_LIMITS } from "./Fixtures";
 /** Host-only relay. Native credentials stay in the API bridge; this owner receives detached controller references only. */
 export class HostBrowserAutomationRelay implements BrowserControllerRelay {
   private binding: { phase: "active" | "closing"; reference: BrowserControllerReference } | null = null;
+  /** Optional per-session placeholder store; when absent claim returns the stored request unchanged. */
+  secrets?: SecretPlaceholders;
   private readonly fixtures: OwnedBrowserFixtures;
   private readonly captures: BrowserCaptureService;
   private readonly pages = new Map<string, BrowserControllerRequest["identity"]>();
@@ -90,7 +93,7 @@ export class HostBrowserAutomationRelay implements BrowserControllerRelay {
       if (this.pages.size === 0) this.pagesDrained = deferred<void>();
       this.pages.set(result.cleanupOperationId, result.identity);
     }
-    return result;
+    return result && this.secrets && result.action.kind === "type" ? { ...result, action: { ...result.action, text: this.secrets.resolve(result.action.text) } } : result;
   }
   async receipt(receipt: BrowserActionReceipt, operation: BrowserControllerOperation): Promise<void> {
     await operation.assertCurrent(); this.check(receipt.identity, operation);

@@ -58,13 +58,19 @@ export type Visibility = {
   readonly everything: boolean;
   readonly ownerIds: ReadonlySet<string>;
   readonly labels: Readonly<Record<string, ReadonlySet<string>>>;
+  /** The fourth axis: the sessions bound to these projects (`session_projects`), with the caller's role in each. Empty: none. */
+  readonly projects: ReadonlyMap<string, ProjectRole>;
   readonly tenant: string | null;
 };
+
+/** The project a session is bound to and the caller's role in it (null: the caller is not in it); what `canViewIn` and `canRunIn` are given. */
+export type SessionMembership = { readonly projectId: string; readonly role: ProjectRole | null };
 
 export type VisibilityInit = {
   readonly everything?: boolean;
   readonly ownerIds?: Iterable<string>;
   readonly labels?: Readonly<Record<string, Iterable<string>>>;
+  readonly projects?: Iterable<readonly [string, ProjectRole]>;
   readonly tenant?: string | null;
 };
 
@@ -74,6 +80,7 @@ export function createVisibility(init: VisibilityInit = {}): Visibility {
     everything: init.everything ?? false,
     ownerIds: new Set(init.ownerIds ?? []),
     labels: Object.fromEntries(Object.entries(init.labels ?? {}).map(([key, values]) => [key, new Set(values)])),
+    projects: new Map(init.projects ?? []),
     tenant: init.tenant ?? null,
   };
 }
@@ -83,18 +90,20 @@ export function visibilityNothing(visibility: Visibility): boolean {
   return (
     !visibility.everything &&
     visibility.ownerIds.size === 0 &&
+    visibility.projects.size === 0 &&
     !Object.values(visibility.labels).some((values) => values.size > 0)
   );
 }
 
 /** The same decision for one session: what a policy built on `Visibility` answers `canView` with. */
-export function visibilityAllows(visibility: Visibility, session: Session): boolean {
+export function visibilityAllows(visibility: Visibility, session: Session, membership: SessionMembership | null = null): boolean {
   if (visibility.tenant !== null && session.tenant !== visibility.tenant) {
     return false;
   }
   return (
     visibility.everything ||
     visibility.ownerIds.has(session.ownerId) ||
+    (membership !== null && visibility.projects.has(membership.projectId)) ||
     Object.entries(visibility.labels).some(([key, values]) => {
       const label = session.labels[key];
       return label !== undefined && values.has(label);
@@ -117,6 +126,17 @@ export interface IAccessPolicy {
   canRun(caller: AiCaller, session: Session): boolean;
 
   canAdmin(caller: AiCaller, session: Session): boolean;
+
+  /**
+   * The same decisions for a session bound to a project, given the caller's role there (`SessionMembership`). Optional: asked
+   * instead of `canView` / `canRun` / `canAdmin` when the policy has them and the session is bound (`sessionAccess`); a policy
+   * that leaves them out never sees the binding. A listing says the same through `Visibility.projects`.
+   */
+  canViewIn?(caller: AiCaller, session: Session, membership: SessionMembership | null): boolean;
+
+  canRunIn?(caller: AiCaller, session: Session, membership: SessionMembership | null): boolean;
+
+  canAdminIn?(caller: AiCaller, session: Session, membership: SessionMembership | null): boolean;
 
   /** Whether the caller may search the tenant's facts across sessions at all (`SessionAction.SearchMemory`). */
   canSearchMemory(caller: AiCaller): boolean;
@@ -153,6 +173,10 @@ export class OwnerOnly implements IAccessPolicy {
    * another tenant is never viewable and the visibility is bound to it. Null (the default): no tenant to bind.
    */
   constructor(private readonly tenant: string | (() => string | null) | null = null) {}
+
+  protected tenantOf(): string | null {
+    return this.tenantNow();
+  }
 
   private tenantNow(): string | null {
     return typeof this.tenant === "function" ? this.tenant() : this.tenant;
@@ -281,4 +305,59 @@ export function withProjectPeople(base: IAccessPolicy, people: readonly ProjectP
     },
     visibility: (caller) => base.visibility(caller),
   };
+}
+
+/**
+ * What a project role may do to a session bound to that project: the one decision table (action x role). A viewer reads, an editor
+ * reads and runs, the project owner does all; `null` (not in the project) nothing. Administering stays with the session's owner too.
+ */
+export function sessionRoleAllows(role: ProjectRole | null, action: SessionAction): boolean {
+  if (role === null) {
+    return false;
+  }
+  switch (action) {
+    case SessionAction.View:
+      return roleAllows(role, ProjectAction.View);
+    case SessionAction.Run:
+      return role !== ProjectRole.Viewer;
+    case SessionAction.Admin:
+      return role === ProjectRole.Owner;
+    default:
+      return false;
+  }
+}
+
+/**
+ * Owner rules as `OwnerOnly`, plus project roles for a session bound to a project: a project viewer views, an editor views and runs,
+ * the project owner does all. An unbound session stays its owner's. `roles` gives the projects the caller is a person of or owns
+ * (the host reads them), which `visibility` lists; it is a function because a policy is synchronous.
+ */
+export class ProjectTeam extends OwnerOnly {
+  constructor(
+    tenant: string | (() => string | null) | null = null,
+    private readonly roles: (caller: AiCaller) => ReadonlyMap<string, ProjectRole> = () => new Map(),
+  ) {
+    super(tenant);
+  }
+
+  canViewIn(caller: AiCaller, session: Session, membership: SessionMembership | null): boolean {
+    return this.canView(caller, session) || this.byRole(session, membership, SessionAction.View);
+  }
+
+  canRunIn(caller: AiCaller, session: Session, membership: SessionMembership | null): boolean {
+    return this.canRun(caller, session) || this.byRole(session, membership, SessionAction.Run);
+  }
+
+  canAdminIn(caller: AiCaller, session: Session, membership: SessionMembership | null): boolean {
+    return this.canAdmin(caller, session) || this.byRole(session, membership, SessionAction.Admin);
+  }
+
+  private byRole(session: Session, membership: SessionMembership | null, action: SessionAction): boolean {
+    const tenant = this.tenantOf();
+    return membership !== null && (tenant === null || session.tenant === tenant) && sessionRoleAllows(membership.role, action);
+  }
+
+  override visibility(caller: AiCaller): Visibility {
+    return createVisibility({ ownerIds: [caller.id], projects: this.roles(caller), tenant: this.tenantOf() });
+  }
 }

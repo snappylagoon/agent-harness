@@ -23,6 +23,8 @@ import type { AuthAuditEvent, AuthPluginOptions, AuthService } from "@agent-harn
 import { registryClient } from "@agent-harness/plugin-providers";
 import type { AccessOptions } from "@agent-harness/plugin-seams/Access";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { ProjectTeam } from "@agent-harness/sessions/Access";
+import { ProjectRoleIndex } from "./methods/SessionAccess";
 import type { IMarketplaceDone, IMarketplaceInspected, IMarketplaceListed, IMarketplaceUploaded, MarketplaceKind, Scope } from "@agent-harness/plugin-marketplace";
 import { liveEmbedding } from "@agent-harness/plugin-seams/Embedding";
 import type { EmbeddingOptions } from "@agent-harness/plugin-seams/Embedding";
@@ -443,6 +445,11 @@ export type HostOptions = {
   readonly allowPlaintextSecrets?: boolean;
   /** Who may do what; mounts the `access` seam. Default: owner-only. */
   readonly access?: AccessOptions["policy"];
+  /**
+   * The deployment setting `access.project_roles`: a project's viewers see the sessions bound to it, its editors also steer them, its owner administers them
+   * (`ProjectTeam`). Default false: a session is its owner's alone. Ignored when `access` gives a policy of its own.
+   */
+  readonly projectRoles?: boolean;
   /** Hides free text before it is stored; mounts the `screen` seam. Default: none (free text is dropped). */
   readonly screen?: (text: string) => string;
   /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
@@ -1465,6 +1472,15 @@ class Host implements IHost {
     return liveTenant(this.kernel.root)();
   }
 
+  /** The roles of the people of the tenant's projects, kept while `projectRoles` is on; null otherwise. */
+  private roleIndex: ProjectRoleIndex | null = null;
+
+  /** `ProjectTeam` reading the tenant lazily (as `OwnerOnly` does) and the caller's roles from the index. */
+  private projectTeam(): ProjectTeam {
+    const index = (this.roleIndex ??= new ProjectRoleIndex());
+    return new ProjectTeam(() => this.tenant, (caller) => index.of(caller));
+  }
+
   private get storage(): StorageService {
     if (this.kernel.root.get("storage") === undefined) {
       throw new Error("the host reads the `storage` seam, and no storage plugin is mounted: add a `storage` row to the plugins");
@@ -1483,7 +1499,8 @@ class Host implements IHost {
     await this.seam("extractors", "Extractors", extractorsRow(given.extractors), given.extractors !== undefined, given.extractors !== undefined);
     const plaintext = given.allowPlaintextSecrets === true;
     await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
-    await this.seam("access", "Access", { policy: given.access }, given.access !== undefined, given.access !== undefined);
+    const accessPolicy = given.access ?? (given.projectRoles === true ? this.projectTeam() : undefined);
+    await this.seam("access", "Access", { policy: accessPolicy }, given.access !== undefined, accessPolicy !== undefined);
     await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
     const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
     if (given.trace !== undefined && followingTrace !== undefined) {
@@ -1603,6 +1620,10 @@ class Host implements IHost {
     const unit = await service.unitOfWork();
     let result: T;
     try {
+      // under project roles the policy is synchronous: it reads the roles this unit has just read (kept for ROLE_INDEX_TTL_MS)
+      if (this.roleIndex !== null) {
+        await this.roleIndex.refresh(unit, this.tenant);
+      }
       result = await work(liveSessionEnv(this.kernel.root, unit, this.fixed(), overrides));
       await unit.commit();
     } catch (error) {
@@ -2410,7 +2431,7 @@ class Host implements IHost {
   }
 
   createProject(input: ProjectCaller & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
-    return hostCreateProject(this, input);
+    return hostCreateProject(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
   addProject(input: ProjectCaller & { readonly path: string }): Promise<ProjectView> {
@@ -2442,7 +2463,7 @@ class Host implements IHost {
   }
 
   removeProject(input: ProjectCaller & { readonly projectId: string }): Promise<Record<string, never>> {
-    return this.projectWorkspaceCommand(() => hostRemoveProject(this, input));
+    return this.projectWorkspaceCommand(() => hostRemoveProject(this, input)).finally(() => this.roleIndex?.invalidate());
   }
 
   listProjectRepos(input: ProjectCaller & { readonly projectId: string }): Promise<ProjectRepo[]> {
@@ -2466,11 +2487,13 @@ class Host implements IHost {
   }
 
   addProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string; readonly role?: ProjectRole }): Promise<ProjectPerson> {
-    return hostAddProjectPerson(this, input);
+    this.roleIndex?.invalidate();
+    return hostAddProjectPerson(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
   removeProjectPerson(input: ProjectCaller & { readonly projectId: string; readonly person: string }): Promise<Record<string, never>> {
-    return hostRemoveProjectPerson(this, input);
+    this.roleIndex?.invalidate();
+    return hostRemoveProjectPerson(this, input).finally(() => this.roleIndex?.invalidate());
   }
 
   createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {

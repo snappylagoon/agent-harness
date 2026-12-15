@@ -269,8 +269,8 @@
         "@agent-harness/plugin-secrets": "workspace:*",
         "@agent-harness/plugin-skills": "workspace:*",
         "@agent-harness/plugin-storage": "workspace:*",
-        "@agent-harness/plugin-trace": "workspace:*",
         "@agent-harness/plugin-tools": "workspace:*",
+        "@agent-harness/plugin-trace": "workspace:*",
         "@agent-harness/plugin-ui": "workspace:*",
         "@agent-harness/protocol": "workspace:*",
         "@agent-harness/sessions": "workspace:*",
@@ -564,6 +564,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@agent-harness/agent": "workspace:*",
+        "@agent-harness/core": "workspace:*",
         "@agent-harness/kernel": "workspace:*",
       },
       "devDependencies": {

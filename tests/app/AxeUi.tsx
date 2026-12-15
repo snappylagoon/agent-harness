@@ -15,6 +15,19 @@ import { cleanup, fireEvent, pressTab, render, waitFor, within } from "./Dom";
 // Accessibility of every screen on the demo world, checked by axe-core (WCAG 2 A and AA rules). happy-dom has no layout and no stylesheet, so
 // the colour contrast rule cannot run here: it is checked by eye on screenshots (docs/APP.md, "Visual and accessibility pass").
 
+// Base UI renders its focus guards (`span[data-base-ui-focus-guard]`, aria-hidden and tabindex 0 by design: they bounce focus back into an open
+// non-modal popup) beside the trigger as soon as a menu opens. Axe flags them as `aria-hidden-focus` whenever the check lands after that render
+// (it does under load), so their nodes are dropped from the results: they are the library's own trap, not content of this app.
+const FOCUS_GUARD = "data-base-ui-focus-guard";
+
+async function runAxe(root: Element): Promise<axe.AxeResults> {
+  const results = await axe.run(root, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+  const violations = results.violations
+    .map((violation) => ({ ...violation, nodes: violation.nodes.filter((node) => !node.html.includes(FOCUS_GUARD)) }))
+    .filter((violation) => violation.nodes.length > 0);
+  return { ...results, violations };
+}
+
 async function seeded(): Promise<{ demo: ReturnType<typeof createDemoBackend>; connection: Connection; sessionId: string; fileId: string; turnId: string }> {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
@@ -69,7 +82,7 @@ export function axeTests(): void {
       if (name === "models") {
         await waitFor(() => expect(view.container.querySelector("[data-slot=chart]")).not.toBeNull(), { timeout: 3000 }); // the charts are a lazy chunk
       }
-      const results = await axe.run(view.container, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(view.container);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -90,7 +103,7 @@ export function axeTests(): void {
         pressTab(await view.findByRole("tab", { name: /^Tasks/ }));
       }
       await waitFor(() => view.getAllByText("Fix the cart"), { timeout: 3000 });
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       window.localStorage.clear();
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
@@ -103,7 +116,7 @@ export function axeTests(): void {
       const view = render(<App connection={world.connection} />);
       await waitFor(() => view.getByText("Notes body"), { timeout: 3000 });
       await waitFor(() => view.getByText("Clock body"), { timeout: 3000 });
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -115,7 +128,7 @@ export function axeTests(): void {
       window.location.hash = `#/sessions/${child.id}`;
       const view = render(<App connection={world.connection} />);
       await view.findByRole("button", { name: "Back to Lead chat" });
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -127,7 +140,7 @@ export function axeTests(): void {
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={world.connection} />);
       await waitFor(() => expect(view.container.querySelector("[data-slot=subagent-group][data-kind=reported]")).not.toBeNull(), { timeout: 8000 });
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     }, 20000);
 
@@ -137,7 +150,7 @@ export function axeTests(): void {
       const view = render(<App connection={world.connection} />);
       fireEvent.click(await view.findByRole("button", { name: "Options" }));
       await waitFor(() => within(document.body).getAllByRole("menuitem"));
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -147,7 +160,7 @@ export function axeTests(): void {
       const view = render(<App connection={world.connection} />);
       fireEvent.contextMenu((await view.findByText("Pets")).closest("a")!, { clientX: 40, clientY: 60 });
       await waitFor(() => within(document.body).getAllByRole("menuitem"));
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -158,7 +171,7 @@ export function axeTests(): void {
       fireEvent.click(await view.findByRole("button", { name: "Add" }));
       fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitem", { name: "Attachments" })));
       await waitFor(() => within(document.body).getByRole("menuitem", { name: "Attach files…" }));
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -168,7 +181,7 @@ export function axeTests(): void {
       const view = render(<App connection={world.connection} />);
       fireEvent.click(await view.findByRole("button", { name: /^Permissions:/ }));
       await waitFor(() => within(document.body).getAllByRole("menuitemradio"));
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -191,7 +204,7 @@ export function axeTests(): void {
         fireEvent.click(await waitFor(() => within(document.body).getByRole("menuitem", { name: new RegExp(`^${shown}`) })));
         await waitFor(() => within(document.body).getByText(loaded[shown]!), { timeout: 3000 });
       }
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(`${name}: ${results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)}`).toBe(`${name}: `);
     });
 
@@ -203,7 +216,7 @@ export function axeTests(): void {
       fireEvent.change(box, { target: { value: "/archive" } });
       fireEvent.keyDown(box, { key: "Enter" });
       await waitFor(() => within(document.body).getByRole("alertdialog", { name: "Run /archive?" }));
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -221,7 +234,7 @@ export function axeTests(): void {
         fireEvent.click(await within(menu).findByRole("button", { name: "Edit message" }));
         await view.findByRole("button", { name: "Save edit" });
       }
-      const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(document.body);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -245,7 +258,7 @@ export function axeTests(): void {
       } else if (name !== "rename") {
         await within(dialog).findByRole("region", { name: "Usage and context" });
       }
-      const results = await axe.run(dialog, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+      const results = await runAxe(dialog);
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     });
 
@@ -259,7 +272,7 @@ export function axeTests(): void {
         await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(1), { timeout: 3000 });
         updateLayout({ kind: LayoutScopeKind.Global, id: "" }, (doc) => openSessionPane(doc, other.id, { mode: "beside" }));
         await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(2), { timeout: 3000 });
-        const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+        const results = await runAxe(document.body);
         expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
       } finally {
         cleanup();
@@ -294,7 +307,7 @@ export function axeTests(): void {
           fireEvent.click(within(palette).getByText("Layout: save as ..."));
           await waitFor(() => view.getByRole("dialog", { name: "Save layout as" }));
         }
-        const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+        const results = await runAxe(document.body);
         expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
       } finally {
         cleanup();
@@ -314,7 +327,7 @@ export function axeTests(): void {
         await waitFor(() => expect(view.container.querySelectorAll("[data-pane-id]")).toHaveLength(1), { timeout: 3000 });
         fireEvent.click(await view.findByRole("button", { name: "Open a pane" }, { timeout: 3000 }));
         await waitFor(() => within(document.body).getByRole("menu"));
-        const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
+        const results = await runAxe(document.body);
         expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
       } finally {
         cleanup();

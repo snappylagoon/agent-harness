@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ShellKind } from "@agent-harness/agent/tools/Shell";
 import { BASH_INSIDE_FOLDER, writesInsideFolder } from "@agent-harness/agent/tools/ShellWrites";
 
-// "Accept edits" for bash: a command is unasked only when it writes, and every write is plainly inside the session folder.
+// The `bash:inside_folder` allow rule: a command is unasked only when it writes, and every write is plainly inside the session folder.
 
 const base = mkdtempSync(join(tmpdir(), "ah-writes-"));
 const root = join(base, "work");

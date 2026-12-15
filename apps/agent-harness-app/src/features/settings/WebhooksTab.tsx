@@ -15,10 +15,19 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
+import { formatTime } from "../../lib/Format";
+import { matchesSearch } from "./Collection";
+import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
+import { ScrollPages } from "./ScrollPages";
+import { DetailDialog } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
 import { DELIVERY_LABEL, parsePatterns, stateLine, type WebhookView } from "./Webhooks";
 
 // The Webhooks tab of the settings screen (docs/EVENT_BUS.md): the URLs that get the events of this engine, signed with a secret that is shown once, and the
 // history of what was delivered to each.
+
+type Show = (hook: WebhookView) => void;
 
 function Deliveries({ id }: { id: string }) {
   const client = useClient();
@@ -41,6 +50,7 @@ function Deliveries({ id }: { id: string }) {
           <TableHead>Duration</TableHead>
           <TableHead>Attempt</TableHead>
           <TableHead>Next attempt</TableHead>
+          <TableHead>Error</TableHead>
         </TableRow>
       </TableHeader>
       <TableBody>
@@ -50,7 +60,8 @@ function Deliveries({ id }: { id: string }) {
             <TableCell>{delivery.statusCode ?? "–"}</TableCell>
             <TableCell>{delivery.durationMs === null ? "–" : `${delivery.durationMs} ms`}</TableCell>
             <TableCell>{delivery.attempt}</TableCell>
-            <TableCell className="whitespace-normal" title={delivery.error ?? undefined}>{delivery.nextAttemptAt ?? "–"}</TableCell>
+            <TableCell className="whitespace-normal">{delivery.nextAttemptAt ?? "–"}</TableCell>
+            <TableCell className="whitespace-normal">{delivery.error ?? "–"}</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -58,10 +69,10 @@ function Deliveries({ id }: { id: string }) {
   );
 }
 
-function WebhookCard({ hook }: { hook: WebhookView }) {
+/** Switch, Test and Delete of one subscription: inline controls, none of them opens the detail. */
+function HookControls({ hook }: { hook: WebhookView }) {
   const client = useClient();
   const queries = useQueryClient();
-  const [open, setOpen] = useState(false);
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.webhooks.all });
   const toggle = useMutation({ mutationFn: (enabled: boolean) => client.webhooks.update({ id: hook.id, enabled }), onSettled: () => void refresh() });
   const remove = useMutation({ mutationFn: () => client.webhooks.delete({ id: hook.id }), onSettled: () => void refresh() });
@@ -72,27 +83,69 @@ function WebhookCard({ hook }: { hook: WebhookView }) {
   });
   const failed = [toggle, remove, test].find((mutation) => mutation.isError);
   return (
-    <li className="rounded-md border p-3" data-webhook={hook.id} data-enabled={hook.enabled}>
+    <>
       <div className="flex flex-wrap items-center gap-2">
-        <code className="min-w-0 flex-1 font-mono text-xs break-all">{hook.url}</code>
-        <Badge variant={hook.enabled ? "secondary" : "outline"}>{stateLine(hook)}</Badge>
         <Switch aria-label={`Enabled ${hook.url}`} checked={hook.enabled} disabled={toggle.isPending} onCheckedChange={(enabled) => toggle.mutate(enabled)} />
         <Button type="button" size="sm" variant="outline" aria-label={`Test ${hook.url}`} disabled={test.isPending} onClick={() => test.mutate()}>
           <SendIcon aria-hidden="true" data-icon="inline-start" />
           Test
-        </Button>
-        <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} deliveries of ${hook.url}`} onClick={() => setOpen(!open)}>
-          Deliveries
         </Button>
         <Button type="button" size="sm" variant="outline" aria-label={`Delete ${hook.url}`} disabled={remove.isPending} onClick={() => remove.mutate()}>
           <Trash2Icon aria-hidden="true" data-icon="inline-start" />
           Delete
         </Button>
       </div>
-      <p className="mt-1 text-xs text-muted-foreground">{hook.eventTypes.join(", ")}</p>
       {failed === undefined ? null : <ProblemAlert message={messageOf(failed.error)} />}
-      {open ? <div className="mt-3 border-t pt-3"><Deliveries id={hook.id} /></div> : null}
-    </li>
+    </>
+  );
+}
+
+/** The URL as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
+function UrlButton({ hook, onShow }: { hook: WebhookView; onShow: Show }) {
+  return (
+    <button type="button" className="text-left font-mono text-xs font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(hook)}>
+      {hook.url}
+    </button>
+  );
+}
+
+function WebhooksTable({ hooks, onShow }: { hooks: readonly WebhookView[]; onShow: Show }) {
+  return (
+    <Table aria-label="Webhooks list">
+      <TableHeader>
+        <TableRow>
+          <TableHead>URL</TableHead>
+          <TableHead>State</TableHead>
+          <TableHead>Event types</TableHead>
+          <TableHead className="text-right">Actions</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {hooks.map((hook) => (
+          <TableRow key={hook.id} data-webhook={hook.id} data-enabled={hook.enabled} onActivate={() => onShow(hook)}>
+            <TableCell className="max-w-80 align-top whitespace-normal"><UrlButton hook={hook} onShow={onShow} /></TableCell>
+            <TableCell className="align-top whitespace-normal"><Badge variant={hook.enabled ? "secondary" : "outline"}>{stateLine(hook)}</Badge></TableCell>
+            <TableCell className="align-top text-xs whitespace-normal text-muted-foreground">{hook.eventTypes.join(", ")}</TableCell>
+            <TableCell className="align-top"><HookControls hook={hook} /></TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function WebhooksGrid({ hooks, onShow }: { hooks: readonly WebhookView[]; onShow: Show }) {
+  return (
+    <CollectionGrid aria-label="Webhooks grid">
+      {hooks.map((hook) => (
+        <CollectionCard key={hook.id} data-webhook={hook.id} data-enabled={hook.enabled} onActivate={() => onShow(hook)}>
+          <UrlButton hook={hook} onShow={onShow} />
+          <div><Badge variant={hook.enabled ? "secondary" : "outline"}>{stateLine(hook)}</Badge></div>
+          <p className="text-xs text-muted-foreground">{hook.eventTypes.join(", ")}</p>
+          <div className="mt-auto"><HookControls hook={hook} /></div>
+        </CollectionCard>
+      ))}
+    </CollectionGrid>
   );
 }
 
@@ -144,10 +197,18 @@ function AddWebhookForm({ onCreated }: { onCreated: (secret: string) => void }) 
 
 export function WebhooksTab() {
   const client = useClient();
+  const queries = useQueryClient();
   const [secret, setSecret] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [view, setView] = useCollectionView("webhooks");
+  const detail = useDetail<string>();
   const list = useQuery({ queryKey: keys.webhooks.list, queryFn: async () => (await client.webhooks.list({})).subscriptions, retry: false });
+  const all = list.data ?? [];
+  const shown = all.filter((hook) => matchesSearch(search, hook.url, hook.eventTypes.join(" ")));
+  const open = all.find((hook) => hook.id === detail.shown) ?? null;
+  const show: Show = (hook) => detail.show(hook.id);
   return (
-    <section aria-label="Webhooks">
+    <section aria-label="Webhooks" className="flex flex-col">
       <AddWebhookForm onCreated={setSecret} />
       {secret === null ? null : (
         <div role="status" aria-label="Signing secret" className="mb-4 flex items-start gap-2 rounded-md border p-3 text-sm">
@@ -160,19 +221,35 @@ export function WebhooksTab() {
           </Button>
         </div>
       )}
+      <CollectionToolbar noun="webhooks" search={search} onSearch={setSearch} view={view} onView={setView} onRefresh={() => void queries.invalidateQueries({ queryKey: keys.webhooks.all })} refreshing={list.isFetching} />
       {list.isError ? <ProblemAlert message={messageOf(list.error)} /> : null}
       {list.isPending ? <Spinner className="size-4" /> : null}
       {list.isSuccess ? (
-        list.data.length === 0 ? (
+        all.length === 0 ? (
           <p className="text-sm text-muted-foreground">No webhook yet. Add a URL and the event types it should get.</p>
+        ) : shown.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No webhook matches.</p>
         ) : (
-          <ul className="flex flex-col gap-3" aria-label="Webhooks list">
-            {list.data.map((hook) => (
-              <WebhookCard key={hook.id} hook={hook} />
-            ))}
-          </ul>
+          <ScrollPages items={shown} resetKey={search}>
+            {(visible) => (view === "list" ? <WebhooksTable hooks={visible} onShow={show} /> : <WebhooksGrid hooks={visible} onShow={show} />)}
+          </ScrollPages>
         )
       ) : null}
+      <DetailDialog
+        open={open !== null}
+        onOpenChange={(next) => (next ? undefined : detail.hide())}
+        title={open?.url ?? ""}
+        badges={open === null ? undefined : <Badge variant={open.enabled ? "secondary" : "outline"}>{stateLine(open)}</Badge>}
+        fields={open === null ? [] : [
+          { label: "Id", value: open.id, mono: true, copy: true },
+          { label: "Created", value: formatTime(open.createdAt) },
+          { label: "URL", value: open.url, mono: true, copy: true, wide: true },
+          { label: "Event types", value: open.eventTypes.join(", "), mono: true, wide: true },
+          { label: "Secret reference", value: open.secretRef, mono: true },
+          { label: "Enabled", value: open.enabled ? "Yes" : open.disabledReason === null ? "No" : `No: ${open.disabledReason}` },
+          { label: "Recent deliveries", value: <Deliveries id={open.id} />, wide: true },
+        ]}
+      />
     </section>
   );
 }

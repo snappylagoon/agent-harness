@@ -15,6 +15,8 @@ import { DESKTOP_ID, runDesktopCheck } from "./DesktopCheck";
 
 // measured on this machine: tests/app 420 s (Ui.test.tsx alone 392 s), the bdd suite 230 s; each runs next to other steps
 export const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
+// `bun run test:unit` (3,765+ tests, the process-tools binding tests take 15 s or more each) passed with 0 failures and a growing log, but ran past 900 s next to other steps
+export const UNIT_TIMEOUT_MS = 30 * 60 * 1000;
 // the plain `bun test` (11,944 tests, 532 files, LIVE=0) took 1772 s alone on this machine and ran past 1800 s next to other steps, its log growing throughout (the 2 minute stale check still applies)
 export const FULL_TIMEOUT_MS = 75 * 60 * 1000;
 export const FLAGSHIP_TIMEOUT_MS = 20 * 60 * 1000;
@@ -240,7 +242,8 @@ export function buildSteps(options: StepsOptions): Step[] {
   const steps: Step[] = [];
 
   for (const { id, argv } of STATIC_COMMANDS) {
-    steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs: STATIC_TIMEOUT_MS, run: command(id, argv, baseEnv, false) });
+    const timeoutMs = id === `${OFFLINE_ID}-unit` ? UNIT_TIMEOUT_MS : STATIC_TIMEOUT_MS;
+    steps.push({ id, tier: "fast", lane: "static", command: argv.join(" "), timeoutMs, run: command(id, argv, baseEnv, false) });
   }
   const helperArgv = bunTest([...found.helpers, ...RUNNER_TESTS]);
   steps.push({ id: `${OFFLINE_ID}-golden`, tier: "fast", lane: "static", command: helperArgv.join(" "), timeoutMs: STATIC_TIMEOUT_MS, run: command(`${OFFLINE_ID}-golden`, helperArgv, baseEnv, false) });

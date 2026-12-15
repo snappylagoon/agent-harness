@@ -221,3 +221,22 @@ Not verified in the desktop window: the paste handler is exercised in happy-dom 
 Website file transfers in a native Browser pane are separate from session attachments. A website upload uses its native chooser; a download uses the app's confirmation and Save As picker. Neither automatically adds a file to a session message or exposes it to the model. See [BROWSER.md](BROWSER.md) for transfer status, cancellation, permissions and workspace profile behavior.
 
 The chat displays references from each message's own content, preserving occurrence order in live feeds, replay and stored history. A file's session association or nullable message_id does not assign it to every message. Attachment-only messages remain visible. PNG/JPEG/GIF/WebP and other supported raster previews use authenticated files.get/files.read calls and owned blob URLs, without credentials in image URLs; SVG and active formats are not rendered inline. Text is plain, with a bounded 4-KB preview and a truncation label for larger files. Metadata cards link to the existing file detail route. Deleted files remain visible as unavailable references; transient preview failures can be retried. Unmount or reference changes abort pending reads, ignore late results and revoke URLs.
+
+# Viewing a granted file (`files.view`)
+
+The read-only file viewer reads one file of a folder the explorer lists (`files.tree`). The method is `files.view`, `GET /api/v1/harness/files/view`, any caller (the access policy gates the session or project): it is not `files.read`, which is the attachment byte download above. Its host method is `filesView` (docs/HOST.md).
+
+| | |
+|---|---|
+| Input | `session_id` or `project_id` (exactly one), an absolute `path`, optional `max_bytes` |
+| Result | `{ path, content, size, mtime_ms, truncated, encoding, bom, line_ending }` |
+| Cap | `max_bytes` defaults to 1 MiB (`FILE_VIEW_DEFAULT_BYTES`); a larger value is clamped to 2 MiB (`FILE_VIEW_MAX_BYTES`); both live in `packages/protocol/src/FileView.ts` (re-exported by core) |
+| Over the cap | `file_too_large` (413) with `size` and `maxBytes`, never content, so `truncated` is always false |
+| Binary | a NUL byte in the first 8 KB is `binary_file` (422), never content |
+| Outside the roots | `path_not_granted` (403): a path whose real location (links resolved) is not inside a granted root, a folder, `..`, or a missing path |
+| BOM | a leading UTF-8 BOM is stripped from `content` and reported as `bom: true` |
+| Line endings | `line_ending` is `lf`, `crlf` or `mixed` (no newline is `lf`); the content keeps its endings as they are |
+
+The app caches an answer under `keys.files.view(projectId, path)`; the explorer's refresh invalidates every one of the project (`keys.files.viewOf`).
+
+**In the app.** In the right sidebar Files tab, Enter or a double click on a file opens it in a read-only CodeMirror 6 viewer (a single click only selects); Back or Escape returns to the tree. The viewer is lazily loaded, so it is not in the entry bundle. Highlighted languages: JavaScript, TypeScript, JSX, TSX, JSON, CSS, HTML, Markdown, Python, Rust and YAML; any other file is plain text. A document with a line over 100 000 characters is shown unwrapped and with no language. Limits: the read is capped at 1 MiB by default (2 MiB at most); a larger file shows a "too large" message with the size and the limit, a binary file a "binary" message, a path outside the granted folders a "not granted" message, each with a Retry button. See [APP.md](APP.md) for the viewer's states and files.

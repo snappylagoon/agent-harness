@@ -1,4 +1,5 @@
 export * from "./Diff";
+export * from "./FileView";
 export * from "./Automation";
 export * from "./AutomationExecution";
 export * from "./BrowserAutomation";

@@ -175,4 +175,63 @@ export function fileExplorerTests(): void {
       expect(column()).toBeNull();
     });
   });
+
+  describe("opening a file into the viewer", () => {
+    const back = () => within(document.body).queryByRole("button", { name: "Back to files" });
+    const openFolderFile = async (folder: string, name: string): Promise<void> => {
+      await waitFor(() => item(folder));
+      fireEvent.click(item(folder));
+      await waitFor(() => item(name), WAIT);
+    };
+
+    test("Enter on a file opens it read-only and hides the tree", async () => {
+      const view = await open();
+      await openFolderFile("src", "App.tsx");
+      press(item("App.tsx"), "Enter");
+      await view.findByRole("button", { name: "Back to files" }, WAIT);
+      expect(document.querySelector('[role="tree"]')).toBeNull();
+      await waitFor(() => expect(document.querySelector('[data-testid="code-viewer"]')?.getAttribute("data-path")).toMatch(/App\.tsx$/), WAIT);
+    });
+
+    test("a double click opens a file", async () => {
+      await open();
+      await waitFor(() => item("package.json"));
+      fireEvent.doubleClick(item("package.json"));
+      await waitFor(() => expect(back()).not.toBeNull(), WAIT);
+    });
+
+    test("a single click only selects a file", async () => {
+      await open();
+      await waitFor(() => item("package.json"));
+      fireEvent.click(item("package.json"));
+      expect(item("package.json").getAttribute("aria-selected")).toBe("true");
+      expect(back()).toBeNull();
+    });
+
+    test.each([
+      ["Back", (): void => void fireEvent.click(back()!)],
+      ["Escape", (): void => void fireEvent.keyDown(document.querySelector('[data-slot="file-viewer"]')!, { key: "Escape" })],
+    ])("%s returns to the tree, open folders kept, and focuses the file's row", async (_name, leave) => {
+      await open();
+      await openFolderFile("src", "App.tsx");
+      press(item("App.tsx"), "Enter");
+      await waitFor(() => expect(back()).not.toBeNull(), WAIT);
+      leave();
+      await waitFor(() => expect(document.activeElement).toBe(item("App.tsx")), WAIT);
+      expect(item("src").getAttribute("aria-expanded")).toBe("true");
+    });
+
+    test.each([
+      ["diagram.png", "Binary file: not shown."],
+      ["dump.log", "Too large to open (4.8 MB, limit 976.6 KB)."],
+    ])("%s shows why it is not shown, with a Retry", async (name, message) => {
+      await open();
+      await openFolderFile("docs", name);
+      press(item(name), "Enter");
+      const retry = await within(document.body).findByRole("button", { name: "Retry" }, WAIT);
+      expect(document.querySelector('[data-slot="file-viewer"]')!.textContent).toContain(message);
+      fireEvent.click(retry);
+      await waitFor(() => expect(document.querySelector('[data-slot="file-viewer"]')!.textContent).toContain(message), WAIT);
+    });
+  });
 }

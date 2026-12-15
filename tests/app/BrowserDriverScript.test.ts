@@ -1,3 +1,4 @@
+import { boxes } from "./DriverLayout";
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -8,13 +9,12 @@ import {
   BrowserDriverActionKind, BrowserDriverCommand, BrowserDriverResultCode, BrowserDriverStatus, browserDriverResult,
 } from "@agent-harness/protocol/BrowserDriverScript";
 
-// The script runs in a window of its own (not the shared test DOM), so the layout stubs here cannot disturb another test file. happy-dom has no layout:
-// boxes are stubbed before the script loads, because it captures prototype members at load.
+// happy-dom has no layout. The shared stubs of DriverLayout.ts are imported first because the Fence test below loads driver modules into the shared DOM, and they capture
+// prototype members once for the whole run. The script itself runs in a window of its own, with its own prototypes: stubbed here, over the same boxes.
 // happy-dom is a dependency of the registrator, not of this repo: it is resolved from there.
 const nodeRequire = createRequire(import.meta.url);
 const { Window } = (await import(nodeRequire.resolve("happy-dom", { paths: [nodeRequire.resolve("@happy-dom/global-registrator")] }))) as { Window: new (options: { url: string }) => object };
 const win = new Window({ url: "https://page.test/" }) as unknown as Window;
-const boxes = new WeakMap<object, { x: number; y: number; width: number; height: number }>();
 const stub = win as unknown as { Element: { prototype: Record<string, unknown> }; Document: { prototype: Record<string, unknown> }; document: Document; eval(code: string): unknown; innerWidth: number; innerHeight: number };
 stub.Element.prototype.getBoundingClientRect = function (this: object) {
   const { x, y, width, height } = boxes.get(this) ?? { x: 0, y: 0, width: 0, height: 0 };

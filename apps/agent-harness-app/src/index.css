@@ -5,6 +5,7 @@
 @import "./components/ui/tab-look.css";
 
 @import "./theme/tokens.css";
+@import "./theme/easing.css";
 
 @layer base {
   * {

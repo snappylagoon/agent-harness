@@ -38,6 +38,8 @@ export const EventType = {
   ApprovalAsked: "approval.asked",
   ApprovalSettled: "approval.settled",
   MemoryChanged: "memory.changed",
+  /** A custom tool group was written or removed: `data` is `{ group_id }`, ids only; no session, so no tenant (host-wide). */
+  ToolGroupsChanged: "tool_groups.changed",
   UiPluginInstalled: "ui_plugin.installed",
   UiPluginRemoved: "ui_plugin.removed",
   UiPluginChanged: "ui_plugin.changed",

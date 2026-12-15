@@ -128,6 +128,10 @@ export const keys = {
     list: (sessionId: string | null) => ["commands", "list", sessionId] as const,
     skills: ["commands", "skills"] as const,
     tools: (sessionId: string | null) => ["commands", "tools", sessionId] as const,
+    /** Every session's tools query (the prefix of `tools(sessionId)`): one invalidation covers them all, e.g. on `tool_groups.changed`. */
+    toolsAll: ["commands", "tools"] as const,
+    /** The prefix of the tool group queries (`tool_groups.list`); the Tools tab's queries extend it. */
+    toolGroups: ["commands", "tool-groups"] as const,
     plugins: ["commands", "plugins"] as const,
     /** The Prompts tab's library (`commands.list` with no session), one prompt's file (`commands.get`) and its export (`commands.export`); a save, an import or a delete invalidates `["commands"]`, so the composer's lists follow. */
     library: ["commands", "library"] as const,

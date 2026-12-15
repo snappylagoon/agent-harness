@@ -334,7 +334,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "versions.diff": (c, p) => c.host.diffVersions({ kind: p.kind, key: p.key, ...(p.from === undefined ? {} : { from: p.from }), ...(p.to === undefined ? {} : { to: p.to }) }),
   "versions.restore": (c, p) => c.host.restoreVersion({ kind: p.kind, key: p.key, version: p.version, ...(p.expectedVersion === undefined ? {} : { expectedVersion: p.expectedVersion }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),
   "versions.purge": (c, p) => c.host.purgeVersion({ kind: p.kind, key: p.key, version: p.version }),
-  "tools.get": (c, p) => ({ tool: c.host.getTool(p.name) }),
+  "tools.get": async (c, p) => ({ tool: await c.host.getTool(p.name) }),
   "agents.list": (c) => pageOf(c.host.listAgents().items),
   "agents.get": (c, p) => ({ agent: c.host.getAgent(p.agentId) }),
   "agents.save": (c, p) => c.host.saveAgent({ ...(p.yaml === undefined ? {} : { yaml: p.yaml }), ...(p.definition === undefined ? {} : { definition: p.definition }), ...(p.agentId === undefined ? {} : { agentId: p.agentId }), scope: p.scope, ...(p.expectedRevision === undefined ? {} : { expectedRevision: p.expectedRevision }), ...(p.note === undefined ? {} : { note: p.note }), caller: who(c) }),

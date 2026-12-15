@@ -86,7 +86,7 @@ export { canAdminTenant } from "../Access";
 export { readSessionMemory, type ReadSessionMemoryInput, type ReadSessionMemoryOutput } from "./SessionMemoryRead";
 export { MemoryQuerySchema, type MemoryEmbedding, type MemoryScope, type MemorySearchResult } from "../MemoryQuery";
 export { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
-export { OWNER_ONLY, SessionAction, ProjectAction, projectAllowed, withProjectPeople, canConfigureTypes, createVisibility } from "../Access";
+export { OWNER_ONLY, ProjectTeam, SessionAction, ProjectAction, projectAllowed, withProjectPeople, canConfigureTypes, createVisibility } from "../Access";
 export type { IAccessPolicy } from "../Access";
 export type { TraceLine } from "../Trace";
 

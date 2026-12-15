@@ -13,7 +13,7 @@ import type { IEventLog } from "../../EventLog";
 import type { INotificationRepository } from "../../Notifications";
 import type { IWebhookStore } from "../../Webhooks";
 import type { ISessionApprovalAskRepository } from "@agent-harness/sessions/repositories/ApprovalAsks";
-import type { IApprovalClaimRepository } from "@agent-harness/sessions/repositories/ApprovalClaims";
+import type { IApprovalClaimRepository } from "@agent-harness/sessions";
 import type {
   IEmbeddingJobRepository,
   ISessionTurnEdgeRepository,

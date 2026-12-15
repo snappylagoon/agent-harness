@@ -9,12 +9,13 @@
 import { EventActorKind, EventType } from "@agent-harness/event-bus";
 import {
   ApprovalClaimStep,
+  type ApprovalClaimOutcome,
+  type IApprovalClaimRepository,
   type SessionApprovalClaim,
   approvalClaimState,
   approvalClaimStep,
   newSessionApprovalClaim,
 } from "@agent-harness/sessions";
-import type { ApprovalClaimOutcome, IApprovalClaimRepository } from "@agent-harness/sessions/repositories/ApprovalClaims";
 import { SessionApprovalAskEntity, SessionApprovalClaimEntity } from "../Entities";
 import { type MikroUnit, isBusy } from "../Unit";
 import { emitEvent } from "./Emit";

@@ -88,6 +88,7 @@ import {
   hostListProjectPeople,
   hostListProjectRepos,
   hostListProjectWorkspaces,
+  hostListProjectSummaries,
   hostListProjects,
   hostRedetectProjectRepo,
   hostRemoveProject,
@@ -265,6 +266,7 @@ import {
   type MemoryLabelUsage,
   type ReadSessionMemoryOutput,
   type TagSessionMemoriesOutput,
+  type ProjectSummary,
   type ProjectView,
   type UpdateProjectInput,
   type CancelJobInput,
@@ -849,6 +851,8 @@ export interface IHost {
   ensureProjectOrchestrator(input: ProjectCaller & { readonly projectId: string }): Promise<EnsureProjectOrchestratorOutput>;
   /** The projects the caller may view, oldest first. */
   listProjects(input: ProjectCaller): Promise<Project[]>;
+  /** One summary per project the caller may view: its repos, its chats' counts and its last activity, in one call. */
+  listProjectSummaries(input: ProjectCaller): Promise<ProjectSummary[]>;
   /** Rename or pin the kind; `expectedUpdatedAt` is the compare-and-set token (`project_conflict`). */
   updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView>;
   /** Make an issue (the app's task) on a project's board, or on a chat's (the chat's project). Committed; `issue_invalid`, `project_not_found`, `project_forbidden`. */
@@ -2427,6 +2431,10 @@ class Host implements IHost {
 
   listProjects(input: ProjectCaller): Promise<Project[]> {
     return hostListProjects(this, input);
+  }
+
+  listProjectSummaries(input: ProjectCaller): Promise<ProjectSummary[]> {
+    return hostListProjectSummaries(this, input);
   }
 
   updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {

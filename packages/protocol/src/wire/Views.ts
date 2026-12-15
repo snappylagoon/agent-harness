@@ -437,6 +437,15 @@ export const ProjectPerson = z.object({
   role: ProjectRole,
 });
 
+/** What a projects page shows of one project beside its row, read in one call (`projects.summaries`). */
+export const ProjectSummary = z.object({
+  project_id: Id,
+  repos: z.array(z.object({ name: str, path: str, kind: ProjectRepoKind })).meta({ description: "The project's repos, in order" }),
+  session_count: Count.meta({ description: "The top-level chats bound to the project; a sub-agent's session is not counted" }),
+  open_session_count: Count.meta({ description: "Of those, the ones that are not closed" }),
+  last_active_at: nts.meta({ description: "The latest update of those chats; null with none" }),
+});
+
 /** A project with its repos, in order. */
 export const ProjectDetail = Project.extend({ repos: z.array(ProjectRepo) });
 

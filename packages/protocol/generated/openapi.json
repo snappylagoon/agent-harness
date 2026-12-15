@@ -49202,6 +49202,185 @@
         }
       }
     },
+    "/api/v1/harness/project-summaries": {
+      "get": {
+        "operationId": "projects_summaries",
+        "summary": "One summary per project the caller may view, in the order of `projects.list`: its repos, how many chats it has, how many are open and when the latest was active",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.summaries",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "project_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "repos": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string"
+                                    },
+                                    "path": {
+                                      "type": "string"
+                                    },
+                                    "kind": {
+                                      "type": "string",
+                                      "enum": [
+                                        "git",
+                                        "folder"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "path",
+                                    "kind"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                "description": "The project's repos, in order"
+                              },
+                              "session_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "The top-level chats bound to the project; a sub-agent's session is not counted"
+                              },
+                              "open_session_count": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "description": "Of those, the ones that are not closed"
+                              },
+                              "last_active_at": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "format": "date-time"
+                                  },
+                                  {
+                                    "type": "null"
+                                  }
+                                ],
+                                "description": "The latest update of those chats; null with none"
+                              }
+                            },
+                            "required": [
+                              "project_id",
+                              "repos",
+                              "session_count",
+                              "open_session_count",
+                              "last_active_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/projects/{project_id}/repos": {
       "get": {
         "operationId": "projects_repos_list",

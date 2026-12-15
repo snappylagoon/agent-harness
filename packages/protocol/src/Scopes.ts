@@ -85,7 +85,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "view (events of the sessions the caller may view, and the host's own events)", scope: Scope.EventsRead, methods: "events.subscribe, events.read" },
   { access: "view (the inbox of the sessions the caller may view, the preferences)", scope: Scope.NotificationsRead, methods: "notifications.list, notifications.settings.get" },
   { access: "none (the inbox and the preferences of the host; presence is the client own)", scope: Scope.NotificationsWrite, methods: "notifications.mark_seen, dismiss, settings.set; presence.set" },
-  { access: "view (a project and its repos)", scope: Scope.ProjectsRead, methods: "projects.get, list; projects.repos.list; projects.people.list; projects.workspaces.list" },
+  { access: "view (a project and its repos)", scope: Scope.ProjectsRead, methods: "projects.get, list, summaries; projects.repos.list; projects.people.list; projects.workspaces.list" },
   { access: "none (the caller owns what it creates), admin (one project)", scope: Scope.ProjectsWrite, methods: "projects.create, add, update, remove; projects.repos.add, remove, redetect; projects.people.add, remove; projects.workspaces.create, remove" },
   { access: "view (the webhook subscriptions and their deliveries)", scope: Scope.WebhooksRead, methods: "webhooks.list, deliveries, inbound_list" },
   { access: "admin (the webhook subscriptions)", scope: Scope.WebhooksWrite, methods: "webhooks.create, update, delete, test, inbound_create, inbound_delete" },

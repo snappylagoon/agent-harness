@@ -100,6 +100,26 @@ describe("a project over its life", () => {
   });
 });
 
+describe("the summaries of the projects", () => {
+  test("one call gives each project its repos, its chats and its last activity; another caller sees none", async () => {
+    const { host, dir } = await open();
+    const shop = await host.createProject({ caller: ann, name: "Shop", repos: [gitRepo(dir, "web")] });
+    const empty = await host.createProject({ caller: ann, name: "Empty" });
+    const first = await host.createSession({ caller: ann, project: shop.project.id });
+    await host.createSession({ caller: ann, project: shop.project.id });
+    await host.updateSession({ caller: ann, sessionId: first.session.id, state: "closed" });
+
+    const summaries = await host.listProjectSummaries({ caller: ann });
+    const byId = new Map(summaries.map((one) => [one.projectId, one]));
+
+    expect(summaries.map((one) => one.projectId)).toEqual([shop.project.id, empty.project.id]);
+    expect(byId.get(shop.project.id)).toMatchObject({ repos: [{ name: "web", kind: "git" }], sessionCount: 2, openSessionCount: 1 });
+    expect(byId.get(shop.project.id)?.lastActiveAt).toBeInstanceOf(Date);
+    expect(byId.get(empty.project.id)).toMatchObject({ repos: [], sessionCount: 0, openSessionCount: 0, lastActiveAt: null });
+    expect(await host.listProjectSummaries({ caller: bob })).toEqual([]);
+  });
+});
+
 describe("people and clone by url", () => {
   test("a person is not found until added; a viewer cannot write; the owner stays", async () => {
     const { host } = await open();

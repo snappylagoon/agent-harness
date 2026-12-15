@@ -395,6 +395,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "approvals.list": async (c, p) => pageOf(await c.host.listPendingApprovals({ caller: who(c), sessionId: p.sessionId })),
   "approvals.answer": (c, p) => c.host.answerApproval({ ...p, caller: who(c) } as never),
   "approvals.waiting": (c, p) => c.host.listWaiting({ caller: who(c), cursor: p.cursor, limit: p.limit }),
+  "approvals.inbox": (c, p) => c.host.listApprovalInbox({ caller: who(c), cursor: p.cursor, limit: p.limit }),
+  "approvals.claim": async (c, p) => {
+    const claimed = await c.host.claimApproval({ caller: who(c), approvalId: p.approvalId });
+    return { approvalId: claimed.approvalId, claimedBy: claimed.claimedBy, expiresAt: claimed.claimExpiresAt };
+  },
+  "approvals.release": (c, p) => c.host.releaseApproval({ caller: who(c), approvalId: p.approvalId }),
 
   // files
   "files.attach": (c, p) =>

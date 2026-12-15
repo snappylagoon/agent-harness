@@ -213,6 +213,11 @@ import {
   type UsageReportOutput,
   type AnswerApprovalInput,
   type AnswerApprovalOutput,
+  type ApprovalInboxPage,
+  type ClaimApprovalInput,
+  type ClaimApprovalOutput,
+  type ListApprovalInboxInput,
+  type ReleaseApprovalInput,
   type AnswerTurnOutput,
   type EditMessageFeedbackOutput,
   type EditTurnFeedbackOutput,
@@ -1043,6 +1048,12 @@ export interface IHost {
   answerApproval(input: AnswerApprovalInput): Promise<AnswerApprovalOutput>;
   /** Every turn of a session the caller may view that waits on a person, one item per ask, oldest first. */
   listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput>;
+  /** The pending asks the caller may run the origin session of, oldest first, with their live claims (`claimedBy`, `claimExpiresAt`). */
+  listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage>;
+  /** Claim a pending ask (advisory, 5 minutes unless refreshed); another person's live claim is `approval_claimed`. */
+  claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput>;
+  /** Release the caller's own claim. */
+  releaseApproval(input: ReleaseApprovalInput): Promise<{ readonly released: boolean }>;
   /** The commands a session (or none) offers, with what is on, off and allowed for the caller (docs/COMMANDS.md). */
   listCommands(input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }>;
   /** Resolve and run `/name arguments`: a prompt is sent as a message, an action runs with the caller's rights, a client command is handed back. */
@@ -3009,6 +3020,18 @@ class Host implements IHost {
 
   async listWaiting(input: ListWaitingInput): Promise<ListWaitingOutput> {
     return await approvals.waiting(this.turnHost, input);
+  }
+
+  async listApprovalInbox(input: ListApprovalInboxInput): Promise<ApprovalInboxPage> {
+    return await approvals.inbox(this.turnHost, input);
+  }
+
+  async claimApproval(input: ClaimApprovalInput): Promise<ClaimApprovalOutput> {
+    return await approvals.claim(this.turnHost, input);
+  }
+
+  async releaseApproval(input: ReleaseApprovalInput): Promise<{ readonly released: boolean }> {
+    return await approvals.release(this.turnHost, input);
   }
 
   listCommands(input: ListCommandsInput): Promise<{ readonly items: readonly CommandListed[] }> {

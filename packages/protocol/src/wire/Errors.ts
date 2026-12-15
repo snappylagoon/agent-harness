@@ -65,7 +65,7 @@ const CONFLICT = [
   "self_edit_conflict",
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
-  "not_awaiting", "not_pending", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
+  "not_awaiting", "not_pending", "approval_claimed", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
   "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged",
   "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict",
 ] as const;
@@ -162,7 +162,7 @@ export const AI_ERROR_CODES = [
   "daily_spend_reached", "generation_not_found", "kind_not_implemented", "model_not_allowed", "output_limit_exceeded", "rate_limited",
   "issue_conflict", "issue_invalid", "issue_not_found", "issue_transition_invalid",
   "webhook_not_found", "webhook_url_invalid", "inbound_hook_not_found", "inbound_hook_exists", "inbound_hook_invalid",
-  "terminal_not_found", "terminal_not_shared", "terminal_cwd_invalid", "terminal_shell_not_found", "terminal_limit_reached", "terminal_input_too_large", "terminals_not_configured", "turn_changes_conflict", "presence_client_bound",
+  "terminal_not_found", "terminal_not_shared", "terminal_cwd_invalid", "terminal_shell_not_found", "terminal_limit_reached", "terminal_input_too_large", "terminals_not_configured", "turn_changes_conflict", "presence_client_bound", "approval_claimed",
 ] as const;
 
 /** `AiCauseCategory`. */

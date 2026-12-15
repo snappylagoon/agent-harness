@@ -123,7 +123,7 @@ export const CASES: readonly Case[] = [
   { method: "turns.queue.edit.cancel", params: (w) => ({ ...sid(w), requestId: FAKE, leaseId: FAKE }), error: "request_not_found" },
   { method: "commands.list", params: sid },
   { method: "commands.run", params: (w) => ({ ...sid(w), command: "no-such-command" }), error: "command_not_found" },
-  { method: "skills.list", params: () => ({}) },
+  { method: "skills.list", params: sid },
   { method: "tools.list", params: sid },
   { method: "tool_groups.list", params: sid },
   { method: "tool_groups.put", params: () => ({ name: "Conformance group", members: ["bash", "browser_*"] }) },

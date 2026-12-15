@@ -73,7 +73,7 @@ async function connected(host: IHost): Promise<void> {
 describe("skills.get", () => {
   test("gives a skill's instructions and how it is called", async () => {
     const host = await open();
-    const skill = host.getSkill("agha-add-mcp");
+    const skill = await host.getSkill("agha-add-mcp", { caller: ann });
     expect(skill).toMatchObject({ name: "agha-add-mcp", loading: "on_demand", userInvocable: true, inputs: [] });
     expect(skill.description).toContain("MCP server");
     expect(skill.body).toContain("mcp_install");
@@ -82,7 +82,7 @@ describe("skills.get", () => {
 
   test("a name that is not mounted is skill_not_found", async () => {
     const host = await open();
-    expect(() => host.getSkill("no-such-skill")).toThrow(expect.objectContaining({ code: "skill_not_found" }));
+    await expect(host.getSkill("no-such-skill", { caller: ann })).rejects.toMatchObject({ code: "skill_not_found" });
   });
 });
 

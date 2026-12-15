@@ -4,6 +4,7 @@ import { ToolGroupAccessId, ToolGroupErrorCode, toolGroupSlug } from "@agent-har
 import type { IHost } from "@agent-harness/host";
 import { deleteToolGroup, deriveToolGroups, listToolGroups, putToolGroup, resolveGroupMembers, resolveToolGroup } from "@agent-harness/host/methods/ToolGroups";
 import type { GroupedTool } from "@agent-harness/host/methods/ToolGroups";
+import type { ToolListed } from "@agent-harness/host/methods/Commands";
 import { newToolGroup } from "@agent-harness/sessions/records/index";
 import { fresh } from "../db/support";
 
@@ -67,8 +68,8 @@ describe("resolving members against the registry", () => {
   });
 
   test("overlapping groups share a tool, and the counts follow the resolved tools", () => {
-    const one = resolveToolGroup({ id: "a", name: "A", description: "", kind: "custom", members: ["browser_*"] }, TOOLS);
-    const two = resolveToolGroup({ id: "b", name: "B", description: "", kind: "custom", members: ["browser_read", "ghost"] }, TOOLS);
+    const one = resolveToolGroup({ id: "a", name: "A", description: "", kind: "custom", members: ["browser_*"] }, TOOLS as readonly ToolListed[]);
+    const two = resolveToolGroup({ id: "b", name: "B", description: "", kind: "custom", members: ["browser_read", "ghost"] }, TOOLS as readonly ToolListed[]);
     expect(one).toMatchObject({ memberCount: 2, enabledCount: 1, tokens: 20, tools: ["browser_open", "browser_read"] });
     expect(two).toMatchObject({ memberCount: 1, tools: ["browser_read"] });
   });

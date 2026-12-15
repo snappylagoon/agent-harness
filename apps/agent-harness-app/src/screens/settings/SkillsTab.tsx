@@ -17,10 +17,12 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
+import { inspect } from "../../features/inspect/Inspect";
 import { InspectLink } from "../../features/inspect/InspectLink";
 import { ImportDialog } from "../../features/settings/AgentsTab";
 import { matchesSearch } from "../../features/settings/Collection";
 import { ArchiveProblem, folderNameOf, isZipName, readFolder, zipFolder } from "../../features/settings/SkillArchive";
+import { CollectionCard, CollectionGrid } from "../../features/settings/CollectionGrid";
 import { CollectionToolbar, useCollectionView } from "../../features/settings/CollectionToolbar";
 import { HistoryDialog } from "../../features/settings/HistoryDialog";
 import { WARNING_CLASS, brokenBadge } from "../../features/settings/SkillReferences";
@@ -124,7 +126,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           </TableHeader>
           <TableBody>
             {visible.map((skill) => (
-              <TableRow key={skill.name} data-skill={skill.name}>
+              <TableRow key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
                 <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
                 <TableCell className="align-top"><Badge variant="outline">{skill.group}</Badge></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}</TableCell>
@@ -134,16 +136,16 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           </TableBody>
         </Table>
             ) : (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3" aria-label="Skills grid">
+        <CollectionGrid minRem={16} aria-label="Skills grid">
           {visible.map((skill) => (
-            <li key={skill.name} className="flex flex-col gap-2 rounded-md border p-3" data-skill={skill.name}>
+            <CollectionCard key={skill.name} data-skill={skill.name} onActivate={() => inspect({ kind: "skill", name: skill.name })}>
               <span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
               <Badge variant="outline" className="w-fit">{skill.group}</Badge>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <div className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" className="w-fit" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></div>
-            </li>
+            </CollectionCard>
           ))}
-        </ul>
+        </CollectionGrid>
             )
           }
         </ScrollPages>
@@ -292,12 +294,12 @@ export function SkillsTab() {
       <SkillsCollection onAdd={() => setManaging(true)} canAdd />
 
       <Dialog open={managing} onOpenChange={setManaging}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+        <DialogContent className="flex max-h-[85vh] flex-col overflow-hidden sm:max-w-3xl">
           <DialogHeader>
             <DialogTitle>Add and manage skills</DialogTitle>
             <DialogDescription>Add a marketplace or a skill repository, install a plugin, and keep what is installed up to date. Nothing that brings in code is kept until you trust it.</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-8">
+          <div className="flex min-h-0 flex-1 flex-col gap-8 overflow-y-auto" data-slot="manage-skills-body">
       <section aria-label="Add skills">
         <Heading>Add skills</Heading>
         <form

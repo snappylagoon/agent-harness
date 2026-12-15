@@ -17,6 +17,15 @@ export type Running = { readonly id: number; readonly name: string; readonly pat
 
 const norm = (path: string): string => path.replaceAll("/", "\\").toLowerCase();
 
+/**
+ * The managed owner (`owner.exe`, started with `--desktop-client <pid>`) belongs to one app process. When the app is quit or killed the owner can stay, with its engine, holding the
+ * files of its managed build: the next build then fails with `os error 32` and the next start with `managed_desktop_unavailable`. An owner is orphaned when that app process is gone.
+ */
+const ownerClientGone = (owner: Running, running: readonly Running[]): boolean => {
+  const client = /--desktop-client\s+(\d+)/.exec(owner.command ?? "")?.[1];
+  return client !== undefined && !running.some((one) => one.id === Number(client));
+};
+
 /** The processes of the checkout `root` that a new run would collide with: its app and sidecar exes (debug and release), and its app's Vite server. */
 export function staleOf(running: readonly Running[], root: string, self: number = process.pid): Running[] {
   const target = norm(join(root, "apps", "agent-harness-app", "src-tauri", "target")) + "\\";
@@ -36,6 +45,9 @@ export function staleOf(running: readonly Running[], root: string, self: number 
     if (path === null && exes.includes(one.name.toLowerCase()) && commandPath !== undefined) {
       const exact = norm(commandPath);
       if (exact.startsWith(target) && exes.some((exe) => exact.endsWith(`\\${exe}`))) return true;
+    }
+    if (path !== null && path.startsWith(target) && path.endsWith("\\owner.exe") && ownerClientGone(one, running)) {
+      return true;
     }
     return one.command !== null && norm(one.command).includes(vite);
   });

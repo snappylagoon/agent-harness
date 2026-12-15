@@ -120,3 +120,15 @@ describe("when the registration is checked", () => {
     }
   });
 });
+
+describe("an owner left by an app that is gone", () => {
+  const owner = (client: number) => one(50, "owner.exe", win(TARGET, "debug", "managed", "abc", "owner.exe"), `"${win(TARGET, "debug", "managed", "abc", "owner.exe")}" --desktop-client ${client} 1 C:\\Data`);
+
+  test.each([
+    ["its app process is gone", owner(404), [], true],
+    ["its app process is running", owner(404), [one(404, APP, win(TARGET, "debug", APP))], false],
+    ["an owner of another checkout", one(51, "owner.exe", win("C:", "Other", NAME, "apps", `${NAME}-app`, "src-tauri", "target", "debug", "managed", "x", "owner.exe"), "owner.exe --desktop-client 404 1 C:\\Data"), [], false],
+  ])("%s", (_what, process, others, stale) => {
+    expect(staleOf([process, ...others], ROOT, 999).some((found) => found.id === process.id)).toBe(stale);
+  });
+});

@@ -60,6 +60,9 @@ export async function traceFileText(lines: AsyncIterable<unknown>): Promise<stri
   return text;
 }
 
+/** Every full-width row of the options popover (the calls toggle and the trace actions): block-level, left-aligned, so the hover and focus background spans the row. */
+export const ROW_CLASS = "w-full justify-start";
+
 function saveFile(name: string, text: string): void {
   const url = URL.createObjectURL(new Blob([text], { type: "application/x-ndjson" }));
   const link = document.createElement("a");
@@ -125,16 +128,12 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
         </dl>
         {calls.data === undefined || calls.data.items.length === 0 ? null : (
           <div className="flex flex-col gap-1 border-t pt-2 text-xs">
-            <button
-              type="button"
-              className="flex w-full items-center justify-between gap-2 rounded-sm text-left font-medium outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-              aria-expanded={callsOpen}
-              aria-controls={callsId}
-              onClick={() => setCallsOpen(!callsOpen)}
-            >
-              <span>Model calls ({calls.data.items.length})</span>
-              <ChevronDownIcon className={cn("size-3.5 transition-transform motion-reduce:transition-none", callsOpen ? "rotate-180" : "")} aria-hidden="true" />
-            </button>
+            <Button type="button" variant="ghost" size="sm" className={cn(ROW_CLASS, "justify-between font-medium")} aria-expanded={callsOpen} aria-controls={callsId} onClick={() => setCallsOpen(!callsOpen)}>
+              <span className="min-w-0 truncate" title={`Model calls (${calls.data.items.length})`}>
+                Model calls ({calls.data.items.length})
+              </span>
+              <ChevronDownIcon className={cn("shrink-0 transition-transform motion-reduce:transition-none", callsOpen ? "rotate-180" : "")} aria-hidden="true" />
+            </Button>
             {callsOpen ? (
               <ul id={callsId} aria-label="Model calls" tabIndex={0} className="flex max-h-48 flex-col gap-1.5 overflow-y-auto overscroll-contain pr-1 outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
                 {calls.data.items.map((call) => {
@@ -163,25 +162,25 @@ export function OptionsAction({ view, sessionId, traceTo, contextWindow, session
         )}
         <TurnSection slot={UiSlot.TurnPanel} heading="More" ctx={turnContext} />
         <TurnSection slot={UiSlot.TurnHistory} heading="History" ctx={turnContext} />
-        <div className="flex flex-col items-start gap-0.5 border-t pt-2 text-xs">
-          <span className="px-2 font-medium">Trace</span>
+        <div className="flex flex-col gap-0.5 border-t pt-2 text-xs">
+          <span className="px-2.5 font-medium">Trace</span>
           {traceTo === null ? null : (
-            <Button variant="ghost" size="xs" role="link" nativeButton={false} render={<Link to={traceTo} />}>
+            <Button variant="ghost" size="sm" className={ROW_CLASS} role="link" nativeButton={false} render={<Link to={traceTo} />}>
               <ArrowUpRightIcon data-icon="inline-start" />
-              Open trace
+              <span className="min-w-0 truncate">Open trace</span>
             </Button>
           )}
-          <Button type="button" variant="ghost" size="xs" onClick={() => void copy(view.turnId)}>
+          <Button type="button" variant="ghost" size="sm" className={ROW_CLASS} onClick={() => void copy(view.turnId)}>
             {copied ? <CheckIcon data-icon="inline-start" /> : <CopyIcon data-icon="inline-start" />}
-            {copied ? "Copied" : "Copy turn id"}
+            <span className="min-w-0 truncate">{copied ? "Copied" : "Copy turn id"}</span>
             <span aria-live="polite" className="sr-only">
               {copied ? "Copied" : ""}
             </span>
           </Button>
           {traceTo === null ? null : (
-            <Button type="button" variant="ghost" size="xs" onClick={() => void download()}>
+            <Button type="button" variant="ghost" size="sm" className={ROW_CLASS} onClick={() => void download()} title="Download trace (JSON lines)">
               <DownloadIcon data-icon="inline-start" />
-              Download trace (JSON lines)
+              <span className="min-w-0 truncate">Download trace (JSON lines)</span>
             </Button>
           )}
         </div>

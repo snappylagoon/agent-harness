@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import golden from "../fixtures/browser-driver-script/golden.json";
 import { BrowserActionReceiptWireSchema, BrowserRefusalCode, BrowserUncertainCode, BROWSER_CONTROLLER_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
-import { BROWSER_DRIVER_RESULT_CODE_MAP, BrowserDriverActionKind, BrowserDriverActRequestWireSchema, BrowserDriverResultCode, BrowserDriverResultWireSchema, BrowserDriverSnapshotRequestWireSchema, EngineCapability, EngineCapabilitiesWireSchema, browserDriverActRequest, browserDriverResult, browserDriverResultToReceiptCode, browserDriverSnapshotRequest } from "@agent-harness/protocol/BrowserDriverScript";
+import { BROWSER_DRIVER_RESULT_CODE_MAP, BROWSER_OBSERVE_LIMITS, BrowserObservationWireSchema, BrowserObserveRequestWireSchema, browserObservation, browserObserveRequest,BrowserDriverActionKind, BrowserDriverActRequestWireSchema, BrowserDriverResultCode, BrowserDriverResultWireSchema, BrowserDriverSnapshotRequestWireSchema, EngineCapability, EngineCapabilitiesWireSchema, browserDriverActRequest, browserDriverResult, browserDriverResultToReceiptCode, browserDriverSnapshotRequest } from "@agent-harness/protocol/BrowserDriverScript";
 import { toWire } from "@agent-harness/protocol";
 const identity = { tenant: "default", session_id: "s", pane_id: "p", instance_id: "i", controller_instance_id: "c", controller_epoch: 1, lease_epoch: 1, grant_id: "g", expires_at: 10000 };
 const expected: [string, string, string][] = [
@@ -45,6 +45,41 @@ test.each([
   ["ok with a code", BrowserDriverResultWireSchema, { status: "ok", code: "occluded", mutated: false }],
   ["refused without a code", BrowserDriverResultWireSchema, { status: "refused", mutated: false }],
   ["refused with an uncertain code", BrowserDriverResultWireSchema, { status: "refused", code: "timeout", mutated: false }],
+])("rejects %s", (_name, schema, value) => {
+  expect(schema.safeParse(value).success).toBe(false);
+});
+test.each([
+  ["observe request", golden.observe_request, BrowserObserveRequestWireSchema, browserObserveRequest],
+  ["observation", golden.observation, BrowserObservationWireSchema, browserObservation],
+  ["ok result with an observation", golden.result_with_observation, BrowserDriverResultWireSchema, browserDriverResult],
+] as const)("%s parses and round-trips camel and snake", (_name, wire, schema, parse) => {
+  expect(schema.safeParse(wire).success).toBe(true);
+  expect(toWire(schema as never, (parse as (v: unknown) => unknown)(wire))).toEqual(wire);
+});
+test("an observation reads as camelCase", () => {
+  expect(browserObservation(golden.observation)).toMatchObject({ changedLinesTruncated: false, network: { settled: false, pageErrors: ["TypeError: x is undefined"] } });
+});
+test("an ok result without an observation still parses", () => {
+  expect(browserDriverResult(golden.results[0])).toEqual({ status: "ok", mutated: true });
+});
+const long = (n: number) => "x".repeat(n);
+const entry = { url: "https://e.com/", method: "GET" };
+const net = golden.observation.network;
+test.each([
+  ["observe unknown key", BrowserObserveRequestWireSchema, { ...golden.observe_request, extra: 1 }],
+  ["settle over the cap", BrowserObserveRequestWireSchema, { ...golden.observe_request, settle_ms: BROWSER_OBSERVE_LIMITS.settleMs + 1 }],
+  ["negative settle", BrowserObserveRequestWireSchema, { ...golden.observe_request, settle_ms: -1 }],
+  ["observation unknown key", BrowserObservationWireSchema, { ...golden.observation, extra: 1 }],
+  ["too many changed lines", BrowserObservationWireSchema, { ...golden.observation, changed_lines: Array(BROWSER_OBSERVE_LIMITS.changedLines + 1).fill("a") }],
+  ["changed line too long", BrowserObservationWireSchema, { ...golden.observation, changed_lines: [long(BROWSER_OBSERVE_LIMITS.lineChars + 1)] }],
+  ["too many pending", BrowserObservationWireSchema, { ...golden.observation, network: { ...net, pending: Array(BROWSER_OBSERVE_LIMITS.networkEntries + 1).fill(entry) } }],
+  ["pending url too long", BrowserObservationWireSchema, { ...golden.observation, network: { ...net, pending: [{ ...entry, url: long(BROWSER_OBSERVE_LIMITS.urlChars + 1) }] } }],
+  ["failed reason too long", BrowserObservationWireSchema, { ...golden.observation, network: { ...net, failed: [{ ...entry, reason: long(BROWSER_OBSERVE_LIMITS.reasonChars + 1) }] } }],
+  ["too many page errors", BrowserObservationWireSchema, { ...golden.observation, network: { ...net, page_errors: Array(BROWSER_OBSERVE_LIMITS.pageErrors + 1).fill("e") } }],
+  ["page error too long", BrowserObservationWireSchema, { ...golden.observation, network: { ...net, page_errors: [long(BROWSER_OBSERVE_LIMITS.pageErrorChars + 1)] } }],
+  ["network unknown key", BrowserObservationWireSchema, { ...golden.observation, network: { ...net, extra: 1 } }],
+  ["observation on a refused result", BrowserDriverResultWireSchema, { status: "refused", code: "occluded", mutated: false, observation: golden.observation }],
+  ["observation on an uncertain result", BrowserDriverResultWireSchema, { status: "uncertain", code: "timeout", mutated: true, observation: golden.observation }],
 ])("rejects %s", (_name, schema, value) => {
   expect(schema.safeParse(value).success).toBe(false);
 });

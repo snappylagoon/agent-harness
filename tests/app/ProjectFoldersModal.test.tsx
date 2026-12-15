@@ -79,3 +79,17 @@ describe("the Folders modal in a chat", () => {
     await waitFor(() => within(dialog).getAllByLabelText(/^Access of /));
   });
 });
+
+describe("the chip and the modal share one list", () => {
+  test("opening the project's modal leaves the chip standing, with the project's folder and no access", async () => {
+    const ui = await projectPage();
+    const chip = () => ui.view.container.querySelector<HTMLElement>("[data-slot=folders-chip]");
+    fireEvent.click(await waitFor(() => chip()!));
+    const dialog = await waitFor(() => body().getByRole("dialog", { name: "Folders for this project" }));
+    // a read by the modal (Refresh, or an Add or Remove, or the list going stale) refills the key the chip reads
+    await waitFor(() => within(dialog).getByRole("button", { name: `Remove ${SHOP}` }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Refresh folders" }));
+    await waitFor(() => expect(within(dialog).getByRole("button", { name: "Refresh folders" }).hasAttribute("disabled")).toBe(false));
+    expect(chip()?.getAttribute("aria-label")).toBe(`Folders the model can reach: ${SHOP}`);
+  });
+});

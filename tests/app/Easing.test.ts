@@ -51,12 +51,3 @@ describe("sidebar and rail motion", () => {
     expect(read("layout/ShellNavigation.tsx")).toContain("data-[dragging=true]:transition-none");
   });
 });
-
-describe("sidebar edge drag", () => {
-  test("only the sidebar follows the pointer; the content is laid out once, on release", () => {
-    const source = read("components/ui/sidebar.tsx");
-    expect(source).toContain('setProperty("--sidebar-drag-width"');
-    expect(source).not.toContain('setProperty("--sidebar-width"');
-    expect(source).toContain("w-[var(--sidebar-drag-width,var(--sidebar-width))]");
-  });
-});

@@ -6,6 +6,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 
 | Spec | Status |
 |---|---|
+| [Tool groups and skill references: plan](2026-12-15-tool-groups-and-skill-references-plan.md) | Plan (nothing built): named tool groups (derived by plugin, MCP server or access, and custom) that organise the Tools tab and later enable tools as a unit; per-skill resolved references to tools and MCP servers (found, disabled, missing) with the reverse view on a tool; 3 waves |
 | [SpacetimeDB evaluation for tasks and multi-user](2026-12-14-spacetimedb-evaluation.md) | Investigation: no SpacetimeDB as system of record; add issue events and project-role session access first; optional read-only projection spike after licence clearance |
 | [Events and pub/sub gaps: matrix and plan](2026-12-14-events-pubsub-gaps-plan.md) | Plan (nothing built): PostgreSQL commit-order proof, LISTEN/NOTIFY, issue events, event coverage guard, session access by project role, turn actors, presence v2, approval claims, per-person notifications, shared-engine design; 4 waves |
 | [Sub-agent lifetime and archive](SUBAGENT_LIFETIME_PLAN.md) | Built: finished sub-agents archived under their lead after a ttl (default 120 s), restorable; sidebar archived group and session-ladder setting pending |

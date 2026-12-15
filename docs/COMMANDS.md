@@ -131,7 +131,7 @@ The three that run the engine on demand (`/compact`, `/export`, `/rename` with n
 
 ### The app's side
 
-The composer ([APP.md](APP.md), "The pickers, the command runner and the "+" menu's lists") opens a picker on `/` (commands) and `$` (skills), runs a command line with `commands.run` when Enter is pressed on a message that starts with a command name, and performs each `client_action` from a table with one handler per id above. The lists come from `commands.list` (with the session), `skills.list`, `tools.list` and `plugins.list`; a `workspace` command carries an "untrusted" badge, one that is off is greyed with its `disabled_reason`, and a `confirm` command asks in a dialog before it runs again with `confirmed: true`. The app sets `expand_commands` on every message it sends.
+The composer ([APP.md](APP.md), "The pickers, the command runner and the "+" menu's lists") opens a picker on `/` (commands and skills), `$` (skills) and `@` (files and folders; see "Composer triggers" below), runs a command line with `commands.run` when Enter is pressed on a message that starts with a command name, and performs each `client_action` from a table with one handler per id above. The lists come from `commands.list` (with the session), `skills.list`, `tools.list` and `plugins.list`; a `workspace` command carries an "untrusted" badge, one that is off is greyed with its `disabled_reason`, and a `confirm` command asks in a dialog before it runs again with `confirmed: true`. The app sets `expand_commands` on every message it sends.
 
 ## The protocol
 
@@ -195,6 +195,19 @@ the message as typed; a command that is off, forbidden or wrongly called refuses
 path. The expansion is recorded with the prompt-expansion hook event (`user_prompt_expansion`, `kind: command`, the name of the command and the names of the arguments,
 never their values, [HOOKS.md](HOOKS.md)); an action's changes appear in the session trace like any other call, and `kernel.provenance` records a `command` use. The
 CLI's `agha run` sets `expand_commands`, so `/review src` typed there works.
+
+## Composer triggers
+
+| Typed | Trigger | Filter | Inserts on choice |
+|---|---|---|---|
+| `/` + query | Slash (draft start, first word) | commands and skills, in groups | command: `/name ` (runs when it needs no arguments); skill: `$name ` |
+| `/skill:q` | Slash | skills only, query `q` | `$name ` |
+| `/cmd:q`, `/command:q`, `/commands:q` | Slash | commands only | as above |
+| `$q` | Skills | skills | `$name ` |
+| `@q` | Mention (a word start, anywhere) | files and folders | `@path ` |
+| `@file:q` / `@folder:q` | Mention | files / folders | `@path ` |
+
+A skill chosen from `/` leaves `$name ` in the box, so the expansion below still works. An unknown prefix (`/foo:bar`) is an ordinary query. A path is inserted absolute, in quotes when it has a space; an email (`a@b`) never opens the picker. `@path` is not expanded on the server: it stays text, and the agent's file tools reach the same folders. The `@` list is `files.find` ([FILES.md](FILES.md), "Finding files by name"): in a chat it searches the session's workspace and shared folders, in a project its own folder and repos, and a project never shows another's files.
 
 ## Skill mentions
 

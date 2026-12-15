@@ -103,7 +103,7 @@ export function RightSidebar() {
         onKeyDown={onKey}
         className="absolute inset-y-0 -left-2 z-10 w-4 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-border focus-visible:after:bg-ring"
       />
-      <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-0.5">
+      <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-0.75">
         {entries.length > 1 ? (
           <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1">
             {entries.map((entry) => (
@@ -119,7 +119,7 @@ export function RightSidebar() {
           <PanelRightCloseIcon />
         </Button>
       </div>
-      <div role={entries.length > 1 ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-0.5 py-3">
+      <div role={entries.length > 1 ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-0.75 py-3">
         <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
       </div>
     </aside>

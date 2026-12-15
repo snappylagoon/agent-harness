@@ -36,15 +36,15 @@
 }
 
 .dock-panel-frame {
-  padding: 0 2px 8px;
+  padding: 0 3px 8px;
 }
 
 .routed-surface {
-  margin: 8px 2px;
+  margin: 8px 3px;
 }
 
 .headed-surface {
-  margin: 0 2px 8px;
+  margin: 0 3px 8px;
 }
 
 .desktop-shell [data-chat-workspace-tabs] {

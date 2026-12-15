@@ -80,3 +80,11 @@ describe("tab strip feather", () => {
     expect(css).toMatch(/\.dock-theme \.dv-tabs-container \{[^}]*mask-image/);
   });
 });
+
+describe("tab header drop target", () => {
+  test("the empty header space fills the header, so a dragged tab can be dropped on it", () => {
+    const APP = ["agent", "harness", "app"].join("-");
+    const css = readFileSync(new URL(`../../apps/${APP}/src/components/ui/tab-look.css`, import.meta.url), "utf8");
+    expect(css).toMatch(/\.dv-tabs-and-actions-container > \.dv-void-container \{\s*align-self: stretch;/);
+  });
+});

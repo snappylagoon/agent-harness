@@ -294,3 +294,9 @@
 .dock-theme .dv-tabs-overflow-container .dv-tab:not(:last-child) {
   border-bottom: 1px solid transparent;
 }
+
+/* The empty space of a tab header is the library's drop target for a dragged tab ("join this group"). The header centres its items, which collapsed this space to
+   zero height, so no drop highlight ever showed over it: it fills the header again. */
+.dock-theme .dv-tabs-and-actions-container > .dv-void-container {
+  align-self: stretch;
+}

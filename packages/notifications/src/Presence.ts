@@ -52,13 +52,15 @@ export class PresenceClientBound extends Error {
   }
 }
 
-type OsRow = Pick<PresenceClient, "clientId" | "at" | "visible" | "focusedSessionId">;
+type OsRow = Pick<PresenceClient, "clientId" | "at" | "visible" | "focusedSessionId"> & { personId?: string };
 
 /**
  * The client that shows the OS notice for `sessionId`: none when some client has that session focused (the person is
  * looking at it); else the visible client with the latest activity; else the latest one that reported; else none.
+ * With `personId` only that person's clients count: another person looking at the session neither blocks nor receives the notice.
  */
-export function chooseOsClient(clients: readonly OsRow[], sessionId: string | null): string | null {
+export function chooseOsClient(all: readonly OsRow[], sessionId: string | null, personId?: string): string | null {
+  const clients = personId === undefined ? all : all.filter((client) => client.personId === personId);
   if (sessionId !== null && clients.some((client) => client.focusedSessionId === sessionId)) {
     return null;
   }
@@ -119,12 +121,14 @@ export class Presence {
     return [...this.byClient.values()];
   }
 
-  focusedOn(sessionId: string | null): boolean {
-    return sessionId !== null && this.clients().some((client) => client.focusedSessionId === sessionId);
+  /** Some client (of `personId` when given) has `sessionId` focused. */
+  focusedOn(sessionId: string | null, personId?: string): boolean {
+    return sessionId !== null && this.clients().some((client) => client.focusedSessionId === sessionId && (personId === undefined || client.personId === personId));
   }
 
-  osClientFor(sessionId: string | null): string | null {
-    return chooseOsClient(this.clients(), sessionId);
+  /** The client that shows the OS notice (of `personId` when given), see {@link chooseOsClient}. */
+  osClientFor(sessionId: string | null, personId?: string): string | null {
+    return chooseOsClient(this.clients(), sessionId, personId);
   }
 
   /** Who looks at or types in `sessionId` now. */

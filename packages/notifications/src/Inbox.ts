@@ -25,20 +25,26 @@ export class Inbox implements Channel {
     });
   }
 
-  async list(options: { includeSeen?: boolean; limit?: number } = {}): Promise<NotificationRecord[]> {
-    return await this.repository.list({ includeSeen: options.includeSeen ?? false, limit: Math.min(options.limit ?? INBOX_PAGE_LIMIT, INBOX_PAGE_LIMIT) });
+  /** The recipient rows of a delivered notification, idempotent: a replay adds none. */
+  async addRecipients(notificationId: string, personIds: readonly string[]): Promise<void> {
+    await this.repository.addRecipients(notificationId, personIds);
   }
 
-  async unseenCount(): Promise<number> {
-    return await this.repository.unseenCount();
+  /** The inbox of one person: their own seen and dismissed state on each row. */
+  async list(personId: string, options: { includeSeen?: boolean; limit?: number } = {}): Promise<NotificationRecord[]> {
+    return await this.repository.listForPerson(personId, { includeSeen: options.includeSeen ?? false, limit: Math.min(options.limit ?? INBOX_PAGE_LIMIT, INBOX_PAGE_LIMIT) });
   }
 
-  /** The rows it marked (`ids` null: every unseen one). */
-  async markSeen(ids: readonly string[] | null): Promise<NotificationRecord[]> {
-    return await this.repository.markSeen(ids, this.now());
+  async unseenCount(personId: string): Promise<number> {
+    return await this.repository.unseenCountFor(personId);
   }
 
-  async dismiss(id: string): Promise<NotificationRecord | null> {
-    return await this.repository.dismiss(id, this.now());
+  /** The rows it marked for that person only (`ids` null: every unseen one of theirs). */
+  async markSeen(personId: string, ids: readonly string[] | null): Promise<NotificationRecord[]> {
+    return await this.repository.markSeenFor(personId, ids, this.now());
+  }
+
+  async dismiss(personId: string, id: string): Promise<NotificationRecord | null> {
+    return await this.repository.dismissFor(personId, id, this.now());
   }
 }

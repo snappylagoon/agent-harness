@@ -9,11 +9,24 @@ import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, useRigh
 export const RightSidebarToggleSite = { Column: "column", Main: "main" } as const;
 export type RightSidebarToggleSite = (typeof RightSidebarToggleSite)[keyof typeof RightSidebarToggleSite];
 
+/** Whether the toggle of `site` draws anything: there is a column, and the other site is not the one showing it. Whatever is placed over the main header for it must exist only while this holds. */
+export const rightToggleDraws = (site: RightSidebarToggleSite, sidebar: { readonly open: boolean; readonly available: boolean }): boolean => sidebar.available && sidebar.open === (site === RightSidebarToggleSite.Column);
+
+/** The box that holds the main header's right toggle, laid over the end of the tab strip. It is rendered only while the toggle draws: an empty box would still take the pointer and cover the strip's "+". */
+export function RightSidebarToggleOverlay() {
+  const { state, available } = useRightSidebar();
+  return rightToggleDraws(RightSidebarToggleSite.Main, { open: state.phase !== RightSidebarPhase.Closed, available }) ? (
+    <div data-workspace-right-control className="absolute right-0 top-0 z-10 flex h-(--chrome-height) w-(--chrome-height) items-center justify-center">
+      <RightSidebarToggle site={RightSidebarToggleSite.Main} />
+    </div>
+  ) : null;
+}
+
 /** The right sidebar's toggle, with the left one's tooltip style and the shortcut in it. It draws nothing when there is no column or the other site shows it. */
 export function RightSidebarToggle({ site, className }: { site: RightSidebarToggleSite; className?: string }) {
   const { state, available } = useRightSidebar();
   const isOpen = state.phase !== RightSidebarPhase.Closed;
-  if (!available || isOpen !== (site === RightSidebarToggleSite.Column)) {
+  if (!rightToggleDraws(site, { open: isOpen, available })) {
     return null;
   }
   return (

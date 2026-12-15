@@ -90,3 +90,26 @@
     animation: none;
   }
 }
+
+/* One geometry for every group's tab strip, in every scope (chats and projects draw the same dock): each part of the strip is one chrome row high and centres its
+   content on the row's middle line, so a tab, the "+" and the overflow count share one baseline whatever the tabs hold (an icon, a long title, a count). Heights are the
+   shared tokens only. The "+" after the last tab and the one at the far end are the same control (`DockPlusMenu`). */
+.dock-theme .dv-tabs-and-actions-container {
+  height: var(--chrome-height);
+  align-items: center;
+}
+.dock-theme .dv-tabs-and-actions-container > :is(.dv-pre-actions-container, .dv-left-actions-container, .dv-right-actions-container, .dv-scrollable, .dv-tabs-container) {
+  box-sizing: border-box;
+  height: var(--chrome-height);
+  align-items: center;
+}
+.dock-theme .dv-scrollable > .dv-tabs-container {
+  align-items: center;
+}
+.dock-theme .dv-tab .dv-default-tab {
+  height: 100%;
+  align-items: center;
+}
+.dock-theme .dv-tabs-overflow-dropdown-default {
+  align-self: center;
+}

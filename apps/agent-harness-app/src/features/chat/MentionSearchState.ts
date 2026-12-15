@@ -1,5 +1,8 @@
 import { assertNever } from "@agent-harness/client-sdk";
 
+import type { MentionScope } from "./MentionSyntax";
+import type { FileHit } from "./PickerEntries";
+
 // The search lifecycle behind `@` (docs/specs/2026-12-15-composer-mentions-plan.md, State machines 2), pure: no React, no network, no timers.
 // The hook that owns the timer and the request runs the effect the reducer returns. A ticket names one wait and the request that follows it;
 // every query change issues a new one, so an answer or a timer of an older ticket is stale and does nothing. `/` and `$` filter in memory and
@@ -8,17 +11,10 @@ import { assertNever } from "@agent-harness/client-sdk";
 /** How long a query waits after the last key before the request starts. The first character after `@` waits the same; `/` and `$` never wait. */
 export const MENTION_WAIT_MS = 150;
 
-/** One match of a file search, structurally the `files.find` item (the integration step narrows it to the SDK type). */
-export type FileHit = {
-  readonly name: string;
-  readonly path: string;
-  readonly dir: string;
-  readonly kind: "file" | "folder";
-  readonly root: string;
-};
+export type { FileHit };
 
-/** The scope of a search (what the typed prefix selects); a plain string here, the integration step narrows it. */
-export type SearchScope = string;
+/** The scope of a search: what the typed prefix selects (`@file:` and `@folder:` narrow it). */
+export type SearchScope = MentionScope;
 
 export const SearchKind = { Idle: "idle", Waiting: "waiting", Loading: "loading", Loaded: "loaded", Failed: "failed" } as const;
 export type SearchKind = (typeof SearchKind)[keyof typeof SearchKind];

@@ -10,7 +10,7 @@ import {
   reduceSearch,
   searchView,
 } from "@agent-harness/app/features/chat/MentionSearchState";
-import type { FileHit, SearchEvent, SearchState } from "@agent-harness/app/features/chat/MentionSearchState";
+import type { FileHit, SearchEvent, SearchState, SearchView } from "@agent-harness/app/features/chat/MentionSearchState";
 
 const hit = (name: string): FileHit => ({ name, path: `src/${name}`, dir: "src", kind: "file", root: "/r" });
 const A = [hit("a.ts")];
@@ -58,7 +58,7 @@ test("the wait is 150 ms", () => {
 });
 
 describe("the transition table", () => {
-  const rows: ReadonlyArray<[string, SearchState, SearchEvent, Partial<SearchState>, string]> = [
+  const rows: ReadonlyArray<[string, SearchState, SearchEvent, Partial<SearchState>, EffectKind]> = [
     ["Idle + QueryChanged -> Waiting, fresh ticket", IDLE, queryChanged("a"), { kind: SearchKind.Waiting, ticket: 1, previous: [] }, EffectKind.None],
     ["Waiting + QueryChanged -> Waiting, new ticket", waiting(1), queryChanged("ab"), { kind: SearchKind.Waiting, ticket: 2, query: "ab" }, EffectKind.None],
     ["Waiting + WaitElapsed(current) -> Loading", waiting(1), waitElapsed(1), { kind: SearchKind.Loading, ticket: 1 }, EffectKind.StartRequest],
@@ -183,7 +183,7 @@ describe("every event type has an answer in every state", () => {
 });
 
 describe("searchView", () => {
-  const rows: ReadonlyArray<[string, SearchState, object]> = [
+  const rows: ReadonlyArray<[string, SearchState, SearchView]> = [
     ["Idle", IDLE, { kind: SearchViewKind.Idle }],
     ["Waiting", waiting(1, A), { kind: SearchViewKind.Loading, items: A }],
     ["Loading", loading(1), { kind: SearchViewKind.Loading, items: [] }],

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpenIcon, Trash2Icon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useReducer, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
@@ -17,6 +17,8 @@ import { messageOf } from "../../lib/Errors";
 import { notifySuccess } from "../../lib/Toast";
 import { native } from "../../native/Native";
 import { matchesSearch } from "./Collection";
+import { FolderPickerEventKind, folderPickerReducer, initialPickerState } from "./FolderPickerState";
+import { SharedFolderList } from "./SharedFolderList";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
 import { REPO_KIND_LABEL, branchLine, projectsNotConfigured, NO_PROJECT_STORE, type RepoView } from "./Projects";
 import { ScrollPages } from "./ScrollPages";
@@ -31,20 +33,32 @@ export function AddProjectFolderForm({ projectId, onAdded }: { projectId: string
   const client = useClient();
   const queries = useQueryClient();
   const [path, setPath] = useState("");
+  const [picker, dispatch] = useReducer(folderPickerReducer, projectId, initialPickerState);
+  const shared = useQuery({ queryKey: keys.projects.sharedFolders(projectId), queryFn: async () => (await client.projects.folders.shared({ excludeProjectId: projectId })).items, retry: false });
+  useEffect(() => {
+    if (shared.isSuccess) {
+      dispatch({ kind: FolderPickerEventKind.ListOk, items: shared.data, requestId: projectId });
+    } else if (shared.isError) {
+      dispatch({ kind: FolderPickerEventKind.ListError, message: messageOf(shared.error), requestId: projectId });
+    }
+  }, [shared.isSuccess, shared.isError, shared.data, shared.error, projectId]);
   const add = useMutation({
     mutationFn: async () => await client.projects.repos.add({ projectId, path: path.trim() }),
     onSuccess: async (added) => {
       notifySuccess(`Added ${added.path}`);
       setPath("");
+      dispatch({ kind: FolderPickerEventKind.AddOk });
       await queries.invalidateQueries({ queryKey: keys.projects.repos(projectId) });
       await queries.invalidateQueries({ queryKey: keys.projects.all });
       onAdded();
     },
+    onError: (error) => dispatch({ kind: FolderPickerEventKind.AddError, message: messageOf(error) }),
   });
   const browse = async (): Promise<void> => {
     const chosen = await native.pickFolder();
     if (typeof chosen === "string") {
       setPath(chosen);
+      dispatch({ kind: FolderPickerEventKind.EditPath, path: chosen });
     }
   };
   return (
@@ -57,11 +71,22 @@ export function AddProjectFolderForm({ projectId, onAdded }: { projectId: string
         }
       }}
     >
+      <SharedFolderList
+        state={picker}
+        onPick={(chosen) => {
+          setPath(chosen);
+          dispatch({ kind: FolderPickerEventKind.Pick, path: chosen });
+        }}
+      />
       <FieldGroup>
         <Field>
           <FieldLabel htmlFor="project-folder-path">Folder</FieldLabel>
           <div className="flex gap-2">
-            <Input id="project-folder-path" value={path} placeholder={String.raw`C:\Users\you\Documents\project`} autoComplete="off" onChange={(event) => setPath(event.target.value)} />
+            <Input id="project-folder-path" value={path} placeholder={String.raw`C:\Users\you\Documents\project`} autoComplete="off" onChange={(event) => {
+                setPath(event.target.value);
+                dispatch({ kind: FolderPickerEventKind.EditPath, path: event.target.value });
+              }}
+            />
             {native.canPickFolder() ? (
               <Button type="button" variant="outline" onClick={() => void browse()}>
                 <FolderOpenIcon aria-hidden="true" data-icon="inline-start" />

@@ -138,3 +138,13 @@ describe("the group titles of the settings sidebar", () => {
     }
   });
 });
+
+describe("the content slot of the settings sidebar", () => {
+  test("has the same horizontal padding as the header slot above it", () => {
+    const frame = sourceOf("components/ui/sidebar.tsx");
+    const header = frame.slice(frame.indexOf("function SidebarHeader"), frame.indexOf("function SidebarFooter"));
+    const padding = /\bpx-\d+\b/.exec(header)?.[0];
+    expect(padding).toBeDefined();
+    expect(sourceOf("features/settings/SettingsSidebar.tsx")).toContain(`<SidebarContent className="gap-0 ${padding} pb-2">`);
+  });
+});

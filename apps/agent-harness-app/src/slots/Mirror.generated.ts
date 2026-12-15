@@ -303,6 +303,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "ui.plugins.list": "config:admin",
   "ui.slots.list": "*",
   "files.tree": "*",
+  "files.view": "*",
   "ui.plugins.validate": "config:admin",
   "ui.plugins.install": "config:admin",
   "ui.plugins.set_status": "config:admin",

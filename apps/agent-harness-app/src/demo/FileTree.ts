@@ -1,7 +1,7 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-// `files.tree` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
+// `files.tree` and `files.view` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
 // else the entries of a folder, folders first). No disk is read. Every root shows the same small project; the `locked` folder is refused
 // `path_not_granted`, so the explorer's failure row can be seen. A session has no granted folders here, so its roots are empty.
 
@@ -31,6 +31,33 @@ const rootsOf = ({ root, repos }: DemoFolders): { name: string; path: string; ki
 
 const split = (path: string): string[] => path.split(/[\\/]+/).filter((part) => part !== "");
 
+const refused = (path: string) => fail("path_not_granted", `'${path}' is not inside a folder granted to this session or project`);
+
+/** The root a path is under, the entry it names (none for the root itself) and its children (none for a file); a path outside every root or the locked folder, or not there, is refused `path_not_granted`. */
+function locate(roots: readonly { path: string }[], path: string): { root: { path: string }; level: readonly Node[] | undefined; node: Node | undefined } {
+  const wanted = split(path);
+  const root = roots.find((candidate) => {
+    const base = split(candidate.path);
+    return base.length <= wanted.length && base.every((part, index) => part.toLowerCase() === wanted[index]!.toLowerCase());
+  });
+  if (root === undefined) {
+    throw refused(path);
+  }
+  let level: readonly Node[] | undefined = LAYOUT;
+  let node: Node | undefined;
+  for (const part of wanted.slice(split(root.path).length)) {
+    if (part.toLowerCase() === LOCKED || level === undefined) {
+      throw refused(path);
+    }
+    node = level.find((one) => one.name === part);
+    level = node?.children;
+    if (node === undefined) {
+      throw refused(path);
+    }
+  }
+  return { root, level, node };
+}
+
 type DemoFolders = { readonly root: string; readonly repos: readonly { name: string; path: string }[] };
 
 /** The demo `files.tree`; `foldersOf` gives the root folder and the repos of a project (id or slug). */
@@ -42,23 +69,9 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders): S
       if (params.path === undefined) {
         return { roots };
       }
-      const wanted = split(params.path);
-      const root = roots.find((candidate) => {
-        const base = split(candidate.path);
-        return base.length <= wanted.length && base.every((part, index) => part.toLowerCase() === wanted[index]!.toLowerCase());
-      });
-      if (root === undefined) {
-        throw fail("path_not_granted", `'${params.path}' is not inside a folder granted to this session or project`);
-      }
-      let level: readonly Node[] | undefined = LAYOUT;
-      for (const part of wanted.slice(split(root.path).length)) {
-        if (part.toLowerCase() === LOCKED) {
-          throw fail("path_not_granted", `'${params.path}' is not inside a folder granted to this session or project`);
-        }
-        level = level.find((node) => node.name === part)?.children;
-        if (level === undefined) {
-          throw fail("path_not_granted", `'${params.path}' is not inside a folder granted to this session or project`);
-        }
+      const { root, level } = locate(roots, params.path);
+      if (level === undefined) {
+        throw refused(params.path);
       }
       const sep = root.path.includes("\\") ? "\\" : "/";
       const base = params.path.replace(/[\\/]+$/, "");
@@ -67,6 +80,15 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders): S
         .sort((a, b) => rank(a) - rank(b) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
         .map((node) => ({ name: node.name, path: `${base}${sep}${node.name}`, kind: node.children === undefined ? "file" : "dir", ...(node.children === undefined ? { size: 120 } : {}) }));
       return { path: params.path, entries, truncated: false };
+    },
+    "files.view": (params) => {
+      const projectId = params.projectId as string | undefined;
+      const { node } = locate(projectId === undefined ? [] : rootsOf(foldersOf(projectId)), params.path as string);
+      if (node === undefined || node.children !== undefined) {
+        throw refused(params.path as string);
+      }
+      const content = `// ${node.name}\n`;
+      return { path: params.path, content, size: content.length, mtimeMs: 0, truncated: false, encoding: "utf8", bom: false, lineEnding: "lf" };
     },
   };
 }

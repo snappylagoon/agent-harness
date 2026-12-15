@@ -98,6 +98,9 @@ export const keys = {
     treeOf: (projectId: string) => ["files", "tree", projectId] as const,
     roots: (projectId: string) => ["files", "tree", projectId, "roots"] as const,
     folder: (projectId: string, path: string) => ["files", "tree", projectId, "folder", path] as const,
+    /** The file viewer (`files.view`): the text of one file of a project, and the prefix of all of a project's (a refresh invalidates it). */
+    viewOf: (projectId: string) => ["files", "view", projectId] as const,
+    view: (projectId: string, path: string) => ["files", "view", projectId, path] as const,
   },
   memory: {
     all: ["memory"] as const,

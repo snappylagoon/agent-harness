@@ -48,3 +48,45 @@
 .dock-theme .dv-tabs-and-actions-container {
   border-bottom: 0;
 }
+
+/* The feather of the tab strip: when the tabs scroll sideways, the edge that has more tabs behind it fades out (the left edge once scrolled, the right edge until the
+   end). A scroll-driven animation moves the two edge sizes, so a strip that does not scroll has no fade and nothing runs in script. */
+@property --tab-fade-start {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --tab-fade-end {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes tab-strip-feather {
+  0% {
+    --tab-fade-start: 0px;
+    --tab-fade-end: 24px;
+  }
+  4%,
+  96% {
+    --tab-fade-start: 24px;
+    --tab-fade-end: 24px;
+  }
+  100% {
+    --tab-fade-start: 24px;
+    --tab-fade-end: 0px;
+  }
+}
+
+.dock-theme .dv-tabs-container {
+  mask-image: linear-gradient(to right, transparent, #000 var(--tab-fade-start), #000 calc(100% - var(--tab-fade-end)), transparent);
+  animation: tab-strip-feather linear both;
+  animation-timeline: scroll(self inline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dock-theme .dv-tabs-container {
+    animation: none;
+  }
+}

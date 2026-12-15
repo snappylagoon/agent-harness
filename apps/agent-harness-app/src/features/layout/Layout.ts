@@ -18,6 +18,10 @@ export type PaneRef = {
   readonly profile?: string;
   /** A plugin pane: the id (`<owner>/<id>`) of its `app.pane` entry. */
   readonly pluginEntry?: string;
+  /** A pinned tab is kept by Close Others and has no close mark (the context menu pins and unpins it). */
+  readonly pinned?: boolean;
+  /** The tab colour: a `TabColor` of `TabMenu.ts` (absent: none). */
+  readonly color?: string;
 };
 
 export type DockGroup = { readonly type: "group"; readonly id: string; readonly tabs: readonly PaneId[]; readonly active: PaneId | null };
@@ -128,7 +132,7 @@ function validTree(tree: unknown, depth = 0): boolean {
 
 const textFields = ["title", "sessionId", "terminalId", "cwd", "url", "profile", "pluginEntry"] as const;
 function validPane(pane: unknown): pane is PaneRef {
-  return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string");
+  return isRecord(pane) && isPaneKind(pane.kind) && textFields.every((field) => pane[field] === undefined || typeof pane[field] === "string") && (pane.color === undefined || typeof pane.color === "string") && (pane.pinned === undefined || typeof pane.pinned === "boolean");
 }
 
 /** A saved doc, read defensively: anything that is not a valid doc of this version (corrupt, unknown `v`, wrong shape) gives `defaultLayout(scope)`. Never throws. */

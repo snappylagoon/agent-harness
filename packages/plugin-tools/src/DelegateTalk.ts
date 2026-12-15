@@ -29,7 +29,6 @@ export type DelegateTalkOptions = z.input<typeof DelegateTalkOptionsSchema>;
 /** The storage seam as this plugin uses it: a unit of work, and whether each unit has a connection of its own. */
 interface IStorageSeam {
   unitOfWork(): Promise<ISessionUnitOfWork>;
-  readonly capabilities?: { readonly concurrentUnits?: boolean };
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -49,7 +48,7 @@ export default definePlugin<DelegateTalkOptions>({
     const open = async (): Promise<LookupUnit> => {
       const storage = storageOf(ctx);
       const uow = await storage.unitOfWork();
-      return { uow, release: async () => (storage.capabilities?.concurrentUnits === true ? await uow.commit() : undefined) };
+      return { uow, release: async () => await uow.commit() };
     };
     const runtimes = delegateTalkTools({
       open,

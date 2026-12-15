@@ -883,6 +883,7 @@ fn live_surfaces() -> Vec<Rc<Surface>> {
     })
 }
 /// Native diagnostic facts for owned composition/security fixtures; never registered as an IPC command.
+#[allow(dead_code)]
 pub(crate) fn frame_controls() -> (usize, usize, usize) {
     live_surfaces().iter().fold((0, 0, 0), |a, s| {
         (
@@ -893,6 +894,7 @@ pub(crate) fn frame_controls() -> (usize, usize, usize) {
     })
 }
 /// Read-only native composition observation; only the owned fixture registers a caller.
+#[allow(dead_code)]
 pub(crate) fn inspect(window: &tauri::Window) -> Result<serde_json::Value, String> {
     live_surfaces().iter().map(|s|unsafe{
   let controller=s.view.controller();let mut bounds=windows::Win32::Foundation::RECT::default();controller.Bounds(&mut bounds).map_err(|e|e.to_string())?;
@@ -977,6 +979,7 @@ pub(super) fn expire_request(instance: &str, request_id: &str) {
 
 /// Debug-only owned fixture input, never registered by the product shell.
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) fn fixture_focus(instance: &str) -> Result<(), String> {
     let surface = REGISTRY
         .with(|all| match all.borrow().get(instance) {
@@ -987,6 +990,7 @@ pub(crate) fn fixture_focus(instance: &str) -> Result<(), String> {
     surface.view.focus().map_err(|error| error.to_string())
 }
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) fn fixture_click(instance: &str, x: f64, y: f64) -> Result<(), String> {
     if !x.is_finite()
         || !y.is_finite()
@@ -1005,6 +1009,7 @@ pub(crate) fn fixture_click(instance: &str, x: f64, y: f64) -> Result<(), String
 }
 /// Crash only an owned raw renderer for the isolated debug fixture; never a product command.
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 pub(crate) fn fixture_crash(instance: &str) -> Result<(), String> {
     let surface = REGISTRY
         .with(|all| match all.borrow().get(instance) {
@@ -1030,6 +1035,7 @@ pub(crate) fn fixture_crash(instance: &str) -> Result<(), String> {
     }
 }
 #[cfg(debug_assertions)]
+#[allow(dead_code)]
 fn fixture_mouse_step(
     core: ICoreWebView2,
     x: f64,

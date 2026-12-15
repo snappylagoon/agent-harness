@@ -553,6 +553,7 @@ impl BrowserCustody {
         }
         Ok(())
     }
+    #[allow(dead_code)]
     pub fn private(&self, caller: &ProcessIdentity) -> io::Result<(Bootstrap, ProcessIdentity)> {
         self.private_for(caller, false)
     }

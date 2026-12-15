@@ -230,7 +230,7 @@ function Sidebar({
 
   return (
     <div
-      className="group peer hidden text-sidebar-foreground md:block"
+      className="group peer relative hidden text-sidebar-foreground md:block"
       data-state={state}
       data-collapsible={state === "collapsed" ? collapsible : ""}
       data-variant={variant}
@@ -253,7 +253,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "fixed inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:left-[var(--shell-navigation-width,0px)] data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--shell-navigation-width,0px)-var(--sidebar-width))] data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-200 ease-linear data-[side=left]:absolute data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:fixed data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -302,18 +302,18 @@ function SidebarTrigger({
 
 /**
  * The edge of the sidebar: drag it to resize (pointer capture, so the drag survives leaving the handle), arrow keys step by 16 px, Home and
- * End go to the bounds, a double click restores the default. While the sidebar is collapsed a click opens it again. It is a window splitter
+ * End go to the bounds, a double click restores the default. It is a window splitter
  * (`role="separator"`), so the width is in `aria-valuenow`.
  */
 function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
-  const { toggleSidebar, state, width, setWidth, isMobile } = useSidebar()
+  const { state, width, setWidth, isMobile } = useSidebar()
   const drag = React.useRef<{ x: number; start: number } | null>(null)
   const [live, setLive] = React.useState<number | null>(null)
   const shown = live ?? width
   const collapsed = state === "collapsed"
 
-  if (isMobile) {
-    return null // the sheet is not resizable
+  if (isMobile || collapsed) {
+    return null // the sheet is not resizable, and a collapsed sidebar opens only from its toggle button
   }
 
   const wrapper = (element: Element): HTMLElement | null =>
@@ -351,7 +351,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       tabIndex={0}
       title="Drag to resize, double click to reset"
       onPointerDown={(event) => {
-        if (collapsed || event.button !== 0) {
+        if (event.button !== 0) {
           return
         }
         drag.current = { x: event.clientX, start: width }
@@ -375,10 +375,9 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       }}
       onPointerUp={(event) => end(event, true)}
       onPointerCancel={(event) => end(event, false)}
-      onClick={() => collapsed && toggleSidebar()}
       onDoubleClick={() => setWidth(SIDEBAR_WIDTH_DEFAULT)}
       onKeyDown={(event) => {
-        const next = collapsed ? null : widthAfterKey(width, event.key)
+        const next = widthAfterKey(width, event.key)
         if (next !== null) {
           event.preventDefault()
           setWidth(next)
@@ -387,10 +386,6 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       className={cn(
         "absolute inset-y-0 z-20 hidden w-4 touch-none cursor-col-resize outline-none transition-colors after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "[[data-resizing]_&]:after:bg-sidebar-ring",
-        "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
-        "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",
-        "[[data-side=left][data-collapsible=offcanvas]_&]:-right-2",
-        "[[data-side=right][data-collapsible=offcanvas]_&]:-left-2",
         className
       )}
       {...props}

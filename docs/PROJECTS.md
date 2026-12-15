@@ -162,7 +162,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
 | `projects.workspaces.remove` | `DELETE /projects/{project_id}/workspaces/{name}` | write | `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_in_use` |
 
-`projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
+`projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. The app's project Add folder form offers the folders other projects share (`projects.folders.shared`) as a picker that fills the path. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
 
 ### Shared folders
 

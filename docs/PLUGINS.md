@@ -207,7 +207,7 @@ The `tools-builtin` plugin (`@agent-harness/plugin-tools/Builtin`, `builtinTools
 
 | Tool | Access | Asked about |
 |---|---|---|
-| `bash(command, workdir, timeout_seconds)` | delete (a command can change anything) | read-only commands no; a risky command yes; a command nothing knows yes (in `auto` mode the permission check judges it); with `allow: ["bash:inside_folder"]` ("Accept edits") a command that only writes inside the session folder no; see "The shell" below |
+| `bash(command, workdir, timeout_seconds)` | delete (a command can change anything) | read-only commands no; a risky command yes; a command nothing knows yes (in `auto` mode the permission check judges it); with `allow: ["bash:inside_folder"]` (the app's retired "Accept edits" mode) a command that only writes inside the session folder no; see "The shell" below |
 
 **The other built-in tools are selectable, not served.** The file tools and `http_get` are still built and tested; they are served only when the row's `tools` option lists them (`tools: [bash, read_file, grep]`), as is `current_time` (the names are `BuiltinTool` in `packages/agent/src/tools/BuiltinNames.ts`; `DEFAULT_BUILTIN_TOOLS` is `[bash]`, `FILE_TOOLS` the file tools). An agent that names one of them in `tools.enabled` needs a host whose row lists it.
 

@@ -8,7 +8,7 @@ import type { ShellKind } from "./Shell";
 /**
  * "Accept edits" for the `bash` tool: does a command only write inside the session's folder? (decision D16 of the FreeHand adoption plan)
  *
- * The `allow` entry that switches the rule on. `bashUnasked` (`Bash.ts`) reads it from the call's permissions; the app's "Accept edits" mode writes it.
+ * The `allow` entry that switches the rule on. `bashUnasked` (`Bash.ts`) reads it from the call's permissions; an old client's "Accept edits" mode wrote it (the app no longer offers that mode); the engine still honours it.
  */
 export const BASH_INSIDE_FOLDER = "bash:inside_folder";
 

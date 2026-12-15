@@ -3,6 +3,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import type { AgentClient } from "@agent-harness/client-sdk";
 import type { QueryClient } from "@tanstack/react-query";
 import { keys } from "../../client/Query";
+import { pathOfHash } from "../../router/Router";
 import { readPluginState, writePluginState } from "../../lib/PluginState";
 import { Axis, LayoutScopeKind, PaneKind } from "../layout/Constants";
 import { closePane, focusPane, groupsOf, newChatPaneId, openPane, openSessionPane, splitActive } from "../layout/Layout";
@@ -64,6 +65,9 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
   };
   const request = async (target: string, mode: HistoryMode = "push", refresh = false): Promise<void> => {
     const requestId = ++serial;
+    // A refresh re-resolves the address the person is on: if they move on while it resolves (a hashchange is delivered after the write), its stale answer must not write the old address back.
+    const refreshing = refresh ? state.target : null;
+    const movedOn = (): boolean => refreshing !== null && pathOfHash(window.location.hash) !== refreshing;
     if (stopped) return;
     const restoringBoot = target === "/";
     resolution?.abort();
@@ -166,6 +170,7 @@ export function createWorkspaceNavigation(client: AgentClient, queries: QueryCli
           route = parseWorkspaceRoute(target);
         } finally { applying = false; }
       }
+      if (movedOn()) return;
       accept(requestId, target, route, rootId, mode);
     } catch (error) {
       if (stopped || state.requestId !== requestId) return;

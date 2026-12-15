@@ -1,4 +1,4 @@
-Status: Plan; slices 1 to 5 (engine, nonce IPC, contract fields, docs) built (see "Built so far" under section 6): an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
+Status: Plan; slices 1 to 5 (engine, nonce IPC, contract fields, docs) and slice 6 (macOS and Linux surfaces, written but never compiled or run there) built (see "Built so far" under section 6): an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
 
 # Engine-neutral browser agent layer: plan — 2026-12-15
 
@@ -151,6 +151,8 @@ Changes:
 Built so far: slice 1 (the protocol contract `BrowserDriverScript.ts`, its golden fixture and result-code table) and slice 2 (the in-page driver script in `apps/agent-harness-app/src/features/browser/script/`, bundled by `driver:build` into `src-tauri/src/browser/driver/driver_script.js`; how it works is in `docs/BROWSER.md`, "In-page driver script"). Nothing loads the script yet; slices 3 onward are not started. The constants the script imports live in `packages/protocol/src/BrowserDriverCodes.ts` so the bundle carries no zod.
 
 Slice 5 (Rust side): `driver/inpage.rs` (`InPageEngine`, `ScriptHost`, `ChannelHost`), `driver/nonce.rs` (`NonceGuard`), the `engine` and `profile` fields of the Rust `open` request; an `in_page` pane still refuses `native_unavailable` until the Windows wiring is proven live. Needs a benchmark report before shipping: any tool-description wording, and any agent-visible tool for login handoff, secrets or engine choice.
+
+Slice 6: the neutral surface `browser/surface/` (`SurfaceOwner`, `SurfacePlan`, wry owners for macOS and Linux, the Unix socket owner transport, watchdog facts on the existing facts channel), with the watchdog reducer and the platform-keyed `BrowserCustody` assertion. Pending: every macOS and Linux behaviour is unproven (list in `docs/BROWSER.md`, "macOS and Linux surfaces"); the agent claim, prepare and perform flow is not ported off Windows; the `--owner-request` entry is not extended for Unix sockets.
 
 Optional after slice 5 (own spec): CEF engine behind the same trait, only if measured limits justify it.
 

@@ -23,6 +23,7 @@ import { matchesSearch } from "../../features/settings/Collection";
 import { ArchiveProblem, folderNameOf, isZipName, readFolder, zipFolder } from "../../features/settings/SkillArchive";
 import { CollectionToolbar, useCollectionView } from "../../features/settings/CollectionToolbar";
 import { HistoryDialog } from "../../features/settings/HistoryDialog";
+import { WARNING_CLASS, brokenBadge } from "../../features/settings/SkillReferences";
 import { ScrollPages } from "../../features/settings/ScrollPages";
 import { SkillExportDialog } from "../../features/settings/SkillExport";
 import { ADD_KIND, SCOPE_LABEL, copyNameOf, groupSkills, looksLikeSource, skillMdOf, trustLines } from "../../features/settings/Skills";
@@ -57,6 +58,12 @@ function Row({ children }: { children: React.ReactNode }) {
 }
 
 type ListedSkill = SkillRow & { readonly group: string };
+
+/** The warning next to a skill's name when some reference of it is not usable: the broken count. */
+function BrokenBadge({ count }: { count: number }) {
+  const badge = brokenBadge(count);
+  return badge === null ? null : <Badge variant="outline" className={`shrink-0 ${WARNING_CLASS}`} title={badge.title} aria-label={badge.title} data-slot="broken-references">{badge.label}</Badge>;
+}
 
 /** A skill the person owns has a history; any other is read-only and can be copied into the person's own skills. */
 function SkillExtras({ skill, taken, onHistory }: { skill: ListedSkill; taken: readonly string[]; onHistory: (name: string) => void }) {
@@ -118,7 +125,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
           <TableBody>
             {visible.map((skill) => (
               <TableRow key={skill.name} data-skill={skill.name}>
-                <TableCell className="align-top"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink></TableCell>
+                <TableCell className="align-top"><span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span></TableCell>
                 <TableCell className="align-top"><Badge variant="outline">{skill.group}</Badge></TableCell>
                 <TableCell className="align-top whitespace-normal text-muted-foreground">{skill.description}</TableCell>
                 <TableCell className="align-top"><span className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></span></TableCell>
@@ -130,7 +137,7 @@ function SkillsCollection({ onAdd, canAdd }: { onAdd: () => void; canAdd: boolea
         <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3" aria-label="Skills grid">
           {visible.map((skill) => (
             <li key={skill.name} className="flex flex-col gap-2 rounded-md border p-3" data-skill={skill.name}>
-              <InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink>
+              <span className="flex items-center gap-1.5"><InspectLink target={{ kind: "skill", name: skill.name }} what={skill.name}><code className="font-mono text-xs font-medium break-all">{skill.name}</code></InspectLink><BrokenBadge count={skill.brokenCount} /></span>
               <Badge variant="outline" className="w-fit">{skill.group}</Badge>
               <p className="text-sm text-muted-foreground">{skill.description}</p>
               <div className="flex items-center gap-1"><Button type="button" variant="ghost" size="sm" className="w-fit" aria-label={`Export ${skill.name}`} onClick={() => setExporting(skill.name)}>Export</Button><SkillExtras skill={skill} taken={taken} onHistory={setHistory} /></div>

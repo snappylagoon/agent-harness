@@ -23,7 +23,7 @@ import type { FileEntry, TreeRow } from "./FileTreeState";
 
 const INDENT = 20;
 const CACHE_MS = 30_000;
-const ROW = "flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-2 text-left text-sm outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-accent-foreground";
+const ROW = "flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-accent-foreground";
 
 type Root = { readonly name: string; readonly path: string; readonly kind?: "project" | "repo" | "granted" | undefined };
 const labelOf = (root: Root): string => (root.kind === "project" ? "Project root" : root.name);

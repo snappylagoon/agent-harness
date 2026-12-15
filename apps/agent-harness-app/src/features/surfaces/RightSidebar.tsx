@@ -1,8 +1,10 @@
-import { FolderTreeIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
-import type { KeyboardEvent, PointerEvent } from "react";
+import { FolderTreeIcon } from "lucide-react";
+import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
+import { SidebarSide, SidebarToggleIcon, sidebarWidthMotion } from "@/components/SidebarToggleIcon";
 import { Button } from "@/components/ui/button";
+import { cn } from "cn";
 import { usePluginState } from "../../lib/PluginState";
 import { useHashPath } from "../../router/Router";
 import { useSidebarEntries } from "../../slots/Entries";
@@ -53,15 +55,22 @@ export function RightSidebar() {
     return null;
   }
   const commit = (next: Partial<Saved>): void => save({ ...saved, ...next });
+  // One frame for both states, so its width animates with the left sidebar's tokens (none while the edge is dragged or under reduced motion).
+  const frame = (children: ReactNode, frameWidth: string | number) => (
+    <div data-slot="right-sidebar-frame" style={{ width: frameWidth }} className={cn("shrink-0 overflow-hidden", live === null && sidebarWidthMotion(saved.open))}>
+      {children}
+    </div>
+  );
   if (!saved.open) {
-    return (
+    return frame(
       <div className="flex w-(--chrome-height) shrink-0 flex-col items-center border-l" data-surface="sidebar-right-closed">
         <div className="flex h-(--chrome-height) shrink-0 items-center">
           <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="Show the right sidebar" aria-expanded={false} onClick={() => commit({ open: true })}>
-            <PanelRightOpenIcon />
+            <SidebarToggleIcon side={SidebarSide.Right} open={saved.open} />
           </Button>
         </div>
-      </div>
+      </div>,
+      "var(--chrome-height)",
     );
   }
   const width = clampWidth(live ?? saved.width, window.innerWidth);
@@ -97,7 +106,7 @@ export function RightSidebar() {
     }
   };
 
-  return (
+  return frame(
     <aside aria-label="Right sidebar" data-surface="sidebar-right" style={{ width }} className="relative flex shrink-0 flex-col border-l bg-background">
       <div
         role="separator"
@@ -113,7 +122,7 @@ export function RightSidebar() {
       />
       <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
         {tabCount > 1 || withFiles ? (
-          <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1">
+          <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1 [--tab-strip-background:transparent]">
             {withFiles ? (
               <button type="button" role="tab" className="app-tab" aria-label="Files" title="Files" aria-selected={filesActive} onClick={() => commit({ tab: FILES_TAB })}>
                 <FolderTreeIcon className="size-4" />
@@ -128,8 +137,8 @@ export function RightSidebar() {
         ) : (
           <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active!.label ?? active!.id}>{active!.label ?? active!.id}</span>
         )}
-        <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="Hide the right sidebar" aria-expanded onClick={() => commit({ open: false })}>
-          <PanelRightCloseIcon />
+        <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0 aria-expanded:bg-transparent aria-expanded:hover:bg-muted" aria-label="Hide the right sidebar" aria-expanded onClick={() => commit({ open: false })}>
+          <SidebarToggleIcon side={SidebarSide.Right} open={saved.open} />
         </Button>
       </div>
       {active === null ? (
@@ -141,6 +150,7 @@ export function RightSidebar() {
           <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
         </div>
       )}
-    </aside>
+    </aside>,
+    width,
   );
 }

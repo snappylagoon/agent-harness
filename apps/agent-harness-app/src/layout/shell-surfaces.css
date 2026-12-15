@@ -3,14 +3,15 @@
 
 .desktop-shell,
 .desktop-shell > [data-slot="sidebar-inset"],
-.desktop-shell > [data-surface="sidebar-right"],
-.desktop-shell > [data-surface="sidebar-right-closed"] {
+.desktop-shell > [data-slot="right-sidebar-frame"],
+.desktop-shell [data-surface="sidebar-right"],
+.desktop-shell [data-surface="sidebar-right-closed"] {
   background: var(--sidebar);
 }
 
 .desktop-shell > [data-slot="sidebar"] > [data-slot="sidebar-container"],
-.desktop-shell > [data-surface="sidebar-right"],
-.desktop-shell > [data-surface="sidebar-right-closed"],
+.desktop-shell [data-surface="sidebar-right"],
+.desktop-shell [data-surface="sidebar-right-closed"],
 .desktop-shell [data-slot="right-sidebar-header"],
 .desktop-shell .settings > header,
 .desktop-shell [data-chat-workspace-tabs] {

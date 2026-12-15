@@ -9,6 +9,7 @@ test("the shipped providers are catalogued and use environment credential refere
   expect(files.providers.map((p) => [p.id, p.modelSource, p.credentialRef])).toEqual([
     ["deepseek", AiModelSource.Catalogued, "secret:env:DEEPSEEK_API_KEY"],
     ["openrouter", AiModelSource.Catalogued, "secret:env:OPENROUTER_API_KEY"],
+    ["ollama", AiModelSource.Discovered, undefined],
   ]);
 });
 

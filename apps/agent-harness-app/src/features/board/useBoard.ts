@@ -9,10 +9,8 @@ import { ISSUE_ERROR, moveTarget, scopeParams } from "./Board";
 import type { BoardColumn, BoardIssue, BoardScope } from "./Board";
 
 // The data hooks of the board: the calls of `issues.*` over React Query. A write carries the card's `updatedAt` as `expectedUpdatedAt`; a lost
-// race (`issue_conflict`) reads the board again and says so instead of showing the raw error.
-
-/** How often the board is read again while it is on screen (the feed has no issue event yet). Tests shorten it. */
-export const boardTiming = { pollMs: 10_000 };
+// race (`issue_conflict`) reads the board again and says so instead of showing the raw error. The board does not poll: the `issue.*` events of
+// the bus invalidate `keys.issues.all` (features/events/invalidation/issues.ts).
 
 const PAGE_SIZE = 200;
 const MAX_PAGES = 5;
@@ -40,7 +38,6 @@ export function useIssues(scope: BoardScope) {
       }
       return all;
     },
-    refetchInterval: boardTiming.pollMs,
     retry: false,
   });
 }

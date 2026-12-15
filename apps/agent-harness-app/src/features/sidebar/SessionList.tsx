@@ -57,7 +57,11 @@ function RowDot({ blocked }: { blocked: boolean }) {
   return dock && blocked ? <StateDot state={AttentionState.NeedsYou} /> : null;
 }
 
-const ROW = "block rounded-lg px-2 py-1 outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-[current=page]:bg-sidebar-accent";
+// The row is the link only: the hover and current background belong to the container (`SESSION_ROW`), which also holds the More options button, so one surface lights up.
+const ROW = "block rounded-lg px-2 py-1 outline-none focus-visible:ring-3 focus-visible:ring-sidebar-ring/50";
+
+/** The container of a row and its button: one hover surface, one current surface, one open-menu surface. */
+const SESSION_ROW = `${REVEAL_ROW} rounded-lg hover:bg-sidebar-accent has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent`;
 
 /** The second line of every row: the model (truncating) and the time. */
 function Secondary({ row }: { row: SessionRow }) {
@@ -104,7 +108,7 @@ export function PlainItem({ row, current }: { row: SessionRow; current: boolean 
 function MenuRow({ label, actions, run, menu, children }: { label: string; actions: readonly RowAction[]; run: (action: RowAction) => void; menu: (onOpenChange: (open: boolean) => void) => ReactNode; children: ReactNode }) {
   const reveal = useRowReveal();
   return (
-    <RowContextMenu className={REVEAL_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
+    <RowContextMenu className={SESSION_ROW} rowProps={reveal.rowProps} label={label} actions={actions} run={run}>
       {children}
       <div className={REVEAL_CELL} data-reveal={reveal.revealed}>
         {menu(reveal.onMenuOpenChange)}

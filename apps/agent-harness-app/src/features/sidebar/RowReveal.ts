@@ -37,6 +37,8 @@ export type RowReveal = {
   };
   /** For the menu of the button: it keeps the layout it opened with. */
   readonly onMenuOpenChange: (open: boolean) => void;
+  /** For a dialog the button opens: it keeps the layout while open and the row goes back to rest when it closes. */
+  readonly onDialogOpenChange: (open: boolean) => void;
   /** The row's own reset (the project selector loses its project). */
   readonly reset: () => void;
 };
@@ -62,6 +64,7 @@ export function useRowReveal(): RowReveal {
       },
     },
     onMenuOpenChange: (open) => dispatch({ kind: open ? RowEventKind.MenuOpen : RowEventKind.MenuClose }),
+    onDialogOpenChange: (open) => dispatch({ kind: open ? RowEventKind.DialogOpen : RowEventKind.DialogClose }),
     reset: () => dispatch({ kind: RowEventKind.ProjectLost }),
   };
 }

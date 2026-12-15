@@ -90,14 +90,23 @@ export function ProjectSelector() {
             type="button"
             aria-label={engine.t("app.projects.settings")}
             className="flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-lg outline-none hover:bg-sidebar-accent focus-visible:ring-3 focus-visible:ring-sidebar-ring/50"
-            onClick={() => setSettingsFor(current.id)}
+            onClick={() => {
+              setSettingsFor(current.id);
+              reveal.onDialogOpenChange(true);
+            }}
           >
             <SettingsIcon className="size-4" aria-hidden="true" />
           </button>
         </Tip>
       </div>
     )}
-    <ProjectSettingsDialog projectId={settingsFor} onClose={() => setSettingsFor(null)} />
+    <ProjectSettingsDialog
+      projectId={settingsFor}
+      onClose={() => {
+        setSettingsFor(null);
+        reveal.onDialogOpenChange(false);
+      }}
+    />
     <NewProjectDialog open={creating} onOpenChange={setCreating} />
     </div>
   );

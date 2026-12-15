@@ -93,6 +93,10 @@ A `Terminal` says who opened it: `opener` (`user` or `agent`), `owner_session_id
 
 Error codes (in `AiErrorCode` and the error table): `terminal_not_found` (404), `terminal_not_shared` (409: the agent wrote into a terminal of the user that is not shared), `terminal_cwd_invalid` (422), `terminal_shell_not_found` (422), `terminal_limit_reached` (429), `terminal_input_too_large` (413), `terminals_not_configured` (503). The vocabularies and limits (`TerminalStatus`, `TerminalEventKind`, `TerminalCwdSource`, `TerminalIntent`, the limit constants) are in `packages/core/src/Terminals.ts`; the wire spells the closed sets in `src/wire/Terminals.ts` and `tests/protocol/Terminals.test.ts` keeps them equal.
 
+## Tool groups
+
+The `tool_groups.*` methods (catalogue 4.29, docs/TOOL_GROUPS.md): `tool_groups.list` (`GET /tool-groups`, any caller; `session_id` optional) answers the derived groups (`plugin:<id>`, `mcp:<server>`, `access:read`, `access:write`) and the custom ones, each with `member_count`, `enabled_count`, `tokens` and its resolved `tools`; `tool_groups.put` (`PUT /tool-groups`, `config:admin`) creates or replaces a custom group (`group_id` to replace, else the slug of `name`); `tool_groups.delete` (`DELETE /tool-groups/{group_id}`, `config:admin`). Error codes: `tool_group_not_found` (404), `tool_group_name_taken` (409), `tool_group_derived` (422).
+
 ## Version history
 
 `src/methods/Versions.ts` holds the history of the file-backed documents: `versions.keys`, `versions.list`, `versions.get`, `versions.diff`, `versions.restore` and `versions.purge`. The kind is part of the route (`/versions/{kind}/{key}`), taken from `DocumentKind` (`agent`, `prompt`, `skill`, `mcp_server`), and a version's `source` from `VersionSource` (`src/Versions.ts`, re-exported by the SDK with `diffDocuments` and `lineDiff`). The plan is [specs/VERSION_HISTORY_AND_PICKERS_PLAN.md](specs/VERSION_HISTORY_AND_PICKERS_PLAN.md); the rows are in [4.23 of the catalogue](specs/PROTOCOL_CATALOGUE.md).

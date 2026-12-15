@@ -45,7 +45,7 @@ import {
 } from "../records";
 import { drainQueue } from "./QueueDrain";
 import { LeaseKind, announce, leaseState, releaseLease } from "./QueueLeases";
-import { type SessionEnv, loadSession, requireState } from "./Support";
+import { type SessionEnv, loadSession, sessionAccess, requireState } from "./Support";
 import { loadRunSettings } from "./TurnRunner";
 
 const requestMissing = (requestId: string): SessionNotFound =>
@@ -63,7 +63,7 @@ async function loadOwned(
   if (request === null || request.sessionId !== session.id) {
     throw requestMissing(requestId);
   }
-  if (request.authorId !== caller.id && !env.access.canAdmin(caller, session)) {
+  if (request.authorId !== caller.id && !(await sessionAccess(env, caller, session, SessionAction.Admin))) {
     throw requestMissing(requestId);
   }
   return { session, request };

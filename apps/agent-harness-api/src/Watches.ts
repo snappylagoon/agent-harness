@@ -1,6 +1,6 @@
 import type { AiCaller } from "@agent-harness/core";
-import type { DomainChange, IHost } from "@agent-harness/host";
-import type { Session } from "@agent-harness/sessions";
+import { canViewSession, isProjectMember } from "@agent-harness/host";
+import type { DomainChange } from "@agent-harness/host";
 
 import { pendingView } from "./Adapters";
 import type { Params } from "./Bindings";
@@ -15,10 +15,6 @@ import type { StreamItem } from "./Streams";
 type Change<K extends DomainChange["kind"]> = Extract<DomainChange, { kind: K }>;
 
 const who = (c: CallContext): AiCaller => c.caller.caller;
-
-async function canViewSession(host: IHost, caller: AiCaller, session: Session): Promise<boolean> {
-  return await host.withEnv(async (env) => env.access.canView(caller, session));
-}
 
 export function watchSessions(c: CallContext, p: Params): AsyncGenerator<StreamItem, void, undefined> {
   const caller = who(c);
@@ -44,9 +40,11 @@ export function watchSessions(c: CallContext, p: Params): AsyncGenerator<StreamI
         return null;
       }
       if (change.change === "deleted") {
-        return change.tenant === c.host.tenant && change.ownerId === caller.id ? changeItem("sessions.watch", { change: "deleted", session: { id: change.sessionId } }, change) : null;
+        // the owner is told, and so is a member of the project the session was bound to (the tombstone names it)
+        const told = change.tenant === c.host.tenant && (change.ownerId === caller.id || (change.projectId != null && (await c.host.withEnv(async (env) => isProjectMember(env, caller, change.projectId as string)))));
+        return told ? changeItem("sessions.watch", { change: "deleted", session: { id: change.sessionId } }, change) : null;
       }
-      return (await canViewSession(c.host, caller, change.session)) ? changeItem("sessions.watch", { change: change.change, session: change.session }, change) : null;
+      return (await c.host.withEnv(async (env) => canViewSession(c.host, env, caller, change.session))) ? changeItem("sessions.watch", { change: change.change, session: change.session }, change) : null;
     },
   );
 }

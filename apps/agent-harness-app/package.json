@@ -9,6 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc --noEmit -p scripts && tsc --noEmit -p ../../tests/app",
+    "driver:build": "bun scripts/BuildBrowserDriver.ts",
+    "driver:check": "bun scripts/BuildBrowserDriver.ts --check",
     "sidecar": "bun scripts/PrepareSidecar.ts",
     "tauri": "bun scripts/Tauri.ts"
   },

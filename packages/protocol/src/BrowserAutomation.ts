@@ -13,6 +13,10 @@ export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acte
 export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable", Occluded: "occluded", NotStable: "not_stable", NotActionable: "not_actionable" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
 export const BrowserNavigationAuthorityKind = { ApprovedOrigins: "approved_origins", AnyPublic: "any_public", OwnedLocalFixture: "owned_local_fixture" } as const;
+/** Which automation engine drives a page: `cdp` is the existing WebView2/CDP path (the default), `in_page` the injected driver script. Set by trusted code, never by the model. */
+export const BrowserEngineKind = { Cdp: "cdp", InPage: "in_page" } as const;
+/** `fresh` is a throwaway profile per pane (the default); `site` is a per-site persistent agent profile whose key the host derives from the registrable origin host, never the model. */
+export const BrowserProfileMode = { Fresh: "fresh", Site: "site" } as const;
 export const BROWSER_CONTROLLER_LIMITS = { visiblePages: 8, snapshotNodes: 500, snapshotTextChars: 20_000, nameChars: 2000, typeChars: 4096, captureBytes: 16 * 1024 * 1024, captureWidth: 8192, captureHeight: 8192, capturePixels: 16_777_216, actionDurationMs: 30_000, leaseDurationMs: 600_000 } as const;
 export const BROWSER_CONTROLLER_BOOTSTRAP_ENV = "AGENT_HARNESS_BROWSER_CONTROLLER_BOOTSTRAP";
 export const BROWSER_CONTROLLER_CAPABILITY_HEADER = "x-agent-harness-browser-controller-capability";
@@ -37,7 +41,7 @@ export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind",
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, listener_generation: epoch, origin: localOrigin, expires_at: epoch }),
 ]);
 export type BrowserAction =
-  | { readonly kind: "open"; readonly url: string }
+  | { readonly kind: "open"; readonly url: string; readonly engine?: typeof BrowserEngineKind[keyof typeof BrowserEngineKind]; readonly profile?: typeof BrowserProfileMode[keyof typeof BrowserProfileMode] }
   | { readonly kind: "navigate"; readonly expectedPageEpoch: number; readonly url: string }
   | { readonly kind: "snapshot"; readonly expectedPageEpoch: number; readonly maxNodes: number; readonly maxTextChars: number }
   | { readonly kind: "click"; readonly expectedPageEpoch: number; readonly documentId: string; readonly snapshotId: string; readonly elementRef: string }
@@ -47,7 +51,7 @@ export type BrowserAction =
 const page = { expected_page_epoch: epoch };
 const element = { ...page, document_id: id, snapshot_id: id, element_ref: id };
 export const BrowserActionWireSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal(BrowserActionKind.Open), url }),
+  z.strictObject({ kind: z.literal(BrowserActionKind.Open), url, engine: z.enum(BrowserEngineKind).optional(), profile: z.enum(BrowserProfileMode).optional() }),
   z.strictObject({ kind: z.literal(BrowserActionKind.Navigate), ...page, url }),
   z.strictObject({ kind: z.literal(BrowserActionKind.Snapshot), ...page, max_nodes: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.snapshotNodes), max_text_chars: z.number().int().min(1).max(BROWSER_CONTROLLER_LIMITS.snapshotTextChars) }),
   z.strictObject({ kind: z.literal(BrowserActionKind.Click), ...element }),
@@ -138,6 +142,24 @@ export function navigationAllows(navigation: { readonly kind: "approved_origins"
     case BrowserNavigationAuthorityKind.AnyPublic: return automationOrigin(origin) === origin;
     case BrowserNavigationAuthorityKind.OwnedLocalFixture: return navigation.origin === origin;
   }
+}
+const MAX_ALLOWED_DOMAINS = 32;
+const domainLabel = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A per-task domain allowlist entry: a lowercase hostname (two or more labels) or `*.` plus one, never an IP address, port, path or scheme. */
+function allowedDomain(value: string): boolean {
+  const labels = (value.startsWith("*.") ? value.slice(2) : value).split(".");
+  return labels.length >= 2 && value.length <= 253 && labels.every(label => domainLabel.test(label)) && !/^\d+$/.test(labels[labels.length - 1]!);
+}
+export const BrowserAllowedDomainsSchema = z.array(z.string().refine(allowedDomain, "lowercase hostname or *.hostname required")).min(1).max(MAX_ALLOWED_DOMAINS).refine(domains => new Set(domains).size === domains.length, "duplicate domain");
+/** Validates a trusted allowlist; absent stays absent (no restriction), an empty or malformed list throws. */
+export function browserAllowedDomains(value: unknown): readonly string[] | undefined {
+  return value === undefined ? undefined : Object.freeze([...BrowserAllowedDomainsSchema.parse(value)]);
+}
+/** Whether `origin` (a canonical origin) is inside the allowlist: an exact host or a `*.` wildcard for its subdomains (not the apex). An absent list allows every origin. */
+export function domainAllows(allowedDomains: readonly string[] | undefined, origin: string): boolean {
+  if (allowedDomains === undefined) return true;
+  let host: string; try { host = new URL(origin).hostname.toLowerCase(); } catch { return false; }
+  return allowedDomains.some(domain => domain.startsWith("*.") ? host.endsWith(domain.slice(1)) : host === domain);
 }
 export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
   return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;

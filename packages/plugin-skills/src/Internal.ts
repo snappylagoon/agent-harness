@@ -12,6 +12,7 @@ import aghaEditCore from "../../../config/skills/agha-edit-core/SKILL.md" with {
 import aghaEditUi from "../../../config/skills/agha-edit-ui/SKILL.md" with { type: "text" };
 import aghaShellFiles from "../../../config/skills/agha-shell-files/SKILL.md" with { type: "text" };
 import aghaUiPlugin from "../../../config/skills/agha-ui-plugin/SKILL.md" with { type: "text" };
+import browserRequests from "../../../config/skills/browser-requests/SKILL.md" with { type: "text" };
 
 // The files a skill attaches (a JSON file imported as text is typed as JSON by tsc: cast where used) (`references/`, `templates/`), as text too: `skills` and `skill_resource` read them from `AiSkill.files`.
 // `tests/agent/SkillFiles.test.ts` fails when a file of `config/skills/<name>` is missing here.
@@ -46,6 +47,7 @@ export const INTERNAL_SKILLS: Readonly<Record<string, string>> = {
   "agha-edit-ui": aghaEditUi,
   "agha-shell-files": aghaShellFiles,
   "agha-ui-plugin": aghaUiPlugin,
+  "browser-requests": browserRequests,
 };
 
 /** The folder name of each skill to the text of its attached files, by path with `/` from the skill folder (SKILL.md left out). */

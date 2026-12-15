@@ -32,7 +32,7 @@ Not supported yet (named in a `skills/warned` event and ignored): `model`, `effo
 
 ## Skills the harness ships
 
-`agha-add-skill`, `agha-add-mcp`, `agha-edit-core` (how an agent edits the core in its own worktree and proves it in a candidate), `agha-edit-ui`, `agha-edit-models`, `agha-edit-prompts` and `agha-shell-files` (how to list, read, write and edit files with the shell tool alone; one reference per platform: Linux, macOS, Windows PowerShell, and a mobile placeholder) explain how to configure the harness itself. They are the `agha-*` folders here; the `skills-internal` plugin embeds them in the program for the desktop engine (docs/MARKETPLACE.md, "Internal skills"). Do not also mount this folder with a `skills-directory` row in an engine that mounts `skills-internal`.
+`browser-requests` (how an agent makes requests in the visible in-app browser: consent, bounded snapshots, research and posting workflows; docs/BROWSER.md) is also built in. `agha-add-skill`, `agha-add-mcp`, `agha-edit-core` (how an agent edits the core in its own worktree and proves it in a candidate), `agha-edit-ui`, `agha-edit-models`, `agha-edit-prompts` and `agha-shell-files` (how to list, read, write and edit files with the shell tool alone; one reference per platform: Linux, macOS, Windows PowerShell, and a mobile placeholder) explain how to configure the harness itself. They are the `agha-*` folders here; the `skills-internal` plugin embeds them in the program for the desktop engine (docs/MARKETPLACE.md, "Internal skills"). Do not also mount this folder with a `skills-directory` row in an engine that mounts `skills-internal`.
 
 ## Calling a skill
 

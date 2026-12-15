@@ -26,6 +26,23 @@
   var BROWSER_DRIVER_BRIDGE_VERSION = 1;
   var BROWSER_DRIVER_GLOBAL_KEY = "agent-harness.driver";
   var BROWSER_DRIVER_INIT_GLOBAL = "__driverInit";
+  var EngineCapability = { TrustedInput: "trusted_input", AxTree: "ax_tree", CrossOriginFrames: "cross_origin_frames", NetworkObserve: "network_observe", Dialogs: "dialogs", Downloads: "downloads", FileUpload: "file_upload", Screenshot: "screenshot" };
+  var BrowserOwnerPlatform = { Windows: "windows", Macos: "macos", Linux: "linux" };
+  var inPageCapabilities = (hooks) => ({
+    [EngineCapability.TrustedInput]: false,
+    [EngineCapability.AxTree]: false,
+    [EngineCapability.CrossOriginFrames]: false,
+    [EngineCapability.NetworkObserve]: false,
+    [EngineCapability.Dialogs]: hooks.dialogs,
+    [EngineCapability.Downloads]: hooks.downloads,
+    [EngineCapability.FileUpload]: false,
+    [EngineCapability.Screenshot]: true
+  });
+  var ENGINE_CAPABILITIES_BY_PLATFORM = {
+    [BrowserOwnerPlatform.Windows]: inPageCapabilities({ dialogs: true, downloads: true }),
+    [BrowserOwnerPlatform.Macos]: inPageCapabilities({ dialogs: true, downloads: true }),
+    [BrowserOwnerPlatform.Linux]: inPageCapabilities({ dialogs: true, downloads: true })
+  };
 
   // src/features/browser/script/Primordials.ts
   var apply = Reflect.apply;

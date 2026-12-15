@@ -109,7 +109,7 @@ describe(`${goldenLabel("G30")}: the MCP and skills seams`, () => {
     const events = collectPluginEvents(host.kernel.root as never);
     host.marketplaceAdd({ kind: "marketplace", ref: market });
     host.marketplaceAdd({ kind: "plugin", ref: "tools@team", trusted: true });
-    await until(() => host.listSkills().items.some((skill) => skill.name === "tools:lint"), "the installed skill is listed");
+    await until(async () => (await host.listSkills({ caller: { id: "ann" } as never })).items.some((skill) => skill.name === "tools:lint"), "the installed skill is listed");
     expect(events.count(PLUGIN_EVENTS.BundlesRefused)).toBe(0);
     expect(events.count(PLUGIN_EVENTS.SkillsRefused)).toBe(0);
   }, 30_000);

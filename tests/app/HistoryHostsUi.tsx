@@ -126,7 +126,7 @@ export function historyHostsTests(): void {
       const list = demo.client.skills.list.bind(demo.client.skills);
       demo.client.skills.list = (async (params: never) => {
         const out = await list(params);
-        return { ...out, items: [...out.items, { name: "my-skill", description: "Mine", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true }] };
+        return { ...out, items: [...out.items, { name: "my-skill", description: "Mine", loading: "on_demand", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0 }] };
       }) as never;
       const puts: Record<string, unknown>[] = [];
       const put = demo.client.skills.put.bind(demo.client.skills);

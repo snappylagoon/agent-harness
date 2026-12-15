@@ -57,7 +57,7 @@ export function RightSidebar() {
   const commit = (next: Partial<Saved>): void => save({ ...saved, ...next });
   // One frame for both states, so its width animates with the left sidebar's tokens (none while the edge is dragged or under reduced motion).
   const frame = (children: ReactNode, frameWidth: string | number) => (
-    <div data-slot="right-sidebar-frame" style={{ width: frameWidth }} className={cn("shrink-0 overflow-hidden", live === null && sidebarWidthMotion(saved.open))}>
+    <div data-slot="right-sidebar-frame" style={{ width: frameWidth }} className={cn("flex min-h-0 shrink-0 overflow-hidden", live === null && sidebarWidthMotion(saved.open))}>
       {children}
     </div>
   );

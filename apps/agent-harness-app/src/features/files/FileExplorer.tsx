@@ -7,6 +7,7 @@ import { ProblemAlert } from "@/components/ProblemAlert";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "cn";
@@ -161,7 +162,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
           <Input autoFocus aria-label="Filter loaded names" placeholder="Filter loaded names" className="h-(--chrome-control-height)" value={state.filter} onChange={(event) => dispatch({ type: FileTreeEventKind.Filter, text: event.target.value })} />
         </div>
       ) : null}
-      <div className="min-h-0 flex-1 overflow-auto px-1 pb-2">
+      <ScrollArea fade data-slot="file-explorer-scroll" className="min-h-0 flex-1 px-1 pb-2">
         {roots.isError ? (
           <ProblemAlert message={messageOf(roots.error)} />
         ) : roots.isPending ? (
@@ -175,7 +176,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
             ))}
           </div>
         )}
-      </div>
+      </ScrollArea>
     </div>
   );
 }

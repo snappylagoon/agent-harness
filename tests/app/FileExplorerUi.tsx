@@ -52,6 +52,13 @@ export function fileExplorerTests(): void {
       await view.findByRole("tree", { name: "Project files" });
     });
 
+    test("the tree sits inside the scrolling viewport, below the fixed header row", async () => {
+      const view = await open();
+      const viewport = document.querySelector<HTMLElement>('[data-slot="file-explorer-scroll"] [data-slot="scroll-area-viewport"]')!;
+      expect(viewport.contains(view.getByRole("tree", { name: "Project files" }))).toBe(true);
+      expect(viewport.contains(view.getByRole("button", { name: "Refresh" }))).toBe(false);
+    });
+
     test("lists the first folder's entries, folders first, dot entries hidden", async () => {
       await open();
       await waitFor(() => expect(items()).toEqual(["docs", "locked", "src", "package.json", "README.md"]), WAIT);

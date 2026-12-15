@@ -67,6 +67,17 @@ export function fileExplorerTests(): void {
       expect(items()).not.toContain("App.tsx");
     });
 
+    test("opens on the project root, and the selector lists it first, then the repos", async () => {
+      const view = await open();
+      const trigger = view.getByRole("button", { name: "Folder" });
+      expect(trigger.textContent).toBe("Project root");
+      expect(trigger.getAttribute("title")).toMatch(/shop$/);
+      expect(trigger.getAttribute("title")).not.toBe(SHOP);
+      fireEvent.click(trigger);
+      const names = (await within(document.body).findAllByRole("menuitemradio")).map((node) => node.textContent);
+      expect(names).toEqual(["Project root", "shop", "shop-api"]);
+    });
+
     test("the folder selector lists the roots, and another one swaps the tree", async () => {
       const view = await open();
       await waitFor(() => item("src"));

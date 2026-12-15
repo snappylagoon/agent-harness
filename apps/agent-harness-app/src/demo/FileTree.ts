@@ -1,8 +1,8 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 
-// `files.tree` in the demo world: one level of an invented folder under each repo of a project, as the host serves it (the roots with no `path`,
-// else the entries of a folder, folders first). No disk is read. Every repo shows the same small project; the `locked` folder is refused
+// `files.tree` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
+// else the entries of a folder, folders first). No disk is read. Every root shows the same small project; the `locked` folder is refused
 // `path_not_granted`, so the explorer's failure row can be seen. A session has no granted folders here, so its roots are empty.
 
 type Node = { readonly name: string; readonly children?: readonly Node[] };
@@ -24,14 +24,21 @@ const LOCKED = "locked";
 
 export const DEMO_LOCKED_FOLDER = LOCKED;
 
+const rootsOf = ({ root, repos }: DemoFolders): { name: string; path: string; kind: string }[] => [
+  { name: split(root).at(-1) ?? root, path: root, kind: "project" },
+  ...repos.filter((repo) => split(repo.path).join("/").toLowerCase() !== split(root).join("/").toLowerCase()).map((repo) => ({ name: repo.name, path: repo.path, kind: "repo" })),
+];
+
 const split = (path: string): string[] => path.split(/[\\/]+/).filter((part) => part !== "");
 
-/** The demo `files.tree`; `reposOf` gives the folders of a project (id or slug). */
-export function createFileTree(reposOf: (projectId: string) => readonly { name: string; path: string }[]): Script {
+type DemoFolders = { readonly root: string; readonly repos: readonly { name: string; path: string }[] };
+
+/** The demo `files.tree`; `foldersOf` gives the root folder and the repos of a project (id or slug). */
+export function createFileTree(foldersOf: (projectId: string) => DemoFolders): Script {
   return {
     "files.tree": (params) => {
       const projectId = params.projectId as string | undefined;
-      const roots = projectId === undefined ? [] : reposOf(projectId).map((repo) => ({ name: repo.name, path: repo.path }));
+      const roots = projectId === undefined ? [] : rootsOf(foldersOf(projectId));
       if (params.path === undefined) {
         return { roots };
       }

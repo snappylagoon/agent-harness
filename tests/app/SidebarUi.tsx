@@ -293,6 +293,7 @@ export function sidebarTests(): void {
   describe("sidebar resize", () => {
     const rail = (): HTMLElement => document.querySelector<HTMLElement>("[data-slot=sidebar-rail]")!;
     const wrapperWidth = (): string => document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-width");
+    const dragWidth = (): string => document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-drag-width");
     beforeEach(() => window.localStorage.clear());
 
     test("the handle is a focusable vertical separator with the width and its bounds", async () => {
@@ -309,14 +310,17 @@ export function sidebarTests(): void {
       await waitFor(() => rail());
       fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
       fireEvent.pointerMove(rail(), { clientX: 320, pointerId: 1 });
-      expect(wrapperWidth()).toBe("320px");
+      expect(dragWidth()).toBe("320px");
+      expect(wrapperWidth()).toBe("256px"); // the content beside the sidebar keeps its width until release
       fireEvent.pointerMove(rail(), { clientX: 2000, pointerId: 1 });
-      expect(wrapperWidth()).toBe("480px");
+      expect(dragWidth()).toBe("480px");
       fireEvent.pointerMove(rail(), { clientX: 330, pointerId: 1 });
       fireEvent.pointerUp(rail(), { clientX: 330, pointerId: 1 });
       await waitFor(() => expect(rail().getAttribute("aria-valuenow")).toBe("330"));
       expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("330");
-      expect(document.querySelector("[data-resizing]")).toBeNull();
+      expect(dragWidth()).toBe("");
+      expect(wrapperWidth()).toBe("330px");
+      await waitFor(() => expect(document.querySelector("[data-resizing]")).toBeNull());
     });
 
     test("a stored width is the width at start, and a double click restores the default", async () => {

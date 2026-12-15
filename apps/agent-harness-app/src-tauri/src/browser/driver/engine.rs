@@ -40,6 +40,52 @@ pub(crate) struct ScriptCall {
     pub command: String,
     pub args: serde_json::Value,
     pub deadline: Instant,
+    /// Optional observation request (line diff, network settle). `None` keeps the call unchanged.
+    pub observe: Option<ObserveRequest>,
+}
+
+/// Caps shared with the TS contract (`packages/protocol/src/BrowserDriverScript.ts`).
+pub(crate) const MAX_CHANGED_LINES: usize = 200;
+pub(crate) const MAX_OBSERVE_STRING_CHARS: usize = 1000;
+pub(crate) const MAX_OBSERVE_LIST_LEN: usize = 50;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) struct ObserveRequest {
+    pub diff: bool,
+    pub settle_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) struct NetworkRequestFact {
+    pub url: String,
+    pub method: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) struct NetworkFailureFact {
+    pub url: String,
+    pub method: String,
+    pub reason: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) struct NetworkSettleReport {
+    pub settled: bool,
+    pub pending: Vec<NetworkRequestFact>,
+    pub failed: Vec<NetworkFailureFact>,
+    pub page_errors: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) struct Observation {
+    pub changed_lines: Vec<String>,
+    pub changed_lines_truncated: bool,
+    pub network: NetworkSettleReport,
 }
 
 /// Status of a script run, mirroring the TS script contract.
@@ -56,6 +102,7 @@ pub(crate) struct ScriptOutcome {
     pub code: Option<String>,
     pub mutated: bool,
     pub value: serde_json::Value,
+    pub observation: Option<Observation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

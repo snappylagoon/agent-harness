@@ -1,4 +1,4 @@
-Status: Plan; slices 1, 2 and 3 built (see "Built so far" under section 6; slice 3: trait, FakeEngine, state reducer): an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
+Status: Plan; slices 1 to 4 built (see "Built so far" under section 6): an engine-neutral in-page automation layer behind a `BrowserEngine` interface, so agents can browse like a person on Windows, macOS and Linux; the WebView2/CDP path becomes one engine, CEF an optional Google-free engine; 7 slices.
 
 # Engine-neutral browser agent layer: plan — 2026-12-15
 

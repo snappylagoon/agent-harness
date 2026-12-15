@@ -19,6 +19,7 @@ import type { AiToolContext, AiToolOptions, LocalRuntime } from "./Local";
 import { tailLines } from "./LogRead";
 import { killTree, scrubbedEnvironment, shellArgv } from "./Shell";
 import type { ShellSpec } from "./Shell";
+import { shellUnavailableText } from "./ShellHints";
 import { SECRET_ENV_NAMES } from "./ShellRules";
 import { toolCallContext } from "./Workspaces";
 import type { ToolCallContext } from "./Workspaces";
@@ -128,7 +129,7 @@ export class ProcessRegistry {
       child.once("spawn", () => done());
       child.once("error", fail);
     }).catch((error: unknown) => {
-      throw new AiToolFailure(AiToolErrorKind.Target, "shell_unavailable", `the shell could not be started in ${spec.cwd}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new AiToolFailure(AiToolErrorKind.Target, "shell_unavailable", shellUnavailableText(spec.shell, spec.cwd, error));
     });
     // a write to a closed stdin is not a crash of the host
     child.stdin?.on("error", () => undefined);

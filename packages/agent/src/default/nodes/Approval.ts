@@ -77,6 +77,7 @@ import type { AiToolSpec } from "../../tools/Contract";
 import { denied as deniedCommand, refusal as commandRefusal } from "../../tools/Commands";
 import { AiShellProfile, isHighRisk, shellCommandsOf, verdictFor } from "../../tools/Permissions";
 import { classifyCommand } from "../../tools/ShellRisk";
+import { readOnlyRefusal } from "../../tools/ShellHints";
 import { AiNode, AiNodeOutput } from "../../engine/Node";
 import type { AiNodeInput } from "../../engine/Node";
 import { aiGraphStepNow, emitEvent } from "../../engine/Step";
@@ -174,9 +175,9 @@ export class Approval extends AiNode {
       // the `read_only` shell profile: a command that does not plainly read is refused, in every mode; nobody is asked
       const readOnly = step.permissions?.shellProfile === AiShellProfile.ReadOnly && commands.length > 0;
       if (readOnly) {
-        const unread = commands.find((command) => classifyCommand(command, { readOnlyGh: true }).risk !== "safe");
+        const unread = commands.map((command) => ({ command, verdict: classifyCommand(command, { readOnlyGh: true }) })).find((one) => one.verdict.risk !== "safe");
         if (unread !== undefined) {
-          await refused(step, call, decided, "rule:profile:read_only", profileRefusal(unread));
+          await refused(step, call, decided, "rule:profile:read_only", readOnlyRefusal(unread.command, unread.verdict.reason));
           continue;
         }
       }
@@ -364,16 +365,6 @@ function standingOf(
     tool: call.name,
     automatic: true,
   });
-}
-
-/** What the model is told of a shell command the `read_only` profile refused. */
-function profileRefusal(command: string): string {
-  const shown = command.length > 120 ? `${command.slice(0, 120)}...` : command;
-  return (
-    `Refused by the read_only shell profile: \`${shown}\` is not a read command. This agent may only run commands that read ` +
-    "(ls, cat, rg, git log, git status, git diff, gh pr view, gh issue list and the like), never ones that write, delete, install or reach a network. " +
-    "Carry on with read commands, or say what you could not do."
-  );
 }
 
 /** A call the permissions let run unasked: recorded `automatic`, with what allowed it. */

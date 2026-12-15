@@ -35,7 +35,7 @@ export const SECRET_ENV_NAMES: readonly RegExp[] = [
 /** Programs that only read: they run unasked (when no argument names a place of secrets). */
 export const SAFE_PROGRAMS: ReadonlySet<string> = new Set([
   "ls", "dir", "cat", "type", "head", "tail", "wc", "pwd", "cd", "echo", "rg", "grep", "egrep", "fgrep", "sort", "uniq", "cut", "diff", "stat", "file", "du", "df",
-  "tree", "basename", "dirname", "realpath", "which", "where", "whoami", "hostname", "uname", "date", "true", "false",
+  "tree", "basename", "dirname", "realpath", "which", "where", "whoami", "hostname", "uname", "date", "true", "false", "findstr", "more",
   // PowerShell
   "get-childitem", "gci", "get-content", "gc", "get-location", "gl", "select-string", "sls", "get-item", "gi", "test-path", "write-output", "write-host", "measure-object",
   "get-date", "get-command", "get-process", "resolve-path", "split-path", "join-path", "get-filehash",

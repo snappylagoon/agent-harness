@@ -303,6 +303,7 @@ export { classifyCommand, namesSecretPath } from "./tools/ShellRisk";
 export type { ShellRisk, ShellVerdict } from "./tools/ShellRisk";
 export { chooseShell, describeShell, killTree, scrubbedEnvironment } from "./tools/Shell";
 export { SECRET_ENV_NAMES } from "./tools/ShellRules";
+export { processWindowsEnvironment } from "./tools/WindowsEnvironment";
 export type { ShellSpec } from "./tools/Shell";
 export { SHARED_WORKSPACE, WORKSPACES_ENV, WorkspaceAccess, projectFolder, sessionWorkspaces, toolCallContext, workspaceBase } from "./tools/Workspaces";
 export type { WorkspaceFolder, WorkspaceFolders } from "./tools/Workspaces";

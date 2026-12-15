@@ -1,8 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
-import { closeSync, mkdirSync, openSync, writeSync } from "node:fs";
-import { dirname } from "node:path";
+import { closeSync, existsSync, mkdirSync, openSync, writeSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { SECRET_ENV_NAMES } from "./ShellRules";
+import { envValue, processWindowsEnvironment, windowsSystemRoot } from "./WindowsEnvironment";
 
 /**
  * The platform's shell, and one command run in it: the helper the `bash` tool (`Bash.ts`) is built on.
@@ -27,13 +28,24 @@ export type ShellSpec = {
 };
 
 /** What `chooseShell` asks of the machine: the platform and whether a program is on the PATH. */
-export type ShellHost = { readonly platform: NodeJS.Platform; readonly has: (program: string) => boolean };
+export type ShellHost = {
+  readonly platform: NodeJS.Platform;
+  readonly has: (program: string) => boolean;
+  /** Windows only: the OS folder. With it the built-in shells are named by their full path under it, so a process with no PATH still starts them. */
+  readonly systemRoot?: string;
+  readonly exists?: (path: string) => boolean;
+};
 
 const OS_NAMES: Readonly<Record<string, string>> = { win32: "Windows", darwin: "macOS", linux: "Linux" };
 
 /** The host this process runs on. */
 export function processShellHost(): ShellHost {
-  return { platform: process.platform, has: (program) => Bun.which(program) !== null };
+  if (process.platform !== "win32") {
+    return { platform: process.platform, has: (program) => Bun.which(program) !== null };
+  }
+  // the engine may have been started with no PATH at all (the managed desktop): look in the completed environment, and name the OS shells by path
+  const path = envValue(processWindowsEnvironment(), "Path");
+  return { platform: "win32", has: (program) => Bun.which(program, path === undefined ? {} : { PATH: path }) !== null, systemRoot: windowsSystemRoot(), exists: existsSync };
 }
 
 /** The shell for `host`, by the order above. */
@@ -46,7 +58,16 @@ export function chooseShell(host: ShellHost = processShellHost()): ShellSpec {
     if (host.has("powershell")) {
       return { kind: "powershell", executable: "powershell.exe", os };
     }
-    return { kind: "cmd", executable: "cmd.exe", os };
+    if (host.systemRoot === undefined) {
+      return { kind: "cmd", executable: "cmd.exe", os };
+    }
+    // Windows ships both under its own folder: no PATH and no install is needed
+    const system32 = join(host.systemRoot, "System32");
+    const builtIn = join(system32, "WindowsPowerShell", "v1.0", "powershell.exe");
+    if (host.exists?.(builtIn) === true) {
+      return { kind: "powershell", executable: builtIn, os };
+    }
+    return { kind: "cmd", executable: join(system32, "cmd.exe"), os };
   }
   return host.has("bash") ? { kind: "bash", executable: "bash", os } : { kind: "sh", executable: "sh", os };
 }
@@ -109,7 +130,7 @@ export function describeShell(shell: ShellSpec): string {
 }
 
 /** `source` without the variables that may hold a credential (`SECRET_ENV_NAMES`). */
-export function scrubbedEnvironment(source: Readonly<Record<string, string | undefined>> = process.env): Record<string, string> {
+export function scrubbedEnvironment(source: Readonly<Record<string, string | undefined>> = processWindowsEnvironment()): Record<string, string> {
   const kept: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
     if (value !== undefined && !SECRET_ENV_NAMES.some((pattern) => pattern.test(name))) {
@@ -249,7 +270,7 @@ export class OutputCap {
 export function killTree(pid: number, platform: NodeJS.Platform = process.platform): void {
   try {
     if (platform === "win32") {
-      spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 10_000 });
+      spawnSync(join(windowsSystemRoot(), "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], { windowsHide: true, stdio: "ignore", timeout: 10_000 });
     } else {
       process.kill(-pid, "SIGKILL");
     }

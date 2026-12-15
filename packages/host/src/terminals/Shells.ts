@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { processWindowsEnvironment } from "@agent-harness/agent";
 import { existsSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -51,7 +52,7 @@ export function parseWslList(output: Uint8Array | string): string[] {
 export function processShellProbe(): ShellProbe {
   return {
     platform: process.platform,
-    env: process.env,
+    env: processWindowsEnvironment(),
     which: (program) => Bun.which(program),
     exists: (path) => existsSync(path),
     wslDistros: () => {

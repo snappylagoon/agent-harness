@@ -82,7 +82,8 @@ function program(word: string): string {
 function touchesSecrets(args: readonly string[]): string | null {
   // `HEAD:.env` (a git revision and a path) names the path after the colon; a drive letter's colon leaves it whole
   const names = (arg: string): boolean => holdsSecrets(posix(arg.replaceAll("\\", "/"))) || (arg.includes(":") && holdsSecrets(posix(arg.slice(arg.lastIndexOf(":") + 1).replaceAll("\\", "/"))));
-  return args.find((arg) => !arg.startsWith("-") && names(arg)) ?? null;
+  // `!**/.git/**` (an exclusion glob of rg or git) removes a place from a search: it names nothing to read
+  return args.find((arg) => !arg.startsWith("-") && !arg.startsWith("!") && names(arg)) ?? null;
 }
 
 const secretVerdict = (what: string, secret: string): ShellVerdict => verdict("unsure", `${what} names ${secret}, a place of keys or credentials`);
@@ -98,7 +99,29 @@ export function namesSecretPath(command: string): boolean {
   });
 }
 
-function gitVerdict(args: readonly string[]): ShellVerdict {
+/** Options git takes before its subcommand that only say where or how to look (`-C <folder>`), and the folders named: not what git does. */
+function gitLeadingOptions(args: readonly string[]): { readonly rest: readonly string[]; readonly folders: readonly string[] } {
+  const folders: string[] = [];
+  let at = 0;
+  for (;;) {
+    const arg = args[at];
+    if (arg === "-C" && args[at + 1] !== undefined) {
+      folders.push(args[at + 1] as string);
+      at += 2;
+    } else if (arg === "--no-pager" || arg === "-P" || arg === "--no-optional-locks") {
+      at += 1;
+    } else {
+      return { rest: args.slice(at), folders };
+    }
+  }
+}
+
+function gitVerdict(allArgs: readonly string[]): ShellVerdict {
+  const { rest: args, folders } = gitLeadingOptions(allArgs);
+  const place = touchesSecrets(folders);
+  if (place !== null) {
+    return secretVerdict("git -C", place);
+  }
   const [sub = "", ...rest] = args;
   if (VERSION_FLAGS.has(sub) && rest.length === 0) {
     return verdict("safe", "git version");

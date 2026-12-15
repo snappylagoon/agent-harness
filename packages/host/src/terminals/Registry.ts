@@ -1,5 +1,5 @@
 import { AiErrorCode, MAX_TERMINALS_PER_SESSION, MAX_TERMINALS_TOTAL, TERMINAL_COALESCE_MS, TERMINAL_MAX_INPUT_BYTES, TERMINAL_PAUSE_ABOVE, TERMINAL_READ_LINES, TERMINAL_READ_LINES_MAX, TERMINAL_RESUME_BELOW, TERMINAL_RING_BYTES, TERMINAL_RUN_MARKS_GRACE_MS, TERMINAL_RUN_OUTPUT_CHARS, TERMINAL_WAIT_IDLE_MS, TERMINAL_WAIT_MAX_MS, TerminalChange, TerminalCwdSource, TerminalEventKind, TerminalIntent, TerminalOpener, TerminalRestore, TerminalStatus, TerminalRunReason, TerminalWaitReason, TerminalWaitUntil } from "@agent-harness/core";
-import { SECRET_ENV_NAMES, scrubbedEnvironment } from "@agent-harness/agent";
+import { SECRET_ENV_NAMES, processWindowsEnvironment, scrubbedEnvironment } from "@agent-harness/agent";
 
 import { TerminalError } from "./Errors";
 import { countNewlines, logicalLines, readLineWindow, stripEscapes } from "./Lines";
@@ -218,7 +218,7 @@ export class TerminalRegistry {
       file: launch.file,
       args: [...launch.args, ...(integration?.args ?? [])],
       cwd: input.cwd,
-      env: { ...(input.agentEnv === true ? { ...scrubbedEnvironment((this.options.env ?? (() => process.env))()), TERM: "xterm-256color", COLORTERM: "truecolor" } : terminalEnvironment((this.options.env ?? (() => process.env))())), ...integration?.env },
+      env: { ...(input.agentEnv === true ? { ...scrubbedEnvironment((this.options.env ?? processWindowsEnvironment)()), TERM: "xterm-256color", COLORTERM: "truecolor" } : terminalEnvironment((this.options.env ?? processWindowsEnvironment)())), ...integration?.env },
       cols: input.cols,
       rows: input.rows,
       interruptKillsChildren: input.shell.interruptKillsChildren,

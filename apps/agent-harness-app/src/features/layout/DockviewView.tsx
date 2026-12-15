@@ -47,6 +47,8 @@ export type DockviewViewProps = {
   /** Change the layout doc (the tab menu: pin, colour, title, close others, move to a split). */
   readonly onUpdate?: (change: (doc: LayoutDoc) => LayoutDoc) => void;
   readonly headerActions?: FunctionComponent<IDockviewHeaderActionsProps>;
+  /** What is drawn right after the last tab (the library's left actions): the "+" while the tabs fit. A stable component. */
+  readonly afterTabsActions?: FunctionComponent<IDockviewHeaderActionsProps>;
 };
 
 type PaneParams = { paneId: string };
@@ -140,7 +142,7 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
 
 const carriesSession = (event: unknown): event is DragEvent => typeof DragEvent !== "undefined" && event instanceof DragEvent && event.dataTransfer?.types.includes(SESSION_DRAG_MIME) === true;
 
-export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, onClosePane, onUpdate }: DockviewViewProps) {
+export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyApi, onFocusPane, onExternalDrop, headerActions, afterTabsActions, onClosePane, onUpdate }: DockviewViewProps) {
   const dragOcclusion = useRef<(() => void) | null>(null);
   const menuOcclusion = useRef<(() => void) | null>(null);
   const beginDrag = (): void => { dragOcclusion.current ??= occludeBrowsers(); };
@@ -228,7 +230,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   return (
     <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
       <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><UpdateLayout.Provider value={onUpdate}><CloseTab.Provider value={onClosePane ?? null}>
-        <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} rightHeaderActionsComponent={rightActions} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
+        <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} leftHeaderActionsComponent={afterTabsActions} rightHeaderActionsComponent={rightActions} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
       </CloseTab.Provider></UpdateLayout.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
     </div>
   );

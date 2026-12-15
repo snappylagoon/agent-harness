@@ -18,6 +18,7 @@ import type { LayoutScope } from "./Layout";
 import { openPluginPane } from "./Layout";
 import { layoutLabel, layoutUnavailable } from "./LayoutCommands";
 import { updateLayout, useLayout } from "./LayoutStore";
+import { StripMode, useStripMode } from "./TabStripFit";
 import { runDockCommand } from "./useDockKeys";
 
 // The group menu creates chats through resolved navigation; layout commands remain local.
@@ -48,7 +49,7 @@ export const LAYOUT_MENU_COMMANDS: readonly LayoutCommand[] = [
 /** The label of a layout command inside the submenu: the table's label without its "Layout: " or "Pane: " prefix. */
 const menuLabel = (id: LayoutCommand): string => layoutLabel(id).replace(/^(?:Layout|Pane): /, "");
 
-export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDockviewHeaderActionsProps["group"] }) {
+function PlusMenu({ scope, group, align }: { scope: LayoutScope; group: IDockviewHeaderActionsProps["group"]; align: "start" | "end" }) {
   const client = useClient();
   const create = useCreateSession();
   const { doc } = useLayout(scope);
@@ -71,7 +72,7 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
       <DropdownMenuTrigger render={<Button type="button" variant="ghost" size="icon-xs" className="size-(--chrome-control-height)" aria-label={PLUS_MENU_TEXT.trigger} data-dock-plus="true" />}>
         <PlusIcon aria-hidden="true" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-60">
+      <DropdownMenuContent align={align} className="w-60">
         <DropdownMenuItem onClick={() => void openChat(null)}>
           <MessageCirclePlusIcon />
           {PLUS_MENU_TEXT.newChat}
@@ -147,3 +148,18 @@ export function DockPlusMenu({ scope, group }: { scope: LayoutScope; group: IDoc
   );
 }
 
+
+/** The two places a group's "+" can be drawn: right after the last tab (the library's left actions), or at the strip's far right (its right actions, beside the overflow count). */
+export const DockPlusSlot = { AfterTabs: "after_tabs", End: "end" } as const;
+export type DockPlusSlot = (typeof DockPlusSlot)[keyof typeof DockPlusSlot];
+
+/** The "+" of a group, drawn in `slot` only while the strip's mode says it belongs there (`TabStripFit.ts`: after the tabs while they fit, at the end once they overflow). Both slots render this; one shows the button. */
+export function DockPlusMenu({ scope, group, slot }: { scope: LayoutScope; group: IDockviewHeaderActionsProps["group"]; slot: DockPlusSlot }) {
+  const { ref, mode } = useStripMode();
+  const here = slot === DockPlusSlot.End ? mode === StripMode.Overflow : mode === StripMode.Fit;
+  return (
+    <span ref={ref} className="contents">
+      {here ? <PlusMenu scope={scope} group={group} align={slot === DockPlusSlot.End ? "end" : "start"} /> : null}
+    </span>
+  );
+}

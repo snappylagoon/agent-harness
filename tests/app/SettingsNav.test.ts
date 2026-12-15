@@ -110,9 +110,9 @@ describe("the settings search", () => {
 describe("the resize handle of the shell rail", () => {
   test("is as wide as the handle of the sidebars: a 16px hit area with a 2px line", () => {
     const rail = sourceOf("layout/ShellNavigation.tsx");
-    const sidebar = sourceOf("components/ui/sidebar.tsx");
+    const sidebar = sourceOf("components/SidebarToggleIcon.tsx");
     const handle = rail.slice(rail.indexOf('data-slot="shell-navigation-resize"'), rail.indexOf("onKeyDown", rail.indexOf('data-slot="shell-navigation-resize"')));
-    for (const source of [handle, sidebar.slice(sidebar.indexOf("function SidebarRail"))]) {
+    for (const source of [handle, sidebar.slice(sidebar.indexOf("sidebarResizeHandleClass"))]) {
       expect(source).toContain("w-4 touch-none cursor-col-resize");
       expect(source).toContain("after:w-[2px]");
     }

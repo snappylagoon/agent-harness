@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Settings sidebar of the app (docs/APP.md): Models sits under Sessions in General; Capabilities lists Prompts, Tools, MCP servers, Skills, Agents and Projects; Plugins and Extensions move to a new Extensibility group; Folders moves to the top of Data. Addresses (`?tab=<id>`) are unchanged; no wire or package change.
+
 - Added the `path` question kind to `ask_user_question` (docs/FILES.md, "The `path` question"): `@agent-harness/core/ask/index` exports `AiQuestionKind`, `AiPathKind`, `AiPathParamsSchema` and the type `AiPathParams`; a question takes `kind` (`choice` by default, or `path`) and, for a path, `params: { kind: "folder" | "file", title?, default_path? }`. The person's path is the reply's `custom`; a path question may be declined (no reply) and the model reads `declined: true`. No wire method changed. The app gives a folder path pasted or sent in the composer to the model's file tools (`workspace.folders.add`, or `projects.repos.add` in a project) with an Undo.
 - Added the method `projects.summaries` (`GET /api/v1/harness/project-summaries`, scope `projects:read`, host `listProjectSummaries`, SDK `projects.summaries`): per project its repos, top-level chat count, open chat count and last activity, in one call. The app's `/projects` route is now a management page (docs/APP.md, "Projects page").
 

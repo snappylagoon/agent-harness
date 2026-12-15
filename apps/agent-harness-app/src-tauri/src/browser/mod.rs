@@ -1,6 +1,8 @@
 //! Privileged shell command adapter. Content is a raw Wry child and has no Tauri bridge.
 use serde::Deserialize;
 use tauri::{ipc::Channel, WebviewWindow};
+#[allow(dead_code)]
+pub(crate) mod driver;
 mod automation_contract;
 mod automation_relay;
 #[cfg(windows)]

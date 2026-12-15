@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test";
 import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
 import {
+  createLogAppender,
   ExitCode,
   LiveHost,
   LIVE_ENV,
@@ -479,5 +480,23 @@ describe("acquireLock", () => {
     } finally {
       rmSync(path, { force: true });
     }
+  });
+});
+
+describe("createLogAppender", () => {
+  test("many lines are one write per flush, in order, and none is written before the flush", () => {
+    const writes: Array<[string, string]> = [];
+    const scheduled: Array<() => void> = [];
+    const log = createLogAppender((path, text) => writes.push([path, text]), (fn) => scheduled.push(fn));
+    for (let i = 0; i < 1000; i++) log.append("a.log", `line ${i}`);
+    log.append("b.log", "other");
+    expect(writes).toEqual([]);
+    expect(scheduled).toHaveLength(1);
+    scheduled[0]?.();
+    expect(writes).toHaveLength(2);
+    expect(writes[0]?.[1].startsWith("line 0\nline 1\n")).toBe(true);
+    expect(writes[1]).toEqual(["b.log", "other\n"]);
+    log.append("a.log", "later");
+    expect(scheduled).toHaveLength(2);
   });
 });

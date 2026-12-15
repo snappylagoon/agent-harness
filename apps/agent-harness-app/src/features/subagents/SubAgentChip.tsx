@@ -1,13 +1,8 @@
-import { ArchiveIcon } from "lucide-react";
 import { Suspense, lazy, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
-import { LABEL_HIDDEN, LabelTier } from "../chat/ComposerCompact";
-import { Tip } from "../sidebar/Tip";
-import { navigate } from "../../router/Router";
-import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import { closeSubAgentMenu, openSubAgentMenu, useSubAgentMenuOpen } from "./OpenStore";
 import { MarkIcon } from "./StateBadge";
 import { Mark, countLabel, labelOf, markOf } from "./States";
@@ -15,7 +10,7 @@ import type { AgentView } from "./States";
 import { useSubAgents } from "./useSubAgents";
 
 // The chip in the composer's footer: "2 sub-agents" with the mark of how the group stands (a turning one while any runs, a shield while one
-// waits for an approval, a cross when one failed), shown only when the session has sub-agents. When only archived ones remain it reads "Archived (n)" and opens Settings > Sessions > Archived, where they are restored or deleted. It opens the tree (SubAgentMenu, loaded on the
+// waits for an approval, a cross when one failed), shown only when the session has sub-agents. Archived ones are not shown here (Settings > Sessions > Archived lists them). It opens the tree (SubAgentMenu, loaded on the
 // first open). Its open state is the store's (OpenStore.ts), so the `/delegates` command can open it.
 
 const SubAgentMenu = lazy(() => import("./SubAgentMenu"));
@@ -44,23 +39,12 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   const navigated = useRef(false);
   // With none, the chip is not there: forget a request to open it, so the first sub-agent does not arrive with the menu open.
   useEffect(() => {
-    if (found.loaded && count === 0 && found.archived.length === 0) {
+    if (found.loaded && count === 0) {
       closeSubAgentMenu();
     }
-  }, [found.loaded, count, found.archived.length]);
-  if (found.state === null && found.archived.length === 0) {
-    return null;
-  }
+  }, [found.loaded, count]);
   if (found.state === null) {
-    const archivedLabel = `Archived (${found.archived.length})`;
-    return (
-      <Tip label={archivedLabel}>
-        <Button type="button" variant="ghost" size="xs" aria-label={archivedLabel} data-slot="sub-agent-chip" data-state="archived" className="text-muted-foreground" onClick={() => navigate(ARCHIVED_SESSIONS_ADDRESS)}>
-          <ArchiveIcon />
-          <span className={LABEL_HIDDEN[LabelTier.Secondary]}>{archivedLabel}</span>
-        </Button>
-      </Tip>
-    );
+    return null;
   }
   return (
     <Popover open={open} onOpenChange={(next) => { navigated.current = false; if (next) openSubAgentMenu(); else closeSubAgentMenu(); }}>

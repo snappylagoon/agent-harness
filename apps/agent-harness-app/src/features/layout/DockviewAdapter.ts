@@ -23,8 +23,8 @@ export type DockviewJson = {
   activeGroup?: string;
 };
 
-/** The options of the dock component: every panel stays mounted (keeps a chat draft, its scroll and an iframe alive), no floating groups, no pop-out windows. */
-export const DOCKVIEW_OPTIONS = { defaultRenderer: "always", disableFloatingGroups: true } as const;
+/** The options of the dock component: every panel stays mounted (keeps a chat draft, its scroll and an iframe alive), no floating groups, no pop-out windows, and the size of the element is followed by `SyncResize.ts` (the library's own observer is one frame late). */
+export const DOCKVIEW_OPTIONS = { defaultRenderer: "always", disableFloatingGroups: true, disableAutoResizing: true } as const;
 
 /**
  * The theme given to the library: our class (dock-theme.css maps the library variables to the app tokens) instead of its default dark one. A module

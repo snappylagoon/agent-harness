@@ -14,6 +14,7 @@ import type { LayoutDoc } from "./Layout";
 import { bindOverflowList } from "./OverflowList";
 import { groupsOf } from "./Layout";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
+import { followSize } from "./SyncResize";
 import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
 import type { TabMenuPoint } from "./TabContextMenu";
 import { isTabColor, TAB_COLOR_PAINT, renameTab } from "./TabMenu";
@@ -128,6 +129,8 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
     return () => { release();window.removeEventListener("dragend",release,true);window.removeEventListener("drop",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("pointerdown",release,true);window.removeEventListener("blur",release);window.removeEventListener("keydown",key,true); };
   }, []);
   const rootRef = useRef<HTMLDivElement>(null);
+  const stopFollowing = useRef<(() => void) | null>(null);
+  useEffect(() => () => stopFollowing.current?.(), []);
   // The list of hidden tabs floats over the panes, as a menu does: the native browser surfaces step aside while it is open (the next pointerdown, Escape or Enter above also release).
   useEffect(() => (rootRef.current === null ? undefined : bindOverflowList(rootRef.current, { onOpen: beginMenu, onClose: () => { menuOcclusion.current?.(); menuOcclusion.current = null; } })), []);
   const [nativeLayoutRevision,setNativeLayoutRevision] = useState(0);
@@ -192,6 +195,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
         }
       });
     }
+    if (rootRef.current !== null) stopFollowing.current = followSize(rootRef.current, event.api);
     onReadyApi?.(event.api);
   };
 

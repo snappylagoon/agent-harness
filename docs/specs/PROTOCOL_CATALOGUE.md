@@ -187,6 +187,7 @@ POST   /api/v1/harness/sessions/{session_id}/turns           GET    /api/v1/harn
 GET    /api/v1/harness/sessions/{session_id}/turns/{turn_id}  POST   .../turns/{turn_id}/cancel|answers|regenerate|edit
 POST|GET|PUT|PATCH|DELETE  .../turns/{turn_id}/feedback
 GET    /api/v1/harness/sessions/{session_id}/approvals        POST   .../approvals/{ask_id}/answer
+GET    /api/v1/harness/approvals/inbox                        POST   .../approvals/{approval_id}/claim|release
 POST   /api/v1/harness/sessions/{session_id}/files?name=      GET    /api/v1/harness/files/{file_id}[/content|/units]
 POST   /api/v1/harness/history/search                         POST   /api/v1/harness/sessions/{session_id}/history/read
 POST   /api/v1/harness/memory/search                          .../memory/facts, /api/v1/harness/memory/facts/{memory_id}

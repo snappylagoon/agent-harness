@@ -23,6 +23,12 @@ export const WaitingItem = z.object({
   deadline: Timestamp.nullable().optional(),
 });
 
+/** An item of `approvals.inbox`: a pending ask plus who holds it (only a live claim counts). */
+export const InboxItem = PendingApproval.extend({
+  claimed_by: z.string().nullable(),
+  claim_expires_at: Timestamp.nullable(),
+});
+
 export const approvals = methodsOf([
   defineMethod({
     method: "approvals.list",
@@ -67,6 +73,45 @@ export const approvals = methodsOf([
     result: page(WaitingItem),
     errors: [],
     scope: Scope.ApprovalsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "approvals.inbox",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/approvals/inbox`, status: 200 },
+    summary: "The pending asks the caller may run the origin session of, oldest first, with their live claims",
+    params: z.strictObject({ cursor: cursorParam, limit: limitParam(1, 100).optional() }),
+    result: page(InboxItem),
+    errors: [],
+    scope: Scope.ApprovalsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "approvals.claim",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/approvals/{approval_id}/claim`, status: 200 },
+    summary: "Claim a pending ask for five minutes (advisory: an answer by someone else still settles it); refreshes the caller's own claim",
+    params: z.strictObject({ approval_id: Id }),
+    result: z.object({ approval_id: Id, claimed_by: str, expires_at: Timestamp }),
+    errors: ["ask_not_found", "not_pending", "approval_claimed", "session_forbidden"],
+    scope: Scope.TurnsRun,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "approvals.release",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/approvals/{approval_id}/release`, status: 200 },
+    summary: "Release the caller's own claim on a pending ask",
+    params: z.strictObject({ approval_id: Id }),
+    result: z.object({ released: z.boolean() }),
+    errors: ["ask_not_found", "not_pending", "approval_claimed", "session_forbidden"],
+    scope: Scope.TurnsRun,
     host: "NEW",
     hostStatus: "NEW",
     idempotent: true,

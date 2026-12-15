@@ -210,5 +210,38 @@ export function promptLibraryTests(): void {
       expect((within(ui.region).getByRole("button", { name: "New prompt" }) as HTMLButtonElement).disabled).toBe(true);
       expect((within(ui.region).getByRole("button", { name: "Import" }) as HTMLButtonElement).disabled).toBe(true);
     });
+
+    test.each([
+      ["List view", "review", "View"],
+      ["List view", "release-notes", "Edit"],
+      ["Grid view", "review", "View"],
+      ["Grid view", "release-notes", "Edit"],
+    ])("%s: a click on the row or card of %s opens the same dialog as its %s button, Export and Delete do not", async (view, name, open) => {
+      const ui = await listed();
+      fireEvent.click(within(ui.region).getByRole("button", { name: view }));
+      const row = await waitFor(() => ui.row(name)!);
+      fireEvent.click(within(row).getByRole("button", { name: `Export ${name}` }));
+      await waitFor(() => within(ui.dialog()).getByText(/^Export /));
+      expect(within(ui.dialog()).queryByLabelText("Name")).toBeNull();
+      fireEvent.keyDown(ui.dialog(), { key: "Escape" });
+      await ui.closed();
+      if (open === "Edit") {
+        fireEvent.click(within(row).getByRole("button", { name: `Delete ${name}` }));
+        fireEvent.click(within(await waitFor(() => within(document.body).getByRole("alertdialog"))).getByRole("button", { name: "Keep it" }));
+        await waitUntilGone(() => document.body.querySelector("[role='alertdialog']"));
+      }
+      expect(document.body.querySelector("[data-slot='dialog-content']")).toBeNull();
+      fireEvent.click(row.querySelector("p, td:nth-child(2)")!);
+      await waitFor(() => ui.dialog());
+      const field = await waitFor(() => within(ui.dialog()).getByLabelText("Name") as HTMLInputElement);
+      expect(field.readOnly).toBe(open === "View");
+    });
+
+
+    test("the table header sits in the locked header box of ScrollPages", async () => {
+      const ui = await listed();
+      const table = within(ui.region).getByRole("table", { name: "Prompts list" });
+      expect(table.closest("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
+    });
   });
 }

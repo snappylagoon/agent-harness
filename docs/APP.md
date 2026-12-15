@@ -634,6 +634,8 @@ The shared pieces of the settings lists and grids. The Folders tab (`features/se
 
 A page adopts them in five lines: keep `<ScrollPages>` around the list or grid (the locked header and feather come with it); `const detail = useDetail<Item>()`; give the name cell a button that calls `detail.show(item)` and put `onActivate={() => detail.show(item)}` on the `TableRow`; draw the grid with `CollectionGrid` and `CollectionCard onActivate`; render `<DetailDialog open={detail.shown !== null} onOpenChange={(open) => (open ? undefined : detail.hide())} title=... fields=... />`.
 
+Adopted by: Agents (`AgentsTab.tsx`) and Prompts (`PromptLibraryTab.tsx`): a click on a row or card opens the same editor (or read-only view) as its Edit or View button; the name is a button, the row actions do not open it.
+
 Tests: `tests/app/RowActivation.test.tsx`, `tests/app/SettingsCollections.test.tsx` (happy-dom has no layout: they check the classes, data hooks and masks, not pixels) and the Folders test in `tests/app/ScreensUi.tsx`. The sticky header, the feather under it and nested group tables need a look in the real app.
 
 ### Layout: full-bleed screens

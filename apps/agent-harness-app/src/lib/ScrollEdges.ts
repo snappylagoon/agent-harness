@@ -17,12 +17,13 @@ export function scrollEdges({ scrollTop, clientHeight, scrollHeight }: ScrollMet
 
 export const sameEdges = (a: ScrollEdges, b: ScrollEdges): boolean => a.top === b.top && a.bottom === b.bottom;
 
-/** A mask that fades the edges that have more content; undefined when neither does. */
-export function fadeMask(edges: ScrollEdges, size = 24): string | undefined {
+/** A mask that fades the edges that have more content; undefined when neither does. `inset` keeps that many pixels at the top fully visible (a locked table header) and starts the top fade below them. */
+export function fadeMask(edges: ScrollEdges, size = 24, inset = 0): string | undefined {
   if (!edges.top && !edges.bottom) {
     return undefined;
   }
-  const from = edges.top ? `transparent, #000 ${size}px` : "#000, #000";
+  const top = inset > 0 ? `#000 0px, #000 ${inset}px, transparent ${inset}px, #000 ${inset + size}px` : `transparent, #000 ${size}px`;
+  const from = edges.top ? top : "#000, #000";
   const to = edges.bottom ? `#000 calc(100% - ${size}px), transparent` : "#000, #000";
   return `linear-gradient(to bottom, ${from}, ${to})`;
 }

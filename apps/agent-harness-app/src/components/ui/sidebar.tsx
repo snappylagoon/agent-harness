@@ -253,7 +253,7 @@ function Sidebar({
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "inset-y-0 z-10 hidden h-svh w-[var(--sidebar-drag-width,var(--sidebar-width))] transition-[left,right,width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) group-data-[state=collapsed]:duration-(--sidebar-close-duration) group-data-[state=collapsed]:ease-(--sidebar-close-ease) motion-reduce:transition-none data-[side=left]:absolute data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:fixed data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
+          "inset-y-0 z-10 hidden h-svh w-(--sidebar-width) transition-[left,right,width] duration-(--sidebar-open-duration) ease-(--sidebar-open-ease) group-data-[state=collapsed]:duration-(--sidebar-close-duration) group-data-[state=collapsed]:ease-(--sidebar-close-ease) motion-reduce:transition-none data-[side=left]:absolute data-[side=left]:left-0 data-[side=left]:group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)] data-[side=right]:fixed data-[side=right]:right-0 data-[side=right]:group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)] md:flex",
           // Adjust the padding for floating and inset variants.
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
@@ -324,10 +324,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
       return
     }
     drag.current = null
-    const shell = wrapper(event.currentTarget)
-    shell?.style.removeProperty("--sidebar-drag-width")
-    // `data-resizing` (no easing) stays until the new width is drawn, so the content does not slide to the width the sidebar already has
-    requestAnimationFrame(() => shell?.removeAttribute("data-resizing"))
+    wrapper(event.currentTarget)?.removeAttribute("data-resizing")
     document.body.style.removeProperty("user-select")
     document.body.style.removeProperty("cursor")
     try {
@@ -373,8 +370,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
           return
         }
         const next = clampSidebarWidth(current.start + event.clientX - current.x)
-        // Only the sidebar follows the pointer (it is painted over the content); the content beside it is laid out once, when the handle is released
-        wrapper(event.currentTarget)?.style.setProperty("--sidebar-drag-width", `${next}px`)
+        wrapper(event.currentTarget)?.style.setProperty("--sidebar-width", `${next}px`)
         setLive(next)
       }}
       onPointerUp={(event) => end(event, true)}

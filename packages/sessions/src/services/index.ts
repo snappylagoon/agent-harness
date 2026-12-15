@@ -46,6 +46,7 @@ export * from "./SessionFiles";
 export * from "./SessionFileBlobs";
 export * from "./SessionFileIngest";
 export * from "./SessionApprovals";
+export * from "./SessionApprovalClaims";
 export * from "./SessionJobs";
 export * from "./Issues";
 export * from "./Projects";

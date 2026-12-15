@@ -187,6 +187,7 @@ POST   /api/v1/harness/sessions/{session_id}/turns           GET    /api/v1/harn
 GET    /api/v1/harness/sessions/{session_id}/turns/{turn_id}  POST   .../turns/{turn_id}/cancel|answers|regenerate|edit
 POST|GET|PUT|PATCH|DELETE  .../turns/{turn_id}/feedback
 GET    /api/v1/harness/sessions/{session_id}/approvals        POST   .../approvals/{ask_id}/answer
+GET    /api/v1/harness/approvals/inbox                        POST   .../approvals/{approval_id}/claim|release
 POST   /api/v1/harness/sessions/{session_id}/files?name=      GET    /api/v1/harness/files/{file_id}[/content|/units]
 POST   /api/v1/harness/history/search                         POST   /api/v1/harness/sessions/{session_id}/history/read
 POST   /api/v1/harness/memory/search                          .../memory/facts, /api/v1/harness/memory/facts/{memory_id}
@@ -528,12 +529,18 @@ Two mechanisms exist and the protocol keeps both visible. A turn's **own** asks 
 | `approvals.list` | rest | `GET /api/v1/harness/sessions/{session_id}/approvals` | NEW over `listPendingApprovals` | NEW | view |
 | `approvals.answer` | rest+ws | `POST /api/v1/harness/sessions/{session_id}/approvals/{ask_id}/answer` | NEW over `answerApproval` | NEW | run on the named session (none on the child that raised it) |
 | `approvals.waiting` | rest | `GET /api/v1/harness/approvals/waiting` | NEW (no service) | NEW | view on each session |
+| `approvals.inbox` | rest | `GET /api/v1/harness/approvals/inbox` | NEW over `listApprovalInbox` | NEW | run on the origin session of each ask |
+| `approvals.claim` | rest | `POST /api/v1/harness/approvals/{approval_id}/claim` | NEW over `claimApproval` | NEW | run on the origin session |
+| `approvals.release` | rest | `POST /api/v1/harness/approvals/{approval_id}/release` | NEW over `releaseApproval` | NEW | run on the origin session |
 
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
 | `approvals.list` | none | `{ items: PendingApproval[], next_cursor: null }`, oldest first | `session_not_found` | the pending asks raised in this session or any session below it. Stored asks of sub-agent runs only |
 | `approvals.answer` | `raised_session_id` (needed when two asks below `session_id` carry the same `ask_id`); `approved` boolean (*req* unless the ask is a question); `reason`; `duration` (`once`, `turn`, `session`); `replies` | `{ ask: Ask, answer: Answer }`. `Ask` is the **PendingApproval** fields plus `state` (`pending`, `answered`, `expired`, `canceled`), `answer?` (**Answer**), `answered_by?`, `answered_at?` | `ask_not_found`, `not_pending`, `ambiguous_ask`, `approval_needs_answer`, `session_forbidden` | recorded once: of two racing answerers one gets `not_pending`. Committed **before** the waiting run is woken. Same decline gap as `turns.answer` |
 | `approvals.waiting` | `cursor`, `limit` | `{ items, next_cursor }`; an item is `{ session_id, turn_id, turn_state, kind (`approval` or `question`), ask_id, tool, input, title, description, deadline? }` | none | every turn of a session the caller may view that is `awaiting_approval` or `awaiting_input`, oldest first, so a client can show "3 things need you" without opening each session. **NEW below the host**: an `awaiting_approval` turn's ask is not on the turn row, but the call is in `awaiting_reply` in `session_tool_calls` with its input and deadline (`ask_id` is `approve:<tool_use_id>`); an `awaiting_input` turn's asks are in `suspension.waiting`. No repository query lists turns by state for a visibility (`activeByState` only counts) |
+| `approvals.inbox` | `cursor`, `limit` | `{ items, next_cursor }`; an item is the **PendingApproval** fields plus `claimed_by` and `claim_expires_at` (both null without a live claim) | none | the pending asks the caller may run the origin session of, oldest first |
+| `approvals.claim` | `approval_id` | `{ approval_id, claimed_by, expires_at }` | `ask_not_found`, `not_pending`, `approval_claimed`, `session_forbidden` | an advisory "I am on it" for 5 minutes; the claimant's own repeat refreshes it. An answer by someone else still settles the ask |
+| `approvals.release` | `approval_id` | `{ released }` | `ask_not_found`, `not_pending`, `approval_claimed`, `session_forbidden` | drops the caller's own claim; another person's live claim is `approval_claimed` |
 
 **Gaps (approvals).** `listPendingApprovals` and `answerApproval` have no host method (`answerApproval` commits itself). `approvals.waiting` needs a repository query. Declining a question needs an `outcome` on `answerTurn` and `answerApproval` inputs. The subscription `approvals.watch` is NEW ([4.14](#414-subscriptions-websocket)).
 

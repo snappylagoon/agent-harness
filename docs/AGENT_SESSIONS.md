@@ -504,6 +504,25 @@ as the turn) -> a host-scheduled `drainMemoryEmbedding` (nothing in a turn calls
 - A fact's vector is a row of `session_vectors` (model and size recorded on it; one per fact, its statement's) and its tries are its `embedding_jobs` row.
 - Deleting a session deletes its facts; facts of other sessions that these had superseded become active again (`deleteWithFacts`).
 
+### Approval inbox and claims
+
+[SessionApprovalClaims.ts](../packages/sessions/src/services/SessionApprovalClaims.ts). A pending ask is for the people who may run its origin session. `eligibleApprovers(env, ask)` derives them from `sessionAccess(env, caller, session, SessionAction.Run)` over the candidates (the session owner and, for a bound session, the project's owner and people), so the rule is the one `approvals.answer` already enforces and no second list exists.
+
+A claim says "I am on it" to the other approvers. It is stored in the `approval_claims` table (one row per ask, `approval_id` the key, `claimed_by`, `claimed_at`, `expires_at`), is deleted when the ask settles, and a row past `expires_at` (five minutes) counts as no claim.
+
+| State | Event | Next |
+|---|---|---|
+| unclaimed | claim by p | claimed by p, `approval.claimed` |
+| claimed by p | claim by p | claimed by p, `expires_at` moves |
+| claimed by p | claim by q before `expires_at` | refused, `approval_claimed` |
+| claimed by p | release by p | unclaimed, `approval.released` |
+| claimed by p | expiry | unclaimed |
+| any | the ask settles | row deleted, `approval.settled` |
+
+Claims are advisory (decision Q7): an answer by someone else still settles the ask, and the single-answer arbiter (`close()`) stays the only authority. The app shows a small "Claimed by <name>" label and keeps the answer buttons enabled (`features/approvals/Approvals.ts`, `claimState`: `unclaimed`, `claimed_by_me`, `claimed_by_other`).
+
+Methods: `approvals.inbox` (the asks the caller may run, oldest first, with `claimed_by` and `claim_expires_at`; scope `approvals:read`), `approvals.claim` and `approvals.release` (scope `turns:run`). The four `approval.*` events invalidate the app's `approvals` queries; no poll.
+
 ## 9. Access control and tenancy
 
 [Access.ts](../packages/sessions/src/Access.ts). The decision is a port, `IAccessPolicy` (`SessionEnv.access`), asked two ways that

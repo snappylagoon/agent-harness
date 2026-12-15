@@ -6,16 +6,24 @@
 
 import {
   answerApproval,
+  claimApproval,
+  listApprovalInbox,
   listPendingApprovals,
   listWaiting,
+  releaseApproval,
 } from "@agent-harness/sessions/services";
 import type {
   AnswerApprovalInput,
   AnswerApprovalOutput,
+  ApprovalInboxPage,
+  ClaimApprovalInput,
+  ClaimApprovalOutput,
+  ListApprovalInboxInput,
   ListPendingApprovalsInput,
   ListWaitingInput,
   ListWaitingOutput,
   PendingApproval,
+  ReleaseApprovalInput,
 } from "@agent-harness/sessions/services";
 import { guarded } from "./Turns";
 import type { TurnMethodsHost } from "./Turns";
@@ -36,4 +44,19 @@ export async function answerAsk(host: TurnMethodsHost, input: AnswerApprovalInpu
 /** `approvals.waiting`: every turn of a session the caller may view that waits on a person, one item per ask, oldest first. */
 export async function waiting(host: TurnMethodsHost, input: ListWaitingInput): Promise<ListWaitingOutput> {
   return await guarded(() => host.withEnv((env) => listWaiting(env, input)));
+}
+
+/** `approvals.inbox`: the pending asks the caller may run the origin session of, oldest first, with their live claims. */
+export async function inbox(host: TurnMethodsHost, input: ListApprovalInboxInput): Promise<ApprovalInboxPage> {
+  return await guarded(() => host.withEnv((env) => listApprovalInbox(env, input)));
+}
+
+/** `approvals.claim`: tell the other approvers "I am on it"; another person's live claim is `approval_claimed`. Advisory: an answer still settles the ask. */
+export async function claim(host: TurnMethodsHost, input: ClaimApprovalInput): Promise<ClaimApprovalOutput> {
+  return await guarded(() => host.withEnv((env) => claimApproval(env, input)));
+}
+
+/** `approvals.release`: drop the caller's own claim. */
+export async function release(host: TurnMethodsHost, input: ReleaseApprovalInput): Promise<{ readonly released: boolean }> {
+  return await guarded(() => host.withEnv((env) => releaseApproval(env, input)));
 }

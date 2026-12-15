@@ -686,6 +686,17 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     expiresAt: null,
   });
 
+  /** The demo's advisory claims: ask id to its holder (the demo has one person). */
+  const claims = new Map<string, string>();
+  const claimOf = (askId: string) => claims.get(askId) ?? null;
+  const pendingItem = (approvalId: string) => {
+    const item = waitingItems().find((one) => one.askId === approvalId);
+    if (item === undefined) {
+      throw fail(WireErrorCode.AskNotFound, `No pending ask ${approvalId}`);
+    }
+    return item;
+  };
+
   const start = (session: DemoSession, timelineId: string, text: string, settings?: unknown) => {
     const turn = newTurn(session, timelineId, text, settings);
     return turn;
@@ -1126,6 +1137,22 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
         .map(approvalView),
       nextCursor: null,
     }),
+    "approvals.inbox": () => ({
+      items: waitingItems().map((item) => {
+        const holder = claimOf(item.askId);
+        return { ...approvalView(item), claimedBy: holder, claimExpiresAt: holder === null ? null : new Date(Date.now() + 300_000).toISOString() };
+      }),
+      nextCursor: null,
+    }),
+    "approvals.claim": (params) => {
+      pendingItem(params.approvalId);
+      claims.set(params.approvalId, "demo-user");
+      return { approvalId: params.approvalId, claimedBy: "demo-user", expiresAt: new Date(Date.now() + 300_000).toISOString() };
+    },
+    "approvals.release": (params) => {
+      pendingItem(params.approvalId);
+      return { released: claims.delete(params.approvalId) };
+    },
     "approvals.answer": (params) => {
       const turn = [...turns.values()].find((candidate) => candidate.sessionId === params.sessionId && candidate.askId === params.askId);
       if (turn === undefined) {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { type BusEvent } from "../../packages/event-bus/src";
 import { createStoredBus } from "../../packages/storage/src/StoredBus";
-import { ON_SERVER, openTestStore, type TestStore } from "./StoreSupport";
+import { openTestStore, type TestStore } from "./StoreSupport";
 
 const POLL_MS = 100;
 const START_TOLERANCE_MS = 500;
@@ -17,7 +17,7 @@ afterEach(async () => {
   store = null;
 });
 
-describe.skipIf(ON_SERVER)("StoredBus across processes", () => {
+describe("StoredBus across processes", () => {
   it("events another process publishes reach a subscriber in order within two poll intervals", async () => {
     store = await openTestStore();
     const bus = await createStoredBus(store.storage, { pollMs: POLL_MS });
@@ -33,7 +33,7 @@ describe.skipIf(ON_SERVER)("StoredBus across processes", () => {
         arrived.push({ seq: one.seq, subject: one.subject, at: Date.now() });
       }
     })();
-    child = Bun.spawn(["bun", join(import.meta.dir, "ProcessPublisher.ts"), store.url, "3"], { stdout: "pipe", stderr: "pipe" });
+    child = Bun.spawn(["bun", join(import.meta.dir, "ProcessPublisher.ts"), store.url, "3", store.schema ?? ""], { stdout: "pipe", stderr: "pipe" });
     const out = await new Response(child.stdout as ReadableStream).text();
     const done = JSON.parse(out.trim().split("\n").pop() ?? "{}") as { doneAt: number };
     const timeout = Bun.sleep(10_000).then(() => "STALE: the subscriber did not see the events");

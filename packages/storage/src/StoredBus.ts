@@ -54,11 +54,21 @@ export type StoredBusOptions = {
   maxEvents?: number;
   /** How often a reader checks the head for a publish of another process (ms). Default 1000. */
   pollMs?: number;
+  /**
+   * A wake-up source of other processes' appends (`IStorage.eventWake`: PostgreSQL LISTEN/NOTIFY). While it listens the head
+   * poll is only a safety net, every `max(pollMs, 15 s)`; when it cannot start the poll stays at `pollMs`.
+   */
+  wake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
   /** How often the retention runs (ms). Default one hour. */
   trimEveryMs?: number;
   /** Injectable timer for the retention: returns the function that cancels it. */
   schedule?: (fn: () => void, ms: number) => () => void;
   now?: () => number;
+  /**
+   * How long a gap in the seq numbers holds a reader back (ms). A lower seq can commit after a higher one (PostgreSQL);
+   * once the event after the gap is older than this, the gap is a rolled-back seq and readers pass it. Default 3000.
+   */
+  holeWaitMs?: number;
   /** Consumer lease (ms) and renewal period; defaults 30 s and 10 s. A consumer's own options win. */
   leaseMs?: number;
   renewMs?: number;
@@ -69,10 +79,16 @@ export type StoredBusOptions = {
 const DEFAULT_MAX_AGE_MS = 7 * 24 * 3_600_000;
 const DEFAULT_MAX_EVENTS = 100_000;
 const DEFAULT_POLL_MS = 1000;
+/** The head poll while a wake-up listener is healthy. */
+const LISTENING_POLL_MS = 15_000;
 const DEFAULT_TRIM_EVERY_MS = 3_600_000;
 const DEFAULT_LEASE_MS = 30_000;
 const DEFAULT_RENEW_MS = 10_000;
 const PAGE = 200;
+/** A seq gap younger than this may still be filled by a transaction that commits late. */
+export const HOLE_WAIT_MS = 3000;
+/** A reader held back by a gap reads again after this long when nothing wakes it. */
+const HOLE_RETRY_MS = 100;
 
 type LogRun = <T>(body: (log: IEventLog) => Promise<T>, write?: boolean, signal?: AbortSignal) => Promise<T>;
 
@@ -81,6 +97,8 @@ export class StoredBus implements Bus {
   private readonly owner: string;
   private readonly now: () => number;
   private readonly pollMs: number;
+  private pollEveryMs: number;
+  private readonly holeWaitMs: number;
   private readonly changed = new Set<() => void>();
   private readonly consumers = new Set<ConsumerHandle>();
   private version = 0;
@@ -90,6 +108,7 @@ export class StoredBus implements Bus {
   private polling = false;
   private cancelTrim: (() => void) | null = null;
   private stopWake: (() => void) | null = null;
+  private stopListen: (() => void) | null = null;
   private closed = false;
   private readonly closing = new AbortController();
 
@@ -101,6 +120,8 @@ export class StoredBus implements Bus {
     this.owner = options.owner ?? newId();
     this.now = options.now ?? Date.now;
     this.pollMs = Math.max(1, options.pollMs ?? DEFAULT_POLL_MS);
+    this.pollEveryMs = this.pollMs;
+    this.holeWaitMs = Math.max(0, options.holeWaitMs ?? HOLE_WAIT_MS);
   }
 
   /** Opens the bus: applies the retention once and schedules it every `trimEveryMs`. */
@@ -108,6 +129,17 @@ export class StoredBus implements Bus {
     const bus = new StoredBus(openUnit, options);
     // a repository commit of events (any unit of this process) wakes the readers without waiting for the head poll
     bus.stopWake = onEventsCommitted(() => bus.wake());
+    if (options.wake !== undefined) {
+      try {
+        // a wake re-reads like any other (the hole wait of the readers is untouched)
+        bus.stopListen = await options.wake(
+          () => bus.wake(),
+          (listening) => bus.setPollEvery(listening ? Math.max(bus.pollMs, LISTENING_POLL_MS) : bus.pollMs),
+        );
+      } catch (error) {
+        console.warn(`event wake-up listener unavailable, polling every ${bus.pollMs} ms: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
     await bus.trim();
     const every = options.trimEveryMs ?? DEFAULT_TRIM_EVERY_MS;
     const schedule =
@@ -159,23 +191,42 @@ export class StoredBus implements Bus {
   }
 
   async read(filter: TopicFilter, after: number, limit: number): Promise<ReadResult> {
-    return await this.readPage(filter, after, limit);
+    const { held: _held, ...result } = await this.readPage(filter, after, limit);
+    return result;
   }
 
-  private async readPage(filter: TopicFilter, after: number, limit: number, signal?: AbortSignal): Promise<ReadResult> {
+  /**
+   * A page of the filter. `held` is true when a seq gap younger than `holeWaitMs` stopped the read: the events returned
+   * and `head` stop before the gap, so no cursor passes a seq that may still commit.
+   */
+  private async readPage(
+    filter: TopicFilter,
+    after: number,
+    limit: number,
+    signal?: AbortSignal,
+  ): Promise<ReadResult & { held: boolean }> {
     return await this.run(async (log) => {
       // head first: a row appended while reading is then never covered by the head returned
-      const head = await log.head();
+      const realHead = await log.head();
       const floor = await log.floor();
       const events: BusEvent[] = [];
+      let head = realHead;
+      let held = false;
       let cursor = Math.max(after, floor - 1);
-      while (filter.length > 0 && events.length < limit && cursor < head) {
+      let previous = cursor;
+      scan: while (filter.length > 0 && events.length < limit && cursor < realHead) {
         const rows = await log.read(cursor, PAGE);
         for (const row of rows) {
+          if (row.seq > previous + 1 && this.now() - Date.parse(row.time) < this.holeWaitMs) {
+            head = previous;
+            held = true;
+            break scan;
+          }
+          previous = row.seq;
           if (matchesAny(filter, row.type)) {
             events.push(row);
             if (events.length >= limit) {
-              break;
+              break scan;
             }
           }
         }
@@ -185,7 +236,7 @@ export class StoredBus implements Bus {
         }
         cursor = last.seq;
       }
-      return { events, floor, head };
+      return { events, floor, head, held };
     }, false, signal);
   }
 
@@ -231,6 +282,8 @@ export class StoredBus implements Bus {
     this.cancelTrim = null;
     this.stopWake?.();
     this.stopWake = null;
+    this.stopListen?.();
+    this.stopListen = null;
     this.stopPoll();
     this.wake();
     await Promise.all([...this.consumers].map(async (handle) => await handle.stop()));
@@ -258,13 +311,15 @@ export class StoredBus implements Bus {
     }
   }
 
-  private waitChange(seen: number, signal?: AbortSignal): Promise<void> {
+  private waitChange(seen: number, signal?: AbortSignal, timeoutMs?: number): Promise<void> {
     return new Promise<void>((resolve) => {
       if (this.version !== seen || this.closed || signal?.aborted) {
         resolve();
         return;
       }
+      const timer = timeoutMs === undefined ? null : setTimeout(() => done(), timeoutMs);
       const done = (): void => {
+        if (timer !== null) clearTimeout(timer);
         this.changed.delete(done);
         signal?.removeEventListener("abort", done);
         resolve();
@@ -279,7 +334,20 @@ export class StoredBus implements Bus {
     if (this.pollTimer !== null || this.closed) {
       return;
     }
-    this.pollTimer = setInterval(() => {
+    this.pollTimer = this.pollInterval();
+  }
+
+  /** Changes the head poll period (a healthy listener slows it down, a lost one restores it). */
+  private setPollEvery(ms: number): void {
+    this.pollEveryMs = ms;
+    if (this.pollTimer !== null) {
+      clearInterval(this.pollTimer);
+      this.pollTimer = this.pollInterval();
+    }
+  }
+
+  private pollInterval(): ReturnType<typeof setInterval> {
+    return setInterval(() => {
       if (this.polling) {
         return;
       }
@@ -296,7 +364,7 @@ export class StoredBus implements Bus {
           this.polling = false;
         },
       );
-    }, this.pollMs);
+    }, this.pollEveryMs);
   }
 
   private endPoll(): void {
@@ -339,7 +407,7 @@ export class StoredBus implements Bus {
           continue;
         }
         cursor = Math.max(cursor, page.head);
-        await this.waitChange(seen, signal);
+        await this.waitChange(seen, signal, page.held ? HOLE_RETRY_MS : undefined);
       }
     } catch (error) {
       if (!signal?.aborted && !this.closed) throw error;
@@ -401,5 +469,6 @@ class StoredConsumerStore implements ConsumerStore {
 
 /** A `StoredBus` over a storage's event log (each operation takes the storage's unit of work). */
 export async function createStoredBus(storage: IStorage, options: StoredBusOptions = {}): Promise<StoredBus> {
-  return await StoredBus.open(async () => (await storage.unitOfWork()) as unknown as MikroSessionUnitOfWork, options);
+  const wake = options.wake ?? (storage.eventWake === undefined ? undefined : storage.eventWake.bind(storage));
+  return await StoredBus.open(async () => (await storage.unitOfWork()) as unknown as MikroSessionUnitOfWork, wake === undefined ? options : { ...options, wake });
 }

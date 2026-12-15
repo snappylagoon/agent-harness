@@ -1,13 +1,8 @@
-import "./DomRegister";
+import { boxes } from "./DriverLayout";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverScript";
 
-// The driver captures prototype members when it loads, so the layout stub (happy-dom has no layout) is installed before it is imported.
-const boxes = new WeakMap<Element, { width: number; height: number }>();
-Element.prototype.getBoundingClientRect = function (this: Element) {
-  const { width, height } = boxes.get(this) ?? { width: 0, height: 0 };
-  return { x: 0, y: 0, left: 0, top: 0, width, height, right: width, bottom: height } as DOMRect;
-};
+// The layout stubs are installed (shared) before the driver is imported.
 const { bootstrap, DRIVER_KEY } = await import("@/features/browser/script/Bootstrap");
 const { fenceUntrusted } = await import("@/features/browser/script/Fence");
 const { createRefTable, nextRefState, RefEvent, RefPhase } = await import("@/features/browser/script/Refs");
@@ -23,7 +18,7 @@ const html = (markup: string): HTMLElement => {
 };
 const q = (selector: string): HTMLElement => document.querySelector(selector) as HTMLElement;
 const box = (element: Element, width = 10, height = 10): void => {
-  boxes.set(element, { width, height });
+  boxes.set(element, { x: 0, y: 0, width, height });
 };
 
 beforeEach(() => {

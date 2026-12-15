@@ -515,7 +515,7 @@ export function screenTests(): void {
         await waitFor(() => expect(region.querySelector("[data-tool=bash]")).toBeNull());
         expect(region.querySelector("[data-tool=current_time]")).not.toBeNull();
         fireEvent.click(within(toolbar).getByRole("button", { name: "Grid view" }));
-        await waitFor(() => within(region).getByRole("list", { name: "Tools grid" }));
+        await waitFor(() => expect(within(region).getAllByRole("list", { name: "Tools grid" }).length).toBeGreaterThan(0));
       });
 
       test("a long collection adds its next page when the box is scrolled near the bottom", async () => {

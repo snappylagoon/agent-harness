@@ -16,7 +16,9 @@ import { notifyError } from "../../lib/Toast";
 import { serverLabel } from "../chat/Adapter";
 import { useToolList } from "../chat/Menus";
 import type { ToolItem } from "../chat/PickerEntries";
+import { inspect } from "../inspect/Inspect";
 import { InspectLink } from "../inspect/InspectLink";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
 import { matchesSearch, toolServerTotals } from "./Collection";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { LoadingToggle } from "./LoadingToggle";
@@ -94,7 +96,7 @@ function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
       </TableHeader>
       <TableBody>
         {tools.map((tool) => (
-          <TableRow key={tool.name} data-tool={tool.name}>
+          <TableRow key={tool.name} data-tool={tool.name} onActivate={() => inspect({ kind: "tool", name: tool.name })}>
             <TableCell className="align-top"><InspectLink target={{ kind: "tool", name: tool.name }} what={tool.name}><code className="font-mono text-xs">{tool.name}</code></InspectLink></TableCell>
             <TableCell className="align-top"><Badges tool={tool} /></TableCell>
             <TableCell className="align-top whitespace-normal text-muted-foreground">{tool.description}<ToolDetail tool={tool} /></TableCell>
@@ -108,17 +110,17 @@ function ToolsTable({ tools }: { tools: readonly ToolItem[] }) {
 
 function ToolsGrid({ tools }: { tools: readonly ToolItem[] }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3" aria-label="Tools grid">
+    <CollectionGrid minRem={16} aria-label="Tools grid">
       {tools.map((tool) => (
-        <li key={tool.name} className="flex flex-col gap-2 rounded-md border p-3" data-tool={tool.name}>
+        <CollectionCard key={tool.name} data-tool={tool.name} onActivate={() => inspect({ kind: "tool", name: tool.name })}>
           <InspectLink target={{ kind: "tool", name: tool.name }} what={tool.name}><code className="font-mono text-xs font-medium break-all">{tool.name}</code></InspectLink>
           <Badges tool={tool} />
           <p className="text-sm text-muted-foreground">{tool.description}</p>
           <ToolDetail tool={tool} />
           <p className="text-xs tabular-nums text-muted-foreground">~{formatTokens(tool.tokens)} tokens</p>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 

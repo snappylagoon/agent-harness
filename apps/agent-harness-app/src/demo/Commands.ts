@@ -4,10 +4,11 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { WireErrorCode, assertNever } from "@agent-harness/client-sdk";
 import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
-import { ToolGroupAccessId, ToolGroupPrefix } from "../../../../packages/core/src/ToolGroups";
+import { ToolGroupAccessId, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
+import { matchMembers } from "../features/settings/ToolGroupEditor";
 import { hashOf } from "./Versions";
 import type { DemoVersions } from "./Versions";
 
@@ -245,8 +246,56 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     const enabled = switched.get(id) ?? shipped;
     return { ...row, status: enabled ? (shipped ? row.status : "mounted") : "disabled", origin: enabled === shipped ? "builtin" : "system_modified", enabled, canDisable: !PLUGIN_SEAMS.has(id) };
   };
+  // the person's own tool groups (tool_groups.put), host-wide, in memory; the members are resolved against the tools on every read
+  const custom = new Map<string, { name: string; description: string; members: string[] }>();
+  const customIdsOf = (name: string): string[] => [...custom].filter(([, group]) => group.members.some((member) => matchMembers(member, [name]).length > 0)).map(([id]) => id);
+  const toolGroupViews = () => {
+    const names = TOOLS.map((tool) => tool.name);
+    const view = (id: string, name: string, description: string, kind: ToolGroupKind, members: readonly string[], resolved: readonly string[]) => {
+      const mine = TOOLS.filter((tool) => resolved.includes(tool.name));
+      return { id, name, description, kind, members, memberCount: mine.length, enabledCount: mine.length, tokens: mine.reduce((sum, tool) => sum + 20 + tool.description.length, 0), tools: mine.map((tool) => tool.name) };
+    };
+    const ofAccess = (access: "read" | "write") => TOOLS.filter((tool) => tool.access === access).map((tool) => tool.name);
+    const derived = [
+      view(ToolGroupAccessId.Read, "Read", "Tools that only read", ToolGroupKind.Derived, ofAccess("read"), ofAccess("read")),
+      view(ToolGroupAccessId.Write, "Write", "Tools that change something", ToolGroupKind.Derived, ofAccess("write"), ofAccess("write")),
+      view(`${ToolGroupPrefix.Plugin}builtin`, "builtin", "The tools of the builtin plugin", ToolGroupKind.Derived, names, names),
+    ];
+    const own = [...custom].map(([id, group]) => view(id, group.name, group.description, ToolGroupKind.Custom, group.members, names.filter((name) => group.members.some((member) => matchMembers(member, [name]).length > 0))));
+    return [...own, ...derived];
+  };
   const script: Script = {
     ...files.script,
+    "tool_groups.list": () => ({ items: toolGroupViews(), nextCursor: null }),
+    "tool_groups.put": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const { groupId, name, description, members } = params as { groupId?: string; name: string; description?: string; members: string[] };
+      if (groupId !== undefined && isDerivedToolGroupId(groupId)) {
+        throw fail(ToolGroupErrorCode.Derived, `${groupId} is derived from the registry: it cannot be replaced`);
+      }
+      const id = groupId ?? toolGroupSlug(name);
+      const taken = [...custom].some(([other, group]) => other !== id && group.name.toLowerCase() === name.trim().toLowerCase());
+      if (id === "" || taken) {
+        throw fail(ToolGroupErrorCode.NameTaken, `a group named "${name}" exists`);
+      }
+      custom.set(id, { name: name.trim(), description: description ?? "", members });
+      return { group: toolGroupViews().find((group) => group.id === id)! };
+    },
+    "tool_groups.delete": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const id = String(params.groupId);
+      if (isDerivedToolGroupId(id)) {
+        throw fail(ToolGroupErrorCode.Derived, `${id} is derived from the registry: it cannot be removed`);
+      }
+      if (!custom.delete(id)) {
+        throw fail(ToolGroupErrorCode.NotFound, `no tool group "${id}"`);
+      }
+      return { removed: true };
+    },
     "commands.list": (params) => {
       if (params.sessionId !== undefined) {
         context.sessionOf(params.sessionId);
@@ -344,7 +393,7 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
         context.sessionOf(params.sessionId);
       }
       return {
-        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: groupsOf("builtin", null, tool.access), server: null, tokens: 20 + tool.description.length })),
+        items: TOOLS.map((tool) => ({ ...tool, enabled: true, workspace: params.sessionId !== undefined && FOLDER_TOOLS.has(tool.name) ? `~/Documents/Agent Harness/${params.sessionId}` : null, plugin: "builtin", groups: [...groupsOf("builtin", null, tool.access), ...customIdsOf(tool.name)].sort(), server: null, tokens: 20 + tool.description.length })),
         nextCursor: null,
       };
     },

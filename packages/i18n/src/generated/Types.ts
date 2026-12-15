@@ -68,11 +68,11 @@ export interface MessageValues {
   "app.notifications.empty": {  };
   "app.notifications.list": {  };
   "app.notifications.markSeen": {  };
+  "app.notifications.presenceTyping": { "name": string | number };
+  "app.notifications.presenceTypingMany": { "count": number };
+  "app.notifications.presenceViewers": { "count": number };
   "app.notifications.title": {  };
   "app.notifications.unseen": { "count": string | number };
-  "app.presence.typing": { "name": string | number };
-  "app.presence.typingMany": { "count": number };
-  "app.presence.viewers": { "count": number };
   "app.projects.addFolder": {  };
   "app.projects.empty": {  };
   "app.projects.list": {  };

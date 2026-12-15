@@ -267,23 +267,13 @@ export const messages: Messages = {
   "app.notifications.markSeen": [
     "Mark all seen"
   ],
-  "app.notifications.title": [
-    "Notifications"
-  ],
-  "app.notifications.unseen": [
-    "Notifications, ",
-    [
-      "count"
-    ],
-    " unseen"
-  ],
-  "app.presence.typing": [
+  "app.notifications.presenceTyping": [
     [
       "name"
     ],
     " is typing"
   ],
-  "app.presence.typingMany": [
+  "app.notifications.presenceTypingMany": [
     [
       "count",
       "plural",
@@ -299,7 +289,7 @@ export const messages: Messages = {
       }
     ]
   ],
-  "app.presence.viewers": [
+  "app.notifications.presenceViewers": [
     [
       "count",
       "plural",
@@ -314,6 +304,16 @@ export const messages: Messages = {
         ]
       }
     ]
+  ],
+  "app.notifications.title": [
+    "Notifications"
+  ],
+  "app.notifications.unseen": [
+    "Notifications, ",
+    [
+      "count"
+    ],
+    " unseen"
   ],
   "app.projects.addFolder": [
     "Add folder"

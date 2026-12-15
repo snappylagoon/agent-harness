@@ -13,7 +13,7 @@ import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Do
 
 // The entity picker in the DOM, inside a Dialog (the way the agent form uses it), on a stub client with fixed lists. Registered by `Ui.test.tsx`.
 
-const skill = (name: string) => ({ name, description: `About ${name}`, loading: "always", plugin: null, inputs: [], origin: "user", editable: true });
+const skill = (name: string) => ({ name, description: `About ${name}`, loading: "always", plugin: null, inputs: [], origin: "user", editable: true, referenceCount: 0, brokenCount: 0 });
 const tool = (name: string) => ({ name, description: `Does ${name}`, access: "read", enabled: true, workspace: null, plugin: null, server: null, tokens: 1 });
 const SKILLS = ["alpha", "beta", "gamma"].map(skill);
 const TOOLS = Array.from({ length: 150 }, (_, index) => tool(`tool-${String(index).padStart(3, "0")}`));

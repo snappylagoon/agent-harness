@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { MainSidebarToggle } from "@/layout/MainSidebarToggle";
+import { RightSidebarToggle, RightSidebarToggleSite } from "../surfaces/RightSidebarToggle";
 import { cn } from "cn";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -407,6 +408,7 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
 
   return <div data-workspace-host className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <div data-workspace-main-control className="absolute left-0 top-0 z-10 flex h-(--chrome-height) w-(--chrome-height) items-center justify-center"><MainSidebarToggle /></div>
+    <div data-workspace-right-control className="absolute right-0 top-0 z-10 flex h-(--chrome-height) w-(--chrome-height) items-center justify-center"><RightSidebarToggle site={RightSidebarToggleSite.Main} /></div>
     {empty ? (
       <section aria-label="Chat workspace" data-dock-empty="true" className="flex min-w-0 flex-1 items-center justify-center text-sm text-muted-foreground">
         No pane is open

@@ -3,16 +3,17 @@ import { DockviewReact } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
 import { KanbanIcon, PinIcon } from "lucide-react";
 import type { FunctionComponent, ReactNode } from "react";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { occludeBrowsers } from "../browser/Surface";
 import { MainSurface } from "../../layout/MainSurface";
+import { RightSidebarPhase, useRightSidebar } from "../surfaces/RightSidebarState";
 import { PaneKind, SESSION_DRAG_MIME } from "./Constants";
 import "./dock-theme.css";
 import { DOCKVIEW_OPTIONS, DOCK_THEME, fromDockview, toDockview } from "./DockviewAdapter";
 import type { LayoutDoc } from "./Layout";
 import { bindOverflowList } from "./OverflowList";
-import { groupsOf } from "./Layout";
+import { groupsOf, topRightGroup } from "./Layout";
 import { isProjectTasksPane } from "./ProjectTasksIdentity";
 import { followSize } from "./SyncResize";
 import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
@@ -64,6 +65,18 @@ function MainHeaderSpace({ containerApi, api, group }: IDockviewHeaderActionsPro
   }, [containerApi]);
   const responsible = useSyncExternalStore(subscribe, () => containerApi.hasMaximizedGroup() ? api.isMaximized() : group.id === (doc === null ? undefined : groupsOf(doc.dock)[0]?.id), () => false);
   return responsible ? <div data-workspace-main-space aria-hidden="true" className="h-(--chrome-height) w-(--chrome-height) shrink-0" /> : null;
+}
+
+/** Reserve the room of the right sidebar's toggle at the end of the top-right group's tab band while the sidebar is closed (the toggle itself sits over it, in `PaneHost`). */
+function RightHeaderSpace({ containerApi, api, group }: IDockviewHeaderActionsProps) {
+  const doc = useContext(LayoutContext);
+  const { state, available } = useRightSidebar();
+  const subscribe = useCallback((listener: () => void) => {
+    const subscription = containerApi.onDidMaximizedGroupChange(listener);
+    return () => subscription.dispose();
+  }, [containerApi]);
+  const responsible = useSyncExternalStore(subscribe, () => containerApi.hasMaximizedGroup() ? api.isMaximized() : group.id === (doc === null ? undefined : topRightGroup(doc.dock)?.id), () => false);
+  return responsible && available && state.phase === RightSidebarPhase.Closed ? <div data-workspace-right-space aria-hidden="true" className="h-(--chrome-height) w-(--chrome-height) shrink-0" /> : null;
 }
 
 /**
@@ -128,6 +141,9 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
     window.addEventListener("dragend",release,true);window.addEventListener("drop",release,true);window.addEventListener("pointercancel",release,true);window.addEventListener("pointerdown",release,true);window.addEventListener("blur",release);window.addEventListener("keydown",key,true);
     return () => { release();window.removeEventListener("dragend",release,true);window.removeEventListener("drop",release,true);window.removeEventListener("pointercancel",release,true);window.removeEventListener("pointerdown",release,true);window.removeEventListener("blur",release);window.removeEventListener("keydown",key,true); };
   }, []);
+  const rightActions = useMemo(() => function RightActions(props: IDockviewHeaderActionsProps) {
+    return <>{headerActions === undefined ? null : createElement(headerActions, props)}<RightHeaderSpace {...props} /></>;
+  }, [headerActions]);
   const rootRef = useRef<HTMLDivElement>(null);
   const stopFollowing = useRef<(() => void) | null>(null);
   useEffect(() => () => stopFollowing.current?.(), []);
@@ -202,7 +218,7 @@ export default function DockviewView({ doc, renderPane, onLayoutChange, onReadyA
   return (
     <div ref={rootRef} data-native-dock-root className="relative isolate h-full w-full min-w-0 overflow-hidden" onDragStartCapture={beginDrag} onDragEnterCapture={beginDrag} onContextMenuCapture={beginMenu}>
       <NativeLayoutRevision.Provider value={nativeLayoutRevision}><LayoutContext.Provider value={doc}><UpdateLayout.Provider value={onUpdate}><CloseTab.Provider value={onClosePane ?? null}>
-        <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} {...(headerActions === undefined ? {} : { rightHeaderActionsComponent: headerActions })} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
+        <DockviewReact components={components} defaultTabComponent={DockTab} prefixHeaderActionsComponent={MainHeaderSpace} rightHeaderActionsComponent={rightActions} onReady={onReady} theme={DOCK_THEME} {...DOCKVIEW_OPTIONS} />
       </CloseTab.Provider></UpdateLayout.Provider></LayoutContext.Provider></NativeLayoutRevision.Provider>
     </div>
   );

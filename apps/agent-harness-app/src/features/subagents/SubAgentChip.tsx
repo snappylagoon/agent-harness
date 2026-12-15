@@ -4,6 +4,8 @@ import { Suspense, lazy, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { LABEL_HIDDEN, LabelTier } from "../chat/ComposerCompact";
+import { Tip } from "../sidebar/Tip";
 import { navigate } from "../../router/Router";
 import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import { closeSubAgentMenu, openSubAgentMenu, useSubAgentMenuOpen } from "./OpenStore";
@@ -50,11 +52,14 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
     return null;
   }
   if (found.state === null) {
+    const archivedLabel = `Archived (${found.archived.length})`;
     return (
-      <Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state="archived" className="text-muted-foreground" onClick={() => navigate(ARCHIVED_SESSIONS_ADDRESS)}>
-        <ArchiveIcon />
-        {`Archived (${found.archived.length})`}
-      </Button>
+      <Tip label={archivedLabel}>
+        <Button type="button" variant="ghost" size="xs" aria-label={archivedLabel} data-slot="sub-agent-chip" data-state="archived" className="text-muted-foreground" onClick={() => navigate(ARCHIVED_SESSIONS_ADDRESS)}>
+          <ArchiveIcon />
+          <span className={LABEL_HIDDEN[LabelTier.Secondary]}>{archivedLabel}</span>
+        </Button>
+      </Tip>
     );
   }
   return (

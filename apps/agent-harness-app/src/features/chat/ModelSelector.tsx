@@ -7,11 +7,13 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
+import { Tip } from "../sidebar/Tip";
 import { Mark, ModelList } from "../models/ModelPicker";
 import { useOfferings } from "../models/Offerings";
 import type { DraftModel } from "../models/Offerings";
 import { MODEL_PATH, getIn } from "../settings/TypeSettings";
 import { carryEffort, chipGroups, effortLabel, entryOf, resolvedModel, shortName } from "./Models";
+import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { SETTLED, finished, picked, shownChoice } from "./ModelPick";
 import type { Pick, PickStep } from "./ModelPick";
 import { choiceOf, withChoice } from "./Settings";
@@ -65,14 +67,18 @@ export function ModelSelector({ sessionId, labels, draft }: { sessionId: string 
   const entry = entries.find((one) => one.address === modelAddress);
   const effort = carryEffort(entry, current.reasoning);
   const name = modelAddress === "" ? "Choose a model" : entry === undefined ? modelAddress : shortName(entry, groups.find((one) => one.id === entry.groupId));
+  // what the icon-only button says when the name is hidden: the model and its reasoning level
+  const tip = effort === "" ? name : `${name} ${effortLabel(effort)}`;
   return (
     <Popover>
-      <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
-        {modelAddress === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? modelAddress} />}
-        <span className="max-w-[min(10rem,30cqw)] truncate">{name}</span>
-        {effort === "" ? null : <span className="text-muted-foreground">{effortLabel(effort)}</span>}
-        <ChevronDownIcon aria-hidden />
-      </PopoverTrigger>
+      <Tip label={tip}>
+        <PopoverTrigger render={<InputGroupButton aria-label="Choose model" />}>
+          {modelAddress === "" ? <BotIcon aria-hidden /> : <Mark name={entry?.groupName ?? modelAddress} />}
+          <span className={`max-w-[min(10rem,30cqw)] truncate ${LABEL_HIDDEN[LabelTier.Primary]}`}>{name}</span>
+          {effort === "" ? null : <span className={`text-muted-foreground ${LABEL_HIDDEN[LabelTier.Primary]}`}>{effortLabel(effort)}</span>}
+          <ChevronDownIcon aria-hidden className={LABEL_HIDDEN[LabelTier.Primary]} />
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent side="top" align="start" initialFocus={search} className="w-[min(30rem,calc(100vw-2rem))] gap-0 overflow-hidden p-0">
         <ModelList
           input={search}

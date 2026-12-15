@@ -8,6 +8,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { notifyError } from "../../lib/Toast";
 import { Tip, TooltipGroup } from "../sidebar/Tip";
+import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { PERMISSION_MODES, PermissionChoice, choiceOfConfig, configOf, loadPermissionChoice, permissionModeOf, savePermissionChoice } from "./PermissionMode";
 
 // The permission selector of the composer footer: one choice for how every approval of the session is answered (a tool, a file, an MCP server): Always ask,
@@ -60,7 +61,7 @@ export function PermissionSelector({ sessionId }: { sessionId: string | null }) 
       <Tip label={current.tooltip}>
         <DropdownMenuTrigger render={<InputGroupButton type="button" size="xs" aria-label={`Permissions: ${current.label}`} data-slot="permission-selector" data-choice={shown} className={warn ? WARN : undefined} />}>
           <Icon aria-hidden="true" />
-          {current.label}
+          <span className={LABEL_HIDDEN[LabelTier.Primary]}>{current.label}</span>
         </DropdownMenuTrigger>
       </Tip>
       <DropdownMenuContent side="top" align="start" className="w-48">

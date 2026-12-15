@@ -2,6 +2,7 @@ import { FolderIcon } from "lucide-react";
 
 import { InputGroupButton } from "@/components/ui/input-group";
 
+import { LABEL_HIDDEN, LabelTier } from "./ComposerCompact";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { Tip } from "../sidebar/Tip";
 import { folderName } from "../settings/Folders";
@@ -31,7 +32,7 @@ export function FoldersChip({ onOpen }: { onOpen: () => void }) {
     <Tip label={tip}>
       <InputGroupButton type="button" size="xs" aria-label={`Folders the model can reach: ${folders.map((folder) => folder.path).join(", ")}`} data-slot="folders-chip" onClick={onOpen}>
         <FolderIcon aria-hidden="true" />
-        {text}
+        <span className={LABEL_HIDDEN[LabelTier.Secondary]}>{text}</span>
       </InputGroupButton>
     </Tip>
   );

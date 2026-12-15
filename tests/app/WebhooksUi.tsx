@@ -52,19 +52,31 @@ export function webhooksTests(): void {
       await waitFor(() => expect(within(ui.region).queryByRole("status", { name: "Signing secret" })).toBeNull());
     });
 
-    test("Test adds a delivered row to the history; the switch turns it off; Delete removes it", async () => {
+    test("Test makes a delivery; the switch turns it off; Delete removes it", async () => {
       const ui = await openWebhooks();
       await addOne(ui.region);
       const row = await waitFor(() => ui.row()!);
-      fireEvent.click(control(row, `Show deliveries of ${URL}`));
-      await waitFor(() => within(row).getByText(/Nothing delivered yet/));
       fireEvent.click(control(row, `Test ${URL}`));
-      await waitFor(() => expect(row.querySelector("[data-delivery][data-status=delivered]") !== null).toBe(true));
-      expect(within(row).getByText("200")).toBeTruthy();
       fireEvent.click(control(row, `Enabled ${URL}`));
       await waitFor(() => expect(ui.row()!.getAttribute("data-enabled")).toBe("false"));
       fireEvent.click(control(ui.row()!, `Delete ${URL}`));
       await waitFor(() => expect(ui.row() === null).toBe(true));
+    });
+
+    test.each(["List view", "Grid view"])("%s: a click on the row opens its detail with the deliveries; the switch and Test do not", async (view) => {
+      const ui = await openWebhooks();
+      await addOne(ui.region);
+      fireEvent.click(within(ui.region).getByRole("button", { name: view }));
+      const row = await waitFor(() => ui.row()!);
+      expect(ui.region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[data-slot=table-header]_th]:sticky");
+      fireEvent.click(control(row, `Enabled ${URL}`));
+      fireEvent.click(control(row, `Test ${URL}`));
+      expect(document.body.querySelector("[data-slot=detail-dialog]")).toBeNull();
+      fireEvent.click(row.querySelector("code, p, td:nth-child(3)") ?? row);
+      const dialog = await waitFor(() => within(document.body).getByRole("dialog", { name: URL }));
+      expect(within(dialog).getByText("Secret reference")).toBeTruthy();
+      expect(within(dialog).getByText("secret:db:", { exact: false })).toBeTruthy();
+      await waitFor(() => expect(dialog.querySelector("[data-delivery]") !== null).toBe(true));
     });
   });
 }

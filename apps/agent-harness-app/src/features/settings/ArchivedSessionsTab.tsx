@@ -25,6 +25,8 @@ import { ALL, ArchivedKind, FlowAction, FlowEventType, FlowPhase, IDLE, KIND_LAB
 import type { ArchivedFilters, ArchivedRow, ArchivedSession } from "./ArchivedSessions";
 import { CollectionToolbar, FilterGroup } from "./CollectionToolbar";
 import { ScrollPages } from "./ScrollPages";
+import { DetailDialog } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
 
 // Settings > Sessions > Archived (docs/APP.md, "Archived sessions"): every archived session (the engine's `closed`) in one list: chats, project sessions and the
 // sub-agent sessions the host archived under their lead. Search and filters on top, a row per session (title, kind, project, model, archived on) with Restore
@@ -89,6 +91,7 @@ export function ArchivedSessionsTab() {
   const [flow, send] = useReducer(reduceFlow, IDLE);
   const stopped = useRef(false);
   const shiftHeld = useRef(false);
+  const detail = useDetail<string>();
 
   const rows = rowsQuery.data ?? [];
   const shown = filterArchived(rows, filters);
@@ -98,6 +101,7 @@ export function ArchivedSessionsTab() {
   const allShownPicked = shown.length > 0 && shown.every((row) => picked.has(row.id));
   const titleOf = (id: string): string => rows.find((row) => row.id === id)?.title ?? id;
   const free = interactive(flow);
+  const open = rows.find((row) => row.id === detail.shown) ?? null;
 
   /** Run one action over `ids`, report each result to the machine, then read the lists again and say how it went. */
   const run = async (action: FlowAction, ids: readonly string[]): Promise<void> => {
@@ -236,8 +240,8 @@ export function ArchivedSessionsTab() {
                   </TableHeader>
                   <TableBody>
                     {visible.map((row) => (
-                      <TableRow key={row.id} data-session={row.id} data-kind={row.kind} data-state={picked.has(row.id) ? "selected" : undefined}>
-                        <TableCell className="align-top">
+                      <TableRow key={row.id} data-session={row.id} data-kind={row.kind} data-state={picked.has(row.id) ? "selected" : undefined} onActivate={() => detail.show(row.id)}>
+                        <TableCell className="align-top" data-no-row-click>
                           <Checkbox
                             aria-label={`Select ${row.title}`}
                             disabled={!free}
@@ -265,6 +269,22 @@ export function ArchivedSessionsTab() {
           )}
         </>
       ) : null}
+      <DetailDialog
+        open={open !== null}
+        onOpenChange={(next) => (next ? undefined : detail.hide())}
+        title={open?.title ?? ""}
+        badges={open === null ? undefined : <Badge variant="outline">{KIND_LABEL[open.kind]}</Badge>}
+        fields={open === null ? [] : [
+          { label: "Id", value: open.id, mono: true, copy: true },
+          { label: "Kind", value: KIND_LABEL[open.kind] },
+          { label: "Title", value: open.title, wide: true },
+          { label: "Project", value: open.projectName ?? "No project" },
+          { label: "Model", value: open.model ?? "-" },
+          { label: "Agent", value: open.agentRef, mono: true },
+          { label: "Archived", value: display.formatTime(open.archivedAt) },
+          { label: "Parent session", value: open.parentSessionId === null ? "None" : titleOf(open.parentSessionId) },
+        ]}
+      />
       <AlertDialog open={confirming !== null} onOpenChange={(open) => (open ? undefined : send({ type: FlowEventType.Cancel }))}>
         <AlertDialogContent>
           <AlertDialogHeader>

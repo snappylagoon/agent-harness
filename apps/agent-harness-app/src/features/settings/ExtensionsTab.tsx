@@ -16,9 +16,26 @@ import { usePaneReplacements } from "../../slots/Entries";
 import { fetchContributions } from "../../slots/Sync";
 import { usePluginList } from "../chat/Menus";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
+import { rowActivates } from "./RowActivation";
+import { DetailDialog } from "../inspect/DetailDialog";
+import type { DetailField } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
 import { HistoryDialog } from "./HistoryDialog";
 import { changeNote, groupPlugins, isUserPluginOn } from "./PluginManager";
 import type { SystemPlugin, UserPlugin } from "./PluginManager";
+
+/** The extension whose detail is open: a plugin of the person, or a shipped one. */
+type Shown = { readonly kind: "user" | "system"; readonly id: string };
+type Show = (shown: Shown) => void;
+
+/** A row of the list that opens its detail on a click anywhere on it except a control inside (`rowActivates`); the Details button is the keyboard way in. */
+function Openable({ onActivate, children }: { onActivate: () => void; children: React.ReactNode }) {
+  return (
+    <div data-slot="extension-row" className="cursor-pointer hover:bg-muted/50" onClick={(event) => (rowActivates(event) ? onActivate() : undefined)}>
+      {children}
+    </div>
+  );
+}
 
 // The Extensions tab of the settings screen (docs/specs/UI_PLUGINS_PLAN.md, 7.1): the UI plugins the host holds with their status and last error, the
 // manifest files it refused, what this app could not show, and the controls: turn a plugin off or on, put an older version back, preview the plugins that
@@ -31,7 +48,7 @@ const BADGE: Readonly<Record<Plugin["status"], "secondary" | "destructive" | "ou
 /** What the manager keeps to tell the person what just happened: a removed plugin can be put back at once. */
 type Removed = { readonly id: string; readonly name: string; readonly version: number };
 
-function PluginRow({ plugin, onHistory, onRemove }: { plugin: Plugin; onHistory: () => void; onRemove: () => void }) {
+function PluginRow({ plugin, onShow, onHistory, onRemove }: { plugin: Plugin; onShow: Show; onHistory: () => void; onRemove: () => void }) {
   const client = useClient();
   const queries = useQueryClient();
   const on = isUserPluginOn(plugin);
@@ -42,6 +59,7 @@ function PluginRow({ plugin, onHistory, onRemove }: { plugin: Plugin; onHistory:
   });
   const note = change.data !== undefined && change.data.application !== "applied" ? (change.data.nextStep ?? change.data.application) : null;
   return (
+    <Openable onActivate={() => onShow({ kind: "user", id: plugin.id })}>
     <SettingsRow
       label={
         <span className="flex flex-wrap items-center gap-2" data-ui-plugin={plugin.id} data-status={plugin.status} data-origin={plugin.origin}>
@@ -78,6 +96,9 @@ function PluginRow({ plugin, onHistory, onRemove }: { plugin: Plugin; onHistory:
     >
       <div className="flex items-center gap-2">
         <Switch aria-label={`Enable ${plugin.name}`} checked={on} disabled={change.isPending} onCheckedChange={() => change.mutate()} />
+        <Button type="button" size="sm" variant="ghost" aria-label={`Details of ${plugin.name}`} onClick={() => onShow({ kind: "user", id: plugin.id })}>
+          Details
+        </Button>
         <Button type="button" size="sm" variant="outline" onClick={onHistory}>
           Restore
         </Button>
@@ -88,10 +109,11 @@ function PluginRow({ plugin, onHistory, onRemove }: { plugin: Plugin; onHistory:
         )}
       </div>
     </SettingsRow>
+    </Openable>
   );
 }
 
-function SystemRow({ plugin }: { plugin: SystemPlugin }) {
+function SystemRow({ plugin, onShow }: { plugin: SystemPlugin; onShow: Show }) {
   const client = useClient();
   const queries = useQueryClient();
   const done = () => queries.invalidateQueries({ queryKey: keys.commands.plugins });
@@ -101,6 +123,7 @@ function SystemRow({ plugin }: { plugin: SystemPlugin }) {
   const locked = plugin.enabled && !plugin.canDisable;
   const failure = toggle.error ?? reset.error;
   return (
+    <Openable onActivate={() => onShow({ kind: "system", id: plugin.id })}>
     <SettingsRow
       label={
         <span className="flex flex-wrap items-center gap-2" data-system-plugin={plugin.id} data-origin={plugin.origin} data-status={plugin.status}>
@@ -118,6 +141,9 @@ function SystemRow({ plugin }: { plugin: SystemPlugin }) {
       }
     >
       <div className="flex items-center gap-2">
+        <Button type="button" size="sm" variant="ghost" aria-label={`Details of ${plugin.id}`} onClick={() => onShow({ kind: "system", id: plugin.id })}>
+          Details
+        </Button>
         <Switch aria-label={`Enable ${plugin.id}`} checked={plugin.enabled} disabled={locked || toggle.isPending} onCheckedChange={() => toggle.mutate()} />
         {changed ? (
           <Button type="button" size="sm" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate()} aria-label={`Reset ${plugin.id} to default`}>
@@ -126,6 +152,7 @@ function SystemRow({ plugin }: { plugin: SystemPlugin }) {
         ) : null}
       </div>
     </SettingsRow>
+    </Openable>
   );
 }
 
@@ -134,6 +161,7 @@ export function ExtensionsTab() {
   const queries = useQueryClient();
   const { preview, safe, needsNewer, skipped } = useSession();
   const [history, setHistory] = useState<string | null>(null);
+  const detail = useDetail<Shown>();
   const [removed, setRemoved] = useState<Removed | null>(null);
   const remove = useMutation({
     mutationFn: (plugin: Plugin) => client.ui.plugins.remove({ id: plugin.id }),
@@ -152,6 +180,35 @@ export function ExtensionsTab() {
     onSettled: () => queries.invalidateQueries({ queryKey: keys.ui.all }),
   });
   const groups = groupPlugins(system.data ?? [], plugins.data?.items ?? []);
+  const shownUser = detail.shown?.kind === "user" ? (plugins.data?.items.find((one) => one.id === detail.shown?.id) ?? null) : null;
+  const shownSystem = detail.shown?.kind === "system" ? ([...groups.changed, ...groups.builtin].find((one) => one.id === detail.shown?.id) ?? null) : null;
+  const shownFields: { title: string; fields: DetailField[]; blocks?: { label: string; text: string }[] } | null =
+    shownUser !== null
+      ? {
+          title: shownUser.name,
+          fields: [
+            { label: "Id", value: shownUser.id, mono: true, copy: true },
+            { label: "Version", value: `v${shownUser.version}` },
+            { label: "Origin", value: shownUser.origin },
+            { label: "Status", value: shownUser.status },
+            { label: "Enabled", value: isUserPluginOn(shownUser) ? "Yes" : "No" },
+            { label: "Entries", value: shownUser.entries.map((entry) => entry.id).join(", ") || "None", mono: true, wide: true },
+          ],
+          blocks: [...(shownUser.lastError === null ? [] : [{ label: "Last error", text: shownUser.lastError }]), ...(shownUser.refusals.length === 0 ? [] : [{ label: "Refusals", text: shownUser.refusals.map((refusal) => `${refusal.path}: ${refusal.message}`).join("\n") }])],
+        }
+      : shownSystem !== null
+        ? {
+            title: shownSystem.id,
+            fields: [
+              { label: "Id", value: shownSystem.id, mono: true, copy: true },
+              { label: "Module", value: shownSystem.module, mono: true },
+              { label: "Origin", value: shownSystem.origin },
+              { label: "Status", value: shownSystem.status },
+              { label: "Enabled", value: shownSystem.enabled ? "Yes" : "No" },
+              { label: "Registries", value: shownSystem.registries.join(", ") || "None", mono: true, wide: true },
+            ],
+          }
+        : null;
   const served = useQuery({ queryKey: keys.ui.list(preview, safe), queryFn: () => fetchContributions(client, preview, safe), retry: false });
   const refusals = served.data?.refusals ?? [];
   const newer = Object.values(needsNewer).flat();
@@ -190,7 +247,7 @@ export function ExtensionsTab() {
         ) : (
           <SettingsGroup label="Yours">
             {groups.yours.map((plugin) => (
-              <PluginRow key={plugin.id} plugin={plugin} onHistory={() => setHistory(plugin.id)} onRemove={() => remove.mutate(plugin)} />
+              <PluginRow key={plugin.id} plugin={plugin} onShow={detail.show} onHistory={() => setHistory(plugin.id)} onRemove={() => remove.mutate(plugin)} />
             ))}
           </SettingsGroup>
         )}
@@ -199,7 +256,7 @@ export function ExtensionsTab() {
         <SettingsCategory title="Changed system plugins" description="Plugins that ship with the app and that you turned on or off. Reset puts one back as shipped.">
           <SettingsGroup label="Changed system plugins">
             {groups.changed.map((plugin) => (
-              <SystemRow key={plugin.id} plugin={plugin} />
+              <SystemRow key={plugin.id} plugin={plugin} onShow={detail.show} />
             ))}
           </SettingsGroup>
         </SettingsCategory>
@@ -209,7 +266,7 @@ export function ExtensionsTab() {
         {system.data === undefined ? null : (
           <SettingsGroup label="Built-in">
             {groups.builtin.map((plugin) => (
-              <SystemRow key={plugin.id} plugin={plugin} />
+              <SystemRow key={plugin.id} plugin={plugin} onShow={detail.show} />
             ))}
           </SettingsGroup>
         )}
@@ -252,6 +309,13 @@ export function ExtensionsTab() {
           </ul>
         </SettingsCategory>
       )}
+      <DetailDialog
+        open={shownFields !== null}
+        onOpenChange={(open) => (open ? undefined : detail.hide())}
+        title={shownFields?.title ?? ""}
+        fields={shownFields?.fields ?? []}
+        blocks={shownFields?.blocks}
+      />
       {history === null ? null : <HistoryDialog kind="ui_plugin" documentKey={history} title={`History of ${history}`} invalidate={[keys.ui.all]} onRestored={() => void queries.invalidateQueries({ queryKey: keys.ui.all })} onClose={() => setHistory(null)} />}
     </div>
   );

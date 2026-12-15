@@ -47,6 +47,38 @@ export function operationsTests(): void {
       await waitFor(() => view.getByRole("region", { name: "Limits" }));
     });
 
+    test("Run history: the table header is locked, and a click on a run opens its detail", async () => {
+      const demo = createDemoBackend({ validate: true });
+      await demo.client.sessions.create({ title: "Runs" });
+      window.location.hash = OPERATIONS_VIEW;
+      const view = render(<App connection={{ mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() }} />);
+      const card = await waitFor(() => {
+        const found = view.container.querySelector<HTMLElement>("[data-slot=operation-card]");
+        if (found === null) {
+          throw new Error("no card yet");
+        }
+        return found;
+      });
+      fireEvent.click(within(card).getByRole("button", { name: "Run history" }));
+      const table = await waitFor(() => within(document.body).getByRole("table", { name: "Operation runs" }), { timeout: 3000 });
+      expect(table.closest("[data-slot=scroll-pages]")!.className).toContain("[data-slot=table-header]_th]:sticky");
+      fireEvent.click(await waitFor(() => {
+        const cell = table.querySelector<HTMLElement>("tbody tr td:nth-child(3)");
+        if (cell === null) {
+          throw new Error("no run yet");
+        }
+        return cell;
+      }));
+      const dialog = await waitFor(() => {
+        const found = document.body.querySelector<HTMLElement>("[data-slot=detail-dialog]");
+        if (found === null) {
+          throw new Error("no detail yet");
+        }
+        return found;
+      });
+      expect(within(dialog).getByText("Attempts")).toBeTruthy();
+    });
+
     test.each(catalogue.aspects.map((aspect) => [aspect.id, aspect.title] as const))("the %s card offers only the endpoints its operations all allow, and marks those not built", async (id, title) => {
       const view = open(OPERATIONS_VIEW);
       const card = await waitFor(() => {

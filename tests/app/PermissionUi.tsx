@@ -118,8 +118,9 @@ export function permissionTests(): void {
     test("the folder form offers full access to someone who works in full access, ask otherwise", async () => {
       const ui = await chat(false);
       const offered = async (): Promise<string> => {
+        await waitFor(() => expect(window.location.hash).toStartWith("#/chats/")); // the booting app canonicalises its route: a hash set before that is replaced
         window.location.hash = "#/settings?tab=folders";
-        const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }), { timeout: 4000 });
+        const add = await waitFor(() => body().getByRole("button", { name: "Add folder" }));
         fireEvent.click(add);
         const select = await waitFor(() => body().getByLabelText("What the model may do there") as HTMLSelectElement);
         return select.value;
@@ -127,7 +128,9 @@ export function permissionTests(): void {
       expect(await offered()).toBe("ask");
       cleanup();
       window.localStorage.setItem(KEY, "full_access");
-      render(<App connection={connectionOf(ui.client)} />);
+      window.location.hash = `#/sessions/${ui.sessionId}`; // the first visit left the folders address: open the chat as `chat` does, so the next visit is a change
+      const second = render(<App connection={connectionOf(ui.client)} />);
+      await waitFor(() => second.getByLabelText("Message"));
       expect(await offered()).toBe("full");
     });
   });

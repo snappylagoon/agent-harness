@@ -187,5 +187,37 @@ export function agentsSettingsTests(): void {
       fireEvent.click(within(await waitFor(() => within(document.body).getByRole("alertdialog"))).getByRole("button", { name: "Delete" }));
       await waitFor(() => expect(ui.row("release-notes-writer")).toBeNull());
     });
+
+    test.each([
+      ["List view", "code-reviewer", "View"],
+      ["List view", "release-notes-writer", "Edit"],
+      ["Grid view", "code-reviewer", "View"],
+      ["Grid view", "release-notes-writer", "Edit"],
+    ])("%s: a click on the row or card of %s opens the same dialog as its %s button, Export and Delete do not", async (view, id, open) => {
+      const ui = await openAgents(connect());
+      fireEvent.click(within(ui.region).getByRole("button", { name: view }));
+      const row = await waitFor(() => ui.row(id)!);
+      fireEvent.click(within(row).getByRole("button", { name: `Export ${id}` }));
+      await waitFor(() => within(ui.dialog()).getByText(/^Export /));
+      expect(within(ui.dialog()).queryByLabelText("Name")).toBeNull();
+      fireEvent.keyDown(ui.dialog(), { key: "Escape" });
+      await ui.closed();
+      if (open === "Edit") {
+        fireEvent.click(within(row).getByRole("button", { name: `Delete ${id}` }));
+        fireEvent.click(within(await waitFor(() => within(document.body).getByRole("alertdialog"))).getByRole("button", { name: "Keep it" }));
+        await waitUntilGone(() => document.body.querySelector("[role='alertdialog']"));
+      }
+      expect(document.body.querySelector("[data-slot='dialog-content']")).toBeNull();
+      fireEvent.click(row.querySelector("p, td:nth-child(2)")!);
+      await waitFor(() => ui.dialog());
+      const name = await waitFor(() => within(ui.dialog()).getByLabelText("Name") as HTMLInputElement);
+      expect(name.readOnly).toBe(open === "View");
+    });
+
+    test("the table header sits in the locked header box of ScrollPages", async () => {
+      const ui = await openAgents(connect());
+      const table = within(ui.region).getByRole("table", { name: "Agents list" });
+      expect(table.closest("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
+    });
   });
 }

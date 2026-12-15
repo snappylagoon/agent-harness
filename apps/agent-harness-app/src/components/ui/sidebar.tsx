@@ -33,7 +33,7 @@ import {
   saveSidebarWidth,
   widthAfterKey,
 } from "@/components/ui/lib/sidebar-width"
-import { PanelLeftIcon } from "lucide-react"
+import { SidebarSide, SidebarToggleIcon } from "@/components/SidebarToggleIcon"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -279,7 +279,7 @@ function SidebarTrigger({
   onClick,
   ...props
 }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar()
+  const { toggleSidebar, state, isMobile, openMobile } = useSidebar()
 
   return (
     <Button
@@ -294,7 +294,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <PanelLeftIcon />
+      <SidebarToggleIcon side={SidebarSide.Left} open={isMobile ? openMobile : state === "expanded"} />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

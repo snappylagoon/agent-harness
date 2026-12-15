@@ -53,17 +53,17 @@ export function sessionShell(root: IKernel["root"], ...enabled: (readonly string
 export type GivenFolder = { readonly path: string; readonly access: "ask" | "full" };
 
 /**
- * The folders given to the file tools, from the first enabled file tool that lists some (the same list for every session). `enabled` narrows the tool ids as
- * `sessionWorkspace` does.
+ * The folders given to the file tools for chat sessions, from the first enabled file tool that lists some (the same list for every chat session; a
+ * project session is told none: its repos are in the project note). `enabled` narrows the tool ids as `sessionWorkspace` does.
  */
-export function sessionFolders(root: IKernel["root"], ...enabled: (readonly string[] | null | undefined)[]): readonly GivenFolder[] {
+export function sessionFolders(root: IKernel["root"], projectBound: boolean, ...enabled: (readonly string[] | null | undefined)[]): readonly GivenFolder[] {
   for (const id of root.tools.ids()) {
     if (enabled.some((list) => list !== null && list !== undefined && !list.includes(id))) {
       continue;
     }
     const folders = root.tools.get(id)?.folders;
     if (folders !== undefined) {
-      return folders();
+      return projectBound ? [] : folders();
     }
   }
   return [];
@@ -161,6 +161,7 @@ export function rowsWithFolders(rows: readonly IPluginRowInput[], file: string):
 export type SessionHooks = {
   readonly folderOf: (context: ToolCallContext) => string | undefined;
   readonly foldersOf: (context: ToolCallContext) => readonly WorkspaceFolder[];
+  readonly projectBound: (context: ToolCallContext) => boolean;
   readonly checkoutsOf: (context: ToolCallContext) => readonly TaskCheckout[];
   readonly terminalsOf: (context: ToolCallContext) => AgentTerminalPort | null;
 };
@@ -172,7 +173,7 @@ export function rowsWithSessionHooks(rows: readonly IPluginRowInput[], hooks: Se
     if (row.module !== BUILTIN_TOOLS_MODULE || "sessionFolder" in options || "sessionFolders" in options || "root" in options) {
       return row;
     }
-    return { ...row, options: { ...options, sessionFolder: hooks.folderOf, sessionFolders: hooks.foldersOf, sessionCheckouts: hooks.checkoutsOf, terminals: hooks.terminalsOf } };
+    return { ...row, options: { ...options, sessionFolder: hooks.folderOf, sessionFolders: hooks.foldersOf, projectBound: hooks.projectBound, sessionCheckouts: hooks.checkoutsOf, terminals: hooks.terminalsOf } };
   });
 }
 

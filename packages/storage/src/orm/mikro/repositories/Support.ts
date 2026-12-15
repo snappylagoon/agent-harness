@@ -84,6 +84,10 @@ export function visibilityClause(dialect: Dialect, visible: Visibility | null | 
     if (visible.ownerIds.size > 0) {
       given.push(inList(`${table}.owner_id`, [...visible.ownerIds]));
     }
+    if (visible.projects.size > 0) {
+      const ids = inList("sp.project_id", [...visible.projects.keys()]);
+      given.push({ text: `${table}.id in (select sp.session_id from session_projects sp where ${ids.text})`, params: ids.params });
+    }
     for (const [key, values] of Object.entries(visible.labels)) {
       if (values.size > 0) {
         given.push(inList(jsonKey(dialect, `${table}.labels`, key), [...values]));

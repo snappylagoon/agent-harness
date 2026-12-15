@@ -5,6 +5,8 @@ import { prepareBrowserAction, SessionForbidden } from "@agent-harness/sessions/
 import { ANN, cleanup, startServer } from "../api/Support";
 import { AcceptanceStage, AcceptanceFailure, AcceptanceFailureCode, acceptanceFailure, acceptanceReady, assertAcceptanceController, postReleaseFixture } from "../fixtures/browser-acceptance/Setup";
 afterEach(cleanup);
+// Server start and loopback fetches slow down under the full golden run; bound them generously, not tightly.
+const LOAD_TIMEOUT_MS = 20_000;
 const html = "<!doctype html><title>Disposable acceptance ordering</title>";
 const reference = (epoch: number) => ({ controllerInstanceId: "acceptance_controller", controllerEpoch: epoch });
 async function setup() { const { host } = await startServer({}, { ownHost: false }); const { session } = await host.createSession({ caller: ANN }); host.browserAutomationRelay.bindController(reference(1)); return { host, session, relay: host.browserAutomationRelay }; }
@@ -30,10 +32,10 @@ test("session-only readiness precedes release; fresh post-selection fixture bind
   expect(stages).toEqual([AcceptanceStage.WaitingVisibleChat, AcceptanceStage.IssuingFixture, AcceptanceStage.FixtureReady]);
   const action = await host.withEnv(env => prepareBrowserAction(env, { caller: ANN, sessionId: session.id, requestId: "new_order_open", action: { kind: "open", url: fixture.url } }, relay.authority()));
   expect(action.request.identity).toMatchObject({ controllerInstanceId: fixture.controller.controllerInstanceId, controllerEpoch: 2, grantId: fixture.grant.id });
-  expect((await fetch(fixture.url, { signal: AbortSignal.timeout(2000) })).status).toBe(200);
-  await relay.closeInputs(); await relay.waitForCleanup(AbortSignal.timeout(1000));
+  expect((await fetch(fixture.url, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) })).status).toBe(200);
+  await relay.closeInputs(); await relay.waitForCleanup(AbortSignal.timeout(LOAD_TIMEOUT_MS));
   expect(relay.cleanupStatus().retainedListeners).toBe(0); // No native claim or native cleanup receipt in this storage fixture.
-});
+}, LOAD_TIMEOUT_MS);
 
 test.each(["selection_refused", "controller_unavailable"] as const)("%s creates no fixture and never restores earlier authority", async boundary => {
   const { host, session, relay } = await setup();

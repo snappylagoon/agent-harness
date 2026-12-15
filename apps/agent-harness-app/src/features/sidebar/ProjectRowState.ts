@@ -68,9 +68,9 @@ export function reduceRow(state: RowState, event: RowEvent): RowState {
   }
 }
 
-/** Whether the trailing button is available: the pointer or the keyboard is on the row. An open menu or dialog keeps the layout it opened with (no jump under the popup or the overlay). */
+/** Whether the trailing button is available: the pointer or the keyboard is on the row. An open menu or dialog keeps the button shown whatever the pointer does (it can be over the popup, which is outside the row), so the layout never jumps under it. */
 export const rowRevealed = (state: RowState): boolean =>
-  state.kind === RowStateKind.Hover || state.kind === RowStateKind.Dialog || state.kind === RowStateKind.Focus || (state.kind === RowStateKind.Menu && state.back !== RowStateKind.Rest);
+  state.kind !== RowStateKind.Rest;
 
 /** The Settings button also needs a project. */
 export const settingsRevealed = (state: RowState, hasProject: boolean): boolean => hasProject && rowRevealed(state);

@@ -4,6 +4,10 @@
 mod engine;
 #[cfg(test)]
 mod fake;
+mod observe;
+#[cfg(windows)]
+pub(crate) mod cdp;
 mod state;
 pub(crate) use engine::*;
+pub(crate) use observe::*;
 pub(crate) use state::*;

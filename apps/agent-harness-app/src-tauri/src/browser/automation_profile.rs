@@ -180,6 +180,17 @@ pub(crate) fn attest_browser_view(
     }
 }
 
+/// Attest a view opened on a per-site profile lease: same checks as a fresh profile, against the
+/// lease root. The caller runs `preflight` first and keeps the lease until the view is released.
+#[allow(dead_code)] // wired by the in-page engine step
+pub(crate) fn attest_site_profile(
+    environment: &ICoreWebView2Environment,
+    controller: &ICoreWebView2Controller,
+    lease: &super::driver::profile::SiteProfileLease,
+) -> Result<BrowserViewAttestation, String> {
+    attest_browser_view(environment, controller, lease.root())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

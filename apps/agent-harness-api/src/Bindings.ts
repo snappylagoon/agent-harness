@@ -354,6 +354,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "ui.plugins.restore": (c, p) => c.host.restoreUiPlugin({ id: p["id"], version: p["version"] }, { id: who(c).id, source: "api" }),
   "ui.slots.list": (c) => c.host.listUiSlots(),
   "files.tree": (c, p) => c.host.filesTree({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, path: p.path }),
+  "files.find": (c, p) => c.host.filesFind({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, query: p.query, kind: p.kind, limit: p.limit }),
   "sessions.turn_changes.list": (c, p) => c.host.turnChangesList({ caller: who(c), sessionId: p.sessionId }),
   "sessions.turn_changes.diff": (c, p) => c.host.turnChangesDiff({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, path: p.path }),
   "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),

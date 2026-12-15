@@ -176,6 +176,8 @@ export const keys = {
     people: (id: string) => ["projects", "people", id] as const,
     /** The folders (repos) of one project (`projects.repos.list`): what the composer names in a project. */
     repos: (id: string) => ["projects", "repos", id] as const,
+    /** The folders that two or more other projects share (`projects.folders.shared`): the Add folder picker of project `id`. */
+    sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },
   /** The webhooks (`webhooks.*`): the subscriptions and the deliveries of one. */
   webhooks: {

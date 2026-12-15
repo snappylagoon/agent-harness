@@ -15,6 +15,11 @@ impl FakeEngine {
     pub fn push(&mut self, outcome: ScriptOutcome) {
         self.outcomes.push_back(Ok(outcome));
     }
+    /// Queue an `Ok` outcome carrying an observation.
+    pub fn push_observed(&mut self, mut outcome: ScriptOutcome, observation: Observation) {
+        outcome.observation = Some(observation);
+        self.outcomes.push_back(Ok(outcome));
+    }
     pub fn fail_next(&mut self, fault: EngineFault) {
         self.outcomes.push_back(Err(fault));
     }

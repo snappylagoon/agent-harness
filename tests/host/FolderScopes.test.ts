@@ -32,7 +32,9 @@ const PROJECT = "proj";
 async function open() {
   const dir = mkdtempSync(join(tmpdir(), "host-scopes-"));
   dirs.push(dir);
-  const [chat, repo, other] = ["chat", "repo", "other"].map((name) => join(dir, name));
+  const chat = join(dir, "chat");
+  const repo = join(dir, "repo");
+  const other = join(dir, "other");
   [chat, repo, other].forEach((path) => mkdirSync(path));
   const host = await createHost({
     plugins: [

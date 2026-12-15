@@ -83,7 +83,8 @@ Every row `IssueService` appends to the log is also a bus event, written in the 
 - Payload: `issue_id`, `project_id`, `tenant`, `number`, `issue_event_seq`, `kind`, `actor_id`, `actor_kind`. Ids and small state only: never the title, body or comment text, and no `session_id`, so a subscriber sees an event when it may view the project (the same rule as reading the issue).
 - One `update` that changes several things writes several log rows and so publishes several events; a consumer joins them (the app debounces its refresh).
 - There is no `issues.watch`: use `events.subscribe` with `types: ["issue.*"]`.
-- Notification rules for issues come later; nothing notifies on an issue event yet.
+- Notifications: `issue.assigned` (to a person assignee) and `issue.commented` (to the assignee and creator), never to the actor ([NOTIFICATIONS.md](NOTIFICATIONS.md#recipients)).
+- The board does not poll against a host that publishes `issue.*`: the events invalidate its query. Only a host without them (`features.event_types` missing or without `issue.*`) keeps the 60 s poll ([EVENT_BUS.md](EVENT_BUS.md#desktop-app)).
 
 ## Not built yet
 

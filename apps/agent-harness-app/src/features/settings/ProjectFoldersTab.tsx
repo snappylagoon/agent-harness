@@ -23,6 +23,10 @@ import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
 import { REPO_KIND_LABEL, branchLine, projectsNotConfigured, NO_PROJECT_STORE, type RepoView } from "./Projects";
 import { useProjectRepos } from "./FolderLists";
 import { ScrollPages } from "./ScrollPages";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
+import { DetailDialog } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
+import { repoDetailFields } from "./RepoDetail";
 
 // The Folders modal of the composer in a project: the project's own folders (`projects.repos.*`), the ones its sessions may reach besides the project folder.
 // There is no access to choose: a write in them asks first, as in the session's own folder. A chat has the chat list instead (`FoldersTab.tsx`).
@@ -116,7 +120,18 @@ function RemoveButton({ repo, busy, onRemove }: { repo: RepoView; busy: boolean;
   );
 }
 
-function FoldersTable({ repos, busy, onRemove }: { repos: readonly RepoView[]; busy: boolean; onRemove: (repo: RepoView) => void }) {
+type Show = (repo: RepoView) => void;
+
+/** The path as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
+function PathButton({ repo, onShow }: { repo: RepoView; onShow: Show }) {
+  return (
+    <button type="button" className="text-left font-mono text-xs font-medium break-all hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(repo)}>
+      {repo.path}
+    </button>
+  );
+}
+
+function FoldersTable({ repos, busy, onShow, onRemove }: { repos: readonly RepoView[]; busy: boolean; onShow: Show; onRemove: (repo: RepoView) => void }) {
   return (
     <Table aria-label="Project folders list">
       <TableHeader>
@@ -128,8 +143,8 @@ function FoldersTable({ repos, busy, onRemove }: { repos: readonly RepoView[]; b
       </TableHeader>
       <TableBody>
         {repos.map((repo) => (
-          <TableRow key={repo.id} data-folder={repo.path} data-kind={repo.kind}>
-            <TableCell className="align-top font-mono text-xs break-all whitespace-normal">{repo.path}</TableCell>
+          <TableRow key={repo.id} data-folder={repo.path} data-kind={repo.kind} onActivate={() => onShow(repo)}>
+            <TableCell className="align-top whitespace-normal"><PathButton repo={repo} onShow={onShow} /></TableCell>
             <TableCell className="align-top text-xs">{kindText(repo)}</TableCell>
             <TableCell className="text-right align-top"><RemoveButton repo={repo} busy={busy} onRemove={onRemove} /></TableCell>
           </TableRow>
@@ -139,17 +154,17 @@ function FoldersTable({ repos, busy, onRemove }: { repos: readonly RepoView[]; b
   );
 }
 
-function FoldersGrid({ repos, busy, onRemove }: { repos: readonly RepoView[]; busy: boolean; onRemove: (repo: RepoView) => void }) {
+function FoldersGrid({ repos, busy, onShow, onRemove }: { repos: readonly RepoView[]; busy: boolean; onShow: Show; onRemove: (repo: RepoView) => void }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3" aria-label="Project folders grid">
+    <CollectionGrid aria-label="Project folders grid">
       {repos.map((repo) => (
-        <li key={repo.id} className="flex flex-col gap-2 rounded-md border p-3" data-folder={repo.path} data-kind={repo.kind}>
-          <code className="font-mono text-xs font-medium break-all">{repo.path}</code>
+        <CollectionCard key={repo.id} data-folder={repo.path} data-kind={repo.kind} onActivate={() => onShow(repo)}>
+          <PathButton repo={repo} onShow={onShow} />
           <Badge variant={repo.kind === "git" ? "secondary" : "outline"} className="w-fit">{kindText(repo)}</Badge>
           <div className="mt-auto flex justify-end"><RemoveButton repo={repo} busy={busy} onRemove={onRemove} /></div>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 
@@ -159,6 +174,7 @@ export function ProjectFoldersTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useCollectionView("project-folders");
   const [adding, setAdding] = useState(false);
+  const detail = useDetail<RepoView>();
   const list = useProjectRepos(projectId);
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.projects.repos(projectId) });
   const remove = useMutation({
@@ -171,8 +187,9 @@ export function ProjectFoldersTab({ projectId }: { projectId: string }) {
   const unavailable = list.isError && projectsNotConfigured(list.error);
   const all = list.data ?? [];
   const shown = all.filter((repo) => matchesSearch(search, repo.path, repo.name));
+  // a bounded column: the list scrolls in its own box (ScrollPages), so its header locks; the composer modal body around it would otherwise grow and scroll as a whole
   return (
-    <section aria-label="Folders for this project">
+    <section aria-label="Folders for this project" className="flex max-h-[min(60vh,28rem)] min-h-0 flex-col">
       <CollectionToolbar
         noun="folders"
         search={search}
@@ -197,10 +214,16 @@ export function ProjectFoldersTab({ projectId }: { projectId: string }) {
           <p className="text-sm text-muted-foreground">No folder matches.</p>
         ) : (
           <ScrollPages items={shown} resetKey={search}>
-            {(visible) => (view === "list" ? <FoldersTable repos={visible} busy={remove.isPending} onRemove={(repo) => remove.mutate(repo)} /> : <FoldersGrid repos={visible} busy={remove.isPending} onRemove={(repo) => remove.mutate(repo)} />)}
+            {(visible) => (view === "list" ? <FoldersTable repos={visible} busy={remove.isPending} onShow={detail.show} onRemove={(repo) => remove.mutate(repo)} /> : <FoldersGrid repos={visible} busy={remove.isPending} onShow={detail.show} onRemove={(repo) => remove.mutate(repo)} />)}
           </ScrollPages>
         )
       ) : null}
+      <DetailDialog
+        open={detail.shown !== null}
+        onOpenChange={(open) => (open ? undefined : detail.hide())}
+        title={detail.shown?.name ?? ""}
+        fields={detail.shown === null ? [] : repoDetailFields(detail.shown)}
+      />
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

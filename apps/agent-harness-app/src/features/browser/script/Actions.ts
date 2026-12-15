@@ -19,7 +19,8 @@
  *
  * Exports: `UPLOAD_MAX_BYTES`, `UploadFile`, `ActContext`, `act`.
  */
-import { BrowserDriverActionKind, BrowserDriverResultCode, type BrowserDriverActRequest } from "@agent-harness/protocol/BrowserDriverScript";
+import { BrowserDriverActionKind, BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverCodes";
+import type { BrowserDriverActRequest } from "@agent-harness/protocol/BrowserDriverScript";
 import { failure, inputType, pointIn, REAL_ACTION_ENV, runActionability, success, type ActionEnv, type ActionOptions, type ActResult } from "./Actionability";
 import { control, isConnected, localName } from "./Primordials";
 import { RefPhase, type RefTable } from "./Refs";

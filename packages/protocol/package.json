@@ -15,6 +15,7 @@
     "./PanePlacement": "./src/PanePlacement.ts",
     "./AutomationExecution": "./src/AutomationExecution.ts",
     "./BrowserAutomation": "./src/BrowserAutomation.ts",
+    "./BrowserDriverCodes": "./src/BrowserDriverCodes.ts",
     "./BrowserDriverScript": "./src/BrowserDriverScript.ts",
     "./*": {
       "repo": "./src/*.ts"

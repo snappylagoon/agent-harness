@@ -160,7 +160,7 @@ describe("what the model can do in a given folder", () => {
     mkdirSync(other);
     await opened.host.addWorkspaceFolder({ caller: root, path: opened.given, access: "full" });
     await opened.host.addWorkspaceFolder({ caller: root, path: other, access: "ask" });
-    const folders = sessionFolders(opened.host.kernel.root);
+    const folders = sessionFolders(opened.host.kernel.root, false);
     expect(folders).toEqual(opened.host.listWorkspaceFolders().items);
     const note = foldersNote(folders).text;
     expect(note).toContain(`${opened.given} (folder access: full)`);

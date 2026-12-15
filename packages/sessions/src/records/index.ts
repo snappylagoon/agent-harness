@@ -27,6 +27,7 @@ export * from "./MemoryLabel";
 export * from "./Message";
 export * from "./OperationRun";
 export * from "./QueueLease";
+export * from "./TurnAction";
 export * from "./Request";
 export * from "./Secret";
 export * from "./Session";

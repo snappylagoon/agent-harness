@@ -31,6 +31,7 @@ import type {
   ISessionProjectRepository,
   ISessionMemoryLabelRepository,
   ISessionQueueLeaseRepository,
+  ITurnActionRepository,
   ISessionSettingsRepository,
 } from "@agent-harness/sessions";
 import type { ISessionJobRepository } from "@agent-harness/sessions/repositories/Jobs";
@@ -79,6 +80,7 @@ import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
 import { MikroSessionViewRepository } from "./repositories/SessionViews";
 import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
+import { MikroTurnActionRepository } from "./repositories/TurnActions";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
 import { MikroSessionRepository } from "./repositories/Sessions";
@@ -102,6 +104,8 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly sessionSettings: ISessionSettingsRepository;
   /** The edit leases of the sessions' queues. */
   readonly queueLeases: ISessionQueueLeaseRepository;
+  /** The actions on turns and who did them. */
+  readonly turnActions: ITurnActionRepository;
   /** The tenant's memory label registry. */
   readonly memoryLabels: ISessionMemoryLabelRepository;
   readonly sessionAgents: ISessionAgentRepository;
@@ -194,6 +198,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.notifications = new MikroNotificationRepository(unit);
     this.webhooks = new MikroWebhookStore(unit);
     this.queueLeases = new MikroSessionQueueLeaseRepository(unit);
+    this.turnActions = new MikroTurnActionRepository(unit);
     this.sessions = new MikroSessionRepository(unit);
     this.timelines = new MikroSessionTimelineRepository(unit);
     this.turns = new MikroSessionTurnRepository(unit);

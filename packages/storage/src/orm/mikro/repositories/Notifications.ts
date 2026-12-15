@@ -187,6 +187,6 @@ export class MikroNotificationRepository implements INotificationRepository {
     if ((await this.unit.count(NotificationRecipientEntity, { notificationId })) === 0) {
       await this.unit.insert(NotificationRecipientEntity, { notificationId, personId: EVERYONE, seenAt: row.seenAt, dismissedAt: row.dismissedAt });
     }
-    await this.unit.insert(NotificationRecipientEntity, { notificationId, personId, seenAt: null, dismissedAt: null, ...state });
+    await this.unit.insert(NotificationRecipientEntity, { notificationId, personId, dismissedAt: null, ...state });
   }
 }

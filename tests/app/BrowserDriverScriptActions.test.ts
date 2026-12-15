@@ -1,20 +1,8 @@
-import "./DomRegister";
+import { boxes, layout } from "./DriverLayout";
 import { beforeEach, describe, expect, test } from "bun:test";
 import { BrowserDriverActionKind, BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverScript";
 
-// The driver captures prototype members when it loads, so the layout stubs (happy-dom has no layout) are installed before it is imported.
-const boxes = new WeakMap<Element, { x: number; y: number; width: number; height: number }>();
-Element.prototype.getBoundingClientRect = function (this: Element) {
-  const { x, y, width, height } = boxes.get(this) ?? { x: 0, y: 0, width: 0, height: 0 };
-  return { x, y, left: x, top: y, width, height, right: x + width, bottom: y + height } as DOMRect;
-};
-let covers: Element[] = [];
-Document.prototype.elementsFromPoint = function () {
-  return [...covers, ...Array.from(document.querySelectorAll("*")).filter((element) => boxes.has(element)).reverse()];
-};
-Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true });
-Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
-
+// The layout stubs are installed (shared) before the driver is imported.
 const { act, UPLOAD_MAX_BYTES } = await import("@/features/browser/script/Actions");
 const { ActionabilityCheck, checksFor, nextActionability, startActionability } = await import("@/features/browser/script/Actionability");
 const { createRefTable } = await import("@/features/browser/script/Refs");
@@ -53,7 +41,7 @@ const record = (element: Element, types: string[]): string[] => {
 
 beforeEach(() => {
   clock = 0;
-  covers = [];
+  layout.covers = [];
   document.body.innerHTML = "";
   (document as unknown as Record<string, unknown>).execCommand = undefined;
 });
@@ -153,7 +141,7 @@ describe("refusals", () => {
 
   test("occluded names the covering element", async () => {
     const target = setup('<button id="t">x</button><div id="c" role="dialog" aria-label="Cookies"></div>');
-    covers = [q("#c")];
+    layout.covers = [q("#c")];
     expect(await run(target, Kind.Click)).toMatchObject({ status: "refused", code: Code.Occluded, detail: "covered by dialog 'Cookies'" });
   });
   test("unknown ref is not_found", async () => {

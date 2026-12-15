@@ -97,6 +97,9 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `memory labels edit <label-id>` | Admin: rename, re-purpose or describe a label (a rename rewrites the facts that carry it) |
 | `memory labels rm <label-id>` | Admin: remove a label (while facts carry it, name --reassign-to another or --strip it) |
 | `approvals ls [session-id]` | What waits for a person: every turn you can see that asks (or, with a session id, the asks below that session) |
+| `approvals inbox` | The pending asks you may answer, with who has claimed them |
+| `approvals claim <approval-id>` | Tell the other approvers you are on a pending ask (advisory, five minutes) |
+| `approvals release <approval-id>` | Drop your claim on a pending ask |
 | `approvals answer <session-id> <ask-id>` | Answer an ask: --approve or --deny. With --turn the ask belongs to that turn, otherwise it is a sub-agent's stored ask |
 | `commands ls [session-id]` | The commands (/name) and whether each is on; with a session id, what that session offers and you may run |
 | `commands run <session-id> </name> [arguments...]` | Run a command in a session: a prompt is sent, an action runs with your rights, a client command is only named |

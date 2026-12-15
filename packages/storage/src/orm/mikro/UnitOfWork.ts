@@ -30,6 +30,7 @@ import type {
   ISessionViewRepository,
   ISessionProjectRepository,
   ISessionMemoryLabelRepository,
+  IToolGroupRepository,
   ISessionQueueLeaseRepository,
   ISessionSettingsRepository,
 } from "@agent-harness/sessions";
@@ -78,6 +79,7 @@ import { MikroProjectPersonRepository, MikroProjectRepository, MikroSessionProje
 import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
 import { MikroSessionViewRepository } from "./repositories/SessionViews";
 import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
+import { MikroToolGroupRepository } from "./repositories/ToolGroups";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
 import { MikroSessionTypeRepository } from "./repositories/SessionTypes";
@@ -104,6 +106,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   readonly queueLeases: ISessionQueueLeaseRepository;
   /** The tenant's memory label registry. */
   readonly memoryLabels: ISessionMemoryLabelRepository;
+  readonly toolGroups: IToolGroupRepository;
   readonly sessionAgents: ISessionAgentRepository;
   readonly sessionViews: ISessionViewRepository;
   readonly projects: IProjectRepository;
@@ -183,6 +186,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.automationArtifacts = new MikroAutomationArtifacts(unit);
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
+    this.toolGroups = new MikroToolGroupRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);
     this.sessionViews = new MikroSessionViewRepository(unit);
     this.projects = new MikroProjectRepository(unit);

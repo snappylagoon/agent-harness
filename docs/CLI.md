@@ -191,6 +191,9 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `skills restore <skill> <version>` | Write an old version of a skill back as a new version (the document's own checks run again) |
 | `tools ls` | The tools mounted, and with --session which are enabled there |
 | `tools show <name>` | One tool in full: its access and the JSON Schemas of its input and result |
+| `tool-groups ls` | The tool groups (derived from the registry, and your own) with how many tools each resolves to now |
+| `tool-groups put <name>` | Admin: create or replace a custom group of tools (members are tool names or patterns such as browser_*) |
+| `tool-groups rm <group-id>` | Admin: remove a custom group (the tools it named are untouched) |
 | `trace read <session-id> <turn-id>` | A turn's trace lines, one JSON per line as stored (to standard output, or --out) |
 | `trace show <session-id> <turn-id>` | The spans of a turn's trace: attempt, events, size, whether closed |
 | `trace session <session-id>` | A session explained from stored data: the tree of steps and the problems found (exit 1 when there are problems) |

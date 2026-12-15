@@ -131,7 +131,7 @@ function replaced(temporary: string, file: string, text: string): void {
 }
 
 /** The same folder, whatever the case of its drive letter or its separators on Windows. */
-function samePlace(a: string, b: string): boolean {
+export function samePlace(a: string, b: string): boolean {
   const key = (path: string): string => (process.platform === "win32" ? posix(path).toLowerCase() : posix(path));
   return key(a) === key(b);
 }

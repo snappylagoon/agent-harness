@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import { SETTINGS_TABS, offered, selectedOption, settingsAddress } from "@agent-harness/app/features/settings/SettingsNav";
 
@@ -61,5 +62,14 @@ describe("the option an address means", () => {
   test("an option's address", () => {
     expect(settingsAddress("folders")).toBe("/settings?tab=folders");
     expect(settingsAddress("acme/panel")).toBe("/settings?tab=acme%2Fpanel");
+  });
+});
+
+describe("the Back link of the settings sidebar", () => {
+  test("fills the width of its row instead of the width of its text", () => {
+    const source = readFileSync(new URL("../../apps/agent-harness-app/src/features/settings/SettingsSidebar.tsx", import.meta.url), "utf8");
+    const link = source.slice(source.indexOf("<Link"), source.indexOf("</Link>"));
+    expect(link).toContain("min-w-0 flex-1");
+    expect(link).not.toContain("shrink-0");
   });
 });

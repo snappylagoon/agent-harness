@@ -21,7 +21,7 @@ import { MODELS_VIEWS, MODELS_VIEW_LABEL, ModelsView, modelsViewFromAddress, wit
 import { RowEditor } from "./RowEditor";
 import type { Editing } from "./RowEditor";
 
-// The Models tab (Capabilities): the model catalogue in three lists, switched by a segmented control that the address keeps (`?tab=models&view=providers`):
+// The Models tab (General): the model catalogue in three lists, switched by a segmented control that the address keeps (`?tab=models&view=providers`):
 // Models (the cards, by lab), Providers and Provider models (the links between them). Everything is written to the user layer through
 // `model_catalogue.apply`; a shipped row is patched, not copied. docs/MODELS.md, docs/specs/MODELS_EDITING_PLAN.md.
 

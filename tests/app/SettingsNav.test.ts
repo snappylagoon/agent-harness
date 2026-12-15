@@ -8,8 +8,14 @@ const ids = (operator: boolean): string[] => offered(operator).flatMap((group) =
 
 describe("the options", () => {
   test("an operator is offered every option, group by group", () => {
-    expect(offered(true).map((group) => group.title)).toEqual(["General", "Capabilities", "Data", "This app"]);
-    expect(ids(true)).toEqual(["host", "types", "prompts", "skills", "agents", "mcp", "tools", "models", "plugins", "extensions", "folders", "projects", "files", "webhooks", "experimental"]);
+    expect(offered(true).map((group) => group.title)).toEqual(["General", "Capabilities", "Extensibility", "Data", "This app"]);
+    expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
+      ["host", "types", "models"],
+      ["prompts", "tools", "mcp", "skills", "agents", "projects"],
+      ["plugins", "extensions"],
+      ["folders", "files", "webhooks"],
+      ["experimental"],
+    ]);
   });
 
   test("another caller is offered only Host and Experimental, and a group with nothing left is dropped", () => {
@@ -31,7 +37,7 @@ describe("the options", () => {
 
   test("a table with fewer tabs offers fewer, and the groups follow the table", () => {
     const some = SETTINGS_TABS.filter((option) => option.id === "host" || option.id === "folders");
-    expect(offered(true, some).map((group) => group.title)).toEqual(["General", "Capabilities"]);
+    expect(offered(true, some).map((group) => group.title)).toEqual(["General", "Data"]);
     expect(offered(false, some).map((group) => group.title)).toEqual(["General"]);
   });
 });

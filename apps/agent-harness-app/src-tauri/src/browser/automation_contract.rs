@@ -53,6 +53,10 @@ pub(crate) struct Authority {
 pub(crate) enum Action {
     Open {
         url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        engine: Option<super::driver::EngineKind>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<super::driver::profile::ProfileMode>,
     },
     Navigate {
         expected_page_epoch: u64,
@@ -242,7 +246,7 @@ impl Request {
             return Err(Refusal::InvalidRequest);
         }
         match &self.action {
-            Action::Open { url } | Action::Navigate { url, .. } => {
+            Action::Open { url, .. } | Action::Navigate { url, .. } => {
                 if !self.authority.navigation.allows(url, now_ms) {
                     return Err(Refusal::UnsupportedTarget);
                 }
@@ -379,6 +383,45 @@ mod tests {
             let mut value = packet();
             value["identity"]["controller_epoch"] = epoch.into();
             assert_eq!(Request::parse(value, 1000), Err(Refusal::InvalidRequest));
+        }
+    }
+}
+#[cfg(test)]
+mod engine_flag_tests {
+    use super::*;
+    use crate::browser::driver::{profile::ProfileMode, EngineKind};
+    fn open(engine: Option<&str>, profile: Option<&str>) -> serde_json::Value {
+        let mut value: serde_json::Value = serde_json::from_str(include_str!("automation-request.fixture.json")).unwrap();
+        if let Some(e) = engine {
+            value["action"]["engine"] = e.into();
+        }
+        if let Some(p) = profile {
+            value["action"]["profile"] = p.into();
+        }
+        value
+    }
+    #[test]
+    fn open_parses_with_and_without_engine_and_profile() {
+        let cases = [
+            (None, None, None, None),
+            (Some("cdp"), None, Some(EngineKind::Cdp), None),
+            (Some("in_page"), Some("site"), Some(EngineKind::InPage), Some(ProfileMode::Site)),
+            (None, Some("fresh"), None, Some(ProfileMode::Fresh)),
+        ];
+        for (engine, profile, want_engine, want_profile) in cases {
+            let value = open(engine, profile);
+            let request = Request::parse(value.clone(), 1000).unwrap();
+            match &request.action {
+                Action::Open { engine, profile, .. } => assert_eq!((*engine, *profile), (want_engine, want_profile)),
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(serde_json::to_value(request).unwrap(), value, "round trip keeps absent fields absent");
+        }
+    }
+    #[test]
+    fn unknown_engine_or_profile_value_is_invalid() {
+        for (engine, profile) in [(Some("webkit"), None), (None, Some("forever")), (Some("CDP"), None)] {
+            assert_eq!(Request::parse(open(engine, profile), 1000), Err(Refusal::InvalidRequest));
         }
     }
 }

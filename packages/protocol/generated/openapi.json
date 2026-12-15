@@ -38920,6 +38920,233 @@
         }
       }
     },
+    "/api/v1/harness/files/view": {
+      "get": {
+        "operationId": "files_view",
+        "summary": "The text of one file inside a granted folder of a session or project, for the read-only file viewer (named `view` because `files.read` is the attachment download): refused `binary_file` (a NUL byte in the first 8 KB) and `file_too_large` (over the cap), never with content",
+        "tags": [
+          "files"
+        ],
+        "x-method": "files.view",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "A session: the file must be inside its working folder or a folder given to the file tools",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "A project (id or slug): the file must be inside its own root folder or one of its repos",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "An absolute path of a file under a root (a path of a `files.tree` answer)"
+            }
+          },
+          {
+            "name": "max_bytes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The most bytes the file may have; the default is 1048576 (1 MiB), a larger value is clamped to 2097152 (2 MiB)",
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "path": {
+                          "type": "string"
+                        },
+                        "content": {
+                          "type": "string",
+                          "description": "The file as UTF-8 text with a leading BOM stripped; the line endings are left as they are"
+                        },
+                        "size": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "Bytes on disk"
+                        },
+                        "mtime_ms": {
+                          "type": "number",
+                          "description": "Last modified, milliseconds since the epoch"
+                        },
+                        "truncated": {
+                          "type": "boolean",
+                          "description": "Always false today: a file over the cap is refused `file_too_large`, never cut"
+                        },
+                        "encoding": {
+                          "type": "string",
+                          "const": "utf8"
+                        },
+                        "bom": {
+                          "type": "boolean",
+                          "description": "True when the file began with a UTF-8 byte order mark (stripped from `content`)"
+                        },
+                        "line_ending": {
+                          "type": "string",
+                          "enum": [
+                            "lf",
+                            "crlf",
+                            "mixed"
+                          ],
+                          "description": "`lf`, `crlf` or `mixed`; a file with no newline is `lf`"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "content",
+                        "size",
+                        "mtime_ms",
+                        "truncated",
+                        "encoding",
+                        "bom",
+                        "line_ending"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, path_not_granted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "path_not_granted"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "session_not_found"
+            ]
+          },
+          "413": {
+            "description": "Error: file_too_large",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "file_too_large"
+            ]
+          },
+          "422": {
+            "description": "Error: binary_file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "binary_file"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/ui/plugins/validate": {
       "post": {
         "operationId": "ui_plugins_validate",
@@ -56084,6 +56311,7 @@
           "automation_script_not_found",
           "bad_cursor",
           "bad_pattern",
+          "binary_file",
           "browser_resource_not_found",
           "cancel_is_not_a_resolution",
           "command_disabled",

@@ -8,7 +8,7 @@ import { bury } from "../MemoryTombstones";
 import { MemoryChangeAction, sessionMemoryBare } from "../records";
 import type { Session, SessionMemory } from "../records";
 import { everywhereOf, historyOf, recordRemoval, reinstate, statementsOf, visibleTypes } from "./SessionMemoryForget";
-import { loadSession } from "./Support";
+import { loadSession, sessionAccess } from "./Support";
 import type { SessionEnv } from "./Support";
 import { changed, memoryAndSession, memoryBoundaryKey } from "./SessionMemoryShared";
 
@@ -171,7 +171,7 @@ export async function sessionMemoryMembers(
   for (const memory of await everywhereOf(env, found, boundary)) {
     if (!viewable.has(memory.sessionId)) {
       const other = await env.uow.sessions.get(memory.sessionId);
-      viewable.set(memory.sessionId, other !== null && env.access.canView(input.caller, other));
+      viewable.set(memory.sessionId, other !== null && (await sessionAccess(env, input.caller, other, SessionAction.View)));
     }
     if (viewable.get(memory.sessionId) === true) {
       shown.push(sessionMemoryBare(memory));

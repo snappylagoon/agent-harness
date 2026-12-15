@@ -209,6 +209,8 @@ export class MikroSessionRepository implements ISessionRepository {
 
   async delete(sessionId: string): Promise<number> {
     const deleted = await this.get(sessionId, { lock: true });
+    // the tombstone names the project the session was bound to, so its members are told (read before the binding goes)
+    const projectId = deleted === null ? null : ((await select<{ project_id: string }>(this.unit, "select project_id from session_projects where session_id = ?", [sessionId]))[0]?.project_id ?? null);
     const turnIds = (await this.unit.rows<{ id: string }>(SessionTurnEntity, { sessionId })).map((turn) => turn.id);
     const timelineIds = (await this.unit.rows<{ id: string }>(SessionTimelineEntity, { sessionId })).map((timeline) => timeline.id);
     const forks = await this.unit.count(SessionEntity, { forkedFromSessionId: sessionId });
@@ -270,7 +272,7 @@ export class MikroSessionRepository implements ISessionRepository {
     await this.unit.delete(SessionEntity, { id: sessionId });
     // Unknown ids have no authority to announce. Keep the tombstone's tenant and owner after the row is gone.
     if (deleted !== null) {
-      await emitEvent(this.unit, EventType.SessionDeleted, sessionId, { session_id: sessionId, tenant: deleted.tenant, owner_id: deleted.ownerId });
+      await emitEvent(this.unit, EventType.SessionDeleted, sessionId, { session_id: sessionId, tenant: deleted.tenant, owner_id: deleted.ownerId, ...(projectId === null ? {} : { project_id: projectId }) });
     }
     return forks;
   }

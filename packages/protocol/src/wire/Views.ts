@@ -446,6 +446,12 @@ export const ProjectSummary = z.object({
   last_active_at: nts.meta({ description: "The latest update of those chats; null with none" }),
 });
 
+/** A folder that is a repo of two or more projects the caller may view, with those projects (`projects.folders.shared`). */
+export const SharedFolder = z.object({
+  path: str.meta({ description: "The folder, as the first project that holds it spells it" }),
+  projects: z.array(z.object({ id: Id, name: str })).meta({ description: "The projects that hold it (two or more), in the order of `projects.list`" }),
+});
+
 /** A project with its repos, in order. */
 export const ProjectDetail = Project.extend({ repos: z.array(ProjectRepo) });
 

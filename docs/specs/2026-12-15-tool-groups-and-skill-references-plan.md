@@ -1,4 +1,4 @@
-Status: Plan (nothing built). Two features: groups of tools that a person organises and can switch on or off as a unit, and, for each skill, a resolved list of the tools and MCP servers it refers to, so a person can see what a skill depends on and what is broken. Read from the code on `dev` at `74d7676`; nothing run.
+Status: Plan (nothing built); the five open questions are decided (section 9). Two features: groups of tools that a person organises and can switch on or off as a unit, and, for each skill, a resolved list of the tools and MCP servers it refers to, so a person can see what a skill depends on and what is broken. Read from the code on `dev` at `74d7676`; nothing run.
 
 # Tool groups and skill references: implementation plan
 
@@ -40,7 +40,7 @@ A tool may belong to several groups. A group id is a slug of its name; derived i
 
 ### 2.2 Storage
 
-One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array of strings, `created_at`, `updated_at`) in the existing SQL store, through a repository next to the other settings repositories, snake_case columns and camelCase entity fields (`AGENTS.md` naming rule). A table, not a file, so it works on libSQL and PostgreSQL and is visible to every client of the host. The `members` array is one column because a group is always read and written whole and has no member-level queries. Scope is the whole host in this plan (section 9, question 1).
+One table `tool_groups` (`id`, `name`, `description`, `members` as a JSON array of strings, `created_at`, `updated_at`) in the existing SQL store, through a repository next to the other settings repositories, snake_case columns and camelCase entity fields (`AGENTS.md` naming rule). A table, not a file, so it works on libSQL and PostgreSQL and is visible to every client of the host. The `members` array is one column because a group is always read and written whole and has no member-level queries. Scope is the whole host in this plan (section 9, decision 1).
 
 ### 2.3 Host and wire
 
@@ -107,7 +107,7 @@ A pure function `resolveSkillReferences(skill, registry, servers, scope)` in `pa
 
 ### 3.5 Events
 
-No new event for the references: they derive from the skill and the registry, whose changes already publish `skills/*` and the plugin and MCP events, and the app invalidates the skills queries on those. `skills/warned` is not extended in this plan (section 9, question 4).
+No new event for the references: they derive from the skill and the registry, whose changes already publish `skills/*` and the plugin and MCP events, and the app invalidates the skills queries on those. `skills/warned` is not extended in this plan (section 9, decision 4).
 
 ## 4. App
 
@@ -127,7 +127,7 @@ No new event for the references: they derive from the skill and the registry, wh
 | R3 | Skills tab: badge, References section, links; tool detail "Used by skills" | M | `features/settings/Skills*.tsx`, `ToolsTab.tsx` detail block only | R2, G3 |
 | G4 | (phase 2) `@group` in agent `tools.enabled`, `resolveEnabledTools`, `tool_groups.set_enabled`, the session picker toggle | M | `packages/agent/src/Agent.ts`, host, `features/chat` tool picker | G1, G2 |
 
-Waves: **1** G1 and R1 (no shared files); **2** G2, R2; **3** G3, R3 (both touch `ToolsTab.tsx`: G3 first, R3 only adds the detail block, so they are ordered, not parallel on that file); **later** G4 after a decision on section 9, question 2.
+Waves: **1** G1 and R1 (no shared files); **2** G2, R2; **3** G3, R3 (both touch `ToolsTab.tsx`: G3 first, R3 only adds the detail block, so they are ordered, not parallel on that file); **later** G4 after the first use of the grouped Tools tab (section 9, decision 2).
 
 ## 6. Tests (short, one behaviour each, tables)
 
@@ -148,13 +148,15 @@ Waves: **1** G1 and R1 (no shared files); **2** G2, R2; **3** G3, R3 (both touch
 
 Not triggered: no system prompt, agent instructions, prompt file, tool description, meter line or note text changes. Phase 2's `@group` entries go in `tools.enabled`, which is configuration, not agent instructions. If an agent file's text is edited to use groups, that edit needs a benchmark report first.
 
-## 9. Open questions
+## 9. Decisions on the open questions
 
-1. **Scope of a custom group.** Host-wide (this plan), or per project, or per person? Per project needs a `project_id` column and the project-role access from the events plan's I6.
-2. **Do groups enable, or only organise?** Phase 1 only organises. Is enabling by group (agents and sessions, G4) wanted now?
-3. **How far should detection go?** Exact registry ids and server ids only (this plan), or also the names the model sees in the skill's examples? The plan prefers exact: a wrong guess is worse than a gap.
-4. **Should a broken reference warn?** A `skills/warned` entry when a `declared` tool is `missing` at load. It is cheap, but it makes a skill look refused-adjacent in the logs; the plan leaves it out.
-5. **Should skills be able to name a group** in `allowed-tools` (`@browser`)? It would break skills written for Claude Code, which would read it as a literal tool name. The plan says no.
+Decided 2026-12-15 (the recommended option of each was taken):
+
+1. **Scope of a custom group: host-wide.** No `project_id` column. Per-project or per-person groups are a later change that needs the project-role access of the events plan's I6.
+2. **Groups organise first, enable later.** Waves 1 to 3 (G1 to G3, R1 to R3) are built now. G4 (`@group` in `tools.enabled`, `tool_groups.set_enabled`, the session picker toggle) is a follow-up, built after the grouped Tools tab has been used.
+3. **Detection is exact.** Only a registry tool id or an MCP server id, on word boundaries, counts as a `detected` reference. No fuzzy matching and nothing inferred from prose.
+4. **No warning at load.** A missing `declared` tool is shown in the Skills tab (badge and References section) and is not added to `skills/warned`.
+5. **A skill cannot name a group** in `allowed-tools`. A skill written for Claude Code would read `@browser` as a literal tool name, so group names stay out of that field.
 
 ## 10. Risks
 

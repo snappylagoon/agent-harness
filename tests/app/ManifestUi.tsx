@@ -444,7 +444,7 @@ export function manifestTests(): void {
 
     test.each([
       ["nothing to show", { method: "sessions.list" }, "empty", false],
-      ["a method this client cannot call", { method: "files.tree", params: { session_id: "x" } }, "error", true],
+      ["a read the host refuses", { method: "files.tree", params: { project_id: "x", path: "/nowhere" } }, "error", true],
     ])("source state: %s", async (_name, source, state) => {
       const { demo, connection } = world();
       demo.setUi([screen([[{ kind: "list", source, title_field: "id" }]])]);

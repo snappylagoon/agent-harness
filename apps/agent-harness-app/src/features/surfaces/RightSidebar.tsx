@@ -1,4 +1,4 @@
-import { PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
+import { FolderTreeIcon, PanelRightCloseIcon, PanelRightOpenIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent } from "react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
@@ -7,18 +7,22 @@ import { usePluginState } from "../../lib/PluginState";
 import { useHashPath } from "../../router/Router";
 import { useSidebarEntries } from "../../slots/Entries";
 import { SlotEntry } from "../../slots/Slot";
+import { FileExplorer } from "../files/FileExplorer";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "../sidebar/CurrentProject";
 import { KEY_STEP, SIDEBAR_DEFAULT, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 
 // The right column (slot `app.sidebar.right`): a collapsible, resizable column on the window's right edge beside every screen that has a session or a
-// project. Each entry is a tab. It exists only when a plugin contributes an entry, so with none the window is unchanged. Open state, width and the
+// project. Each entry is a tab, and a project adds the built-in Files tab (the file explorer) first. The column exists when there is a tab: with no project and
+// no plugin entry the window is unchanged. Open state, width and the
 // active tab are kept through the plugin state (`app` / `sidebar-right`) and come back after a route change and a reload.
 
 type Saved = { readonly open: boolean; readonly width: number; readonly tab: string | null };
 
 const OWNER = "app";
 const KEY = "sidebar-right";
+/** The id of the built-in Files tab in the saved state; a plugin entry id never has this shape. */
+const FILES_TAB = "builtin:files";
 const FRESH: Saved = { open: true, width: SIDEBAR_DEFAULT, tab: null };
 
 /** What was saved, read defensively: anything that is not the expected shape falls back to the default for that field. */
@@ -44,7 +48,8 @@ export function RightSidebar() {
   const stopDrag = useRef<(() => void) | null>(null);
   useEffect(() => () => stopDrag.current?.(), []);
 
-  if (entries.length === 0 || (sessionId === undefined && projectId === null)) {
+  const withFiles = projectId !== null;
+  if ((entries.length === 0 && !withFiles) || (sessionId === undefined && projectId === null)) {
     return null;
   }
   const commit = (next: Partial<Saved>): void => save({ ...saved, ...next });
@@ -60,7 +65,10 @@ export function RightSidebar() {
     );
   }
   const width = clampWidth(live ?? saved.width, window.innerWidth);
-  const active = entries.find((entry) => entry.id === saved.tab) ?? entries[0]!;
+  const tabCount = entries.length + (withFiles ? 1 : 0);
+  const found = entries.find((entry) => entry.id === saved.tab);
+  const filesActive = withFiles && (saved.tab === FILES_TAB || found === undefined);
+  const active = filesActive ? null : (found ?? entries[0]!);
 
   const startDrag = (event: PointerEvent<HTMLElement>): void => {
     event.preventDefault();
@@ -104,24 +112,35 @@ export function RightSidebar() {
         className="absolute inset-y-0 -left-2 z-10 w-4 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-border focus-visible:after:bg-ring"
       />
       <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-1">
-        {entries.length > 1 ? (
+        {tabCount > 1 || withFiles ? (
           <div role="tablist" aria-label="Right sidebar tabs" className="app-tabs h-full flex-1">
+            {withFiles ? (
+              <button type="button" role="tab" className="app-tab" aria-label="Files" title="Files" aria-selected={filesActive} onClick={() => commit({ tab: FILES_TAB })}>
+                <FolderTreeIcon className="size-4" />
+              </button>
+            ) : null}
             {entries.map((entry) => (
-              <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active.id} onClick={() => commit({ tab: entry.id })}>
+              <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active?.id} onClick={() => commit({ tab: entry.id })}>
                 {entry.label ?? entry.id}
               </button>
             ))}
           </div>
         ) : (
-          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active.label ?? active.id}>{active.label ?? active.id}</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium" title={active!.label ?? active!.id}>{active!.label ?? active!.id}</span>
         )}
         <Button type="button" variant="ghost" size="icon-sm" className="size-(--chrome-control-height) shrink-0" aria-label="Hide the right sidebar" aria-expanded onClick={() => commit({ open: false })}>
           <PanelRightCloseIcon />
         </Button>
       </div>
-      <div role={entries.length > 1 ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
-        <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
-      </div>
+      {active === null ? (
+        <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          <FileExplorer key={projectId} projectId={projectId!} />
+        </div>
+      ) : (
+        <div role={tabCount > 1 || withFiles ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">
+          <SlotEntry key={sidebarEntryKey(active.id, ctx)} entry={active} ctx={ctx} position={{ index: 0, count: 1 }} />
+        </div>
+      )}
     </aside>
   );
 }

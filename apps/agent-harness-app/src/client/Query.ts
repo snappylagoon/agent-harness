@@ -94,6 +94,10 @@ export const keys = {
     list: (sessionId: string) => ["files", "list", sessionId] as const,
     get: (fileId: string) => ["files", "get", fileId] as const,
     units: (fileId: string, from: number) => ["files", "units", fileId, from] as const,
+    /** The project file explorer (`files.tree`): the roots of a project, one folder level of it, and the prefix of both (a refresh invalidates it). */
+    treeOf: (projectId: string) => ["files", "tree", projectId] as const,
+    roots: (projectId: string) => ["files", "tree", projectId, "roots"] as const,
+    folder: (projectId: string, path: string) => ["files", "tree", projectId, "folder", path] as const,
   },
   memory: {
     all: ["memory"] as const,

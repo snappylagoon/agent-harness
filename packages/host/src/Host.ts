@@ -1220,7 +1220,7 @@ export function registryAgentSource(
       // the notes, in a stable order (Notes.ts): the folders a person gave, the project, then the sources that come after
       const notes = await composeNotes(
         NOTE_SOURCES,
-        { session, settings: config, folders: folder === null ? null : sessionFolders(root, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
+        { session, settings: config, folders: folder === null ? null : sessionFolders(root, project !== null, agent.tools, enabled), project, shell, now: () => new Date(), git: createGitReader(), workspace: folder, redact: (text) => scrubPatterns(liveRedactor(root)?.scrub(text) ?? text).text, system: readSystemInfo(), ...(meterOf === undefined ? {} : { meter: meterOf(session) }) },
         { onSkip: onNoteSkipped },
       );
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);

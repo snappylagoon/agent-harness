@@ -159,6 +159,9 @@ export class ProjectBindings {
   /** The `sessionFolder` hook of the built-in tools row. */
   readonly folderOf = (context: ToolCallContext): string | undefined => (context.sessionId === null ? undefined : this.bindings.get(context.sessionId)?.folder);
 
+  /** The `projectBound` hook: a session bound to a project reaches its project's folders only, not the folders given for chats. */
+  readonly projectBound = (context: ToolCallContext): boolean => context.sessionId !== null && this.get(context.sessionId) !== null;
+
   /** The `sessionFolders` hook: the repos of the bound project with the access they have, then the session's reference folders. */
   readonly foldersOf = (context: ToolCallContext): readonly WorkspaceFolder[] => {
     if (context.sessionId === null) {

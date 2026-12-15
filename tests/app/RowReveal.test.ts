@@ -74,3 +74,14 @@ describe("sidebar open, close and rail movement", () => {
     expect(source).toContain("data-[side=left]:absolute data-[side=left]:left-0");
   });
 });
+
+describe("session row padding", () => {
+  const APP = ["agent", "harness", "app"].join("-");
+  const source = readFileSync(new URL(`../../apps/${APP}/src/features/sidebar/SessionList.tsx`, import.meta.url), "utf8");
+
+  test("the container pads both sides by the link's vertical 4px, and the button has no padding of its own", () => {
+    expect(source).toMatch(/const SESSION_ROW = [^\n]*rounded-lg px-1 /);
+    expect(source).not.toContain("rounded-lg pr-1 ");
+    expect(source).toMatch(/const ROW = "block rounded-lg py-1 /);
+  });
+});

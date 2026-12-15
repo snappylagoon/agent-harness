@@ -23,6 +23,7 @@ import { matchesSearch } from "./Collection";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { folderAccessFor, loadPermissionChoice } from "../chat/PermissionMode";
 import { ACCESS_LABEL, ACCESS_LEGEND, KIND_LABEL, type FolderAccess, type GivenFolder } from "./Folders";
+import { useWorkspaceFolders } from "./FolderLists";
 import { ScrollPages } from "./ScrollPages";
 
 // The Folders tab of the settings screen: the folders given to the model's file tools besides each session's own (docs/PLUGINS.md, "Folders you add"), the same for
@@ -173,7 +174,7 @@ export function FoldersTab() {
   const [access, setAccess] = useState<Access>("all");
   const [view, setView] = useCollectionView("folders");
   const [adding, setAdding] = useState(false);
-  const list = useQuery({ queryKey: keys.workspaceFolders, queryFn: async () => (await client.workspace.folders.list({})).items, retry: false });
+  const list = useWorkspaceFolders();
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.workspaceFolders });
   const change = useMutation({
     mutationFn: async (input: { readonly folder: GivenFolder; readonly access: FolderAccess } | { readonly folder: GivenFolder; readonly remove: true }) =>

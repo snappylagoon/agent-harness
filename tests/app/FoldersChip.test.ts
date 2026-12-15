@@ -5,6 +5,7 @@ import "./DomRegister";
 
 import { modalText, type ModalTexts } from "@agent-harness/app/features/chat/ModalText";
 import { chipFolders } from "@agent-harness/app/features/chat/FoldersChip";
+import { folderTip, givenChipFolders, repoChipFolders, type ChipFolder } from "@agent-harness/app/features/settings/FolderLists";
 
 describe("the folders the composer names", () => {
   const workspace = ["/everything/a", "/everything/b"];
@@ -35,5 +36,20 @@ describe("the title and line of a composer modal", () => {
 
   test("a modal with no project texts reads the same in a project", () => {
     expect(modalText({ title: "Skills", about: "line" }, "p1", true)).toEqual({ title: "Skills", about: "line" });
+  });
+});
+
+describe("the chip's view of the folders and its tooltip", () => {
+  const given = [{ path: "/a", access: "ask" as const }, { path: "/b", access: "full" as const }];
+  const repos = [{ path: "/r" }, { path: "/s" }];
+  test.each<[string, string | null, readonly ChipFolder[], string]>([
+    ["workspace folders say their access", null, givenChipFolders(given), "The model can also reach: /a (ask before writing); /b (full access)"],
+    ["a project's folders have no access", "p1", repoChipFolders(repos), "This project's folders: /r; /s"],
+  ])("%s", (_name, projectId, folders, tip) => {
+    expect(folderTip(projectId, folders)).toBe(tip);
+  });
+
+  test("a project's folder has no access, whatever else the host sends", () => {
+    expect(repoChipFolders([{ path: "/r", access: "full" } as { path: string }])).toEqual([{ path: "/r", access: null }]);
   });
 });

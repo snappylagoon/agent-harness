@@ -12,6 +12,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "cn";
 
+import type { MethodResult } from "@agent-harness/client-sdk";
+
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
@@ -30,6 +32,14 @@ type Root = { readonly name: string; readonly path: string; readonly kind?: "pro
 const labelOf = (root: Root): string => (root.kind === "project" ? "Project root" : root.name);
 const NO_ROOTS: readonly Root[] = [];
 
+type TreeAnswer = MethodResult<"files.tree">;
+
+/** The roots of a tree answer (none when it lists a folder). */
+export const rootsOf = (answer: TreeAnswer): readonly Root[] => ("roots" in answer ? answer.roots : NO_ROOTS);
+
+/** The entries of a tree answer (none when it lists the roots). */
+export const entriesOf = (answer: TreeAnswer): { readonly entries: readonly FileEntry[]; readonly truncated: boolean } => ("entries" in answer ? { entries: answer.entries, truncated: answer.truncated } : { entries: [], truncated: false });
+
 export function FileExplorer({ projectId }: { readonly projectId: string }) {
   const client = useClient();
   const queries = useQueryClient();
@@ -38,14 +48,8 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   const inFlight = useRef(new Set<string>());
   const moved = useRef(false);
 
-  const roots = useQuery({
-    queryKey: keys.files.roots(projectId),
-    queryFn: async (): Promise<readonly Root[]> => {
-      const answer = await client.files.tree({ projectId });
-      return "roots" in answer ? answer.roots : [];
-    },
-    retry: false,
-  });
+  // the key holds the host's answer; the roots are taken from it with `select`
+  const roots = useQuery({ queryKey: keys.files.roots(projectId), queryFn: () => client.files.tree({ projectId }), select: rootsOf, retry: false });
   const list = roots.data ?? NO_ROOTS;
 
   // the first root opens by itself, and a root that is no longer granted gives way to the first one
@@ -72,13 +76,10 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
         .fetchQuery({
           queryKey: keys.files.folder(projectId, path),
           staleTime: CACHE_MS,
-          queryFn: async (): Promise<{ entries: readonly FileEntry[]; truncated: boolean }> => {
-            const answer = await client.files.tree({ projectId, path });
-            return "entries" in answer ? { entries: answer.entries, truncated: answer.truncated } : { entries: [], truncated: false };
-          },
+          queryFn: () => client.files.tree({ projectId, path }),
         })
         .then(
-          (answer) => dispatch({ type: FileTreeEventKind.ChildrenLoaded, ...stamp, entries: answer.entries, truncated: answer.truncated }),
+          (answer) => dispatch({ type: FileTreeEventKind.ChildrenLoaded, ...stamp, ...entriesOf(answer) }),
           (error: unknown) => dispatch({ type: FileTreeEventKind.ChildrenFailed, ...stamp, message: messageOf(error) }),
         )
         .finally(() => inFlight.current.delete(id));

@@ -41,17 +41,25 @@ export async function projectOfRoot(client: RootClient, rootId: string): Promise
   return (await client.sessions.project.get({ sessionId: rootId })).project?.id ?? null;
 }
 
+/** What `keys.sessions.root` holds: the one query of it, read by the hook below and by the navigation owner, so the key has one shape. */
+export function rootScopeQuery(client: RootClient, sessionId: string) {
+  return {
+    queryKey: keys.sessions.root(sessionId),
+    queryFn: async () => {
+      const { rootId } = await rootOf(client, sessionId);
+      return { rootId, projectId: await projectOfRoot(client, rootId) };
+    },
+  };
+}
+
 export type RootPhase = "pending" | "ready" | "failed";
 
 /** The root and project of the open session; `ready` is false until both are known (and when the session cannot be read); `reading` says whether the read is still going, worked or failed. */
 export function useRootScope(sessionId: string | null): { rootId: string | null; projectId: string | null; ready: boolean; reading: RootPhase } {
   const client = useClient();
   const query = useQuery({
+    ...rootScopeQuery(client, sessionId ?? ""),
     queryKey: keys.sessions.root(sessionId),
-    queryFn: async () => {
-      const { rootId } = await rootOf(client, sessionId as string);
-      return { rootId, projectId: await projectOfRoot(client, rootId) };
-    },
     enabled: sessionId !== null,
     retry: false,
   });

@@ -111,7 +111,6 @@ function GlobalFile({ detail, text, onText, onSaved, onNote }: { detail: PromptD
   const [diff, setDiff] = useState(false);
   const [history, setHistory] = useState(false);
   const store = async (answer: PromptDetail, message: string, note: string | null): Promise<void> => {
-    queries.setQueryData(keys.prompts.get(answer.id), answer);
     await queries.invalidateQueries({ queryKey: keys.prompts.all });
     notifySuccess(message);
     onNote(note);

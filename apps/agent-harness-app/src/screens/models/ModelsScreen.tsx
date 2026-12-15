@@ -14,6 +14,7 @@ import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
 import { GROUPS, GROUP_LABEL, capabilityBadges, chartRows, costText, estimate, priceRows, sumCosts } from "../../features/cost/Cost";
 import type { Group } from "../../features/cost/Cost";
+import { useAllOfferings } from "../../features/models/Offerings";
 import { SessionSelect, useChosenSession } from "../../features/sessions/SessionSelect";
 import { messageOf } from "../../lib/Errors";
 import { formatUsd } from "../../lib/Format";
@@ -26,8 +27,7 @@ const UsageChart = lazy(() => import("../../features/cost/UsageChart"));
 const Heading = ({ children }: { children: string }) => <h3 className="mb-2 text-base font-medium">{children}</h3>;
 
 function ModelsTable() {
-  const client = useClient();
-  const models = useQuery({ queryKey: keys.models, queryFn: async () => (await client.models.list({})).items });
+  const models = useAllOfferings();
   return (
     <section aria-label="Models">
       <Heading>Models and prices</Heading>

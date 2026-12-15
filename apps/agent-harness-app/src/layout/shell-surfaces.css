@@ -50,3 +50,16 @@
 .desktop-shell [data-chat-workspace-tabs] {
   background: transparent;
 }
+
+/* A settings page that lists things (it holds a `ScrollPages` box) fills the panel: the panel stops scrolling and every element between it and the box is a flex column,
+   so the box takes all the height left under the toolbar and filters and its scrollbar spans that whole area. Pages with no list keep the panel's own scroll. */
+.settings-body:has([data-slot="scroll-pages"]) {
+  overflow: hidden;
+}
+
+.settings-body :is(.settings-page, div, section):has([data-slot="scroll-pages"]) {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}

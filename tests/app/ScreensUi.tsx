@@ -547,7 +547,7 @@ export function screenTests(): void {
         const ui = open("#/settings?tab=tools");
         const list = await waitFor(() => ui.view.getByRole("tablist", { name: "Settings" }));
         await waitFor(() => within(list).getByRole("tab", { name: "Folders" }));
-        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Prompts", "Skills", "Agents", "MCP servers", "Tools", "Models", "Plugins", "Extensions", "Folders", "Projects", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]);
+        expect(within(list).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["Host", "Sessions", "Models", "Prompts", "Tools", "MCP servers", "Skills", "Agents", "Projects", "Plugins", "Extensions", "Folders", "Files and embedding", "Webhooks", "Experimental", "Demo plugin"]);
         expect(["General", "Capabilities", "Extensibility", "Data", "This app", "Extensions"].every((group) => list.textContent!.includes(group))).toBe(true);
         // no session list and no icon bar: the page has its own sidebar
         expect(ui.view.queryByLabelText("Search session list")).toBeNull();

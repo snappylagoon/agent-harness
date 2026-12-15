@@ -89,7 +89,9 @@ export interface MessageValues {
   "app.settings.languageFailed": {  };
   "app.settings.languageHelp": {  };
   "app.settings.languageLoading": {  };
+  "app.settings.noMatch": { "query": string | number };
   "app.settings.pseudo": {  };
+  "app.settings.search": {  };
   "app.settings.system": {  };
   "app.settings.title": {  };
   "app.shell.chats": {  };

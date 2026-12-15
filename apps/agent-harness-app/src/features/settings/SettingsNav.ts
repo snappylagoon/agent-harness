@@ -28,10 +28,10 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "host", label: "Host", about: "The engine this app talks to, what it is made of, and where a setting comes from.", group: "General", operator: false },
   { id: "types", label: "Sessions", about: "How the sessions of each type run: the model, approvals, limits and tools (General), and the engine's own work for them, with its prompts, executors and runs (Operations).", group: "General", operator: true },
   { id: "models", label: "Models", about: "The models, the providers that serve them and the provider models between the two: add one, change one, test a connection. Your changes are kept in your own file; the shipped rows stay as they are.", group: "General", operator: true },
+  { id: "skills", label: "Skills", about: "The skills the model can use, and where they come from.", group: "Capabilities", operator: true },
   { id: "prompts", label: "Prompts", about: "Your own reusable prompts: write one, import one, or export one. They run as /name in the composer.", group: "Capabilities", operator: true },
   { id: "tools", label: "Tools", about: "The tools the model can call.", group: "Capabilities", operator: true },
   { id: "mcp", label: "MCP servers", about: "Servers whose tools the model can use. A tool asks before it runs unless its server says it only reads and you trust that.", group: "Capabilities", operator: true },
-  { id: "skills", label: "Skills", about: "The skills the model can use, and where they come from.", group: "Capabilities", operator: true },
   { id: "agents", label: "Agents", about: "Named agents: instructions, skills, MCP servers, tools, a model and limits that a session can run as. Write one, import one, or export one to share.", group: "Capabilities", operator: true },
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "Capabilities", operator: true },
   { id: "plugins", label: "Plugins", about: "What the host mounted and what each part registers.", group: "Extensibility", operator: true },
@@ -56,6 +56,17 @@ export function offered(operator: boolean, tabs: readonly SettingsOption[] = SET
   const titles = [...new Set(tabs.map((tab) => tab.group))];
   return titles
     .map((title) => ({ title, options: tabs.filter((tab) => tab.group === title && (operator || !tab.operator)) }))
+    .filter((group) => group.options.length > 0);
+}
+
+/** The groups with only the options that match what a person typed: every word of the query is found in the label, the description or the group title, ignoring case; an empty query keeps all. */
+export function matching(groups: readonly SettingsGroup[], query: string): readonly SettingsGroup[] {
+  const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
+  if (words.length === 0) {
+    return groups;
+  }
+  return groups
+    .map((group) => ({ title: group.title, options: group.options.filter((option) => words.every((word) => `${option.label} ${option.about} ${group.title}`.toLowerCase().includes(word))) }))
     .filter((group) => group.options.length > 0);
 }
 

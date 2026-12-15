@@ -347,8 +347,18 @@ export const messages: Messages = {
   "app.settings.languageLoading": [
     "Lôôáádïïng láángüüáágëë…"
   ],
+  "app.settings.noMatch": [
+    "Nôô sëëttïïngs máátch ",
+    [
+      "query"
+    ],
+    "."
+  ],
   "app.settings.pseudo": [
     "Psëëüüdôô (dëëvëëlôôpmëënt ôônly)"
+  ],
+  "app.settings.search": [
+    "Sëëáárch sëëttïïngs"
   ],
   "app.settings.system": [
     "Systëëm"

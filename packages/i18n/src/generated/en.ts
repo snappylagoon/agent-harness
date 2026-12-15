@@ -347,8 +347,18 @@ export const messages: Messages = {
   "app.settings.languageLoading": [
     "Loading language…"
   ],
+  "app.settings.noMatch": [
+    "No settings match ",
+    [
+      "query"
+    ],
+    "."
+  ],
   "app.settings.pseudo": [
     "Pseudo (development only)"
+  ],
+  "app.settings.search": [
+    "Search settings"
   ],
   "app.settings.system": [
     "System"

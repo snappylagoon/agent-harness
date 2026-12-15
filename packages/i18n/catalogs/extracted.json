@@ -355,9 +355,17 @@
     "message": "Loading language…",
     "comment": "Locale engine loading status; app stays mounted."
   },
+  "app.settings.noMatch": {
+    "message": "No settings match {query}.",
+    "comment": "Shown when the settings search matches nothing; query is what the person typed, never translated."
+  },
   "app.settings.pseudo": {
     "message": "Pseudo (development only)",
     "comment": "Explicitly development-only expanded test locale choice."
+  },
+  "app.settings.search": {
+    "message": "Search settings",
+    "comment": "Settings sidebar search box placeholder and accessible name."
   },
   "app.settings.system": {
     "message": "System",

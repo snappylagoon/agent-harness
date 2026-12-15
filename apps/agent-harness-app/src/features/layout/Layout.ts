@@ -47,6 +47,15 @@ export const defaultLayout = (scope: LayoutScope): LayoutDoc => ({ v: LAYOUT_VER
 /** The groups of a tree, left to right and top to bottom. */
 export const groupsOf = (tree: DockTree): DockGroup[] => (tree.type === "group" ? [tree] : tree.children.flatMap(groupsOf));
 
+/** The group whose tab band reaches the dock's top-right corner: the last child of a row (side by side), the first of a column (stacked). */
+export function topRightGroup(tree: DockTree): DockGroup | undefined {
+  if (tree.type === "group") {
+    return tree;
+  }
+  const next = tree.direction === Axis.Row ? tree.children[tree.children.length - 1] : tree.children[0];
+  return next === undefined ? undefined : topRightGroup(next);
+}
+
 export const groupOfPane = (doc: LayoutDoc, id: PaneId): DockGroup | undefined => groupsOf(doc.dock).find((group) => group.tabs.includes(id));
 
 /** The group of the active pane, else the first group. */

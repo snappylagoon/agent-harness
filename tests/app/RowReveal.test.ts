@@ -59,3 +59,18 @@ describe("resize handle lines", () => {
     expect(source).toMatch(/after:(start|left)-1\/2 after:w-\[2px\] after:-translate-x-1\/2/);
   });
 });
+
+describe("sidebar open, close and rail movement", () => {
+  const APP = ["agent", "harness", "app"].join("-");
+  const source = readFileSync(new URL(`../../apps/${APP}/src/components/ui/sidebar.tsx`, import.meta.url), "utf8");
+
+  test("a collapsed sidebar has no handle: only the toggle button opens it", () => {
+    expect(source).toContain("if (isMobile || collapsed) {");
+    expect(source).not.toContain("collapsed && toggleSidebar()");
+  });
+
+  test("the left sidebar is positioned inside its own flow slot, so the shell rail's width never animates it", () => {
+    expect(source).not.toContain("--shell-navigation-width");
+    expect(source).toContain("data-[side=left]:absolute data-[side=left]:left-0");
+  });
+});

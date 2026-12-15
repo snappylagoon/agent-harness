@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { z } from "zod";
 
 import { definePlugin } from "@agent-harness/kernel";
@@ -5,8 +6,8 @@ import type { Context } from "@agent-harness/kernel";
 
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
-import { registerRuntime } from "@agent-harness/plugin-tools/Runtime";
-import { type FileToolsInit, fileTools } from "@agent-harness/sessions";
+import { inConversation, registerRuntime } from "@agent-harness/plugin-tools/Runtime";
+import { type FileToolsInit, fileTools, turnUnitOf } from "@agent-harness/sessions";
 
 /**
  * What a plugins file says to mount the two file tools (`file_list`, `file_read`): the files attached to the session a tool call
@@ -45,7 +46,13 @@ export default definePlugin<FileToolOptions>({
   inject: ["tools"],
   async apply(ctx, options) {
     const given = FileToolOptionsSchema.parse(options);
+    // the conversation of the call being run: inside a turn, the tools read through the turn's own unit (a second one would wait for its lease)
+    const calling = new AsyncLocalStorage<string | null | undefined>();
     const open: FileToolsInit["open"] = async () => {
+      const turnUnit = turnUnitOf(calling.getStore());
+      if (turnUnit !== undefined) {
+        return { uow: turnUnit, release: async () => undefined };
+      }
       const storage = storageOf(ctx);
       const uow = await storage.unitOfWork();
       return { uow, release: async () => (storage.capabilities?.concurrentUnits === true ? await uow.commit() : undefined) };
@@ -57,7 +64,7 @@ export default definePlugin<FileToolOptions>({
       ...(given.timeoutSeconds === undefined ? {} : { timeoutSeconds: given.timeoutSeconds }),
     });
     for (const runtime of runtimes) {
-      await registerRuntime(ctx, runtime, given.prefix);
+      await registerRuntime(ctx, inConversation(runtime, calling), given.prefix);
     }
   },
 });

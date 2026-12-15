@@ -8,6 +8,7 @@
 // the sidecar by their exe in this folder's `src-tauri/target`, and the Vite server by the script of this folder's app in its command line. Another checkout's app,
 // the test builds elsewhere and anything else is left alone. Windows only (elsewhere a running binary can be replaced and nothing is done).
 import { spawnSync } from "node:child_process";
+import { cpSync, existsSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
@@ -50,6 +51,55 @@ function listRunning(): Running[] {
   return Array.isArray(parsed) ? parsed : [parsed];
 }
 
+/**
+ * Why the managed desktop registration of the app data cannot be used by the build in this checkout, or null when it can. The registration names the helper (`owner.exe`)
+ * of one prepared build by its digest; a different build compiled into the app (`resources/managed/install.json`) refuses it, and the app starts with
+ * `managed_desktop_unavailable` ("The engine did not start"). Missing or unreadable input is not a reason: the build then decides on its own.
+ */
+export function staleRegistration(registration: unknown, installed: unknown): string | null {
+  const digest = (value: unknown): string | null => {
+    const helper = typeof value === "object" && value !== null ? (value as { helper?: unknown }).helper : undefined;
+    const found = typeof helper === "object" && helper !== null ? (helper as { digest?: unknown }).digest : undefined;
+    return typeof found === "string" ? found : null;
+  };
+  const registered = digest(registration);
+  const current = digest(installed);
+  return registered !== null && current !== null && registered !== current ? `it names the helper ${registered.slice(0, 12)}, this build has ${current.slice(0, 12)}` : null;
+}
+
+export type RegistrationPorts = { read(path: string): unknown; exists(path: string): boolean; backup(from: string, to: string): void; remove(path: string): void; running(): Running[] };
+
+/** The app data folder of the desktop app (Windows: `%APPDATA%/com.agentharness.desktop`). */
+const appData = (): string | null => (process.env.APPDATA === undefined ? null : join(process.env.APPDATA, "com.agentharness.desktop"));
+
+/**
+ * A registration of another build is backed up (the whole deployment folder, next to it) and only its JSON file is removed: the app writes a new one at its next start.
+ * Left alone when a process runs the registered helper (the registration is in use), or when there is nothing to compare.
+ */
+export function clearStaleRegistration(root: string, dataDir: string, ports: RegistrationPorts, stamp: string = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14)): { cleared: boolean; note: string } {
+  const deployment = join(dataDir, "managed-desktop", "deployment");
+  const file = join(deployment, "native-desktop-registration.json");
+  const installPath = join(root, "apps", "agent-harness-app", "src-tauri", "resources", "managed", "install.json");
+  if (!ports.exists(file) || !ports.exists(installPath)) return { cleared: false, note: "no registration to check" };
+  let registration: unknown;
+  let installed: unknown;
+  try {
+    registration = ports.read(file);
+    installed = ports.read(installPath);
+  } catch {
+    return { cleared: false, note: "the registration could not be read, left alone" };
+  }
+  const why = staleRegistration(registration, installed);
+  if (why === null) return { cleared: false, note: "the registration matches this build" };
+  const helper = (registration as { helper?: { program?: unknown } }).helper?.program;
+  const inUse = typeof helper === "string" && ports.running().some((one) => one.path !== null && norm(one.path) === norm(helper));
+  if (inUse) return { cleared: false, note: "the registration is of another build but its helper is running: quit the app first" };
+  const backup = `${deployment}-backup-${stamp}`;
+  ports.backup(deployment, backup);
+  ports.remove(file);
+  return { cleared: true, note: `removed the registration of another build (${why}); the deployment folder is saved as ${backup}` };
+}
+
 export type DesktopStopPorts = { list(): Running[]; stop(process: Running, timeoutMs: number): string | null };
 
 /** Inspect -> stop -> inspect again: include late children, and refuse a build while a matching process remains. */
@@ -83,6 +133,11 @@ export function stopStaleDesktop(root: string = ROOT, ports?: DesktopStopPorts):
 
 if (import.meta.main) {
   try {
+    const data = appData();
+    if (data !== null && process.platform === "win32") {
+      const result = clearStaleRegistration(ROOT, data, { read: (path) => JSON.parse(readFileSync(path, "utf8")), exists: existsSync, backup: (from, to) => cpSync(from, to, { recursive: true }), remove: (path) => rmSync(path), running: listRunning });
+      console.log(`desktop: ${result.note}`);
+    }
     const { stopped, failed } = stopStaleDesktop();
     console.log(stopped.length === 0 ? "desktop: nothing left over from an earlier run" : `desktop: stopped what an earlier run left: ${stopped.map((one) => `${one.name} (${one.id})`).join(", ")}`);
     for (const one of failed) {

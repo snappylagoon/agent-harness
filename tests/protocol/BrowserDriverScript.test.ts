@@ -4,14 +4,14 @@ import { BrowserActionReceiptWireSchema, BrowserRefusalCode, BrowserUncertainCod
 import { BROWSER_DRIVER_RESULT_CODE_MAP, BROWSER_OBSERVE_LIMITS, BrowserObservationWireSchema, BrowserObserveRequestWireSchema, browserObservation, browserObserveRequest,BrowserDriverActionKind, BrowserDriverActRequestWireSchema, BrowserDriverResultCode, BrowserDriverResultWireSchema, BrowserDriverSnapshotRequestWireSchema, EngineCapability, EngineCapabilitiesWireSchema, browserDriverActRequest, browserDriverResult, browserDriverResultToReceiptCode, browserDriverSnapshotRequest } from "@agent-harness/protocol/BrowserDriverScript";
 import { toWire } from "@agent-harness/protocol";
 const identity = { tenant: "default", session_id: "s", pane_id: "p", instance_id: "i", controller_instance_id: "c", controller_epoch: 1, lease_epoch: 1, grant_id: "g", expires_at: 10000 };
-const expected: [string, string, string][] = [
+const expected: [string, "refused" | "uncertain", string][] = [
   ["stale_element", "refused", BrowserRefusalCode.StaleElement], ["not_found", "refused", BrowserRefusalCode.StaleElement], ["detached", "refused", BrowserRefusalCode.StaleElement],
   ["not_visible", "refused", BrowserRefusalCode.NotActionable], ["not_enabled", "refused", BrowserRefusalCode.NotActionable], ["occluded", "refused", BrowserRefusalCode.Occluded], ["not_stable", "refused", BrowserRefusalCode.NotStable],
   ["unsupported_kind", "refused", BrowserRefusalCode.UnsupportedTarget], ["invalid_request", "refused", BrowserRefusalCode.InvalidRequest],
   ["timeout", "uncertain", BrowserUncertainCode.MutationOutcomeUnknown], ["outcome_unknown", "uncertain", BrowserUncertainCode.MutationOutcomeUnknown], ["cancelled", "uncertain", BrowserUncertainCode.CancelledAfterDispatch],
 ];
 test.each(expected)("result code %s maps to %s %s", (code, kind, target) => {
-  expect(browserDriverResultToReceiptCode(code as never)).toEqual({ kind, code: target });
+  expect(browserDriverResultToReceiptCode(code as never)).toEqual({ kind, code: target } as never);
 });
 test("the map is total and every target is a valid receipt code", () => {
   expect(Object.keys(BROWSER_DRIVER_RESULT_CODE_MAP).sort()).toEqual(Object.values(BrowserDriverResultCode).sort());

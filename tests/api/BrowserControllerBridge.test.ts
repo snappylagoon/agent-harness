@@ -1,4 +1,7 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
+import { privateBrowserLifecycle } from "@agent-harness/api";
+import { createBrowserNativeAssertion } from "@agent-harness/api/native/BrowserCustody";
+import { createFakeOwner, OWNER_PLATFORMS, type FakeOwner } from "./BrowserOwnerFake";
 import { BrowserControllerPrivatePath, BROWSER_CONTROLLER_CAPABILITY_HEADER } from "@agent-harness/protocol/BrowserAutomation";
 import { createBrowserControllerBridge, type BrowserControllerRelay } from "@agent-harness/api/native/BrowserController";
 
@@ -66,4 +69,21 @@ test("closing custody admits only separately asserted private cleanup and cannot
 test("closing custody has no cleanup fallback through ordinary active assertion", async () => {
   const f = fixture(); await f.bridge.closeInputs();
   expect((await f.bridge.assertCleanup(bootstrap)).active).toBe(false);
+});
+
+const fakeOwners: FakeOwner[] = [];
+afterEach(async () => { await Promise.all(fakeOwners.splice(0).map(value => value.dispose())); });
+test.each(OWNER_PLATFORMS)("%s: bridge liveness follows the native owner: live, stale epoch refused, revoked", async platform => {
+  const owner = await createFakeOwner(platform); fakeOwners.push(owner);
+  const native = await createBrowserNativeAssertion(owner.encoded(), { platform: owner.nodePlatform, spawnHelper: owner.spawnHelper });
+  const relay: BrowserControllerRelay = { async claim() { return null; }, async receipt() {}, async capture() {}, async release() {}, async pageRelease() {} };
+  const lifecycle = privateBrowserLifecycle({ install() {}, revoke() {}, assert: async reference => ({ active: true, ...reference }) }, native);
+  const bridge = createBrowserControllerBridge({ relay, assertLive: reference => lifecycle.assertLive(reference) });
+  await lifecycle.install(bootstrap, AbortSignal.timeout(1000)); bridge.install(bootstrap);
+  expect(await bridge.assert(bootstrap)).toEqual({ active: true, controllerInstanceId: "desktop", controllerEpoch: 1 });
+  expect((await bridge.assert({ ...bootstrap, controllerEpoch: 2 })).active).toBe(false);
+  owner.liveEpoch = 2;
+  expect((await bridge.assert(bootstrap)).active).toBe(false);
+  owner.liveEpoch = 1; lifecycle.revoke(bootstrap);
+  expect((await bridge.assert(bootstrap)).active).toBe(false);
 });

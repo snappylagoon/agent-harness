@@ -636,7 +636,41 @@ async function gitOut(args: string[]): Promise<string> {
   }
 }
 
+const LOG_FLUSH_MS = 200;
+
+/**
+ * Step logs are buffered and written in batches. One synchronous append per line cost about 0.6 ms on Windows, so a step that prints
+ * a million lines (a failing test with a huge diff) blocked the event loop for minutes: no heartbeat, no stale check.
+ */
+export function createLogAppender(
+  write: (path: string, text: string) => void,
+  schedule: (flush: () => void, ms: number) => void = (fn, ms) => void setTimeout(fn, ms).unref(),
+): { append: (path: string, line: string) => void; flush: () => void } {
+  const pending = new Map<string, string[]>();
+  let armed = false;
+  const flush = (): void => {
+    armed = false;
+    for (const [path, lines] of pending) write(path, lines.join(""));
+    pending.clear();
+  };
+  const append = (path: string, line: string): void => {
+    const lines = pending.get(path);
+    if (lines) lines.push(`${line}\n`);
+    else pending.set(path, [`${line}\n`]);
+    if (!armed) {
+      armed = true;
+      schedule(flush, LOG_FLUSH_MS);
+    }
+  };
+  return { append, flush };
+}
+
 function goldenDeps(): SchedulerDeps {
+  const logs = createLogAppender((path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    appendFileSync(path, text);
+  });
+  process.on("exit", logs.flush);
   return {
     now: () => Date.now(),
     every: (fire, ms) => {
@@ -649,10 +683,7 @@ function goldenDeps(): SchedulerDeps {
     },
     log: (line) => console.log(line),
     error: (line) => console.error(line),
-    appendLog: (path, line) => {
-      mkdirSync(dirname(path), { recursive: true });
-      appendFileSync(path, `${line}\n`);
-    },
+    appendLog: logs.append,
   };
 }
 

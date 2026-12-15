@@ -39,24 +39,29 @@ const KIND_FILTERS: readonly { readonly value: ArchivedKind | typeof ALL; readon
   { value: ArchivedKind.SubAgent, label: "Sub-agents" },
 ];
 
+type ArchivedList = { readonly sessions: readonly ArchivedSession[]; readonly projectOf: readonly (readonly [string, { readonly id: string; readonly name: string }])[] };
+export const archivedRowsOf = (list: ArchivedList): ArchivedRow[] => archivedRows(list.sessions, new Map(list.projectOf));
+
 /** Every archived session with the project each belongs to: one list, then one list per project (a session has no project field of its own). */
 export function useArchivedRows() {
   const client = useClient();
   return useQuery({
     queryKey: keys.sessions.archived,
-    queryFn: async (): Promise<ArchivedRow[]> => {
+    // the key holds what the host listed: the sessions and who owns each; the rows are made from it with `select`
+    select: archivedRowsOf,
+    queryFn: async (): Promise<ArchivedList> => {
       const sessions: ArchivedSession[] = await listAllSessions(client, { state: ARCHIVED_STATE } as const);
-      const projectOf = new Map<string, { id: string; name: string }>();
+      const projectOf: [string, { id: string; name: string }][] = [];
       try {
         for (const project of (await client.projects.list({})).items) {
           for (const session of await listAllSessions(client, { state: ARCHIVED_STATE, projectId: project.id } as const)) {
-            projectOf.set(session.id, { id: project.id, name: project.name });
+            projectOf.push([session.id, { id: project.id, name: project.name }]);
           }
         }
       } catch {
         // a host with no projects (or a token that may not read them): the rows just have none
       }
-      return archivedRows(sessions, projectOf);
+      return { sessions, projectOf };
     },
   });
 }

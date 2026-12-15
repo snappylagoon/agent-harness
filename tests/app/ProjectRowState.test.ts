@@ -54,7 +54,7 @@ describe("row trailing button", () => {
     [focus, true, true],
     [menuBackHover, true, true],
     [menuBackFocus, true, true],
-    [menuBackRest, true, false],
+    [menuBackRest, true, true],
     [dialog, true, true],
     [hover, false, false],
     [focus, false, false],

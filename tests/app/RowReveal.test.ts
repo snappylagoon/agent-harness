@@ -47,3 +47,15 @@ describe("sidebar and main gutters", () => {
     expect(read(path)).toMatch(pattern);
   });
 });
+
+describe("resize handle lines", () => {
+  const APP = ["agent", "harness", "app"].join("-");
+  test.each<[string, string]>([
+    ["left sidebar rail", "components/ui/sidebar.tsx"],
+    ["shell rail", "layout/ShellNavigation.tsx"],
+    ["right sidebar", "features/surfaces/RightSidebar.tsx"],
+  ])("%s: the 2px line is centred on the handle's middle, not started at it", (_name, path) => {
+    const source = readFileSync(new URL(`../../apps/${APP}/src/${path}`, import.meta.url), "utf8");
+    expect(source).toMatch(/after:(start|left)-1\/2 after:w-\[2px\] after:-translate-x-1\/2/);
+  });
+});

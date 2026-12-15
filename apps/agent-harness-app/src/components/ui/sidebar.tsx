@@ -385,7 +385,7 @@ function SidebarRail({ className, ...props }: React.ComponentProps<"div">) {
         }
       }}
       className={cn(
-        "absolute inset-y-0 z-20 hidden w-4 touch-none cursor-col-resize outline-none transition-colors after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
+        "absolute inset-y-0 z-20 hidden w-4 touch-none cursor-col-resize outline-none transition-colors after:absolute after:inset-y-0 after:start-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-sidebar-ring focus-visible:after:bg-sidebar-ring group-data-[side=left]:-right-4 group-data-[side=right]:left-0 sm:flex ltr:-translate-x-1/2 rtl:-translate-x-1/2",
         "[[data-resizing]_&]:after:bg-sidebar-ring",
         "[[data-side=left][data-state=collapsed]_&]:cursor-e-resize [[data-side=right][data-state=collapsed]_&]:cursor-w-resize",
         "group-data-[collapsible=offcanvas]:translate-x-0 group-data-[collapsible=offcanvas]:after:left-full hover:group-data-[collapsible=offcanvas]:bg-sidebar",

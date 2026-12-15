@@ -101,7 +101,7 @@ export function RightSidebar() {
         tabIndex={0}
         onPointerDown={startDrag}
         onKeyDown={onKey}
-        className="absolute inset-y-0 -left-1 z-10 w-2 cursor-col-resize hover:bg-border focus-visible:bg-ring"
+        className="absolute inset-y-0 -left-2 z-10 w-4 cursor-col-resize outline-none after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] after:-translate-x-1/2 hover:after:bg-border focus-visible:after:bg-ring"
       />
       <div data-slot="right-sidebar-header" className="flex h-(--chrome-height) shrink-0 items-center gap-1 border-b px-0.5">
         {entries.length > 1 ? (

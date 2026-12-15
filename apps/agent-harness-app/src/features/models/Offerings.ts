@@ -6,10 +6,16 @@ import type { ModelChoice } from "../chat/Settings";
 
 export type Offerings = ReturnType<typeof useOfferings>;
 
-/** The enabled model offerings; the new-session dialog reads the same cache entry. */
+/** Every model offering as the host lists it: the one shape `keys.models` holds (the Models screen reads it whole). */
+export function useAllOfferings() {
+  const client = useClient();
+  return useQuery({ queryKey: keys.models, queryFn: async () => (await client.models.list({})).items });
+}
+
+/** The enabled model offerings, taken from the same cache entry with `select`; the new-session dialog reads them too. */
 export function useOfferings() {
   const client = useClient();
-  return useQuery({ queryKey: keys.models, queryFn: async () => (await client.models.list({})).items.filter((offering) => offering.enabled) });
+  return useQuery({ queryKey: keys.models, queryFn: async () => (await client.models.list({})).items, select: (items) => items.filter((offering) => offering.enabled) });
 }
 
 /** The choice for a session that does not exist yet (the new-session landing): held by the caller, used when the session is created. */

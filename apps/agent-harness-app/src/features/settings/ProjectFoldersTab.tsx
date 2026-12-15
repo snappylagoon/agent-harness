@@ -21,6 +21,7 @@ import { FolderPickerEventKind, folderPickerReducer, initialPickerState } from "
 import { SharedFolderList } from "./SharedFolderList";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
 import { REPO_KIND_LABEL, branchLine, projectsNotConfigured, NO_PROJECT_STORE, type RepoView } from "./Projects";
+import { useProjectRepos } from "./FolderLists";
 import { ScrollPages } from "./ScrollPages";
 
 // The Folders modal of the composer in a project: the project's own folders (`projects.repos.*`), the ones its sessions may reach besides the project folder.
@@ -158,7 +159,7 @@ export function ProjectFoldersTab({ projectId }: { projectId: string }) {
   const [search, setSearch] = useState("");
   const [view, setView] = useCollectionView("project-folders");
   const [adding, setAdding] = useState(false);
-  const list = useQuery({ queryKey: keys.projects.repos(projectId), queryFn: async () => (await client.projects.repos.list({ projectId })).items, retry: false });
+  const list = useProjectRepos(projectId);
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.projects.repos(projectId) });
   const remove = useMutation({
     mutationFn: async (repo: RepoView) => await client.projects.repos.remove({ projectId, repoId: repo.id }),

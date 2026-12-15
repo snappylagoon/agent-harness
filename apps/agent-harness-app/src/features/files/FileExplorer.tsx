@@ -17,7 +17,10 @@ import type { MethodResult } from "@agent-harness/client-sdk";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
-import { FileTreeEventKind, RowKind, fileTreeReducer, initialFileTree, keyAction, pendingFolders, visibleRows } from "./FileTreeState";
+import { ViewerEventKind, ViewerStatus, initialViewer, viewerReducer } from "../viewer/ViewerState";
+import { FileViewerPanel } from "./FileViewerPanel";
+import { reasonOf } from "./ViewerMessages";
+import { FileTreeEventKind, RowKind, TreeKey, fileTreeReducer, initialFileTree, keyAction, pendingFolders, visibleRows } from "./FileTreeState";
 import type { FileEntry, TreeRow } from "./FileTreeState";
 
 // The Files tab of the right sidebar (docs/APP.md, "Right sidebar"): the folders of the open project, read-only and never a file's content. The roots come from
@@ -45,6 +48,9 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   const queries = useQueryClient();
   const [state, dispatch] = useReducer(fileTreeReducer, initialFileTree);
   const [searching, setSearching] = useState(false);
+  const [viewer, dispatchViewer] = useReducer(viewerReducer, initialViewer);
+  const requests = useRef(0);
+  const lastOpened = useRef<string | null>(null);
   const inFlight = useRef(new Set<string>());
   const moved = useRef(false);
 
@@ -97,6 +103,35 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
     }
   }, [state.selected]);
 
+  // one read of a file: a fresh request id per Open or Retry, the answer comes back under it (an old one is dropped by the reducer)
+  const read = (path: string, start: (requestId: string) => void): void => {
+    const requestId = `view-${++requests.current}`;
+    start(requestId);
+    queries
+      .fetchQuery({ queryKey: keys.files.view(projectId, path), staleTime: CACHE_MS, queryFn: () => client.files.view({ projectId, path }) })
+      .then(
+        (file) => dispatchViewer({ type: ViewerEventKind.Loaded, requestId, file: { path: file.path, content: file.content, size: file.size, mtimeMs: file.mtimeMs, truncated: file.truncated, encoding: file.encoding } }),
+        (error: unknown) => dispatchViewer({ type: ViewerEventKind.Failed, requestId, reason: reasonOf(error) }),
+      );
+  };
+  const openFile = (path: string): void => {
+    lastOpened.current = path;
+    read(path, (requestId) => dispatchViewer({ type: ViewerEventKind.Open, path, requestId }));
+  };
+  const retryFile = (): void => {
+    if (viewer.status === ViewerStatus.Error) {
+      read(viewer.path, (requestId) => dispatchViewer({ type: ViewerEventKind.Retry, requestId }));
+    }
+  };
+  const closeFile = (): void => {
+    dispatchViewer({ type: ViewerEventKind.Close });
+    // the tree comes back: its row of the file takes the focus
+    const path = lastOpened.current;
+    if (path !== null) {
+      requestAnimationFrame(() => document.querySelector<HTMLElement>(`[role="treeitem"][data-path="${CSS.escape(path)}"]`)?.focus());
+    }
+  };
+
   const refresh = (): void => {
     void queries.invalidateQueries({ queryKey: keys.files.treeOf(projectId), refetchType: "none" });
     void queries.invalidateQueries({ queryKey: keys.files.viewOf(projectId), refetchType: "none" });
@@ -106,6 +141,13 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   const onKeyDown = (event: KeyboardEvent<HTMLElement>): void => {
     // the row the key was pressed on is where the move starts (a row can have focus without being selected)
     const from = (event.target as HTMLElement).closest<HTMLElement>('[role="treeitem"]')?.dataset["path"] ?? state.selected ?? tabbable;
+    const row = rows.find((one) => one.kind === RowKind.File && one.path === from);
+    if (event.key === TreeKey.Enter && row !== undefined) {
+      event.preventDefault();
+      dispatch({ type: FileTreeEventKind.Select, path: row.path });
+      openFile(row.path);
+      return;
+    }
     const action = keyAction(rows, from, event.key);
     if (action !== null) {
       event.preventDefault();
@@ -117,6 +159,10 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
 
   const current = list.find((root) => root.path === state.root);
   const rootName = current === undefined ? "" : labelOf(current);
+
+  if (viewer.status !== ViewerStatus.Idle) {
+    return <FileViewerPanel viewer={viewer} onBack={closeFile} onRetry={retryFile} />;
+  }
 
   return (
     <div data-slot="file-explorer" className="flex min-h-0 flex-1 flex-col">
@@ -174,7 +220,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
         ) : (
           <div role="tree" aria-label="Project files" onKeyDown={onKeyDown}>
             {rows.map((row) => (
-              <Row key={`${row.kind}:${row.path}`} row={row} selected={row.path === state.selected} tabbable={row.path === tabbable} dispatch={dispatch} />
+              <Row key={`${row.kind}:${row.path}`} row={row} onOpen={openFile} selected={row.path === state.selected} tabbable={row.path === tabbable} dispatch={dispatch} />
             ))}
           </div>
         )}
@@ -191,9 +237,9 @@ function IconButton({ label, pressed, onClick, children }: { readonly label: str
   );
 }
 
-type RowProps = { readonly row: TreeRow; readonly selected: boolean; readonly tabbable: boolean; readonly dispatch: (event: Parameters<typeof fileTreeReducer>[1]) => void };
+type RowProps = { readonly row: TreeRow; readonly onOpen: (path: string) => void; readonly selected: boolean; readonly tabbable: boolean; readonly dispatch: (event: Parameters<typeof fileTreeReducer>[1]) => void };
 
-function Row({ row, selected, tabbable, dispatch }: RowProps) {
+function Row({ row, onOpen, selected, tabbable, dispatch }: RowProps) {
   const pad = { paddingLeft: row.depth * INDENT + 4 };
   if (row.kind === RowKind.Status) {
     return (
@@ -235,6 +281,11 @@ function Row({ row, selected, tabbable, dispatch }: RowProps) {
         dispatch({ type: FileTreeEventKind.Select, path: row.path });
         if (folder) {
           toggle();
+        }
+      }}
+      onDoubleClick={() => {
+        if (!folder) {
+          onOpen(row.path);
         }
       }}
     >

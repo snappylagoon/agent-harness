@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { TurnStage, badgeOf, isTerminal } from "../../feed/TurnStage";
 import type { TurnView } from "../../feed/TurnView";
 import { TooltipGroup } from "../sidebar/Tip";
+import { RevealActions } from "./MessageReveal";
 import { Slot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
 import type { Cycles } from "./Versions";
@@ -97,7 +98,9 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   // their Badge. Tokens, cost and the trace are in the options.
   const footer = (
     <TooltipGroup>
-      <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
+      <RevealActions>
+        <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
+      </RevealActions>
       {view.state === TurnStage.FinalAnswer ? null : (
         <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>
           {badge.label}
@@ -111,7 +114,9 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   const userFooter =
     editing !== null || view.userText === "" || view.trigger !== null || view.delegateResults.length > 0 ? undefined : (
       <TooltipGroup>
-        <Slot slot={UiSlot.TurnUserActions} ctx={slotContext} />
+        <RevealActions>
+          <Slot slot={UiSlot.TurnUserActions} ctx={slotContext} />
+        </RevealActions>
       </TooltipGroup>
     );
 

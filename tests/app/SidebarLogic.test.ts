@@ -66,7 +66,7 @@ describe("formatShort", () => {
 });
 
 describe("ownerLabel", () => {
-  const owned = (ownerId: string | null | undefined): SessionRow => ({ ...row("s", "Shared", 5), ...(ownerId === undefined ? {} : { ownerId }) });
+  const owned = (ownerId: string | undefined): SessionRow => ({ ...row("s", "Shared", 5), ...(ownerId === undefined ? {} : { ownerId }) });
 
   test.each([
     ["your own session shows no owner", owned("me"), "me", null],

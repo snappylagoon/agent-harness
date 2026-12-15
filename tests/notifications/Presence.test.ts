@@ -4,6 +4,19 @@ import { chooseOsClient, Presence, PresenceClientBound, type PresenceViewer } fr
 type OsRow = Parameters<typeof chooseOsClient>[0][number];
 const client = (clientId: string, at: number, visible: boolean, focusedSessionId: string | null = null): OsRow => ({ clientId, at, visible, focusedSessionId });
 
+describe("osClientFor a person", () => {
+  test("only that person's clients count, for the choice and for the focus", () => {
+    const presence = new Presence(() => 0);
+    presence.set("alice", { clientId: "a", visible: true, focusedSessionId: "s1" });
+    presence.set("bob", { clientId: "b", visible: true, focusedSessionId: null });
+    expect(presence.osClientFor("s1", "bob")).toBe("b");
+    expect(presence.osClientFor("s1", "alice")).toBeNull();
+    expect(presence.osClientFor("s1", "carol")).toBeNull();
+    expect(presence.focusedOn("s1", "bob")).toBe(false);
+    expect(presence.focusedOn("s1", "alice")).toBe(true);
+  });
+});
+
 describe("chooseOsClient", () => {
   const cases: [string, OsRow[], string | null][] = [
     ["no client", [], null],

@@ -9,6 +9,8 @@ import type { Session, TurnServices, BrowserActionRecord } from "@agent-harness/
 import { prepareBrowserAction, cancelBrowserAction, reconcileBrowserActions, getBrowserRecord, getBrowserCapture, browserCaptureId, defaultContentHash } from "@agent-harness/sessions/services";
 import type { BrowserAction } from "@agent-harness/protocol/BrowserAutomation";
 import type { HostBrowserAutomationRelay } from "./Relay";
+import { fencePageResult, stableNonce } from "./Fence";
+import type { SecretPlaceholders } from "./Secrets";
 
 /** Measured and committed before shipping: visible-browser-tools benchmark d946955. */
 export const browserToolDescriptions = {
@@ -29,9 +31,9 @@ const schemas = {
   browser_snapshot: z.strictObject(page), browser_click: z.strictObject(target), browser_type: z.strictObject({ ...target, text: z.string().max(4096) }),
   browser_screenshot: z.strictObject({ ...page, document_id: id }), browser_capture_get: z.strictObject({ capture_id: id }), browser_close: z.strictObject(page),
 };
-export interface BrowserToolsPort { readonly relay: HostBrowserAutomationRelay; bus(): Promise<Bus> }
 /** `https://www.google.com` and `https://www.google.com/` are the same page: the controller wants the canonical (WHATWG) form, so the model need not know it. */
 function canonicalUrl(value: string): string { try { return new URL(value).href; } catch { return value; } }
+export interface BrowserToolsPort { readonly relay: HostBrowserAutomationRelay; readonly secrets?: SecretPlaceholders; bus(): Promise<Bus> }
 function command(name: keyof typeof schemas, raw: Record<string, unknown>): { pageId?: string; action: BrowserAction } {
   switch (name) {
     case "browser_open": { const input = schemas.browser_open.parse(raw); return { action: { kind: "open", url: canonicalUrl(input.url) } }; }
@@ -45,7 +47,10 @@ function command(name: keyof typeof schemas, raw: Record<string, unknown>): { pa
   }
 }
 /** Deliberately excludes trusted controller/request authority, input text and private lifecycle evidence. */
-export function browserActionToolView(action: BrowserActionRecord) {
+export function browserActionToolView(action: BrowserActionRecord, secrets?: SecretPlaceholders) {
+  return fencePageResult(rawBrowserActionToolView(action), { nonce: stableNonce(action.id), ...(secrets ? { secrets } : {}) });
+}
+function rawBrowserActionToolView(action: BrowserActionRecord) {
   const base = { action_id: action.id, page_id: action.pageId };
   if (action.state.phase !== "terminal") return { ...base, state: action.state.phase };
   const receipt = action.state.receipt;
@@ -103,8 +108,10 @@ export async function browserTools(session: Session, services: TurnServices, por
           if (capture.sessionId !== session.id) return aiToolError(AiToolErrorKind.Denied, AiErrorCode.BrowserResourceNotFound, "Browser capture unavailable", false);
           return JSON.stringify({ capture_id: capture.id, sha256: capture.candidate.sha256, bytes: capture.candidate.bytes, width: capture.candidate.width, height: capture.candidate.height, media_type: capture.candidate.mediaType });
         }
+        const parsed = command(name, raw);
+        if (port.secrets && parsed.action.kind === "type") port.secrets.resolve(parsed.action.text); // refuse unknown placeholders early; the real value is resolved only at relay dispatch
         const bus = await port.bus(), after = await bus.head();
-        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...command(name, raw) }, port.relay.authority()); });
+        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...parsed }, port.relay.authority()); });
         actionId = action.id; active.set(action.id, caller);
         let current = await read(action.id, caller, where.signal);
         if (current.state.phase !== "terminal") await withTimeout(32, async timeout => {
@@ -118,7 +125,7 @@ export async function browserTools(session: Session, services: TurnServices, por
         });
         if (current.state.phase !== "terminal") throw new Error("browser action observation unavailable");
         active.delete(action.id);
-        const output = JSON.stringify(browserActionToolView(current));
+        const output = JSON.stringify(browserActionToolView(current, port.secrets));
         return output.length <= 90_000 ? output : aiToolError(AiToolErrorKind.Input, AiErrorCode.InvalidInput, "Browser observation exceeds output ceiling", false);
       } catch (error) {
         if (actionId !== null && active.has(actionId)) await cancel(actionId, caller).catch(() => undefined); // deadline reconciliation retains any unconfirmed native custody

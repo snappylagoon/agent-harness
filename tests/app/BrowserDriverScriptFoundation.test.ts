@@ -14,7 +14,7 @@ const { createRefTable, nextRefState, RefEvent, RefPhase } = await import("@/fea
 const { accessibleDescription, accessibleName, implicitRole, roleOf } = await import("@/features/browser/script/Roles");
 const { REDACTED_VALUE, readStates } = await import("@/features/browser/script/States");
 const { hitTarget, isVisible, looksClickable } = await import("@/features/browser/script/Visibility");
-import type { RefState } from "@/features/browser/script/Refs";
+import type { RefEvent, RefState } from "@/features/browser/script/Refs";
 
 const html = (markup: string): HTMLElement => {
   document.body.innerHTML = markup;

@@ -4,9 +4,9 @@ import { useEffect } from "react";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { Problem } from "../../features/settings/HostTabs";
+import { ManagementPage } from "../../features/settings/ManagementPage";
 import { SECTION_OF_TAB, builtinTabId, selectedOption } from "../../features/settings/SettingsNav";
 import { useSettingsTabs } from "../../features/settings/SettingsTabs";
-import { PAGE_GUTTERS } from "../../layout/Shell";
 import { isRefusal } from "../../lib/Errors";
 import { hashParam } from "../../lib/Hash";
 import { useHashPath } from "../../router/Router";
@@ -39,17 +39,9 @@ export function SettingsScreen() {
   const title = known?.label ?? entry?.label ?? entry?.id ?? "Settings";
   const ctx = { route: "settings", operator, report: operator ? doctor.data : null, explainKey: hashParam("key") };
   return (
-    <div className="settings flex min-h-0 flex-1 flex-col">
-      <header className="flex h-(--chrome-height) shrink-0 items-center gap-3 overflow-hidden border-b">
-        <h2 className="max-w-full shrink-0 truncate text-sm font-semibold" id="settings-title" title={title}>{title}</h2>
-        {known === undefined ? null : <p className="min-w-0 truncate text-sm text-muted-foreground" title={known.about}>{known.about}</p>}
-      </header>
-      <div role="tabpanel" id="settings-panel" aria-labelledby={`settings-tab-${shown}`} className={`main-surface headed-surface settings-body flex min-h-0 flex-1 flex-col overflow-auto ${PAGE_GUTTERS} py-6`}>
-        <div className="settings-page mx-auto w-full max-w-5xl">
-          {!operator && !refused && doctor.isError ? <div className="mb-4"><Problem error={doctor.error} /></div> : null}
-          {entry === undefined ? null : <SlotEntry entry={entry} ctx={ctx} position={{ index: 0, count: 1 }} />}
-        </div>
-      </div>
-    </div>
+    <ManagementPage title={title} about={known?.about} headingId="settings-title" panel={{ role: "tabpanel", id: "settings-panel", "aria-labelledby": `settings-tab-${shown}` }}>
+      {!operator && !refused && doctor.isError ? <div className="mb-4"><Problem error={doctor.error} /></div> : null}
+      {entry === undefined ? null : <SlotEntry entry={entry} ctx={ctx} position={{ index: 0, count: 1 }} />}
+    </ManagementPage>
   );
 }

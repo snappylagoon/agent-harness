@@ -37,8 +37,8 @@ describe("the scroll box fills the settings card", () => {
   });
 
   test.each([
-    ["the panel is a flex column that can shrink", "screens/settings/SettingsScreen.tsx", /settings-body flex min-h-0 flex-1 flex-col overflow-auto/],
-    ["the page wrapper is marked", "screens/settings/SettingsScreen.tsx", /settings-page/],
+    ["the panel is a flex column that can shrink", "features/settings/ManagementPage.tsx", /settings-body flex min-h-0 flex-1 flex-col overflow-auto/],
+    ["the page wrapper is marked", "features/settings/ManagementPage.tsx", /settings-page/],
     ["the panel stops scrolling when it holds a box", "layout/shell-surfaces.css", /\.settings-body:has\(\[data-slot="scroll-pages"\]\)\s*\{\s*overflow: hidden/],
     ["every ancestor of a box is a shrinkable flex column", "layout/shell-surfaces.css", /:has\(\[data-slot="scroll-pages"\]\)\s*\{\s*display: flex;\s*flex: 1 1 auto;\s*flex-direction: column;\s*min-height: 0/],
   ])("%s", (_name, path, pattern) => {

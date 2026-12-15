@@ -5,7 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, Session, Workspace, WorkspaceCreated } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, Workspace, WorkspaceCreated } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -75,6 +75,19 @@ export const projects = methodsOf([
     summary: "The projects the caller may view, oldest first",
     params: z.strictObject({}),
     result: page(Project),
+    errors: [],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.summaries",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/project-summaries`, status: 200 },
+    summary: "One summary per project the caller may view, in the order of `projects.list`: its repos, how many chats it has, how many are open and when the latest was active",
+    params: z.strictObject({}),
+    result: page(ProjectSummary),
     errors: [],
     scope: Scope.ProjectsRead,
     host: "NEW",

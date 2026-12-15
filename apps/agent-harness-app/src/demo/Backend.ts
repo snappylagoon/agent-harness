@@ -880,6 +880,19 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...sessionAgents.script,
     ...createFolders(context, projects),
     ...projects.script,
+    "projects.summaries": () => {
+      const list = projects.script["projects.list"] as () => { items: { id: string }[] };
+      const detail = projects.script["projects.get"] as (input: { projectId: string }) => { repos: { name: string; path: string; kind: string }[] };
+      return {
+        items: list().items.map(({ id }) => {
+          const ids = context.sessionsOfProject?.(id) ?? new Set<string>();
+          const chats = [...sessions.values()].filter((session) => ids.has(session.id) && session.parentSessionId === null);
+          const last = chats.map((session) => session.updatedAt).sort().pop() ?? null;
+          return { projectId: id, repos: detail({ projectId: id }).repos.map(({ name, path, kind }) => ({ name, path, kind })), sessionCount: chats.length, openSessionCount: chats.filter((session) => session.state !== "closed").length, lastActiveAt: last };
+        }),
+        nextCursor: null,
+      };
+    },
     "projects.orchestrator.ensure": (params) => {
       const get = projects.script["projects.get"] as (input: { projectId: string }) => { id: string };
       const projectId = get({ projectId: params.projectId as string }).id;

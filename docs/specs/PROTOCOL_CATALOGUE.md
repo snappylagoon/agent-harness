@@ -1143,6 +1143,7 @@ A project is a named folder under the projects base (`projects` option, `AGENT_H
 | `projects.get` | rest | `GET /api/v1/harness/projects/{project_id}` | NEW | NEW | view (a project) |
 | `projects.orchestrator.ensure` | rest | `POST /api/v1/harness/projects/{project_id}/orchestrator` | `ensureProjectOrchestrator` | EXISTS | project view and session view/run for reuse; project admin for creation; token `sessions:write` |
 | `projects.list` | rest | `GET /api/v1/harness/projects` | NEW | NEW | view (a project) |
+| `projects.summaries` | rest | `GET /api/v1/harness/project-summaries` | NEW | NEW | view (a project) |
 | `projects.update` | rest | `PATCH /api/v1/harness/projects/{project_id}` | NEW | NEW | admin (a project) |
 | `projects.remove` | rest | `DELETE /api/v1/harness/projects/{project_id}` | NEW | NEW | admin (a project) |
 | `projects.repos.list` | rest | `GET /api/v1/harness/projects/{project_id}/repos` | NEW | NEW | view (a project) |
@@ -1163,6 +1164,7 @@ A project is a named folder under the projects base (`projects` option, `AGENT_H
 | `projects.get` | none (`project_id` in the path: the id or the slug) | `ProjectDetail` | `project_not_found` | |
 | `projects.orchestrator.ensure` | `project_id` *req* (the path: id or slug) | `{ session: Session, created: boolean }` | `project_not_found`, `project_forbidden`, `project_conflict`, `agent_not_found`, `agent_unresolved`, `session_settings_forbidden`, `session_being_made` | reuses an accessible active root project chat bound to the primary Orchestrator; otherwise creates a real session and root timeline with agent/project bindings, idempotently per project/caller; no provider turn; preserves existing identities and titles |
 | `projects.list` | none | `{ items: Project[], next_cursor: null }`, oldest first | none | only the projects the caller may view |
+| `projects.summaries` | none | `{ items: ProjectSummary[], next_cursor: null }`, in the order of `projects.list` | none | `project_id`, `repos` (`name`, `path`, `kind`), `session_count` and `open_session_count` (top-level chats), `last_active_at` (null with none) |
 | `projects.update` | `name`; `kind` (`folder`, `coding` or null); `expected_updated_at` | `ProjectDetail` | `project_not_found`, `project_forbidden`, `project_conflict` | the slug and folder stay on rename; `kind` pins a kind (null removes the pin); `expected_updated_at` is the `updated_at` the caller read: another write since is `project_conflict` (409); left out, the stored one |
 | `projects.remove` | none | `{}` | `project_not_found`, `project_forbidden` | removes the row and the folder the engine made (only inside the base); a linked repo is never touched |
 | `projects.repos.list` | none | `{ items: ProjectRepo[], next_cursor: null }`, in order | `project_not_found` | |

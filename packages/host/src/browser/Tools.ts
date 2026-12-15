@@ -31,13 +31,9 @@ const schemas = {
   browser_snapshot: z.strictObject(page), browser_click: z.strictObject(target), browser_type: z.strictObject({ ...target, text: z.string().max(4096) }),
   browser_screenshot: z.strictObject({ ...page, document_id: id }), browser_capture_get: z.strictObject({ capture_id: id }), browser_close: z.strictObject(page),
 };
-<<<<<<< HEAD
-export interface BrowserToolsPort { readonly relay: HostBrowserAutomationRelay; bus(): Promise<Bus> }
+export interface BrowserToolsPort { readonly relay: HostBrowserAutomationRelay; readonly secrets?: SecretPlaceholders; bus(): Promise<Bus> }
 /** `https://www.google.com` and `https://www.google.com/` are the same page: the controller wants the canonical (WHATWG) form, so the model need not know it. */
 function canonicalUrl(value: string): string { try { return new URL(value).href; } catch { return value; } }
-=======
-export interface BrowserToolsPort { readonly relay: HostBrowserAutomationRelay; readonly secrets?: SecretPlaceholders; bus(): Promise<Bus> }
->>>>>>> step/s5-host-safety
 function command(name: keyof typeof schemas, raw: Record<string, unknown>): { pageId?: string; action: BrowserAction } {
   switch (name) {
     case "browser_open": { const input = schemas.browser_open.parse(raw); return { action: { kind: "open", url: canonicalUrl(input.url) } }; }
@@ -115,11 +111,7 @@ export async function browserTools(session: Session, services: TurnServices, por
         const parsed = command(name, raw);
         if (port.secrets && parsed.action.kind === "type") port.secrets.resolve(parsed.action.text); // refuse unknown placeholders early; the real value is resolved only at relay dispatch
         const bus = await port.bus(), after = await bus.head();
-<<<<<<< HEAD
-        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...command(name, raw) }, port.relay.authority()); });
-=======
-        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), ...parsed }, port.relay.authority()); });
->>>>>>> step/s5-host-safety
+        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...parsed }, port.relay.authority()); });
         actionId = action.id; active.set(action.id, caller);
         let current = await read(action.id, caller, where.signal);
         if (current.state.phase !== "terminal") await withTimeout(32, async timeout => {

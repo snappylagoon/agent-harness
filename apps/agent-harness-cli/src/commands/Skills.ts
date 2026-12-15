@@ -21,8 +21,8 @@ const ls: Command = {
     ctx.print(page, () =>
       orNone(
         renderTable(
-          ["name", "origin", "editable", "loading", "plugin", "inputs", "what"],
-          page.items.map((s) => [s.name, s.origin, s.editable ? "yes" : "no", s.loading, s.plugin, s.inputs.map((i) => i.name).join(",") || null, shorten(s.description, 60)]),
+          ["name", "origin", "editable", "loading", "plugin", "inputs", "refs", "broken", "what"],
+          page.items.map((s) => [s.name, s.origin, s.editable ? "yes" : "no", s.loading, s.plugin, s.inputs.map((i) => i.name).join(",") || null, s.referenceCount, s.brokenCount, shorten(s.description, 60)]),
         ),
         page.items.length,
         "skills",
@@ -42,6 +42,10 @@ const show: Command = {
   examples: ["agha skills show code-review"],
   async run(ctx) {
     const { skill } = await ctx.client.skills.get({ name: ctx.args[0]! });
+    const references = [
+      ...skill.references.tools.map((r) => [`tool ${r.name}`, r.source, r.status] as const),
+      ...skill.references.mcpServers.map((r) => [`mcp server ${r.id}`, r.source, r.status] as const),
+    ];
     ctx.print({ skill }, () =>
       [
         renderPairs([
@@ -53,6 +57,8 @@ const show: Command = {
           ["inputs", skill.inputs.map((i) => i.name).join(", ") || null],
           ["allowed tools", skill.allowedTools.join(", ") || null],
         ]),
+        "",
+        references.length === 0 ? "references: none" : renderTable(["reference", "source", "status"], references.map((r) => [...r])),
         "",
         skill.body.trimEnd(),
       ].join("\n"),

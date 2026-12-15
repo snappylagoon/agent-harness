@@ -89,7 +89,7 @@ src/
   demo/Backend.ts                the demo world (Files, Memory, Admin, Traces, Match and Context are its parts)
   feed/                          Kinds.ts, Reducer.ts (the live turn), TurnView.ts (transcript and live to one shape)
   components/ui/                 shadcn components as generated (see [The UI](#the-ui)), with the hooks/ and lib/ they need
-  features/<name>/               code a screen shares: markdown, approvals, chat parts (Adapter, TurnMessages), files, search, memory, cost, trace, settings, tree, theme, palette (not routes)
+  features/<name>/               code a screen shares: markdown, approvals (answer, waiting, the inbox and advisory claims), chat parts (Adapter, TurnMessages), files, search, memory, cost, trace, settings, tree, theme, palette (not routes)
   screens/<name>/                one folder per screen: route.tsx, paths.ts, the components
   features/board/               ProjectTasksView / BoardView: all issues for a validated project; screens/board/ keeps the legacy route alias
   lib/                           Json, Errors (isRefusal), Format, Hash (the query of the hash), Wire (search modes and kinds), Toast (notifyError)

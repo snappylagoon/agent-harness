@@ -21,6 +21,7 @@ export * from "./File";
 export * from "./FileUnit";
 export * from "./Init";
 export * from "./ApprovalAsk";
+export * from "./ApprovalClaim";
 export * from "./Job";
 export * from "./Memory";
 export * from "./MemoryLabel";

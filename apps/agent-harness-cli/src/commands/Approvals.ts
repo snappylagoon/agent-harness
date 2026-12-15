@@ -67,4 +67,49 @@ const answer: Command = {
   },
 };
 
-export const APPROVAL_COMMANDS: readonly Command[] = [ls, answer];
+const inbox: Command = {
+  path: ["approvals", "inbox"],
+  summary: "The pending asks you may answer, with who has claimed them",
+  usage: "",
+  min: 0,
+  max: 0,
+  client: true,
+  flags: [...PAGE_FLAGS],
+  examples: ["agha approvals inbox"],
+  async run(ctx) {
+    const page = await paged(ctx, (extra) => ctx.client.approvals.inbox(extra));
+    ctx.print(page, () => orNone(renderTable(["approval", "session", "tool", "claimed by"], page.items.map((a) => [a.id, a.rootSessionId, a.tool, a.claimedBy ?? "-"])), page.items.length, "approvals in the inbox"));
+  },
+};
+
+const claim: Command = {
+  path: ["approvals", "claim"],
+  summary: "Tell the other approvers you are on a pending ask (advisory, five minutes)",
+  usage: "<approval-id>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha approvals claim apr_1"],
+  async run(ctx) {
+    const result = await ctx.client.approvals.claim({ approvalId: ctx.args[0]! });
+    ctx.print(result, () => `claimed until ${result.expiresAt}`);
+  },
+};
+
+const release: Command = {
+  path: ["approvals", "release"],
+  summary: "Drop your claim on a pending ask",
+  usage: "<approval-id>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha approvals release apr_1"],
+  async run(ctx) {
+    const result = await ctx.client.approvals.release({ approvalId: ctx.args[0]! });
+    ctx.print(result, () => (result.released ? "released" : "nothing to release"));
+  },
+};
+
+export const APPROVAL_COMMANDS: readonly Command[] = [ls, inbox, claim, release, answer];

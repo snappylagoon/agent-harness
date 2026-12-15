@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
+import { HARNESS_NAME } from "@agent-harness/core/Identity";
 
-const SRC = join(import.meta.dir, "..", "..", "apps", "agent-harness-app", "src");
+const SRC = join(import.meta.dir, "..", "..", "apps", `${HARNESS_NAME}-app`, "src");
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

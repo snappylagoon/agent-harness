@@ -10,6 +10,7 @@ const focus: RowState = { kind: RowStateKind.Focus };
 const menuBackRest: RowState = { kind: RowStateKind.Menu, back: RowStateKind.Rest };
 const menuBackFocus: RowState = { kind: RowStateKind.Menu, back: RowStateKind.Focus };
 const menuBackHover: RowState = { kind: RowStateKind.Menu, back: RowStateKind.Hover };
+const dialog: RowState = { kind: RowStateKind.Dialog };
 
 describe("project row transitions", () => {
   test.each<[string, RowState, (typeof RowEventKind)[keyof typeof RowEventKind], RowState]>([
@@ -32,6 +33,15 @@ describe("project row transitions", () => {
     ["menu closed twice (stale event)", REST, RowEventKind.MenuClose, REST],
     ["project lost from hover", hover, RowEventKind.ProjectLost, REST],
     ["project lost from menu", menuBackHover, RowEventKind.ProjectLost, REST],
+    ["hover, dialog opens", hover, RowEventKind.DialogOpen, dialog],
+    ["dialog closes: the stuck-button case, the pointer is somewhere unknown", dialog, RowEventKind.DialogClose, REST],
+    ["dialog, a late pointer leave changes nothing", dialog, RowEventKind.PointerLeave, dialog],
+    ["dialog, a late pointer enter changes nothing", dialog, RowEventKind.PointerEnter, dialog],
+    ["dialog, focus returns to the trigger while open", dialog, RowEventKind.KeyboardFocus, dialog],
+    ["dialog, a menu cannot open over it", dialog, RowEventKind.MenuOpen, dialog],
+    ["dialog closed twice (stale event)", REST, RowEventKind.DialogClose, REST],
+    ["dialog closed while hovered is stale", hover, RowEventKind.DialogClose, hover],
+    ["project lost from the dialog", dialog, RowEventKind.ProjectLost, REST],
   ])("%s", (_name, from, event, to) => {
     expect(reduceRow(from, { kind: event })).toEqual(to);
   });
@@ -45,6 +55,7 @@ describe("row trailing button", () => {
     [menuBackHover, true, true],
     [menuBackFocus, true, true],
     [menuBackRest, true, false],
+    [dialog, true, true],
     [hover, false, false],
     [focus, false, false],
   ])("state %p with project %p: available %p", (state, hasProject, available) => {

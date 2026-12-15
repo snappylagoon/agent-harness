@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 
 import { REVEAL_CELL, REVEAL_ROW } from "@agent-harness/app/features/sidebar/RowReveal";
 
@@ -19,5 +20,16 @@ describe("reveal classes", () => {
   ])("%s", (_name, classes, rule) => {
     expect(classes.split(" ")).toContain(rule.split(" ")[0]!);
     expect(classes).toContain(rule);
+  });
+});
+
+describe("session row surface", () => {
+  const APP = ["agent", "harness", "app"].join("-");
+  const source = readFileSync(new URL(`../../apps/${APP}/src/features/sidebar/SessionList.tsx`, import.meta.url), "utf8");
+
+  test("the hover surface is the container, not the link", () => {
+    expect(source).toMatch(/const ROW = "[^"]*"/);
+    expect(source.match(/const ROW = "([^"]*)"/)![1]).not.toContain("bg-sidebar-accent");
+    expect(source).toMatch(/const SESSION_ROW = [^\n]*hover:bg-sidebar-accent/);
   });
 });

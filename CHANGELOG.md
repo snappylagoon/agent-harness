@@ -8,6 +8,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 ## [Unreleased]
 
 - Added the `path` question kind to `ask_user_question` (docs/FILES.md, "The `path` question"): `@agent-harness/core/ask/index` exports `AiQuestionKind`, `AiPathKind`, `AiPathParamsSchema` and the type `AiPathParams`; a question takes `kind` (`choice` by default, or `path`) and, for a path, `params: { kind: "folder" | "file", title?, default_path? }`. The person's path is the reply's `custom`; a path question may be declined (no reply) and the model reads `declined: true`. No wire method changed. The app gives a folder path pasted or sent in the composer to the model's file tools (`workspace.folders.add`, or `projects.repos.add` in a project) with an Undo.
+- Added the method `projects.summaries` (`GET /api/v1/harness/project-summaries`, scope `projects:read`, host `listProjectSummaries`, SDK `projects.summaries`): per project its repos, top-level chat count, open chat count and last activity, in one call. The app's `/projects` route is now a management page (docs/APP.md, "Projects page").
 
 - Added the agent tool `terminal_run(id, command, timeout_seconds)` and OSC 633 command marks for agent shells (D7.4 of docs/specs/DOCK_WORKSPACE_PLAN.md, docs/PLUGINS.md, "The terminal tools"): `BuiltinTool.TerminalRun` in `TERMINAL_TOOLS`, `AgentTerminalPort.run`, `TerminalRunReason`; a shell-style tool for the permission layer (`HIGH_RISK_TOOLS.shell`). No wire method changed.
 

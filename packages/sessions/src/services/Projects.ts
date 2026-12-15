@@ -21,7 +21,7 @@ import type { GitRunner } from "@agent-harness/plugin-projects";
 import { ProjectAction, projectAllowed, withProjectPeople } from "../Access";
 import type { IAccessPolicy } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
-import { newProject, newProjectPerson, newProjectRepo } from "../records";
+import { SessionState, newProject, newProjectPerson, newProjectRepo } from "../records";
 import type { Project, ProjectPerson, ProjectRepo, ProjectRepoDetected } from "../records";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 
@@ -61,6 +61,18 @@ export type AddPersonInput = { readonly person: string; readonly role?: ProjectR
 /** The time a clone may take. */
 export const CLONE_TIMEOUT_MS = 300_000;
 export type ProjectView = { readonly project: Project; readonly repos: readonly ProjectRepo[] };
+
+/** What a projects page shows of one project beside its row: its linked folders and how its chats stand. */
+export type ProjectSummary = {
+  readonly projectId: string;
+  readonly repos: readonly Pick<ProjectRepo, "name" | "path" | "kind">[];
+  /** The top-level chats bound to the project (a sub-agent's session is not counted). */
+  readonly sessionCount: number;
+  /** Of those, the ones not closed (`active` or `suspended`). */
+  readonly openSessionCount: number;
+  /** The latest `updatedAt` of those chats; null with none. */
+  readonly lastActiveAt: Date | null;
+};
 
 /** A project name as a folder name: lower case words joined with `-`; never empty. */
 export function slugOf(name: string): string {
@@ -183,6 +195,27 @@ export class ProjectService {
       }
     }
     return seen;
+  }
+
+  /**
+   * One summary per project the caller may view (the order of `list`): its repos and its chats' counts and last activity. The bindings are read per project and
+   * the sessions of all of them in one `byIds` read, so a page of projects costs one session read, not one per project.
+   */
+  async summaries(caller: AiCaller): Promise<readonly ProjectSummary[]> {
+    const projects = await this.list(caller);
+    const bound = new Map<string, readonly string[]>();
+    for (const project of projects) {
+      bound.set(project.id, (await this.options.uow.sessionProjects.listByProject(project.id)).map((one) => one.sessionId));
+    }
+    const sessions = new Map((await this.options.uow.sessions.byIds([...new Set([...bound.values()].flat())])).map((session) => [session.id, session]));
+    const summaries: ProjectSummary[] = [];
+    for (const project of projects) {
+      const chats = (bound.get(project.id) ?? []).flatMap((id) => sessions.get(id) ?? []).filter((session) => session.parentSessionId === null);
+      const repos = (await this.projects.listRepos(project.id)).map(({ name, path, kind }) => ({ name, path, kind }));
+      const lastActiveAt = chats.reduce<Date | null>((latest, session) => (session.updatedAt !== null && (latest === null || session.updatedAt > latest) ? session.updatedAt : latest), null);
+      summaries.push({ projectId: project.id, repos, sessionCount: chats.length, openSessionCount: chats.filter((session) => session.state !== SessionState.Closed).length, lastActiveAt });
+    }
+    return summaries;
   }
 
   /** Rename (the slug and the folder stay) and pin a kind; compare-and-set on `updatedAt`. */

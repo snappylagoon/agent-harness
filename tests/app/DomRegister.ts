@@ -28,7 +28,12 @@ Object.assign(globalThis, { IntersectionObserver: ReportingObserver });
 Object.assign(window, { IntersectionObserver: ReportingObserver });
 
 // happy-dom replaces these with its own classes, and a Blob of its own is "[object Blob]" to Bun's fetch (a native Blob is just as lost on happy-dom's fetch),
+<<<<<<< HEAD
 // so the body classes, the fetch family, AbortController and AbortSignal (native fetch rejects a happy-dom signal: "signal is not of type AbortSignal") and WebSocket (the real-host transport of BusRefreshHost) go together (the media bindings, the SDK upload). One bun process runs every test file, so the replacement leaked into the files that run after the app ones: Bun's stay in force.
+=======
+// (Bun's fetch also rejects a happy-dom AbortSignal: "signal is not of type AbortSignal", which made every MCP connect and webhook call of the later files fail after its timeout),
+// so the body classes, the fetch family, AbortController/AbortSignal and WebSocket (the real-host transport of BusRefreshHost) go together (the media bindings, the SDK upload). One bun process runs every test file, so the replacement leaked into the files that run after the app ones: Bun's stay in force.
+>>>>>>> fix/r1-full-test-run-incomplete
 // happy-dom keeps using its own inside its elements and its FileReader.
 for (const name of NATIVE) {
   Object.defineProperty(globalThis, name, { value: native[name], writable: true, configurable: true });

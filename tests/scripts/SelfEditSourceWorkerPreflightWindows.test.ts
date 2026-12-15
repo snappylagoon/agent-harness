@@ -62,7 +62,7 @@ test("actual worker membership and pinned launch precede every captured storage 
       if (kind === "foreign_directory" || kind === "generation_file_as_directory") expect(diagnostic).toContain("source_worker_directory_scope_invalid");
     }
     console.log("[worker-preflight] actual retained-controller member: storage witness opens once, missing canonical job still refuses");
-    publishSwapFile(join(deployment, "fixture-step-0.json"), JSON.stringify({ jobId, sessionId, attempt: 1, mode: { kind: "initial" } }));
+    publishSwapFile(join(deployment, "fixture-step-0.json"), JSON.stringify({ jobId, sessionId, attempt: 1, mode: { kind: "initial" }, deadline: Date.now() + 120000 }));
     const resultPath = join(deployment, "fixture-done-0.json");
     await withTimeout(60, async () => { while (!existsSync(resultPath)) { if (existsSync(join(deployment, "fixture-refusal.json"))) throw new Error("preflight_controller_refused"); await Bun.sleep(50); } }, () => new Error("STALE: preflight member"));
     const result = JSON.parse(readFileSync(resultPath, "utf8")); expect(result.receipt).toMatchObject({ exitCode: 1, activeProcesses: 0, timedOut: false }); expect(existsSync(database)).toBe(true); expect(result.result).toBeNull();

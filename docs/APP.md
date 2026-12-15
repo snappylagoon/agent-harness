@@ -626,7 +626,7 @@ Terminal tests: `tests/app/TerminalPane.test.tsx` (the pane attaches with the ch
 ### Settings collections
 
 The shared pieces of the settings lists and grids. The Folders tab (`features/settings/FoldersTab.tsx`) is the reference page.
-<<<<<<< HEAD
+
 Adopting pages: Skills (`screens/settings/SkillsTab.tsx`), Tools (`features/settings/ToolsTab.tsx`, `ToolGroupsView.tsx`) and MCP servers (`features/settings/McpServers.tsx`): a click on a plain cell of a row, or on a card, opens the same `InspectDialog` as the name link (`inspect(target)`); Export, History, Copy to my skills, Connect, Remove, the loading toggle, the tools `<details>` and tool links do not. Test: `tests/app/SkillsToolsMcpActivation.test.tsx`. The "Add and manage skills" dialog keeps its header fixed and scrolls its body only.
 
 Adopting pages: Webhooks (list and grid, the row opens a detail with the deliveries), Archived sessions (list only: its toolbar has no view toggle; the row opens a detail, the checkbox and its shift range are untouched), the operation Run history sheet (its own scroll box with the locked header; the row opens a detail) and Extensions (no table: each row opens a detail on a click, the Details button is the keyboard way in).

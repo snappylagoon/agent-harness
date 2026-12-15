@@ -117,6 +117,19 @@ export function archivedSessionsTests(): void {
       expect((within(page.region).getByLabelText("Select Old 1") as HTMLElement).getAttribute("aria-checked")).toBe("false");
     });
 
+    test("a click on a row opens its detail; the checkbox does not, and the header is locked", async () => {
+      const { connection } = await seed();
+      const page = await openArchived(connection);
+      const row = page.region.querySelector<HTMLElement>("tbody tr")!;
+      expect(page.region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[data-slot=table-header]_th]:sticky");
+      fireEvent.click(within(row).getByLabelText(/^Select /));
+      expect(document.body.querySelector("[data-slot=detail-dialog]")).toBeNull();
+      fireEvent.click(row.querySelectorAll("td")[3]!);
+      const dialog = within(await waitFor(() => within(document.body).getByRole("dialog")));
+      expect(dialog.getByText("Parent session")).toBeTruthy();
+      expect(dialog.getByText("Agent")).toBeTruthy();
+    });
+
     test("Restore selected restores the ticked ones", async () => {
       const { connection, ids } = await seed();
       const page = await openArchived(connection);

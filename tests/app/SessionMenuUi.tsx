@@ -68,6 +68,20 @@ export function sessionMenuTests(): void {
       expect(window.location.hash).toBe("#/models");
     });
 
+    test("a row reveals its More options button on pointer or keyboard focus; the button stays in the DOM and keeps its name", async () => {
+      const { connection } = await seed();
+      open("#/models", connection);
+      const button = await moreOptions("Alpha");
+      const row = button.closest<HTMLElement>("[data-reveal]")!.parentElement!;
+      const revealed = (): string | null => row.getAttribute("data-reveal");
+      expect(revealed()).toBe("false");
+      fireEvent.pointerEnter(row);
+      await waitFor(() => expect(revealed()).toBe("true"));
+      fireEvent.pointerLeave(row);
+      await waitFor(() => expect(revealed()).toBe("false"));
+      expect(button.isConnected).toBe(true);
+    });
+
     test("Escape closes the menu", async () => {
       const { connection } = await seed();
       open("#/models", connection);

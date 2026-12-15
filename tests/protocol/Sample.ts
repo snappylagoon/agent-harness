@@ -35,6 +35,12 @@ const patternOf = (schema: Node): string | undefined => {
   return checks.map(({ _zod: { def } }) => def).find((def) => def.check === "string_format" && def.format === "regex")?.pattern?.source;
 };
 
+/** A string behind a custom rule (a canonical origin or URL) is not met by "xxxxxxxx": these are tried when it is not. */
+const STRING_SAMPLES = ["https://example.com", "https://example.com/"];
+const valid = (schema: Node, candidate: unknown): boolean => (schema as z.ZodType).safeParse(candidate).success;
+/** The first candidate the schema accepts, else the first. */
+const firstValid = (schema: Node, candidates: unknown[]): unknown => candidates.find((candidate) => valid(schema, candidate)) ?? candidates[0];
+
 export function sample(schema: Node, pick = 0, depth = 0): unknown {
   if (depth > 14) {
     return null;
@@ -56,7 +62,7 @@ export function sample(schema: Node, pick = 0, depth = 0): unknown {
         return known;
       }
       const length = Math.min(Math.max(bag.minLength ?? 1, 1), bag.maxLength ?? 8);
-      return "x".repeat(length);
+      return firstValid(schema, ["x".repeat(length), ...STRING_SAMPLES]);
     }
     case "number":
     case "int": {
@@ -69,14 +75,19 @@ export function sample(schema: Node, pick = 0, depth = 0): unknown {
       return null;
     case "literal":
       return (def["values"] as unknown[])[0];
-    case "enum":
-      return Object.values(def["entries"] as Record<string, unknown>)[0];
+    case "enum": {
+      const values = Object.values(def["entries"] as Record<string, unknown>);
+      return values[pick % values.length];
+    }
     case "object": {
       const shape = def["shape"] as Record<string, Node>;
       return Object.fromEntries(Object.entries(shape).map(([key, child]) => [key, next(child)]));
     }
-    case "array":
-      return [next(def["element"] as Node)];
+    case "array": {
+      // a rule over the elements ("at least one is a gate") is met by another enum member: the picks are tried in turn
+      const element = def["element"] as Node;
+      return firstValid(schema, [0, 1, 2, 3].map((other) => [sample(element, pick + other, depth + 1)]));
+    }
     case "record": {
       const keyType = def["keyType"] as Node;
       const key = defOf(keyType).type === "enum" ? String(Object.values(defOf(keyType)["entries"] as Record<string, unknown>)[0]) : "someKey";

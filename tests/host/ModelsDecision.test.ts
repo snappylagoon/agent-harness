@@ -8,7 +8,7 @@ const caps = (output: string[], parameters: string[]) => ({
   output: { modalities: new Set(output), maxTokens: 500 },
 });
 const resolved = (capabilities: unknown) =>
-  ({ model: { providerId: "p", id: "m", enabled: true }, capabilities, pricing: undefined, discount: undefined, deprecated: false }) as never;
+  ({ model: { providerId: "p", id: "m", enabled: true }, capabilities, defaults: {}, pricing: undefined, discount: undefined, deprecated: false }) as never;
 
 describe("the decision field of an offering", () => {
   test.each([

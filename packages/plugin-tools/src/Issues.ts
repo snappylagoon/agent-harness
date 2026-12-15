@@ -35,7 +35,6 @@ export type IssueToolOptions = z.input<typeof IssueToolOptionsSchema>;
 /** The storage seam as this plugin uses it: a unit of work, and whether each unit has a connection of its own. */
 interface IStorageSeam {
   unitOfWork(): Promise<ISessionUnitOfWork>;
-  readonly capabilities?: { readonly concurrentUnits?: boolean };
 }
 
 function storageOf(ctx: Context): IStorageSeam {
@@ -56,7 +55,7 @@ export default definePlugin<IssueToolOptions>({
       const storage = storageOf(ctx);
       const uow = await storage.unitOfWork();
       // a store that leases a connection per unit needs the write committed; one that shares a unit (a file) must not end the turn's own
-      return { uow, release: async () => (storage.capabilities?.concurrentUnits === true ? await uow.commit() : undefined) };
+      return { uow, release: async () => await uow.commit() };
     };
     const runtimes = issueTools({
       open,

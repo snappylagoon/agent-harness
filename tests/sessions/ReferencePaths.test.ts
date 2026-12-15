@@ -53,13 +53,13 @@ describe("a delegate session's reference paths", () => {
     expect(referencePathsOf(await sessionConfigOf(world.env, child))).toEqual([abs]);
   });
 
-  test("a lead with none gives the child no layer", async () => {
+  test("a lead with none gives the child no reference paths", async () => {
     const world = await subAgentWorld(callThenAnswer("helper", "look"), () => [
       { name: "helper", description: "helps.", agent: delegateAgent("helper", new ScriptedGenerator(answer("ok"))) },
     ]);
     await generate(world.env, { caller: ann, sessionId: world.session.id, message: "go" });
     await world.uow.commit();
     const child = (await childrenOfLead(world))[0]!;
-    expect(await world.uow.sessionSettings.latest(child.id)).toBeNull();
+    expect(referencePathsOf(await sessionConfigOf(world.env, child))).toEqual([]);
   });
 });

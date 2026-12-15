@@ -131,10 +131,10 @@ const binding = (overrides: Partial<SessionBinding> = {}): SessionBinding => ({
 
 describe("the project note", () => {
   test.each([
-    ["a repo with a remote", binding(), ['"Shop" (kind coding)', "/base/shop", "api: /r/api (git, branch main, remotes origin https://github.com/a/api.git [github]; writes ask first)"]],
+    ["a repo with a remote", binding(), ['"Shop" (kind coding)', "/base/shop", "api: /r/api (git, branch main, remotes origin https://github.com/a/api.git [github])"]],
     ["a task folder", binding({ workspace: "fix-1" }), ["(task folder fix-1)"]],
     ["no repos", binding({ kind: ProjectKind.Folder, repos: [] }), ["(kind folder)", "The project has no repos."]],
-    ["no branch and no remote", binding({ repos: [{ name: "x", path: "/r/x", kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: "ask" }] }), ["x: /r/x (folder, branch none, remotes none;"]],
+    ["no branch and no remote", binding({ repos: [{ name: "x", path: "/r/x", kind: ProjectRepoKind.Folder, branch: null, remotes: [], access: "ask" }] }), ["x: /r/x (folder, branch none, remotes none)"]],
   ])("%s", (_name, bound, parts) => {
     const note = projectNote(bound);
     expect(note.name).toBe(PROJECT_NOTE);
@@ -231,9 +231,9 @@ describe("what the model is told when the shell is its tool", () => {
     expect(workspaceNote("/w", false, SHELL)).not.toContain("File tools");
   });
 
-  test("the folders note speaks of commands, not writes", () => {
+  test("the folders note names the folder access, with or without the shell", () => {
     const folders = [{ path: "/g", access: "ask" as const }, { path: "/f", access: "full" as const }];
-    expect(foldersNote(folders, SHELL).text).toContain("/f (commands that change things run without asking); /g (commands that change things ask first)");
-    expect(foldersNote(folders).text).toContain("/g (writes ask first)");
+    expect(foldersNote(folders, SHELL).text).toContain("/f (folder access: full); /g (folder access: ask)");
+    expect(foldersNote(folders).text).toContain("/g (folder access: ask)");
   });
 });

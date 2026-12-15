@@ -126,12 +126,5 @@
     "packages/sessions/src/SessionJournal.ts": 1
   },
   "sm:nullableUseState": {},
-  "sessionAccess": {
-    "apps/agent-harness-api/src/Streams.ts": 1,
-    "apps/agent-harness-api/src/Watches.ts": 1,
-    "packages/host/src/methods/Commands.ts": 3,
-    "packages/host/src/methods/Events.ts": 1,
-    "packages/host/src/methods/Memory.ts": 1,
-    "packages/host/src/methods/Notifications.ts": 3
-  }
+  "sessionAccess": {}
 }

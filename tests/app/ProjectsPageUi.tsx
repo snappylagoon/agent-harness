@@ -147,6 +147,30 @@ export function projectsPageTests(): void {
       await waitFor(() => expect(within(ui.dialog()).getByText("General")).toBeTruthy());
     });
 
+    test.each(["List view", "Grid view"])("%s: a click on a plain part of a project opens its settings, the buttons do not; the header is locked", async (view) => {
+      const ui = await listed();
+      fireEvent.click(within(ui.region).getByRole("button", { name: view }));
+      await waitFor(() => { if (ui.row("Shop")?.querySelector("[data-cell=sessions], dl") === null) throw new Error("not drawn"); });
+      expect(ui.region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
+      const shop = ui.row("Shop")!;
+      fireEvent.click(within(shop).getByRole("button", { name: "Remove Shop" }));
+      await waitFor(() => within(document.body).getByRole("alertdialog"));
+      expect(within(document.body).queryByText("General")).toBeNull();
+      fireEvent.click(within(within(document.body).getByRole("alertdialog")).getByRole("button", { name: "Keep it" }));
+      await waitUntilGone(() => document.body.querySelector("[role=alertdialog]"));
+      fireEvent.click(shop.querySelector("[data-cell=sessions], dl")!);
+      await waitFor(() => expect(within(ui.dialog()).getByText("General")).toBeTruthy());
+    });
+
+    test.each(["List view", "Grid view"])("%s: the name link goes into the project and opens no settings", async (view) => {
+      const ui = await listed();
+      fireEvent.click(within(ui.region).getByRole("button", { name: view }));
+      await waitFor(() => within(ui.region).getByRole("link", { name: "Shop" }));
+      fireEvent.click(within(ui.region).getByRole("link", { name: "Shop" }));
+      await waitFor(() => expect(window.location.hash.startsWith(`#/projects/${ui.shop.id}`)).toBe(true));
+      expect(within(document.body).queryByText("General")).toBeNull();
+    });
+
     test("Remove asks first: keeping it removes nothing, confirming removes the project", async () => {
       const ui = await listed();
       fireEvent.click(within(ui.row("Notes")!).getByRole("button", { name: "Remove Notes" }));

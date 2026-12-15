@@ -24,6 +24,7 @@ import { CollectionToolbar, FilterGroup } from "../settings/CollectionToolbar";
 import { ManagementPage } from "../settings/ManagementPage";
 import { KIND_LABEL, NO_PROJECT_STORE, projectsNotConfigured } from "../settings/Projects";
 import { AddProjectForm } from "../settings/ProjectsTab";
+import { CollectionCard, CollectionGrid } from "../settings/CollectionGrid";
 import { ScrollPages } from "../settings/ScrollPages";
 import { NewProjectDialog } from "../sidebar/NewProjectDialog";
 import { ProjectSettingsDialog } from "../sidebar/ProjectSettingsDialog";
@@ -118,7 +119,7 @@ function ProjectsTable({ rows, act, sort, dispatch }: { rows: readonly ProjectRo
       </TableHeader>
       <TableBody>
         {rows.map((row) => (
-          <TableRow key={row.project.id} data-project={row.project.name} data-kind={row.project.kind}>
+          <TableRow key={row.project.id} data-project={row.project.name} data-kind={row.project.kind} onActivate={() => act.settings(row)}>
             <TableCell className="align-top">
               <span className="flex items-center gap-2">
                 <Link to={pathOf(row)} className="text-sm font-medium hover:underline">{row.project.name}</Link>
@@ -138,9 +139,9 @@ function ProjectsTable({ rows, act, sort, dispatch }: { rows: readonly ProjectRo
 
 function ProjectsGrid({ rows, act }: { rows: readonly ProjectRow[]; act: Act }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3" aria-label="Projects grid">
+    <CollectionGrid aria-label="Projects grid">
       {rows.map((row) => (
-        <li key={row.project.id} className="flex flex-col gap-2 rounded-md border p-3" data-project={row.project.name} data-kind={row.project.kind}>
+        <CollectionCard key={row.project.id} data-project={row.project.name} data-kind={row.project.kind} onActivate={() => act.settings(row)}>
           <span className="flex items-center gap-2">
             <Link to={pathOf(row)} className="min-w-0 truncate text-sm font-medium hover:underline">{row.project.name}</Link>
             <KindBadge row={row} />
@@ -154,9 +155,9 @@ function ProjectsGrid({ rows, act }: { rows: readonly ProjectRow[]; act: Act }) 
             <dd><LastActive row={row} /></dd>
           </dl>
           <div className="mt-auto pt-1"><Actions row={row} act={act} /></div>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 

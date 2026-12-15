@@ -645,13 +645,15 @@ export function screenTests(): void {
         fireEvent.change(within(dialog).getByLabelText("Name"), { target: { value: "Platform" } });
         fireEvent.change(within(dialog).getByLabelText("First repo (optional)"), { target: { value: GIT } });
         fireEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
-        const card = await waitFor(() => {
+        const entry = await waitFor(() => {
           const found = region.querySelector<HTMLElement>("[data-project='Platform']");
           expect(found).not.toBeNull();
           return found!;
         });
-        expect(card.getAttribute("data-kind")).toBe("coding");
-        fireEvent.click(within(card).getByRole("button", { name: "Show repos of Platform" }));
+        expect(entry.getAttribute("data-kind")).toBe("coding");
+        // the repos are in the project's detail: a click on a plain cell of its row opens it
+        fireEvent.click(entry.querySelector("[data-cell=repos]")!);
+        const card = await waitFor(() => ui.view.getByRole("dialog", { name: "Platform" }));
         const row = async (name: string): Promise<HTMLElement> =>
           waitFor(() => {
             const found = card.querySelector<HTMLElement>(`[data-repo='${name}']`);
@@ -682,6 +684,50 @@ export function screenTests(): void {
         const ui = open("#/settings?tab=folders", demoConnection({ operator: false }));
         await waitFor(() => ui.view.getByRole("tab", { name: "Experimental" }));
         expect(ui.view.queryByRole("tab", { name: "Folders" })).toBeNull();
+      });
+
+      test.each(["List view", "Grid view"])("the Projects tab (%s): a click on a project opens its detail, the Remove button does not; the header is locked", async (view) => {
+        const demo = demoConnection();
+        await demo.client.projects.create({ name: "Platform", repos: [String.raw`C:\Work\agent-harness`] });
+        const ui = open("#/settings?tab=projects", demo);
+        const region = await waitFor(() => ui.view.getByRole("region", { name: "Projects" }));
+        fireEvent.click(within(region).getByRole("button", { name: view }));
+        const entry = await waitFor(() => region.querySelector<HTMLElement>("[data-project='Platform']")!);
+        expect(region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
+        expect(region.querySelector("table") !== null).toBe(view === "List view");
+        expect(region.querySelector("[data-slot=collection-grid]") !== null).toBe(view === "Grid view");
+        // the same project in both views, its repos counted
+        expect(entry.querySelector("[data-cell=repos]")!.textContent).toContain("1");
+        fireEvent.click(within(entry).getByRole("button", { name: "Remove project Platform" }));
+        expect(ui.view.queryByRole("dialog", { name: "Platform" })).toBeNull();
+        await waitUntilGone(() => region.querySelector("[data-project='Platform']"));
+      });
+
+      test.each(["List view", "Grid view"])("the Projects tab (%s): a click on a plain part of a project opens its detail with the repos and their actions", async (view) => {
+        const demo = demoConnection();
+        await demo.client.projects.create({ name: "Platform", repos: [String.raw`C:\Work\agent-harness`] });
+        const ui = open("#/settings?tab=projects", demo);
+        const region = await waitFor(() => ui.view.getByRole("region", { name: "Projects" }));
+        fireEvent.click(within(region).getByRole("button", { name: view }));
+        const entry = await waitFor(() => region.querySelector<HTMLElement>("[data-project='Platform']")!);
+        fireEvent.click(entry.querySelector("[data-cell=repos]")!);
+        const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: "Platform" }));
+        expect(within(dialog).getByText("Root path")).toBeTruthy();
+        await waitFor(() => within(dialog).getByRole("button", { name: "Redetect agent-harness" }));
+        expect(within(dialog).getByRole("button", { name: "Remove agent-harness" })).toBeTruthy();
+      });
+
+      test.each(["List view", "Grid view"])("the Plugins tab (%s): a click on a plugin opens its detail", async (view) => {
+        const ui = open("#/settings?tab=plugins");
+        const region = await waitFor(() => ui.view.getByRole("region", { name: "Plugin catalogue" }));
+        fireEvent.click(within(region).getByRole("button", { name: view }));
+        const entry = await waitFor(() => region.querySelector<HTMLElement>("[data-plugin=bedrock]")!);
+        expect(region.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
+        fireEvent.click(entry.querySelector("code")!);
+        const dialog = await waitFor(() => ui.view.getByRole("dialog", { name: "bedrock" }));
+        for (const label of ["Module", "Version", "Status", "Origin", "Enabled", "Can be disabled", "Registers"]) {
+          expect(within(dialog).getByText(label)).toBeTruthy();
+        }
       });
 
       test("the Plugins tab lists each mounted plugin with its status, a failed one in red", async () => {

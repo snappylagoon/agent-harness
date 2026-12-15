@@ -12,6 +12,9 @@ import type { PluginItem } from "../chat/PickerEntries";
 import { matchesSearch } from "./Collection";
 import { CollectionToolbar, FilterGroup, useCollectionView } from "./CollectionToolbar";
 import { ScrollPages } from "./ScrollPages";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
+import { DetailDialog } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
 
 // The Plugins tab of the settings screen: the catalogue of the plugins the host mounted and what each registers, read-only (plugins are chosen in the plugins
 // file of the host), in the layout of the other collections. A failed plugin is shown in red.
@@ -34,7 +37,18 @@ const STATUS_FILTER: readonly { readonly value: Status; readonly label: string }
 
 const registers = (plugin: PluginItem): string => (plugin.registries.length === 0 ? "nothing" : plugin.registries.join(", "));
 
-function PluginsTable({ plugins }: { plugins: readonly PluginItem[] }) {
+type Show = (plugin: PluginItem) => void;
+
+/** The id as the one tab stop of its row or card: Enter opens the detail, as a click on the rest of the row does. */
+function IdButton({ plugin, onShow }: { plugin: PluginItem; onShow: Show }) {
+  return (
+    <button type="button" className={`text-left hover:underline focus-visible:underline focus-visible:outline-none ${LOOK[plugin.status].name}`} onClick={() => onShow(plugin)}>
+      {plugin.id}
+    </button>
+  );
+}
+
+function PluginsTable({ plugins, onShow }: { plugins: readonly PluginItem[]; onShow: Show }) {
   return (
     <Table aria-label="Plugins list">
       <TableHeader>
@@ -46,9 +60,9 @@ function PluginsTable({ plugins }: { plugins: readonly PluginItem[] }) {
       </TableHeader>
       <TableBody>
         {plugins.map((plugin) => (
-          <TableRow key={plugin.id} data-plugin={plugin.id} data-status={plugin.status}>
+          <TableRow key={plugin.id} data-plugin={plugin.id} data-status={plugin.status} onActivate={() => onShow(plugin)}>
             <TableCell className="align-top whitespace-normal">
-              <div className={LOOK[plugin.status].name}>{plugin.id}</div>
+              <div><IdButton plugin={plugin} onShow={onShow} /></div>
               <code className="font-mono text-xs text-muted-foreground">{plugin.module}</code>
             </TableCell>
             <TableCell className="align-top"><Badge variant={LOOK[plugin.status].badge}>{plugin.status}</Badge></TableCell>
@@ -60,20 +74,20 @@ function PluginsTable({ plugins }: { plugins: readonly PluginItem[] }) {
   );
 }
 
-function PluginsGrid({ plugins }: { plugins: readonly PluginItem[] }) {
+function PluginsGrid({ plugins, onShow }: { plugins: readonly PluginItem[]; onShow: Show }) {
   return (
-    <ul className="grid grid-cols-[repeat(auto-fill,minmax(16rem,1fr))] gap-3" aria-label="Plugins grid">
+    <CollectionGrid minRem={16} aria-label="Plugins grid">
       {plugins.map((plugin) => (
-        <li key={plugin.id} className="flex flex-col gap-2 rounded-md border p-3" data-plugin={plugin.id} data-status={plugin.status}>
+        <CollectionCard key={plugin.id} data-plugin={plugin.id} data-status={plugin.status} onActivate={() => onShow(plugin)}>
           <div className="flex items-center justify-between gap-2">
-            <span className={LOOK[plugin.status].name}>{plugin.id}</span>
+            <IdButton plugin={plugin} onShow={onShow} />
             <Badge variant={LOOK[plugin.status].badge}>{plugin.status}</Badge>
           </div>
           <code className="font-mono text-xs break-all text-muted-foreground">{plugin.module}</code>
           <p className="text-sm text-muted-foreground">Registers: {registers(plugin)}</p>
-        </li>
+        </CollectionCard>
       ))}
-    </ul>
+    </CollectionGrid>
   );
 }
 
@@ -83,6 +97,7 @@ export function PluginsTab() {
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState<Status>("all");
   const [view, setView] = useCollectionView("plugins");
+  const detail = useDetail<PluginItem>();
   const all = plugins.data ?? [];
   const shown = all.filter((plugin) => (status === "all" || plugin.status === status) && matchesSearch(search, plugin.id, plugin.module, plugin.status, ...plugin.registries));
   return (
@@ -104,9 +119,25 @@ export function PluginsTab() {
         <p className="text-sm text-muted-foreground">No plugin matches.</p>
       ) : (
         <ScrollPages items={shown} resetKey={`${search}|${status}`}>
-          {(visible) => (view === "list" ? <PluginsTable plugins={visible} /> : <PluginsGrid plugins={visible} />)}
+          {(visible) => (view === "list" ? <PluginsTable plugins={visible} onShow={detail.show} /> : <PluginsGrid plugins={visible} onShow={detail.show} />)}
         </ScrollPages>
       )}
+      <DetailDialog
+        open={detail.shown !== null}
+        onOpenChange={(open) => (open ? undefined : detail.hide())}
+        title={detail.shown?.id ?? ""}
+        badges={detail.shown === null ? undefined : <Badge variant={LOOK[detail.shown.status].badge}>{detail.shown.status}</Badge>}
+        fields={detail.shown === null ? [] : [
+          { label: "Id", value: detail.shown.id, mono: true, copy: true },
+          { label: "Module", value: detail.shown.module, mono: true, copy: true, wide: true },
+          { label: "Version", value: detail.shown.version ?? "–" },
+          { label: "Status", value: detail.shown.status },
+          { label: "Origin", value: detail.shown.origin },
+          { label: "Enabled", value: detail.shown.enabled ? "Yes" : "No" },
+          { label: "Can be disabled", value: detail.shown.canDisable ? "Yes" : "No (it provides a seam the host needs)" },
+          { label: "Registers", value: registers(detail.shown), wide: true },
+        ]}
+      />
     </section>
   );
 }

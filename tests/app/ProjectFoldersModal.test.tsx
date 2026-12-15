@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, spyOn, test } from "bun:test";
 
 // Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load.
-import { cleanup, fireEvent, releaseDom, render, waitFor, within } from "./Dom";
+import { cleanup, fireEvent, releaseDom, render, waitFor, waitUntilGone, within } from "./Dom";
 
 import { App } from "@agent-harness/app/App";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -51,6 +51,27 @@ describe("the Folders modal in a project", () => {
     await waitFor(() => within(dialog).getByRole("button", { name: `Remove ${SHOP}` }));
     expect(within(dialog).getAllByRole("button", { name: /^Remove / })).toHaveLength(1);
     expect(within(dialog).queryByLabelText(/^Access of /)).toBeNull();
+  });
+
+  test.each(["List view", "Grid view"])("%s: a click on a folder opens its detail, the Remove button does not; the header is locked", async (view) => {
+    const ui = await projectPage();
+    fireEvent.click(await waitFor(() => ui.view.container.querySelector<HTMLElement>("[data-slot=folders-chip]")!));
+    const dialog = await waitFor(() => body().getByRole("dialog", { name: "Folders for this project" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: view }));
+    const entry = await waitFor(() => dialog.querySelector<HTMLElement>("[data-folder]")!);
+    expect(dialog.querySelector("[data-slot=scroll-pages]")!.className).toContain("[&_[data-slot=table-header]_th]:sticky");
+    expect(dialog.querySelector("table") !== null).toBe(view === "List view");
+    // the kind line (the branch cell of a table, the badge of a card) is a plain part of the row
+    fireEvent.click(entry.querySelector("td:nth-child(2), span[data-slot=badge]")!);
+    const detail = await waitFor(() => body().getByRole("dialog", { name: "Shop" }));
+    for (const label of ["Name", "Kind", "Path", "Branch", "Remotes"]) {
+      expect(within(detail).getByText(label)).toBeTruthy();
+    }
+    fireEvent.keyDown(detail, { key: "Escape" });
+    await waitUntilGone(() => body().queryByRole("dialog", { name: "Shop" }));
+    // the Remove button is its own: it opens no detail
+    fireEvent.click(within(entry).getByRole("button", { name: `Remove ${SHOP}` }));
+    expect(body().queryByRole("dialog", { name: "Shop" })).toBeNull();
   });
 
   test("Add folder adds the path to the project's folders", async () => {

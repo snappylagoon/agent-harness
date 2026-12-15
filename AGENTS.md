@@ -37,6 +37,7 @@ Entities map camelCase fields to snake_case columns one by one (`packages/storag
 - Cases of one rule go in a table (a Scenario Outline with Examples, or a table-driven test), not in one long scenario each.
 - Do not repeat an assertion that another test already makes. A few lines at the repository or function level beat a long end-to-end scenario when they prove the same thing.
 - When a feature is removed, delete its tests, steps and fixtures (never skip or comment them out).
+- **Run only the golden tests** (`bun run golden`, one tier with `--tier=fast|live|app`, one step with `--only=<id>`; docs/GOLDEN.md) whenever you need to run tests: to verify, check a merge, answer "is it green" or report a result. Do not run the whole `bun test`, a directory sweep or ad-hoc suites for that. The exception is developing a feature: while writing it, run the scoped tests of the files you write or change.
 
 ## Shared constants and ratchet guards
 

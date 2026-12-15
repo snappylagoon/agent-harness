@@ -13,7 +13,7 @@ export const MAX_COST_USD = 1;
 /** A model of the local Ollama server: no AWS login, no cost. */
 export const isLocal = (model: string): boolean => model.startsWith("ollama:");
 /** The model picker's button name for `model` (wildcards): the card name of the hosted model, or the model name of a local one. */
-export const pickerPattern = (model: string): string => (isLocal(model) ? `*${model.slice("ollama:".length).split(":")[0]}*` : "Claude Haiku 5.5");
+export const pickerPattern = (model: string): string => (isLocal(model) ? `*${model.slice("ollama:".length).split(":")[0]}*` : "*Claude Haiku 5.5*");
 
 export type Where = "chat" | "project";
 export type Scenario = {
@@ -32,7 +32,7 @@ export type Scenario = {
 
 const WEATHER = "What is the weather in Lisbon?";
 const WEATHER_NUDGE = "Use your browser-requests skill to answer that from a web page.";
-const WEATHER_ANSWER = [/lisbon|lisboa/i, /\d+\s*(°|º|degrees|celsius|fahrenheit|\bC\b|\bF\b)|sunny|cloud|clear|rain|shower|wind|overcast|fog/i] as const;
+const WEATHER_ANSWER = [/lisbon|lisboa/i, /\d+(\.\d+)?\s*(°|º|degrees|celsius|fahrenheit)/i] as const;
 
 export const SCENARIOS: readonly Scenario[] = [
   { name: "chat weather", where: "chat", ask: WEATHER, nudge: WEATHER_NUDGE, order: ["browser_open", "browser_snapshot"], answer: WEATHER_ANSWER, minUrls: 1 },

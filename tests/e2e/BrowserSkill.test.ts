@@ -37,8 +37,9 @@ describe("what makes a run fail", () => {
   test.each([
     ["a good run", good, answer, 0.02, 0],
     ["no browser call", [call("bash")], answer, 0.02, 2],
-    ["an answer without Lisbon", good, "It is sunny.", 0.02, 1],
+    ["an answer without Lisbon", good, "It is 18 °C and sunny.", 0.02, 1],
     ["an answer without weather", good, "Lisbon is a city.", 0.02, 1],
+    ["an answer with only a source name", good, "Lisbon: see Windy.com and Weather.com", 0.02, 1],
     ["unknown cost", good, answer, null, 1],
     ["cost over the limit", good, answer, MAX_COST_USD, 1],
   ])("%s has %d problem(s)", (_name, calls, text, cost, count) => {
@@ -53,7 +54,7 @@ describe("what makes a run fail", () => {
 
 describe("the model of a run", () => {
   test.each([
-    ["bedrock-eu:eu.anthropic.claude-haiku-5-5", false, "Claude Haiku 5.5"],
+    ["bedrock-eu:eu.anthropic.claude-haiku-5-5", false, "*Claude Haiku 5.5*"],
     ["ollama:qwen3.5:9b", true, "*qwen3.5*"],
   ])("%s is local %s and is picked as %s", (model, local, pattern) => {
     expect(isLocal(model)).toBe(local);

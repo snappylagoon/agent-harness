@@ -21,7 +21,7 @@ import type { ISkillFolderEntry, SkillsFiles } from "@agent-harness/plugin-skill
 import type { PluginOrigin } from "@agent-harness/protocol/wire";
 import { CommandExpansionKind } from "@agent-harness/sessions";
 import type { CommandExpansion, ICommandGate, Session } from "@agent-harness/sessions";
-import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, effectiveCommandSettings, loadSession, sessionConfigOf, toolServerOf } from "@agent-harness/sessions/services";
+import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused, effectiveCommandSettings, SessionAction, loadSession, sessionAccess, sessionConfigOf, toolServerOf } from "@agent-harness/sessions/services";
 import type { SendMessageOutput, SessionEnv } from "@agent-harness/sessions/services";
 import { defaultContentHash, scrubbedContentHash } from "@agent-harness/sessions/services";
 import { existsSync, readFileSync } from "node:fs";
@@ -65,18 +65,18 @@ async function stateFor(host: IHost, env: SessionEnv, session: Session | null, c
   const settings = session === null ? DEFAULT_COMMAND_POLICY : await effectiveCommandSettings(env, session);
   const registered: ICommandSource[] = root.commands.list().map(({ id, entry, owner }) => ({ id, entry, plugin: owner ?? null }));
   const files = session !== null && settings.workspace ? workspaceSources(host, session.id) : [];
-  const access = liveAccess(root);
+  // what the caller may do to the session, decided once by the resolver (it reads the project role), then looked up per command
+  const mayDo = {
+    [CommandRequires.View]: session === null || (await sessionAccess(env, caller, session, SessionAction.View)),
+    [CommandRequires.Run]: session === null || (await sessionAccess(env, caller, session, SessionAction.Run)),
+    [CommandRequires.Admin]: session === null || (await sessionAccess(env, caller, session, SessionAction.Admin)),
+  };
   const may = (requires: CommandRequires): boolean => {
-    if (session === null) {
-      return true;
-    }
     switch (requires) {
       case CommandRequires.View:
-        return access.canView(caller, session);
       case CommandRequires.Run:
-        return access.canRun(caller, session);
       case CommandRequires.Admin:
-        return access.canAdmin(caller, session);
+        return mayDo[requires];
       default:
         return assertNever(requires, "command requirement");
     }

@@ -13,7 +13,9 @@ import type { TurnView } from "../../feed/TurnView";
 import { taskLine } from "../sidebar/Agents";
 import type { DelegateItem } from "../sidebar/Agents";
 import { useOfferings } from "../models/Offerings";
+import { MAX_GRID_CELLS, skippedMessage } from "../layout/SplitGrid";
 import { openSessionsBeside } from "../layout/useDockKeys";
+import { notifyInfo } from "../../lib/Toast";
 import { openSession } from "../sessions/BackButton";
 import { useFlag } from "../settings/Flags";
 import { MarkIcon } from "../subagents/StateBadge";
@@ -98,8 +100,15 @@ function useModelName(address: string | null): string | null {
 
 /** With the dock on: open sessions as panes beside the lead. */
 function OpenBeside({ name, sessionIds }: { readonly name: string; readonly sessionIds: readonly string[] }): ReactNode {
+  const left = skippedMessage(Math.max(0, new Set(sessionIds).size - MAX_GRID_CELLS));
+  const open = (): void => {
+    if (left !== null) {
+      notifyInfo(left);
+    }
+    openSessionsBeside(sessionIds);
+  };
   return (
-    <button type="button" aria-label={`Open ${name} beside the lead`} title="Open beside the lead" onClick={() => openSessionsBeside(sessionIds)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
+    <button type="button" aria-label={`Open ${name} beside the lead`} title={left === null ? "Open beside the lead" : `Open beside the lead (the first ${MAX_GRID_CELLS} only)`} onClick={open} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground">
       <Columns2Icon aria-hidden className="size-3.5" />
     </button>
   );

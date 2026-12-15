@@ -1077,7 +1077,7 @@ export interface IHost {
   /** `skills.put`: write a user-owned skill (SKILL.md and its text files); recorded in the history. A skill of another origin is refused. */
   putSkill(input: Parameters<typeof putSkill>[1]): ReturnType<typeof putSkill>;
   /** One tool in full: the JSON Schemas of its input and, when it declares one, its result; `tool_not_found` when none is mounted by that name. */
-  getTool(name: string): ToolDetailed;
+  getTool(name: string): Promise<ToolDetailed>;
   /** The tools mounted, and for a session which it has enabled. */
   listTools(input: { readonly caller: AiCaller; readonly sessionId?: string | null }): Promise<{ readonly items: readonly ToolListed[] }>;
   /** `tool_groups.list`: the derived and the custom tool groups, each resolved against the live registry (for a session, how many of its tools are enabled). */
@@ -3051,7 +3051,7 @@ class Host implements IHost {
     return putSkill(this, input);
   }
 
-  getTool(name: string): ToolDetailed {
+  getTool(name: string): Promise<ToolDetailed> {
     return getTool(this, name);
   }
 

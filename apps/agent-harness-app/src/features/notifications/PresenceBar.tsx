@@ -26,10 +26,10 @@ export function PresenceBar({ sessionId }: { readonly sessionId: string }) {
     return null;
   }
   const typing = people.filter((one) => one.typing);
-  const typingText = typing.length === 0 ? null : typing.length === 1 ? engine.t("app.presence.typing", { name: typing[0]!.personId }) : engine.t("app.presence.typingMany", { count: typing.length });
+  const typingText = typing.length === 0 ? null : typing.length === 1 ? engine.t("app.notifications.presenceTyping", { name: typing[0]!.personId }) : engine.t("app.notifications.presenceTypingMany", { count: typing.length });
   return (
     <div data-testid="presence-bar" className="presence-bar flex h-(--chrome-control-height) min-w-0 shrink items-center gap-2 overflow-hidden whitespace-nowrap text-xs text-muted-foreground">
-      <ul aria-label={engine.t("app.presence.viewers", { count: people.length })} className="flex shrink-0 items-center -space-x-1">
+      <ul aria-label={engine.t("app.notifications.presenceViewers", { count: people.length })} className="flex shrink-0 items-center -space-x-1">
         {people.slice(0, SHOWN).map((one) => (
           <li key={one.personId} title={one.personId} className="flex size-6 items-center justify-center rounded-full border bg-muted text-[10px] font-medium text-foreground">
             {initialsOf(one.personId)}

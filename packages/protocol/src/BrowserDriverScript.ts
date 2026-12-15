@@ -2,12 +2,10 @@
 import { z } from "zod";
 import { fromWire, toWire } from "./case/Case";
 import { BROWSER_CONTROLLER_LIMITS, BrowserRefusalCode, BrowserUncertainCode } from "./BrowserAutomation";
-import { BROWSER_DRIVER_TEXT_KINDS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "./BrowserDriverCodes";
+import { EngineCapability, BROWSER_DRIVER_TEXT_KINDS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "./BrowserDriverCodes";
+export { EngineCapability, ENGINE_CAPABILITIES_BY_PLATFORM, BrowserOwnerPlatform, BrowserOwnerTransport, BrowserWatchdogKind, browserOwnerPlatform, type EngineCapabilities } from "./BrowserDriverCodes";
 export { BROWSER_DRIVER_BRIDGE_VERSION, BROWSER_DRIVER_CODE_STATUS, BROWSER_DRIVER_GLOBAL_KEY, BROWSER_DRIVER_INIT_GLOBAL, BROWSER_DRIVER_LIMITS, BROWSER_DRIVER_TEXT_KINDS, BrowserDriverCommand, BROWSER_DRIVER_TEXT_MAX_CHARS, BrowserDriverActionKind, BrowserDriverResultCode, BrowserDriverStatus } from "./BrowserDriverCodes";
 
-export const EngineCapability = { TrustedInput: "trusted_input", AxTree: "ax_tree", CrossOriginFrames: "cross_origin_frames", NetworkObserve: "network_observe", Dialogs: "dialogs", Downloads: "downloads", FileUpload: "file_upload", Screenshot: "screenshot" } as const;
-export type EngineCapability = typeof EngineCapability[keyof typeof EngineCapability];
-export type EngineCapabilities = Readonly<Record<EngineCapability, boolean>>;
 export const EngineCapabilitiesWireSchema = z.strictObject(Object.fromEntries(Object.values(EngineCapability).map(flag => [flag, z.boolean()])) as Record<EngineCapability, z.ZodBoolean>);
 
 export type BrowserDriverReceiptCode = { readonly kind: typeof BrowserDriverStatus.Refused; readonly code: typeof BrowserRefusalCode[keyof typeof BrowserRefusalCode] } | { readonly kind: typeof BrowserDriverStatus.Uncertain; readonly code: typeof BrowserUncertainCode[keyof typeof BrowserUncertainCode] };

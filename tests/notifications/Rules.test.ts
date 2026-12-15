@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { EventType } from "@agent-harness/event-bus";
-import { matchRules } from "@agent-harness/notifications";
-import { busEvent, ended, waiting } from "./Support";
+import { matchRules, type RecipientContext, resolveRecipients, LOCAL_PERSON_ID } from "@agent-harness/notifications";
+import { busEvent, ended, issueEvent, waiting } from "./Support";
 
 describe("the rules table", () => {
   const cases = [
@@ -13,12 +13,45 @@ describe("the rules table", () => {
     ["turn cancelled", busEvent(EventType.TurnCancelled, { session_id: "s1", turn_id: "t1", state: "canceled" }), NotificationKind.TurnFailed, "s1"],
   ] as const;
   test.each(cases)("%s", (_name, event, kind, subject) => {
-    expect(matchRules(event)).toEqual({ kind, title: NOTIFICATION_TITLES[kind], sessionId: "s1", subject });
+    expect(matchRules(event)).toMatchObject({ kind, title: NOTIFICATION_TITLES[kind], sessionId: "s1", subject });
   });
 
   test("a self-edit approval request notifies, keyed by its approval id, for no session", () => {
     const event = { ...busEvent(EventType.SelfEditApprovalRequested, { approval_id: "ap1" }), subject: null };
-    expect(matchRules(event)).toEqual({ kind: NotificationKind.SelfEditApproval, title: NOTIFICATION_TITLES[NotificationKind.SelfEditApproval], sessionId: null, subject: "ap1" });
+    expect(matchRules(event)).toMatchObject({ kind: NotificationKind.SelfEditApproval, title: NOTIFICATION_TITLES[NotificationKind.SelfEditApproval], sessionId: null, subject: "ap1" });
+  });
+
+  const assigned = (kind: string, actor: string | null) =>
+    issueEvent(EventType.IssueAssigned, { issue_id: "i1", project_id: "p1", assignee_kind: kind, assignee_ref: "bob", ...(actor === null ? {} : { actor_id: actor }) });
+  const commented = (actor: string) => issueEvent(EventType.IssueCommented, { issue_id: "i1", project_id: "p1", actor_id: actor });
+  const ctx: RecipientContext = {
+    ownerOf: async (sessionId) => (sessionId === "s1" ? "alice" : null),
+    eligibleApproversOf: async () => ["alice", "carol"],
+    issueOf: async () => ({ assigneeKind: "person", assigneeRef: "bob", createdBy: "alice" }),
+  };
+  const people: [string, ReturnType<typeof waiting>, RecipientContext, string[]][] = [
+    ["turn finished -> the owner", ended("completed"), ctx, ["alice"]],
+    ["turn finished, unknown owner -> the local person", ended("completed", "s2"), ctx, [LOCAL_PERSON_ID]],
+    ["turn finished, no context -> the local person", ended("completed"), {}, [LOCAL_PERSON_ID]],
+    ["question -> the owner", waiting("question", "q1"), ctx, ["alice"]],
+    ["approval -> the eligible approvers", waiting("approval", "a1"), ctx, ["alice", "carol"]],
+    ["approval, no context -> the local person", waiting("approval", "a1"), {}, [LOCAL_PERSON_ID]],
+    ["issue assigned to a person -> the assignee", assigned("person", "alice"), ctx, ["bob"]],
+    ["issue assigned by the assignee -> nobody", assigned("person", "bob"), ctx, []],
+    ["issue comment by the creator -> the assignee", commented("alice"), ctx, ["bob"]],
+    ["issue comment by the assignee -> the creator", commented("bob"), ctx, ["alice"]],
+    ["issue comment by a third person -> assignee and creator", commented("dave"), ctx, ["bob", "alice"]],
+    ["issue comment, no issue known -> nobody", commented("dave"), {}, []],
+  ];
+  test.each(people)("recipient resolution table: %s", async (_name, event, context, expected) => {
+    const match = matchRules(event);
+    expect(match).not.toBeNull();
+    expect(await resolveRecipients(match as NonNullable<typeof match>, event, context)).toEqual(expected);
+  });
+
+  test("an issue assigned to an agent notifies nobody and an issue event has no session", () => {
+    expect(matchRules(assigned("agent", "alice"))).toBeNull();
+    expect(matchRules(assigned("person", "alice"))).toMatchObject({ kind: NotificationKind.IssueAssigned, sessionId: null, subject: "i1" });
   });
 
   const none = [

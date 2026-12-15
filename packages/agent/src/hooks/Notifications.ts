@@ -13,6 +13,8 @@ export const NotificationKind = {
   TurnFailed: "turn_failed",
   SelfEditApproval: "self_edit_approval",
   EventsLost: "events_lost",
+  IssueAssigned: "issue_assigned",
+  IssueCommented: "issue_commented",
 } as const;
 export type NotificationKind = (typeof NotificationKind)[keyof typeof NotificationKind];
 
@@ -24,6 +26,8 @@ export const NOTIFICATION_TITLES: Readonly<Record<NotificationKind, string>> = {
   [NotificationKind.TurnFailed]: "Turn failed",
   [NotificationKind.SelfEditApproval]: "Self-edit approval needed",
   [NotificationKind.EventsLost]: "Events were lost",
+  [NotificationKind.IssueAssigned]: "Issue assigned to you",
+  [NotificationKind.IssueCommented]: "New comment on an issue",
 };
 
 /** The request metadata a sub-agent's session sets: its lead's session, so a notification can say where to route it. */

@@ -38,6 +38,12 @@ export function eventInHostTenant(host: Pick<OpsHost, "tenant">, event: BusEvent
 export async function mayReceive(host: OpsHost, caller: AiCaller, event: BusEvent): Promise<boolean> {
   if (!eventInHostTenant(host, event)) return false;
   const sessionId = event.data["session_id"];
+  // a notification is for one person (`recipient_id`): nobody else is told, an operator included; checked before the session view.
+  // An old event with no `recipient_id` keeps the session rule below.
+  const recipient = event.data["recipient_id"];
+  if ((event.type === EventType.NotificationCreated || event.type === EventType.NotificationSeen) && typeof recipient === "string" && recipient !== "") {
+    return recipient === caller.id;
+  }
   if (event.type === EventType.SessionDeleted) {
     if (typeof sessionId !== "string" || sessionId === "") return false;
     if (event.data["owner_id"] === caller.id) return true;

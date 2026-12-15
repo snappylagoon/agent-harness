@@ -10,7 +10,12 @@
 use super::{
     automation_cleanup::{self, Completion, CompletionState, PageCleanup},
     automation_contract::{Action, Identity, Request},
-    automation_relay, windows,
+    automation_relay,
+    driver::{
+        step, Disposal, EngineFault, OperationEvent, OperationState, Outcome, Page, Phase,
+        Visibility,
+    },
+    windows,
 };
 use ::windows::core::HSTRING;
 use base64::Engine;
@@ -50,11 +55,6 @@ enum Control {
     Takeover { instance_id: String },
     Reset,
 }
-enum Page {
-    Loading(u64),
-    Ready(u64),
-    Revoked,
-}
 #[derive(Clone)]
 struct Element {
     backend: i64,
@@ -64,11 +64,6 @@ struct Element {
 struct Snapshot {
     id: String,
     refs: BTreeMap<String, Element>,
-}
-enum Visibility {
-    Unshown,
-    Shown,
-    Occluded,
 }
 struct Pane {
     identity: Identity,
@@ -86,12 +81,6 @@ struct Pane {
     disposal: Cell<Disposal>,
     app: Option<tauri::AppHandle>,
     denied_navigation: Cell<u64>,
-}
-#[derive(Clone, Copy)]
-enum Disposal {
-    Open,
-    Pending,
-    Settled,
 }
 enum Claim {
     Prepared(Request),
@@ -114,10 +103,7 @@ fn document(identity: &Identity, epoch: u64) -> String {
     )
 }
 fn epoch(p: &Pane) -> Option<u64> {
-    match *p.page.borrow() {
-        Page::Ready(n) => Some(n),
-        _ => None,
-    }
+    p.page.borrow().epoch()
 }
 fn store(request: Request, app: Option<tauri::AppHandle>) -> Result<Value, String> {
     request
@@ -443,11 +429,6 @@ struct Completed {
     receipt: Value,
     png: Option<super::automation_capture::CaptureBytes>,
 }
-enum Phase {
-    Reserved,
-    Dispatched,
-    Done,
-}
 #[derive(Clone, Copy)]
 enum AuthoritySource {
     RetainedParent,
@@ -526,11 +507,14 @@ impl Operation {
         }
     }
     fn fail(&self, code: &str) {
-        if matches!(*self.phase.borrow(), Phase::Dispatched) {
-            self.finish(
-                json!({"kind":"uncertain","code":"mutation_outcome_unknown"}),
-                None,
-            );
+        let state = OperationState {
+            phase: *self.phase.borrow(),
+            read_only: false,
+        };
+        if let (_, Outcome::Uncertain(unknown)) =
+            step(state, OperationEvent::EngineFault(EngineFault::Crashed))
+        {
+            self.finish(json!({"kind":"uncertain","code":unknown}), None);
         } else {
             let mut receipt = json!({"kind":"refused","code":code});
             if code == "stale_page" {

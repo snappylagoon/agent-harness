@@ -4,7 +4,7 @@ import { aiPermissionSettingsNarrowed } from "@agent-harness/agent";
 import { withLayerPermissions } from "@agent-harness/sessions/Runtime";
 import type { SessionConfig } from "@agent-harness/sessions/records/Settings";
 
-// The permissions a session's settings choose (the composer's Full access, Accept edits, Approve for me) are laid over the agent's own, so the choice widens what the
+// The permissions a session's settings choose (the composer's Full access and Auto decide, or an older client's edit-tool allow rules) are laid over the agent's own, so the choice widens what the
 // agent asks; before that the agent's mode was a ceiling and the turn failed with `permissions_not_allowed`.
 
 const layer = (permissions: Record<string, unknown>): SessionConfig => ({ agent: { permissions } }) as SessionConfig;
@@ -17,8 +17,8 @@ describe("withLayerPermissions", () => {
 
   test.each([
     ["Full access over a manual agent", { mode: "bypass_permissions", allow: [] }, { mode: "bypass_permissions", allow: [] }],
-    ["Approve for me over a manual agent", { mode: "auto", allow: [] }, { mode: "auto", allow: [] }],
-    ["Accept edits over a manual agent", { mode: "manual", allow: ["write_file", "edit_file", "move_file"] }, { mode: "manual", allow: ["write_file", "edit_file", "move_file"] }],
+    ["Auto decide over a manual agent", { mode: "auto", allow: [] }, { mode: "auto", allow: [] }],
+    ["edit-tool allow rules over a manual agent", { mode: "manual", allow: ["write_file", "edit_file", "move_file"] }, { mode: "manual", allow: ["write_file", "edit_file", "move_file"] }],
   ])("%s", (_name, chosen, expected) => {
     expect(permissionsOf({}, layer(chosen))).toEqual(expected);
   });

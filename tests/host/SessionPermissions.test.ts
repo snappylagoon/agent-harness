@@ -11,7 +11,7 @@ import type { IAccessPolicy } from "@agent-harness/sessions/Access";
 import { quietChat } from "./QuietChat";
 import { FILES } from "../support/FileTools";
 
-// What a session's own permissions (the composer's choices) do to a turn that writes a file: Ask for approval holds it, Accept edits and Full access let it run.
+// What a session's own permissions (the composer's choices) do to a turn that writes a file: manual holds it, a manual session with edit-tool allow rules (the retired Accept edits, still honoured) and Full access let it run.
 // The session's settings used to reach the loop only as a request, so a choice wider than the agent's own mode failed the turn (`permissions_not_allowed`).
 
 const operator = AiCallerSchema.parse({ id: "ann" });
@@ -101,7 +101,7 @@ describe("a session's permissions", () => {
   });
 
   test.each([
-    ["Accept edits", { agent: { permissions: { mode: "manual", allow: ["write_file", "edit_file", "move_file"] } } }],
+    ["manual with edit-tool allow rules", { agent: { permissions: { mode: "manual", allow: ["write_file", "edit_file", "move_file"] } } }],
     ["Full access", { agent: { permissions: { mode: "bypass_permissions", allow: [] } } }],
   ])("%s lets the write run without asking", async (_name, config) => {
     const { host, dir } = await open();

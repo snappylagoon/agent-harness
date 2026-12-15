@@ -98,7 +98,7 @@ const union = (a: readonly string[] | undefined, b: readonly string[] | undefine
 
 /**
  * The agent's own settings with the permissions of the session's settings (its type's layer with its own over it) laid over them: the mode and the allow rules are
- * the layer's when it sets them, so a person who chose Full access or Accept edits for a session (an operator's right: `widenings`) really widens what the agent asks,
+ * the layer's when it sets them, so a person who chose Full access or Auto decide for a session (an operator's right: `widenings`) really widens what the agent asks,
  * while the deny rules, the ask rules and the denied commands of the agent and of the layer are both kept. A turn's request is then narrowed against the result, so a
  * call can only go stricter. Without this the agent's own mode is a ceiling the session can never leave, and its choice fails the turn (`permissions_not_allowed`).
  */

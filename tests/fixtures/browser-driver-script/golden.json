@@ -1,0 +1,183 @@
+{
+  "snapshot_request": {
+    "max_nodes": 500,
+    "max_text_chars": 20000,
+    "interactive_only": true,
+    "scope_ref": null
+  },
+  "snapshot_request_scoped": {
+    "max_nodes": 50,
+    "max_text_chars": 2000,
+    "interactive_only": false,
+    "scope_ref": "e12"
+  },
+  "act_requests": [
+    {
+      "kind": "click",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": {
+        "x": 4.5,
+        "y": 8
+      }
+    },
+    {
+      "kind": "hover",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "type",
+      "ref": "e7",
+      "text": "hello",
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "fill",
+      "ref": "e7",
+      "text": "hello",
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "select",
+      "ref": "e7",
+      "text": "option-1",
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "check",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "press",
+      "ref": "e7",
+      "text": "Enter",
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "scroll",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "drag",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "upload",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "focus",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    },
+    {
+      "kind": "wait",
+      "ref": "e7",
+      "text": null,
+      "deadline_ms": 5000,
+      "interior": null
+    }
+  ],
+  "results": [
+    {
+      "status": "ok",
+      "mutated": true
+    },
+    {
+      "status": "ok",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "stale_element",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "not_found",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "detached",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "not_visible",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "not_enabled",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "occluded",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "not_stable",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "unsupported_kind",
+      "mutated": false
+    },
+    {
+      "status": "refused",
+      "code": "invalid_request",
+      "mutated": false
+    },
+    {
+      "status": "uncertain",
+      "code": "timeout",
+      "mutated": true
+    },
+    {
+      "status": "uncertain",
+      "code": "outcome_unknown",
+      "mutated": true
+    },
+    {
+      "status": "uncertain",
+      "code": "cancelled",
+      "mutated": true
+    }
+  ],
+  "capabilities": {
+    "trusted_input": false,
+    "ax_tree": true,
+    "cross_origin_frames": false,
+    "network_observe": false,
+    "dialogs": false,
+    "downloads": false,
+    "file_upload": false,
+    "screenshot": true
+  }
+}

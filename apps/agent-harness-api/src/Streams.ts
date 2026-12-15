@@ -1,4 +1,5 @@
 import type { AiCaller } from "@agent-harness/core";
+import { canViewSession } from "@agent-harness/host";
 import type { DomainChange, IHost } from "@agent-harness/host";
 import { METHODS, toWire, WireErrorCode } from "@agent-harness/protocol";
 import type { MethodDef } from "@agent-harness/protocol";
@@ -67,7 +68,7 @@ export async function* hostEvents(host: IHost, signal: AbortSignal | undefined):
 export async function canSee(host: IHost, caller: AiCaller, sessionId: string): Promise<boolean> {
   return await host.withEnv(async (env) => {
     const session = await env.uow.sessions.get(sessionId);
-    return session !== null && session.tenant === host.tenant && env.access.canView(caller, session);
+    return session !== null && (await canViewSession(host, env, caller, session));
   });
 }
 

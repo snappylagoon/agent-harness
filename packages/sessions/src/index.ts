@@ -53,6 +53,7 @@ export * from "./automation/Records";
 export type { IAutomationRunRepository, IAutomationGrantRepository, IAutomationArtifactRepository } from "./repositories/AutomationRuns";
 export type { ISessionMemoryLabelRepository } from "./repositories/MemoryLabels";
 export type { ISessionQueueLeaseRepository } from "./repositories/QueueLeases";
+export type { ITurnActionRepository } from "./repositories/TurnActions";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./repositories/DocumentVersions";
 export type { ISessionAgentRepository } from "./repositories/SessionAgents";
 export type { ISessionViewRepository } from "./repositories/SessionViews";

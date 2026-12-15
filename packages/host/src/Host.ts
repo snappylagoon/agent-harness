@@ -89,6 +89,7 @@ import {
   hostListProjectRepos,
   hostListProjectWorkspaces,
   hostListProjectSummaries,
+  hostListSharedFolders,
   hostListProjects,
   hostRedetectProjectRepo,
   hostRemoveProject,
@@ -267,6 +268,7 @@ import {
   type ReadSessionMemoryOutput,
   type TagSessionMemoriesOutput,
   type ProjectSummary,
+  type SharedFolder,
   type ProjectView,
   type UpdateProjectInput,
   type CancelJobInput,
@@ -855,6 +857,8 @@ export interface IHost {
   listProjects(input: ProjectCaller): Promise<Project[]>;
   /** One summary per project the caller may view: its repos, its chats' counts and its last activity, in one call. */
   listProjectSummaries(input: ProjectCaller): Promise<ProjectSummary[]>;
+  /** The folders two or more projects the caller may view hold as a repo; `excludeProjectId` leaves out the ones that project holds. */
+  listSharedFolders(input: ProjectCaller & { readonly excludeProjectId?: string }): Promise<SharedFolder[]>;
   /** Rename or pin the kind; `expectedUpdatedAt` is the compare-and-set token (`project_conflict`). */
   updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView>;
   /** Make an issue (the app's task) on a project's board, or on a chat's (the chat's project). Committed; `issue_invalid`, `project_not_found`, `project_forbidden`. */
@@ -2443,6 +2447,10 @@ class Host implements IHost {
 
   listProjectSummaries(input: ProjectCaller): Promise<ProjectSummary[]> {
     return hostListProjectSummaries(this, input);
+  }
+
+  listSharedFolders(input: ProjectCaller & { readonly excludeProjectId?: string }): Promise<SharedFolder[]> {
+    return hostListSharedFolders(this, input);
   }
 
   updateProject(input: ProjectCaller & UpdateProjectInput & { readonly projectId: string }): Promise<ProjectView> {

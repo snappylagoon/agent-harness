@@ -252,6 +252,22 @@ export function createProjects(context: DemoContext): DemoProjects {
       people.delete(project.id);
       return {};
     },
+    "projects.folders.shared": (params) => {
+      const { excludeProjectId } = params as { excludeProjectId?: string };
+      const excluded = excludeProjectId === undefined ? undefined : find(excludeProjectId).id;
+      const groups = new Map<string, { path: string; projects: Map<string, string> }>();
+      for (const project of projects) {
+        for (const repo of project.repos) {
+          const group = groups.get(keyOf(repo.path)) ?? { path: repo.path, projects: new Map() };
+          group.projects.set(project.id, project.name);
+          groups.set(keyOf(repo.path), group);
+        }
+      }
+      const items = [...groups.values()]
+        .filter((group) => group.projects.size >= 2 && (excluded === undefined || !group.projects.has(excluded)))
+        .map((group) => ({ path: group.path, projects: [...group.projects].map(([id, name]) => ({ id, name })) }));
+      return { items, nextCursor: null };
+    },
     "projects.repos.list": (params) => ({ items: find((params as { projectId: string }).projectId).repos.map((repo) => ({ ...repo })), nextCursor: null }),
     "projects.repos.add": (params) => {
       const { projectId, path, url, name } = params as { projectId: string; path?: string; url?: string; name?: string };

@@ -178,6 +178,25 @@ const reposLs: Command = {
   },
 };
 
+type SharedFolderRow = { path: string; projects: readonly { id: string; name: string }[] };
+const sharedTable = (folders: readonly SharedFolderRow[]): string => orNone(renderTable(["path", "projects"], folders.map((f) => [f.path, f.projects.map((p) => p.name).join(", ")])), folders.length, "shared folders");
+
+const foldersShared: Command = {
+  path: ["projects", "folders", "shared"],
+  summary: "Folders that two or more projects share",
+  usage: "[--exclude <project>]",
+  min: 0,
+  max: 0,
+  client: true,
+  flags: [flag("exclude", "string", "Leave out the folders this project already holds", { value: "<project>" })],
+  examples: ["agha projects folders shared", "agha projects folders shared --exclude shop"],
+  async run(ctx) {
+    const exclude = ctx.flags.string("exclude");
+    const page = await ctx.client.projects.folders.shared({ ...(exclude === undefined ? {} : { excludeProjectId: exclude }) });
+    ctx.print(page, () => sharedTable(page.items));
+  },
+};
+
 const reposAdd: Command = {
   path: ["projects", "repos", "add"],
   summary: "Add a repo to a project: link a folder, or clone a url (https://, ssh://, user@host:path, or --clone) into the project's repos folder",
@@ -346,4 +365,4 @@ const workspacesRm: Command = {
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { LanguageId as L, ViewerKind, resolveViewer } from "@agent-harness/app/features/viewer/Registry";
 
 describe("the viewer registry", () => {
-  test.each<[string, string, string]>([
+  test.each<[string, ViewerKind, L]>([
     ["a.js", ViewerKind.Text, L.Javascript],
     ["a.mjs", ViewerKind.Text, L.Javascript],
     ["a.cjs", ViewerKind.Text, L.Javascript],

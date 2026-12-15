@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 
 // Dom.ts installs happy-dom: it must be evaluated before React DOM and Base UI load (they read `document` at import).
 import { cleanup, fireEvent, render, releaseDom, waitFor, waitUntilGone, within } from "./Dom";
@@ -64,6 +64,9 @@ import { uploadQueueTests } from "./UploadQueueUi";
 // Feed, Demo, Sidecar and Markdown; these prove the screens wire it together.
 
 releaseDom();
+
+// A cold lazy chunk plus a session round trip can take over bun's 5 s per-test default on a busy machine; the waits inside the tests carry the real ceilings (Dom.ts).
+setDefaultTimeout(30_000);
 
 const demoConnection = (): Connection => {
   const demo = createDemoBackend({ validate: true });

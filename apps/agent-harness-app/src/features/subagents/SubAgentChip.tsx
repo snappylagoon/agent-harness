@@ -1,5 +1,5 @@
 import { ArchiveIcon } from "lucide-react";
-import { Suspense, lazy, useEffect } from "react";
+import { Suspense, lazy, useEffect, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -38,6 +38,8 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   const found = useSubAgents(sessionId);
   const open = useSubAgentMenuOpen();
   const count = found.children.length;
+  // A row or a badge that navigates closes the menu: the page it opens owns the focus (a pane the chip is not in), so the popover must not give it back to the chip, which would refocus this pane and take the tab over.
+  const navigated = useRef(false);
   // With none, the chip is not there: forget a request to open it, so the first sub-agent does not arrive with the menu open.
   useEffect(() => {
     if (found.loaded && count === 0 && found.archived.length === 0) {
@@ -56,16 +58,16 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
     );
   }
   return (
-    <Popover open={open} onOpenChange={(next) => (next ? openSubAgentMenu() : closeSubAgentMenu())}>
+    <Popover open={open} onOpenChange={(next) => { navigated.current = false; if (next) openSubAgentMenu(); else closeSubAgentMenu(); }}>
       <PopoverTrigger
         render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state.state} className={toneOf(found.state)} />}>
         <MarkIcon mark={markOf(found.state)} />
         {countLabel(count)}
         <span className="sr-only">{`, ${labelOf(found.state)}`}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents">
+      <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents" finalFocus={() => !navigated.current}>
         <Suspense fallback={null}>
-          <SubAgentMenu sessionId={sessionId} found={found} onNavigate={closeSubAgentMenu} />
+          <SubAgentMenu sessionId={sessionId} found={found} onNavigate={() => { navigated.current = true; closeSubAgentMenu(); }} />
         </Suspense>
       </PopoverContent>
     </Popover>

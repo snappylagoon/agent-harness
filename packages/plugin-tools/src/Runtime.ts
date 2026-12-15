@@ -1,3 +1,5 @@
+import type { AsyncLocalStorage } from "node:async_hooks";
+
 import type { Context, IToolCall, IToolEntry } from "@agent-harness/kernel";
 
 import { AiToolInvocationSchema, aiToolListEverything, aiToolListOf } from "@agent-harness/agent/tools/Contract";
@@ -61,4 +63,17 @@ export async function registerRuntime(
     ids.push(id);
   }
   return ids;
+}
+
+/** `runtime`, with each call run in the scope of its conversation id (what `open` reads to find the turn's unit). */
+export function inConversation(runtime: IAiToolRuntime, scope: AsyncLocalStorage<string | null | undefined>): IAiToolRuntime {
+  return {
+    ...(runtime.name === undefined ? {} : { name: runtime.name }),
+    ...(runtime.offersOwn === undefined ? {} : { offersOwn: runtime.offersOwn }),
+    tools: (enabled) => runtime.tools(enabled),
+    invoke: (call) => scope.run(call.conversationId, () => runtime.invoke(call)),
+    ...(runtime.unasked === undefined ? {} : { unasked: (call) => runtime.unasked!(call) }),
+    ...(runtime.open === undefined ? {} : { open: () => runtime.open!() }),
+    ...(runtime.aclose === undefined ? {} : { aclose: () => runtime.aclose!() }),
+  };
 }

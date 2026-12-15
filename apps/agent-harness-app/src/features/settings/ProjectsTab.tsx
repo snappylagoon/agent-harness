@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { FolderOpenIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
@@ -19,8 +19,12 @@ import { notifySuccess } from "../../lib/Toast";
 import { native } from "../../native/Native";
 import { matchesSearch } from "./Collection";
 import { CollectionToolbar, useCollectionView } from "./CollectionToolbar";
-import { branchLine, forgeName, KIND_LABEL, NO_PROJECT_STORE, projectsNotConfigured, REPO_KIND_LABEL, remoteLine, type ProjectView, type RepoView } from "./Projects";
+import { branchLine, KIND_LABEL, NO_PROJECT_STORE, projectsNotConfigured, REPO_KIND_LABEL, type ProjectView, type RepoView } from "./Projects";
+import { RemoteList } from "./RepoDetail";
 import { ScrollPages } from "./ScrollPages";
+import { CollectionCard, CollectionGrid } from "./CollectionGrid";
+import { DetailDialog } from "../inspect/DetailDialog";
+import { useDetail } from "../inspect/useDetail";
 
 // The Projects tab of the settings screen (docs/APP.md, "Projects"): the projects, each with a folder of its own and one or many repos. A repo is a folder
 // the project links (it stays where it is: the app never moves, copies or deletes it) and shows what git found there: branch, remotes and the forge each remote is on.
@@ -174,20 +178,7 @@ function RepoRow({ repo, busy, onRedetect, onRemove }: { repo: RepoView; busy: b
       </TableCell>
       <TableCell className="align-top"><Badge variant={repo.kind === "git" ? "secondary" : "outline"}>{REPO_KIND_LABEL[repo.kind]}</Badge></TableCell>
       <TableCell className="align-top text-xs" data-cell="branch">{branch ?? "–"}</TableCell>
-      <TableCell className="align-top whitespace-normal text-xs" data-cell="remotes">
-        {repo.detected === null || repo.detected.remotes.length === 0 ? (
-          "–"
-        ) : (
-          <ul className="flex flex-col gap-1">
-            {repo.detected.remotes.map((remote) => (
-              <li key={remote.name} className="flex flex-wrap items-center gap-1">
-                <span className="font-mono">{remoteLine({ ...remote, forge: null })}</span>
-                {remote.forge === null ? null : <Badge variant="outline">{forgeName(remote.forge)}</Badge>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </TableCell>
+      <TableCell className="align-top whitespace-normal text-xs" data-cell="remotes"><RemoteList repo={repo} /></TableCell>
       <TableCell className="text-right align-top whitespace-nowrap">
         <Button type="button" size="sm" variant="outline" aria-label={`Redetect ${repo.name}`} disabled={busy} onClick={onRedetect}>
           <RefreshCwIcon aria-hidden="true" data-icon="inline-start" />
@@ -249,32 +240,73 @@ export function ProjectRepos({ projectId }: { projectId: string }) {
   );
 }
 
-function ProjectCard({ project, busy, onRemove }: { project: ProjectView; busy: boolean; onRemove: () => void }) {
-  // `?tab=projects&project=<id>` (the sidebar's project settings button) opens this project's repos and brings it into view.
-  const wanted = hashParam("project") === project.id;
-  const [open, setOpen] = useState(wanted);
-  const card = useRef<HTMLLIElement>(null);
-  useEffect(() => {
-    if (wanted) {
-      card.current?.scrollIntoView?.({ block: "nearest" });
-    }
-  }, [wanted]);
+type Show = (project: ProjectView) => void;
+type Act = { readonly show: Show; readonly remove: (project: ProjectView) => void; readonly busy: boolean; readonly repoCount: (project: ProjectView) => string };
+
+/** The name as the one tab stop of its row or card: Enter opens the detail (with the repos), as a click on the rest of the row does. */
+function NameButton({ project, onShow }: { project: ProjectView; onShow: Show }) {
   return (
-    <li ref={card} className="rounded-md border p-3" data-project={project.name} data-kind={project.kind}>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-sm font-medium">{project.name}</span>
-        <Badge variant={project.kind === "coding" ? "secondary" : "outline"}>{KIND_LABEL[project.kind]}</Badge>
-        <code className="min-w-0 flex-1 font-mono text-xs break-all">{project.rootPath}</code>
-        <Button type="button" size="sm" variant="outline" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} repos of ${project.name}`} onClick={() => setOpen(!open)}>
-          Repos
-        </Button>
-        <Button type="button" size="sm" variant="outline" aria-label={`Remove project ${project.name}`} disabled={busy} onClick={onRemove}>
-          <Trash2Icon aria-hidden="true" data-icon="inline-start" />
-          Remove project
-        </Button>
-      </div>
-      {open ? <ProjectRepos projectId={project.id} /> : null}
-    </li>
+    <button type="button" className="min-w-0 text-left text-sm font-medium break-words hover:underline focus-visible:underline focus-visible:outline-none" onClick={() => onShow(project)}>
+      {project.name}
+    </button>
+  );
+}
+
+function KindBadge({ project }: { project: ProjectView }) {
+  return <Badge variant={project.kind === "coding" ? "secondary" : "outline"}>{KIND_LABEL[project.kind]}</Badge>;
+}
+
+function RemoveProjectButton({ project, act }: { project: ProjectView; act: Act }) {
+  return (
+    <Button type="button" size="sm" variant="outline" aria-label={`Remove project ${project.name}`} disabled={act.busy} onClick={() => act.remove(project)}>
+      <Trash2Icon aria-hidden="true" data-icon="inline-start" />
+      Remove project
+    </Button>
+  );
+}
+
+function ProjectsTable({ projects, act }: { projects: readonly ProjectView[]; act: Act }) {
+  return (
+    <Table aria-label="Projects list">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Project</TableHead>
+          <TableHead>Kind</TableHead>
+          <TableHead>Root path</TableHead>
+          <TableHead>Repos</TableHead>
+          <TableHead className="text-right">Actions</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {projects.map((project) => (
+          <TableRow key={project.id} data-project={project.name} data-kind={project.kind} onActivate={() => act.show(project)}>
+            <TableCell className="align-top whitespace-normal"><NameButton project={project} onShow={act.show} /></TableCell>
+            <TableCell className="align-top"><KindBadge project={project} /></TableCell>
+            <TableCell className="align-top whitespace-normal"><code className="font-mono text-xs break-all">{project.rootPath}</code></TableCell>
+            <TableCell className="align-top text-sm" data-cell="repos">{act.repoCount(project)}</TableCell>
+            <TableCell className="text-right align-top"><RemoveProjectButton project={project} act={act} /></TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+}
+
+function ProjectsGrid({ projects, act }: { projects: readonly ProjectView[]; act: Act }) {
+  return (
+    <CollectionGrid aria-label="Projects grid">
+      {projects.map((project) => (
+        <CollectionCard key={project.id} data-project={project.name} data-kind={project.kind} onActivate={() => act.show(project)}>
+          <div className="flex items-center justify-between gap-2">
+            <NameButton project={project} onShow={act.show} />
+            <KindBadge project={project} />
+          </div>
+          <code className="font-mono text-xs break-all">{project.rootPath}</code>
+          <p className="text-sm text-muted-foreground" data-cell="repos">Repos: {act.repoCount(project)}</p>
+          <div className="mt-auto flex justify-end"><RemoveProjectButton project={project} act={act} /></div>
+        </CollectionCard>
+      ))}
+    </CollectionGrid>
   );
 }
 
@@ -285,12 +317,31 @@ export function ProjectsTab() {
   const [view, setView] = useCollectionView("projects");
   const [creating, setCreating] = useState(false);
   const [adding, setAdding] = useState(false);
+  const detail = useDetail<ProjectView>();
   const list = useQuery({ queryKey: keys.projects.list, queryFn: async () => (await client.projects.list({})).items, retry: false });
+  // the same raw key as the Projects page: the repos count of each project
+  const summaries = useQuery({ queryKey: keys.projects.summaries, queryFn: async () => (await client.projects.summaries({})).items, retry: false });
   const refresh = (): Promise<void> => queries.invalidateQueries({ queryKey: keys.projects.all });
   const remove = useMutation({
     mutationFn: (project: ProjectView) => client.projects.remove({ projectId: project.id }),
     onSettled: () => void refresh(),
   });
+  // `?tab=projects&project=<id>` (the sidebar's project settings button) opens that project's detail, with its repos, once the list is read.
+  const wanted = hashParam("project");
+  const [wantedShown, setWantedShown] = useState(false);
+  useEffect(() => {
+    const found = wanted === null || wantedShown ? undefined : list.data?.find((project) => project.id === wanted);
+    if (found !== undefined) {
+      setWantedShown(true);
+      detail.show(found);
+    }
+  }, [wanted, wantedShown, list.data, detail.show]);
+  const act: Act = {
+    show: detail.show,
+    remove: (project) => remove.mutate(project),
+    busy: remove.isPending,
+    repoCount: (project) => String(summaries.data?.find((item) => item.projectId === project.id)?.repos.length ?? "–"),
+  };
   const unavailable = list.isError && projectsNotConfigured(list.error);
   const all = list.data ?? [];
   const shown = all.filter((project) => matchesSearch(search, project.name, project.slug, project.rootPath));
@@ -330,16 +381,24 @@ export function ProjectsTab() {
           <p className="text-sm text-muted-foreground">No project matches.</p>
         ) : (
           <ScrollPages items={shown} resetKey={search}>
-            {(visible) => (
-              <ul className="flex flex-col gap-3" aria-label="Projects list">
-                {visible.map((project) => (
-                  <ProjectCard key={project.id} project={project} busy={remove.isPending} onRemove={() => remove.mutate(project)} />
-                ))}
-              </ul>
-            )}
+            {(visible) => (view === "list" ? <ProjectsTable projects={visible} act={act} /> : <ProjectsGrid projects={visible} act={act} />)}
           </ScrollPages>
         )
       ) : null}
+      <DetailDialog
+        open={detail.shown !== null}
+        onOpenChange={(open) => (open ? undefined : detail.hide())}
+        title={detail.shown?.name ?? ""}
+        badges={detail.shown === null ? undefined : <KindBadge project={detail.shown} />}
+        fields={detail.shown === null ? [] : [
+          { label: "Name", value: detail.shown.name },
+          { label: "Slug", value: detail.shown.slug, mono: true, copy: true },
+          { label: "Kind", value: KIND_LABEL[detail.shown.kind] },
+          { label: "Root path", value: detail.shown.rootPath, mono: true, copy: true, wide: true },
+          { label: "Repos", value: <ProjectRepos projectId={detail.shown.id} />, wide: true },
+        ]}
+        actions={detail.shown === null ? undefined : <RemoveProjectButton project={detail.shown} act={{ ...act, remove: (project) => { detail.hide(); act.remove(project); } }} />}
+      />
       <Dialog open={creating} onOpenChange={setCreating}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

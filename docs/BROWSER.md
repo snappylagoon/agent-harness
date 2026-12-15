@@ -42,6 +42,10 @@ Build first (PowerShell, after `aws sso login --profile root-dev`): `$env:AGENT_
 
 **What was relaxed.** (1) `prepareBrowserAction` takes `implicitConsent`, set by the registered tools only: with no matching grant it mints one session grant of the new authority kind `any_public` (any public http(s) origin, screenshots allowed, ten minutes, hidden from the consent tab); the API and SDK paths still need a person-issued grant. (2) The native controller (`automation_contract.rs`, `automation_dom.js`) accepts `any_public` and checks `public_origin` per navigation and link instead of an origin list. (3) Screenshots no longer need their own permission on such a call. Kept: public-origin canonicalisation, one page per grant, ten-minute lease, session access checks, synthetic-input limits (no password or file input), stale-reference fencing, native cleanup custody. Not changed: the eight model-facing tool descriptions still say "person-issued grant" (guarded texts of `tests/guards/evidence-gate.json`; changing them needs a benchmark report first).
 
+### Rust driver boundary
+
+`src-tauri/src/browser/driver` compiles on every platform. It holds the `BrowserEngine` trait, the engine capability flags and fault kinds, the result codes, a pure operation state reducer (`Page`, `Visibility`, `Disposal`, `Phase`, `step`) and a test-only `FakeEngine`. The Windows controller in `automation.rs` imports these state types and derives its uncertain receipt (`mutation_outcome_unknown` once an action is dispatched) from the reducer; its CDP calls and receipts are unchanged. The WebView2 adapter implementing the trait is a later slice.
+
 ## Verification and limits
 
 ### Agent control of a visible page

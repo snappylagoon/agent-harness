@@ -89,22 +89,22 @@ describe("skills.get", () => {
 describe("tools.get", () => {
   test("gives a built-in tool's input schema, and no output schema (it returns text)", async () => {
     const host = await open();
-    const tool = host.getTool("read_file");
-    expect(tool).toMatchObject({ name: "read_file", access: "read", server: null, outputSchema: null, workspace: null });
+    const tool = await host.getTool("read_file");
+    expect(tool).toMatchObject({ name: "read_file", access: "read", server: null, outputSchema: null, workspace: null, groups: ["access:read", "plugin:builtin"] });
     expect(tool.inputSchema).toMatchObject({ type: "object", properties: { path: { type: "string" } }, required: ["path"] });
   });
 
   test("a tool of an MCP server names its server, and a write is a write", async () => {
     const host = await open();
     await connected(host);
-    expect(host.getTool("fx___echo")).toMatchObject({ server: "fx", inputSchema: { type: "object", properties: { text: { type: "string" } } } });
-    expect(host.getTool("fx___delete_all")).toMatchObject({ server: "fx", access: "write" });
-    expect(host.getTool("mcp_install")).toMatchObject({ server: null, access: "write" });
+    expect(await host.getTool("fx___echo")).toMatchObject({ server: "fx", inputSchema: { type: "object", properties: { text: { type: "string" } } } });
+    expect(await host.getTool("fx___delete_all")).toMatchObject({ server: "fx", access: "write" });
+    expect(await host.getTool("mcp_install")).toMatchObject({ server: null, access: "write" });
   });
 
   test("a name that is not mounted is tool_not_found", async () => {
     const host = await open();
-    expect(() => host.getTool("no_such_tool")).toThrow(expect.objectContaining({ code: "tool_not_found" }));
+    await expect(host.getTool("no_such_tool")).rejects.toMatchObject({ code: "tool_not_found" });
   });
 });
 

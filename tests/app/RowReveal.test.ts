@@ -33,3 +33,17 @@ describe("session row surface", () => {
     expect(source).toMatch(/const SESSION_ROW = [^\n]*hover:bg-sidebar-accent/);
   });
 });
+
+describe("sidebar and main gutters", () => {
+  const APP = ["agent", "harness", "app"].join("-");
+  const read = (path: string): string => readFileSync(new URL(`../../apps/${APP}/src/${path}`, import.meta.url), "utf8");
+
+  test.each<[string, string, RegExp]>([
+    ["session list gutter equals the header's 4px", "features/sidebar/SessionList.tsx", /flex flex-col gap-2 px-1 pb-2/],
+    ["routed surface keeps the 4px side margin", "layout/shell-surfaces.css", /\.routed-surface \{\s*margin: 8px 4px;/],
+    ["right sidebar header gutter", "features/surfaces/RightSidebar.tsx", /border-b px-1"/],
+    ["right sidebar body gutter", "features/surfaces/RightSidebar.tsx", /overflow-auto px-1 py-3"/],
+  ])("%s", (_name, path, pattern) => {
+    expect(read(path)).toMatch(pattern);
+  });
+});

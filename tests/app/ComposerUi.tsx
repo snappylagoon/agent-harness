@@ -379,14 +379,14 @@ export function composerTests(): void {
       expect(chip.textContent).toContain("agent-harness");
       expect(chip.getAttribute("aria-label")).toContain(String.raw`C:\Demo\Projects\agent-harness`);
       fireEvent.click(chip);
-      await waitFor(() => body().getByRole("dialog", { name: "Folders for the model" }));
+      await waitFor(() => body().getByRole("dialog", { name: "Folders for this chat" }));
       expect(window.location.hash).not.toContain("settings");
     });
 
     test("Add folder opens the Folders modal with its add form, and the chosen folder is given to the file tools", async () => {
       const ui = await chat(false);
       fireEvent.click(within((await openMenu(ui)).menu).getByRole("menuitem", { name: "Add folder…" }));
-      const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for the model" }));
+      const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
       expect(window.location.hash).not.toContain("settings");
       expect(body().getAllByRole("dialog")).toHaveLength(1);
       fireEvent.change(await waitFor(() => within(form).getByLabelText("Folder")), { target: { value: String.raw`C:\Demo\Chosen` } });
@@ -397,7 +397,7 @@ export function composerTests(): void {
     test("Add folder also makes the folder a project: Coding for a git folder", async () => {
       const ui = await chat(false);
       fireEvent.click(within((await openMenu(ui)).menu).getByRole("menuitem", { name: "Add folder…" }));
-      const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for the model" }));
+      const form = await waitFor(() => body().getByRole("dialog", { name: "Add a folder for this chat" }));
       expect(within(form).queryByLabelText("Also keep it as a project")).toBeNull();
       fireEvent.change(await waitFor(() => within(form).getByLabelText("Folder")), { target: { value: String.raw`C:\Demo\kept-repo` } });
       fireEvent.click(within(form).getByRole("button", { name: "Add folder" }));

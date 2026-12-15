@@ -179,5 +179,49 @@
     "downloads": false,
     "file_upload": false,
     "screenshot": true
+  },
+  "observe_request": {
+    "diff": true,
+    "settle_ms": 1500
+  },
+  "observation": {
+    "changed_lines": [
+      "+ button \"Saved\" [e9]",
+      "- button \"Save\" [e7]"
+    ],
+    "changed_lines_truncated": false,
+    "network": {
+      "settled": false,
+      "pending": [
+        {
+          "url": "https://example.com/api/items",
+          "method": "GET"
+        }
+      ],
+      "failed": [
+        {
+          "url": "https://example.com/missing.png",
+          "method": "GET",
+          "reason": "net::ERR_ABORTED"
+        }
+      ],
+      "page_errors": [
+        "TypeError: x is undefined"
+      ]
+    }
+  },
+  "result_with_observation": {
+    "status": "ok",
+    "mutated": true,
+    "observation": {
+      "changed_lines": [],
+      "changed_lines_truncated": false,
+      "network": {
+        "settled": true,
+        "pending": [],
+        "failed": [],
+        "page_errors": []
+      }
+    }
   }
 }

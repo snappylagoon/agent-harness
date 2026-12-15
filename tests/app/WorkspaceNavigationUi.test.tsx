@@ -68,6 +68,13 @@ describe("real route-owned sidebar activation", () => {
     expect(pinned.querySelector(".dv-default-tab-action,[data-slot=tab-close]")).toBeNull();
   });
 
+  test("dock tab: an orchestrator chat tab shows its decorative role icon and keeps its name", async () => {
+    const { view, a } = await world(true);
+    const tab = view.getByRole("tab", { name: a.title ?? "" });
+    await waitFor(() => expect(tab.querySelector("svg[data-tab-icon].lucide-workflow")).toBeTruthy());
+    expect(tab.querySelector("svg[data-tab-icon]")?.getAttribute("aria-hidden")).toBe("true");
+  }, 30_000);
+
   test.each([true, false])("dock=%s: rail routes select independent scoped tab sets", async (dock) => {
     const { view, scope, a, loose } = await world(dock);
     fireEvent.click(view.getByRole("button", { name: "Projects" }));

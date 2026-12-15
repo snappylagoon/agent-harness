@@ -60,3 +60,52 @@ test("shutdown remains bounded and reports the surviving checkout process", () =
   expect(result.stopped).toEqual([]);
   expect(result.failed.map(one => ({ id: one.process.id, why: one.why }))).toEqual([{ id: 2, why: 'denied' }]);
 });
+
+import { clearStaleRegistration, staleRegistration } from "../../scripts/StopStaleDesktop";
+import type { RegistrationPorts } from "../../scripts/StopStaleDesktop";
+
+describe("a registration of another build", () => {
+  const helper = (digest: string) => ({ helper: { digest, program: win("D", "managed", "owner.exe") } });
+
+  test.each<[string, unknown, unknown, boolean]>([
+    ["another helper digest is stale", helper("aaa111aaa111aaa"), helper("bbb222bbb222bbb"), true],
+    ["the same digest is current", helper("same"), helper("same"), false],
+    ["no digest in the registration is left alone", {}, helper("x"), false],
+    ["no digest in the build is left alone", helper("x"), null, false],
+  ])("%s", (_what, registration, installed, stale) => {
+    expect(staleRegistration(registration, installed) !== null).toBe(stale);
+  });
+
+  const files = (registered: string, running: Running[] = []) => {
+    const calls: string[] = [];
+    const present = new Set(["reg", "install"]);
+    const ports: RegistrationPorts = {
+      exists: (path) => present.has(path.endsWith("install.json") ? "install" : "reg"),
+      read: (path) => (path.endsWith("install.json") ? helper("current") : helper(registered)),
+      backup: (from, to) => void calls.push(`backup ${to}`),
+      remove: (path) => void calls.push(`remove ${path}`),
+      running: () => running,
+    };
+    return { ports, calls };
+  };
+
+  test("a stale registration is backed up and only its file removed", () => {
+    const { ports, calls } = files("old");
+    const result = clearStaleRegistration(ROOT, win("C:", "Data"), ports, "STAMP");
+    expect(result.cleared).toBe(true);
+    expect(calls).toEqual([`backup ${win("C:", "Data", "managed-desktop", "deployment")}-backup-STAMP`, `remove ${win("C:", "Data", "managed-desktop", "deployment", "native-desktop-registration.json")}`]);
+  });
+
+  test("a matching registration is not touched", () => {
+    const { ports, calls } = files("current");
+    expect(clearStaleRegistration(ROOT, win("C:", "Data"), ports).cleared).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  test("a registration whose helper is running is not touched", () => {
+    const { ports, calls } = files("old", [one(5, "owner.exe", win("D", "managed", "owner.exe"))]);
+    const result = clearStaleRegistration(ROOT, win("C:", "Data"), ports);
+    expect(result.cleared).toBe(false);
+    expect(calls).toEqual([]);
+  });
+});

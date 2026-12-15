@@ -6,13 +6,17 @@
 
 import { NOTIFICATION_TITLES, NotificationKind } from "@agent-harness/agent";
 import { AiErrorCode, SelfEditPhase, SelfEditChildState, type AiCaller } from "@agent-harness/core";
+<<<<<<< HEAD
 import { canConfigureTypes, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
 import { canSessionDo, canViewSession } from "./SessionAccess";
+=======
+import { canConfigureTypes, loadSession, SessionAction, SessionNotFound, SessionConflict } from "@agent-harness/sessions/services";
+>>>>>>> step/s7
 import { EventType } from "@agent-harness/event-bus";
 import type { ConsumerFactory } from "@agent-harness/event-bus";
 import type { Bus } from "@agent-harness/event-bus";
 import { NotificationService } from "@agent-harness/notifications";
-import type { NotificationPreferences, Presence, PreferencesStore, PresenceReport } from "@agent-harness/notifications";
+import type { NotificationPreferences, Presence, PreferencesStore, PresenceReport, PresenceViewer } from "@agent-harness/notifications";
 import type { INotificationRepository, NotificationRecord, EventUnit } from "@agent-harness/storage";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -33,7 +37,11 @@ export type ListNotificationsInput = { readonly caller: AiCaller; readonly inclu
 export type ListNotificationsOutput = { readonly items: readonly NotificationView[]; readonly unseenCount: number };
 export type MarkNotificationsSeenInput = { readonly caller: AiCaller; readonly ids: readonly string[] | null };
 export type DismissNotificationsInput = { readonly caller: AiCaller; readonly ids: readonly string[] };
-export type PresenceInput = PresenceReport;
+/** A report of the caller own client: the person is the authenticated caller, never a parameter. */
+export type PresenceInput = PresenceReport & { readonly caller: AiCaller };
+export type WatchPresenceInput = { readonly caller: AiCaller; readonly sessionId: string; readonly signal?: AbortSignal };
+/** What `presence.watch` yields: the whole viewer list, first as a snapshot, then after each change. */
+export type PresenceWatchItem = { readonly kind: "snapshot" | "changed"; readonly viewers: readonly PresenceViewer[] };
 export const SELF_EDIT_DECISIONS = { Approve: "approve", Reject: "reject" } as const;
 export type SelfEditDecision = (typeof SELF_EDIT_DECISIONS)[keyof typeof SELF_EDIT_DECISIONS];
 export type AnswerSelfEditInput = { readonly caller: AiCaller; readonly approvalId: string; readonly decision: SelfEditDecision };
@@ -187,4 +195,51 @@ export function mergePreferences(current: NotificationPreferences, change: Reado
     }
   }
   return next as NotificationPreferences;
+}
+
+/**
+ * Who looks at or types in a session the caller may view: a snapshot, then the whole list after each change, until `signal` aborts.
+ * `session_not_found` when the caller may not view the session; the view is checked again per change and the stream ends when it is lost.
+ */
+export async function* watchPresenceFor(host: OpsHost, presence: Presence, input: WatchPresenceInput): AsyncGenerator<PresenceWatchItem, void, undefined> {
+  const mayView = async (): Promise<boolean> => {
+    try {
+      await host.withEnv((env) => loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
+      return true;
+    } catch (error) {
+      if (error instanceof SessionNotFound) return false;
+      throw error;
+    }
+  };
+  await host.withEnv((env) => loadSession(env, input.sessionId, input.caller, { action: SessionAction.View }));
+  const pending: (readonly PresenceViewer[])[] = [];
+  let wake: (() => void) | null = null;
+  const notify = (): void => {
+    const resume = wake;
+    wake = null;
+    resume?.();
+  };
+  const unsubscribe = presence.subscribe(input.sessionId, (viewers) => {
+    pending.push(viewers);
+    notify();
+  });
+  const onAbort = (): void => notify();
+  input.signal?.addEventListener("abort", onAbort);
+  try {
+    yield { kind: "snapshot", viewers: presence.snapshot(input.sessionId) };
+    while (input.signal?.aborted !== true) {
+      const next = pending.shift();
+      if (next === undefined) {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+        continue;
+      }
+      if (!(await mayView())) return;
+      yield { kind: "changed", viewers: next };
+    }
+  } finally {
+    unsubscribe();
+    input.signal?.removeEventListener("abort", onAbort);
+  }
 }

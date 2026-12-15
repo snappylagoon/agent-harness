@@ -40,7 +40,7 @@ export type { AdminCollectFilesInput, AdminDrainInput } from "./methods/Admin";
 export type { HostDrainInput, HostDrainOutput, DrainTiming } from "./methods/HostDrain";
 export type { ChangeGap, ChangesOptions, DomainChange } from "./methods/Changes";
 export type { EventsOptions, ReadEventsInput, ReadEventsOutput } from "./methods/Events";
-export type { DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, NotificationView, PresenceInput } from "./methods/Notifications";
+export type { DismissNotificationsInput, ListNotificationsInput, ListNotificationsOutput, MarkNotificationsSeenInput, NotificationView, PresenceInput, PresenceWatchItem, WatchPresenceInput } from "./methods/Notifications";
 export type { CreateInboundHookInput, CreateInboundHookOutput, InboundHookWire, ReceiveWebhookInput, ReceiveWebhookOutput } from "./methods/Webhooks";
 export type { CreateWebhookInput, CreateWebhookOutput, UpdateWebhookInput, WebhookDeliveriesInput, WebhookDeliveriesOutput, WebhookDeliveryWire, WebhookSubscriptionWire } from "./methods/Webhooks";
 export type { BuildSessionTraceInput } from "./methods/Traces";

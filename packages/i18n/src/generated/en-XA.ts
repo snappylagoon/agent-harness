@@ -268,6 +268,44 @@ export const messages: Messages = {
     ],
     " üünsëëëën"
   ],
+  "app.presence.typing": [
+    [
+      "name"
+    ],
+    " ïïs typïïng"
+  ],
+  "app.presence.typingMany": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " pëërsôôn ïïs typïïng"
+        ],
+        "other": [
+          "#",
+          " pëëôôplëë áárëë typïïng"
+        ]
+      }
+    ]
+  ],
+  "app.presence.viewers": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " ôôthëër pëërsôôn ïïs vïïëëwïïng thïïs cháát"
+        ],
+        "other": [
+          "#",
+          " ôôthëër pëëôôplëë áárëë vïïëëwïïng thïïs cháát"
+        ]
+      }
+    ]
+  ],
   "app.projects.addFolder": [
     "ÁÁdd fôôldëër"
   ],

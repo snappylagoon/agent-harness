@@ -376,6 +376,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "admin.files.collect": "admin:operator",
   "admin.drain": "admin:operator",
   "host.drain": "admin:operator",
+  "presence.watch": "sessions:read",
   "sessions.watch": "sessions:read",
   "ui.watch": "*",
   "approvals.watch": "approvals:read",

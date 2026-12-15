@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { messageOf } from "../../lib/Errors";
 import { show } from "../../lib/Json";
 import type { AnswerDuration } from "../approvals/Approvals";
+import { ClaimLabel } from "../approvals/ClaimLabel";
 import { AnswerEventType, AnswerPhase, START_ANSWER, reduceAnswer } from "./ComposerContextMenuAsk";
 import type { ApprovalAsk } from "./ComposerContextMenuAsk";
 
@@ -53,6 +54,7 @@ export function ComposerContextMenuApproval({ ask, title, description, onAnswer 
           <ItemTitle>{title === undefined || title === "" ? `Allow ${ask.tool}?` : title}</ItemTitle>
           {description === undefined || description === "" ? null : <ItemDescription>{description}</ItemDescription>}
         </ItemContent>
+        <ClaimLabel askId={ask.askId} />
         <code className="text-xs text-muted-foreground">{ask.tool}</code>
       </ItemHeader>
       <CodeBlock size="sm">

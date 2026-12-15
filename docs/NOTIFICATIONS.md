@@ -17,6 +17,8 @@ The service is one durable bus consumer named `notifications` (source of what it
 | `turn.cancelled` | always | `turn_failed` | Turn failed |
 | `self_edit.approval_requested` | always | `self_edit_approval` | Self-edit approval needed |
 
+Approval claims: `approval.claimed` and `approval.released` (`approval_id`, `session_id`, `actor_id`, `actor_kind`) are state changes for the app's queries; no rule notifies on them. `approval.settled` now carries `actor_id` and `actor_kind` (who answered). `eligibleApprovers` (`packages/sessions`, derived from `sessionAccess(Run)`) is the seam for the `approval_needed` rule: it names the people to tell.
+
 The de-duplication key (`subject`) is the ask id for a waiting kind and the session id for a turn kind.
 
 ## Channels

@@ -2,8 +2,7 @@
 
 import { type AiAgentConfig, AiAgentConfigSchema, aiAgentConfigOverriddenBy } from "@agent-harness/agent";
 import { aiAgentConfigNarrowedBy } from "@agent-harness/agent/records/AgentConfig";
-import { type FactLabels, IssueActorKind } from "@agent-harness/core";
-import { type AiCaller, AiCallerKind } from "@agent-harness/core/Caller";
+import { type AiCaller, AiCallerKind, type FactLabels, IssueActorKind } from "@agent-harness/core";
 import { SessionConflict, SessionRefused } from "../Errors";
 import { hydrateTurns } from "../Hydrate";
 import {

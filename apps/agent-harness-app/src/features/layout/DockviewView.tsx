@@ -1,10 +1,13 @@
 import type { DockviewApi, DockviewReadyEvent, IDockviewHeaderActionsProps, IDockviewPanelHeaderProps, IDockviewPanelProps } from "dockview-react";
 import { DockviewReact } from "dockview-react";
 import "dockview-react/dist/styles/dockview.css";
-import { KanbanIcon, PinIcon } from "lucide-react";
+import { PinIcon } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
 import type { FunctionComponent, ReactNode } from "react";
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
+import { useClient } from "../../client/ClientProvider";
+import { keys } from "../../client/Query";
 import { occludeBrowsers } from "../browser/Surface";
 import { MainSurface } from "../../layout/MainSurface";
 import { RightSidebarPhase, useRightSidebar } from "../surfaces/RightSidebarState";
@@ -18,6 +21,7 @@ import { isProjectTasksPane } from "./ProjectTasksIdentity";
 import { followSize } from "./SyncResize";
 import { RenameTabDialog, TabContextMenu } from "./TabContextMenu";
 import type { TabMenuPoint } from "./TabContextMenu";
+import { tabIconOf } from "./TabIcons";
 import { isTabColor, TAB_COLOR_PAINT, renameTab } from "./TabMenu";
 
 // The dock library behind the neutral model. Loaded lazily (`DockHost.tsx`), so the library is its own chunk.
@@ -94,6 +98,11 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
   const pinned = tasks || ref?.pinned === true;
   const colorName = ref?.color;
   const color = isTabColor(colorName) ? TAB_COLOR_PAINT[colorName] : null;
+  // The agent a chat tab's session is bound to picks the role icon (`sessions.agent.get`: the binding, or none when the session runs as the host's own agent).
+  const client = useClient();
+  const chatSessionId = ref?.kind === PaneKind.Chat ? ref.sessionId : undefined;
+  const bound = useQuery({ queryKey: keys.sessions.agent(chatSessionId ?? ""), queryFn: () => client.sessions.agent.get({ sessionId: chatSessionId as string }), enabled: chatSessionId !== undefined, retry: false });
+  const TabIcon = ref === undefined ? null : tabIconOf(ref.kind, bound.data?.binding?.agentId);
   const [title, setTitle] = useState(api.title);
   useEffect(() => {
     setTitle(api.title);
@@ -103,7 +112,8 @@ function DockTab({ api }: IDockviewPanelHeaderProps) {
   return (
     <div className="dv-default-tab gap-2" onContextMenu={update === undefined || doc === null ? undefined : (event) => { event.preventDefault(); setMenuAt({ x: event.clientX, y: event.clientY }); }}>
       {color === null ? null : <span data-tab-color className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} aria-hidden="true" />}
-      {tasks ? <KanbanIcon className="size-4 shrink-0" aria-hidden="true" /> : pinned ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
+      {TabIcon === null ? null : <TabIcon data-tab-icon className="size-4 shrink-0" aria-hidden="true" />}
+      {pinned && !tasks ? <PinIcon className="size-3.5 shrink-0" aria-hidden="true" /> : null}
       <div className="dv-default-tab-content" title={ref?.kind === PaneKind.File ? ref.path : undefined}>{title}</div>
       {pinned ? null : <div
         className="dv-default-tab-action"

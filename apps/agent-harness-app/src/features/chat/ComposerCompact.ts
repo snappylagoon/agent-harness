@@ -2,7 +2,7 @@
 // window: as the column narrows, the labels go in two steps and each control keeps only its icon (its aria-label and a tooltip carry the text). The collapse is pure CSS
 // (container queries), so the DOM, the focus order and the popovers are the same at every width; this table is the one home of the two thresholds.
 
-/** The tier of a label: `Secondary` goes first (the folder and sub-agent chips), `Primary` after it (the permission mode and the model name). */
+/** The tier of a label: `Secondary` goes first (the folders chip), `Primary` after it (the permission mode and the model name). */
 export const LabelTier = {
   Secondary: "secondary",
   Primary: "primary",

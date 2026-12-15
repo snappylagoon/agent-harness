@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
+import { MessageRow } from "./MessageReveal";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -169,7 +170,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
         </Message>
       )}
       {view.userMessages.map((message, index) => message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined) ? null : (
-        <Message align="end" key={message.messageId ?? index}>
+        <MessageRow align="end" key={message.messageId ?? index}>
           <MessageContent>
             <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
             <MessageAttachments attachments={message.attachments} align="end" />
@@ -183,9 +184,9 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
             <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
             {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
           </MessageContent>
-        </Message>
+        </MessageRow>
       ))}
-      <Message className="flex-col">
+      <MessageRow className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
           <MessageAttachments attachments={view.attachments} align="start" />
@@ -224,7 +225,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           <Slot slot={UiSlot.TurnAssistantMessageAfter} ctx={turn} />
         </MessageContent>
         {footer === undefined ? null : <MessageFooter className="flex-wrap justify-start gap-2 px-0">{footer}</MessageFooter>}
-      </Message>
+      </MessageRow>
     </>
   );
 }

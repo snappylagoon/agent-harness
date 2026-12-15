@@ -308,7 +308,7 @@ export type { ShellSpec } from "./tools/Shell";
 export { SHARED_WORKSPACE, WORKSPACES_ENV, WorkspaceAccess, projectFolder, sessionWorkspaces, toolCallContext, workspaceBase } from "./tools/Workspaces";
 export type { WorkspaceFolder, WorkspaceFolders } from "./tools/Workspaces";
 export { SEARCH_SKIPPED } from "./tools/FileSearch";
-export { WorkspaceFolderRefused, WorkspaceFolderStore, inFullFolder, validWorkspaceFolder, workspaceFolderStore } from "./tools/WorkspaceFolders";
+export { WorkspaceFolderRefused, WorkspaceFolderStore, inFullFolder, samePlace, validWorkspaceFolder, workspaceFolderStore } from "./tools/WorkspaceFolders";
 export type { ToolCallContext, WorkspaceBaseOverride, WorkspaceFolderOverride, WorkspaceResolver } from "./tools/Workspaces";
 export { AiToolAccess, AiToolErrorKind, aiToolAccessRank, aiToolError, aiToolCompleted, aiToolFailedWith } from "./tools/Contract";
 export { AiToolSpecSchema } from "./tools/Contract";

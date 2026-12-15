@@ -148,3 +148,31 @@ describe("a repo read from its .git files", () => {
     expect(branchLine({ ...marked, detected: { ...marked.detected, branch: null } })).toStartWith("detached, read from the .git files");
   });
 });
+
+describe("demo projects.folders.shared", () => {
+  const setupShared = async () => {
+    const client = setup();
+    const shop = await client.projects.create({ name: "Shop", repos: [GIT, PLAIN] });
+    const blog = await client.projects.create({ name: "Blog", repos: [GIT.toLowerCase() + "\\"] });
+    const solo = await client.projects.create({ name: "Solo", repos: [String.raw`C:\Work\solo`] });
+    return { client, shop, blog, solo };
+  };
+
+  test("none when no folder is held twice", async () => {
+    const client = setup();
+    await client.projects.create({ name: "Shop", repos: [PLAIN] });
+    expect((await client.projects.folders.shared({})).items).toEqual([]);
+  });
+
+  test("a folder held by two projects (case and trailing separator ignored) lists both", async () => {
+    const { client, shop, blog } = await setupShared();
+    const { items } = await client.projects.folders.shared({});
+    expect(items.map((item) => [item.path, item.projects.map((p) => p.id)])).toEqual([[GIT, [shop.id, blog.id]]]);
+  });
+
+  test("excluding a project leaves out the folders it holds", async () => {
+    const { client, blog, solo } = await setupShared();
+    expect((await client.projects.folders.shared({ excludeProjectId: blog.id })).items).toEqual([]);
+    expect((await client.projects.folders.shared({ excludeProjectId: solo.id })).items).toHaveLength(1);
+  });
+});

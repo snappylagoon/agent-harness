@@ -254,5 +254,45 @@ export function messageActionsTests(): void {
       await waitUntilGone(() => chat.view.container.querySelector("[data-versions]"));
       expect(chat.view.getAllByText("You said: first")).toBeTruthy();
     });
+
+    test.each([
+      ["user", 0],
+      ["assistant", 1],
+    ] as const)("the %s message's actions are hidden at rest and shown on hover, on focus and while the options are open", async (_role, index) => {
+      const chat = await openChat();
+      const row = chat.view.container.querySelectorAll<HTMLElement>("[data-slot=message]")[index]!;
+      const revealed = (): string | null => row.querySelector("[data-slot=message-actions]")!.getAttribute("data-reveal");
+      expect(revealed()).toBe("false");
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      await waitFor(() => expect(revealed()).toBe("true"));
+      fireEvent.pointerLeave(row, { pointerType: "mouse" });
+      await waitFor(() => expect(revealed()).toBe("false"));
+      // an open options popover keeps them while the pointer is away
+      fireEvent.pointerEnter(row, { pointerType: "mouse" });
+      fireEvent.click(within(row).getByRole("button", { name: "Message options" }));
+      await waitFor(() => document.body.querySelector("[data-turn-options]")!);
+      fireEvent.pointerLeave(row, { pointerType: "mouse" });
+      expect(revealed()).toBe("true");
+    });
+
+    test("the options list the model calls folded; the toggle opens a bounded, scrolling list and the model id has a title", async () => {
+      const chat = await openChat({ model: "bedrock-eu:eu.anthropic.claude-haiku-5-5" });
+      fireEvent.click(chat.assistant().getByRole("button", { name: "Message options" }));
+      const popover = await waitFor(() => document.body.querySelector<HTMLElement>("[data-turn-options]")!);
+      const toggle = await waitFor(() => within(popover).getByRole("button", { name: /^Model calls \(1\)/ }), WAIT);
+      expect(toggle.getAttribute("aria-expanded")).toBe("false");
+      expect(popover.querySelector("ul[aria-label='Model calls']")).toBeNull();
+      expect(popover.className).toContain("max-h-");
+      expect(popover.className).toContain("overflow-y-auto");
+      expect(popover.querySelector("dd[title='bedrock-eu:eu.anthropic.claude-haiku-5-5']")).not.toBeNull();
+      fireEvent.click(toggle);
+      expect(toggle.getAttribute("aria-expanded")).toBe("true");
+      const list = popover.querySelector("ul[aria-label='Model calls']")!;
+      expect(list.className).toContain("max-h-48");
+      expect(list.className).toContain("overflow-y-auto");
+      expect(list.querySelectorAll("li").length).toBe(1);
+      fireEvent.click(toggle);
+      expect(popover.querySelector("ul[aria-label='Model calls']")).toBeNull();
+    });
   });
 }

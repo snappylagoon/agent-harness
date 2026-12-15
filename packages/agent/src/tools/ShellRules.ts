@@ -39,6 +39,8 @@ export const SAFE_PROGRAMS: ReadonlySet<string> = new Set([
   // PowerShell
   "get-childitem", "gci", "get-content", "gc", "get-location", "gl", "select-string", "sls", "get-item", "gi", "test-path", "write-output", "write-host", "measure-object",
   "get-date", "get-command", "get-process", "resolve-path", "split-path", "join-path", "get-filehash",
+  "set-location", "sl", "push-location", "pushd", "pop-location", "popd", "select-object", "select", "sort-object", "group-object", "format-table", "ft", "format-list", "fl", "format-wide",
+  "out-string", "out-host", "out-null", "convertto-json", "convertfrom-json", "get-psdrive", "get-variable", "get-help", "get-member", "get-alias", "get-service", "get-host", "get-childitemproperty", "get-itemproperty", "get-acl",
 ]);
 
 /** Programs that remove, move, overwrite, reconfigure, reach the network or run other code: always risky. Built from the permission check's lists. */
@@ -67,7 +69,7 @@ export const VERSION_PROGRAMS: ReadonlySet<string> = new Set([...PACKAGE_MANAGER
 export const FIND_RISKY_FLAGS: ReadonlySet<string> = new Set(["-delete", "-exec", "-execdir", "-ok", "-okdir", "-fprint", "-fprint0", "-fprintf", "-fls"]);
 
 /** `git` subcommands that only read. */
-export const GIT_READ_SUBCOMMANDS: ReadonlySet<string> = new Set(["status", "diff", "log", "show", "branch", "rev-parse", "ls-files", "blame", "describe", "shortlog", "grep", "remote", "tag", "stash"]);
+export const GIT_READ_SUBCOMMANDS: ReadonlySet<string> = new Set(["status", "diff", "log", "show", "branch", "rev-parse", "ls-files", "ls-tree", "cat-file", "rev-list", "merge-base", "show-ref", "for-each-ref", "blame", "describe", "shortlog", "grep", "remote", "tag", "stash"]);
 /** The ones among them that read only with no argument or with these flags (`git branch -D x` deletes; `git remote add` changes). */
 export const GIT_FLAG_ONLY: Readonly<Record<string, ReadonlySet<string>>> = {
   branch: new Set(["-a", "-r", "-v", "-vv", "--list", "--show-current", "--all", "--remotes", "--verbose", "--merged", "--no-merged", "--contains"]),
@@ -97,3 +99,9 @@ export const DISCARD_TARGETS: RegExp = /^(?:\/dev\/null|\$null|nul)$/i;
 
 /** Programs a pipe into which runs the piped text (`curl x | sh`). */
 export const PIPE_SINKS: ReadonlySet<string> = new Set(["sh", "bash", "zsh", "dash", "ksh", "fish", "pwsh", "powershell", "cmd", "iex", "invoke-expression", "python", "python3", "node", "perl", "ruby", "source"]);
+
+/** PowerShell filters that take a script block: read-only when no word inside the block is a program that writes or runs code (`scriptBlockVerdict`, `ShellRisk.ts`). */
+export const SCRIPT_BLOCK_PROGRAMS: ReadonlySet<string> = new Set(["foreach-object", "%", "foreach", "where-object", "?", "where"]);
+
+/** Words that, inside a script block or a `cmd /c` text, mean it writes or runs code even though no listed program is named (.NET calls, `[io.file]::`). */
+export const SCRIPT_DANGER: RegExp = /::|\.(?:delete|kill|start|move|copyto|writeall\w*|setvalue)\s*\(|\bnew-object\b|\badd-type\b|\bset-\w+|\bnew-\w+|\bremove-\w+|\bclear-\w+|\binvoke-\w+/i;

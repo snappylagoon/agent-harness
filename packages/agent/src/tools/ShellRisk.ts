@@ -13,6 +13,8 @@ import {
   PIPE_SINKS,
   RISKY_PROGRAMS,
   SAFE_PROGRAMS,
+  SCRIPT_BLOCK_PROGRAMS,
+  SCRIPT_DANGER,
   SHELL_PROGRAMS,
   UNSAFE_ARGS,
   VERSION_FLAGS,
@@ -171,6 +173,50 @@ function ghReadVerdict(args: readonly string[]): ShellVerdict | null {
 /** What `classifyCommand` may be told: `readOnlyGh` counts the read `gh` commands as safe (the `read_only` shell profile). */
 export type ClassifyOptions = { readonly readOnlyGh?: boolean };
 
+/** The text between the outermost braces of `text` (every block of it, joined), or null when there is none. */
+function braceText(text: string): string | null {
+  const blocks: string[] = [];
+  let depth = 0;
+  let from = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charAt(i) === "{") {
+      if (depth === 0) {
+        from = i + 1;
+      }
+      depth += 1;
+    } else if (text.charAt(i) === "}" && depth > 0) {
+      depth -= 1;
+      if (depth === 0) {
+        blocks.push(text.slice(from, i));
+      }
+    }
+  }
+  return blocks.length === 0 ? null : blocks.join(" ; ");
+}
+
+/** Whether a script block (or any text that runs inside a program) names a program that writes or runs code. */
+function runsDangerous(text: string): string | null {
+  const word = (text.match(/[A-Za-z%?.][\w.-]*/g) ?? []).find((one) => RISKY_PROGRAMS.has(one.toLowerCase()) || SHELL_PROGRAMS.has(one.toLowerCase()));
+  return word ?? (SCRIPT_DANGER.test(text) ? "a call that writes or runs code" : null);
+}
+
+/** `cmd /c "<text>"` and `powershell -Command "<text>"` read when the text they run reads: the text is classified as a command of its own. */
+function wrappedVerdict(name: string, args: readonly string[], options: ClassifyOptions): ShellVerdict | null {
+  const cmd = name === "cmd";
+  const run = cmd ? /^\/[ck]$/i : /^-(?:c|command)$/i;
+  const quiet = cmd ? /^\/[dsqau]$/i : /^-(?:nologo|noprofile|noninteractive|nol|nop|noni)$/i;
+  const at = args.findIndex((arg) => run.test(arg));
+  if (at < 0 || !args.slice(0, at).every((arg) => quiet.test(arg))) {
+    return null;
+  }
+  const inner = args.slice(at + 1).join(" ").trim();
+  if (inner === "") {
+    return null;
+  }
+  const one = classifyCommand(inner, options);
+  return one.risk === "safe" ? verdict("safe", `${name} runs only reading commands`) : one;
+}
+
 function stageVerdict(stage: string, options: ClassifyOptions): ShellVerdict {
   let words: string[];
   try {
@@ -186,6 +232,21 @@ function stageVerdict(stage: string, options: ClassifyOptions): ShellVerdict {
   const args = words.slice(1);
   if (first.includes("=") || first.startsWith("$")) {
     return verdict("unsure", "an assignment or a variable as the program");
+  }
+  if (name === "cmd" || name === "powershell" || name === "pwsh") {
+    const wrapped = wrappedVerdict(name, args, options);
+    if (wrapped !== null) {
+      return wrapped;
+    }
+  }
+  if (first.startsWith("{")) {
+    const danger = runsDangerous(stage);
+    return danger === null ? verdict("unsure", "a block of commands") : verdict("risky", `a block that uses ${danger}`);
+  }
+  if (SCRIPT_BLOCK_PROGRAMS.has(name)) {
+    const block = braceText(stage) ?? "";
+    const danger = runsDangerous(block);
+    return danger === null ? verdict("safe", `${name} only filters`) : verdict("risky", `${name} runs ${danger}`);
   }
   if (SHELL_PROGRAMS.has(name) || RISKY_PROGRAMS.has(name)) {
     return verdict("risky", `${name} ${SHELL_PROGRAMS.has(name) ? "runs other commands" : "removes, moves, reconfigures or reaches the network"}`);

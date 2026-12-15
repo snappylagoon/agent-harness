@@ -7,6 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 import { createEndpointRef } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
+import { NO_UI_EFFECT } from "@agent-harness/app/features/events/invalidation";
 import { INVALIDATES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 
@@ -97,6 +98,10 @@ describe("what an event invalidates", () => {
     [EventType.SessionCreated, [keys.sessions.all, keys.tree.all, keys.projects.summaries]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
     [EventType.SessionProjectChanged, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
+    [EventType.IssueCreated, [keys.issues.all]],
+    [EventType.IssueUpdated, [keys.issues.all]],
+    [EventType.IssueCommented, [keys.issues.all]],
+    [EventType.IssueAssigned, [keys.issues.all]],
     [EventType.BrowserActionChanged, [keys.browser.all]],
     [EventType.BrowserGrantChanged, [keys.browser.all]],
     [EventType.AutomationScriptChanged, [keys.automation.all]],
@@ -293,4 +298,13 @@ describe("stopping", () => {
     await sleep(4 * busTiming.debounceMs);
     expect(calls.length).toBe(2);
   });
+});
+
+test("every EventType member is mapped in INVALIDATES or listed as no-UI", () => {
+  for (const type of Object.values(EventType)) {
+    const mapped = type in INVALIDATES;
+    const noUi = NO_UI_EFFECT.includes(type);
+    expect({ type, mapped: mapped || noUi }).toEqual({ type, mapped: true });
+    expect({ type, both: mapped && noUi }).toEqual({ type, both: false });
+  }
 });

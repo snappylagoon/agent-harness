@@ -51,11 +51,13 @@ import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove,
 import type { MarketplaceCall } from "./methods/Marketplace";
 import { listUi, listUiSlots } from "./methods/Ui";
 import { filesTree } from "./methods/FilesTree";
+import { filesView } from "./methods/FilesView";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
 import { createTurnSnapshots } from "./Snapshots";
 import type { TurnSnapshots } from "./Snapshots";
 import type { FilesTreeInput, FilesTreeOutput } from "./methods/FilesTree";
+import type { FilesViewInput, FilesViewOutput } from "./methods/FilesView";
 import { PLUGIN_OVERRIDES_ENV, PluginOverrides, readPluginOverrides, rowsWithPluginOverrides } from "./methods/PluginOverrides";
 import { resetPlugin, setPluginEnabled } from "./methods/PluginsManage";
 import { installUiPlugin, listUiPlugins, removeUiPlugin, restoreUiPlugin, setUiPluginStatus, uiPluginVersionRegistration, validateUiPlugin } from "./methods/UiPlugins";
@@ -1112,6 +1114,8 @@ export interface IHost {
   listUiSlots(): ReturnType<typeof listUiSlots>;
   /** One level of the folders granted to a session or project (`files.tree`): read-only, never content, granted roots only. */
   filesTree(input: FilesTreeInput): Promise<FilesTreeOutput>;
+  /** The text of one file inside a granted folder (`files.view`; `files.read` is the attachment download): read-only, capped, never binary. */
+  filesView(input: FilesViewInput): Promise<FilesViewOutput>;
   /** What each turn of the session changed in its working folder (`sessions.turn_changes.list`). Needs `view`; `{ off }` when there are no snapshots. */
   turnChangesList(input: TurnChangesInput): Promise<TurnChangesListOutput>;
   /** The unified diff of one turn, of one file or all (`sessions.turn_changes.diff`). Needs `view`; `turn_not_found`. */
@@ -3097,6 +3101,9 @@ class Host implements IHost {
   restoreUiPlugin = (input: Parameters<typeof restoreUiPlugin>[1], caller: Parameters<typeof restoreUiPlugin>[2]) => restoreUiPlugin(this, input, caller);
   filesTree(input: FilesTreeInput): Promise<FilesTreeOutput> {
     return filesTree(this, input);
+  }
+  filesView(input: FilesViewInput): Promise<FilesViewOutput> {
+    return filesView(this, input);
   }
 
   turnChangesList(input: TurnChangesInput): Promise<TurnChangesListOutput> {

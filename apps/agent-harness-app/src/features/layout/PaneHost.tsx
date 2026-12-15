@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { MainSidebarToggle } from "@/layout/MainSidebarToggle";
-import { RightSidebarToggle, RightSidebarToggleSite } from "../surfaces/RightSidebarToggle";
+import { RightSidebarToggleOverlay } from "../surfaces/RightSidebarToggle";
 import { cn } from "cn";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -43,7 +43,7 @@ import { useCloseRemovedTerminals } from "../terminal/useCloseRemoved";
 import { Axis, LayoutScopeKind, PaneKind, layoutKey } from "./Constants";
 import { PanelGeometry,useDockPanelGeometry } from "./PaneGeometry";
 import { DockHost } from "./DockHost";
-import { DockPlusMenu } from "./DockPlusMenu";
+import { DockPlusMenu, DockPlusSlot } from "./DockPlusMenu";
 import { rendererOf, sameArrangement, sizesKey, toDockview } from "./DockviewAdapter";
 import type { ExternalDrop } from "./DockviewView";
 import { setFocusedPane } from "./FocusedPane";
@@ -403,7 +403,10 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
   const onClosePane = useCallback((paneId: PaneId) => updateLayout(scope, (current) => closePane(current, paneId)), [scope]);
   const onUpdate = useCallback((change: (current: LayoutDoc) => LayoutDoc) => updateLayout(scope, change), [scope]);
   const headerActions = useMemo(() => function HeaderActions(props: IDockviewHeaderActionsProps) {
-    return <DockPlusMenu scope={scope} group={props.group} />;
+    return <DockPlusMenu scope={scope} group={props.group} slot={DockPlusSlot.End} />;
+  }, [scope]);
+  const afterTabsActions = useMemo(() => function AfterTabsActions(props: IDockviewHeaderActionsProps) {
+    return <DockPlusMenu scope={scope} group={props.group} slot={DockPlusSlot.AfterTabs} />;
   }, [scope]);
   const onReadyApi = useCallback((api: DockviewApi) => {
     apiRef.current = api;
@@ -412,14 +415,14 @@ function WorkspacePaneHost({ scope }: { scope: LayoutScope }) {
 
   return <div data-workspace-host className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
     <div data-workspace-main-control className="absolute left-0 top-0 z-10 flex h-(--chrome-height) w-(--chrome-height) items-center justify-center"><MainSidebarToggle /></div>
-    <div data-workspace-right-control className="absolute right-0 top-0 z-10 flex h-(--chrome-height) w-(--chrome-height) items-center justify-center"><RightSidebarToggle site={RightSidebarToggleSite.Main} /></div>
+    <RightSidebarToggleOverlay />
     {empty ? (
       <section aria-label="Chat workspace" data-dock-empty="true" className="flex min-w-0 flex-1 items-center justify-center text-sm text-muted-foreground">
         No pane is open
       </section>
     ) : !dock ? <FallbackWorkspace doc={doc} renderPane={renderPane} onFocusPane={onFocusPane} onClosePane={onClosePane} /> : (
     <div data-dock-host="true" data-dock-scope={scope.kind} className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
-      <DockHost key={`${scope.kind}:${scope.id}`} doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} onClosePane={onClosePane} onUpdate={onUpdate} />
+      <DockHost key={`${scope.kind}:${scope.id}`} doc={doc} renderPane={renderPane} onLayoutChange={onLayoutChange} onReadyApi={onReadyApi} onFocusPane={onFocusPane} onExternalDrop={onExternalDrop} headerActions={headerActions} afterTabsActions={afterTabsActions} onClosePane={onClosePane} onUpdate={onUpdate} />
     </div>
     )}
   </div>;

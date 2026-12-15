@@ -59,3 +59,12 @@ describe("dock theme", () => {
     expect(Object.values(PaneKind).filter((kind) => rendererOf(kind) !== "always")).toEqual([PaneKind.Tasks]);
   });
 });
+
+describe("the tab strip geometry is one set of rules for every scope", () => {
+  const rules = dockCss.replace(/\/\*[\s\S]*?\*\//g, "");
+  test("every part of the strip is one chrome row high and centred, from the tokens", () => {
+    expect(rules).toMatch(/\.dv-tabs-and-actions-container \{\s*height: var\(--chrome-height\);\s*align-items: center;/);
+    expect(rules).toMatch(/\.dv-left-actions-container, \.dv-right-actions-container[^{]*\{[^}]*height: var\(--chrome-height\);[^}]*align-items: center;/);
+    expect(rules).not.toMatch(/\.dv-(?:tabs-and-actions|tabs|left-actions|right-actions)[\w-]*[^{]*\{[^}]*height: \d+px/);
+  });
+});

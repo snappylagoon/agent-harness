@@ -111,3 +111,24 @@ describe("the read_only shell profile counts the read gh commands as safe", () =
     expect(classifyCommand(command, { readOnlyGh: true }).risk).not.toBe("safe");
   });
 });
+
+describe("read chains a Windows agent writes", () => {
+  const SAFE_CHAINS = [
+    String.raw`cd /d C:\work\repo && dir /b && echo --- && dir /b docs 2>nul && findstr /s /i /m "scripts" package.json 2>nul`,
+    String.raw`dir /b /s README* 2>nul | findstr /v node_modules & echo ---`,
+    "type README.md | more",
+    String.raw`git -C C:\work\repo log --oneline -5`,
+    String.raw`git -C "C:\work\repo" status --short | head -20`,
+    "git --no-pager diff --stat",
+    'rg --files -g "*.md" --glob "!**/node_modules/**" --glob "!**/.git/**"',
+  ];
+  const NOT_SAFE = [String.raw`git -C C:\work\repo push`, String.raw`git -C "C:\work\repo\.ssh" status`, "git -c core.pager=x log", "findstr foo a.txt > out.txt", "rg --files .env"];
+
+  test.each(SAFE_CHAINS)("safe: %s", (command) => {
+    expect(classifyCommand(command).risk).toBe("safe");
+  });
+
+  test.each(NOT_SAFE)("not safe: %s", (command) => {
+    expect(classifyCommand(command).risk).not.toBe("safe");
+  });
+});

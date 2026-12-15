@@ -9,6 +9,9 @@ import ts from "typescript-ast";
 const directory = join(import.meta.dir, `../../apps/${HARNESS_NAME}-app/src/locales`);
 const namespaces = ["browser-consent", "composer", "format", "notifications", "projects", "settings", "shell", "sidebar"];
 
+// Presence indicators live with the notifications feature.
+const extraPrefixes: Record<string, string[]> = { notifications: ["presence"] };
+
 test("pilot extraction sources have one owner per ID and translator context", () => {
   expect(readdirSync(directory).filter((file) => file.endsWith(".messages.json")).sort()).toEqual(namespaces.map((name) => `${name}.messages.json`));
   const seen = new Set<string>();
@@ -16,7 +19,8 @@ test("pilot extraction sources have one owner per ID and translator context", ()
     const descriptors = JSON.parse(readFileSync(join(directory, `${namespace}.messages.json`), "utf8")) as Array<{ id: string; message: string; comment: string }>;
     expect(descriptors.length).toBeGreaterThan(0);
     for (const descriptor of descriptors) {
-      expect(descriptor.id.startsWith(`app.${namespace.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())}.`)).toBe(true);
+      const owned = [namespace, ...(extraPrefixes[namespace] ?? [])].map((name) => `app.${name.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase())}.`);
+      expect(owned.some((prefix) => descriptor.id.startsWith(prefix))).toBe(true);
       expect(seen.has(descriptor.id)).toBe(false);
       seen.add(descriptor.id);
       expect(descriptor.message.trim()).not.toBe("");

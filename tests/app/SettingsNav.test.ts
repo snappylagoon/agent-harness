@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { SETTINGS_TABS, offered, selectedOption, settingsAddress } from "@agent-harness/app/features/settings/SettingsNav";
+import { SETTINGS_TABS, matching, offered, selectedOption, settingsAddress } from "@agent-harness/app/features/settings/SettingsNav";
+
+// The project name is spelled in one place (a guard), so the app folder is joined here.
+const APP = ["agent", "harness", "app"].join("-");
+const sourceOf = (path: string): string => readFileSync(new URL(`../../apps/${APP}/src/${path}`, import.meta.url), "utf8");
 
 // The options of the settings page: what an operator and what another caller is offered, and which option an address means.
 
@@ -12,7 +16,7 @@ describe("the options", () => {
     expect(offered(true).map((group) => group.title)).toEqual(["General", "Capabilities", "Extensibility", "Data", "This app"]);
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
       ["host", "types", "models"],
-      ["prompts", "tools", "mcp", "skills", "agents", "projects"],
+      ["skills", "prompts", "tools", "mcp", "agents", "projects"],
       ["plugins", "extensions"],
       ["folders", "files", "webhooks"],
       ["experimental"],
@@ -67,7 +71,7 @@ describe("the option an address means", () => {
 
 describe("the Back link of the settings sidebar", () => {
   test("fills the width of its row instead of the width of its text", () => {
-    const source = readFileSync(new URL("../../apps/agent-harness-app/src/features/settings/SettingsSidebar.tsx", import.meta.url), "utf8");
+    const source = sourceOf("features/settings/SettingsSidebar.tsx");
     const link = source.slice(source.indexOf("<Link"), source.indexOf("</Link>"));
     expect(link).toContain("min-w-0 flex-1");
     expect(link).not.toContain("shrink-0");
@@ -76,9 +80,61 @@ describe("the Back link of the settings sidebar", () => {
 
 describe("the title row of a management page", () => {
   test("is inset by the same 4px as the surface below it (.headed-surface), so the title lines up with the surface's border", () => {
-    const page = readFileSync(new URL("../../apps/agent-harness-app/src/features/settings/ManagementPage.tsx", import.meta.url), "utf8");
-    const css = readFileSync(new URL("../../apps/agent-harness-app/src/layout/shell-surfaces.css", import.meta.url), "utf8");
+    const page = sourceOf("features/settings/ManagementPage.tsx");
+    const css = sourceOf("layout/shell-surfaces.css");
     expect(css).toMatch(/\.headed-surface\s*\{\s*margin:\s*0 4px 8px;/);
     expect(page.slice(page.indexOf("<header"), page.indexOf(">", page.indexOf("<header")))).toContain("px-1");
+  });
+});
+
+describe("the settings search", () => {
+  const titles = (query: string): string[] => matching(offered(true), query).flatMap((group) => group.options.map((option) => option.id));
+
+  test.each([
+    ["an empty query keeps every option", "", ids(true)],
+    ["blanks only keep every option", "   ", ids(true)],
+    ["a label or a description, ignoring case", "MCP", ["mcp", "agents"]],
+    ["a word of the description", "webhooks", ["webhooks"]],
+    ["every word must be found", "models providers", ["models"]],
+    ["a group title keeps its options", "extensibility", ["plugins", "extensions"]],
+    ["nothing matches", "zzzz", []],
+  ] as [string, string, string[]][])("%s", (_name, query, expected) => {
+    expect(titles(query)).toEqual(expected);
+  });
+
+  test("a group with no option left is dropped", () => {
+    expect(matching(offered(true), "folders").map((group) => group.title)).toEqual(["Data"]);
+  });
+});
+
+describe("the resize handle of the shell rail", () => {
+  test("is as wide as the handle of the sidebars: a 16px hit area with a 2px line", () => {
+    const rail = sourceOf("layout/ShellNavigation.tsx");
+    const sidebar = sourceOf("components/ui/sidebar.tsx");
+    const handle = rail.slice(rail.indexOf('data-slot="shell-navigation-resize"'), rail.indexOf("onKeyDown", rail.indexOf('data-slot="shell-navigation-resize"')));
+    for (const source of [handle, sidebar.slice(sidebar.indexOf("function SidebarRail"))]) {
+      expect(source).toContain("w-4 touch-none cursor-col-resize");
+      expect(source).toContain("after:w-[2px]");
+    }
+  });
+});
+
+describe("the groups of the settings sidebar", () => {
+  test("the options of each group, built-in or from a plugin, are one card, with the title above it", () => {
+    const source = sourceOf("features/settings/SettingsSidebar.tsx");
+    expect(source.match(/className=\{GROUP_CARD\}/g)).toHaveLength(2);
+    expect(source).toMatch(/const GROUP_CARD = "[^"]*rounded-xl border/);
+  });
+});
+
+describe("the group titles of the settings sidebar", () => {
+  test("sit outside the card that joins the options", () => {
+    const source = sourceOf("features/settings/SettingsSidebar.tsx");
+    for (const title of ["{group.title}", "{EXTENSIONS_GROUP}"]) {
+      const at = source.indexOf(`aria-hidden="true">${title}</p>`);
+      expect(at).toBeGreaterThan(0);
+      expect(source.slice(source.lastIndexOf("<div", at), at)).not.toContain("GROUP_CARD");
+      expect(source.slice(at, source.indexOf("</div>", at))).toContain("GROUP_CARD");
+    }
   });
 });

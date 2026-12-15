@@ -1,5 +1,7 @@
 [
   { "id": "app.settings.title", "message": "Settings", "comment": "Settings heading and tablist accessible name." },
+  { "id": "app.settings.search", "message": "Search settings", "comment": "Settings sidebar search box placeholder and accessible name." },
+  { "id": "app.settings.noMatch", "message": "No settings match {query}.", "comment": "Shown when the settings search matches nothing; query is what the person typed, never translated." },
   { "id": "app.settings.back", "message": "Back", "comment": "Settings sidebar return link." },
   { "id": "app.settings.backSessions", "message": "Back to sessions", "comment": "Settings return link accessible name." },
   { "id": "app.settings.language", "message": "Language", "comment": "App-only language preference label and accessible name." },

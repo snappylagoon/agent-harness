@@ -276,7 +276,7 @@ Ambiguity is never `safe`. An ask is answered as for any tool (once, for the tur
 
 ## The issue tools: `issues`
 
-The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the four issue tools `issue_create`, `issue_update`, `issue_list` and `issue_comment` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
+The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the two issue tools `issue_read` and `issue_write` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
 
 ```yaml
   - id: issues

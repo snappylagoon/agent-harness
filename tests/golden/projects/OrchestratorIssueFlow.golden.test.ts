@@ -8,7 +8,7 @@ import { HookDecisionKind } from "@agent-harness/agent";
 import { AiAgentEventKind } from "@agent-harness/agent/events/Kinds";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { AiToolCallState } from "@agent-harness/agent/tools/Call";
-import { ISSUE_CREATE, IssueEventKind, IssueState, parseAgentYaml } from "@agent-harness/core";
+import { ISSUE_WRITE, IssueEventKind, IssueState, parseAgentYaml } from "@agent-harness/core";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
 import { BUILTIN_HOOK_IDS, issueBeforeDelegationHook } from "@agent-harness/host/BuiltinHooks";
 
@@ -85,7 +85,7 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     const board = await host.listIssues({ caller, sessionId });
     expect(board.length).toBeGreaterThanOrEqual(1);
     const calls = await toolCalls(live, sessionId);
-    expect(calls.some((call) => call.name === ISSUE_CREATE && call.state === AiToolCallState.Succeeded)).toBe(true);
+    expect(calls.some((call) => call.name === ISSUE_WRITE && call.state === AiToolCallState.Succeeded)).toBe(true);
     const delegation = calls.find((call) => call.name === EXPLORER);
     expect(delegation).toBeDefined();
     expect(board.map((view) => view.issue.number)).toContain(delegation!.args["issue"] as number);
@@ -116,11 +116,11 @@ describe.skipIf(!live)(goldenLabel("G62"), () => {
     await assertJournal({ host, caller, sessionIds: [sessionId], manifest, allow: [] });
   }, TEST_TIMEOUT_MS);
 
-  test("a delegation with no issue is refused by the issue-first hook, and the reason names issue_create", async () => {
+  test("a delegation with no issue is refused by the issue-first hook, and the reason names issue_write", async () => {
     const hook = issueBeforeDelegationHook(async () => ({ project: true, state: null }));
     expect(hook.id).toBe(BUILTIN_HOOK_IDS.IssueBeforeDelegation);
     const decision = (await hook.handler!({ tool_input: { task: "read readme.txt" }, session_id: "s1" } as never, {} as never)) as { decision: string; reason: string } | undefined;
     expect(decision?.decision).toBe(HookDecisionKind.Block);
-    expect(decision?.reason).toContain(ISSUE_CREATE);
+    expect(decision?.reason).toContain(ISSUE_WRITE);
   });
 });

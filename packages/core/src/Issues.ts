@@ -56,10 +56,14 @@ export const ISSUE_LIMITS = {
   maxPageSize: 200,
 } as const;
 
-/** The four tools an agent files and moves issues with (`packages/sessions/src/IssueTools.ts`); the wire names, spelled once. */
-export const ISSUE_CREATE = "issue_create";
-export const ISSUE_UPDATE = "issue_update";
-export const ISSUE_LIST = "issue_list";
-export const ISSUE_COMMENT = "issue_comment";
-export const ISSUE_TOOL_NAMES = [ISSUE_CREATE, ISSUE_UPDATE, ISSUE_LIST, ISSUE_COMMENT] as const;
+/** The two tools an agent works the board with (`packages/sessions/src/IssueTools.ts`); the wire names and the `op` values, spelled once. */
+export const ISSUE_READ = "issue_read";
+export const ISSUE_WRITE = "issue_write";
+export const ISSUE_TOOL_NAMES = [ISSUE_READ, ISSUE_WRITE] as const;
 export type IssueToolName = (typeof ISSUE_TOOL_NAMES)[number];
+/** The `op` of `issue_read`. */
+export const IssueReadOp = { List: "list" } as const;
+export type IssueReadOp = (typeof IssueReadOp)[keyof typeof IssueReadOp];
+/** The `op` of `issue_write`. */
+export const IssueWriteOp = { Create: "create", Update: "update", Comment: "comment" } as const;
+export type IssueWriteOp = (typeof IssueWriteOp)[keyof typeof IssueWriteOp];

@@ -42,7 +42,7 @@ export type DictationState =
   | { phase: typeof DictationPhase.Preparing; run: number }
   | { phase: typeof DictationPhase.Listening; run: number; queuedPhrases: string[] }
   | { phase: typeof DictationPhase.Stopping; run: number; queuedPhrases: string[] }
-  | { phase: typeof DictationPhase.Error; run: number; reason: DictationErrorReason; retryable: boolean };
+  | { phase: typeof DictationPhase.Error; run: number; reason: DictationErrorReason; retryable: boolean; /** The engine's own words for a local engine failure (host `detail`); null when the host gave none. */ detail: string | null };
 
 export const DictationEventKind = {
   Start: "start",
@@ -73,7 +73,7 @@ type RunKind =
 export type DictationEvent =
   | { kind: typeof K.Start | typeof K.Cancel | typeof K.Retry | typeof K.Dismiss }
   | { kind: RunKind; run: number }
-  | { kind: typeof K.HostFailed; run: number; failure: HostFailure }
+  | { kind: typeof K.HostFailed; run: number; failure: HostFailure; /** The cause the host named, shown with an engine failure only. */ detail?: string }
   | { kind: typeof K.Phrase | typeof K.Final; run: number; text: string };
 
 export const DictationEffectKind = { Commit: "commit", ClearNoSpeechTimer: "clear_no_speech_timer", StartNoSpeechTimer: "start_no_speech_timer" } as const;
@@ -88,7 +88,10 @@ export const initialDictation: DictationState = { phase: DictationPhase.Idle, la
 const currentRun = (state: DictationState): number => (state.phase === DictationPhase.Idle ? state.lastRun : state.run);
 const same = (state: DictationState): DictationResult => ({ state, effects: [], refused: false });
 const to = (state: DictationState, effects: DictationEffect[] = []): DictationResult => ({ state, effects, refused: false });
-const fail = (run: number, reason: DictationErrorReason, retryable = false): DictationState => ({ phase: DictationPhase.Error, run, reason, retryable });
+const fail = (run: number, reason: DictationErrorReason, retryable = false, detail: string | null = null): DictationState => ({ phase: DictationPhase.Error, run, reason, retryable, detail });
+/** A failed host session: the reason its failure stands for, with the host's cause when the engine stopped (any other reason has a sentence that says it all). */
+const hostFail = (run: number, event: Extract<DictationEvent, { kind: typeof K.HostFailed }>): DictationState =>
+  event.failure === HostFailure.Unknown ? fail(run, DictationErrorReason.Transcription, true) : fail(run, REASON_OF_FAILURE[event.failure], false, event.failure === HostFailure.EngineStopped ? (event.detail ?? null) : null);
 const idle = (lastRun: number): DictationState => ({ phase: DictationPhase.Idle, lastRun });
 const clearTimer: DictationEffect = { kind: DictationEffectKind.ClearNoSpeechTimer };
 
@@ -121,7 +124,7 @@ function onListening(state: Extract<DictationState, { phase: "listening" }>, eve
     case K.DeviceLost: return to(fail(state.run, DictationErrorReason.DeviceLost));
     case K.Interrupted:
     case K.SessionChanged: return to(fail(state.run, DictationErrorReason.Interrupted));
-    case K.HostFailed: return to(fail(state.run, REASON_OF_FAILURE[event.failure]));
+    case K.HostFailed: return to(event.failure === HostFailure.Unknown ? fail(state.run, DictationErrorReason.Interrupted) : hostFail(state.run, event));
     default: return same(state);
   }
 }
@@ -132,7 +135,7 @@ function onStopping(state: Extract<DictationState, { phase: "stopping" }>, event
     case K.Empty: return to(fail(state.run, DictationErrorReason.NoSpeech), [{ kind: DictationEffectKind.StartNoSpeechTimer }]);
     case K.EngineFailed: return to(fail(state.run, DictationErrorReason.Transcription, true));
     // an unknown failure while the host transcribes the rest may be a one-off: it can be retried; a named one says what to change instead
-    case K.HostFailed: return to(event.failure === HostFailure.Unknown ? fail(state.run, DictationErrorReason.Transcription, true) : fail(state.run, REASON_OF_FAILURE[event.failure]));
+    case K.HostFailed: return to(hostFail(state.run, event));
     default: return same(state);
   }
 }

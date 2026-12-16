@@ -192,6 +192,13 @@ export const messages: Messages = {
   "app.composer.dictationEngineStopped": [
     "The speech engine stopped. Try again, or pick a smaller model in Settings > Voice."
   ],
+  "app.composer.dictationEngineStoppedCause": [
+    "The speech engine stopped (",
+    [
+      "cause"
+    ],
+    "). Try again, or pick a smaller model in Settings > Voice. The log is speech/host.log in the app data folder."
+  ],
   "app.composer.dictationInterrupted": [
     "Dictation was interrupted. Nothing was inserted."
   ],

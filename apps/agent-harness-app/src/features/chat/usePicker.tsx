@@ -1,6 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 
+import type { ComposerBoxHandle } from "../editor/Controller";
+
 import { useQueryClient } from "@tanstack/react-query";
 
 import { assertNever } from "@agent-harness/client-sdk";
@@ -46,7 +48,7 @@ const factsOf = (event: KeyboardEvent<HTMLElement>): KeyFacts => ({
 
 export type UsePickerOptions = {
   readonly sessionId: string | null;
-  readonly box: RefObject<HTMLTextAreaElement | null>;
+  readonly box: RefObject<ComposerBoxHandle | null>;
   /** The element the popover sits above (the whole input group). */
   readonly anchor: HTMLElement | null;
   readonly draft: string;
@@ -59,8 +61,10 @@ export type UsePicker = {
   /** Props for the message box: the combobox attributes while a picker is open. */
   readonly boxProps: Record<string, string | boolean | undefined>;
   readonly onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
+  /** The same for a box that is not a textarea: the new text and the caret in it. */
+  readonly onText: (text: string, caret: number) => void;
   /** True when the picker took the key (the box then does nothing with it). */
-  readonly onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => boolean;
+  readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean;
   readonly onBlur: () => void;
   /** The message is going: whatever picker is open is done. */
   readonly close: () => void;
@@ -213,21 +217,22 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
     }
   };
 
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
+  const onKeyDown = (event: KeyboardEvent<HTMLElement>): boolean => {
     if (isSkillShortcut(factsOf(event))) {
       event.preventDefault();
       event.stopPropagation();
-      dispatch({ type: PickerEventType.ShortcutOpened, caret: event.currentTarget.selectionStart });
+      dispatch({ type: PickerEventType.ShortcutOpened, caret: box.current?.selectionStart ?? draft.length });
       return true;
     }
     // A picker opened by the shortcut lives in its own search box.
     return open !== null && open.source === PickerSource.Typed ? keyOf(event) : false;
   };
 
-  const onChange = (event: ChangeEvent<HTMLTextAreaElement>): void => {
-    setDraft(event.target.value);
-    dispatch({ type: PickerEventType.TextChanged, draft: event.target.value, caret: event.target.selectionStart });
+  const onText = (text: string, caret: number): void => {
+    setDraft(text);
+    dispatch({ type: PickerEventType.TextChanged, draft: text, caret });
   };
+  const onChange = (event: ChangeEvent<HTMLTextAreaElement>): void => onText(event.target.value, event.target.selectionStart);
 
   const boxProps: Record<string, string | boolean | undefined> =
     open === null
@@ -261,5 +266,5 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       </Suspense>
     );
 
-  return { boxProps, onChange, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
+  return { boxProps, onChange, onText, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
 }

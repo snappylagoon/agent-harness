@@ -123,12 +123,12 @@ describe("removeWorktree", () => {
     expect(calls).toEqual(["worktree prune"]);
   });
 
-  test("a failed remove is rethrown: no prune, no branch delete", () => {
+  test("a failed remove is rethrown: no prune", () => {
     const dest = join(scratch(), "here");
     mkdirSync(dest);
     const { calls, git } = recorder((args) => args[0] === "worktree" && args[1] === "remove");
     expect(() => removeWorktree("repo", dest, true, git)).toThrow("git failed");
-    expect(calls).toEqual(["rev-parse --abbrev-ref", "worktree remove"]);
+    expect(calls).toEqual(["worktree remove"]);
   });
 
   describe("a file lock", () => {
@@ -154,10 +154,10 @@ describe("removeWorktree", () => {
       expect(waits).toEqual([200]);
     });
 
-    test("gives up after 3 attempts and rethrows: no prune, no branch delete", () => {
+    test("gives up after 3 attempts and rethrows: no prune", () => {
       const { calls, waits, run } = locked("unable to delete 'x': Directory not empty", 9, "win32");
       expect(run).toThrow("Directory not empty");
-      expect(calls).toEqual(["rev-parse --abbrev-ref", "worktree remove", "worktree remove", "worktree remove"]);
+      expect(calls).toEqual(["worktree remove", "worktree remove", "worktree remove"]);
       expect(waits).toEqual([200, 400]);
     });
 

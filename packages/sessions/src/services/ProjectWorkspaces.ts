@@ -4,7 +4,8 @@
  * `git worktree list` are the state, and `session_projects.workspace` names the folder a session works in.
  *
  * `create` is idempotent and makes only what is missing; when a repo fails it undoes only what that call made and names the failed repo; `remove` refuses a dirty folder, an unmerged branch and a folder a live
- * session works in (`force` overrides the first two, never the third). Git is run through the injected runner. A setup hook runs
+ * session works in (`force` overrides the first two, never the third). `remove` deletes a branch only when it is proven merged
+ * (`deleteBranchIfMerged`) and returns one outcome per repo: deleted, or kept with a reason (even with `force`). Git is run through the injected runner. A setup hook runs
  * only through the injected `IWorktreeHookRunner` (which approves and sandboxes it): with no runner it is refused.
  *
  * Locks: a keyed lock per `<project id>/<name>` runs `create` and `remove` of one folder one after another (a second parallel
@@ -17,13 +18,15 @@ import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { HookDispatcher } from "@agent-harness/agent";
-import { AiErrorCode, ProjectRepoKind, systemClock, TaskFolderPhase } from "@agent-harness/core";
+import { AiErrorCode, ProjectRepoKind, systemClock, TaskFolderErrorReason, TaskFolderPhase } from "@agent-harness/core";
 import type { AiCaller, Clock, LineageKind, LineageOrigin } from "@agent-harness/core";
 import {
   addWorktree,
   atRiskFiles,
   BaseMissingError,
+  branchTip,
   copyWorktreeInclude,
+  deleteBranchIfMerged,
   KeyedLock,
   linkFolder,
   linkSharedDirectories,
@@ -38,7 +41,7 @@ import {
   worktreeStatus,
   worktreesByBranch,
 } from "@agent-harness/plugin-projects";
-import type { GitRunner } from "@agent-harness/plugin-projects";
+import type { BranchDeleteOutcome, GitRunner } from "@agent-harness/plugin-projects";
 
 import { ProjectAction } from "../Access";
 import type { IAccessPolicy } from "../Access";
@@ -53,6 +56,14 @@ import { pruneWorktrees, recordedBranch } from "./TaskFolderRecreate";
 import { readProjectLineage, writeFolderLineage } from "./WorkspaceLineage";
 import { reduceTaskFolder, TaskFolderEventKind } from "./TaskFolderState";
 import type { TaskFolderEvent } from "./TaskFolderState";
+
+/** What happened to the branch of one repo when the task folder was removed. `name` is null only when no branch is known. */
+export type WorkspaceBranchOutcome = { readonly name: string | null } & BranchDeleteOutcome;
+
+/** The result of `remove`: one entry per git repo whose worktree was removed. A no-op remove has no repos. */
+export interface WorkspaceRemoved {
+  readonly repos: readonly { readonly repo: string; readonly branch: WorkspaceBranchOutcome }[];
+}
 
 /** Runs a setup command in a new worktree: it asks for approval and runs in the sandbox, then answers `ran` or `refused`. */
 export interface IWorktreeHookRunner {
@@ -372,44 +383,47 @@ export class ProjectWorkspaceService {
     return states.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async remove(caller: AiCaller, projectId: string, name: string, options: { readonly force?: boolean } = {}): Promise<void> {
+  async remove(caller: AiCaller, projectId: string, name: string, options: { readonly force?: boolean } = {}): Promise<WorkspaceRemoved> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
     const folder = workspaceFolderName(name);
     const key = `${project.id}/${folder}`;
     const waited = this.folderLock.has(key);
-    await this.folderLock.run(key, async () => {
+    return this.folderLock.run(key, async () => {
       try {
-        if (await this.removeLocked(project, folder, waited, options, key)) {
+        const removed = await this.removeLocked(project, folder, waited, options, key);
+        if (removed !== null) {
           await this.announce(TaskFolderPublishKind.Removed, { project_id: project.id, name: folder });
         }
+        return removed ?? { repos: [] };
       } finally {
         this.phases.delete(key);
       }
     });
   }
 
-  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }, key: string): Promise<boolean> {
+  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }, key: string): Promise<WorkspaceRemoved | null> {
     const root = this.folderOf(project, folder);
     if (!existsSync(root)) {
       // a call that waited behind another task of this folder finds it gone: that is a no-op
-      if (waited) return false;
+      if (waited) return null;
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
     const state = this.stateOf(root, folder, repos, await this.liveSessions(project));
     // the folder is on disk, so its phase before the guards is Ready
     this.feed(key, { kind: TaskFolderEventKind.RemoveRequested }, TaskFolderPhase.Ready);
+    let removed: WorkspaceRemoved;
     try {
-      await this.removeGuarded(project, folder, root, repos, state, options);
+      removed = await this.removeGuarded(project, folder, root, repos, state, options);
     } catch (error) {
       this.feed(key, { kind: TaskFolderEventKind.RemoveFailed, code: (error as { code?: string }).code });
       throw error;
     }
     this.feed(key, { kind: TaskFolderEventKind.Removed });
-    return true;
+    return removed;
   }
 
-  private async removeGuarded(project: Project, folder: string, root: string, repos: readonly ProjectRepo[], state: WorkspaceState, options: { readonly force?: boolean }): Promise<void> {
+  private async removeGuarded(project: Project, folder: string, root: string, repos: readonly ProjectRepo[], state: WorkspaceState, options: { readonly force?: boolean }): Promise<WorkspaceRemoved> {
     this.refuseProtected(root, repos);
     if (state.sessions.length > 0) {
       throw new SessionConflict(AiErrorCode.WorktreeInUse, `a session works in task folder '${folder}': close it first`);
@@ -423,15 +437,22 @@ export class ProjectWorkspaceService {
       }
       this.refuseAtRisk(folder, root, repos);
     }
+    const outcomes: { repo: string; branch: WorkspaceBranchOutcome }[] = [];
     for (const repo of repos) {
       const dest = join(root, repo.name);
       if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
         const branch = state.repos.find((one) => one.name === repo.name)?.branch ?? null;
-        // a detached HEAD keeps its commits as the branch preserved/<folder>, even with force
-        await this.withRepo(repo, () => {
-          preserveDetachedHead(this.gitRoot(repo), dest, folder, this.git);
-          return removeWorktree(this.gitRoot(repo), dest, true, this.git, { platform: this.platform, sleep: this.options.sleep });
+        // a detached HEAD keeps its commits as the branch preserved/<folder>, even with force; any other branch is deleted
+        // only when proven merged, and its tip is read before the worktree goes
+        const outcome = await this.withRepo(repo, (): WorkspaceBranchOutcome => {
+          const root = this.gitRoot(repo);
+          const preserved = preserveDetachedHead(root, dest, folder, this.git);
+          const tip = branch === null ? null : branchTip(root, branch, this.git);
+          removeWorktree(root, dest, true, this.git, { platform: this.platform, sleep: this.options.sleep });
+          if (preserved !== null || branch === null) return { name: preserved, kept: true, reason: TaskFolderErrorReason.DetachedHead };
+          return { name: branch, ...deleteBranchIfMerged(root, branch, tip, this.git, { defaultBranch: repo.detected?.defaultBranch ?? null }) };
         });
+        outcomes.push({ repo: repo.name, branch: outcome });
         this.emit("remove", project, repo, branch, dest);
       } else {
         unlinkFolder(dest);
@@ -441,6 +462,7 @@ export class ProjectWorkspaceService {
     if (readdirSync(root).length === 0 && this.inside(project, root)) {
       rmdirSync(root);
     }
+    return { repos: outcomes };
   }
 
   // ---- internals ----
@@ -604,7 +626,13 @@ export class ProjectWorkspaceService {
 
   private async undoWorktree(project: Project, repo: ProjectRepo, branch: string | null, dest: string, emitted: boolean): Promise<void> {
     try {
-      await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git, { platform: this.platform, sleep: this.options.sleep }));
+      await this.withRepo(repo, () => {
+        const root = this.gitRoot(repo);
+        const tip = branch === null ? null : branchTip(root, branch, this.git);
+        removeWorktree(root, dest, true, this.git, { platform: this.platform, sleep: this.options.sleep });
+        // a branch this call made sits at its base, so it is merged and goes; one that moved stays
+        deleteBranchIfMerged(root, branch, tip, this.git, { defaultBranch: repo.detected?.defaultBranch ?? null });
+      });
       if (emitted) this.emit("remove", project, repo, branch, dest);
     } catch {
       // best effort

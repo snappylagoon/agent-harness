@@ -108,3 +108,22 @@ describe("remove keeps a detached head", () => {
     expect(runGit(["rev-parse", "preserved/t"], repo)).toBe(commit);
   });
 });
+
+describe("remove reports what happened to each branch", () => {
+  test("a merged branch is deleted", async () => {
+    const { service, project, repo } = await world();
+    const removed = await service.remove(ann, project.id, "t");
+    expect(removed).toEqual({ repos: [{ repo: "a", branch: { name: "t", deleted: true } }] });
+    expect(runGit(["branch", "--list", "t"], repo)).toBe("");
+  });
+
+  test("an unmerged branch is kept with force", async () => {
+    const { service, project, repo, dir } = await world();
+    runGit(["config", "user.name", "t"], dir);
+    runGit(["config", "user.email", "t@t"], dir);
+    runGit(["commit", "-q", "--allow-empty", "-m", "work"], dir);
+    const removed = await service.remove(ann, project.id, "t", { force: true });
+    expect(removed).toEqual({ repos: [{ repo: "a", branch: { name: "t", kept: true, reason: "unmerged" } }] });
+    expect(runGit(["branch", "--list", "t"], repo)).toContain("t");
+  });
+});

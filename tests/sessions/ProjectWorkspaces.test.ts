@@ -73,7 +73,7 @@ async function world(repoNames: readonly string[], options: { runner?: IWorktree
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
   const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake, platform: options.platform });
-  return { service, uow, project, seen, failAt, gitCalls };
+  return { service, uow, project, seen, failAt, gitCalls, paths };
 }
 
 describe("create rolls back what it made", () => {
@@ -337,5 +337,36 @@ describe("worktree path length", () => {
   test("a path over 240 is not refused as too long on linux", async () => {
     const { service, project } = await world(["a"], { platform: "linux" });
     expect(await code(service.create(ann, project.id, { name: nameFor(project.rootPath, 245) }))).not.toBe(AiErrorCode.PathTooLong);
+  });
+});
+
+describe("create records the base", () => {
+  const configOf = (repo: string, branch: string): string | null => {
+    try {
+      return runGit(["config", "--get", `branch.${branch}.base`], repo).trim();
+    } catch {
+      return null;
+    }
+  };
+  const bases: readonly [string, string | undefined, string][] = [
+    ["the default", undefined, "main"],
+    ["an explicit base wins", "first-branch", "first-branch"],
+  ];
+  test.each(bases)("%s: base in the result and in the git config, a second call keeps it", async (_label, asked, expected) => {
+    const { service, project, paths } = await world(["a"]);
+    const repo = paths[0] ?? "";
+    if (asked !== undefined) runGit(["branch", asked], repo);
+    const first = await service.create(ann, project.id, { name: "t1", base: asked });
+    expect(first.repos[0]?.base).toBe(expected);
+    expect(configOf(repo, "t1")).toBe(expected);
+    const second = await service.create(ann, project.id, { name: "t1", base: "main" });
+    expect(second.repos[0]).toMatchObject({ created: false, base: null });
+    expect(configOf(repo, "t1")).toBe(expected);
+  });
+
+  test("a missing explicit base is refused with base_missing and leaves no folder", async () => {
+    const { service, project } = await world(["a"]);
+    expect(await code(service.create(ann, project.id, { name: "t1", base: "no-such-ref" }))).toBe(AiErrorCode.BaseMissing);
+    expect(existsSync(join(project.rootPath, "workspaces", "t1"))).toBe(false);
   });
 });

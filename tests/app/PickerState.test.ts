@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { commandRow, filterRows, groupByOrigin, reasonText, skillRow } from "@agent-harness/app/features/chat/PickerEntries";
 import type { CommandItem } from "@agent-harness/app/features/chat/PickerEntries";
+import { MentionScope } from "@agent-harness/app/features/chat/MentionSyntax";
 import {
   CLOSED,
   ChoiceKind,
@@ -18,26 +19,27 @@ import {
   reducePicker,
   settleIndex,
 } from "@agent-harness/app/features/chat/PickerState";
-import type { Choice, PickerEvent, PickerKey, PickerState } from "@agent-harness/app/features/chat/PickerState";
+import type { Choice, Pickable, PickerEvent, PickerKey, PickerState } from "@agent-harness/app/features/chat/PickerState";
 
 // The picker's state machine and what feeds it (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3): trigger detection, the transition table, the key a picker
 // takes, what a choice does, the rows and their search.
 
-const open = (trigger: PickerTrigger, query: string, extra: Partial<Extract<PickerState, { kind: "open" }>> = {}): PickerState => ({ kind: PickerKind.Open, trigger, source: PickerSource.Typed, anchor: 0, query, index: 0, ...extra });
+const SCOPE_OF = { commands: MentionScope.All, skills: MentionScope.Skills, mention: MentionScope.All } as const;
+const open = (trigger: PickerTrigger, query: string, extra: Partial<Extract<PickerState, { kind: "open" }>> = {}): PickerState => ({ kind: PickerKind.Open, trigger, source: PickerSource.Typed, anchor: 0, scope: SCOPE_OF[trigger], query, index: 0, ...extra });
 const dismissed = (trigger: PickerTrigger, anchor = 0): PickerState => ({ kind: PickerKind.Dismissed, trigger, anchor });
 
 describe("trigger detection", () => {
   test.each<[string, string, number, ReturnType<typeof detectTrigger>]>([
-    ["a slash as the first character", "/", 1, { trigger: "commands", anchor: 0, query: "" }],
-    ["the first word of a command", "/ren", 4, { trigger: "commands", anchor: 0, query: "ren" }],
-    ["the caret inside the first word", "/rename x", 3, { trigger: "commands", anchor: 0, query: "re" }],
+    ["a slash as the first character", "/", 1, { trigger: "commands", anchor: 0, scope: "all", query: "" }],
+    ["the first word of a command", "/ren", 4, { trigger: "commands", anchor: 0, scope: "all", query: "ren" }],
+    ["the caret inside the first word", "/rename x", 3, { trigger: "commands", anchor: 0, scope: "all", query: "re" }],
     ["arguments are being typed", "/rename ", 8, null],
     ["a slash that is not first", "a /b", 4, null],
     ["a path", "see /etc/hosts", 14, null],
-    ["a dollar and a letter", "$s", 2, { trigger: "skills", anchor: 0, query: "s" }],
-    ["a skill after words", "use $pdf-re", 11, { trigger: "skills", anchor: 4, query: "pdf-re" }],
-    ["a skill on a new line", "a\n$re", 5, { trigger: "skills", anchor: 2, query: "re" }],
-    ["a skill in a command's arguments", "/review $ho", 11, { trigger: "skills", anchor: 8, query: "ho" }],
+    ["a dollar and a letter", "$s", 2, { trigger: "skills", anchor: 0, scope: "skills", query: "s" }],
+    ["a skill after words", "use $pdf-re", 11, { trigger: "skills", anchor: 4, scope: "skills", query: "pdf-re" }],
+    ["a skill on a new line", "a\n$re", 5, { trigger: "skills", anchor: 2, scope: "skills", query: "re" }],
+    ["a skill in a command's arguments", "/review $ho", 11, { trigger: "skills", anchor: 8, scope: "skills", query: "ho" }],
     ["an amount", "$5", 2, null],
     ["an amount in a sentence", "it costs $5.50", 14, null],
     ["a dollar alone", "$", 1, null],
@@ -45,6 +47,19 @@ describe("trigger detection", () => {
     ["a word after a skill is typed", "$pdf ", 5, null],
     ["nothing", "hello", 5, null],
     ["the caret before the slash", "/ren", 0, null],
+    ["an email", "a@b", 3, null],
+    ["an at sign alone at the start", "@", 1, { trigger: "mention", anchor: 0, scope: "all", query: "" }],
+    ["an at sign in a sentence", "look at @src/a", 14, { trigger: "mention", anchor: 8, scope: "all", query: "src/a" }],
+    ["an at sign in a command's arguments", "/review @a", 10, { trigger: "mention", anchor: 8, scope: "all", query: "a" }],
+    ["a file prefix", "@file:x", 7, { trigger: "mention", anchor: 0, scope: "files", query: "x" }],
+    ["a folder prefix alone", "see @folder:", 12, { trigger: "mention", anchor: 4, scope: "folders", query: "" }],
+    ["a skill prefix", "/skill:x", 8, { trigger: "commands", anchor: 0, scope: "skills", query: "x" }],
+    ["a cmd prefix", "/cmd:x", 7, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
+    ["a command prefix", "/command:x", 10, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
+    ["a commands prefix", "/commands:x", 11, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
+    ["an unknown prefix is a plain query", "/foo:bar", 8, { trigger: "commands", anchor: 0, scope: "all", query: "foo:bar" }],
+    ["an at word ended by a space", "@a ", 3, null],
+    ["the caret inside an at word", "x @abc", 4, { trigger: "mention", anchor: 2, scope: "all", query: "a" }],
   ])("%s: %j at %p", (_what, draft, caret, expected) => {
     expect(detectTrigger(draft, caret)).toEqual(expected);
   });
@@ -98,6 +113,12 @@ describe("the picker's transitions", () => {
     ["dismissed: the token gone closes it", dismissed("commands"), { type: PickerEventType.TextChanged, draft: "/rename ", caret: 8 }, CLOSED],
     ["dismissed: a new trigger opens", dismissed("commands"), { type: PickerEventType.TextChanged, draft: "/rename $s", caret: 10 }, open("skills", "s", { anchor: 8 })],
     ["dismissed: the shortcut still opens", dismissed("skills", 2), { type: PickerEventType.ShortcutOpened, caret: 4 }, open("skills", "", { source: "shortcut", anchor: 4 })],
+    ["closed: an at sign opens the mentions", CLOSED, { type: PickerEventType.TextChanged, draft: "see @a", caret: 6 }, open("mention", "a", { anchor: 4 })],
+    ["closed: a scope prefix opens with its scope", CLOSED, { type: PickerEventType.TextChanged, draft: "/skill:p", caret: 8 }, open("commands", "p", { scope: "skills" })],
+    ["open: a scope change resets the row and keeps the trigger", open("commands", "", { index: 2 }), { type: PickerEventType.TextChanged, draft: "/cmd:", caret: 5 }, open("commands", "", { scope: "commands" })],
+    ["open: the same scope and query change nothing", open("mention", "a", { scope: "files", index: 2 }), { type: PickerEventType.TextChanged, draft: "@file:a", caret: 7 }, open("mention", "a", { scope: "files", index: 2 })],
+    ["open: a query change within a scope resets the row", open("mention", "a", { scope: "files", index: 2 }), { type: PickerEventType.TextChanged, draft: "@file:ab", caret: 8 }, open("mention", "ab", { scope: "files" })],
+    ["dismissed: the same mention token stays shut", dismissed("mention", 4), { type: PickerEventType.TextChanged, draft: "see @ab", caret: 7 }, dismissed("mention", 4)],
     ["dismissed: arrows mean nothing", dismissed("commands"), { type: PickerEventType.Moved, step: 1, selectable: sel }, dismissed("commands")],
   ])("%s", (_what, state, event, next) => {
     expect(reducePicker(state, event)).toEqual(next);
@@ -154,13 +175,17 @@ describe("keys", () => {
 });
 
 describe("what a choice does", () => {
-  test.each<[string, PickerTrigger, { name: string; requiredArguments: number }, "choose" | "insert", boolean, Choice]>([
+  test.each<[string, PickerTrigger, Pickable, "choose" | "insert", boolean, Choice]>([
     ["a skill is inserted", "skills", { name: "pdf-report", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Insert, token: "$pdf-report " }],
     ["a skill with Tab", "skills", { name: "pdf-report", requiredArguments: 0 }, "insert", true, { kind: ChoiceKind.Insert, token: "$pdf-report " }],
     ["a command with arguments to give is inserted", "commands", { name: "rename", requiredArguments: 1 }, "choose", true, { kind: ChoiceKind.Insert, token: "/rename " }],
     ["a command with none runs on Enter", "commands", { name: "stop", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Run, text: "/stop" }],
     ["a command with none is inserted by Tab", "commands", { name: "stop", requiredArguments: 0 }, "insert", true, { kind: ChoiceKind.Insert, token: "/stop " }],
     ["without a session nothing runs", "commands", { name: "stop", requiredArguments: 0 }, "choose", false, { kind: ChoiceKind.Insert, token: "/stop " }],
+    ["a skill from the slash list is inserted, never run", "commands", { name: "pdf", requiredArguments: 0, kind: "skill" }, "choose", true, { kind: ChoiceKind.Insert, token: "$pdf " }],
+    ["a command row from the slash list runs as before", "commands", { name: "stop", requiredArguments: 0, kind: "command" }, "choose", true, { kind: ChoiceKind.Run, text: "/stop" }],
+    ["a file is inserted by its absolute path", "mention", { name: "p.ts", requiredArguments: 0, kind: "file", path: "/w/src/p.ts" }, "choose", true, { kind: ChoiceKind.Insert, token: "@/w/src/p.ts " }],
+    ["a path with a space is quoted", "mention", { name: "c.ts", requiredArguments: 0, kind: "folder", path: "C:/a b/c.ts" }, "insert", true, { kind: ChoiceKind.Insert, token: '@"C:/a b/c.ts" ' }],
   ])("%s", (_what, trigger, row, how, canRun, expected) => {
     expect(choiceOf(trigger, row, how, canRun)).toEqual(expected);
   });

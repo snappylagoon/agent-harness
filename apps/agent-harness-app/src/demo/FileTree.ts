@@ -2,7 +2,7 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
-// `files.tree` and `files.view` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
+// `files.tree`, `files.view` and `files.find` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
 // else the entries of a folder, folders first). No disk is read. Every root shows the same small project; the `locked` folder is refused
 // `path_not_granted`, so the explorer's failure row can be seen. A session has no granted folders here, so its roots are empty.
 
@@ -65,6 +65,39 @@ function locate(roots: readonly { path: string }[], path: string): { root: { pat
   return { root, level, node };
 }
 
+const FIND_DEFAULT_LIMIT = 30;
+const FIND_MAX_LIMIT = 100;
+
+type Found = { name: string; path: string; dir: string; kind: "file" | "folder"; root: string };
+
+/** Every entry of the demo layout under a root, the locked folder left out (the host does not list what it refuses). */
+function entriesOf(root: { path: string }): Found[] {
+  const sep = root.path.includes("\\") ? "\\" : "/";
+  const base = root.path.replace(/[\\/]+$/, "");
+  const out: Found[] = [];
+  const walk = (level: readonly Node[], dirPath: string): void => {
+    for (const node of level) {
+      if (node.name === LOCKED) {
+        continue;
+      }
+      const path = `${dirPath}${sep}${node.name}`;
+      out.push({ name: node.name, path, dir: dirPath, kind: node.children === undefined ? "file" : "folder", root: root.path });
+      walk(node.children ?? [], path);
+    }
+  };
+  walk(LAYOUT, base);
+  return out;
+}
+
+/** How a match ranks: name starts with the query, name contains it, path contains it; 3 is no match. */
+const matchRank = (item: Found, needle: string): number => {
+  const name = item.name.toLowerCase();
+  if (name.startsWith(needle)) {
+    return 0;
+  }
+  return name.includes(needle) ? 1 : item.path.toLowerCase().includes(needle) ? 2 : 3;
+};
+
 type DemoFolders = { readonly root: string; readonly repos: readonly { name: string; path: string }[] };
 
 /** The demo `files.tree`; `foldersOf` gives the root folder and the repos of a project (id or slug). */
@@ -87,6 +120,20 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders): S
         .sort((a, b) => rank(a) - rank(b) || a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
         .map((node) => ({ name: node.name, path: `${base}${sep}${node.name}`, kind: node.children === undefined ? "file" : "dir", ...(node.children === undefined ? { size: 120 } : {}) }));
       return { path: params.path, entries, truncated: false };
+    },
+    "files.find": (params) => {
+      const projectId = params.projectId as string | undefined;
+      const needle = String(params.query ?? "").toLowerCase();
+      const kind = params.kind as "file" | "folder" | undefined;
+      const limit = Math.min(Math.max(Number(params.limit ?? FIND_DEFAULT_LIMIT), 1), FIND_MAX_LIMIT);
+      const roots = projectId === undefined ? [] : rootsOf(foldersOf(projectId));
+      const ranked = roots
+        .flatMap(entriesOf)
+        .filter((item) => kind === undefined || item.kind === kind)
+        .map((item) => ({ item, rank: matchRank(item, needle) }))
+        .filter((one) => one.rank < 3)
+        .sort((a, b) => a.rank - b.rank || a.item.path.length - b.item.path.length || a.item.path.localeCompare(b.item.path));
+      return { items: ranked.slice(0, limit).map((one) => one.item), truncated: ranked.length > limit };
     },
     "files.view": (params) => {
       const projectId = params.projectId as string | undefined;

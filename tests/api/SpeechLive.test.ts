@@ -9,7 +9,8 @@ import { SPEECH_FRAME_BYTES } from "@agent-harness/core/Speech";
 import { bytesToBase64, decodeWav, float32ToPcm16 } from "@agent-harness/core/Wav";
 import { V1Path } from "@agent-harness/api/v1/Paths";
 import { WHISPER_TINY, createLocalSpeech } from "@agent-harness/host";
-import { ModelManager } from "@agent-harness/host";
+import { ModelLibrary } from "@agent-harness/host";
+import type { ModelManager } from "@agent-harness/host";
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
 
 import { Frames, call, cleanup, startServer } from "./Support";
@@ -75,7 +76,7 @@ function judge(path: string, text: string, seconds: number, contains = PHRASE): 
 
 const frame = (bytes: Uint8Array): string => bytesToBase64(bytes);
 
-async function open(name: string, options: { transcriber: LocalTranscriber; models: ModelManager; user?: string }): Promise<Running> {
+async function open(name: string, options: { transcriber: LocalTranscriber; models: ModelLibrary; user?: string }): Promise<Running> {
   const dataDir = join(temp, name);
   mkdirSync(dataDir, { recursive: true });
   if (options.user !== undefined) {
@@ -157,7 +158,7 @@ beforeAll(async () => {
   const shared = join(temp, "shared");
   mkdirSync(shared, { recursive: true });
   const first = createLocalSpeech({ dataDir: shared, child: { resolvePackage: fromHost } });
-  sharedModels = first.models;
+  sharedModels = first.models.get(WHISPER_TINY.id);
   log(`downloading ${WHISPER_TINY.fileName} (${WHISPER_TINY.sizeBytes} bytes) with consent into a temp folder`);
   sharedModels.download(true);
   const guard = setTimeout(() => {
@@ -202,7 +203,7 @@ beforeAll(async () => {
     `  - { id: "${REMOTE}", model: openai/whisper-tiny, key: remoteTiny }`,
     "",
   ].join("\n");
-  hostA = await open("a", { transcriber: never, models: new ModelManager({ dataDir: aDir, entry: ready, fetch: (async () => { throw new Error("no network"); }) as unknown as typeof fetch }), user });
+  hostA = await open("a", { transcriber: never, models: new ModelLibrary({ dataDir: aDir, entries: [ready], fetch: (async () => { throw new Error("no network"); }) as unknown as typeof fetch }), user });
 }, 600_000);
 
 afterAll(async () => {

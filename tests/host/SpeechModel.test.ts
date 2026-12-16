@@ -79,7 +79,7 @@ describe("ModelManager", () => {
     const manager = new ModelManager({ dataDir: dir, entry: entryOf(BODY), fetch: answer(BODY) });
     expect(manager.download(true).state).toBe(SpeechModelState.Downloading);
     await manager.idle();
-    expect(manager.status()).toEqual({ state: SpeechModelState.Ready, percent: null, error: null });
+    expect(manager.status()).toEqual({ state: SpeechModelState.Ready, percent: null, error: null, reason: null });
     expect(manager.modelPath()).toBe(join(dir, "speech", "models", WHISPER_TINY.revision, WHISPER_TINY.fileName));
     expect(readdirSync(join(dir, "speech", "models", WHISPER_TINY.revision))).toEqual([WHISPER_TINY.fileName]);
   });
@@ -103,7 +103,7 @@ describe("ModelManager", () => {
     const manager = new ModelManager({ dataDir: dir, entry, fetch });
     manager.download(true);
     await manager.idle();
-    expect(manager.status()).toEqual({ state: SpeechModelState.Failed, percent: null, error: AiErrorCode.SpeechDownloadFailed });
+    expect(manager.status()).toEqual({ state: SpeechModelState.Failed, percent: null, error: AiErrorCode.SpeechDownloadFailed, reason });
     expect(manager.failure).toBe(reason);
     expect(manager.modelPath()).toBeNull();
     expect(existsSync(join(dir, "speech", "models", WHISPER_TINY.revision, WHISPER_TINY.fileName))).toBe(false);

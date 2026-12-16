@@ -1,5 +1,7 @@
 import type { AiErrorCode } from "@agent-harness/core";
 
+import type { EngineBackend } from "./EngineProtocol";
+
 /**
  * The engine seam under dictation: a speech engine that loads a model and turns 16 kHz mono Float32 audio into text. It sits behind the
  * `LocalTranscriber` port of core (`DriverTranscriber` adapts a driver to that port). `FakeEngineDriver` is the scripted one the tests use.
@@ -21,10 +23,10 @@ export class SpeechError extends Error {
 export type EngineExit = { readonly code: number | null; readonly reason: string };
 
 export interface SpeechEngine {
-  /** Load the model file. Rejects with a `SpeechError` (`speech_engine_failed`) when the engine or the model does not load. */
-  load(modelPath: string): Promise<void>;
-  /** One phrase of 16 kHz mono Float32 audio to text (may be empty). `language` null lets the engine detect it. */
-  transcribe(pcm: Float32Array, language: string | null): Promise<string>;
+  /** Load the model file on the CPU, or (`useGpu`) on the GPU when the device has one; says which backend it got. Rejects with a `SpeechError` (`speech_engine_failed`) when the engine or the model does not load. */
+  load(modelPath: string, options?: { readonly useGpu?: boolean }): Promise<EngineBackend>;
+  /** One phrase of 16 kHz mono Float32 audio to text (may be empty). `language` null lets the engine detect it. `prompt`: spelling hints (comma separated terms), used when the model takes them. */
+  transcribe(pcm: Float32Array, language: string | null, prompt?: string | null): Promise<string>;
   /** Free the model (and the process that holds it). Safe to call when not loaded. */
   unload(): Promise<void>;
   /** The engine process ended by itself (a crash), not by `unload`. One listener per call; all are told. */

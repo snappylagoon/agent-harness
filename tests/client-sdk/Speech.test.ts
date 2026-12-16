@@ -8,13 +8,16 @@ import { authOk, envelope, errorEnvelope, fakeWebSocket, stubFetch } from "./Stu
 
 // The speech methods through the generic client: REST routes, the socket-only `speech.audio`, the `speech.follow` stream and a coded refusal.
 
-const MODEL = { state: "ready", percent: null, error: null };
+const MODEL = { state: "ready", percent: null, error: null, reason: null };
 
 describe("speech over REST", () => {
   test.each([
     { name: "status", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.status(), verb: "GET", path: `${HARNESS_PREFIX}/speech`, body: null },
     { name: "download", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.download({ consent: true }), verb: "POST", path: `${HARNESS_PREFIX}/speech/download`, body: { consent: true } },
     { name: "download_cancel", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.downloadCancel(), verb: "POST", path: `${HARNESS_PREFIX}/speech/download/cancel`, body: null },
+    { name: "download_cancel of one", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.downloadCancel({ modelId: "parakeet-tdt-v3" }), verb: "POST", path: `${HARNESS_PREFIX}/speech/download/cancel`, body: { model_id: "parakeet-tdt-v3" } },
+    { name: "model_remove", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.modelRemove({ modelId: "parakeet-tdt-v3" }), verb: "POST", path: `${HARNESS_PREFIX}/speech/models/parakeet-tdt-v3/remove`, body: null },
+    { name: "start with options", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.start({ run: 1, removeFillers: true, vocabulary: [{ term: "Kubernetes", heardAs: "cube er nets" }], useGpu: true, keepLoadedS: 60 }), verb: "POST", path: `${HARNESS_PREFIX}/speech/sessions`, body: { run: 1, remove_fillers: true, vocabulary: [{ term: "Kubernetes", heard_as: "cube er nets" }], use_gpu: true, keep_loaded_s: 60 } },
     { name: "start", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.start({ language: "en", run: 2, model: "openai:whisper-1" }), verb: "POST", path: `${HARNESS_PREFIX}/speech/sessions`, body: { language: "en", run: 2, model: "openai:whisper-1" } },
     { name: "consent", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.consent({ model: "openai:whisper-1", granted: true }), verb: "POST", path: `${HARNESS_PREFIX}/speech/consent`, body: { model: "openai:whisper-1", granted: true } },
     { name: "stop", call: (sdk: ReturnType<typeof make>["sdk"]) => sdk.speech.stop({ sessionId: "sp_1", run: 2, cancel: true }), verb: "POST", path: `${HARNESS_PREFIX}/speech/sessions/sp_1/stop`, body: { run: 2, cancel: true } },

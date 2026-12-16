@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SPEECH_DESTINATIONS, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SpeechDestination, SpeechEventKind, SpeechModelState } from "@agent-harness/core/Speech";
+import { SPEECH_ANY_LANGUAGE, SPEECH_BACKENDS, SPEECH_DESTINATIONS, SPEECH_DOWNLOAD_FAILURES, SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SPEECH_QUALITIES, SpeechBackend, SpeechDestination, SpeechDownloadFailure, SpeechEventKind, SpeechModelState, SpeechQuality } from "@agent-harness/core/Speech";
 import { METHOD_LIST } from "@agent-harness/protocol/methods/index";
 import { SpeechStreamEvent } from "@agent-harness/protocol/methods/Speech";
 import type { HttpVerb } from "@agent-harness/protocol/Method";
@@ -9,12 +9,19 @@ import { Scope } from "@agent-harness/protocol/Scopes";
 import { ERROR_TABLE } from "@agent-harness/protocol/wire/Errors";
 import * as wire from "@agent-harness/protocol/wire/Speech";
 
+test("the wire's any-language marker is the core's", () => {
+  expect(wire.SPEECH_ANY_LANGUAGE).toBe(SPEECH_ANY_LANGUAGE);
+});
+
 const find = (name: string) => METHOD_LIST.find((one) => one.method === name)!;
 
 test.each([
   ["model states", wire.SPEECH_MODEL_STATES, SpeechModelState, SPEECH_MODEL_STATES],
   ["event kinds", wire.SPEECH_EVENT_KINDS, SpeechEventKind, SPEECH_EVENT_KINDS],
   ["destinations", wire.SPEECH_DESTINATIONS, SpeechDestination, SPEECH_DESTINATIONS],
+  ["qualities", wire.SPEECH_QUALITIES, SpeechQuality, SPEECH_QUALITIES],
+  ["download failures", wire.SPEECH_DOWNLOAD_FAILURES, SpeechDownloadFailure, SPEECH_DOWNLOAD_FAILURES],
+  ["backends", wire.SPEECH_BACKENDS, SpeechBackend, SPEECH_BACKENDS],
 ])("the wire's %s are the core's", (_name, onWire, table, list) => {
   expect([...onWire].sort()).toEqual(Object.values(table).sort());
   expect([...list].sort()).toEqual(Object.values(table).sort());
@@ -25,6 +32,7 @@ describe("the methods", () => {
     ["speech.status", "rest+ws", Scope.SpeechRead, "GET", "/api/v1/harness/speech"],
     ["speech.download", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/download"],
     ["speech.download_cancel", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/download/cancel"],
+    ["speech.model_remove", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/models/{model_id}/remove"],
     ["speech.consent", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/consent"],
     ["speech.start", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/sessions"],
     ["speech.stop", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/sessions/{session_id}/stop"],
@@ -37,9 +45,9 @@ describe("the methods", () => {
     expect(method.rest?.route).toBe(route);
   });
 
-  test("the family has 8 methods and every error code is in the error table", () => {
+  test("the family has 9 methods and every error code is in the error table", () => {
     const own = METHOD_LIST.filter((one) => one.method.startsWith("speech."));
-    expect(own).toHaveLength(8);
+    expect(own).toHaveLength(9);
     for (const method of own) {
       for (const code of method.errors) {
         expect(ERROR_TABLE[code]).toBeDefined();
@@ -79,10 +87,23 @@ describe("the params", () => {
     ["speech.download", { consent: true, nope: 1 }, false],
     ["speech.download_cancel", {}, true],
     ["speech.download_cancel", { nope: 1 }, false],
+    ["speech.download_cancel", { model_id: "parakeet-tdt-v3" }, true],
+    ["speech.model_remove", { model_id: "parakeet-tdt-v3" }, true],
+    ["speech.model_remove", {}, false],
+    ["speech.model_remove", { model_id: "" }, false],
     ["speech.start", {}, true],
     ["speech.start", { language: "en", run: 3 }, true],
     ["speech.start", { model: "openai:whisper-1" }, true],
     ["speech.start", { nope: 1 }, false],
+    ["speech.start", { remove_fillers: true, use_gpu: false, keep_loaded_s: 0 }, true],
+    ["speech.start", { keep_loaded_s: 86400 }, true],
+    ["speech.start", { keep_loaded_s: 86401 }, false],
+    ["speech.start", { keep_loaded_s: -1 }, false],
+    ["speech.start", { keep_loaded_s: 1.5 }, false],
+    ["speech.start", { vocabulary: [{ term: "Kubernetes" }, { term: "Kubernetes", heard_as: "cube er nets" }] }, true],
+    ["speech.start", { vocabulary: [{ term: "" }] }, false],
+    ["speech.start", { vocabulary: [{ term: "x", heard_as: "y", nope: 1 }] }, false],
+    ["speech.start", { vocabulary: Array.from({ length: 201 }, () => ({ term: "x" })) }, false],
     ["speech.audio", { session_id: "s", run: 1, seq: 0, pcm_b64: "AAAA" }, true], // PCM16 little-endian, base64
     ["speech.audio", { session_id: "s", run: 1, seq: 0 }, false],
     ["speech.audio", { session_id: "s", run: 1, seq: 0, pcm_b64: "AAAA", nope: 1 }, false],

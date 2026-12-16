@@ -3,8 +3,8 @@ import type { Context } from "@agent-harness/kernel";
 
 /** The port as `LocalTranscriber` in core states it (copied as a shape: this package does not depend on core). */
 export interface LocalTranscriberPort {
-  availability(): { available: true } | { available: false; reason: string };
-  transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal): Promise<string>;
+  availability(model?: string): { available: true } | { available: false; reason: string };
+  transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal, options?: { readonly model?: string | undefined; readonly prompt?: string | undefined }): Promise<string>;
 }
 
 export type LocalTranscriberOptions = {
@@ -24,12 +24,12 @@ export class LocalTranscriberService extends Service implements LocalTranscriber
     super(ctx, "localTranscriber");
   }
 
-  availability(): ReturnType<LocalTranscriberPort["availability"]> {
-    return this.transcriber.availability();
+  availability(model?: string): ReturnType<LocalTranscriberPort["availability"]> {
+    return this.transcriber.availability(model);
   }
 
-  transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal): Promise<string> {
-    return this.transcriber.transcribe(pcm, language, signal);
+  transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal, options?: Parameters<LocalTranscriberPort["transcribe"]>[3]): Promise<string> {
+    return this.transcriber.transcribe(pcm, language, signal, options);
   }
 }
 

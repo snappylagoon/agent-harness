@@ -569,8 +569,19 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   // speech (dictation: the host cuts the audio into phrases and sends each to a transcription model; `speech.audio` is a WebSocket request only)
   "speech.status": (c, p) => c.host.speechStatus({ caller: who(c), model: p.model }),
   "speech.download": (c, p) => c.host.speechDownload({ caller: who(c), consent: p.consent, modelId: p.modelId }),
-  "speech.download_cancel": (c) => c.host.speechDownloadCancel({ caller: who(c) }),
-  "speech.start": (c, p) => c.host.speechStart({ caller: who(c), language: p.language, run: p.run, model: p.model }),
+  "speech.download_cancel": (c, p) => c.host.speechDownloadCancel({ caller: who(c), modelId: p.modelId }),
+  "speech.model_remove": (c, p) => c.host.speechModelRemove({ caller: who(c), modelId: p.modelId }),
+  "speech.start": (c, p) =>
+    c.host.speechStart({
+      caller: who(c),
+      language: p.language,
+      run: p.run,
+      model: p.model,
+      removeFillers: p.removeFillers,
+      vocabulary: p.vocabulary as { term: string; heardAs?: string }[] | undefined,
+      useGpu: p.useGpu,
+      keepLoadedS: p.keepLoadedS,
+    }),
   "speech.audio": (c, p) => c.host.speechAudio({ caller: who(c), sessionId: p.sessionId, run: p.run, seq: p.seq, pcmB64: p.pcmB64 }),
   "speech.stop": (c, p) => c.host.speechStop({ caller: who(c), sessionId: p.sessionId, run: p.run, cancel: p.cancel }),
   "speech.consent": (c, p) => c.host.speechConsent({ caller: who(c), model: p.model, granted: p.granted }),

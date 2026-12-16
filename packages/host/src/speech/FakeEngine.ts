@@ -2,6 +2,7 @@ import { AiErrorCode } from "@agent-harness/core";
 
 import { SpeechError } from "./Engine";
 import type { EngineAvailability, EngineExit, SpeechEngine, SpeechEngineDriver } from "./Engine";
+import { EngineBackend } from "./EngineProtocol";
 
 /** What the next `transcribe` does: say a text (empty string = nothing heard), crash the engine, or never answer. */
 export type FakeStep = string | { readonly crash: true } | { readonly hang: true };
@@ -12,8 +13,12 @@ export type FakeStep = string | { readonly crash: true } | { readonly hang: true
  */
 export class FakeEngine implements SpeechEngine {
   readonly script: FakeStep[] = [];
-  readonly calls: { readonly samples: number; readonly language: string | null }[] = [];
+  readonly calls: { readonly samples: number; readonly language: string | null; readonly prompt: string | null }[] = [];
+  /** The `useGpu` of each load. */
+  readonly loadOptions: boolean[] = [];
   loadError: string | null = null;
+  /** A load that asks for the GPU fails with this message (a load on the CPU works). */
+  gpuError: string | null = null;
   loadedPath: string | null = null;
   loads = 0;
   unloads = 0;
@@ -27,16 +32,19 @@ export class FakeEngine implements SpeechEngine {
     return this.loadedPath !== null;
   }
 
-  async load(modelPath: string): Promise<void> {
-    if (this.loadError !== null) {
-      throw new SpeechError(AiErrorCode.SpeechEngineFailed, this.loadError);
+  async load(modelPath: string, options: { readonly useGpu?: boolean } = {}): Promise<EngineBackend> {
+    const useGpu = options.useGpu === true;
+    this.loadOptions.push(useGpu);
+    if (this.loadError !== null || (useGpu && this.gpuError !== null)) {
+      throw new SpeechError(AiErrorCode.SpeechEngineFailed, (useGpu ? this.gpuError : null) ?? this.loadError ?? "load failed");
     }
     this.loads += 1;
     this.loadedPath = modelPath;
+    return useGpu ? EngineBackend.Gpu : EngineBackend.Cpu;
   }
 
-  transcribe(pcm: Float32Array, language: string | null): Promise<string> {
-    this.calls.push({ samples: pcm.length, language });
+  transcribe(pcm: Float32Array, language: string | null, prompt: string | null = null): Promise<string> {
+    this.calls.push({ samples: pcm.length, language, prompt });
     const step = this.script.shift() ?? "";
     if (typeof step === "string") {
       return Promise.resolve(step);

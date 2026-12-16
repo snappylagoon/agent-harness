@@ -339,6 +339,7 @@ export const CASES: readonly Case[] = [
   { method: "speech.status", params: () => ({}) },
   { method: "speech.download", params: () => ({ consent: true }) },
   { method: "speech.download_cancel", params: () => ({}) },
+  { method: "speech.model_remove", params: () => ({ modelId: "whisper-tiny" }) },
   { method: "speech.start", params: () => ({ run: 1 }), error: "speech_model_missing" },
   { method: "speech.audio", params: () => ({ sessionId: "nope", run: 1, seq: 0, pcmB64: "AAAA" }), error: "speech_session_not_found" },
   { method: "speech.stop", params: () => ({ sessionId: "nope", run: 1 }), error: "speech_session_not_found" },

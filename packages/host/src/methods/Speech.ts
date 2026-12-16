@@ -1,15 +1,18 @@
 import { resolve } from "node:path";
 
-import { AiErrorCode, isAiCallError } from "@agent-harness/core";
-import type { AiCaller, LocalTranscriber } from "@agent-harness/core";
+import { AiErrorCode, SPEECH_MAX_KEEP_LOADED_S, SpeechModelState, SPEECH_MAX_VOCABULARY, SPEECH_MAX_VOCABULARY_TERM, isAiCallError } from "@agent-harness/core";
+import type { AiCaller, LocalTranscriber, SpeechBackend, SpeechQuality } from "@agent-harness/core";
 
 import { ConsentStore } from "../speech/Consent";
-import { DEFAULT_DICTATION_MODEL, SpeechDestination, isLocalAddress, speechDestination } from "../speech/Destination";
+import type { ModelEntry } from "../speech/Catalogue";
+import { DEFAULT_DICTATION_MODEL, SpeechDestination, isLocalAddress, localModelId, speechDestination } from "../speech/Destination";
+import type { EngineControl } from "../speech/DriverTranscriber";
 import { SpeechError } from "../speech/Engine";
-import { ModelManager } from "../speech/ModelManager";
+import { ModelLibrary } from "../speech/ModelLibrary";
 import type { ModelStatus } from "../speech/ModelManager";
 import { SpeechService } from "../speech/SpeechService";
 import type { SpeechServiceOptions, SpeechStreamItem } from "../speech/SpeechService";
+import type { VocabularyEntry } from "../speech/TextCleanup";
 
 /**
  * The host's methods of dictation (docs/DICTATION.md, `speech.*`). No gate beyond the scopes `speech:read` and `speech:write`, which the
@@ -19,8 +22,10 @@ import type { SpeechServiceOptions, SpeechStreamItem } from "../speech/SpeechSer
 
 /** The host's `speech` option. All parts are optional. */
 export type SpeechOptions = {
-  /** The model manager of the local model (`createLocalSpeech(...).models`). Default: one on `dataDir`, nothing fetched until a download is asked. */
-  readonly models?: ModelManager;
+  /** The model library, one download machine per catalogue model (`createLocalSpeech(...).models`). Default: one on `dataDir`, nothing fetched until a download is asked. */
+  readonly models?: ModelLibrary;
+  /** The local engine's settings and backend report (`createLocalSpeech(...).transcriber`). Without it `use_gpu` and `keep_loaded_s` are accepted and change nothing. */
+  readonly engine?: EngineControl;
   /** The data folder; the consent list is `<dataDir>/speech/consent.json`. Without it consent is kept in memory. */
   readonly dataDir?: string;
   /** Service timings (tests shorten them). */
@@ -40,25 +45,49 @@ const ENGINE_NAME = "transcribe-cpp";
 const NO_ENGINE = "none";
 const NO_ENGINE_REASON = "this host has no local speech engine";
 
+/** One catalogue model as `speech.status` lists it, with where its download stands. */
+export type SpeechModelView = {
+  readonly id: string;
+  readonly name: string;
+  readonly description: string;
+  readonly quality: SpeechQuality;
+  readonly recommended: boolean;
+  readonly languages: readonly string[];
+  readonly sizeBytes: number;
+  readonly sha256: string;
+  readonly revision: string;
+  readonly licence: string;
+  readonly sourceUrl: string;
+  readonly status: ModelStatus;
+};
+
 export type SpeechStatusView = {
+  /** Whether this device has the engine (independent of a model). */
   readonly availability: { readonly available: boolean; readonly reason: string | null; readonly platform: string; readonly arch: string };
   readonly engine: string;
-  readonly model: { readonly id: string; readonly name: string; readonly sizeBytes: number; readonly sha256: string; readonly revision: string; readonly licence: string; readonly sourceUrl: string };
+  /** The model of the asked address when it is a catalogue model, else the pinned default; and where its download stands (for older callers; `models` has all). */
+  readonly model: Omit<SpeechModelView, "status">;
   readonly modelState: ModelStatus;
+  /** Every catalogue model, in order, each with its state. */
+  readonly models: readonly SpeechModelView[];
+  /** Where the local engine runs: the last `use_gpu`, the backend of the loaded model, and why the GPU was not used. */
+  readonly backend: { readonly useGpu: boolean; readonly active: SpeechBackend | null; readonly gpuFallback: string | null };
   /** Where the audio of dictation goes for the asked address. */
   readonly destination: { readonly state: SpeechDestination; readonly model: string };
 };
 
 /** The model manager, consent store and session service of one host; made at the first speech call. */
 export class SpeechState {
-  readonly models: ModelManager;
+  readonly models: ModelLibrary;
   readonly consent: ConsentStore;
   readonly service: SpeechService;
   private readonly transcriber: LocalTranscriber | undefined;
+  private readonly control: EngineControl | undefined;
 
   constructor(options: SpeechOptions, deps: SpeechDeps) {
     this.transcriber = deps.transcriber;
-    this.models = options.models ?? new ModelManager({ dataDir: resolve(options.dataDir ?? "data") });
+    this.control = options.engine;
+    this.models = options.models ?? new ModelLibrary({ dataDir: resolve(options.dataDir ?? "data") });
     this.consent = new ConsentStore(options.dataDir === undefined ? undefined : resolve(options.dataDir));
     this.service = new SpeechService({ transcribe: deps.transcribe, ...(options.vad === undefined ? {} : { vad: options.vad }), ...(options.backlog === undefined ? {} : { backlog: options.backlog }) });
   }
@@ -67,35 +96,67 @@ export class SpeechState {
     return speechDestination({ local: isLocalAddress(address), consented: this.consent.has(address) });
   }
 
+  private view(entry: ModelEntry): SpeechModelView {
+    const { id, name, description, quality, recommended, languages, sizeBytes, sha256, revision, licence, sourceUrl } = entry;
+    return { id, name, description, quality, recommended, languages, sizeBytes, sha256, revision, licence, sourceUrl, status: this.models.get(id).status() };
+  }
+
+  /** Whether this device has an engine: the control's answer, else the port's (which also counts a missing model). */
+  private engineAvailability(modelId: string): { readonly available: true } | { readonly available: false; readonly reason: string } {
+    return this.control?.engineAvailability() ?? this.transcriber?.availability(modelId) ?? { available: false, reason: NO_ENGINE_REASON };
+  }
+
   status(address: string): SpeechStatusView {
-    const availability = this.transcriber?.availability() ?? { available: false as const, reason: NO_ENGINE_REASON };
-    const model = this.models.model;
+    const availability = this.engineAvailability(this.modelIdOf(address));
+    const models = this.models.list().map((manager) => this.view(manager.model));
+    const asked = isLocalAddress(address) ? models.find((candidate) => candidate.id === localModelId(address)) : undefined;
+    const { status, ...model } = asked ?? models.find((candidate) => candidate.id === localModelId(DEFAULT_DICTATION_MODEL)) ?? models[0]!;
+    const backend = this.control?.backend() ?? { useGpu: false, active: null, gpuFallback: null };
     return {
       availability: { available: availability.available, reason: availability.available ? null : availability.reason, platform: process.platform, arch: process.arch },
       engine: this.transcriber === undefined ? NO_ENGINE : ENGINE_NAME,
-      model: { id: model.id, name: model.name, sizeBytes: model.sizeBytes, sha256: model.sha256, revision: model.revision, licence: model.licence, sourceUrl: model.sourceUrl },
-      modelState: this.models.status(),
+      model,
+      modelState: status,
+      models,
+      backend,
       destination: { state: this.destination(address), model: address },
     };
   }
 
-  /** The refusal when the local engine cannot run: no engine or platform, or the model is not downloaded. */
-  requireLocalReady(): void {
-    const availability = this.transcriber?.availability() ?? { available: false as const, reason: NO_ENGINE_REASON };
+  /** The local model id of an address (the default for a remote one, which has no local file). */
+  private modelIdOf(address: string): string {
+    return isLocalAddress(address) ? localModelId(address) : localModelId(DEFAULT_DICTATION_MODEL);
+  }
+
+  /** The refusal when the local engine cannot run for this model: an unknown model, no engine or platform, or the model is not downloaded. */
+  requireLocalReady(modelId: string): void {
+    this.models.get(modelId);
+    const availability = this.transcriber?.availability(modelId) ?? { available: false as const, reason: NO_ENGINE_REASON };
     if (availability.available) {
       return;
     }
-    if (this.transcriber !== undefined && this.models.modelPath() === null) {
-      throw new SpeechError(AiErrorCode.SpeechModelMissing, "the speech model is not downloaded");
+    if (this.transcriber !== undefined && this.models.modelPath(modelId) === null) {
+      throw new SpeechError(AiErrorCode.SpeechModelMissing, "the speech model is not downloaded", { model_id: modelId });
     }
     throw new SpeechError(AiErrorCode.SpeechNotAvailable, availability.reason);
   }
 
+  /** The local engine's settings (no-op without an engine control). */
+  configureEngine(settings: Parameters<EngineControl["configure"]>[0]): void {
+    this.control?.configure(settings);
+  }
+
+  /** Let the engine release a model's file before it is deleted. */
+  async release(modelId: string): Promise<void> {
+    await this.control?.release(modelId);
+  }
+
   /** The refusal when the device has no engine (for the model download). */
-  requireEngine(): void {
-    const availability = this.transcriber?.availability();
+  requireEngine(modelId: string): void {
+    const availability = this.control?.engineAvailability() ?? this.transcriber?.availability(modelId);
     // a missing model is what a download fixes: only an engine that cannot run here refuses it
-    if (availability === undefined || (!availability.available && this.models.modelPath() !== null)) {
+    const modelPresent = this.control !== undefined || this.models.modelPath(modelId) !== null;
+    if (availability === undefined || (!availability.available && modelPresent)) {
       throw new SpeechError(AiErrorCode.SpeechNotAvailable, availability === undefined || availability.available ? NO_ENGINE_REASON : availability.reason);
     }
   }
@@ -108,8 +169,11 @@ export async function transcribeWith(
   language: string | null,
   model: string,
   signal?: AbortSignal,
+  hints: string | null = null,
 ): Promise<string> {
-  const answer = await call({ kind: "multipart", model, file: { bytes: wav, contentType: "audio/wav", filename: "dictation.wav" }, fields: language === null ? {} : { language } }, signal);
+  // the spelling hints go only to the local engine: the person agreed to send audio to a remote model, not their vocabulary
+  const fields = { ...(language === null ? {} : { language }), ...(hints === null || !isLocalAddress(model) ? {} : { prompt: hints }) };
+  const answer = await call({ kind: "multipart", model, file: { bytes: wav, contentType: "audio/wav", filename: "dictation.wav" }, fields }, signal);
   if (isAiCallError(answer)) {
     const code = String(answer.code);
     const known = code.startsWith("speech_") || code === AiErrorCode.UnsupportedAudioFormat;
@@ -126,31 +190,69 @@ export function hostSpeechDownload(state: SpeechState, input: CallerInput & { re
   if (!input.consent) {
     throw new SpeechError(AiErrorCode.SpeechConsentRequired, "downloading the speech model needs the person's consent");
   }
-  if (input.modelId !== undefined && input.modelId !== state.models.model.id) {
-    throw new SpeechError(AiErrorCode.InvalidInput, `no speech model ${input.modelId}`);
-  }
-  state.requireEngine();
-  return state.models.download(true);
+  const modelId = input.modelId ?? localModelId(DEFAULT_DICTATION_MODEL);
+  const manager = state.models.get(modelId);
+  state.requireEngine(modelId);
+  return manager.download(true);
 }
 
-export function hostSpeechDownloadCancel(state: SpeechState, _input: CallerInput): ModelStatus {
-  state.requireEngine();
-  return state.models.cancel();
+export function hostSpeechDownloadCancel(state: SpeechState, input: CallerInput & { readonly modelId?: string | undefined }): ModelStatus {
+  const modelId = input.modelId ?? localModelId(DEFAULT_DICTATION_MODEL);
+  const manager = state.models.get(modelId);
+  state.requireEngine(modelId);
+  return manager.cancel();
+}
+
+/**
+ * `speech.model_remove`: delete a downloaded model's file. A running download of it is cancelled instead (the partial file goes); a model that is not
+ * downloaded stays so. The engine is told to let go of the file first (Windows cannot delete a file the loaded engine maps). It needs no engine.
+ */
+export async function hostSpeechModelRemove(state: SpeechState, input: CallerInput & { readonly modelId: string }): Promise<ModelStatus> {
+  const manager = state.models.get(input.modelId);
+  if (manager.status().state === SpeechModelState.Downloading) {
+    return manager.cancel();
+  }
+  await state.release(input.modelId);
+  return manager.remove();
+}
+
+/** What a session asks of the cleanup and the local engine (`speech.start`). */
+export type SpeechSessionOptions = {
+  readonly removeFillers?: boolean | undefined;
+  readonly vocabulary?: readonly VocabularyEntry[] | undefined;
+  readonly useGpu?: boolean | undefined;
+  readonly keepLoadedS?: number | undefined;
+};
+
+function checkSessionOptions(options: SpeechSessionOptions): void {
+  const { vocabulary = [], keepLoadedS } = options;
+  if (vocabulary.length > SPEECH_MAX_VOCABULARY || vocabulary.some((entry) => entry.term.trim() === "" || entry.term.length > SPEECH_MAX_VOCABULARY_TERM || (entry.heardAs ?? "").length > SPEECH_MAX_VOCABULARY_TERM)) {
+    throw new SpeechError(AiErrorCode.InvalidInput, `vocabulary: at most ${SPEECH_MAX_VOCABULARY} entries, each term and heard_as 1 to ${SPEECH_MAX_VOCABULARY_TERM} characters`);
+  }
+  if (keepLoadedS !== undefined && (!Number.isInteger(keepLoadedS) || keepLoadedS < 0 || keepLoadedS > SPEECH_MAX_KEEP_LOADED_S)) {
+    throw new SpeechError(AiErrorCode.InvalidInput, `keep_loaded_s: a whole number of seconds from 0 to ${SPEECH_MAX_KEEP_LOADED_S}`);
+  }
 }
 
 export function hostSpeechStart(
   state: SpeechState,
-  input: CallerInput & { readonly language?: string | undefined; readonly run?: number | undefined; readonly model?: string | undefined },
+  input: CallerInput & SpeechSessionOptions & { readonly language?: string | undefined; readonly run?: number | undefined; readonly model?: string | undefined },
 ): { readonly sessionId: string; readonly run: number } {
   const model = input.model ?? DEFAULT_DICTATION_MODEL;
   const destination = state.destination(model);
   if (destination === SpeechDestination.RemoteNeedsConsent) {
     throw new SpeechError(AiErrorCode.SpeechConsentRequired, `sending audio to ${model} needs the person's consent`, { model });
   }
+  checkSessionOptions(input);
   if (destination === SpeechDestination.Local) {
-    state.requireLocalReady();
+    state.requireLocalReady(localModelId(model));
   }
-  return state.service.start({ language: input.language, run: input.run ?? 0, model });
+  const started = state.service.start({ language: input.language, run: input.run ?? 0, model, removeFillers: input.removeFillers, vocabulary: input.vocabulary });
+  if (destination === SpeechDestination.Local) {
+    // the engine settings are the host's, the last session's value wins; a session without `use_gpu` is a CPU session, one without `keep_loaded_s` leaves the timer as it was
+    state.configureEngine({ useGpu: input.useGpu === true, keepLoadedS: input.keepLoadedS });
+  }
+  return started;
 }
 
 export function hostSpeechAudio(state: SpeechState, input: CallerInput & { readonly sessionId: string; readonly run: number; readonly seq: number; readonly pcmB64: string }): { readonly acceptedSeq: number } {

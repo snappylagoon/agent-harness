@@ -1,4 +1,4 @@
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { WorkspaceAccess, workspaceFolderStore } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
@@ -6,9 +6,9 @@ import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { ProjectService, ProjectWorkspaceService, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
+import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { LineageRecord } from "@agent-harness/sessions";
-import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
@@ -27,6 +27,21 @@ type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFold
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
   return resolve(named ?? "projects");
+}
+
+const SETUP_APPROVALS_FILE = "workspace-setup-approvals.json";
+const memoryApprovals = new WeakMap<object, ISetupApprovalStore>();
+
+/** The approved setup commands: a JSON file next to the workspace folders file, else one in-memory store per host. */
+function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
+  const file = host.workspaceFoldersFile;
+  if (file !== null) return setupApprovalStore(join(dirname(file), SETUP_APPROVALS_FILE));
+  let store = memoryApprovals.get(host.kernel);
+  if (store === undefined) {
+    store = new MemorySetupApprovalStore();
+    memoryApprovals.set(host.kernel, store);
+  }
+  return store;
 }
 
 /** What the file tools may reach: a repo is added with `ask` access (a write asks first), and taken away with the repo. */
@@ -119,8 +134,8 @@ const TASK_FOLDER_EVENT = { [TaskFolderPublishKind.Created]: EventType.TaskFolde
 
 /**
  * The task folders of a project (docs/PROJECTS.md, "Task folders and worktrees"): the `ProjectWorkspaceService` over the same project service.
- * A setup command needs an approval, and the host has no way to approve a command outside a turn, so no hook runner is wired: a `setup`
- * is refused per repo (`hook: refused`) and never run unguarded.
+ * A setup command is never run here. Each repo reports its `setup` as approved, needs_approval or refused, from the approval store
+ * (`approvalsOf`); the app runs an approved command in a terminal pane.
  */
 async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorkspaceService) => Promise<T>): Promise<T> {
   const folders = registryOf(host);
@@ -128,7 +143,7 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
     const access = liveAccess(host.kernel.root);
     const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders });
     const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
-    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, publish }));
+    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish }));
   });
 }
 
@@ -185,6 +200,10 @@ export async function hostFolderProjects(host: ProjectsHost, input: CallerInput 
 }
 
 /** Make a task folder that is gone again, on the branches it had. */
+export async function hostApproveProjectWorkspaceSetup(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {
+  return await runWorkspaces(host, (service) => service.approveSetup(input.caller, input.projectId, { repo: input.repo, command: input.command }));
+}
+
 export async function hostRecreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
   return await runWorkspaces(host, (service) => service.recreate(input.caller, input.projectId, input.name));
 }

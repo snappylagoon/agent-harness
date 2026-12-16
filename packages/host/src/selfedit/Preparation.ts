@@ -33,7 +33,7 @@ export function createHostSelfEditPreparation(input: HostSelfEditPreparationOpti
   });
   const workspace = <T>(work: (service: ProjectWorkspaceService) => Promise<T>) => host.withEnv(env => {
     const projects = new ProjectService({ uow: env.uow, access: env.access, tenant: host.tenant, base: host.projectsBase, clock: env.clock, runGit: git });
-    return work(new ProjectWorkspaceService({ uow: env.uow, access: env.access, tenant: host.tenant, projects, clock: env.clock, runGit: git, hooks: null, hookRunner: null }));
+    return work(new ProjectWorkspaceService({ uow: env.uow, access: env.access, tenant: host.tenant, projects, clock: env.clock, runGit: git, hooks: null }));
   });
   const checkCapture = async (capture: CapturedPreparation) => {
     const job = await read();
@@ -65,7 +65,7 @@ export function createHostSelfEditPreparation(input: HostSelfEditPreparationOpti
     createWorkspace: (projectId: string, request: Parameters<ProjectWorkspaceService["create"]>[2], suppliedGit: typeof git) => host.withEnv(env => {
       if (typeof suppliedGit !== "function") throw new Error("Trusted workspace Git is required");
       const projects = new ProjectService({ uow: env.uow, access: env.access, tenant: host.tenant, base: host.projectsBase, clock: env.clock, runGit: suppliedGit });
-      return new ProjectWorkspaceService({ uow: env.uow, access: env.access, tenant: host.tenant, projects, clock: env.clock, runGit: suppliedGit, hooks: null, hookRunner: null }).create(options.caller, projectId, request);
+      return new ProjectWorkspaceService({ uow: env.uow, access: env.access, tenant: host.tenant, projects, clock: env.clock, runGit: suppliedGit, hooks: null }).create(options.caller, projectId, request);
     }),
     exclusive,
     consumersStopped: async () => { const capture = await load(), job = await checkCapture(capture); await options.assertStopped(job, capture); return true; },

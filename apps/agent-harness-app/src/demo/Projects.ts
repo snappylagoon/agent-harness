@@ -71,6 +71,9 @@ export function probeDemoPath(path: string): Probe {
 
 type Person = MethodResult<"projects.people.add">;
 
+// Not `setupHash` of `@agent-harness/sessions` (node:crypto): the same sha256 hex through SubtleCrypto.
+const sha256Hex = async (text: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
 // The role a person added to a project gets. Not imported from `@agent-harness/core`: its barrel pulls Node's crypto into the browser build.
 const VIEWER: Person["role"] = "viewer";
 
@@ -87,6 +90,8 @@ export type DemoProjects = { script: Script; ensure(path: string): { id: string;
 export function createProjects(context: DemoContext): DemoProjects {
   const projects: Stored[] = [];
   const people = new Map<string, Person[]>();
+  // approved setup commands, keyed project id / repo name / sha256 of the trimmed text
+  const approvedSetups = new Set<string>();
   const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const lineage = new Map<string, MethodResult<"projects.workspaces.lineage">["items"]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
@@ -353,14 +358,21 @@ export function createProjects(context: DemoContext): DemoProjects {
       return { ...repo };
     },
     // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
-    "projects.workspaces.create": (params) => {
-      const { projectId, name, repos, branch, base, parent, origin } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; sharedDirectories?: string[] };
+    "projects.workspaces.create": async (params) => {
+      const { projectId, name, repos, branch, base, parent, origin, setup } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; setup?: string; sharedDirectories?: string[] };
       const project = find(projectId);
       if (name.trim() === "" || /[\\/]|\.\./.test(name)) {
         throw fail("workspace_name_invalid", `'${name}' is not a usable task folder name`);
       }
       const chosen = repos === undefined || repos.length === 0 ? project.repos : repos.map((ref) => findRepo(project, ref));
       const root = `${project.rootPath}/workspaces/${name}`;
+      const command = setup === undefined ? null : setup.trim();
+      const digest = command === null || command === "" ? null : await sha256Hex(command);
+      const setupOf = (repoName: string) => {
+        if (command === null) return { state: "none" as const, command: null, hash: null };
+        if (digest === null) return { state: "refused" as const, command: null, hash: null };
+        return { state: approvedSetups.has(`${project.id}/${repoName}/${digest}`) ? ("approved" as const) : ("needs_approval" as const), command, hash: digest };
+      };
       const made = chosen.map((repo) => ({
         name: repo.name,
         kind: repo.kind,
@@ -369,7 +381,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         mode: repo.kind === "git" ? ("worktree" as const) : ("linked" as const),
         created: true,
         base: repo.kind === "git" ? (base ?? "main") : null,
-        hook: "none" as const,
+        setup: repo.kind === "git" ? setupOf(repo.name) : { state: "none" as const, command: null, hash: null },
         warnings: [] as string[],
       }));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
@@ -378,6 +390,14 @@ export function createProjects(context: DemoContext): DemoProjects {
         lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
       }
       return { name, path: root, repos: made };
+    },
+    "projects.workspaces.setup_approve": async (params) => {
+      const { projectId, repo, command } = params as { projectId: string; repo: string; command: string };
+      const project = find(projectId);
+      const found = findRepo(project, repo);
+      const hash = await sha256Hex(command.trim());
+      approvedSetups.add(`${project.id}/${found.name}/${hash}`);
+      return { repo: found.name, hash };
     },
     "projects.workspaces.lineage": (params) => ({ items: [...(lineage.get(find((params as { projectId: string }).projectId).id) ?? [])], nextCursor: null }),
     "projects.workspaces.list": (params) => {

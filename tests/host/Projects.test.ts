@@ -156,7 +156,7 @@ describe("task folders", () => {
     const made = await host.createProject({ caller: ann, name: "Tasks", repos: [gitRepo(dir, "api")] });
     const id = made.project.id;
     const folder = await host.createProjectWorkspace({ caller: ann, projectId: id, name: "fix login" });
-    expect(folder).toMatchObject({ name: "fix login", repos: [{ name: "api", mode: "worktree", branch: "fix-login", created: true, hook: "none" }] });
+    expect(folder).toMatchObject({ name: "fix login", repos: [{ name: "api", mode: "worktree", branch: "fix-login", created: true, setup: { state: "none", command: null, hash: null } }] });
     expect(folder.path).toBe(join(made.project.rootPath, "workspaces", "fix login"));
 
     writeFileSync(join(folder.repos[0]!.path, "notes.txt"), "x");
@@ -176,11 +176,16 @@ describe("task folders", () => {
     expect(await host.removeProjectWorkspace({ caller: ann, projectId: made.project.id, name: "fix login", force: true })).toEqual({ repos: [{ repo: "api", branch: { name: "fix-login", kept: true, reason: "unmerged" } }] });
   });
 
-  test("a setup command is refused (no way to approve it here) and the worktree is kept", async () => {
+  test("a setup command needs approval, then is approved after approve, and the worktree is kept", async () => {
     const { host, dir } = await open();
     const made = await host.createProject({ caller: ann, name: "Setup", repos: [gitRepo(dir, "api")] });
-    const folder = await host.createProjectWorkspace({ caller: ann, projectId: made.project.id, name: "t", setup: "echo hi" });
-    expect(folder.repos[0]).toMatchObject({ mode: "worktree", created: true, hook: "refused" });
+    const projectId = made.project.id;
+    const first = await host.createProjectWorkspace({ caller: ann, projectId, name: "t", setup: "echo hi" });
+    expect(first.repos[0]).toMatchObject({ mode: "worktree", created: true, setup: { state: "needs_approval", command: "echo hi" } });
+    const approved = await host.approveProjectWorkspaceSetup({ caller: ann, projectId, repo: "api", command: "echo hi" });
+    expect(approved.hash).toBe(first.repos[0]!.setup.hash);
+    const second = await host.createProjectWorkspace({ caller: ann, projectId, name: "t2", setup: "echo hi" });
+    expect(second.repos[0]?.setup.state).toBe("approved");
   });
 
   test("a parent writes one lineage row with its origin, and the parent need not exist", async () => {

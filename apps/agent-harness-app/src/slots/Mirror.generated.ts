@@ -382,6 +382,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "projects.people.add": "projects:write",
   "projects.people.remove": "projects:write",
   "projects.workspaces.create": "projects:write",
+  "projects.workspaces.setup_approve": "projects:write",
   "projects.workspaces.recreate": "projects:write",
   "projects.workspaces.list": "projects:read",
   "projects.workspaces.lineage": "projects:read",

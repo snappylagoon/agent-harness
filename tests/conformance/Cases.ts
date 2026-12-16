@@ -316,6 +316,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.people.remove", params: () => ({ projectId: "nope", person: "bob" }), error: "project_not_found" },
   { method: "projects.workspaces.create", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
   { method: "projects.workspaces.list", params: () => ({ projectId: "nope" }), error: "project_not_found" },
+  { method: "projects.workspaces.setup_approve", params: () => ({ projectId: "nope", repo: "api", command: "make" }), error: "project_not_found" },
   { method: "projects.workspaces.recreate", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
   { method: "projects.workspaces.lineage", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "projects.workspaces.status", params: () => ({ projectId: "nope" }), error: "project_not_found" },

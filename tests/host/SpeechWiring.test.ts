@@ -35,7 +35,7 @@ async function open(transcriber?: LocalTranscriber): Promise<IHost> {
 
 async function transcribe(host: IHost): Promise<unknown> {
   const upload = { kind: "multipart", model: ADDRESS, file: { bytes: encodePcm16Wav(new Int16Array([1, 2, 3])), contentType: "audio/wav", filename: "a.wav" }, fields: {} };
-  return await host.withEnv((env) => env.client.transcribeWire(upload as never));
+  return await host.withEnv((env) => env.client!.transcribeWire(upload as never));
 }
 
 afterEach(async () => {

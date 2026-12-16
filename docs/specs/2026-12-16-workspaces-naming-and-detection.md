@@ -1,6 +1,6 @@
 # Workspaces: one name, and show every git worktree
 
-Status: Plan, written against `dev` at `5c24860d` (2026-12-16). Not built.
+Status: Built (steps ws1 to ws4, on `feature/workspaces-p1`, 2026-12-16). The app, demo, docs and messages say "workspace"; code names are unchanged. `projects.workspaces.list` also returns `external` (git worktrees outside `workspaces/`) and `warnings` (one line for each repo that failed to list). The Workspaces tab shows the external worktrees as read-only rows under "Other worktrees", with the empty state text. Where it departs from the plan: the result also has `warnings`, and the rows also show `locked` and `prunable` badges. docs/PROJECTS.md, "Workspaces and external worktrees", describes the result.
 
 ## Why
 

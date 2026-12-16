@@ -21,7 +21,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Browser (`browser`) | `browser_*` (open, navigate, snapshot, click, type, screenshot, capture_get, close), `http_get` |
 | Skills (`skills`) | `skills`, `skill_write` |
 | Agents (`agents`) | `send_message`, `delegate_output`, `ask_parent` |
-| Sessions (`sessions`) | `session_search`, `session_read` |
+| Sessions (`sessions`) | `session` (ops `search`, `read`) |
 | Memory (`memory`) | `memory_search`, `memory_read` |
 | Issues (`issues`) | `issue_create`, `issue_update`, `issue_list`, `issue_comment` |
 | Models (`models`) | `model_catalogue`, `model_edit` |

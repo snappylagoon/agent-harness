@@ -14,7 +14,7 @@ import { PROMPT_EDIT_TOOL, PROMPT_GET_TOOL } from "@agent-harness/plugin-prompts
 import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire/UiPlugin";
 import { FILE_LIST, FILE_READ } from "@agent-harness/sessions/FileTools";
-import { MEMORY_READ, SESSION_READ, SESSION_SEARCH } from "@agent-harness/sessions/SearchTools";
+import { MEMORY_READ, SESSION_TOOL } from "@agent-harness/sessions/SearchTools";
 
 // The semantic groups (docs/TOOL_GROUPS.md): every tool the product registers or offers per turn is named by one of them, not by "Other".
 
@@ -25,7 +25,7 @@ const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Browser, [BuiltinTool.HttpGet, ...Object.keys(browserToolDescriptions)]],
   [ToolTopic.Skills, [SKILLS_TOOL, SKILL_WRITE_TOOL]],
   [ToolTopic.Agents, DELEGATE_TALK_TOOL_NAMES],
-  [ToolTopic.Sessions, [SESSION_SEARCH, SESSION_READ]],
+  [ToolTopic.Sessions, [SESSION_TOOL]],
   [ToolTopic.Memory, [MEMORY_SEARCH, MEMORY_READ]],
   [ToolTopic.Issues, [ISSUE_CREATE, ISSUE_UPDATE, ISSUE_LIST, ISSUE_COMMENT]],
   [ToolTopic.Models, [MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL]],

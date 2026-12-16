@@ -52,7 +52,7 @@ export const TOOL_TOPICS: readonly ToolTopicRow[] = [
   { topic: ToolTopic.Browser, name: "Browser", description: "Browse pages and fetch web content", tools: ["http_get"], prefixes: ["browser_"] },
   { topic: ToolTopic.Skills, name: "Skills", description: "Load and write skills", tools: ["skills"], prefixes: ["skill_"] },
   { topic: ToolTopic.Agents, name: "Agents", description: "Talk to delegates and to the lead", tools: ["send_message", "delegate_output", "ask_parent"], prefixes: [] },
-  { topic: ToolTopic.Sessions, name: "Sessions", description: "Search and read earlier sessions", tools: ["session_search", "session_read"], prefixes: [] },
+  { topic: ToolTopic.Sessions, name: "Sessions", description: "Search and read earlier sessions", tools: ["session"], prefixes: [] },
   { topic: ToolTopic.Memory, name: "Memory", description: "Search and read the facts earlier sessions kept", tools: ["memory_search", "memory_read"], prefixes: [] },
   { topic: ToolTopic.Issues, name: "Issues", description: "The task board of the chat", tools: [], prefixes: ["issue_"] },
   { topic: ToolTopic.Models, name: "Models", description: "Read, edit and test the model catalogue", tools: [], prefixes: ["model_"] },

@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the client SDK multipart upload for `ai.transcriptions.create` (file bytes or Blob plus form fields) and a two-host in-process proof of remote dictation (`tests/api/SpeechRemote.test.ts`); documented the speech methods in docs/CLIENT_SDK.md and the remote dictation note in docs/API_SERVER.md.
+
 - Changed the speech surfaces to the transcription client (docs/API_SERVER.md, "Speech"): the API binds the eight `speech.*` methods (the new `speech.consent` and the `model` param of `speech.status` and `speech.start`; `speech.audio` carries PCM16 in `pcm_b64`) and passes the engine and `speech: { models, dataDir }` to the host; the CLI has `agha speech status [--model]`, `download --consent`, `download-cancel` and `consent <address> [--revoke]`; the conformance world has a fake engine port and a model manager with no network.
 
 - Added the host option `localTranscriber` (the `localTranscriber` seam, plugin `plugin-seams/LocalTranscriber`; disposed with the host) and `createLocalSpeech({ dataDir, engineDir? })` in `@agent-harness/host`; the API server now provides the local engine to the `local` provider (docs/HOST.md).

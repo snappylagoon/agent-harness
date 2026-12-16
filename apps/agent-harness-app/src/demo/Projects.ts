@@ -201,7 +201,11 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       return;
     }
-    bindings.set(sessionId, { projectId: find(project).id, workspace: workspace ?? null });
+    const projectId = find(project).id;
+    if (workspace !== undefined && !(workspaces.get(projectId) ?? []).some((one) => one.name === workspace)) {
+      throw fail("worktree_not_found", `no task folder '${workspace}'`);
+    }
+    bindings.set(sessionId, { projectId, workspace: workspace ?? null });
   };
   context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
   context.isProjectBound = (sessionId) => bindings.has(sessionId);

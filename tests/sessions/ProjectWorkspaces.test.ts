@@ -7,6 +7,7 @@ import type { HookDispatcher } from "@agent-harness/agent";
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { runGit } from "@agent-harness/plugin-projects";
+import type { GitRunner } from "@agent-harness/plugin-projects";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { newSessionProject } from "@agent-harness/sessions/records/index";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
@@ -50,7 +51,16 @@ const code = async (work: Promise<unknown>): Promise<string | null> => await wor
 
 type Seen = { event: string; payload: Record<string, unknown> };
 
-async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner } = {}) {
+async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner; platform?: NodeJS.Platform } = {}) {
+  // `failAt` names the repo whose `git worktree add` fails (null: none)
+  const failAt: { repo: string | null } = { repo: null };
+  // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
+  const gitCalls: string[] = [];
+  const runGitFake: GitRunner = (args, cwd, opts) => {
+    if (args[0] === "worktree" && (args[1] === "add" || args[1] === "remove")) gitCalls.push(`${args[1]} ${cwd?.split(/[\\/]/).pop()}`);
+    if (failAt.repo !== null && args[0] === "worktree" && args[1] === "add" && cwd?.endsWith(failAt.repo) === true) throw new Error("boom");
+    return runGit(args, cwd, opts);
+  };
   const { uow, clock } = fresh();
   const base = join(scratch(), "projects");
   const access = new OwnerOnly("default");
@@ -61,9 +71,43 @@ async function world(repoNames: readonly string[], options: { runner?: IWorktree
   const { project } = await projects.create(ann, { name: "Demo", repos: paths });
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
-  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null });
-  return { service, uow, project, seen };
+  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake, platform: options.platform });
+  return { service, uow, project, seen, failAt, gitCalls };
 }
+
+describe("create rolls back what it made", () => {
+  const failing = async (work: Promise<unknown>): Promise<string> => await work.then(() => "", (error: Error) => error.message);
+
+  test.each([["a"], ["b"], ["c"]])("a failure at repo %s leaves nothing this call made and names the repo", async (failed) => {
+    const { service, project, failAt, seen } = await world(["a", "plain", "b", "c"]);
+    failAt.repo = failed;
+    const root = join(project.rootPath, "workspaces", "t1");
+    expect(await failing(service.create(ann, project.id, { name: "t1" }))).toContain(`repo '${failed}' failed`);
+    expect(existsSync(root)).toBe(false);
+    const created = seen.filter((one) => one.event === "worktree_create").length;
+    expect(seen.filter((one) => one.event === "worktree_remove")).toHaveLength(created);
+  });
+
+  test("a folder that existed before is kept, and a worktree already there is not removed", async () => {
+    const { service, project, failAt } = await world(["a", "b"]);
+    const root = join(project.rootPath, "workspaces", "t1");
+    await service.create(ann, project.id, { name: "t1", repos: ["a"] });
+    failAt.repo = "b";
+    expect(await failing(service.create(ann, project.id, { name: "t1" }))).toContain("repo 'b' failed");
+    expect(existsSync(join(root, "a"))).toBe(true);
+    expect(existsSync(join(root, "b"))).toBe(false);
+    expect(existsSync(root)).toBe(true);
+  });
+
+  test("a retry after a rollback creates everything", async () => {
+    const { service, project, failAt } = await world(["a", "plain", "b"]);
+    failAt.repo = "b";
+    await failing(service.create(ann, project.id, { name: "t1" }));
+    failAt.repo = null;
+    const made = await service.create(ann, project.id, { name: "t1" });
+    expect(made.repos.map((repo) => repo.created)).toEqual([true, true, true]);
+  });
+});
 
 describe("create", () => {
   test("one repo: a plain worktree, and a second call creates nothing", async () => {
@@ -162,5 +206,85 @@ describe("list and remove", () => {
     await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
     await service.remove(ann, project.id, "t");
     expect(await service.list(ann, project.id)).toEqual([]);
+  });
+});
+
+describe("locks", () => {
+  test("two parallel creates of one name make one worktree and both return it", async () => {
+    const { service, project, gitCalls } = await world(["a"]);
+    const [one, two] = await Promise.all([service.create(ann, project.id, { name: "t" }), service.create(ann, project.id, { name: "t" })]);
+    expect(one.path).toBe(two.path);
+    expect([one.repos[0]?.created, two.repos[0]?.created]).toEqual([true, false]);
+    expect(gitCalls.filter((call) => call.startsWith("add"))).toHaveLength(1);
+  });
+
+  test("two parallel removes: the second does nothing and does not throw", async () => {
+    const { service, project, seen } = await world(["a"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    await Promise.all([service.remove(ann, project.id, "t"), service.remove(ann, project.id, "t")]);
+    expect(existsSync(made.path)).toBe(false);
+    expect(seen.filter((one) => one.event === "worktree_remove")).toHaveLength(1);
+  });
+
+  test("create and remove of one name do not interleave", async () => {
+    const { service, project, gitCalls } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    gitCalls.length = 0;
+    const removing = service.remove(ann, project.id, "t");
+    const creating = service.create(ann, project.id, { name: "t" });
+    await Promise.all([removing, creating]);
+    expect(gitCalls).toEqual(["remove a", "add a"]);
+    expect(existsSync(join(project.rootPath, "workspaces", "t", "a"))).toBe(true);
+  });
+
+  test("a failing create releases the lock: a later create of the same name works", async () => {
+    const { service, project, failAt } = await world(["a"]);
+    failAt.repo = "a";
+    expect(await code(service.create(ann, project.id, { name: "t" }))).toBe("?");
+    failAt.repo = null;
+    expect((await service.create(ann, project.id, { name: "t" })).repos[0]?.created).toBe(true);
+  });
+});
+
+describe("task folder name", () => {
+  const cases: readonly [string, boolean][] = [
+    ["CON", false],
+    ["nul", false],
+    ["Aux.txt", false],
+    ["com1", false],
+    ["LPT9.log", false],
+    ["name ", false],
+    [" name", false],
+    ["console", true],
+    ["com10", true],
+    ["lpt0", true],
+    ["auxiliary", true],
+  ];
+  test.each(cases)("%j is a usable name: %p", async (name, usable) => {
+    const { service, project } = await world(["a"]);
+    const refused = (await code(service.create(ann, project.id, { name }))) === AiErrorCode.WorkspaceNameInvalid;
+    expect(refused).toBe(!usable);
+  });
+});
+
+describe("worktree path length", () => {
+  // a task folder name that makes the worktree path `length` characters long
+  const nameFor = (rootPath: string, length: number): string => "n".repeat(length - join(rootPath, "workspaces", "", "a").length);
+
+  const refusals: readonly [string, number][] = [
+    ["a path over 240", 245],
+    ["a path over 260", 280],
+  ];
+  test.each(refusals)("%s is refused on win32: path_too_long, nothing created", async (_label, length) => {
+    const { service, project, gitCalls } = await world(["a"], { platform: "win32" });
+    const name = nameFor(project.rootPath, length);
+    expect(await code(service.create(ann, project.id, { name }))).toBe(AiErrorCode.PathTooLong);
+    expect(existsSync(join(project.rootPath, "workspaces", name))).toBe(false);
+    expect(gitCalls).toEqual([]);
+  });
+
+  test("a path over 240 is not refused as too long on linux", async () => {
+    const { service, project } = await world(["a"], { platform: "linux" });
+    expect(await code(service.create(ann, project.id, { name: nameFor(project.rootPath, 245) }))).not.toBe(AiErrorCode.PathTooLong);
   });
 });

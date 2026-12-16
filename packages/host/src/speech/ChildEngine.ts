@@ -105,7 +105,7 @@ export class ChildEngine implements SpeechEngine {
 
   private spawn(): Bun.Subprocess<"pipe", "pipe", "pipe"> {
     const command = this.options.command ?? [process.execPath, WORKER];
-    const proc = Bun.spawn([...command], { stdin: "pipe", stdout: "pipe", stderr: "pipe", cwd: this.options.cwd, env: childEnv(this.options.env) });
+    const proc = Bun.spawn([...command], { stdin: "pipe", stdout: "pipe", stderr: "pipe", cwd: this.options.cwd, windowsHide: true, env: childEnv(this.options.env) });
     this.proc = proc;
     void this.read(proc);
     void this.collectStderr(proc);

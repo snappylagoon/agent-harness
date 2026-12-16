@@ -14,7 +14,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -1636,6 +1636,10 @@ class Host implements IHost {
       onTurnPending: (turnId) => this.runDetached(turnId),
       commands: commandGate(this),
       hooks: this.hooks,
+      taskFolders: {
+        create: (caller, projectId, name, parentSessionId) =>
+          hostCreateProjectWorkspace(this, { caller, projectId, name, parent: { kind: LineageKind.Session, id: parentSessionId }, origin: LineageOrigin.Orchestrator }),
+      },
       searchTimeoutSeconds: options.searchTimeoutSeconds ?? null,
       client: this.client,
       // a store that gives a unit a connection of its own gets jobs and sub-agents their own; one that shares a unit gets none

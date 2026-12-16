@@ -227,6 +227,7 @@ export { AiAgentResponseSchema, aiAgentResponseOutputText } from "./Response";
 export type { AiAgentResponse } from "./Response";
 export { AiAgentRun } from "./Run";
 export {
+  AiDelegateRefused,
   AiDelegateRuntime,
   DELEGATE_CAP_REACHED_CODE,
   MAX_DELEGATION_DEPTH,

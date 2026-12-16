@@ -51,6 +51,7 @@ export * from "./SessionJobs";
 export * from "./Issues";
 export * from "./Projects";
 export * from "./ProjectWorkspaces";
+export * from "./TaskFolderMaker";
 export * from "./TaskFolderState";
 export * from "./SessionGeneration";
 export * from "./SessionHistorySearch";

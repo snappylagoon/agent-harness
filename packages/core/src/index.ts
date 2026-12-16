@@ -112,6 +112,7 @@ export { repr } from "./Base";
 export type { JsonValue } from "./Base";
 export { enabledProviderModels, loadModelFiles } from "./models/File";
 export { LOCAL_SPEECH_PROVIDER_ID, withLocalSpeech } from "./models/LocalSpeech";
+export * from "./SpeechCatalogue";
 export {
   AI_CATEGORIES,
   AI_SCOPES,

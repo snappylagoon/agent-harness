@@ -2,7 +2,8 @@
  * The engine side of the speech catalogue. The models themselves (pins, sizes, licences, quality) live in core (`SpeechCatalogue.ts`), the single
  * source the model catalogue also builds its `local` provider from; they are re-exported here so the host's imports stay.
  */
-export * from "@agent-harness/core/SpeechCatalogue";
+export { MODEL_CATALOGUE, NEMOTRON_ASR, PARAKEET_TDT_V2, PARAKEET_TDT_V3, PARAKEET_UNIFIED_EN, WHISPER_LARGE_V3_TURBO, WHISPER_TINY, modelEntry } from "@agent-harness/core";
+export type { ModelEntry } from "@agent-harness/core";
 
 export type EngineTarget = { readonly package: string };
 

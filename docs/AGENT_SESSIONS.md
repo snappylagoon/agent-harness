@@ -124,6 +124,8 @@ The idempotency key is `job:<id>`. Cancelling the turn does **not** cancel its j
 
 A catalog delegate is such a background tool: a call returns the job handle and the child session id at once, the chat is not blocked, and the result is delivered by the table above. The number running per chat is capped only when `limits.maxRunningDelegates` is set (no cap by default); an over-cap call fails with `delegate_cap_reached` and tells the lead to queue the issue (docs/AGENTS.md, docs/JOBS_AND_SUBAGENT_SESSIONS.md).
 
+In a project chat the delegate tool takes an optional `task_folder` (a name). With it the host makes the task folder first, through the same create path as `projects.workspaces.create` (keyed lock, rollback, the `task_folder.created` event). It writes a lineage row (origin `orchestrator`, parent the lead session) and binds the child session to the folder. Without it the child inherits the lead's folder. If the create fails, the call is a tool failure with the create error's code, and no child session, issue start or job exists. A chat with no project, or a host with no `SessionEnv.taskFolders` seam, refuses the argument too. The tool description text is unchanged: only the input schema has the argument. The call passes no setup commands, so none run on this unattended path.
+
 ## 4. Sub-agent sessions and approval escalation
 
 A delegate run through a session host is a real child session (`sessionType: "subagent"`, owner = the lead's caller) linked by

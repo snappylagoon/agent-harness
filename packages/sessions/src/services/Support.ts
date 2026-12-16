@@ -36,6 +36,7 @@ import type {
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { TraceSettings } from "../Trace";
 import type { TurnWakeups } from "../Wakeups";
+import type { ITaskFolderMaker } from "./TaskFolderMaker";
 
 /**
  * What an operation runs with. The unit of work is the caller's, and so is its transaction. `agents` is what the
@@ -80,6 +81,8 @@ export type SessionEnv = {
   readonly scrubText?: ((text: string) => string) | null;
   /** The hooks of this deployment, shared by every turn (`docs/HOOKS.md`): each turn's agent runs them before its own; null: none. */
   readonly hooks: HookDispatcher | null;
+  /** Makes the task folder a delegate's `task_folder` asks for (the host's create path); null or left out: such a call is refused. */
+  readonly taskFolders?: ITaskFolderMaker | null;
   /** The model client for the session side's own calls (a memory search embeds its query's text); null: full text only. */
   readonly client: AiClient | null;
   /**

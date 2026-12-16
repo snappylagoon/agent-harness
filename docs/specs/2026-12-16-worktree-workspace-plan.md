@@ -180,6 +180,7 @@ Each step is a vertical slice: code, tests, docs page and index lines. Scoped te
 - wt8b. The orchestrator tool creates a task folder for each builder it starts, and records the lineage.
   Built: wt8b (optional `task_folder` argument on the delegate tools of a project chat; the folder is made by the create path, lineage origin `orchestrator`, a typed failure and nothing started on error).
 - wt8c. Attention tier on the session list: needs input, recently done, working, stale, idle; stamped by the host; "restored unconfirmed" decay at 30 min.
+  Built (host part): `AttentionStamps` (in memory, from the bus events, seeded from storage as restored), `sessions.attention` with its REST route and `agha sessions attention`.
 
 **Phase 9: commit, push, PR (spec only)**
 

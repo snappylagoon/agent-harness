@@ -1,8 +1,7 @@
 import { definePlugin } from "@agent-harness/kernel";
 import { z } from "zod";
 
-import { TRANSCRIBE_CPP } from "@agent-harness/core/bindings/index";
-import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
+import { TRANSCRIBE_CPP, type LocalTranscriber } from "@agent-harness/core";
 import { serveProtocols } from "./Serve";
 
 /** A plugin row is just `module` and `enabled`: the provider row of `config/model_providers.yaml` has an empty `connection`. */

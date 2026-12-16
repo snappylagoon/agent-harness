@@ -1,5 +1,4 @@
-import { AiErrorCode, SPEECH_MAX_FRAMES_IN_FLIGHT, SpeechEventKind, newId } from "@agent-harness/core";
-import { base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core/Wav";
+import { AiErrorCode, SPEECH_MAX_FRAMES_IN_FLIGHT, SpeechEventKind, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
 
 import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "./Destination";
 import { SpeechError } from "./Engine";

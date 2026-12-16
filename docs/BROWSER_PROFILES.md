@@ -17,6 +17,8 @@ Not to be confused with `BrowserProfileMode` (`fresh` or `site`), the webview da
 | `patterns` | A lowercase host, or `*.` plus a host. Trimmed, lowercased, de-duplicated, at most 200 entries of at most 253 characters. No IP address, port, path, scheme, credentials or bare `*`. `*.x` matches subdomains at any depth, not the root `x`; list both to cover both. |
 | `revision` | 12 hex characters of the sha256 of name, description, mode and patterns (`browserProfileRevision`); it does not move for anything else. |
 
+The app imports the wire words (`packages/core/src/BrowserProfiles.ts`), so that file has no `node:` import. The revision hash needs `node:crypto` and lives in `packages/core/src/BrowserProfileRevision.ts`, which only the host and sessions use; `tests/guards/BrowserSafeImports.test.ts` fails when anything the app imports reaches a `node:` or `bun:` module.
+
 The pattern validator and the matcher are pure functions of `packages/protocol/src/BrowserAutomation.ts` (`parseBrowserProfilePatterns`, `browserProfilePatternMatches`, `domainDenied`, `browserProfileVerdict`).
 
 ## Methods

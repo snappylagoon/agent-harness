@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the cmdk lists (the composer pickers, the plus menu, the palette) to feather like the chat history: the bottom edge fades while more rows are below, and the rows under a stuck group heading fade in below it. docs/APP.md.
 - Fixed the `/` menu of the composer: it lists the Commands and the Skills (two sections with their headings) at the start of the text and anywhere else in it; the rule "a `/` that is not at the start lists skills only" is removed. `$` lists the Skills only. Every section of a picker list shows its heading, also a list with one section (`showGroups` is removed from `features/chat/PickerEntries.ts`). A command picked from a `/` in the middle of the text runs at once and only its token is removed; a command that needs arguments, or Tab, moves `/name ` to the start of the text (`ChoiceKind.Lead`, `withoutToken` and the `leading` argument of `choiceOf` are new). Repaired `docs/APP.md` and this file, which an earlier edit had filled with a copy of themselves. docs/APP.md.
 
 - Changed the CodeMirror message box to be the default of the composer (the flag `composerCodemirror` now defaults to on; Settings turns it off for the plain textarea). The component tests start with the flag off through `pinFlagDefault`. docs/EDITOR.md.

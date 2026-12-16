@@ -13,6 +13,8 @@ test.each([
   [EventType.PluginEnabled, {}, true],
   [EventType.ToolGroupsChanged, { group_id: "web" }, true],
   [EventType.ToolGroupsChanged, { group_id: "web", tenant: "foreign" }, false],
+  [EventType.BrowserProfilesChanged, { profile_id: "news" }, true],
+  [EventType.BrowserProfilesChanged, { profile_id: "news", tenant: "foreign" }, false],
   [EventType.UiPluginChanged, { tenant: "foreign" }, false],
   [EventType.SelfEditApprovalAnswered, {}, false],
   [EventType.SelfEditApprovalAnswered, { tenant: "default" }, true],

@@ -26,11 +26,13 @@ import { PROJECTS_ENTITIES, PROJECTS_ENTITY_OF_RECORD } from "./EntitiesProjects
 import { RECORDS_ENTITIES, RECORDS_ENTITY_OF_RECORD } from "./EntitiesRecords";
 import { SECRETS_ENTITIES, SECRETS_ENTITY_OF_RECORD } from "./EntitiesSecrets";
 import { SEARCH_ENTITIES, SEARCH_ENTITY_OF_RECORD } from "./EntitiesSearch";
+import { BROWSER_PROFILES_ENTITIES, BROWSER_PROFILES_ENTITY_OF_RECORD } from "./EntitiesBrowserProfiles";
 import { TOOL_GROUPS_ENTITIES, TOOL_GROUPS_ENTITY_OF_RECORD } from "./EntitiesToolGroups";
 
 export * from "./EntitiesAgents";
 export * from "./EntitiesAsks";
 export * from "./EntitiesAuth";
+export * from "./EntitiesBrowserProfiles";
 export * from "./EntitiesCore";
 export * from "./EntitiesEvents";
 export * from "./EntitiesWebhooks";
@@ -48,7 +50,7 @@ export * from "./EntitiesVersions";
 export * from "./EntitiesViews";
 
 /** Every entity, in the order `createSchema` may make them. */
-export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES];
+export const ENTITIES: readonly EntitySchema<any>[] = [SelfEditJobEntity, ...CORE_ENTITIES, ...RECORDS_ENTITIES, ...MEMORY_ENTITIES, ...SEARCH_ENTITIES, ...ASKS_ENTITIES, ...FILES_ENTITIES, ...SECRETS_ENTITIES, ...AUTH_ENTITIES, ...AGENTS_ENTITIES, ...PROJECTS_ENTITIES, ...ISSUES_ENTITIES, ...OPERATIONS_ENTITIES, ...VERSIONS_ENTITIES, ...VIEWS_ENTITIES, ...EVENTS_ENTITIES, ...NOTIFICATIONS_ENTITIES, ...WEBHOOKS_ENTITIES, ...AUTOMATION_ENTITIES, ...TOOL_GROUPS_ENTITIES, ...BROWSER_PROFILES_ENTITIES];
 
 /** A record's fields, from its `newX` factory, with the entity that stores it: what the mapping check compares. */
 export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
@@ -72,4 +74,5 @@ export const ENTITY_OF_RECORD: Readonly<Record<string, RecordEntity>> = {
   ...NOTIFICATIONS_ENTITY_OF_RECORD,
   ...WEBHOOKS_ENTITY_OF_RECORD,
   ...TOOL_GROUPS_ENTITY_OF_RECORD,
+  ...BROWSER_PROFILES_ENTITY_OF_RECORD,
 };

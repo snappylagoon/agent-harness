@@ -98,6 +98,9 @@
       "name": "tool_groups"
     },
     {
+      "name": "browser_profiles"
+    },
+    {
       "name": "traces"
     },
     {
@@ -36917,7 +36920,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
+                              "description": "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones"
                             },
                             "input_schema": {
                               "type": "object",
@@ -37143,7 +37146,7 @@
                                 "items": {
                                   "type": "string"
                                 },
-                                "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
+                                "description": "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones"
                               }
                             },
                             "required": [
@@ -41847,7 +41850,8 @@
                 "prompt",
                 "skill",
                 "mcp_server",
-                "ui_plugin"
+                "ui_plugin",
+                "browser_profile"
               ]
             }
           },
@@ -42031,7 +42035,8 @@
                 "prompt",
                 "skill",
                 "mcp_server",
-                "ui_plugin"
+                "ui_plugin",
+                "browser_profile"
               ]
             }
           },
@@ -42216,7 +42221,8 @@
                 "prompt",
                 "skill",
                 "mcp_server",
-                "ui_plugin"
+                "ui_plugin",
+                "browser_profile"
               ]
             }
           },
@@ -42384,7 +42390,8 @@
                 "prompt",
                 "skill",
                 "mcp_server",
-                "ui_plugin"
+                "ui_plugin",
+                "browser_profile"
               ]
             }
           },
@@ -42564,7 +42571,8 @@
                 "prompt",
                 "skill",
                 "mcp_server",
-                "ui_plugin"
+                "ui_plugin",
+                "browser_profile"
               ]
             }
           },
@@ -42744,7 +42752,8 @@
                 "prompt",
                 "skill",
                 "mcp_server",
-                "ui_plugin"
+                "ui_plugin",
+                "browser_profile"
               ]
             }
           },
@@ -45834,7 +45843,7 @@
     "/api/v1/harness/tool-groups": {
       "get": {
         "operationId": "tool_groups_list",
-        "summary": "The tool groups, derived (a plugin, an MCP server, read, write) and custom, each resolved against the tools mounted now",
+        "summary": "The tool groups, derived (by what a tool is for, and one per MCP server) and custom, each resolved against the tools mounted now",
         "tags": [
           "tool_groups"
         ],
@@ -45880,7 +45889,7 @@
                             "properties": {
                               "id": {
                                 "type": "string",
-                                "description": "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`"
+                                "description": "A custom group's id is a slug of its name; a derived one starts with `topic:` or `mcp:`"
                               },
                               "name": {
                                 "type": "string"
@@ -46107,7 +46116,7 @@
                           "properties": {
                             "id": {
                               "type": "string",
-                              "description": "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`"
+                              "description": "A custom group's id is a slug of its name; a derived one starts with `topic:` or `mcp:`"
                             },
                             "name": {
                               "type": "string"
@@ -46384,6 +46393,713 @@
             },
             "x-error-codes": [
               "tool_group_derived"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/browser-profiles": {
+      "get": {
+        "operationId": "browser_profiles_list",
+        "summary": "The browser access profiles (host-wide), by name; the model never reads them",
+        "tags": [
+          "browser_profiles"
+        ],
+        "x-method": "browser_profiles.list",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "description": "A slug of the name unless `profile_id` named it at the first write"
+                              },
+                              "name": {
+                                "type": "string"
+                              },
+                              "description": {
+                                "type": "string"
+                              },
+                              "mode": {
+                                "type": "string",
+                                "enum": [
+                                  "allow_list",
+                                  "deny_list"
+                                ]
+                              },
+                              "patterns": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string"
+                                },
+                                "description": "Lowercase hosts, or `*.` plus a host (subdomains at any depth, not the apex)"
+                              },
+                              "revision": {
+                                "type": "string",
+                                "description": "12 hex characters of the sha256 of name, description, mode and patterns; moves only with them"
+                              },
+                              "created_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "updated_at": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "name",
+                              "description",
+                              "mode",
+                              "patterns",
+                              "revision",
+                              "created_at",
+                              "updated_at"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "put": {
+        "operationId": "browser_profiles_put",
+        "summary": "Create or replace one browser access profile (host-wide). Its id is the slug of its name unless `profile_id` names the profile to replace, which is how a rename keeps the id",
+        "tags": [
+          "browser_profiles"
+        ],
+        "x-method": "browser_profiles.put",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "profile_id": {
+                    "description": "The profile to replace. Left out, the id is the slug of `name`",
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "description": "Unique among the profiles"
+                  },
+                  "description": {
+                    "default": "",
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "mode": {
+                    "type": "string",
+                    "enum": [
+                      "allow_list",
+                      "deny_list"
+                    ]
+                  },
+                  "patterns": {
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 253
+                    },
+                    "description": "Hosts or `*.` plus a host: trimmed, lowercased, repeats dropped; no scheme, port, path, IP address or bare `*`"
+                  }
+                },
+                "required": [
+                  "name",
+                  "mode",
+                  "patterns"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "profile": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "A slug of the name unless `profile_id` named it at the first write"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "allow_list",
+                                "deny_list"
+                              ]
+                            },
+                            "patterns": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Lowercase hosts, or `*.` plus a host (subdomains at any depth, not the apex)"
+                            },
+                            "revision": {
+                              "type": "string",
+                              "description": "12 hex characters of the sha256 of name, description, mode and patterns; moves only with them"
+                            },
+                            "created_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "updated_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "mode",
+                            "patterns",
+                            "revision",
+                            "created_at",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "profile"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "409": {
+            "description": "Error: browser_profile_name_taken",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "browser_profile_name_taken"
+            ]
+          },
+          "422": {
+            "description": "Error: browser_profile_invalid_pattern, invalid_input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "browser_profile_invalid_pattern",
+              "invalid_input"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/browser-profiles/{profile_id}": {
+      "get": {
+        "operationId": "browser_profiles_get",
+        "summary": "One browser access profile by id, or by name when no profile has that id",
+        "tags": [
+          "browser_profiles"
+        ],
+        "x-method": "browser_profiles.get",
+        "x-transport": "rest",
+        "x-scope": "*",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The profile's id; when none has it, the profile with that name"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "profile": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string",
+                              "description": "A slug of the name unless `profile_id` named it at the first write"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "description": {
+                              "type": "string"
+                            },
+                            "mode": {
+                              "type": "string",
+                              "enum": [
+                                "allow_list",
+                                "deny_list"
+                              ]
+                            },
+                            "patterns": {
+                              "type": "array",
+                              "items": {
+                                "type": "string"
+                              },
+                              "description": "Lowercase hosts, or `*.` plus a host (subdomains at any depth, not the apex)"
+                            },
+                            "revision": {
+                              "type": "string",
+                              "description": "12 hex characters of the sha256 of name, description, mode and patterns; moves only with them"
+                            },
+                            "created_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "updated_at": {
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "description",
+                            "mode",
+                            "patterns",
+                            "revision",
+                            "created_at",
+                            "updated_at"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "profile"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: browser_profile_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "browser_profile_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "browser_profiles_delete",
+        "summary": "Remove one browser access profile",
+        "tags": [
+          "browser_profiles"
+        ],
+        "x-method": "browser_profiles.delete",
+        "x-transport": "rest",
+        "x-scope": "config:admin",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "name": "profile_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "removed": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "removed"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: browser_profile_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "browser_profile_not_found"
             ]
           },
           "500": {
@@ -56524,6 +57240,9 @@
           "bad_cursor",
           "bad_pattern",
           "binary_file",
+          "browser_profile_invalid_pattern",
+          "browser_profile_name_taken",
+          "browser_profile_not_found",
           "browser_resource_not_found",
           "cancel_is_not_a_resolution",
           "command_disabled",
@@ -61986,6 +62705,7 @@
               "skill",
               "mcp_server",
               "ui_plugin",
+              "browser_profile",
               "automation_script"
             ],
             "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"
@@ -62095,6 +62815,7 @@
               "skill",
               "mcp_server",
               "ui_plugin",
+              "browser_profile",
               "automation_script"
             ],
             "description": "What is versioned: configuration documents or session-owned automation source (read through its catalogue)"

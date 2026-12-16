@@ -44,6 +44,8 @@ export const EventType = {
   MemoryChanged: "memory.changed",
   /** A custom tool group was written or removed: `data` is `{ group_id }`, ids only; no session, so no tenant (host-wide). */
   ToolGroupsChanged: "tool_groups.changed",
+  /** A browser access profile was written or removed: `data` is `{ profile_id }`, ids only; no session, so no tenant (host-wide). */
+  BrowserProfilesChanged: "browser_profiles.changed",
   UiPluginInstalled: "ui_plugin.installed",
   UiPluginRemoved: "ui_plugin.removed",
   UiPluginChanged: "ui_plugin.changed",

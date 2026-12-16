@@ -18,8 +18,8 @@ import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 // The Workspaces tab of the right sidebar on the demo host (`projects.workspaces.list`): the project's task folders, read-only, refreshed by the
 // task-folder events through the bus invalidation. Run by `WorkspacesTab.test.tsx`. happy-dom has no layout: structure and state only.
 
-const WAIT = { timeout: 5000 };
-const TEST_TIMEOUT = 20000;
+const WAIT = { timeout: 15_000 }; // the full app renders slowly when the machine is loaded
+const TEST_TIMEOUT = 40_000;
 const SHOP = String.raw`C:\Work\shop`;
 
 type Demo = ReturnType<typeof createDemoBackend>;

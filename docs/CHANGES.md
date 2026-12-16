@@ -8,6 +8,11 @@ A session with a working folder keeps a snapshot of it at the start and at the e
 
 The host takes them only when it is given `snapshotsDir`, in the background, never in the turn's path: `<turn id>.base` on `turn.started`, `<turn id>` on `turn.ended`, `turn.failed` and `turn.cancelled`, then the bus event `turn_changes.recorded`. A failure never fails the turn. Details and the git settings for Windows are in HOST.md.
 
+
+## Task folder sessions
+
+A session in a task folder does not use the hidden snapshot repository. The host takes one hidden-ref checkpoint of each repo worktree per turn, under `refs/agha/checkpoints/<session>/<n>` (the user's index, HEAD and branches are not touched; see [PROJECTS.md](PROJECTS.md) "Checkpoints"). A turn's changes are the diff from the checkpoint before it to its own, so a branch switch during a run shows in the next turn. The wire is the same. With several repos the paths start with the repo name. Undo is not built for these sessions: it answers `{ off: "no_folder" }`.
+
 ## The feed, scopes and the watch kind
 
 Three REST methods (`packages/protocol/src/methods/TurnChanges.ts`, bodies in `packages/host/src/methods/TurnChanges.ts`):

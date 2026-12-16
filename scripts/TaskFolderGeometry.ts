@@ -1,3 +1,4 @@
+/// <reference lib="dom" />
 // `bun scripts/TaskFolderGeometry.ts [--url http://localhost:14893] [--shots <dir>]`: the task folder UI (the Workspaces tab, the create and remove dialogs, the composer chip, the
 // explorer roots of a bound session) keeps the shared chrome sizes (`--chrome-height`, `--chrome-control-height` in `apps/agent-harness-app/src/theme/tokens.css`), measured in
 // headless Edge against the seeded demo backend (`/?demo&seed=task-folders`, `src/demo/TaskFolderSeed.ts`).
@@ -227,7 +228,7 @@ async function main(): Promise<number> {
       await open(sessions[state]!);
       await page.waitForSelector(`[data-slot=task-folder-chip][data-state='${state}']:visible`, { timeout: 8_000 }).catch(() => undefined);
       for (const width of WIDTHS) {
-        const probe = (await page.evaluate(`(${CHIP_PROBE})(${width}, "${state}")`)) as (Omit<ChipMeasure, "kind" | "name" | "state"> & { state: string; columnWidth: number | null; rowHeight: number; labelShown: boolean }) | null;
+        const probe = (await page.evaluate(`(${CHIP_PROBE})(${width}, "${state}")`)) as (Omit<ChipMeasure, "kind" | "name" | "state"> & { state: string; columnWidth: number | null; rowHeight: number; labelShown: boolean; chipWidth?: number }) | null;
         const name = `chip ${state} w=${width}`;
         if (probe === null) {
           keep({ kind: "chip", name, state: null, rowOverflow: 0, rowSpread: 0, chipOutside: 0, chipHeight: 0, labelHeight: 0, labelLine: 1 });

@@ -3,12 +3,15 @@
  * --consent: the size, licence and source are shown by `status`) and `download-cancel` need speech:write. Starting and feeding a dictation is
  * the app's job (audio frames over the socket); the CLI has no microphone.
  */
+import type { AgentClient } from "@agent-harness/client-sdk";
+
 import { UsageError } from "../Args";
 import { flag } from "../Command";
 import type { Command } from "../Command";
 import { renderTable } from "../Format";
 
-type ModelStatus = { readonly state: string; readonly percent: number | null; readonly error: string | null };
+/** The model part of `speech.status`, as the client returns it. */
+type ModelStatus = Awaited<ReturnType<AgentClient["speech"]["status"]>>["modelState"];
 
 const modelLine = (model: ModelStatus): string => `model ${model.state}${model.percent === null ? "" : ` ${model.percent}%`}${model.error === null ? "" : ` (${model.error})`}`;
 

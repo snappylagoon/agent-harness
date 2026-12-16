@@ -1,5 +1,6 @@
 // The pure parts of Settings > Voice: what the host's model status means for the download machine, the host's error codes as download failures,
 // the size of the model in words and the list of microphones.
+import type { AgentClient } from "@agent-harness/client-sdk";
 import { AiErrorCode, SpeechModelState } from "@agent-harness/core";
 
 import {
@@ -13,11 +14,7 @@ import {
 } from "../dictation/ModelDownloadState";
 
 /** The model part of `speech.status`, as the page reads it. */
-export interface HostModelState {
-  readonly state: string;
-  readonly percent: number | null;
-  readonly error: string | null;
-}
+export type HostModelState = Awaited<ReturnType<AgentClient["speech"]["status"]>>["modelState"];
 
 /** The host names a failed download by its error code; the code does not say why, so only the known ones are more than unknown. */
 export function failureOfHostError(code: string | null): ModelDownloadFailure {

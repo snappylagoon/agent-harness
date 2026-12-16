@@ -4,7 +4,7 @@
 //
 // One host session per run. The host echoes the run given to `speech.start` on every event and requires it on `speech.audio` and `speech.stop`,
 // so the session keeps that run (`hostRun`); a Retry opens a new reducer run but talks to the same host session.
-import { AiErrorCode, SpeechEventKind } from "@agent-harness/core";
+import { AiErrorCode, SpeechEventKind, ignoreUnknown } from "@agent-harness/core";
 
 import type { AudioSource, AudioSourceError, Unsubscribe } from "./AudioSource";
 import { AudioSourceErrorKind } from "./AudioSource";
@@ -228,7 +228,9 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     if (event.run !== s.hostRun) return;
     const run = runOf(state);
     const text = typeof event.text === "string" ? event.text : "";
-    switch (event.kind) {
+    // the wire may carry a kind a newer host sends: typed as the known ones, the rest is skipped on purpose
+    const kind = event.kind as SpeechEventKind | undefined;
+    switch (kind) {
       case SpeechEventKind.Phrase: dispatch({ kind: K.Phrase, run, text }); return;
       case SpeechEventKind.Final: dispatch({ kind: K.Final, run, text }); return;
       case SpeechEventKind.Empty: dispatch({ kind: K.Empty, run }); return;
@@ -239,7 +241,8 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
           dispatch({ kind: K.SessionChanged, run });
         } else if (state.phase === DictationPhase.Stopping) dispatch({ kind: K.EngineFailed, run });
         return;
-      default: return;
+      case undefined: return;
+      default: ignoreUnknown(kind); return;
     }
   }
 

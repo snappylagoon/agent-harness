@@ -2,6 +2,8 @@
 // parallel piece (apps/agent-harness-app/src-tauri); the contract here is the one both sides keep:
 //   commands  dictation_native_available() -> bool, dictation_capture_start({ deviceId, onFrame: Channel }), dictation_capture_stop()
 //   channel   { kind: "frame", pcm_b64 } (1600 samples, 16 kHz mono PCM16 little endian, base64) | { kind: "level", level } | { kind: "error", error_kind, message }
+import { ignoreUnknown } from "@agent-harness/core";
+
 import { AudioSourceErrorKind, AudioSourceKind, type AudioSource, type AudioSourceError, type Unsubscribe } from "./AudioSource";
 import { AudioSourceFailure, toSourceError } from "./SourceFailure";
 
@@ -80,6 +82,7 @@ export function createNativeAudioSource(invoke: Invoke, makeChannel: MakeChannel
         return;
       }
       default:
+        ignoreUnknown(message);
         return;
     }
   };

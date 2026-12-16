@@ -1,6 +1,4 @@
-import { randomUUID } from "node:crypto";
-
-import { AiErrorCode, SPEECH_IDLE_UNLOAD_MS, SPEECH_MAX_FRAMES_IN_FLIGHT, SpeechEventKind } from "@agent-harness/core";
+import { AiErrorCode, SPEECH_IDLE_UNLOAD_MS, SPEECH_MAX_FRAMES_IN_FLIGHT, SpeechEventKind, newId } from "@agent-harness/core";
 
 import { SpeechError } from "./Engine";
 import type { SpeechEngine, SpeechEngineDriver } from "./Engine";
@@ -29,6 +27,10 @@ export type SpeechServiceOptions = {
   readonly backlog?: number;
 };
 
+/** How a session ended: with the engine failing, or otherwise (stopped, cancelled, closed). */
+const SessionEnd = { Failed: "failed", Over: "over" } as const;
+type SessionEnd = (typeof SessionEnd)[keyof typeof SessionEnd];
+
 /** One dictation session: its run, its phrase cutter, the audio still to be processed (a chain), the events and the followers. */
 class Session {
   readonly events: SpeechStreamItem[] = [];
@@ -37,8 +39,8 @@ class Session {
   expectedSeq = 0;
   inFlight = 0;
   discarded = false;
-  failed = false;
-  ended = false;
+  /** `null` while the session is open: one value, so "failed" and "ended" cannot contradict each other. */
+  end: SessionEnd | null = null;
   chain: Promise<void> = Promise.resolve();
   private nextSeq = 1;
   private readonly wake = new Set<() => void>();
@@ -51,6 +53,14 @@ class Session {
     private readonly backlog: number,
   ) {
     this.cutter = new VadCutter(vad);
+  }
+
+  get ended(): boolean {
+    return this.end !== null;
+  }
+
+  get failed(): boolean {
+    return this.end === SessionEnd.Failed;
   }
 
   emit(event: SpeechEvent): void {
@@ -126,7 +136,7 @@ export class SpeechService {
     if (modelPath === null) {
       throw new SpeechError(AiErrorCode.SpeechModelMissing, "the speech model is not downloaded");
     }
-    const sessionId = randomUUID();
+    const sessionId = newId();
     // the slot is taken before the (slow) load, so a second start is refused as busy
     this.step({ kind: SessionEventKind.Start, sessionId, run: input.run });
     this.cancelIdleUnload();
@@ -264,10 +274,9 @@ export class SpeechService {
       return;
     }
     const code = error instanceof SpeechError ? error.code : AiErrorCode.SpeechEngineFailed;
-    session.failed = true;
     this.step({ kind: SessionEventKind.Fail, sessionId: session.id, code });
     session.emit({ kind: SpeechEventKind.Error, run: session.run, code });
-    this.finish(session);
+    this.finish(session, SessionEnd.Failed);
     void this.unloadEngine();
   }
 
@@ -276,11 +285,11 @@ export class SpeechService {
     this.engine = null;
   }
 
-  private finish(session: Session): void {
+  private finish(session: Session, end: SessionEnd = SessionEnd.Over): void {
     if (session.ended) {
       return;
     }
-    session.ended = true;
+    session.end = end;
     session.emit({ kind: SpeechEventKind.Ended, run: session.run });
     this.scheduleIdleUnload();
   }

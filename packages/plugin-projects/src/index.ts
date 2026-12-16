@@ -24,5 +24,6 @@ export {
   worktreesByBranch,
 } from "./Worktrees";
 export type { IAddedWorktree, IWorktreeEntry, IWorktreeStatus, LinkMode } from "./Worktrees";
+export { KeyedLock } from "./KeyedLock";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";

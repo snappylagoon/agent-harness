@@ -11,6 +11,7 @@ import { copyFileSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 // A package added since the last `bun install` is not linked, and the build fails on an import it names: link it first (also when this is run directly).
+import { packageEngine } from "../../../scripts/PackageEngine";
 import { ensureWorkspace } from "../../../scripts/EnsureWorkspace";
 import { sidecarFileName } from "./Triple";
 
@@ -41,6 +42,9 @@ copy(join(ROOT, "config/model_labs.yaml"), join(APP, "src-tauri/resources/model_
 copy(join(ROOT, "config/model_providers.yaml"), join(APP, "src-tauri/resources/model_providers.yaml"));
 // the system prompt (docs/SYSTEM_PROMPT.md): edit config/system_prompt.md, then rebuild; or drop a system_prompt.md in the app data folder, which needs no rebuild
 copy(join(ROOT, "config/system_prompt.md"), join(APP, "src-tauri/resources/system_prompt.md"));
+
+// the speech engine (docs/COMPILED_BUILD.md): src-tauri/resources/speech-engine/<platform>-<arch>/, bundled by tauri.conf.json; fails naming a missing package
+await packageEngine(ROOT, join(APP, "src-tauri/resources"));
 
 if (!args.includes("--no-compile")) {
   const out = join(APP, "src-tauri", sidecarFileName());

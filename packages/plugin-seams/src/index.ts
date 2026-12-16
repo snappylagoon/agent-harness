@@ -12,3 +12,5 @@ export { default as filesSeam, FilesOptionsSchema, FilesService, buildFileStore,
 export type { FilesOptions, FilesPluginOptions } from "./Files";
 export { default as extractorsSeam, ExtractorsOptionsSchema, ExtractorsService, liveExtractors } from "./Extractors";
 export type { ExtractorsOptions, ExtractorsPluginOptions } from "./Extractors";
+export { default as localTranscriberSeam, LocalTranscriberService } from "./LocalTranscriber";
+export type { LocalTranscriberOptions } from "./LocalTranscriber";

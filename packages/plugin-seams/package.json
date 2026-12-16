@@ -1,7 +1,7 @@
 {
   "name": "@agent-harness/plugin-seams",
   "version": "0.1.0",
-  "description": "The session-side seams: embedding, access, screen, traceStore, tenant, files, extractors",
+  "description": "The session-side seams: embedding, access, screen, localTranscriber, traceStore, tenant, files, extractors",
   "type": "module",
   "private": true,
   "exports": {
@@ -10,6 +10,7 @@
     "./Embedding": "./src/Embedding.ts",
     "./Extractors": "./src/Extractors.ts",
     "./Files": "./src/Files.ts",
+    "./LocalTranscriber": "./src/LocalTranscriber.ts",
     "./Screen": "./src/Screen.ts",
     "./Tenant": "./src/Tenant.ts",
     "./TraceStore": "./src/TraceStore.ts",

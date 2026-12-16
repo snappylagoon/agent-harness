@@ -41,7 +41,10 @@ export function useTurnChanges(sessionId: string | null, options: { readonly wat
     enabled: sessionId !== null && sessionId !== "",
     retry: false,
   });
-  const refresh = useCallback(() => queries.invalidateQueries({ queryKey: keys.sessions.turnChanges(id) }), [queries, id]);
+  // the branch view (`useBranchChanges`) reads again with the turns: one feed, two keys
+  const refresh = useCallback(async () => {
+    await Promise.all([queries.invalidateQueries({ queryKey: keys.sessions.turnChanges(id) }), queries.invalidateQueries({ queryKey: keys.sessions.branchChanges(id) })]);
+  }, [queries, id]);
   useEffect(() => (options.watch === true && id !== "" ? acquireSessionFeed(client, id, () => void refresh()) : undefined), [client, id, options.watch, refresh]);
   const diff = useCallback((turnId: string, path?: string) => client.sessions.turnChanges.diff({ sessionId: id, turnId, ...(path === undefined ? {} : { path }) }), [client, id]);
   const undo = useCallback(

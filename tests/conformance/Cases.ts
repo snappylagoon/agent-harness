@@ -105,6 +105,7 @@ export const CASES: readonly Case[] = [
   { method: "sessions.context.measure", params: sid },
   { method: "sessions.workspace.get", params: sid },
   { method: "sessions.project.get", params: sid },
+  { method: "sessions.project.unbind", params: sid },
   { method: "sessions.usage", params: sid },
   // the on-demand actions are proven by the refusal a new session (no turn yet, no file tool in this world) gives: the binding, the host method and the code are on that path
   { method: "sessions.export", params: sid, error: "no_workspace" },
@@ -315,6 +316,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.people.remove", params: () => ({ projectId: "nope", person: "bob" }), error: "project_not_found" },
   { method: "projects.workspaces.create", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
   { method: "projects.workspaces.list", params: () => ({ projectId: "nope" }), error: "project_not_found" },
+  { method: "projects.workspaces.recreate", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
   { method: "projects.workspaces.remove", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
 
   // an issue needs a project: proven by its refusals (tests/host/Issues.test.ts proves the rest), and the board by the refusal of a project nobody has

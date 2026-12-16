@@ -17058,6 +17058,123 @@
             ]
           }
         }
+      },
+      "delete": {
+        "operationId": "sessions_project_unbind",
+        "summary": "Clear the task folder of the session: it stays in the project and works in the project root from the next turn",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.project.unbind",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SessionProject"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
       }
     },
     "/api/v1/harness/sessions/{session_id}/export": {
@@ -18126,7 +18243,7 @@
             ]
           },
           "409": {
-            "description": "Error: external_ref_taken, session_state",
+            "description": "Error: external_ref_taken, session_state, task_folder_missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -18136,7 +18253,8 @@
             },
             "x-error-codes": [
               "external_ref_taken",
-              "session_state"
+              "session_state",
+              "task_folder_missing"
             ]
           },
           "422": {
@@ -18582,7 +18700,7 @@
             ]
           },
           "409": {
-            "description": "Error: external_ref_taken, session_state",
+            "description": "Error: external_ref_taken, session_state, task_folder_missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -18592,7 +18710,8 @@
             },
             "x-error-codes": [
               "external_ref_taken",
-              "session_state"
+              "session_state",
+              "task_folder_missing"
             ]
           },
           "422": {
@@ -52961,6 +53080,164 @@
         }
       }
     },
+    "/api/v1/harness/projects/{project_id}/workspaces/{name}/recreate": {
+      "post": {
+        "operationId": "projects_workspaces_recreate",
+        "summary": "Make a task folder that is gone again, on the branches it had; a folder that is there is returned as it is",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.recreate",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The task folder's name: no path separator, no `..`"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/WorkspaceCreated"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: path_too_long, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "path_too_long",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/projects/{project_id}/workspaces/{name}": {
       "delete": {
         "operationId": "projects_workspaces_remove",
@@ -57416,6 +57693,7 @@
           "shutting_down",
           "skill_not_found",
           "state_not_settable",
+          "task_folder_missing",
           "tenant_required",
           "terminal_cwd_invalid",
           "terminal_input_too_large",
@@ -68088,6 +68366,17 @@
               "minLength": 1
             },
             "description": "The sessions bound to this folder that are not closed"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "ready",
+              "rolling_back",
+              "removing",
+              "missing"
+            ],
+            "description": "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)"
           }
         },
         "required": [
@@ -68096,7 +68385,8 @@
           "repos",
           "dirty",
           "unmerged",
-          "sessions"
+          "sessions",
+          "phase"
         ],
         "additionalProperties": false
       },

@@ -51,7 +51,7 @@ const code = async (work: Promise<unknown>): Promise<string | null> => await wor
 
 type Seen = { event: string; payload: Record<string, unknown> };
 
-async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner } = {}) {
+async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner; platform?: NodeJS.Platform } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
   // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
@@ -71,7 +71,7 @@ async function world(repoNames: readonly string[], options: { runner?: IWorktree
   const { project } = await projects.create(ann, { name: "Demo", repos: paths });
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
-  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake });
+  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake, platform: options.platform });
   return { service, uow, project, seen, failAt, gitCalls };
 }
 
@@ -243,5 +243,48 @@ describe("locks", () => {
     expect(await code(service.create(ann, project.id, { name: "t" }))).toBe("?");
     failAt.repo = null;
     expect((await service.create(ann, project.id, { name: "t" })).repos[0]?.created).toBe(true);
+  });
+});
+
+describe("task folder name", () => {
+  const cases: readonly [string, boolean][] = [
+    ["CON", false],
+    ["nul", false],
+    ["Aux.txt", false],
+    ["com1", false],
+    ["LPT9.log", false],
+    ["name ", false],
+    [" name", false],
+    ["console", true],
+    ["com10", true],
+    ["lpt0", true],
+    ["auxiliary", true],
+  ];
+  test.each(cases)("%j is a usable name: %p", async (name, usable) => {
+    const { service, project } = await world(["a"]);
+    const refused = (await code(service.create(ann, project.id, { name }))) === AiErrorCode.WorkspaceNameInvalid;
+    expect(refused).toBe(!usable);
+  });
+});
+
+describe("worktree path length", () => {
+  // a task folder name that makes the worktree path `length` characters long
+  const nameFor = (rootPath: string, length: number): string => "n".repeat(length - join(rootPath, "workspaces", "", "a").length);
+
+  const refusals: readonly [string, number][] = [
+    ["a path over 240", 245],
+    ["a path over 260", 280],
+  ];
+  test.each(refusals)("%s is refused on win32: path_too_long, nothing created", async (_label, length) => {
+    const { service, project, gitCalls } = await world(["a"], { platform: "win32" });
+    const name = nameFor(project.rootPath, length);
+    expect(await code(service.create(ann, project.id, { name }))).toBe(AiErrorCode.PathTooLong);
+    expect(existsSync(join(project.rootPath, "workspaces", name))).toBe(false);
+    expect(gitCalls).toEqual([]);
+  });
+
+  test("a path over 240 is not refused as too long on linux", async () => {
+    const { service, project } = await world(["a"], { platform: "linux" });
+    expect(await code(service.create(ann, project.id, { name: nameFor(project.rootPath, 245) }))).not.toBe(AiErrorCode.PathTooLong);
   });
 });

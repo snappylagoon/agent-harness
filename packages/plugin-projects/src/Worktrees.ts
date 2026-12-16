@@ -4,6 +4,30 @@ import { dirname, resolve } from "node:path";
 import { normalizePath, runGit } from "./Git";
 import type { GitRunner } from "./Git";
 
+/** The longest worktree path (the repo folder inside the task folder) allowed on Windows; the system limit is 260. */
+export const WORKTREE_PATH_LIMIT_WINDOWS = 240;
+
+/** How many times `git worktree remove` runs on Windows when a file lock stops it. */
+export const REMOVE_LOCK_ATTEMPTS = 3;
+
+/** The git messages of a file lock (an editor, an indexer or a shell holds a file in the worktree). */
+export const REMOVE_LOCK_ERROR = /Permission denied|being used by another process|Directory not empty|unable to delete/i;
+
+/** The first back-off between two remove attempts; each wait doubles it. */
+const REMOVE_BACKOFF_MS = 200;
+
+/** Waits `ms` without a promise (the git runner is synchronous). */
+function sleepSync(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+export type RemoveWorktreeOptions = {
+  readonly platform?: NodeJS.Platform;
+  /** A synchronous wait in milliseconds. */
+  readonly sleep?: (ms: number) => void;
+  readonly attempts?: number;
+};
+
 /** The suffix of the marker file `linkFolder` writes when a link cannot be made. */
 export const LINK_MARKER_SUFFIX = ".link.json";
 
@@ -144,9 +168,13 @@ export function worktreeStatus(path: string, defaultBranch?: string | null, git:
 /**
  * Removes the worktree (`force` also drops a dirty one), prunes, and deletes its branch only when merged (`git branch -d`). A
  * folder that is already gone is a no-op: `worktree remove` is skipped, the stale entry is pruned and the call succeeds. When
- * `worktree remove` fails the error is rethrown: nothing is pruned and no branch is deleted.
+ * `worktree remove` fails the error is rethrown: nothing is pruned and no branch is deleted. On Windows a file lock error is
+ * retried (3 attempts in all, with a back-off); any other error, and any error elsewhere, is thrown at once.
  */
-export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit): void {
+export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit, options: RemoveWorktreeOptions = {}): void {
+  const windows = (options.platform ?? process.platform) === "win32";
+  const sleep = options.sleep ?? sleepSync;
+  const attempts = options.attempts ?? REMOVE_LOCK_ATTEMPTS;
   let branch: string | null = null;
   if (existsSync(dest)) {
     try {
@@ -155,7 +183,16 @@ export function removeWorktree(repoPath: string, dest: string, force: boolean, g
     } catch {
       branch = null;
     }
-    git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
+        break;
+      } catch (error) {
+        const locked = windows && REMOVE_LOCK_ERROR.test(error instanceof Error ? error.message : String(error));
+        if (!locked || attempt >= attempts) throw error;
+        sleep(REMOVE_BACKOFF_MS * 2 ** (attempt - 1));
+      }
+    }
   }
   git(["worktree", "prune"], repoPath);
   if (branch !== null) {

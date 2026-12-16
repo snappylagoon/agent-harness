@@ -52698,7 +52698,7 @@
                     "type": "string"
                   },
                   "base": {
-                    "description": "What a new branch starts from; default the head of the repo",
+                    "description": "What a new branch starts from, pinned to a commit; default the default branch of the repo, then HEAD",
                     "type": "string"
                   },
                   "include_folders": {
@@ -52796,7 +52796,7 @@
             ]
           },
           "422": {
-            "description": "Error: path_too_long, workspace_name_invalid",
+            "description": "Error: base_missing, path_too_long, workspace_name_invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -52805,6 +52805,7 @@
               }
             },
             "x-error-codes": [
+              "base_missing",
               "path_too_long",
               "workspace_name_invalid"
             ]
@@ -57241,6 +57242,7 @@
           "automation_script_not_found",
           "bad_cursor",
           "bad_pattern",
+          "base_missing",
           "binary_file",
           "browser_profile_invalid_pattern",
           "browser_profile_name_taken",
@@ -68039,6 +68041,13 @@
             "type": "boolean",
             "description": "false when it existed already (create makes only what is missing)"
           },
+          "base": {
+            "description": "The ref the new branch started from; null for a link, for a branch that existed, and for a worktree that existed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "hook": {
             "type": "string",
             "enum": [
@@ -68056,6 +68065,7 @@
           "branch",
           "mode",
           "created",
+          "base",
           "hook"
         ],
         "additionalProperties": false
@@ -68088,6 +68098,17 @@
               "minLength": 1
             },
             "description": "The sessions bound to this folder that are not closed"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "ready",
+              "rolling_back",
+              "removing",
+              "missing"
+            ],
+            "description": "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)"
           }
         },
         "required": [
@@ -68096,7 +68117,8 @@
           "repos",
           "dirty",
           "unmerged",
-          "sessions"
+          "sessions",
+          "phase"
         ],
         "additionalProperties": false
       },

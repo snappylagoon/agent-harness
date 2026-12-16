@@ -556,6 +556,7 @@ export const WorkspaceCreatedRepo = z.object({
   branch: nstr,
   mode: z.enum(["worktree", "linked", "marker", "skipped"]),
   created: z.boolean().meta({ description: "false when it existed already (create makes only what is missing)" }),
+  base: nstr.meta({ description: "The ref the new branch started from; null for a link, for a branch that existed, and for a worktree that existed" }),
   hook: z.enum(["none", "ran", "refused"]).meta({ description: "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)" }),
 });
 

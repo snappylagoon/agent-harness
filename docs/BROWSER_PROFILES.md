@@ -2,7 +2,7 @@
 
 A **browser access profile** is a name, a description, a **mode** and a list of **domain patterns**: a person's named allow list or deny list for the browser tools. Profiles are host-wide rows (no tenant). Only the host reads a profile; it is never in a `browser_*` input schema and never shown to the model.
 
-This page says what is built: the profile, its storage, the four methods, the event and the version history. The evaluation (what a profile does to `open`, `navigate` and a redirect) is built in slice 2 of [the plan](specs/2026-12-16-browser-access-profiles-plan.md). Attaching a profile to an agent or a session and the editor stay planned for later slices. No browser tool, skill text, system prompt or agent file changed.
+This page says what is built: the profile, its storage, the four methods, the event and the version history. The evaluation (what a profile does to `open`, `navigate` and a redirect) is built in slice 2 and attaching a profile to a session type, an agent or a session in slice 3 of [the plan](specs/2026-12-16-browser-access-profiles-plan.md). The editor stays planned for a later slice. No browser tool, skill text, system prompt or agent file changed.
 
 Not to be confused with `BrowserProfileMode` (`fresh` or `site`), the webview data profile of an `open` action. The profile here is `BrowserAccessProfileMode`.
 
@@ -65,3 +65,27 @@ The refusal code is `profile_refused` (`BrowserRefusalCode.ProfileRefused`, wire
 ### Host-set restriction
 
 The resolved restriction is a trusted input of `prepareBrowserAction`, stored on the action record. It is never in a `browser_*` input schema and never readable by the model. `requestHash` includes the profile ids and revisions, so a changed profile is a different request. The pure helpers are `BrowserProfileRestriction` and `browserRestrictionVerdict` in `packages/protocol/src/BrowserAutomation.ts`, built on `browserProfileVerdict` and `domainDenied`; there is no second matcher.
+
+## Attaching a profile
+
+A profile is attached by name, in three places, and every name that is set applies:
+
+| Place | Where it is written |
+|---|---|
+| The session type | the type's settings: `agent.browser.profile` (operator only) |
+| The agent | the agent file's `browser_profile` (docs/AGENTS.md), read from the snapshot taken when the session was bound |
+| The session | the session's own settings: `agent.browser.profile` |
+
+The settings ladder merges these into one winning name (session over agent over type), but the **restriction is not the winner's**: the host resolves the name each layer sets (`browserProfileNames`, `resolveBrowserRestriction` in `packages/sessions/src/BrowserProfileResolution.ts`) and all the profiles found apply together, as the evaluation above says (deny wins; every allow list must name the origin, so allow lists intersect; no name found means open to any public site). A lower layer is therefore never widened by a higher one: a session that names a wider allow list than its agent's still cannot reach what the agent's list leaves out.
+
+| Type | Agent | Session | Result for an origin |
+|---|---|---|---|
+| none | none | none | open to any public site |
+| deny `a` | allow `a`, `b` | none | `a` refused (deny wins), `b` allowed, `c` refused |
+| none | allow `a`, `b` | allow `b` | only `b` |
+
+**Missing name.** A name no profile has now has the status `missing` (the same word as a skill reference): it adds nothing and blocks nothing, and the session still runs with the other layers' profiles. `browserProfileStatuses` (`packages/host/src/methods/BrowserProfiles.ts`) answers each name's layer, status and revision for a session, so the person can be warned that a name points at nothing. A profile lookup that fails during a turn is reported through the host's note-skipped log and counts as missing for that turn; it never breaks the turn.
+
+**Snapshot.** Binding an agent records `browserProfile: { name, revision }` in the session agent's snapshot (revision `null` when no profile had the name). The revision is the content revision, so a changed profile is visible against what was bound. The agent's own revision hash includes the `browser_profile` field.
+
+**Host-side only.** The host resolves the restriction at turn build (`sessionBrowserRestriction`) and hands it to `browserTools` as a trusted parameter, which passes it to `prepareBrowserAction`. It is in no `browser_*` input schema, tool result or note: a request cannot attach, change or read a profile. The always-refused origin rules still run first and a profile never widens them.

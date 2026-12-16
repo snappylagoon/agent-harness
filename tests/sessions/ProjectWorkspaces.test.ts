@@ -12,7 +12,9 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { newSessionProject } from "@agent-harness/sessions/records/index";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
-import type { IWorktreeHookRunner } from "@agent-harness/sessions/services/ProjectWorkspaces";
+import { MemorySetupApprovalStore, setupHash } from "@agent-harness/sessions/services/SetupApprovals";
+import type { ISetupApprovalStore } from "@agent-harness/sessions/services/SetupApprovals";
+import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { fresh, seedSession } from "../db/support";
 
 // Every test makes a store (its tables) and repos (a process each for git): about 2 s on a free machine, and more than bun's 5 s ceiling on a busy one.
@@ -51,7 +53,25 @@ const code = async (work: Promise<unknown>): Promise<string | null> => await wor
 
 type Seen = { event: string; payload: Record<string, unknown> };
 
-async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
+/** The same unit of work, but the first `projects.listRepos` call waits for `hold` (the create has set its phase by then). */
+function held(uow: ISessionUnitOfWork, hold: Promise<void>): ISessionUnitOfWork {
+  let first = true;
+  const projects = new Proxy(uow.projects, {
+    get: (target, key) =>
+      key === "listRepos"
+        ? async (id: string) => {
+            if (first) {
+              first = false;
+              await hold;
+            }
+            return target.listRepos(id);
+          }
+        : Reflect.get(target, key),
+  });
+  return new Proxy(uow, { get: (target, key) => (key === "projects" ? projects : Reflect.get(target, key)) });
+}
+
+async function world(repoNames: readonly string[], options: { approvals?: ISetupApprovalStore; hold?: Promise<void>; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
   // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
@@ -72,7 +92,7 @@ async function world(repoNames: readonly string[], options: { runner?: IWorktree
   const { project } = await projects.create(ann, { name: "Demo", repos: paths });
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
-  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake, platform: options.platform });
+  const service = new ProjectWorkspaceService({ uow: options.hold === undefined ? uow : held(uow, options.hold), access, tenant: "default", projects, clock, hooks, approvals: options.approvals ?? null, runGit: runGitFake, platform: options.platform });
   return { service, uow, project, seen, failAt, gitCalls, paths };
 }
 
@@ -114,7 +134,7 @@ describe("create", () => {
   test("one repo: a plain worktree, and a second call creates nothing", async () => {
     const { service, project, seen } = await world(["a"]);
     const first = await service.create(ann, project.id, { name: "Fix login" });
-    expect(first.repos).toMatchObject([{ name: "a", mode: "worktree", created: true, branch: "Fix-login", hook: "none" }]);
+    expect(first.repos).toMatchObject([{ name: "a", mode: "worktree", created: true, branch: "Fix-login", setup: { state: "none", command: null, hash: null } }]);
     expect(existsSync(first.repos[0]?.path ?? "")).toBe(true);
     const second = await service.create(ann, project.id, { name: "Fix login" });
     expect(second.repos[0]?.created).toBe(false);
@@ -138,15 +158,49 @@ describe("create", () => {
     }
   });
 
-  test("a setup hook is refused with no runner, and run through a runner", async () => {
-    const refused = await world(["a"]);
-    const one = await refused.service.create(ann, refused.project.id, { name: "t", setup: "npm i" });
-    expect(one.repos[0]).toMatchObject({ hook: "refused", created: true });
-    const calls: string[] = [];
-    const ran = await world(["a"], { runner: { run: async (input) => (calls.push(`${input.repo}:${input.command}`), "ran") } });
-    const two = await ran.service.create(ann, ran.project.id, { name: "t", hooks: { a: "make" } });
-    expect(two.repos[0]?.hook).toBe("ran");
-    expect(calls).toEqual(["a:make"]);
+  const setupOf = async (approvals: ISetupApprovalStore | null, input: { setup?: string; hooks?: Record<string, string> }) => {
+    const one = await world(["a"], approvals === null ? {} : { approvals });
+    return (await one.service.create(ann, one.project.id, { name: "t", ...input })).repos[0]?.setup;
+  };
+
+  test.each([
+    ["no store", null, { setup: "npm i" }, { state: "refused", command: "npm i", hash: null }],
+    ["an empty command", new MemorySetupApprovalStore(), { setup: "  " }, { state: "refused", command: null, hash: null }],
+    ["no approval", new MemorySetupApprovalStore(), { hooks: { a: "make" } }, { state: "needs_approval", command: "make", hash: setupHash("make") }],
+    ["no command", new MemorySetupApprovalStore(), {}, { state: "none", command: null, hash: null }],
+  ])("setup with %s", async (_name, approvals, input, expected) => {
+    expect(await setupOf(approvals, input)).toEqual(expected);
+  });
+
+  test("an approved command is approved after create, and a changed text needs a new approval", async () => {
+    const approvals = new MemorySetupApprovalStore();
+    const one = await world(["a", "b"], { approvals });
+    expect(await one.service.approveSetup(ann, one.project.id, { repo: "a", command: " npm i " })).toEqual({ repo: "a", hash: setupHash("npm i") });
+    const made = await one.service.create(ann, one.project.id, { name: "t", setup: "npm i" });
+    expect(made.repos.map((repo) => repo.setup.state)).toEqual(["approved", "needs_approval"]);
+    const changed = await one.service.create(ann, one.project.id, { name: "t2", repos: ["a"], setup: "npm ci" });
+    expect(changed.repos[0]?.setup.state).toBe("needs_approval");
+  });
+
+  test("an approval of another project does not carry over", async () => {
+    const approvals = new MemorySetupApprovalStore();
+    approvals.add("other-project", "a", setupHash("npm i"));
+    expect((await setupOf(approvals, { setup: "npm i" }))?.state).toBe("needs_approval");
+  });
+
+  test.each([
+    ["an unknown repo", "zzz", "npm i", true, AiErrorCode.ProjectRepoNotFound],
+    ["an empty command", "a", " ", true, AiErrorCode.WorktreeHookRefused],
+    ["no store", "a", "npm i", false, AiErrorCode.WorktreeHookRefused],
+  ])("approve refuses %s", async (_name, repo, command, withStore, expected) => {
+    const one = await world(["a"], withStore ? { approvals: new MemorySetupApprovalStore() } : {});
+    expect(await code(one.service.approveSetup(ann, one.project.id, { repo, command }))).toBe(expected);
+  });
+
+  test("a caller that is not the owner cannot approve (the project is hidden from it)", async () => {
+    const one = await world(["a"], { approvals: new MemorySetupApprovalStore() });
+    const bob: AiCaller = { id: "bob", name: null, kind: "user" };
+    expect(await code(one.service.approveSetup(bob, one.project.id, { repo: "a", command: "make" }))).toBe(AiErrorCode.ProjectNotFound);
   });
 });
 
@@ -222,9 +276,8 @@ describe("task folder phase", () => {
   test("a folder is creating while a create is held (no directory of a repo yet is needed)", async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));
-    const runner: IWorktreeHookRunner = { run: async () => (await gate, "ran") };
-    const { service, project } = await world(["a"], { runner });
-    const creating = service.create(ann, project.id, { name: "t", setup: "echo" });
+    const { service, project } = await world(["a"], { hold: gate });
+    const creating = service.create(ann, project.id, { name: "t" });
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Creating);
     release();

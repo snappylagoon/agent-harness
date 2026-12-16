@@ -5,8 +5,8 @@
  *
  * `create` is idempotent and makes only what is missing; when a repo fails it undoes only what that call made and names the failed repo; `remove` refuses a dirty folder, an unmerged branch and a folder a live
  * session works in (`force` overrides the first two, never the third). `remove` deletes a branch only when it is proven merged
- * (`deleteBranchIfMerged`) and returns one outcome per repo: deleted, or kept with a reason (even with `force`). Git is run through the injected runner. A setup hook runs
- * only through the injected `IWorktreeHookRunner` (which approves and sandboxes it): with no runner it is refused.
+ * (`deleteBranchIfMerged`) and returns one outcome per repo: deleted, or kept with a reason (even with `force`). Git is run through the injected runner. A setup command is never run here:
+ * the result says if its hash is approved (`approved`), needs approval, or is refused (see `SetupApprovals`).
  *
  * Locks: a keyed lock per `<project id>/<name>` runs `create` and `remove` of one folder one after another (a second parallel
  * `create` finds the worktrees of the first; a second parallel `remove` finds the folder gone and does nothing). A keyed lock
@@ -54,6 +54,8 @@ import type { ProjectService } from "./Projects";
 import { taskFolderMissing } from "./TaskFolderGuard";
 import { pruneWorktrees, recordedBranch } from "./TaskFolderRecreate";
 import { readProjectLineage, writeFolderLineage } from "./WorkspaceLineage";
+import { setupHash, SetupState } from "./SetupApprovals";
+import type { ISetupApprovalStore, WorkspaceSetup } from "./SetupApprovals";
 import { reduceTaskFolder, TaskFolderEventKind } from "./TaskFolderState";
 import type { TaskFolderEvent } from "./TaskFolderState";
 
@@ -63,11 +65,6 @@ export type WorkspaceBranchOutcome = { readonly name: string | null } & BranchDe
 /** The result of `remove`: one entry per git repo whose worktree was removed. A no-op remove has no repos. */
 export interface WorkspaceRemoved {
   readonly repos: readonly { readonly repo: string; readonly branch: WorkspaceBranchOutcome }[];
-}
-
-/** Runs a setup command in a new worktree: it asks for approval and runs in the sandbox, then answers `ran` or `refused`. */
-export interface IWorktreeHookRunner {
-  run(input: { readonly projectId: string; readonly repo: string; readonly cwd: string; readonly command: string }): Promise<"ran" | "refused">;
 }
 
 /** What the service tells its `publish` port. The host maps a kind to its bus event type; sessions does not know the bus. */
@@ -103,7 +100,8 @@ export type ProjectWorkspaceServiceOptions = {
   readonly home?: string;
   /** The hook dispatcher for `worktree_create` and `worktree_remove`; none: no event. */
   readonly hooks?: HookDispatcher | null;
-  readonly hookRunner?: IWorktreeHookRunner | null;
+  /** The approved setup commands. With none, a setup command is refused. */
+  readonly approvals?: ISetupApprovalStore | null;
   /**
    * Tells the host a folder was made or removed. It is called after the disk and git work settled (there is no database transaction),
    * never on failure or rollback, and a failure of the port never fails the operation.
@@ -135,6 +133,8 @@ export type CreateWorkspaceInput = {
   readonly sharedDirectories?: readonly string[];
 };
 
+const NO_SETUP: WorkspaceSetup = { state: SetupState.None, command: null, hash: null };
+
 export type WorkspaceRepoMode = "worktree" | "linked" | "marker" | "skipped";
 export type WorkspaceRepoResult = {
   readonly name: string;
@@ -145,7 +145,8 @@ export type WorkspaceRepoResult = {
   readonly created: boolean;
   /** The ref the new branch started from; null for a link, a reused branch and a worktree that existed. */
   readonly base: string | null;
-  readonly hook: "none" | "ran" | "refused";
+  /** The setup command of a worktree this call created: none, approved (the app may run it), needs approval, or refused. */
+  readonly setup: WorkspaceSetup;
   /** What the `.worktreeinclude` copy and the shared directory links could not do. They never fail the create. */
   readonly warnings: readonly string[];
 };
@@ -321,7 +322,7 @@ export class ProjectWorkspaceService {
         } else if (input.includeFolders ?? true) {
           results.push(this.createLink(repo, dest));
         } else {
-          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, base: null, hook: "none", warnings: [] });
+          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, base: null, setup: NO_SETUP, warnings: [] });
         }
         this.feed(key, { kind: TaskFolderEventKind.RepoReady, repo: repo.name });
       } catch (error) {
@@ -545,6 +546,27 @@ export class ProjectWorkspaceService {
     });
   }
 
+  private setupOf(project: Project, repo: ProjectRepo, command: string): WorkspaceSetup {
+    const approvals = this.options.approvals ?? null;
+    const text = command.trim();
+    if (approvals === null || text === "") return { state: SetupState.Refused, command: text === "" ? null : text, hash: null };
+    const hash = setupHash(text);
+    return { state: approvals.has(project.id, repo.name, hash) ? SetupState.Approved : SetupState.NeedsApproval, command: text, hash };
+  }
+
+  /** Approves one setup command text for one repo (by name or id). It needs the access `create` needs. Idempotent. */
+  async approveSetup(caller: AiCaller, projectId: string, input: { readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
+    const repo = this.pick(project, await this.options.uow.projects.listRepos(project.id), [input.repo])[0]!;
+    const approvals = this.options.approvals ?? null;
+    if (approvals === null || input.command.trim() === "") {
+      throw new SessionRefused(AiErrorCode.WorktreeHookRefused, "This host cannot store an approval for this setup command.");
+    }
+    const hash = setupHash(input.command);
+    approvals.add(project.id, repo.name, hash);
+    return { repo: repo.name, hash };
+  }
+
   /** Copies the `.worktreeinclude` files and links the shared directories of a new worktree. It never throws: every problem is a warning. */
   private copyAndLink(repo: ProjectRepo, dest: string, input: CreateWorkspaceInput): string[] {
     const warnings: string[] = [];
@@ -582,12 +604,8 @@ export class ProjectWorkspaceService {
     const warnings = added.created ? this.copyAndLink(repo, dest, input) : [];
     try {
       const command = input.hooks?.[repo.name] ?? input.setup;
-      let hook: WorkspaceRepoResult["hook"] = "none";
-      if (command !== undefined && added.created) {
-        const runner = this.options.hookRunner ?? null;
-        hook = runner === null ? "refused" : await runner.run({ projectId: project.id, repo: repo.name, cwd: dest, command });
-      }
-      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, base: added.base?.ref ?? null, hook, warnings };
+      const setup = command !== undefined && added.created ? this.setupOf(project, repo, command) : NO_SETUP;
+      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, base: added.base?.ref ?? null, setup, warnings };
     } catch (error) {
       // a worktree this call made does not stay when its setup fails; one that already existed is never touched
       if (added.created) await this.undoWorktree(project, repo, branch, dest, true);
@@ -642,7 +660,7 @@ export class ProjectWorkspaceService {
   private createLink(repo: ProjectRepo, dest: string): WorkspaceRepoResult {
     const present = existsSync(dest) || existsSync(`${dest}.link.json`) || isLink(dest);
     const mode: WorkspaceRepoMode = present ? (existsSync(`${dest}.link.json`) ? "marker" : "linked") : linkFolder(repo.path, dest);
-    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, hook: "none", warnings: [] };
+    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, setup: NO_SETUP, warnings: [] };
   }
 
   private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>): WorkspaceState {

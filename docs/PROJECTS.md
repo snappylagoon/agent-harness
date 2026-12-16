@@ -120,7 +120,7 @@ A task folder is `<project>/workspaces/<name>/`. It holds one git worktree per g
 
 | Method | Does |
 |---|---|
-| `create(caller, projectId, { name, repos?, branch?, base?, includeFolders?, hooks?, setup? })` | the folder, a worktree per chosen git repo (default all) and a link per folder repo; answers the mode of each repo (`worktree`, `linked`, `marker`, `skipped`) |
+| `create(caller, projectId, { name, repos?, branch?, base?, includeFolders?, hooks?, setup? })` | the folder, a worktree per chosen git repo (default all) and a link per folder repo; answers the mode of each repo (`worktree`, `linked`, `marker`, `skipped`) and the setup state of each (see "Setup command") |
 | `list(caller, projectId)` | the folders found on disk, each with its repos, the branch to path map of each repo, the dirty and unmerged flags, the live sessions bound to it and its `phase` (see "Lifecycle") |
 | `status(caller, projectId, { name?, refresh? })` | the git state of each repo of the folders: branch, head, dirty count, ahead and behind the base, and the folder's `phase` and `freshness` (see "Status stream") |
 | `remove(caller, projectId, name, { force? })` | removes the worktrees, the links and the empty folder |
@@ -175,15 +175,15 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 | `writer_busy` | `task_folder_writer_busy` |
 | `folder_missing` | `task_folder_missing`, `worktree_not_found` |
 
-**Rollback.** When a repo fails in `create`, the call undoes only what it made, in reverse order: the worktrees and links with `created: true`, and the folder when the call made it and it is empty. A worktree that already existed is never touched, so a retry of an idempotent `create` that fails keeps it. A worktree whose setup hook fails is rolled back too. The error that is thrown keeps its class and code, and its message names the failed repo. A retry after a rollback creates everything.
+**Rollback.** When a repo fails in `create`, the call undoes only what it made, in reverse order: the worktrees and links with `created: true`, and the folder when the call made it and it is empty. A worktree that already existed is never touched, so a retry of an idempotent `create` that fails keeps it.  The error that is thrown keeps its class and code, and its message names the failed repo. A retry after a rollback creates everything.
 
 **Remove of a gone folder.** `removeWorktree` on a folder that is missing is a no-op: it skips `git worktree remove`, prunes the stale entry and succeeds. When `git worktree remove` fails, the error is rethrown and nothing is pruned. Prune (and the merged-branch delete) run only after a successful remove or a gone folder.
 
 **Locks.** A keyed lock per `<project id>/<name>` runs `create` and `remove` of one folder one after another. A second parallel `create` waits and then finds the worktrees of the first (`created: false`), so it returns the same folder. A second parallel `remove` waits, finds the folder gone and does nothing; a `remove` of a folder that never existed, and did not wait, is still `worktree_not_found`. A keyed lock per repo path runs the `git worktree add` and `remove` calls of one repo one after another. Both locks are released when a call fails (`KeyedLock`, `packages/plugin-projects/src/KeyedLock.ts`).
 
-**Setup hook.** `hooks` (a command per repo name) or `setup` (one for every git repo) runs once in a worktree this call created, and only through the injected `IWorktreeHookRunner`, which asks for approval and runs the command in the sandbox. With no runner the hook is `refused` (`hook: "refused"` for that repo; the worktree is kept); the code `worktree_hook_refused` is the shared name for that refusal.
+**Setup command.** `setup` (one command for every git repo) or `hooks` (a command per repo name) is judged once for each worktree this call created. The backend never runs it. Each repo reports `setup: { state, command, hash }`. The hash is the sha256 hex of the trimmed text. The state is `none` (no command, or the worktree existed), `approved` (that hash is approved for this project and repo, so the app may run the command in a terminal pane), `needs_approval` (not approved yet) or `refused` (an empty command, or a host with no approval store). A changed text has a new hash and asks again. An unattended caller gets `needs_approval` and never a run. `projects.workspaces.setup_approve` (`approveProjectWorkspaceSetup`, scope `projects:write`) stores the hash; approving twice is the same as once. The approvals are rows `{ project_id, repo, hash }` in `workspace-setup-approvals.json` beside the workspace folders file, or in memory when the host has none. The code `worktree_hook_refused` stays the shared name for a refused hook.
 
-**Include file and shared directories.** A worktree this call made also gets the files of `.worktreeinclude` and the shared directories. A worktree that existed gets neither. Both run after git made the worktree and before the setup hook, and both only warn: a problem never fails the create and never rolls it back. The warnings come back per repo in `warnings` (empty for a link, a skipped repo and an existing worktree).
+**Include file and shared directories.** A worktree this call made also gets the files of `.worktreeinclude` and the shared directories. A worktree that existed gets neither. Both run after git made the worktree and before the setup command, and both only warn: a problem never fails the create and never rolls it back. The warnings come back per repo in `warnings` (empty for a link, a skipped repo and an existing worktree).
 - `.worktreeinclude` is read from the root of the repo. One path per line, relative to the repo. Empty lines and lines that start with `#` are ignored. A glob, a `!` negation, an absolute path and a `..` are refused with a warning. An entry must be gitignored (`git check-ignore`) and inside the repo, else it is skipped with a warning. A folder is copied with its files. Limits: the file is at most 256 KB, at most 1000 entries, and the copy stops at 2 GiB or 50000 files (a warning says so).
 - `shared_directories` (CLI `--share <dir>`, repeatable; TypeScript `sharedDirectories`) names existing gitignored folders of the repo, for example `node_modules`. Each one is linked into the new worktree: a junction on Windows, a symlink elsewhere. A missing folder, one that is not gitignored, one outside the repo and one that already exists in the worktree are skipped with a warning. The link points at the folder of the repo, so a write through it changes the repo.
 
@@ -227,7 +227,8 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.people.list` | `GET /projects/{project_id}/people` | read | |
 | `projects.people.add` | `POST /projects/{project_id}/people` | write | `project_owner_required` |
 | `projects.people.remove` | `DELETE /projects/{project_id}/people/{person}` | write | `project_owner_required` |
-| `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid`, `path_too_long`, `base_missing`; input `shared_directories`; result `warnings` per repo |
+| `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid`, `path_too_long`, `base_missing`; input `shared_directories`; result `warnings` and `setup` per repo |
+| `projects.workspaces.setup_approve` | `POST /projects/{project_id}/workspaces/setup/approve` | write | `project_not_found`, `project_forbidden`, `project_repo_not_found`; input `repo`, `command`; result `{ repo, hash }` |
 | `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
 | `projects.workspaces.recreate` | `POST /projects/{project_id}/workspaces/{name}/recreate` | write | `project_not_found`, `project_forbidden`, `workspace_name_invalid`, `worktree_not_found`, `path_too_long` |
 | `sessions.project.unbind` | `DELETE /sessions/{session_id}/project` | `sessions:write` | `session_not_found` |
@@ -263,6 +264,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects people rm <project> <person>` | take a person off |
 | `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--share <dir>]... [--parent <kind:id>] [--origin <origin>] [--setup <cmd>]` | make a task folder |
 | `projects workspaces ls <project>` | the task folders, with their repos and dirty flags |
+| `projects workspaces setup approve <project> <repo> <command...>` | approve a setup command for a repo |
 | `projects workspaces recreate <project> <name>` | bring back a missing task folder |
 | `projects workspaces lineage <project>` | the lineage rows: child, parent, origin, who asked, when |
 | `projects workspaces status <project> [name] [--refresh]` | the git state of the task folders: branch, head, dirty count, ahead and behind the base |

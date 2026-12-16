@@ -52845,7 +52845,7 @@
                     }
                   },
                   "setup": {
-                    "description": "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)",
+                    "description": "A setup command run once in each worktree this call made; the backend never runs it; each repo reports `setup` as approved (its hash is approved, so the app may run it), needs_approval (see projects.workspaces.setup_approve) or refused",
                     "type": "string"
                   }
                 },
@@ -53083,6 +53083,167 @@
             },
             "x-error-codes": [
               "project_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/workspaces/setup/approve": {
+      "post": {
+        "operationId": "projects_workspaces_setup_approve",
+        "summary": "Approve a setup command text for one repo of a project: its sha256 hash is stored. A create of a task folder reports that command as approved; changed text needs a new approval. Approving twice is the same as once",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.setup_approve",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "description": "The repo name or id"
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The setup command; the hash is made from the trimmed text"
+                  }
+                },
+                "required": [
+                  "repo",
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "repo": {
+                          "type": "string"
+                        },
+                        "hash": {
+                          "type": "string",
+                          "description": "The sha256 hex of the trimmed command"
+                        }
+                      },
+                      "required": [
+                        "repo",
+                        "hash"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, project_repo_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "project_repo_not_found"
             ]
           },
           "500": {
@@ -68842,14 +69003,41 @@
               "null"
             ]
           },
-          "hook": {
-            "type": "string",
-            "enum": [
-              "none",
-              "ran",
-              "refused"
+          "setup": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "approved",
+                  "needs_approval",
+                  "refused"
+                ],
+                "description": "none: no setup command asked for, or the worktree existed. approved: its hash is approved, so the app may run it in a terminal pane. needs_approval: not approved yet (see projects.workspaces.setup_approve). refused: empty command, or this host cannot store approvals"
+              },
+              "command": {
+                "description": "The trimmed setup command; null for none",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hash": {
+                "description": "The sha256 hex of the trimmed command; null for none and refused",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "command",
+              "hash"
             ],
-            "description": "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)"
+            "additionalProperties": false,
+            "description": "The setup command of the new worktree. The backend never runs it"
           },
           "warnings": {
             "type": "array",
@@ -68867,7 +69055,7 @@
           "mode",
           "created",
           "base",
-          "hook",
+          "setup",
           "warnings"
         ],
         "additionalProperties": false

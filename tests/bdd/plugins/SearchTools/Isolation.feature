@@ -25,12 +25,12 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
     Then the result at "hits" has 2 items
     And the result text contains "$a1"
     And the result text does not contain "$b1"
-    When "ann" of tenant "acme" calls "memory_search" with
+    When "ann" of tenant "acme" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """
     Then the result lists each "id" of "facts" as "fa"
-    When "ann" of tenant "other" calls "memory_search" with
+    When "ann" of tenant "other" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """
@@ -47,19 +47,19 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
       { "session_id": "$a1", "scopes": ["turn_edges"], "turn_ids": ["$turn_b1_1"] }
       """
     Then the call failed with "turn_not_found"
-    When "ann" of tenant "acme" calls "memory_read" with
+    When "ann" of tenant "acme" calls "memory" with
       """
-      { "id": "fb" }
-      """
-    Then the call failed with "memory_not_found"
-    When "ann" of tenant "acme" calls "memory_read" with
-      """
-      { "id": "memory/facts/fb" }
+      { "op": "read", "id": "fb" }
       """
     Then the call failed with "memory_not_found"
-    When "ann" of tenant "acme" calls "memory_read" with
+    When "ann" of tenant "acme" calls "memory" with
       """
-      { "id": "memory/facts/fa" }
+      { "op": "read", "id": "memory/facts/fb" }
+      """
+    Then the call failed with "memory_not_found"
+    When "ann" of tenant "acme" calls "memory" with
+      """
+      { "op": "read", "id": "memory/facts/fa" }
       """
     Then the call completed
     And the result at "fact.id" is "fa"
@@ -75,12 +75,12 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
       { "session_id": "$a1", "scopes": ["turn_edges", "turn_summaries"] }
       """
     Then the call failed with "session_not_found"
-    When "bob" of tenant "acme" calls "memory_read" with
+    When "bob" of tenant "acme" calls "memory" with
       """
-      { "id": "fa" }
+      { "op": "read", "id": "fa" }
       """
     Then the call failed with "memory_not_found"
-    When "bob" of tenant "acme" calls "memory_search" with
+    When "bob" of tenant "acme" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """
@@ -117,13 +117,13 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
 
   Scenario: the agent's scope is the most of the facts a call may reach, and a call's own filters only narrow it
     Given the agent may reach only the facts of the agents "nobody"
-    When "ann" of tenant "acme" calls "memory_search" with
+    When "ann" of tenant "acme" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """
     Then the result at "facts" has 0 items
-    When "ann" of tenant "acme" calls "memory_read" with
+    When "ann" of tenant "acme" calls "memory" with
       """
-      { "id": "fa" }
+      { "op": "read", "id": "fa" }
       """
     Then the call failed with "memory_not_found"

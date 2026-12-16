@@ -270,7 +270,7 @@ async function labelRules(scope: ProjectionScope): Promise<{
 async function facts(scope: ProjectionScope, items: readonly AiFact[], timelineId: string, at: Date): Promise<ProjectedRefs> {
   const rules = await labelRules(scope);
   const kept = new Set((await scope.uow.memories.active(scope.sessionId)).map((memory) => normalStatement(memory.statement)));
-  // What the turn was given from memory (its recall, its `memory_search` results) is known, not learned.
+  // What the turn was given from memory (its recall, its `memory` (op `search`) results) is known, not learned.
   const turn = (await scope.uow.messages.ofTurns([scope.turnId])).map((stored) => stored.message);
   for (const statement of givenStatements(turn)) {
     kept.add(normalStatement(statement));

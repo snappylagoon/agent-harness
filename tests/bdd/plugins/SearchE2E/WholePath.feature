@@ -2,7 +2,7 @@ Feature: A real session is searched by meaning and read back, end to end: turns,
   A session of five turns runs on a scripted model: a turn with a tool call in the middle, a plain answer, a turn that never
   answered (its budget ran out in tool calls), a message of 300 words that needs several chunks, and a message with a picture.
   (The picture turn is stored straight, see the known bug below.) The journal writes the edges and queues the jobs only because an embedding is configured; the drain embeds edges, summaries and
-  facts; `session_search` and `memory_search` find them by vector; `session_read` and `memory_read` return what the hit points at.
+  facts; `session_search` and `memory` (op search) find them by vector; `session_read` and `memory` (op read) return what the hit points at.
   "Meaning" here is what the hashing embedder has: two words of one bucket are one to it. `$twin_word` is a word that shares no
   letter-word with `word`, so the word channel cannot find it, and the embedder cannot tell it from `word`.
 
@@ -163,25 +163,25 @@ Feature: A real session is searched by meaning and read back, end to end: turns,
 
   Scenario: a fact is extracted, embedded, resolved, found by its meaning and read back
     When the embedder drains every kind
-    And "ann" of tenant "$TENANT" calls "memory_search" with
+    And "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "$twin_invoices $twin_retained $twin_years" }
       """
     Then the result at "facts" has 0 items
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "semantic", "query": "$twin_invoices $twin_retained $twin_years" }
       """
     Then the result at "semantic" is "true"
     And the fact 1 of the result says "Invoices are retained for seven years"
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "hybrid", "query": "$twin_invoices $twin_retained $twin_years" }
       """
     Then the fact 1 of the result says "Invoices are retained for seven years"
-    When "ann" of tenant "$TENANT" calls "memory_read" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
-      { "id": "$fact_1" }
+      { "op": "read", "id": "$fact_1" }
       """
     Then the call completed
     And the result at "fact.statement" is "Invoices are retained for seven years"

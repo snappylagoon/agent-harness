@@ -11,7 +11,7 @@ import {
 } from "@agent-harness/core/Messages";
 import type { AiMessage } from "@agent-harness/core/Messages";
 import { roughTextTokens } from "@agent-harness/core/Tokens";
-import { MEMORY_LEAD, MEMORY_SEARCH, statementsIn } from "../tools/Memory";
+import { MEMORY_LEAD, MEMORY_TOOL, MemoryOp, memoryOpOf, statementsIn } from "../tools/Memory";
 import { ZERO_USAGE } from "./Usage";
 
 /**
@@ -95,7 +95,7 @@ export type AiMemoryRecalled = z.infer<typeof AiMemoryRecalledSchema>;
 
 /**
  * What a turn was given from memory, in order: the facts its recall injected (its `AiMemoryRecalled` record) and the
- * facts its `memory_search` calls returned. Give it the turn's own messages. A fact the turn was given is known: its
+ * facts its `memory` searches returned (op `search`, not `read`). Give it the turn's own messages. A fact the turn was given is known: its
  * `fact_extraction` is told so, and the journal keeps no new copy of it.
  */
 export function givenStatements(messages: Iterable<AiMessage>): string[] {
@@ -106,7 +106,7 @@ export function givenStatements(messages: Iterable<AiMessage>): string[] {
       given.push(...record.facts.map((fact) => fact.statement));
     }
     for (const use of aiMessageToolUses(message)) {
-      if (use.name === MEMORY_SEARCH) {
+      if (use.name === MEMORY_TOOL && memoryOpOf(use.input) === MemoryOp.Search) {
         searches.add(use.toolUseId);
       }
     }

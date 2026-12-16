@@ -79,14 +79,14 @@ Feature: With no embedder (embedding: none) everything still works by words, and
       """
     Then the call failed with "mode_unavailable"
     And the failure says "keyword, grep, glob"
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "hybrid", "query": "pipeline" }
       """
     Then the call failed with "mode_unavailable"
     And the failure says "keyword, grep, glob"
     And the tool "session_search" of tenant "$TENANT" lists the modes "keyword, grep, glob"
-    And the tool "memory_search" of tenant "$TENANT" lists the modes "keyword, grep, glob"
+    And the tool "memory" of tenant "$TENANT" lists the modes "keyword, grep, glob"
 
   Scenario: the default mode is keyword when no mode is given
     When "ann" of tenant "$TENANT" calls "session_search" with
@@ -95,7 +95,7 @@ Feature: With no embedder (embedding: none) everything still works by words, and
       """
     Then the result at "mode" is "keyword"
     And the hit 1 of the result is of the session "s1" at position 1
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "query": "blue pipeline" }
       """
@@ -103,30 +103,30 @@ Feature: With no embedder (embedding: none) everything still works by words, and
     And the result at "facts" has at least 1 items
 
   Scenario: facts of two sessions are one cluster by their statement, found by keyword, grep and glob, and forgotten everywhere
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """
     Then the result at "facts" has 1 items
-    When "ann" of tenant "$TENANT" calls "memory_read" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
-      { "id": "$fact_1" }
+      { "op": "read", "id": "$fact_1" }
       """
     Then the result at "cluster.sessions" is "2"
     And the result at "cluster.facts" has 2 items
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "grep", "pattern": "^[Dd]eploys go through the +(blue|BLUE)" }
       """
     Then the result at "facts" has 1 items
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "glob", "glob": "memory/facts/*" }
       """
     Then the result at "facts" has 1 items
     When "ann" forgets the fact "Deploys go through the blue pipeline" of the session "s1" everywhere
     Then the tenant holds 0 facts in all
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """

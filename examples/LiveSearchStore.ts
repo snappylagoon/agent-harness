@@ -168,7 +168,7 @@ const memory = async (mode: string, query: string): Promise<void> => {
     query: MemoryQuerySchema.parse({ match: MemoryMatchSchema.parse({ text: query, mode }), limit: 3 }),
     embedding,
   }));
-  console.log(`-- memory_search ${mode} :: ${query}`);
+  console.log(`-- memory (op search) ${mode} :: ${query}`);
   console.log(`   semantic=${result.semantic} hits=${result.hits.length}`);
   for (const hit of result.hits) console.log(`   rel=${hit.relevance?.toFixed(3)} sim=${hit.similarity?.toFixed(3)} :: ${hit.memory.statement.slice(0, 90)}`);
 };

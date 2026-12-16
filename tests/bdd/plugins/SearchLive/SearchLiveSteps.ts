@@ -77,7 +77,7 @@ steps.step("the turn's tool calls are printed", (world: SearchLiveWorld) => {
 
 steps.step("the CLI made a call to a search tool", (world: SearchLiveWorld) => {
   const names = world.calls().map((one) => one.name);
-  expect(names.some((name) => /(memory|session)_(search|read)/.test(name)), names.join(",")).toBe(true);
+  expect(names.some((name) => /^(memory|session_search|session_read)$/.test(name)), names.join(",")).toBe(true);
 });
 
 steps.step("the model calls of the turn are printed", (world: SearchLiveWorld) => {

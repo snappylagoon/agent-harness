@@ -14,7 +14,7 @@ import {
 import type { AiEventSink } from "@agent-harness/agent/events/Emitter";
 import type { IAiMemoryStore } from "@agent-harness/core/Memory";
 import { AiToolAccessSchema } from "@agent-harness/agent/tools/Contract";
-import { MemorySearchTool } from "@agent-harness/agent/tools/Memory";
+import { MemoryTool } from "@agent-harness/agent/tools/Memory";
 import { AiMockEntrySchema, MockToolRuntime, RedactToolRuntime, withAccess } from "@agent-harness/agent/tools/Overrides";
 import { withOwnTools } from "@agent-harness/agent/tools/Own";
 import { AiGrantedTools, union } from "@agent-harness/agent/tools/Union";
@@ -53,7 +53,7 @@ import type { AgentParts } from "./Runtime";
  * contract: ids and revisions are opaque strings.
  *
  * An agent may reach its tenant's kept facts (`memoryAccess`: `MemoryAccessSpec`, the most it may see beyond its own
- * session): with `search`, it is offered `memory_search` (`tools/Memory.ts`), answered on the session side with the
+ * session): with `search`, it is offered `memory` (op `search`) (`tools/Memory.ts`), answered on the session side with the
  * session's tenant and owner (`MemoryLookup.ts`): directly in process, over `turn.lookup` from a runtime.
  *
  * An agent may name MCP servers by URL (`tools.mcp`: `AgentSpecMcp`, credentials by reference, a grant per server): the
@@ -291,7 +291,7 @@ export const AgentSpecSchema = z
       memoryAccess: MemoryAccessSpecSchema.nullable().default(null),
       /**
        * False: the client turned memory off for this turn (its own switch): it recalls nothing (not even its own session's
-       * facts), keeps no fact after it, is offered no `memory_search` and gets no `memory` key, whatever its session type's
+       * facts), keeps no fact after it, is offered no `memory` (op `search`) and gets no `memory` key, whatever its session type's
        * `operations.memory` says (`SettingsLadder.withoutMemory`, applied by `TurnRunner.executeClaimed`). Left out of a dump
        * while true, so a spec that does not turn memory off reads as it did before.
        */
@@ -301,7 +301,7 @@ export const AgentSpecSchema = z
   .readonly();
 export type AgentSpec = z.infer<typeof AgentSpecSchema>;
 
-/** `memoryAccess`, unless the turn remembers nothing (`remembers`): what offers `memory_search`. */
+/** `memoryAccess`, unless the turn remembers nothing (`remembers`): what offers `memory` (op `search`). */
 export function agentSpecReachableMemory(spec: AgentSpec): MemoryAccessSpec | null {
   return spec.remembers ? spec.memoryAccess : null;
 }
@@ -390,7 +390,7 @@ export async function latestSpec(uow: ISessionUnitOfWork, session: Session): Pro
 /** A commit sink that also says how to read the store in turn with the journal's writes (`SessionJournal.reading`). */
 export type ReadingSink = AiEventSink & { readonly reading: Guard };
 
-/** `sink` with the journal's `reading` attached, which `SpecAgentSource` hands the `memory_search` lookup as its guard. */
+/** `sink` with the journal's `reading` attached, which `SpecAgentSource` hands the `memory` (op `search`) lookup as its guard. */
 export function withReading(sink: AiEventSink, reading: Guard): ReadingSink {
   const guarded = ((event) => sink(event)) as AiEventSink;
   return Object.assign(guarded, { reading });
@@ -412,7 +412,7 @@ export type SpecAgentSourceOptions = {
   readonly workspace?: string | null;
   /** A runtime's: the spec's MCP servers by URL; none, a spec that names one is refused. */
   readonly mcp?: IMcpEndpoints | null;
-  /** A turn's `memory_search`: its model and timeout; none, full text. */
+  /** A turn's `memory` (op `search`): its model and timeout; none, full text. */
   readonly memorySearch?: MemorySearchHost | null;
 };
 
@@ -447,7 +447,7 @@ export class SpecAgentSource implements IAgentSource {
       const lookup = memoryLookup(this.uow, session, access, this.options.memorySearch ?? null, {
         guard: reading ?? null,
       });
-      const tools = withOwnTools(parts.agent["tools"] as IAiToolRuntime | null | undefined, new MemorySearchTool(lookup, { modes: searchModesOf(this.options.memorySearch?.embedding) }));
+      const tools = withOwnTools(parts.agent["tools"] as IAiToolRuntime | null | undefined, new MemoryTool(lookup, { modes: searchModesOf(this.options.memorySearch?.embedding) }));
       parts = { ...parts, agent: { ...parts.agent, tools } };
     }
     const source = new SessionAgentSource(() => parts, this.options.harnesses ?? null);

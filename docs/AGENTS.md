@@ -214,7 +214,7 @@ Host: `getSessionAgent`, `bindSessionAgent`, `unbindSessionAgent`, `listSessionA
 |---|---|
 | the sessions list filter by agent (`sessions.list`, `agent_ref`) | the effective ref |
 | the usage and cost group `group_by: "agent"`, and its `agent_ref` filter | the effective ref |
-| the memory scope `agent_refs` (search, the `memory_search` tool) and the sharing boundary | the `agentRef` a fact **carries**: a new fact copies the session's effective ref when it is written |
+| the memory scope `agent_refs` (search, the `memory` (op `search`) tool) and the sharing boundary | the `agentRef` a fact **carries**: a new fact copies the session's effective ref when it is written |
 
 Binding still does not write `agentRef`. **Facts already stored keep the `agentRef` they were written with**: nothing is rewritten, so the facts a session wrote before it was bound are still found under its old ref, and the ones it writes after under the agent's id.
 

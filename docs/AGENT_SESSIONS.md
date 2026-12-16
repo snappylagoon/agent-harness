@@ -504,10 +504,10 @@ One run of an operation is one `operation.completed`, `operation.failed` or `ope
 Facts are rows (`session_memories`) of the session that learned them, carrying a copy of the session's scope (`tenant`,
 `agentRef`, `sessionType`, `ownerId`, `teamRef`). `agentRef` is legacy: a new fact copies the session's effective ref (the bound agent's id, else `agentRef`), and facts already stored keep the ref they were written with (docs/AGENTS.md, "agentRef as a legacy label"). Pipeline per [MEMORY.md](MEMORY.md): extraction after a turn (journal, same unit
 as the turn) -> a host-scheduled `drainMemoryEmbedding` (nothing in a turn calls an embedding model) -> resolution into clusters
--> recall before the next turn's first model call, plus the `memory_search` tool.
+-> recall before the next turn's first model call, plus the `memory` (op `search`) tool.
 
 - Reach is decided **in the store query**: `session` (own session only), `owner` (same `ownerId`), `tenant` (any in the tenant); `tenant` is a `WHERE` term of every search and never comes from the query.
-- `MemoryLookup.ts` is the session side of `memory_search`: the session's tenant, its owner as the audience (never privileged), the model's scope only narrows what the agent's `memoryAccess` allows.
+- `MemoryLookup.ts` is the session side of `memory` (op `search`): the session's tenant, its owner as the audience (never privileged), the model's scope only narrows what the agent's `memoryAccess` allows.
 - `MemoryQuery.ts` defines the search; ranking is Reciprocal Rank Fusion (`RRF_K` 60) over a lexical and an optional semantic channel, done in code over a scan of at most 5000 newest facts (no vector index on any database).
 - A fact's vector is a row of `session_vectors` (model and size recorded on it; one per fact, its statement's) and its tries are its `embedding_jobs` row.
 - Deleting a session deletes its facts; facts of other sessions that these had superseded become active again (`deleteWithFacts`).

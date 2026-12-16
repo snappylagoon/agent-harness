@@ -39,7 +39,19 @@ export type ChipMeasure = {
   labelHeight: number;
   labelLine: number;
 };
-export type Measure = BoxMeasure | ChipMeasure;
+/** One external worktree row of the Workspaces tab at one sidebar width: read-only, one chrome row, the badge inside it. */
+export type ExternalMeasure = {
+  kind: "external";
+  name: string;
+  height: number;
+  want: number;
+  overflow: number;
+  /** The buttons inside the row: an external row has none. */
+  buttons: number;
+  /** The "external" badge is a child of the row. */
+  badgeInside: boolean;
+};
+export type Measure = BoxMeasure | ChipMeasure | ExternalMeasure;
 
 /** The failures of the measures, as words; none when every box keeps its size and the footer stays one row. */
 export function problemsOf(measures: readonly Measure[]): string[] {
@@ -48,6 +60,13 @@ export function problemsOf(measures: readonly Measure[]): string[] {
     if (measure.kind === "box") {
       if (Math.abs(measure.height - measure.want) > TOLERANCE) problems.push(`${measure.name} is ${measure.height} tall, not ${measure.want}`);
       if (measure.overflow !== null && measure.overflow > TOLERANCE) problems.push(`${measure.name} overflows by ${measure.overflow}px`);
+      continue;
+    }
+    if (measure.kind === "external") {
+      if (Math.abs(measure.height - measure.want) > TOLERANCE) problems.push(`${measure.name} is ${measure.height} tall, not ${measure.want}`);
+      if (measure.overflow > TOLERANCE) problems.push(`${measure.name} overflows by ${measure.overflow}px`);
+      if (measure.buttons > 0) problems.push(`${measure.name} has ${measure.buttons} button(s): it must be read-only`);
+      if (!measure.badgeInside) problems.push(`${measure.name}: no external badge inside the row`);
       continue;
     }
     if (measure.state === null) {
@@ -71,16 +90,36 @@ const TOKENS = `(() => {
 /** Runs in the page: the Workspaces tab rows and its toolbar. */
 const TAB_PROBE = `(() => {
   const size = (element) => ({ height: element.getBoundingClientRect().height, overflow: element.scrollWidth - element.clientWidth });
-  const list = document.querySelector("ul[aria-label='Task folders']");
+  const list = document.querySelector("ul[aria-label='Workspaces']");
   const panel = document.querySelector("[role=tabpanel][aria-label='Workspaces']");
   if (!list || !panel) return null;
   const header = panel.firstElementChild === list ? null : panel.firstElementChild;
   return {
     header: header ? size(header) : null,
-    newButton: (() => { const b = [...panel.querySelectorAll("button")].find((x) => x.textContent.trim() === "New task folder"); return b ? size(b) : null; })(),
+    newButton: (() => { const b = [...panel.querySelectorAll("button")].find((x) => x.textContent.trim() === "New workspace"); return b ? size(b) : null; })(),
     rows: [...list.querySelectorAll(":scope > li")].map((li) => ({ name: li.querySelector("span").textContent.trim(), phase: li.dataset.phase, ...size(li), remove: (() => { const b = li.querySelector("button"); return b ? size(b) : null; })() })),
   };
 })()`;
+
+/** Runs in the page: the rows of the "Other worktrees" list, with the Workspaces tab panel set to `width` px (the right sidebar width). */
+const EXTERNAL_PROBE = `((width) => {
+  const panel = document.querySelector("[role=tabpanel][aria-label='Workspaces']");
+  const list = document.querySelector("ul[aria-label='Other worktrees']");
+  if (!panel || !list) return null;
+  panel.style.width = width + "px"; panel.style.maxWidth = width + "px"; panel.style.flex = "none";
+  return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    resolve({
+      panelWidth: panel.getBoundingClientRect().width,
+      rows: [...list.querySelectorAll(":scope > li")].map((li) => ({
+        name: li.querySelector("span").textContent.trim(),
+        height: li.getBoundingClientRect().height,
+        overflow: li.scrollWidth - li.clientWidth,
+        buttons: li.querySelectorAll("button").length,
+        badgeInside: [...li.children].some((child) => child.textContent.trim() === "external"),
+      })),
+    });
+  })));
+})`;
 
 /** Runs in the page: the composer footer, with the chat column set to `width` px. */
 const CHIP_PROBE = `((width, wanted) => {
@@ -141,6 +180,7 @@ async function main(): Promise<number> {
   const keep = (measure: Measure): void => {
     all.push(measure);
     const bad = problemsOf([measure]);
+    if (measure.kind === "external") return;
     if (measure.kind === "box") say(`${measure.name.padEnd(46)} h=${measure.height} (want ${measure.want}) overflow=${measure.overflow ?? "-"} ${bad.length === 0 ? "OK" : "FAIL"}`);
     else say(`${measure.name.padEnd(46)} state=${measure.state} row-overflow=${measure.rowOverflow} spread=${measure.rowSpread} outside=${measure.chipOutside} chip-h=${measure.chipHeight} text-h=${measure.labelHeight} ${bad.length === 0 ? "OK" : "FAIL"}`);
   };
@@ -164,12 +204,12 @@ async function main(): Promise<number> {
     // (a) the Workspaces tab: a dirty, a busy and a missing folder
     await open(`#/projects/${seed.projectId}/sessions/${seed.rootSession}`);
     await page.getByRole("tab", { name: "Workspaces" }).click();
-    await page.waitForSelector("ul[aria-label='Task folders'] > li", { timeout: 20_000 });
+    await page.waitForSelector("ul[aria-label='Workspaces'] > li", { timeout: 20_000 });
     await page.waitForTimeout(500);
     const tab = (await page.evaluate(TAB_PROBE)) as { header: { height: number; overflow: number } | null; newButton: { height: number; overflow: number } | null; rows: { name: string; phase: string; height: number; overflow: number; remove: { height: number; overflow: number } | null }[] } | null;
     if (tab === null) throw new Error("no Workspaces tab");
     if (tab.header !== null) keep({ kind: "box", name: "workspaces toolbar row", height: tab.header.height, want: tokens.chrome, overflow: tab.header.overflow });
-    if (tab.newButton !== null) keep({ kind: "box", name: "workspaces New task folder button", height: tab.newButton.height, want: tokens.control, overflow: tab.newButton.overflow });
+    if (tab.newButton !== null) keep({ kind: "box", name: "workspaces New workspace button", height: tab.newButton.height, want: tokens.control, overflow: tab.newButton.overflow });
     if (!tab.rows.some((row) => row.phase === "missing")) say("FAIL no missing row");
     for (const row of tab.rows) {
       keep({ kind: "box", name: `workspaces row ${row.name.slice(0, 24)} (${row.phase})`, height: row.height, want: tokens.chrome, overflow: row.overflow });
@@ -177,22 +217,44 @@ async function main(): Promise<number> {
     }
     await shot(page, "a-workspaces-tab");
 
+    // (a2) the external worktrees (read-only rows) at the sidebar widths
+    for (const width of [280, 360, 720]) {
+      await page.waitForSelector("ul[aria-label='Other worktrees'] > li", { timeout: 20_000 }).catch(() => undefined);
+      const external = (await page.evaluate(`(${EXTERNAL_PROBE})(${width})`)) as { panelWidth: number; rows: { name: string; height: number; overflow: number; buttons: number; badgeInside: boolean }[] } | null;
+      if (external === null || external.rows.length === 0) {
+        all.push({ kind: "box", name: `external rows w=${width} missing`, height: 0, want: tokens.chrome, overflow: null });
+        say(`external rows w=${width}: none FAIL`);
+        continue;
+      }
+      say(`  external rows w=${width}: panel=${external.panelWidth} rows=${external.rows.length}`);
+      for (const row of external.rows) {
+        const measure: ExternalMeasure = { kind: "external", name: `external row ${row.name.slice(0, 24)} w=${width}`, height: row.height, want: tokens.chrome, overflow: row.overflow, buttons: row.buttons, badgeInside: row.badgeInside };
+        all.push(measure);
+        const bad = problemsOf([measure]);
+        say(`${measure.name.padEnd(46)} h=${row.height} (want ${tokens.chrome}) overflow=${row.overflow} buttons=${row.buttons} badge-inside=${row.badgeInside} ${bad.length === 0 ? "OK" : "FAIL"}`);
+      }
+      await shot(page, `a2-external-${width}`);
+    }
+    await open(`#/projects/${seed.projectId}/sessions/${seed.rootSession}`);
+    await page.getByRole("tab", { name: "Workspaces" }).click();
+    await page.waitForSelector("ul[aria-label='Workspaces'] > li", { timeout: 20_000 });
+
     // (b) the create dialog: happy path, then a refused device name
-    await page.getByRole("button", { name: "New task folder" }).click();
+    await page.getByRole("button", { name: "New workspace" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.waitFor({ timeout: 10_000 });
-    await dialog.getByLabel("Task folder name").fill("CON");
+    await dialog.getByLabel("Workspace name").fill("CON");
     await page.waitForTimeout(300);
     const refusal = await dialog.innerText();
     const refused = /Windows device name/.test(refusal);
     say(`create dialog, name CON: typed refusal shown ${refused ? "OK" : "FAIL"}`);
     if (!refused) all.push({ kind: "box", name: "create dialog refusal text missing", height: 0, want: 40, overflow: null });
     await shot(page, "b-create-refused");
-    await dialog.getByLabel("Task folder name").fill("proof-new");
+    await dialog.getByLabel("Workspace name").fill("proof-new");
     await page.waitForTimeout(300);
     await shot(page, "b-create-form");
     await dialog.getByRole("button", { name: /^Create/ }).click();
-    const row = page.locator("ul[aria-label='Task folders']:visible li", { hasText: "proof-new" });
+    const row = page.locator("ul[aria-label='Workspaces']:visible li", { hasText: "proof-new" });
     await row.first().waitFor({ timeout: 5_000 }).catch(() => undefined);
     const created = (await row.count()) > 0;
     say(`create dialog, name proof-new: row appears ${created ? "OK" : "FAIL"}`);
@@ -201,7 +263,7 @@ async function main(): Promise<number> {
     await page.waitForTimeout(400);
 
     // (c) the remove dialog on a dirty folder
-    await page.getByRole("button", { name: "Remove task folder dirty-wip" }).click();
+    await page.getByRole("button", { name: "Remove workspace dirty-wip" }).click();
     const removal = page.getByRole("dialog");
     await removal.waitFor({ timeout: 10_000 });
     await page.waitForTimeout(700);

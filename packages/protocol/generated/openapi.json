@@ -11960,7 +11960,7 @@
             ]
           },
           "404": {
-            "description": "Error: agent_not_found, project_not_found",
+            "description": "Error: agent_not_found, project_not_found, worktree_not_found",
             "content": {
               "application/json": {
                 "schema": {
@@ -11970,7 +11970,8 @@
             },
             "x-error-codes": [
               "agent_not_found",
-              "project_not_found"
+              "project_not_found",
+              "worktree_not_found"
             ]
           },
           "409": {
@@ -52795,7 +52796,7 @@
             ]
           },
           "422": {
-            "description": "Error: workspace_name_invalid",
+            "description": "Error: path_too_long, workspace_name_invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -52804,6 +52805,7 @@
               }
             },
             "x-error-codes": [
+              "path_too_long",
               "workspace_name_invalid"
             ]
           },

@@ -51,10 +51,10 @@ export function workspacesTabTests(): void {
   });
 
   describe("the Workspaces tab of the right sidebar", () => {
-    test("is selected after a click and shows the empty text with no task folder", async () => {
+    test("is selected after a click and shows the empty text with no workspace", async () => {
       const { view } = await open();
       expect(view.getByRole("tab", { name: "Workspaces" }).getAttribute("aria-selected")).toBe("true");
-      await within(panel()).findByText("No task folders yet", {}, WAIT);
+      await within(panel()).findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       expect(view.getByRole("tab", { name: "Files" }).getAttribute("aria-selected")).toBe("false");
     }, TEST_TIMEOUT);
 
@@ -63,7 +63,7 @@ export function workspacesTabTests(): void {
         demo.client.projects.workspaces.list = () => new Promise(() => undefined);
       });
       await within(panel()).findByRole("status", {}, WAIT);
-      expect(view.queryByText("No task folders yet")).toBeNull();
+      expect(view.queryByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.")).toBeNull();
     }, TEST_TIMEOUT);
 
     test("shows a short message and Retry when the list fails, and Retry loads again", async () => {
@@ -76,13 +76,13 @@ export function workspacesTabTests(): void {
       await within(panel()).findByText(/host is down/, {}, WAIT);
       down = false;
       fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }, WAIT));
-      await within(panel()).findByText("No task folders yet", {}, WAIT);
+      await within(panel()).findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       // A late invalidation (for example the project event) may add one more fetch; Retry must at least fetch again.
       expect(calls).toBeGreaterThanOrEqual(2);
       expect(demo).toBeDefined();
     }, TEST_TIMEOUT);
 
-    test("lists a task folder with its name, branch and session count", async () => {
+    test("lists a workspace with its name, branch and session count", async () => {
       await open(async (demo, projectId) => {
         await demo.client.projects.workspaces.create({ projectId, name: "fix-1" });
       });
@@ -106,7 +106,7 @@ export function workspacesTabTests(): void {
           </ClientProvider>
         </QueryClientProvider>,
       );
-      await view.findByText("No task folders yet", {}, WAIT);
+      await view.findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       await demo.client.projects.workspaces.create({ projectId: project.id, name: "late-1" });
       await queries.invalidateQueries({ queryKey: keys.projects.all });
       await waitFor(() => expect(view.getAllByRole("listitem").length).toBe(1), WAIT);

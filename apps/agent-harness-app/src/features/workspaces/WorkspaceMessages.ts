@@ -10,13 +10,13 @@ export const TASK_FOLDER_REASON_MESSAGES: Readonly<Record<TaskFolderErrorReason,
   [TaskFolderErrorReason.Unmerged]: "The branch has commits that no other branch has.",
   [TaskFolderErrorReason.InUse]: "A session or a terminal uses this folder.",
   [TaskFolderErrorReason.Locked]: "The worktree is locked.",
-  [TaskFolderErrorReason.NameTaken]: "A task folder with this name exists",
+  [TaskFolderErrorReason.NameTaken]: "A workspace with this name exists",
   [TaskFolderErrorReason.PathTooLong]: "The folder path is too long. Use a shorter name.",
   [TaskFolderErrorReason.HookRefused]: "A git hook refused the change.",
   [TaskFolderErrorReason.BaseMissing]: "The base branch or commit does not exist.",
   [TaskFolderErrorReason.ProtectedPath]: "This path is protected and cannot be removed.",
-  [TaskFolderErrorReason.WriterBusy]: "Another writer is changing this task folder. Try again soon.",
-  [TaskFolderErrorReason.FolderMissing]: "The task folder is not on disk.",
+  [TaskFolderErrorReason.WriterBusy]: "Another writer is changing this workspace. Try again soon.",
+  [TaskFolderErrorReason.FolderMissing]: "The workspace is not on disk.",
 };
 
 export interface WorkspaceErrorLike {

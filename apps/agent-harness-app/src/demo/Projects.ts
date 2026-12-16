@@ -228,7 +228,7 @@ export function createProjects(context: DemoContext): DemoProjects {
     }
     const projectId = find(project).id;
     if (workspace !== undefined && !(workspaces.get(projectId) ?? []).some((one) => one.name === workspace)) {
-      throw fail("worktree_not_found", `no task folder '${workspace}'`);
+      throw fail("worktree_not_found", `no workspace '${workspace}'`);
     }
     bindings.set(sessionId, { projectId, workspace: workspace ?? null });
   };
@@ -248,7 +248,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       return;
     }
     const project = projects.find((one) => one.id === binding.projectId);
-    throw fail(AiErrorCode.TaskFolderMissing, `The task folder '${binding.workspace}' is missing: recreate or unbind`, { project: project?.slug ?? binding.projectId, name: binding.workspace });
+    throw fail(AiErrorCode.TaskFolderMissing, `The workspace '${binding.workspace}' is missing: recreate or unbind`, { project: project?.slug ?? binding.projectId, name: binding.workspace });
   };
   // the writer of a task folder: the earliest created bound session that is not closed (as the host decides it)
   const writerOf = (projectId: string, workspace: string | null): string | null => {
@@ -394,7 +394,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       const { projectId, name, repos, branch, base, parent, origin, setup } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; setup?: string; sharedDirectories?: string[] };
       const project = find(projectId);
       if (name.trim() === "" || /[\\/]|\.\./.test(name)) {
-        throw fail("workspace_name_invalid", `'${name}' is not a usable task folder name`);
+        throw fail("workspace_name_invalid", `'${name}' is not a usable workspace name`);
       }
       const chosen = repos === undefined || repos.length === 0 ? project.repos : repos.map((ref) => findRepo(project, ref));
       const root = `${project.rootPath}/workspaces/${name}`;
@@ -453,7 +453,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       const all = workspaces.get(project.id) ?? [];
       const chosen = name === undefined ? all : all.filter((one) => one.name === name);
       if (name !== undefined && chosen.length === 0) {
-        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+        throw fail("worktree_not_found", `No workspace '${name}' in the project ${project.slug}`);
       }
       const items = chosen.map((one) => ({
         name: one.name,
@@ -470,13 +470,13 @@ export function createProjects(context: DemoContext): DemoProjects {
       const project = find(projectId);
       const all = workspaces.get(projectId) ?? [];
       if (!all.some((one) => one.name === name)) {
-        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+        throw fail("worktree_not_found", `No workspace '${name}' in the project ${project.slug}`);
       }
       if (demoBusy(name)) {
-        throw fail(AiErrorCode.WorktreeInUse, `The task folder '${name}' is in use by a session`);
+        throw fail(AiErrorCode.WorktreeInUse, `The workspace '${name}' is in use by a session`);
       }
       if (demoDirty(name) && force !== true) {
-        throw fail(AiErrorCode.WorktreeDirty, `The task folder '${name}' has uncommitted changes`);
+        throw fail(AiErrorCode.WorktreeDirty, `The workspace '${name}' has uncommitted changes`);
       }
       workspaces.set(projectId, all.filter((one) => one.name !== name));
       vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);
@@ -493,7 +493,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       const gone = (vanished.get(project.id) ?? []).find((one) => one.name === name);
       if (gone === undefined) {
-        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+        throw fail("worktree_not_found", `No workspace '${name}' in the project ${project.slug}`);
       }
       vanished.set(project.id, (vanished.get(project.id) ?? []).filter((one) => one.name !== name));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []), gone]);

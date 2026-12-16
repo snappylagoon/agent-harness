@@ -24,7 +24,7 @@ import type { WorkspaceDialogError } from "./WorkspaceDialogState";
 import { workspaceErrorMessage } from "./WorkspaceMessages";
 import { setupResultLine, setupRuns } from "./WorkspaceSetup";
 
-// The New task folder dialog (docs/APP.md, "Right sidebar"). One reducer (`WorkspaceDialogState`) owns Idle, Submitting, Done and Failed. A submit calls
+// The New workspace dialog (docs/APP.md, "Right sidebar"). One reducer (`WorkspaceDialogState`) owns Idle, Submitting, Done and Failed. A submit calls
 // `projects.workspaces.create`, then, for each repo the plan (`setupRuns`) allows, approves the command (only when the person ticked Approve) and types it
 // once in a terminal pane. A setup that is not approved never runs.
 
@@ -102,11 +102,11 @@ export function CreateWorkspaceDialog({ projectId, taken, onClose }: { readonly 
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent showCloseButton={false} aria-describedby="new-task-folder-help">
-        <DialogTitle>New task folder</DialogTitle>
-        <DialogDescription id="new-task-folder-help">A task folder holds one worktree for each repo you pick, on a branch of its own.</DialogDescription>
+        <DialogTitle>New workspace</DialogTitle>
+        <DialogDescription id="new-task-folder-help">A workspace holds one worktree for each repo you pick, on a branch of its own.</DialogDescription>
         {state.status === WorkspaceDialogStatus.Done ? (
           <div className="flex flex-col gap-2 text-sm" role="status">
-            <p>Created task folder {state.result.name}.</p>
+            <p>Created workspace {state.result.name}.</p>
             <ul className="flex flex-col gap-1">
               {state.result.repos.map((repo) => (
                 <li key={repo.name}>
@@ -128,7 +128,7 @@ export function CreateWorkspaceDialog({ projectId, taken, onClose }: { readonly 
           <form className="flex flex-col gap-3 text-sm" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
             <label className="flex flex-col gap-1">
               Name
-              <Input aria-label="Task folder name" value={current.name} disabled={!editable} aria-invalid={nameMessage !== null} onChange={(event) => change({ name: event.target.value })} />
+              <Input aria-label="Workspace name" value={current.name} disabled={!editable} aria-invalid={nameMessage !== null} onChange={(event) => change({ name: event.target.value })} />
             </label>
             {nameMessage === null ? null : <p className="text-xs text-destructive">{nameMessage}</p>}
             <fieldset className="flex flex-col gap-1" disabled={!editable}>

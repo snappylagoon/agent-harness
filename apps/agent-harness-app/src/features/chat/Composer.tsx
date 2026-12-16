@@ -26,6 +26,8 @@ import { ComposerMenu } from "./ComposerMenu";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
+import { DictationButton } from "../dictation/DictationButton";
+import { useDictation } from "../dictation/useDictation";
 import { FOOTER_ROW } from "./ComposerCompact";
 import { ContextMeter } from "./ContextMeter";
 import { FolderPathNotices } from "./FolderPathNotices";
@@ -265,6 +267,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
 
   // In a dock, a pane whose session another pane has precedence on shows it but cannot send.
   const readOnly = usePane().readOnly;
+  const dictation = useDictation(sessionId, box, { draft, getDraft: () => readBox(boxId).draft, setDraft, readOnly, ...(onOpenSettings === undefined ? {} : { onOpenSettings }) });
 
   const openModal = (modal: ComposerModalKind, adding = false): void => openPopup({ kind: PopupKind.Modal, modal, ...(adding ? { adding } : {}) });
 
@@ -527,6 +530,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           <div className="ml-auto flex items-center gap-1.5 [&>*]:shrink-0">
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}
             <ModelSelector sessionId={sessionId} labels={labels} {...(draftModel === undefined ? {} : { draft: draftModel })} />
+            <DictationButton dictation={dictation} />
             {controls.cancelEdit === "hidden" ? null : (
               <Tip label={engine.t("app.composer.cancelEditTip")}>
                 <InputGroupButton type="button" variant="secondary" size="icon-sm" aria-label={engine.t("app.composer.cancelEdit")} className="rounded-full" disabled={controls.cancelEdit === "disabled"} onClick={() => void cancelEdit()}>

@@ -41,6 +41,10 @@ export const keys = {
   },
   /** What the host says about itself (`meta.info`): the features a client reads (terminals). */
   meta: { info: ["meta", "info"] as const },
+  /** The host's dictation (`speech.status`, asked per model address): the composer's button and the Voice settings read it; invalidate `speech.all` to read it again. */
+  speech: { all: ["speech"] as const, status: (model: string) => ["speech", "status", model] as const },
+  /** The transcription models the host serves (`ai.transcriptions.models`): the Voice settings' picker. */
+  transcriptionModels: ["ai", "transcriptions", "models"] as const,
   models: ["models"] as const,
   /** The model catalogue's rows (`model_catalogue.read`): a successful edit reads them and `keys.models` again. */
   modelCatalogue: { all: ["model_catalogue"] as const },

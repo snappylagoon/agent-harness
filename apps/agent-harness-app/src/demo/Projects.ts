@@ -242,15 +242,27 @@ export function createProjects(context: DemoContext): DemoProjects {
     const project = projects.find((one) => one.id === binding.projectId);
     throw fail(AiErrorCode.TaskFolderMissing, `The task folder '${binding.workspace}' is missing: recreate or unbind`, { project: project?.slug ?? binding.projectId, name: binding.workspace });
   };
+  // the writer of a task folder: the earliest created bound session that is not closed (as the host decides it)
+  const writerOf = (projectId: string, workspace: string | null): string | null => {
+    if (workspace === null) {
+      return null;
+    }
+    const open = [...bindings]
+      .filter(([, one]) => one.projectId === projectId && one.workspace === workspace)
+      .map(([id]) => context.sessions.get(id))
+      .filter((one) => one !== undefined && one.state !== "closed")
+      .sort((a, b) => (a!.createdAt < b!.createdAt ? -1 : a!.createdAt > b!.createdAt ? 1 : a!.id < b!.id ? -1 : 1));
+    return open[0]?.id ?? null;
+  };
   const script: Script = {
     "sessions.project.get": (params) => {
       const binding = bindings.get((params as { sessionId: string }).sessionId);
       const project = projects.find((one) => one.id === binding?.projectId);
       if (project === undefined) {
-        return { project: null, workspace: null };
+        return { project: null, workspace: null, writer: null };
       }
       const { repos: _repos, ...view } = detail(project);
-      return { project: view, workspace: binding?.workspace ?? null };
+      return { project: view, workspace: binding?.workspace ?? null, writer: writerOf(project.id, binding?.workspace ?? null) };
     },
     "sessions.project.unbind": (params) => {
       const sessionId = (params as { sessionId: string }).sessionId;

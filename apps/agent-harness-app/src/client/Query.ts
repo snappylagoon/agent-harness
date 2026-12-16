@@ -65,6 +65,8 @@ export const keys = {
     timelines: (sessionId: string) => ["sessions", "timelines", sessionId] as const,
     /** The agent a session is bound to, and its past bindings (`sessions.agent.get`, `sessions.agent.history`). */
     agent: (sessionId: string) => ["sessions", "agent", sessionId] as const,
+    /** The project and task folder a session is bound to, and the folder writer (`sessions.project.get`): the task folder chip of the composer. */
+    project: (sessionId: string) => ["sessions", "project", sessionId] as const,
     agentHistory: (sessionId: string) => ["sessions", "agent", sessionId, "history"] as const,
     /** What each turn changed in the working folder (`sessions.turn_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
     turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,

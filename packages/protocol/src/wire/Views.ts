@@ -711,8 +711,11 @@ export const ContextComponent = z.object({
  */
 export const SessionWorkspace = z.object({ path: nstr, exists: z.boolean() });
 
-/** The project a session works in, and the task folder inside it; `project` is null for a session bound to none. */
-export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr });
+/**
+ * The project a session works in, and the task folder inside it; `project` is null for a session bound to none. `writer` is the id of
+ * the session that may write in the task folder (the earliest bound session that is not closed); null with no task folder or no open writer.
+ */
+export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr, writer: nstr });
 
 /**
  * CONTEXT SIZE NOW: the context a timeline would send next, part by part. `source` is `last_request` when the composition stored with

@@ -323,7 +323,7 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
     // the working folder of a demo session: a made-up Windows path, so the screens that show it can be tried (nothing is on disk)
     "sessions.workspace.get": (params) => ({ path: String.raw`C:\Demo\Agent Harness` + "\\" + context.sessionOf(params.sessionId).id, exists: turnsOf(params.sessionId).length > 0 }),
     // the demo sessions work in no project
-    "sessions.project.get": () => ({ project: null, workspace: null }),
+    "sessions.project.get": () => ({ project: null, workspace: null, writer: null }),
     // on demand (docs/COMMANDS.md): an export makes up a path (nothing is on disk); a title and a compaction are operations (`demo/Operations.ts`)
     "sessions.export": (params) => {
       const session = context.sessionOf(params.sessionId);

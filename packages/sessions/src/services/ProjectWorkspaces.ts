@@ -16,7 +16,7 @@ import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:f
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { HookDispatcher } from "@agent-harness/agent";
-import { AiErrorCode, ProjectRepoKind, systemClock } from "@agent-harness/core";
+import { AiErrorCode, ProjectRepoKind, systemClock, TaskFolderPhase } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
 import {
   addWorktree,
@@ -41,6 +41,8 @@ import type { Project, ProjectRepo } from "../records";
 import { SessionState } from "../records/Session";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { ProjectService } from "./Projects";
+import { reduceTaskFolder, TaskFolderEventKind } from "./TaskFolderState";
+import type { TaskFolderEvent } from "./TaskFolderState";
 
 /** Runs a setup command in a new worktree: it asks for approval and runs in the sandbox, then answers `ran` or `refused`. */
 export interface IWorktreeHookRunner {
@@ -111,6 +113,8 @@ export type WorkspaceState = {
   readonly unmerged: boolean;
   /** The ids of the sessions bound to this folder that are not closed. */
   readonly sessions: readonly string[];
+  /** In-flight phases come from the running task; `ready` and `missing` come from disk (docs/PROJECTS.md, "Lifecycle"). */
+  readonly phase: TaskFolderPhase;
 };
 
 const NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/;
@@ -145,6 +149,8 @@ export class ProjectWorkspaceService {
   private readonly platform: NodeJS.Platform;
   private readonly folderLock = new KeyedLock();
   private readonly repoLock = new KeyedLock();
+  /** The phase of each task folder a locked task is working on, by the lock key. Moved only through `reduceTaskFolder`. */
+  private readonly phases = new Map<string, TaskFolderPhase>();
 
   constructor(private readonly options: ProjectWorkspaceServiceOptions) {
     this.clock = options.clock ?? systemClock;
@@ -163,10 +169,26 @@ export class ProjectWorkspaceService {
   async create(caller: AiCaller, projectId: string, input: CreateWorkspaceInput): Promise<WorkspaceCreated> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
     const name = workspaceFolderName(input.name);
-    return await this.folderLock.run(`${project.id}/${name}`, () => this.createLocked(project, name, input));
+    const key = `${project.id}/${name}`;
+    return await this.folderLock.run(key, async () => {
+      try {
+        return await this.createLocked(project, name, input, key);
+      } finally {
+        this.phases.delete(key);
+      }
+    });
   }
 
-  private async createLocked(project: Project, name: string, input: CreateWorkspaceInput): Promise<WorkspaceCreated> {
+  /** Feed one event to the reducer for a key; `from` is the state when the map has none (disk says `ready`). */
+  private feed(key: string, event: TaskFolderEvent, from: TaskFolderPhase | null = null): void {
+    const next = reduceTaskFolder(this.phases.get(key) ?? from, event);
+    if (next.kind === "dropped") return;
+    if (next.phase === null) this.phases.delete(key);
+    else this.phases.set(key, next.phase);
+  }
+
+  private async createLocked(project: Project, name: string, input: CreateWorkspaceInput, key: string): Promise<WorkspaceCreated> {
+    this.feed(key, { kind: TaskFolderEventKind.CreateRequested });
     const all = await this.options.uow.projects.listRepos(project.id);
     const chosen = this.pick(project, all, input.repos);
     const branch = sanitizeBranchName(input.branch ?? name);
@@ -185,11 +207,15 @@ export class ProjectWorkspaceService {
         } else {
           results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
         }
+        this.feed(key, { kind: TaskFolderEventKind.RepoReady, repo: repo.name });
       } catch (error) {
+        this.feed(key, { kind: TaskFolderEventKind.RepoFailed, repo: repo.name });
         await this.rollback(project, chosen, results, root, folderMade);
+        this.feed(key, { kind: TaskFolderEventKind.RolledBack });
         throw namedFailure(error, repo.name);
       }
     }
+    this.feed(key, { kind: TaskFolderEventKind.AllReady });
     return { name, path: root, repos: results };
   }
 
@@ -208,14 +234,29 @@ export class ProjectWorkspaceService {
   async list(caller: AiCaller, projectId: string): Promise<readonly WorkspaceState[]> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.View);
     const base = join(project.rootPath, "workspaces");
-    if (!existsSync(base)) {
-      return [];
-    }
     const repos = await this.options.uow.projects.listRepos(project.id);
     const bound = await this.liveSessions(project);
     const states: WorkspaceState[] = [];
-    for (const entry of readdirSync(base, { withFileTypes: true }).filter((one) => one.isDirectory())) {
-      states.push(this.stateOf(join(base, entry.name), entry.name, repos, bound));
+    const seen = new Set<string>();
+    const dirs = existsSync(base) ? readdirSync(base, { withFileTypes: true }).filter((one) => one.isDirectory()) : [];
+    for (const entry of dirs) {
+      seen.add(entry.name);
+      const state = this.stateOf(join(base, entry.name), entry.name, repos, bound);
+      const inFlight = this.phases.get(`${project.id}/${entry.name}`);
+      // a folder with a bound session that holds none of the project's repos is gone for practical purposes
+      const hollow = state.repos.length === 0 && state.sessions.length > 0 && repos.length > 0;
+      states.push({ ...state, phase: inFlight ?? (hollow ? TaskFolderPhase.Missing : TaskFolderPhase.Ready) });
+    }
+    const prefix = `${project.id}/`;
+    for (const [key, phase] of this.phases) {
+      const name = key.slice(prefix.length);
+      if (key.startsWith(prefix) && !seen.has(name)) {
+        seen.add(name);
+        states.push(this.emptyState(project, name, bound, phase));
+      }
+    }
+    for (const name of bound.keys()) {
+      if (!seen.has(name)) states.push(this.emptyState(project, name, bound, TaskFolderPhase.Missing));
     }
     return states.sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -225,10 +266,16 @@ export class ProjectWorkspaceService {
     const folder = workspaceFolderName(name);
     const key = `${project.id}/${folder}`;
     const waited = this.folderLock.has(key);
-    await this.folderLock.run(key, () => this.removeLocked(project, folder, waited, options));
+    await this.folderLock.run(key, async () => {
+      try {
+        await this.removeLocked(project, folder, waited, options, key);
+      } finally {
+        this.phases.delete(key);
+      }
+    });
   }
 
-  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }): Promise<void> {
+  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }, key: string): Promise<void> {
     const root = this.folderOf(project, folder);
     if (!existsSync(root)) {
       // a call that waited behind another task of this folder finds it gone: that is a no-op
@@ -237,6 +284,18 @@ export class ProjectWorkspaceService {
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
     const state = this.stateOf(root, folder, repos, await this.liveSessions(project));
+    // the folder is on disk, so its phase before the guards is Ready
+    this.feed(key, { kind: TaskFolderEventKind.RemoveRequested }, TaskFolderPhase.Ready);
+    try {
+      await this.removeGuarded(project, folder, root, repos, state, options);
+    } catch (error) {
+      this.feed(key, { kind: TaskFolderEventKind.RemoveFailed, code: (error as { code?: string }).code });
+      throw error;
+    }
+    this.feed(key, { kind: TaskFolderEventKind.Removed });
+  }
+
+  private async removeGuarded(project: Project, folder: string, root: string, repos: readonly ProjectRepo[], state: WorkspaceState, options: { readonly force?: boolean }): Promise<void> {
     if (state.sessions.length > 0) {
       throw new SessionConflict(AiErrorCode.WorktreeInUse, `a session works in task folder '${folder}': close it first`);
     }
@@ -392,7 +451,13 @@ export class ProjectWorkspaceService {
       dirty: states.some((one) => one.dirty),
       unmerged: states.some((one) => one.unmerged),
       sessions: bound.get(name) ?? [],
+      phase: TaskFolderPhase.Ready,
     };
+  }
+
+  /** A folder with no directory (yet or any more): no repos, no flags. */
+  private emptyState(project: Project, name: string, bound: ReadonlyMap<string, readonly string[]>, phase: TaskFolderPhase): WorkspaceState {
+    return { name, path: resolve(join(project.rootPath, "workspaces", name)), repos: [], dirty: false, unmerged: false, sessions: bound.get(name) ?? [], phase };
   }
 
   /** The not-closed sessions of the project by the task folder they work in. */

@@ -7,6 +7,7 @@ import type { AgentDefinition } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent";
 import { ASK_USER_QUESTION } from "@agent-harness/agent/tools/Ask";
 import { CANDIDATE_TOOLS, PROCESS_TOOLS } from "@agent-harness/agent/tools/BuiltinNames";
+import { SKILL_CREATE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
 
 // The agents the app ships (`config/agents/`, docs/AGENTS.md): each file reads, and the four workspace agents keep their guarantees.
@@ -78,9 +79,9 @@ describe("the shipped agents", () => {
     expect(agent("orchestrator").instructions!.trim().split(/\s+/).length).toBeLessThanOrEqual(200);
   });
 
-  test.each(files)("%s names only tools a default install mounts (bash, the five file tools, the issue tools, the delegate-talk tools, the ui_plugin_* tools and the process, log and candidate tools a self-editing agent selects by name), so the Agents tab shows nothing missing", (file) => {
+  test.each(files)("%s names only tools a default install mounts (bash, the five file tools, the issue tools, the delegate-talk tools, the ui_plugin_* tools and skill_create (the desktop app mounts it) and the process, log and candidate tools a self-editing agent selects by name), so the Agents tab shows nothing missing", (file) => {
     const parsed = parseAgentYaml(readFileSync(join(FOLDER, file), "utf8"));
-    const mounted: readonly string[] = [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.ViewImage, BuiltinTool.WriteFile, BuiltinTool.EditFile, ...ISSUE_TOOL_NAMES, ...Object.values(UI_PLUGIN_TOOLS), ...PROCESS_TOOLS, ...CANDIDATE_TOOLS, "send_message", "delegate_output", "ask_parent", ASK_USER_QUESTION];
+    const mounted: readonly string[] = [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.ViewImage, BuiltinTool.WriteFile, BuiltinTool.EditFile, SKILL_CREATE_TOOL, ...ISSUE_TOOL_NAMES, ...Object.values(UI_PLUGIN_TOOLS), ...PROCESS_TOOLS, ...CANDIDATE_TOOLS, "send_message", "delegate_output", "ask_parent", ASK_USER_QUESTION];
     expect((parsed.ok ? (parsed.definition.tools?.enabled ?? []) : []).filter((tool) => !mounted.includes(tool))).toEqual([]);
   });
 });

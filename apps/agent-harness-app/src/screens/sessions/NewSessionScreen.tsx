@@ -23,6 +23,8 @@ import { NEW_SESSION_PARAM, SESSIONS_ALL_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } 
 import { recentSessions } from "./Recent";
 import { runSend } from "./SendSteps";
 import { boxKey, boxSendStore } from "../../modules/ComposerApi";
+import { dispatchTaskFolderPick, useTaskFolderPick } from "../../features/chat/TaskFolderChip";
+import { TaskFolderPickEventKind } from "../../features/chat/TaskFolderChipState";
 import { useCreateSession } from "./useCreateSession";
 
 // The new-session landing (the sidebar's "Sessions"): the app's title with its version, the sessions used last as quick picks, and the
@@ -35,6 +37,7 @@ export function NewSessionScreen() {
   const client = useClient();
   const queries = useQueryClient();
   const createSession = useCreateSession();
+  const pickedFolder = useTaskFolderPick();
   const [choice, setChoice] = useState<ModelChoice>(NO_CHOICE);
   const dock = useDock();
   const list = useScopedSessions(useSidebarProject());
@@ -57,7 +60,7 @@ export function NewSessionScreen() {
       const sessionId = await runSend<File>(
         submit,
         {
-          create: async (idempotencyKey) => (await createSession({ ...choice, idempotencyKey })).session.id,
+          create: async (idempotencyKey) => (await createSession({ ...choice, workspace: pickedFolder, idempotencyKey })).session.id,
           attach: async (id, file, signal) => {
             return await client.files.attach({ sessionId: id, name: file.name }, file, { contentType: file.type === "" ? "application/octet-stream" : file.type, signal });
           },
@@ -69,6 +72,7 @@ export function NewSessionScreen() {
         files,
         text,
       );
+      if (sessionId !== null) dispatchTaskFolderPick({ kind: TaskFolderPickEventKind.Started });
       if (sessionId !== null && pathOfHash(window.location.hash) === originRoute) {
         navigate(pathFor(SESSION_ROUTE, { id: sessionId }));
       }

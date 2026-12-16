@@ -178,6 +178,10 @@ export const AiErrorCode = {
   WorktreeNotFound: "worktree_not_found",
   /** A branch of the task folder has commits no default branch or remote has: remove it with `force`. */
   WorktreeUnmerged: "worktree_unmerged",
+  /** A task folder holds ignored files the main checkout has no identical copy of: remove it with `force`. */
+  WorktreeAtRisk: "worktree_at_risk",
+  /** The folder is a repo, a drive root, a parent of a repo, the home folder or holds a worktree: it is never removed, not even with `force`. */
+  ProtectedPath: "protected_path",
   QuestionExpired: "question_expired",
   /** The token is over its `requestsPerMinute`. */
   RateLimited: "rate_limited",

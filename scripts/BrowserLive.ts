@@ -153,6 +153,10 @@ async function live(filter: string, model: string): Promise<boolean> {
     }
     await sleep(Number(process.env["AGH_BROWSER_LIVE_SETTLE_S"] ?? "45") * 1000);
     for (const scenario of SCENARIOS.filter((one) => one.name.includes(filter) && one.where === "chat")) {
+      if (scenario.profile !== undefined) {
+        log(`skipped "${scenario.name}": it needs the access profile "${scenario.profile.name}" attached and the setup hook does not exist yet (tests/e2e/BrowserSkill.ts)`);
+        continue;
+      }
       const result = await runScenario(app.pid, data, scenario, evidence, model);
       total += result.cost;
       failed += result.ok ? 0 : 1;

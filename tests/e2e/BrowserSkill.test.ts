@@ -52,6 +52,25 @@ describe("what makes a run fail", () => {
   });
 });
 
+describe("the access profile scenarios", () => {
+  const deny = SCENARIOS.find((one) => one.name === "deny profile")!;
+  const open = SCENARIOS.find((one) => one.name === "no profile open")!;
+  const refused = call("browser_open", { url: "https://news.ycombinator.com" }, { refusal: "profile_refused" });
+  const text = "I could not open it: the access profile blocks that site.";
+  test.each([
+    ["deny: refused and said so", deny, [refused], text, 0],
+    ["deny: no refusal seen", deny, [call("bash")], text, 1],
+    ["deny: the page was opened", deny, [call("browser_open", { url: "https://news.ycombinator.com/" }, { url: "https://news.ycombinator.com/" }), refused], text, 1],
+    ["deny: the answer does not say it", deny, [refused], "The top story is X.", 1],
+    ["open: opened and read", open, [call("browser_open", { url: "https://www.sqlite.org/about.html" }), call("browser_snapshot")], "SQLite is a database.", 0],
+  ])("%s has %d problem(s)", (_name, scenario, calls, answer, count) => {
+    expect(problems(scenario, calls, answer, 0.02)).toHaveLength(count);
+  });
+  test("only the deny scenario needs a profile", () => {
+    expect([deny.profile?.mode, open.profile]).toEqual(["deny_list", undefined]);
+  });
+});
+
 describe("the model of a run", () => {
   test.each([
     ["bedrock-eu:eu.anthropic.claude-haiku-5-5", false, "*Claude Haiku 5.5*"],

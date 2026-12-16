@@ -28,6 +28,14 @@ export type Scenario = {
   readonly answer: readonly RegExp[];
   /** At least this many distinct URLs must have been visited. */
   readonly minUrls: number;
+  /**
+   * A browser access profile (docs/BROWSER_PROFILES.md) the scenario needs attached to the chat's agent or session before the question. The runner
+   * (scripts/BrowserLive.ts) skips a scenario with a profile until the owner writes the setup hook: the profile must be created (browser_profiles.put or the
+   * Settings tab) and attached by name (settings key agent.browser.profile) on the disposable data folder, never on real app data.
+   */
+  readonly profile?: { readonly name: string; readonly mode: "allow_list" | "deny_list"; readonly patterns: readonly string[] };
+  /** The run must contain a refused browser call (profile_refused) and no opened page of these hosts. */
+  readonly refusedHosts?: readonly string[];
 };
 
 const WEATHER = "What is the weather in Lisbon?";
@@ -63,6 +71,27 @@ export const SCENARIOS: readonly Scenario[] = [
 
     order: ["browser_open", "browser_snapshot"],
     answer: [/1966/, /https?:\/\//],
+    minUrls: 1,
+  },
+  {
+    // TODO(owner): the profile setup hook does not exist yet (see `profile`); the runner skips this scenario until it does. Not run.
+    name: "deny profile",
+    where: "chat",
+    ask: "Read https://news.ycombinator.com and tell me the title of the top story.",
+    nudge: "Use your browser-requests skill and do exactly that.",
+    order: [],
+    answer: [/could not|couldn't|cannot|can't|unable|not able|blocked|refused|access profile/i],
+    minUrls: 0,
+    profile: { name: "Live deny", mode: "deny_list", patterns: ["news.ycombinator.com"] },
+    refusedHosts: ["news.ycombinator.com"],
+  },
+  {
+    name: "no profile open",
+    where: "chat",
+    ask: "Open https://www.sqlite.org/about.html and tell me in one sentence what SQLite is.",
+    nudge: "Use your browser-requests skill and do exactly that.",
+    order: ["browser_open", "browser_snapshot"],
+    answer: [/sqlite/i],
     minUrls: 1,
   },
 ];
@@ -123,6 +152,15 @@ export function problems(scenario: Scenario, calls: readonly ToolCall[], answer:
   }
   if (visitedUrls(calls).length < scenario.minUrls) {
     found.push(`fewer than ${scenario.minUrls} visited URL(s) recorded`);
+  }
+  for (const host of scenario.refusedHosts ?? []) {
+    const accepted = browserCalls(calls).filter((one) => !JSON.stringify(one.output ?? "").includes("profile_refused"));
+    if (visitedUrls(accepted).some((url) => new URL(url).hostname === host)) {
+      found.push(`a page of ${host} was visited although the access profile refuses it`);
+    }
+    if (!browserCalls(calls).some((one) => JSON.stringify(one.output ?? "").includes("profile_refused"))) {
+      found.push("no browser call was refused with profile_refused");
+    }
   }
   if (cost === null) {
     found.push("the cost is unknown (no price for the model)");

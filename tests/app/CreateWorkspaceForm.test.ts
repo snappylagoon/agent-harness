@@ -13,7 +13,7 @@ const names: [string, string, string | null][] = [
   ["trailing dot", "a.", NAME_RULE_MESSAGES.dots],
   ["a device name", "con", NAME_RULE_MESSAGES.device],
   ["a device name with extension", "NUL.txt", NAME_RULE_MESSAGES.device],
-  ["taken, other case", "Fix-Login", "A task folder with this name exists"],
+  ["taken, other case", "Fix-Login", "A workspace with this name exists"],
 ];
 
 test.each(names)("name: %s", (_label, name, expected) => {

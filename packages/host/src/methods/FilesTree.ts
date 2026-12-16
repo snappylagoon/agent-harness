@@ -1,7 +1,7 @@
 /**
  * `files.tree` (docs/specs/UI_PLUGINS_PLAN.md, the file-explorer proof): one level of the folders granted to a session or a project, for a plugin's file tree.
  * Read-only and never file content. The roots are what the model's file tools may reach: for a session its working folder and the folders given to the file
- * tools, for a project its own root folder first, then its repos; none granted is an empty list, never the disk. A path is served only when its real location (links resolved) is inside a real
+ * tools, for a project its repos first (the folders its work is in), then its own container folder only when a file is in it; none granted is an empty list, never the disk. A path is served only when its real location (links resolved) is inside a real
  * root, so `..` and a link that points out are refused `path_not_granted`. A link is listed as `link` and never followed. Ignored folders are the ones `list_files` skips.
  */
 
@@ -37,6 +37,25 @@ export function insideRoot(root: string, path: string): boolean {
   return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
+const HOLDS_DEPTH = 3;
+
+/** True when the folder, or a folder under it (down to `HOLDS_DEPTH` levels, links not followed), has a file or a link: a skeleton of empty folders has nothing to show. */
+export function holdsFile(folder: string, depth = 0): boolean {
+  try {
+    for (const dirent of readdirSync(folder, { withFileTypes: true })) {
+      if (dirent.isFile() || dirent.isSymbolicLink()) {
+        return true;
+      }
+      if (dirent.isDirectory() && depth < HOLDS_DEPTH && holdsFile(join(folder, dirent.name), depth + 1)) {
+        return true;
+      }
+    }
+  } catch {
+    // an unreadable or missing folder holds nothing to show
+  }
+  return false;
+}
+
 export async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly TreeRoot[]> {
   const found: TreeRoot[] = [];
   if (input.sessionId !== undefined) {
@@ -54,9 +73,13 @@ export async function rootsOf(host: IHost, input: FilesTreeInput): Promise<reado
   } else if (input.projectId !== undefined) {
     // refused as `getProject` refuses: a caller who cannot view the project lists nothing
     const { project } = await host.getProject({ caller: input.caller, projectId: input.projectId });
-    found.push({ name: basename(project.rootPath) || project.rootPath, path: project.rootPath, kind: "project" });
+    // the repos are the project's target folders (docs/PROJECTS.md): a session works in them, so they come first. The project's own folder
+    // (`rootPath`: `repos/`, `scratch/`, `workspaces/`) is a container, listed last and only when it holds a file
     for (const repo of await host.listProjectRepos({ caller: input.caller, projectId: input.projectId })) {
       found.push({ name: repo.name, path: repo.path, kind: "repo" });
+    }
+    if (holdsFile(project.rootPath)) {
+      found.push({ name: basename(project.rootPath) || project.rootPath, path: project.rootPath, kind: "project" });
     }
   }
   // a root that is not there (a working folder made on first use) has nothing to show

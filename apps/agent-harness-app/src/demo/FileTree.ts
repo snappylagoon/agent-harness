@@ -31,9 +31,10 @@ const LARGE_LIMIT = 1_000_000;
 
 export const DEMO_LOCKED_FOLDER = LOCKED;
 
+/** As the host: the repos first (the project's target folders), then the project's own folder unless a repo is that folder. */
 const rootsOf = ({ root, repos }: DemoFolders): { name: string; path: string; kind: string }[] => [
-  { name: split(root).at(-1) ?? root, path: root, kind: "project" },
-  ...repos.filter((repo) => split(repo.path).join("/").toLowerCase() !== split(root).join("/").toLowerCase()).map((repo) => ({ name: repo.name, path: repo.path, kind: "repo" })),
+  ...repos.map((repo) => ({ name: repo.name, path: repo.path, kind: "repo" })),
+  ...(repos.some((repo) => split(repo.path).join("/").toLowerCase() === split(root).join("/").toLowerCase()) ? [] : [{ name: split(root).at(-1) ?? root, path: root, kind: "project" }]),
 ];
 
 const split = (path: string): string[] => path.split(/[\\/]+/).filter((part) => part !== "");

@@ -22,7 +22,7 @@ import { FileTreeEventKind, RowKind, TreeKey, fileTreeReducer, initialFileTree, 
 import type { FileEntry, TreeRow } from "./FileTreeState";
 
 // The Files tab of the right sidebar (docs/APP.md, "Right sidebar"): the folders of the open project, read-only and never a file's content. The roots come from
-// `files.tree` with no path (the project's own folder first, then its repos and any other folder granted to it; `kind` says which); a folder's children are read when it opens, cached per project and path.
+// `files.tree` with no path (the project's repos first, its target folders, then its own container folder when it holds a file; `kind` says which); a folder's children are read when it opens, cached per project and path.
 // The state is `FileTreeState` (one reducer); this component draws it, runs the reads it asks for and answers with the result as an event.
 
 const INDENT = 20;

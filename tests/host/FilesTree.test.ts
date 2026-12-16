@@ -16,6 +16,7 @@ let base: string;
 let work: string;
 let extra: string;
 let outside: string;
+let skeleton: string;
 let foldersFile: string;
 let linked = false;
 
@@ -32,7 +33,8 @@ beforeAll(() => {
   work = join(base, "work");
   extra = join(base, "extra");
   outside = join(base, "outside");
-  for (const folder of [work, extra, outside, join(work, "src"), join(work, "Beta"), join(work, "node_modules"), join(work, ".git")]) {
+  skeleton = join(base, "skeleton");
+  for (const folder of [work, extra, outside, join(work, "src"), join(work, "Beta"), join(work, "node_modules"), join(work, ".git"), ...["repos", "scratch", "workspaces"].map((name) => join(skeleton, name))]) {
     mkdirSync(folder, { recursive: true });
   }
   writeFileSync(join(work, "b.txt"), "secret content");
@@ -104,8 +106,10 @@ describe("files.tree: the project root", () => {
   const names = (out: { roots: { name: string }[] }) => out.roots.map((root) => root.name);
 
   test.each<[string, () => { root: string; repos: { name: string; path: string }[] }, string[]]>([
-    ["the root is listed first, then the repo", () => ({ root: work, repos: [{ name: "two", path: extra }] }), ["work", "two"]],
-    ["a repo that is the root is listed once, as the root", () => ({ root: work, repos: [{ name: "same", path: work }, { name: "two", path: extra }] }), ["work", "two"]],
+    ["the repos come first, the root with files last", () => ({ root: work, repos: [{ name: "two", path: extra }] }), ["two", "work"]],
+    ["a repo that is the root is listed once, as the repo", () => ({ root: work, repos: [{ name: "same", path: work }, { name: "two", path: extra }] }), ["same", "two"]],
+    ["a bare root of empty folders is left out", () => ({ root: skeleton, repos: [{ name: "two", path: extra }] }), ["two"]],
+    ["a bare root and no repo lists nothing", () => ({ root: skeleton, repos: [] }), []],
     ["a root that is not there is left out", () => ({ root: join(base, "gone"), repos: [{ name: "two", path: extra }] }), ["two"]],
   ])("%s", async (_name, make, expected) => {
     const { root, repos } = make();
@@ -114,7 +118,7 @@ describe("files.tree: the project root", () => {
 
   test("the kinds say which is which", async () => {
     const out = await tree(projectHost(work, [{ name: "two", path: extra }]), { projectId: "p" });
-    expect(out.roots.map((root: { kind: string }) => root.kind)).toEqual(["project", "repo"]);
+    expect(out.roots.map((root: { kind: string }) => root.kind)).toEqual(["repo", "project"]);
   });
 
   test("a path under the root is served, one outside every root is path_not_granted", async () => {

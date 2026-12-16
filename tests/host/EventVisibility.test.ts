@@ -31,7 +31,7 @@ test.each([EventType.ProjectCreated, EventType.ProjectUpdated, EventType.Project
   expect(await mayReceive(host, { id: "ann" } as never, { ...fact, data: { ...fact.data, tenant: "foreign" } })).toBe(false);
 });
 
-test.each([EventType.TaskFolderCreated, EventType.TaskFolderRemoved, EventType.TaskFolderChanged])("%s checks project access by project_id after tenant provenance", async type => {
+test.each([EventType.TaskFolderCreated, EventType.TaskFolderRemoved, EventType.TaskFolderChanged, EventType.ProjectWorktreesChanged])("%s checks project access by project_id after tenant provenance", async type => {
   const project = newProject({ id: "project", ownerId: "ann", tenant: "default", name: "Synthetic", slug: "synthetic", rootPath: "/synthetic" });
   const host = { tenant: "default", withEnv: async (run: (env: unknown) => unknown) => run({ access: OWNER_ONLY, uow: { projects: { get: async () => project }, projectPeople: { list: async () => [] } } }) } as unknown as OpsHost;
   const fact = event(type, { project_id: project.id, name: "t1", tenant: project.tenant });

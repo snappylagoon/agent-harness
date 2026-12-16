@@ -1071,6 +1071,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       if (session.state === "closed") {
         throw fail("session_state", "an archived session takes no new turn; restore it first");
       }
+      context.assertTaskFolder?.(session.id);
       const typed = messageText(params.message);
       // a message the app sends with `expandCommands` has its `$skill` mentions appended, as the engine's gate does
       const text = params.expandCommands === true ? withSkillMentions(typed) : typed;

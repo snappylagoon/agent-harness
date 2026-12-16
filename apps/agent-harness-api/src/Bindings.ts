@@ -15,6 +15,7 @@ import { ApiError } from "./Errors";
 import { subscribeEvents } from "./EventsStream";
 import { hostEvents } from "./Streams";
 import type { StreamItem } from "./Streams";
+import { followSpeech } from "./Speech";
 import { attachTerminal, shellView, watchTerminals } from "./Terminals";
 import { watchApprovals, watchJobs, watchMemory, watchSessions, watchUi } from "./Watches";
 
@@ -565,6 +566,13 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "terminals.input": (c, p) => c.host.terminalInput({ caller: who(c), id: p.id, dataB64: p.dataB64 }),
   "terminals.ack": (c, p) => c.host.ackTerminal({ caller: who(c), id: p.id, chars: p.chars }),
   "terminals.shells": (c) => ({ items: c.host.terminalShells({ caller: who(c) }).map(shellView) }),
+  // speech (dictation on the device; `speech.audio` is a WebSocket request only)
+  "speech.status": (c) => c.host.speechStatus({ caller: who(c) }),
+  "speech.download": (c, p) => c.host.speechDownload({ caller: who(c), consent: p.consent, modelId: p.modelId }),
+  "speech.download_cancel": (c) => c.host.speechDownloadCancel({ caller: who(c) }),
+  "speech.start": (c, p) => c.host.speechStart({ caller: who(c), language: p.language, run: p.run }),
+  "speech.audio": (c, p) => c.host.speechAudio({ caller: who(c), sessionId: p.sessionId, run: p.run, seq: p.seq, pcmB64: p.pcmB64 }),
+  "speech.stop": (c, p) => c.host.speechStop({ caller: who(c), sessionId: p.sessionId, run: p.run, cancel: p.cancel }),
   "host.drain": (c, p) => c.host.hostDrain({ caller: who(c), timeoutSeconds: p.timeoutSeconds, cancelAfterTimeout: p.cancelAfterTimeout, restart: p.restart, pendingSwap: p.pendingSwap }),
 };
 
@@ -579,6 +587,7 @@ export const HOST_STREAMS: Readonly<Record<string, StreamBinding>> = {
   "host.events": (c) => hostEvents(c.host, c.signal),
   "terminals.attach": attachTerminal,
   "terminals.watch": watchTerminals,
+  "speech.follow": followSpeech,
 };
 
 /** The streams of the event log: with no `after` they start live from the bus head, and the subscribe result carries that head as its cursor. */

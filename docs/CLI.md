@@ -245,6 +245,9 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `notifications seen [id...]` | Mark notifications seen: the ids given, or --all (every window clears its badge) |
 | `notifications dismiss <id...>` | Dismiss notifications: they leave the inbox |
 | `notifications settings` | Show the preferences per kind and channel; --set <kind>.<channel>=on\|off (repeatable) changes them |
+| `speech status` | Whether this device can dictate (platform, engine, why not), the pinned model with its size, licence and source, and where the download stands |
+| `speech download` | Download the pinned speech model (needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state |
+| `speech download-cancel` | Cancel a running model download (the partial file is removed) |
 | `webhooks ls` | The webhook subscriptions (id, url, patterns, state). Needs the scope webhooks:read |
 | `webhooks add <url>` | Subscribe a URL to the events whose type matches a pattern; the signing secret is shown once. Needs the scope webhooks:write |
 | `webhooks rm <id>` | Remove a subscription with its secret and delivery history. Needs the scope webhooks:write |

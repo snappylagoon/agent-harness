@@ -57,3 +57,12 @@ export const notifyInfo = (message: string, description?: ReactNode): void => {
 export const dismissToasts = (): void => {
   toast.dismiss();
 };
+
+/** A failure toast with an optional action button (dictation's Retry and Open settings); `onClose` runs when the toast goes away without the action. */
+export const notifyProblem = (message: string, options: { action?: { label: string; onClick: () => void }; onClose?: () => void } = {}): void => {
+  toast.error(message, {
+    duration: ERROR_TOAST_MS,
+    ...(options.action === undefined ? {} : { action: options.action }),
+    ...(options.onClose === undefined ? {} : { onDismiss: options.onClose, onAutoClose: options.onClose }),
+  });
+};

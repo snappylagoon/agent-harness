@@ -1,6 +1,6 @@
 # Composer dictation: speech to text in the message box
 
-Status: proposed (16 Dec 2026), not built. Step d0 is a spike whose result decides the engine and the capture path on every platform; nothing after it starts before it is reported.
+Status: built, real-device checks pending (16 Dec 2026). Built: d0 spike, d1 pure parts, d2 engine slice (fake engine and a Bun child), d3 composer slice, d4 Settings > Voice and docs (how it works: [DICTATION.md](../DICTATION.md)). Pending (the list in DICTATION.md, "Pending real-device gates"): Windows x64 end to end, Windows arm64 not available (no engine), macOS arm64 and x64, Linux x64 and arm64, the native Rust capture not compiled, the engine archive not pinned, the Silero VAD not built, the network-blocked acceptance test. Spike reported: [research/2026-12-16-dictation-engine-spike.md](research/2026-12-16-dictation-engine-spike.md) (`transcribe-cpp` under Bun works on Windows x64; Windows arm64 has no prebuilt engine; Linux capture is native by default).
 
 ## Goal
 

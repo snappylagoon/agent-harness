@@ -1,12 +1,14 @@
 // Build a program that hosts the harness into one executable (`bun build --compile`), with what the bare CLI cannot do: embed libSQL's
-// native addon, and ship the extractor Worker as a second entry. How to use it and what the program must do: docs/COMPILED_BUILD.md.
+// native addon, and ship every registered worker (packages/core/src/Workers.ts) beside the entry. How to use it and what the program must do: docs/COMPILED_BUILD.md.
 //
-//   bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--worker <file.ts>]... [--target bun-windows-x64] [--build-id <sha[-dirty]>]
+//   bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--registered-workers] [--worker <file.ts>]... [--target bun-windows-x64] [--build-id <sha[-dirty]>]
 //
-// `--worker packages/plugin-extractors/src/Worker.ts` ships the extractor worker. Every entry is named flat (`[name].[ext]`), so a
-// worker file lands beside the main entry and the program finds it with `new URL("./Worker.ts", import.meta.url)`.
+// `--registered-workers` ships every worker of the registry (the extractor and the grep worker) and is what every program build passes.
+// `--worker <file>` adds one more. Every worker is named flat (`Worker.ts`, `GrepWorker.ts`; `.js` in a --script bundle), so it lands
+// beside the main entry, where `workerUrl(id, import.meta.url)` finds it. docs/BUNDLE_CONTRACT.md.
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { WORKERS } from "../packages/core/src/Workers";
 import { gitBuildId, givenBuildId } from "../apps/agent-harness-api/src/Version";
 import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
 import { SwapArtifactKind, scriptBundleManifestSchema } from "./selfedit/Artifacts";
@@ -15,10 +17,12 @@ const ROOT = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
 const flag = (name: string): boolean => args.includes(name);
 const values = (name: string): string[] => args.flatMap((a, i) => (a === name ? [args[i + 1]!] : []));
+/** The extra entries: the registry's when asked, and every --worker. */
+const workerFiles = [...(flag("--registered-workers") ? WORKERS.map((w) => join(ROOT, w.source)) : []), ...values("--worker")].map((w) => resolve(w));
 const positional = args.filter((a, i) => !a.startsWith("--") && !["--worker", "--target", "--build-id"].includes(args[i - 1] ?? ""));
 const [entry, outfile] = positional;
 if (entry === undefined || outfile === undefined) {
-  console.error("usage: bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--worker <file.ts>]... [--target bun-<os>-<arch>]");
+  console.error("usage: bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--registered-workers] [--worker <file.ts>]... [--target bun-<os>-<arch>]");
   process.exit(2);
 }
 const hostOs = process.platform === "win32" ? "windows" : process.platform;
@@ -49,7 +53,7 @@ function addonPath(triple: string): string {
 
 const addon = addonPath(libsqlTriple(target));
 const scripted = flag("--script");
-if (scripted && (!outfile.endsWith(".js") || target !== `bun-${hostOs}-${process.arch}` || values("--worker").length > 0)) throw new Error("script build requires one local .js entry; compiled workers are a separate tier");
+if (scripted && (!outfile.endsWith(".js") || target !== `bun-${hostOs}-${process.arch}`)) throw new Error("script build requires one local .js entry for this machine's target");
 const started = performance.now();
 // the build id (git sha, `-dirty` when uncommitted changes exist) is fixed here, at build time, and read by apps/agent-harness-api/src/Version.ts
 // `--build-id` lets a caller that builds several bundles (the managed desktop: driver and engine) fix ONE id for all of them; each build would otherwise read git
@@ -57,9 +61,10 @@ const started = performance.now();
 const givenId = values("--build-id")[0];
 const buildId = givenId === undefined ? gitBuildId(ROOT) : givenBuildId(givenId);
 console.log(`building ${entry} -> ${outfile} for ${target}${flag("--minify") ? " (minified)" : ""}`);
-const result = await Bun.build({
-  entrypoints: [resolve(entry), ...values("--worker").map((w) => resolve(w))],
-  naming: { entry: scripted && values("--worker").length === 0 ? basename(outfile) : "[name].[ext]", asset: "assets/[name]-[hash].[ext]" },
+// a script bundle builds the entry under the output's name, and its workers (companions beside it, named by their file) in a second pass
+const bundle = (entrypoints: string[], entryName: string): Promise<Bun.BuildOutput> => Bun.build({
+  entrypoints,
+  naming: { entry: entryName, asset: "assets/[name]-[hash].[ext]" },
   ...(scripted ? { target: "bun" as const, outdir: dirname(resolve(outfile)) } : { compile: { target, outfile: resolve(outfile) } }),
   minify: flag("--minify"),
   sourcemap: flag("--sourcemap") ? "inline" : "none",
@@ -83,10 +88,18 @@ const result = await Bun.build({
     },
   ],
 });
-if (!result.success) {
-  for (const log of result.logs) console.error(String(log));
-  process.exit(1);
+// compiled: one pass, the workers are extra entries named flat; script: the entry under the output's name, then the workers named by their file
+const passes = scripted
+  ? [await bundle([resolve(entry)], basename(outfile)), ...(workerFiles.length > 0 ? [await bundle(workerFiles, "[name].[ext]")] : [])]
+  : [await bundle([resolve(entry), ...workerFiles], "[name].[ext]")];
+for (const pass of passes) {
+  if (!pass.success) {
+    for (const log of pass.logs) console.error(String(log));
+    process.exit(1);
+  }
 }
+// the passes can emit the same companion (libSQL's addon is in each): one manifest row per file
+const result = { outputs: [...new Map(passes.flatMap((pass) => pass.outputs).map((output) => [resolve(output.path), output])).values()] };
 if (scripted) {
   const root = dirname(resolve(outfile));
   const files = result.outputs.map(output => {

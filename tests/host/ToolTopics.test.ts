@@ -5,7 +5,7 @@ import { ASK_USER_QUESTION, BuiltinTool } from "@agent-harness/agent";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { MEMORY_SEARCH } from "@agent-harness/agent/tools/Memory";
 import { DELEGATE_TALK_TOOL_NAMES } from "@agent-harness/core/DelegateTalk";
-import { ISSUE_COMMENT, ISSUE_CREATE, ISSUE_LIST, ISSUE_UPDATE } from "@agent-harness/core/Issues";
+import { ISSUE_READ, ISSUE_WRITE } from "@agent-harness/core/Issues";
 import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
@@ -27,7 +27,7 @@ const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Agents, DELEGATE_TALK_TOOL_NAMES],
   [ToolTopic.Sessions, [SESSION_SEARCH, SESSION_READ]],
   [ToolTopic.Memory, [MEMORY_SEARCH, MEMORY_READ]],
-  [ToolTopic.Issues, [ISSUE_CREATE, ISSUE_UPDATE, ISSUE_LIST, ISSUE_COMMENT]],
+  [ToolTopic.Issues, [ISSUE_READ, ISSUE_WRITE]],
   [ToolTopic.Models, [MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL]],
   [ToolTopic.Prompts, [PROMPT_GET_TOOL, PROMPT_EDIT_TOOL]],
   [ToolTopic.UiPlugins, Object.values(UI_PLUGIN_TOOLS)],

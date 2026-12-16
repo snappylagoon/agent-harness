@@ -1,7 +1,7 @@
 import { BuiltinTool, HIGH_RISK_TOOLS, HookDecisionKind, HookEvent, HookKind, commandLinesOf, namesSecretPath } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionSettings } from "@agent-harness/agent";
-import { HARNESS_NAME, ISSUE_CREATE, IssueState } from "@agent-harness/core";
+import { HARNESS_NAME, ISSUE_WRITE, IssueState } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
 import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
@@ -17,7 +17,7 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
  * | Id | Event | Matcher | What it does |
  * |---|---|---|---|
  * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
- * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_create`; a lookup that fails blocks |
+ * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_write` (op `create`); a lookup that fails blocks |
  * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
  * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_install` |
  * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about unless the effective mode is Full access; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
@@ -37,7 +37,7 @@ export const BUILTIN_HOOK_IDS = Object.freeze({
 export type DelegationIssueLookup = { readonly project: boolean; readonly state: IssueState | null };
 export type DelegationIssueLookupFn = (sessionId: string, number: number) => Promise<DelegationIssueLookup>;
 
-const ISSUE_FIRST = `create the issue with ${ISSUE_CREATE}, then delegate with its number as \`issue\``;
+const ISSUE_FIRST = `create the issue with ${ISSUE_WRITE} (op create), then delegate with its number as \`issue\``;
 const blockIssue = (reason: string): { readonly decision: typeof HookDecisionKind.Block; readonly reason: string } => ({ decision: HookDecisionKind.Block, reason });
 
 /**

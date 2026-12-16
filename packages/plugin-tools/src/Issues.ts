@@ -11,7 +11,7 @@ import { issueTools } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, LookupUnit } from "@agent-harness/sessions";
 
 /**
- * What a plugins file says to mount the four issue tools (`issue_create`, `issue_update`, `issue_list`, `issue_comment`): an
+ * What a plugins file says to mount the two issue tools (`issue_read`, `issue_write`): an
  * agent files and moves the issues of its chat's task board (docs/ISSUES.md). The chat and its project are the session the call
  * runs in, the person is the caller of the call, the tenant is the `tenant` seam's (or the option); no call names one. An agent
  * lists the tools in `tools.enabled` to use them. Issue text is untrusted, so every text written and returned passes the secret
@@ -27,7 +27,7 @@ export const IssueToolOptionsSchema = z.strictObject({
   tenant: z.string().min(1).optional(),
   /** How long a tool waits for its answer, in seconds (10 by default). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`issue_create` ...). */
+  /** Put before each tool's registry id (`issue_read` ...). */
   prefix: z.string().optional(),
 });
 export type IssueToolOptions = z.input<typeof IssueToolOptionsSchema>;
@@ -45,7 +45,7 @@ function storageOf(ctx: Context): IStorageSeam {
   return seam as IStorageSeam;
 }
 
-/** Plugin `tools-issues`: the four issue tools, registered once. It reads the storage seam as it is at each call. */
+/** Plugin `tools-issues`: the two issue tools, registered once. It reads the storage seam as it is at each call. */
 export default definePlugin<IssueToolOptions>({
   name: "tools-issues",
   inject: ["tools"],

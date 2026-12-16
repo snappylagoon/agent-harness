@@ -52,14 +52,16 @@ REST routes are under `/api/v1/harness/issues` (`docs/specs/PROTOCOL_CATALOGUE.m
 
 ## Agent tools
 
-Four tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; the shipped orchestrator, builder and reviewer list them, the explorer does not. The names are the constants `ISSUE_CREATE`, `ISSUE_UPDATE`, `ISSUE_LIST` and `ISSUE_COMMENT` (`packages/core/src/Issues.ts`).
+Two tools, mounted by the `issues` plugin (`docs/PLUGINS.md`) and listed in an agent's `tools.enabled`; the shipped orchestrator, builder and reviewer list them, the explorer does not. The names are the constants `ISSUE_READ` and `ISSUE_WRITE`, and the `op` values are `IssueReadOp` and `IssueWriteOp` (`packages/core/src/Issues.ts`). Both tools run without a person's approval, as the four tools they replace did.
 
-| Tool | Arguments | Does |
-|---|---|---|
-| `issue_create` | `title`, `body?`, `labels?`, `parent?` (a number) | File an `open` issue on the chat's board |
-| `issue_update` | `number`, `state?`, `close_reason?`, `assignee?` (an agent name, null removes), `title?`, `body?` | Change an issue |
-| `issue_list` | `state?`, `assignee?`, `label?`, `limit?` | The chat's board |
-| `issue_comment` | `number`, `text` | Add a comment |
+| Tool | `op` | Arguments | Does |
+|---|---|---|---|
+| `issue_read` | `list` (default) | `state?`, `assignee?`, `label?`, `limit?` | The chat's board |
+| `issue_write` | `create` | `title`, `body?`, `labels?`, `parent?` (a number) | File an `open` issue on the chat's board |
+| `issue_write` | `update` | `number`, `state?`, `close_reason?`, `assignee?` (an agent name, null removes), `title?`, `body?` | Change an issue |
+| `issue_write` | `comment` | `number`, `text` | Add a comment |
+
+A call gives the `op` and only the arguments of that op. An argument of another op is refused (`invalid_input`). Reads and writes are two tools because access is set per tool.
 
 - The tenant, the person and the access policy are the host's and the call's, never an argument. The chat is the session the call runs in; its project is the chat's bound project, and a chat with no project is refused (`issue_invalid`). A delegate's session files on the root chat that started it and is the assignee of what it files. When the delegate's session carries the label `issue=N` (the issue it was started on) and the call gives no `parent`, the new issue is a sub-issue of issue N; an explicit `parent` wins, and a missing or unreadable issue means no parent. The Tasks pane of a delegate (the chat in front of the pane has a `parent_session_id`) offers a scope switch: **This agent** (default; the issue its `issue` label names and every issue below it, `subtreeOf`) and **Whole chat** (the root chat's board, read-only: no New task, no Move, no drag). A delegate without an issue label shows the whole chat read-only. A root chat and the project pane are unchanged (`features/board/DelegateTasksView.tsx`, decision `tasksScopeOf` in `Board.ts`). The author of every change is the calling agent.
 - Inputs are capped with `ISSUE_LIMITS`. A refusal is the call's error with the session code (`issue_not_found`, `issue_transition_invalid`, `issue_conflict`, `issue_invalid`, `project_forbidden`); anything unexpected is `<tool>_failed`, logged.

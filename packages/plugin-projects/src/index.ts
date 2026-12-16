@@ -29,6 +29,17 @@ export {
 export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
 export { BaseMissingError, recordedBase, resolveBase } from "./WorktreeBase";
 export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";
+export {
+  WORKTREE_COPY_MAX_BYTES,
+  WORKTREE_COPY_MAX_FILES,
+  WORKTREE_INCLUDE_FILE,
+  WORKTREE_INCLUDE_MAX_BYTES,
+  WORKTREE_INCLUDE_MAX_ENTRIES,
+  copyWorktreeInclude,
+  linkSharedDirectories,
+  parseWorktreeInclude,
+} from "./WorktreeInclude";
+export type { ICopyOptions, ICopyResult, ILinkResult, IParsedInclude } from "./WorktreeInclude";
 export { KeyedLock } from "./KeyedLock";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";

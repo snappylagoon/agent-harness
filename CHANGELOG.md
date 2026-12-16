@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added the method `projects.workspaces.setup_approve` (`POST /api/v1/harness/projects/{project_id}/workspaces/setup/approve`, scope `projects:write`, host `approveProjectWorkspaceSetup`, CLI `agha projects workspaces setup approve`). Changed `projects.workspaces.create`: each repo reports `setup: { state, command, hash }` (`none`, `approved`, `needs_approval`, `refused`) instead of `hook`; the backend never runs the command. The demo backend answers both.
+
 - `projects.workspaces.create` copies the gitignored files of the repo's `.worktreeinclude` into a new worktree, takes `shared_directories` (linked: junction on Windows, symlink elsewhere; CLI `--share`) and returns `warnings` per repo. Problems are warnings and never fail the create (docs/PROJECTS.md).
 
 - `projects.workspaces.create` pins the start of a new branch to a commit (base chain: explicit `base`, the default branch of the repo, `HEAD`), writes `branch.<name>.base` in the repo git config once, and returns `base` per repo. New refusal `base_missing` (`AiErrorCode.BaseMissing`) when no base resolves (docs/PROJECTS.md).

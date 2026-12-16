@@ -160,3 +160,4 @@ Plans, decision records, investigations and reports: what was decided, found or 
 A spec starts with a `Status:` line (proposed, decided, built, superseded) and the date or commit it was written against. When part of it is built, say which part and where the code departs from it, and move the how-it-works text into a page of `docs/`.
 
 - [Native browser implementation evidence](reports/2026-12-13-full-browser-native-implementation.md) - actual product G1b/G2-G6 proofs, App integration, combined verification and exact capability limits.
+- [Workspaces: one name, and show every git worktree](2026-12-16-workspaces-naming-and-detection.md) - plan: rename task folder to workspace in the UI, list external git worktrees read-only, new empty state.

@@ -41,8 +41,9 @@ const clip = (r: Rect): Rect => ({ x: Math.floor(r.x), y: Math.floor(r.y), width
 
 async function maskOff(page: Page, off: boolean): Promise<void> {
   // React owns the inline mask, so switching it off keeps it aside and puts the same value back
-  await page.evaluate((hide) => {
-    const box = document.querySelector<HTMLElement>("[data-slot=scroll-pages]")!;
+  // a script string, like the measuring script above: this file has no DOM types
+  await page.evaluate(`((hide) => {
+    const box = document.querySelector("[data-slot=scroll-pages]");
     if (hide) {
       box.dataset.keptMask = box.style.maskImage;
       box.style.setProperty("mask-image", "none");
@@ -52,7 +53,7 @@ async function maskOff(page: Page, off: boolean): Promise<void> {
       box.style.setProperty("-webkit-mask-image", box.dataset.keptMask ?? "");
       delete box.dataset.keptMask;
     }
-  }, off);
+  })(${JSON.stringify(off)})`);
 }
 
 async function check(page: Page, tab: string, shots: string | null): Promise<string[]> {

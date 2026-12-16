@@ -63,10 +63,10 @@ describe("a table inside ScrollPages", () => {
     await withLayout({ scrollHeight: 1000, clientHeight: 400, scrollTop: 300, header: 40 }, async () => {
       const box = render(list).container.querySelector<HTMLElement>("[data-slot=scroll-pages]")!;
       await waitFor(() => expect(box.style.maskImage).not.toBe(""));
-      const frame = box.closest("[data-slot=scroll-area]")!;
+      const frame = box.closest<HTMLElement>("[data-slot=scroll-area]")!;
       expect(box.parentElement).toBe(frame);
       expect(box.querySelector("[data-slot=scroll-area-scrollbar]")).toBeNull();
-      expect(frame.hasAttribute("style") && frame.style.maskImage !== "").toBe(false);
+      expect(frame.style.maskImage ?? "").toBe("");
     });
   });
 

@@ -3,7 +3,6 @@ import { ArrowUpRightIcon, BotIcon, ChevronRightIcon, Columns2Icon } from "lucid
 import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
-import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
@@ -18,9 +17,11 @@ import { openSessionsBeside } from "../layout/useDockKeys";
 import { notifyInfo } from "../../lib/Toast";
 import { openSession } from "../sessions/BackButton";
 import { useFlag } from "../settings/Flags";
+import { agentIconOf, ROLE_ICON, AgentRole } from "../layout/TabIcons";
+import { BlockBubble } from "./MessageBubble";
 import { MarkIcon } from "../subagents/StateBadge";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
-import { GroupKind, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, isFolder, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
+import { GroupKind, GroupLayout, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
 import type { Delegation, Member } from "../subagents/Rows";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
@@ -142,22 +143,8 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   }
   return (
     <div className="flex flex-col gap-2">
-      <CodeBlock size="sm">
-        <CodeBlockHeader>
-          <CodeBlockTitle>Input</CodeBlockTitle>
-        </CodeBlockHeader>
-        <CodeBlockContent wrap className="max-h-64">
-          {prompt}
-        </CodeBlockContent>
-      </CodeBlock>
-      <CodeBlock size="sm" variant={state === RowState.Failed ? "destructive" : "default"}>
-        <CodeBlockHeader>
-          <CodeBlockTitle>{state === RowState.Failed ? "Error" : "Output"}</CodeBlockTitle>
-        </CodeBlockHeader>
-        <CodeBlockContent wrap className="max-h-64">
-          {output === "" ? nothing : output}
-        </CodeBlockContent>
-      </CodeBlock>
+      <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} />
+      <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} />
       <span data-slot="subagent-detail" className="text-xs text-muted-foreground">
         {[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
       </span>
@@ -165,11 +152,35 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
-function ChildRow({ entry, item, open, setOpen }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void }): ReactNode {
+function ChildRow({ entry, item, open, setOpen, fixed = false }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; readonly fixed?: boolean }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
   const toggle = (): void => setOpen(!open);
+  if (fixed) {
+    // the single reporter: its title line and its content, always shown, nothing to expand
+    return (
+      <Trace data-slot="subagent-row" data-state={state} data-session={entry.sessionId ?? undefined}>
+        <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
+          <span className="flex min-w-0 flex-1 items-center gap-2">
+            <BotIcon aria-hidden className="size-3.5 shrink-0" />
+            <MarkIcon mark={mark} className={`size-3.5 shrink-0 ${state === RowState.Failed ? "text-destructive" : ""}`} />
+            <TraceTitle className={state === RowState.Working ? "shimmer" : undefined}>{title === "" ? "Untitled task" : title}</TraceTitle>
+          </span>
+          {entry.sessionId === null ? null : (
+            <button type="button" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(entry.sessionId as string)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
+              <ArrowUpRightIcon aria-hidden className="size-3.5" />
+            </button>
+          )}
+          {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
+          <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
+        </div>
+        <div className="flex flex-col gap-2 pt-2">
+          <ChildBody entry={entry} item={item} state={state} open />
+        </div>
+      </Trace>
+    );
+  }
   return (
     <Trace data-slot="subagent-row" data-state={state} data-session={entry.sessionId ?? undefined}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
@@ -216,8 +227,22 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
   if (entries.length === 0) {
     return null;
   }
-  if (!isFolder(kind, entries.length)) {
+  const layout = layoutOf(kind, entries.length);
+  if (layout === GroupLayout.Row) {
     return <>{states.map(row)}</>;
+  }
+  if (layout === GroupLayout.Captioned) {
+    // one sub-agent reported: no drawer. The same one-line summary as a static caption, then its row with the content shown
+    const only = states[0] as (typeof states)[number];
+    return (
+      <Trace data-slot="subagent-group" data-kind={kind} data-layout={layout}>
+        <TraceLine status={running ? "running" : undefined}>
+          <BotIcon aria-hidden className="size-4 shrink-0" />
+          <TraceTitle>{headerText(kind, summary)}</TraceTitle>
+        </TraceLine>
+        <ChildRow key={only.entry.key} entry={only.entry} item={only.item} open setOpen={() => undefined} fixed />
+      </Trace>
+    );
   }
   const header = (
     <TraceCollapsibleTrigger>

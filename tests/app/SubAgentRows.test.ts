@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import type { Part, ToolView } from "@agent-harness/app/feed/Reducer";
 import { Mark } from "@agent-harness/app/features/subagents/States";
-import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, headerText, isFolder, MIN_GROUP_SIZE, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
+import { GroupKind, RowState, agentLabel, currentTool, delegationsOf, detailLine, finalMessage, formatElapsed, GroupLayout, headerText, layoutOf, MIN_GROUP_SIZE, rowStateOf, summarise, timeOfDay, tokenLabel } from "@agent-harness/app/features/subagents/Rows";
 import type { Member } from "@agent-harness/app/features/subagents/Rows";
 
 const handle = (job: string, session: string, agent = "general-purpose") => `Started job ${job} for ${agent}. Its session is ${session}. It runs in the background and its result will arrive later in this conversation.`;
@@ -94,16 +94,21 @@ describe("the words", () => {
   ])("headerText %s", (kind, value, text) => expect(headerText(kind, value)).toBe(text));
 });
 
-describe("isFolder", () => {
-  test("the folder starts at MIN_GROUP_SIZE", () => expect(MIN_GROUP_SIZE).toBe(2));
+describe("layoutOf: one sub-agent or many", () => {
+  test("the drawer starts at MIN_GROUP_SIZE", () => expect(MIN_GROUP_SIZE).toBe(2));
 
   test.each([
-    [GroupKind.KickedOff, 0, false],
-    [GroupKind.KickedOff, 1, false],
-    [GroupKind.KickedOff, 2, true],
-    [GroupKind.KickedOff, 3, true],
-    [GroupKind.Reported, 1, true],
-  ])("%s with %i sub-agents: folder %s", (kind, count, folder) => expect(isFolder(kind, count)).toBe(folder));
+    [GroupKind.KickedOff, 0, GroupLayout.None],
+    [GroupKind.KickedOff, 1, GroupLayout.Row],
+    [GroupKind.KickedOff, 2, GroupLayout.Drawer],
+    [GroupKind.KickedOff, 3, GroupLayout.Drawer],
+    [GroupKind.Reported, 0, GroupLayout.None],
+    [GroupKind.Reported, 1, GroupLayout.Captioned],
+    [GroupKind.Reported, 2, GroupLayout.Drawer],
+  ])("%s with %i sub-agents: %s", (kind, count, layout) => expect(layoutOf(kind, count)).toBe(layout));
+
+  test("the caption of a single reporter keeps duration and tokens", () =>
+    expect(headerText(GroupKind.Reported, { total: 1, working: 0, done: 1, failed: 0, elapsedMs: 273_000, tokens: 2400 })).toBe("This agent reported · 1 done · 4m 33s · 2.4k tokens"));
 });
 
 describe("what a sub-agent shows", () => {

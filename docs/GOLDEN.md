@@ -207,6 +207,10 @@ bun run bench -- --arms=A0,A1 --n=5 --max-usd=2 [--models=<addr,addr>] [--tasks=
 - **Evidence gate.** A text the model reads (the system prompt, a tool description such as `bashDescription`, the meter line, a note's fixed text) changes only together with a report in `docs/specs/reports/`: `tests/guards/EvidenceGate.test.ts` compares each text's sha256 with its row in `tests/guards/evidence-gate.json` (rows are only added; a new hash must name a report that exists). It runs with `bun run test:guards`; the rule is in AGENTS.md, "Evidence gate".
 - **Dry run.** `bun run bench -- --fake --n=2 --report=<scratch path>` runs the whole loop on scripted outcomes: no host, no network, no credential. The pure parts and the dry run are tested by `bun test tests/golden/bench`.
 
+## Speech live proof (opt-in, outside the golden tiers)
+
+`tests/api/SpeechLive.test.ts` runs dictation with the real engine and the real pinned model on a public-domain sample. It is not in the manifest and the golden gate does not run it. It loads and skips unless `AGENT_HARNESS_LIVE_SPEECH_SAMPLE` names the WAV: `AGENT_HARNESS_LIVE_SPEECH_SAMPLE=<path to jfk.wav> bun test tests/api/SpeechLive.test.ts`. It downloads the model (about 46 MB, with consent) into a temp folder, the only network use. Result and finding: [the live proof report](specs/reports/2026-12-16-dictation-live-proof.md).
+
 ## Pending owner gates
 
 The swarm that built this had no credentials, so these have not been done:

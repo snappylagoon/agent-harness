@@ -52,7 +52,7 @@ const NOT_FOUND = [
   "session_not_found", "turn_not_found", "timeline_not_found", "message_not_found", "user_message_not_found", "request_not_found",
   "command_not_found", "ask_not_found", "feedback_not_found", "job_not_found", "memory_not_found", "memory_label_not_found", "tombstone_not_found", "session_type_not_found",
   "settings_version_not_found", "operation_run_not_found", "file_not_found", "marketplace_not_found", "mcp_server_not_found", "workspace_folder_not_found", "project_not_found", "project_repo_not_found", "worktree_not_found", "skill_not_found", "tool_not_found", "tool_group_not_found", "browser_profile_not_found", "agent_not_found", "prompt_not_found", "version_not_found",
-  "issue_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found",
+  "issue_not_found", "webhook_not_found", "inbound_hook_not_found", "terminal_not_found", "automation_script_not_found", "speech_session_not_found",
 ] as const;
 
 const FORBIDDEN = [
@@ -67,7 +67,7 @@ const CONFLICT = [
   "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
   "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged",
-  "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict",
+  "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict", "speech_session_busy",
 ] as const;
 
 const REFUSED = [
@@ -87,6 +87,7 @@ const REFUSED = [
   "version_kind_unsupported", "version_content_too_large",
   "issue_invalid", "webhook_url_invalid", "inbound_hook_invalid", "no_session",
   "terminal_cwd_invalid", "terminal_shell_not_found",
+  "speech_consent_required", "speech_model_missing",
   "tool_group_derived", "browser_profile_invalid_pattern",
 ] as const;
 
@@ -97,8 +98,8 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [415, ["file_unsupported"]],
   [429, ["queue_full", "limit_reached", "terminal_limit_reached"]],
   [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "models_not_configured", "commands_not_configured", "kind_not_implemented"]],
-  [502, ["mcp_connect_failed"]],
-  [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured"]],
+  [502, ["mcp_connect_failed", "speech_engine_failed", "speech_download_failed"]],
+  [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
 ];
 
 /** B: protocol codes. */
@@ -164,6 +165,7 @@ export const AI_ERROR_CODES = [
   "issue_conflict", "issue_invalid", "issue_not_found", "issue_transition_invalid",
   "webhook_not_found", "webhook_url_invalid", "inbound_hook_not_found", "inbound_hook_exists", "inbound_hook_invalid",
   "terminal_not_found", "terminal_not_shared", "terminal_cwd_invalid", "terminal_shell_not_found", "terminal_limit_reached", "terminal_input_too_large", "terminals_not_configured", "turn_changes_conflict",
+  "speech_not_available", "speech_consent_required", "speech_model_missing", "speech_engine_failed", "speech_session_busy", "speech_session_not_found", "speech_download_failed",
 ] as const;
 
 /** `AiCauseCategory`. */

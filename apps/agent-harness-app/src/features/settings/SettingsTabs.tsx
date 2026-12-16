@@ -19,6 +19,7 @@ import { PromptLibraryTab } from "./PromptLibraryTab";
 import { SETTINGS_TABS, builtinTabId } from "./SettingsNav";
 import type { SettingsOption } from "./SettingsNav";
 import { splitWarnings } from "./Settings";
+import { VoiceTab } from "./VoiceTab";
 import { WebhooksTab } from "./WebhooksTab";
 import { ToolsTab } from "./ToolsTab";
 
@@ -49,6 +50,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   projects: () => <ProjectsTab />,
   webhooks: () => <WebhooksTab />,
   files: (ctx) => (ctx.report === null ? null : <FilesAndEmbedding report={ctx.report} />),
+  voice: () => <VoiceTab />,
   experimental: (ctx) => <Experimental warnings={ctx.report === null ? null : splitWarnings(ctx.report.warnings).experimental} />,
 };
 

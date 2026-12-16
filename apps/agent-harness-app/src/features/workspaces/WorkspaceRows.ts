@@ -13,7 +13,7 @@ export interface WorkspaceStatusItem {
   readonly name: string;
   readonly repos: readonly {
     readonly name: string;
-    readonly dirty_count: number;
+    readonly dirtyCount: number;
     readonly ahead: number | null;
     readonly behind: number | null;
   }[];
@@ -60,7 +60,7 @@ export function workspaceRows(list: readonly WorkspaceListItem[], status: readon
           return {
             name: repo.name,
             branch: repo.branch,
-            dirty: git ? git.dirty_count > 0 : repo.dirty,
+            dirty: git ? git.dirtyCount > 0 : repo.dirty,
             ahead: git?.ahead ?? null,
             behind: git?.behind ?? null,
           };

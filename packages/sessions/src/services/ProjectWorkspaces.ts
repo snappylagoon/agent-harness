@@ -24,6 +24,7 @@ import {
   linkFolder,
   listWorktrees,
   removeWorktree,
+  WORKTREE_PATH_LIMIT_WINDOWS,
   runGit,
   sanitizeBranchName,
   unlinkFolder,
@@ -54,6 +55,10 @@ export type ProjectWorkspaceServiceOptions = {
   readonly projects: Pick<ProjectService, "load">;
   readonly clock?: Clock;
   readonly runGit?: GitRunner;
+  /** The platform the path limit and the remove retry follow; default the running one. */
+  readonly platform?: NodeJS.Platform;
+  /** A synchronous wait for the remove retry; default a real wait. */
+  readonly sleep?: (ms: number) => void;
   /** The hook dispatcher for `worktree_create` and `worktree_remove`; none: no event. */
   readonly hooks?: HookDispatcher | null;
   readonly hookRunner?: IWorktreeHookRunner | null;
@@ -110,13 +115,15 @@ export type WorkspaceState = {
 
 const NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/;
 
-/** A task folder name checked: not empty, no separator, no `..`, not a dot name. */
+/** The Windows device names, bare or with an extension, in any case: no file or folder may have one. */
+const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
+
+/** A task folder name checked: not empty, no separator, no `..`, not a dot name, no edge space, no Windows device name. */
 export function workspaceFolderName(name: string): string {
-  const trimmed = name.trim();
-  if (trimmed === "" || NAME_FORBIDDEN.test(trimmed) || trimmed.includes("..") || trimmed.startsWith(".") || trimmed.endsWith(".")) {
-    throw new SessionRefused(AiErrorCode.WorkspaceNameInvalid, `'${name}' is not a usable task folder name (no path separators or '..')`);
+  if (name.trim() === "" || name !== name.trim() || NAME_FORBIDDEN.test(name) || name.includes("..") || name.startsWith(".") || name.endsWith(".") || WINDOWS_DEVICE_NAME.test(name)) {
+    throw new SessionRefused(AiErrorCode.WorkspaceNameInvalid, `'${name}' is not a usable task folder name (no path separators, '..', edge spaces or Windows device names)`);
   }
-  return trimmed;
+  return name;
 }
 
 /** The error of a failed repo with the repo name in its message; the class and the code stay. */
@@ -135,12 +142,14 @@ function namedFailure(error: unknown, repo: string): unknown {
 export class ProjectWorkspaceService {
   private readonly clock: Clock;
   private readonly git: GitRunner;
+  private readonly platform: NodeJS.Platform;
   private readonly folderLock = new KeyedLock();
   private readonly repoLock = new KeyedLock();
 
   constructor(private readonly options: ProjectWorkspaceServiceOptions) {
     this.clock = options.clock ?? systemClock;
     this.git = options.runGit ?? runGit;
+    this.platform = options.platform ?? process.platform;
   }
 
   /** Resolve the authorized Git repository before a trusted caller reserves or creates a workspace. */
@@ -162,6 +171,7 @@ export class ProjectWorkspaceService {
     const chosen = this.pick(project, all, input.repos);
     const branch = sanitizeBranchName(input.branch ?? name);
     const root = this.folderOf(project, name);
+    this.checkPathLength(root, chosen);
     const folderMade = !existsSync(root);
     mkdirSync(root, { recursive: true });
     const results: WorkspaceRepoResult[] = [];
@@ -181,6 +191,18 @@ export class ProjectWorkspaceService {
       }
     }
     return { name, path: root, repos: results };
+  }
+
+  /** On Windows a worktree path over the limit is refused before anything is made. Folder links are not checked. */
+  private checkPathLength(root: string, chosen: readonly ProjectRepo[]): void {
+    if (this.platform !== "win32") return;
+    for (const repo of chosen) {
+      if (repo.kind !== ProjectRepoKind.Git) continue;
+      const dest = join(root, repo.name);
+      if (dest.length > WORKTREE_PATH_LIMIT_WINDOWS) {
+        throw new SessionRefused(AiErrorCode.PathTooLong, `The worktree path '${dest}' is ${dest.length} characters long; the limit on Windows is ${WORKTREE_PATH_LIMIT_WINDOWS}. Use a shorter task folder name or a shorter project folder.`);
+      }
+    }
   }
 
   async list(caller: AiCaller, projectId: string): Promise<readonly WorkspaceState[]> {
@@ -230,7 +252,7 @@ export class ProjectWorkspaceService {
       const dest = join(root, repo.name);
       if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
         const branch = state.repos.find((one) => one.name === repo.name)?.branch ?? null;
-        await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git));
+        await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git, { platform: this.platform, sleep: this.options.sleep }));
         this.emit("remove", project, repo, branch, dest);
       } else {
         unlinkFolder(dest);
@@ -338,7 +360,7 @@ export class ProjectWorkspaceService {
 
   private async undoWorktree(project: Project, repo: ProjectRepo, branch: string | null, dest: string, emitted: boolean): Promise<void> {
     try {
-      await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git));
+      await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git, { platform: this.platform, sleep: this.options.sleep }));
       if (emitted) this.emit("remove", project, repo, branch, dest);
     } catch {
       // best effort

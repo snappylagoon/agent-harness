@@ -70,6 +70,8 @@ export const keys = {
     agentHistory: (sessionId: string) => ["sessions", "agent", sessionId, "history"] as const,
     /** What each turn changed in the working folder (`sessions.turn_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
     turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,
+    /** What the branch of each repo of the task folder changed since its base (`sessions.branch_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
+    branchChanges: (sessionId: string) => ["sessions", "branch_changes", sessionId] as const,
     transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
     /** The chat's whole thread of a timeline (`null`: the active one), every page of `sessions.transcript`: its own key, the sub-agent rows read the first page of the same session under `transcript`. */
     thread: (sessionId: string, timelineId: string | null) => ["sessions", "thread", sessionId, timelineId] as const,

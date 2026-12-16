@@ -10,6 +10,10 @@ import { AppLocalization } from "@agent-harness/app/features/localization/AppLoc
 // installed happy-dom (a static `export * from` is evaluated before it).
 const rtl = await import("@testing-library/react");
 const { resetBoxes } = await import("@agent-harness/app/modules/ComposerApi");
+const { pinFlagDefault } = await import("@agent-harness/app/features/settings/Flags");
+
+// The app opens the CodeMirror message box by default. Most component tests drive the plain text box, so they start with it; the files about the CodeMirror box set the flag themselves.
+pinFlagDefault("composerCodemirror", false);
 
 export { setOnScreen } from "./DomRegister";
 // A route resolves its session, then loads a lazy chunk; a cold chunk takes longer than the library's 1 s default (and than 4 s) on a busy machine.

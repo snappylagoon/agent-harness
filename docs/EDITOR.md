@@ -1,6 +1,6 @@
 # The editor core and the CodeMirror message box
 
-Status: experiment. The chat message box is a textarea by default. A switch in Settings, Experimental, "CodeMirror message box" (the flag `composerCodemirror`, kept in the browser storage of the window), turns the box into a CodeMirror editor. The editor core is built to be reused: a future file editor starts with markdown files.
+Status: built, and the default of the chat message box (2026-12-16). The box is a CodeMirror editor. The switch "CodeMirror message box" (the flag `composerCodemirror`, kept in the browser storage of the window; its default is on) turns it off, and the box is the plain textarea again. The component tests start with the switch off (`pinFlagDefault` in `tests/app/Dom.ts`); the files about the CodeMirror box set it themselves. Not tried by hand yet: a real IME, touch and a screen reader. The editor core is built to be reused: a future file editor starts with markdown files.
 
 ## Parts
 

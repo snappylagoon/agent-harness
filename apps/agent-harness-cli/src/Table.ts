@@ -21,6 +21,7 @@ import { SEARCH_COMMANDS } from "./commands/Search";
 import { SKILL_COMMANDS } from "./commands/Skills";
 import { TOOL_COMMANDS } from "./commands/Tools";
 import { TOOL_GROUP_COMMANDS } from "./commands/ToolGroups";
+import { BROWSER_PROFILE_COMMANDS } from "./commands/BrowserProfiles";
 import { TRACE_COMMANDS } from "./commands/Trace";
 import { TURN_CHANGES_COMMANDS } from "./commands/TurnChanges";
 import { TURN_COMMANDS } from "./commands/Turns";
@@ -69,6 +70,7 @@ export const COMMANDS: readonly Command[] = [
   ...SKILL_COMMANDS,
   ...TOOL_COMMANDS,
   ...TOOL_GROUP_COMMANDS,
+  ...BROWSER_PROFILE_COMMANDS,
   ...TRACE_COMMANDS,
   ...TURN_COMMANDS,
   ...TURN_CHANGES_COMMANDS,

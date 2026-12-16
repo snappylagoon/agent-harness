@@ -4,6 +4,7 @@ import { join, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { devAwsEnv, modelSource } from "./ModelSource";
+import { gitBuildId } from "../../agent-harness-api/src/Version";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
@@ -20,9 +21,12 @@ async function run(step: string, program: string, args: string[], compilerSource
 }
 const hash = (path: string) => createHash("sha256").update(readFileSync(path)).digest("hex");
 const asset = (path: string) => ({ path: path.replaceAll("\\", "/"), digest: hash(join(stage, path)), bytes: Bun.file(join(stage, path)).size });
+// ONE build id for the driver and the engine, read once before either is built: each BuildSidecar run reading git itself could see another sha or another dirty flag
+// in the seconds between them and fail the closure check below (managed_build_identity_changed).
+const buildId = gitBuildId(root);
 for (const [role, entry] of [["driver", "scripts/selfedit/DesktopControllerEntry.ts"], ["engine", "apps/agent-harness-api/src/ManagedDesktopEntry.ts"]] as const) {
   mkdirSync(join(stage, role));
-  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify"], undefined, role === "engine" ? devAwsEnv(process.env) : {});
+  await run(`bundle ${role}`, process.execPath, ["--no-install", "--no-env-file", join(root, "scripts/BuildSidecar.ts"), join(root, entry), join(stage, role, `${role}.js`), "--script", "--minify", "--build-id", buildId], undefined, role === "engine" ? devAwsEnv(process.env) : {});
 }
 // The engine runs with a cleared environment, so the model files are chosen here, at build time (ModelSource.ts, docs/MODELS.md, "Profiles"):
 // AGENT_HARNESS_MODEL_LABS / AGENT_HARNESS_MODEL_PROVIDERS, or AGENT_HARNESS_MODEL_PROFILE=<name> for config/profiles/<name>/, replace the shipped copies in config/.

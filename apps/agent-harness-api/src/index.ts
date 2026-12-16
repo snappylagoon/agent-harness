@@ -20,7 +20,7 @@ export { DEFAULT_WS_OPTIONS } from "./Ws";
 export { WS_START, wsRoute, wsStep } from "./WsConnection";
 export type { WsConn, WsConnEvent, WsRoute } from "./WsConnection";
 export type { WsOptions } from "./Ws";
-export { SERVER_VERSION, UNKNOWN_BUILD_ID, buildId, formatBuildId, gitBuildId } from "./Version";
+export { SERVER_VERSION, UNKNOWN_BUILD_ID, buildId, formatBuildId, gitBuildId, givenBuildId } from "./Version";
 export { localTransport } from "./Local";
 export type { LocalTransport } from "./Local";
 export { Lines } from "./Context";

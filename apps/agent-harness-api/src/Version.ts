@@ -31,6 +31,12 @@ export function gitBuildId(cwd: string): string {
   return formatBuildId(sha, (git("status", "--porcelain") ?? "").trim() !== "");
 }
 
+/** A build id given on the command line (`--build-id`): a full sha, optionally `-dirty`, or `unknown`; anything else is refused. */
+export function givenBuildId(value: string): string {
+  if (!/^(?:[0-9a-f]{40}(?:-dirty)?|unknown)$/.test(value)) throw new Error("build_id_invalid");
+  return value;
+}
+
 let cached: string | undefined;
 
 /** The id of this build: the build-time constant of a compiled program, else computed once from git in the repository root. */

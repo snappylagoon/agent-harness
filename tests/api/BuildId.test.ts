@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { UNKNOWN_BUILD_ID, buildId, formatBuildId, gitBuildId } from "@agent-harness/api";
+import { UNKNOWN_BUILD_ID, buildId, formatBuildId, gitBuildId, givenBuildId } from "@agent-harness/api";
 
 import { call, cleanup, startServer } from "./Support";
 import type { Running } from "./Support";
@@ -23,6 +23,11 @@ describe("formatBuildId", () => {
   test.each(table)("%s", (_label, sha, dirty, expected) => {
     expect(formatBuildId(sha, dirty)).toBe(expected);
   });
+});
+
+describe("givenBuildId (--build-id of BuildSidecar: one id for the driver and the engine)", () => {
+  test.each([[SHA], [`${SHA}-dirty`], [UNKNOWN_BUILD_ID]])("%s is taken as given", (value) => expect(givenBuildId(value)).toBe(value));
+  test.each([["short sha", "a3594218"], ["upper case", SHA.toUpperCase()], ["empty", ""], ["a path", "../x"], ["a suffix", `${SHA}-wip`]])("%s is refused", (_label, value) => expect(() => givenBuildId(value)).toThrow("build_id_invalid"));
 });
 
 test("outside a git work tree the id is unknown, without throwing", () => {

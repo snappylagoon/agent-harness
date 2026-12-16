@@ -10,18 +10,25 @@ import { UI_LIMITS, uiEntryProblems, uiSchemaProblems } from "./Ui";
 
 const str = z.string();
 
-/** The tools the agent authors a plugin with (the names are the wire strings; `mcpToolName` of the kernel is not involved, they are builtin tools). */
+/**
+ * The two tools the agent authors a plugin with (the names are the wire strings; `mcpToolName` of the kernel is not involved, they are builtin tools).
+ * `ui_plugin_read` reads and asks no one; `ui_plugin_write` changes something and a person approves every call. Each takes an `op`.
+ */
 export const UI_PLUGIN_TOOLS = {
-  scaffold: "ui_plugin_scaffold",
-  validate: "ui_plugin_validate",
-  install: "ui_plugin_install",
-  list: "ui_plugin_list",
-  disable: "ui_plugin_disable",
-  restore: "ui_plugin_restore",
-  preview: "ui_plugin_preview",
-  docs: "ui_plugin_docs",
+  read: "ui_plugin_read",
+  write: "ui_plugin_write",
 } as const;
 export type UiPluginTool = (typeof UI_PLUGIN_TOOLS)[keyof typeof UI_PLUGIN_TOOLS];
+
+/** The `op` values of `ui_plugin_read`. */
+export const UiPluginReadOp = { Docs: "docs", List: "list", Validate: "validate" } as const;
+export type UiPluginReadOp = (typeof UiPluginReadOp)[keyof typeof UiPluginReadOp];
+export const UI_PLUGIN_READ_OPS = Object.values(UiPluginReadOp) as [UiPluginReadOp, ...UiPluginReadOp[]];
+
+/** The `op` values of `ui_plugin_write`. */
+export const UiPluginWriteOp = { Scaffold: "scaffold", Install: "install", Disable: "disable", Restore: "restore", Preview: "preview" } as const;
+export type UiPluginWriteOp = (typeof UiPluginWriteOp)[keyof typeof UiPluginWriteOp];
+export const UI_PLUGIN_WRITE_OPS = Object.values(UiPluginWriteOp) as [UiPluginWriteOp, ...UiPluginWriteOp[]];
 
 /** The statuses of an installed plugin. The host owns them (a `.status` file in the plugin folder). */
 export const UiPluginStatus = { Preview: "preview", Active: "active", Disabled: "disabled", Failed: "failed" } as const;
@@ -262,7 +269,7 @@ export const UiPluginValidateResult = z.object({
 });
 export type UiPluginValidateResult = z.infer<typeof UiPluginValidateResult>;
 
-/** The result of `ui_plugin_preview` (mode B, source preview): where to open it, what runs, where the logs are. */
+/** The result of `ui_plugin_write` op `preview` (mode B, source preview): where to open it, what runs, where the logs are. */
 export const UiPluginPreviewResult = z.object({
   url: str,
   api_url: str,

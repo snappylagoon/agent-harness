@@ -4,7 +4,7 @@ import { AiPermissionMode, aiPermissionSettingsEffectiveMode, type AiPermissionS
 import { HARNESS_NAME, ISSUE_CREATE, IssueState } from "@agent-harness/core";
 import { countFound, scrubPatterns } from "@agent-harness/plugin-secrets";
 import { UI_PLUGINS_DIR_ENV } from "@agent-harness/plugin-ui/Store";
-import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
+import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agent-harness/protocol/wire";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
@@ -18,8 +18,8 @@ import { CATALOG_DELEGATE_PREFIX } from "./BoundAgent";
  * |---|---|---|---|
  * | `builtin:secret_path_guard` | `pre_tool_use` | the shell tools (`HIGH_RISK_TOOLS.shell`) | a command that names a place of secrets (`.env`, a key, `.ssh`) is asked about: a person decides, whatever the mode, a folder given with full access or a standing approval; no model judges it |
  * | `builtin:issue_before_delegation` | `pre_tool_use` | the catalog delegates of a project chat (`agent_*`) | a delegation with no `issue` that is open in the chat's project is blocked, the reason says to create it with `issue_create`; a lookup that fails blocks |
- * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
- * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_install` |
+ * | `builtin:ui_install_gate` | `pre_tool_use` | `ui_plugin_write` op `install` | installing a UI plugin is always asked about, naming the plugin and version: a person decides, whatever the mode (`full_access`, `bypass_permissions`, autonomous), Auto decide (`auto`) or a standing approval; no model judges it |
+ * | `builtin:ui_protected_paths` | `pre_tool_use` | the file tools that write, the shell tools and `ui_plugin_write` op `scaffold` | a call that writes into the live plugins folder (`AGENT_HARNESS_UI_PLUGINS_DIR`, or any `ui-plugins` folder) is blocked: the agent authors in a workspace folder and installs through `ui_plugin_write` op `install` |
  * | `builtin:protected_paths` | `pre_tool_use` | the file tools that write and the shell tools | a call that names a protected path (`PROTECTED_PATHS`: the permission, scope and hook code, the guards, golden manifests, shipped agents, CI, auth, secrets and sidecar launch code) is asked about unless the effective mode is Full access; a call that names the main checkout (`AGENT_HARNESS_MAIN_CHECKOUT`) is blocked |
  * | `builtin:secret_scrub` | `post_tool_use` | every tool | what looks like a secret in a result (`scrubPatterns`) is replaced by `[secret:detected:<kind>]` before the model reads it |
  */
@@ -111,7 +111,7 @@ export function scrubbedResult(response: unknown): { readonly text: string; read
  * The `ask` of the UI install gate, naming the plugin and its version (from the call's inline files or, best effort, the manifest in its `path`).
  * Why only a person can satisfy it (verified in the agent's `Approval.ts`): a hook's `ask` marks the call `forced`, and a forced call skips the allow
  * verdict of every mode (`bypass_permissions`, autonomous, Auto decide (`auto`)), the decision model's check and a standing approval, and goes to the
- * approval route. `PermissionSafety.test.ts` proves it with `ui_plugin_install`.
+ * approval route. `PermissionSafety.test.ts` proves it with `ui_plugin_write` op `install`.
  */
 export function uiInstallDecision(input: unknown): { readonly decision: typeof HookDecisionKind.Ask; readonly reason: string } {
   const given = typeof input === "object" && input !== null ? (input as Record<string, unknown>) : {};
@@ -162,17 +162,20 @@ const touchesFolder = (text: string, folder: string | null): boolean => {
 
 /**
  * The block of the protected-paths hook, or null to allow: a call whose target is the live plugins folder (or any path with a `ui-plugins` segment).
- * A file tool and `ui_plugin_scaffold` are judged by their path inputs, a shell tool by its command text and `cwd`.
+ * A file tool and `ui_plugin_write` op `scaffold` are judged by their path inputs, a shell tool by its command text and `cwd`.
  * Honest limit (plan 6.7): bash is not a sandbox. A command can build the path at run time (a variable, a glob, a script it wrote first) and
  * slip past a text match. The real protection is that nothing in the folder is served unless its integrity hash (written by the installer after the
  * validator and the person's approval) still matches, so a file written around the installer fails at load.
  */
 export function uiProtectedPathDecision(input: { readonly toolName: string; readonly toolInput: unknown; readonly folder: string | null }): { readonly decision: typeof HookDecisionKind.Block; readonly reason: string } | null {
   const record = typeof input.toolInput === "object" && input.toolInput !== null && !Array.isArray(input.toolInput) ? (input.toolInput as Record<string, unknown>) : {};
-  const writing = input.toolName === UI_PLUGIN_TOOLS.scaffold || WRITING_FILE_TOOLS.includes(input.toolName);
+  if (input.toolName === UI_PLUGIN_TOOLS.write && record["op"] !== UiPluginWriteOp.Scaffold) {
+    return null;
+  }
+  const writing = input.toolName === UI_PLUGIN_TOOLS.write || WRITING_FILE_TOOLS.includes(input.toolName);
   const hit = Object.entries(record).some(([key, value]) => (PATH_INPUT_KEYS.has(key) || (!writing && COMMAND_INPUT_KEYS.has(key))) && stringsIn(value).some((text) => touchesFolder(text, input.folder)));
   return hit
-    ? { decision: HookDecisionKind.Block, reason: `the live UI plugins folder is not written to directly: author the plugin in a workspace folder (${UI_PLUGIN_TOOLS.scaffold}), then install it with ${UI_PLUGIN_TOOLS.install}` }
+    ? { decision: HookDecisionKind.Block, reason: `the live UI plugins folder is not written to directly: author the plugin in a workspace folder (${UI_PLUGIN_TOOLS.write} op ${UiPluginWriteOp.Scaffold}), then install it with ${UI_PLUGIN_TOOLS.write} op ${UiPluginWriteOp.Install}` }
     : null;
 }
 
@@ -308,15 +311,18 @@ export const BUILTIN_HOOKS: readonly HookInput[] = [
     id: BUILTIN_HOOK_IDS.UiInstallGate,
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
-    matcher: UI_PLUGIN_TOOLS.install,
+    matcher: UI_PLUGIN_TOOLS.write,
     builtin: true,
-    handler: (payload) => uiInstallDecision((payload as { tool_input?: unknown }).tool_input),
+    handler: (payload) => {
+      const given = (payload as { tool_input?: unknown }).tool_input;
+      return typeof given === "object" && given !== null && (given as Record<string, unknown>)["op"] === UiPluginWriteOp.Install ? uiInstallDecision(given) : undefined;
+    },
   },
   {
     id: BUILTIN_HOOK_IDS.UiProtectedPaths,
     event: HookEvent.PreToolUse,
     kind: HookKind.Gate,
-    matcher: [...HIGH_RISK_TOOLS.shell, ...WRITING_FILE_TOOLS, UI_PLUGIN_TOOLS.scaffold],
+    matcher: [...HIGH_RISK_TOOLS.shell, ...WRITING_FILE_TOOLS, UI_PLUGIN_TOOLS.write],
     builtin: true,
     handler: (payload) => {
       const p = payload as { tool_name?: string; tool_input?: unknown };

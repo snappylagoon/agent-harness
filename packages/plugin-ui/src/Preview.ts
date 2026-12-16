@@ -5,13 +5,13 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join, resolve } from "node:path";
 
-import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
+import { UI_PLUGIN_MANIFEST_FILE, UI_PLUGIN_TOOLS, UiPluginWriteOp } from "@agent-harness/protocol/wire";
 import type { UiPluginPreviewResult } from "@agent-harness/protocol/wire";
 
 import { UI_PLUGINS_DIR_ENV } from "./Store";
 
 /*
- * Source preview, mode B of `ui_plugin_preview` (docs/specs/UI_PLUGINS_PLAN.md, 6.2, 6.3): the agent edited the app's source (or a manifest plugin) in a
+ * Source preview, mode B of `ui_plugin_write` op `preview` (docs/specs/UI_PLUGINS_PLAN.md, 6.2, 6.3): the agent edited the app's source (or a manifest plugin) in a
  * worktree and wants to see it, without touching the running app or the person's data.
  *
  * Facts (the docs page of the tools subtask restates them):
@@ -22,7 +22,7 @@ import { UI_PLUGINS_DIR_ENV } from "./Store";
  *   `AGENT_HARNESS_PLUGINS` = a copy of `config/plugins.desktop.yaml` in the temp folder and `AGENT_HARNESS_UI_PLUGINS_DIR` = `<tmp>/.../ui-plugins` holding a copy
  *   of the plugin folder `folder`. The engine's real port is read from its log line `{"event":"listening",...}`.
  * - result: `http://localhost:<port>/?api=<engine url>&token=<token>` and the log paths. Browser mode loads NO modules: a module is previewed in the desktop app
- *   with `ui_plugin_install` status `preview`; this mode proves the app source, the manifest plugins and the data-dir isolation.
+ *   with `ui_plugin_write` op `install` status `preview`; this mode proves the app source, the manifest plugins and the data-dir isolation.
  * - every wait has a timeout; a step that hangs writes `STALE: <step>` into the logs and fails the start.
  * - cleanup is mandatory: on a failed start, a timeout, `action: "stop"` and process exit only the processes THIS run started are killed (Windows: `taskkill /T /F <pid>`,
  *   others the process group) and the temp folder is removed. A registry of running previews serves `stop`.
@@ -35,7 +35,7 @@ const DEV_PORT_VARIABLE = "AGENT_HARNESS_DEV_PORT";
 const DEFAULT_TIMEOUT_MS = 90_000;
 const POLL_MS = 250;
 const NOT_A_MODULE_NOTE =
-  "Browser mode loads no UI modules: a module plugin is previewed in the desktop app with ui_plugin_install status preview. This preview shows the app source and manifest plugins on an isolated engine; the person merges the branch to ship app changes.";
+  "Browser mode loads no UI modules: a module plugin is previewed in the desktop app with ui_plugin_write op install status preview. This preview shows the app source and manifest plugins on an isolated engine; the person merges the branch to ship app changes.";
 
 export interface IProcessSpec {
   readonly name: string;
@@ -193,7 +193,7 @@ export async function startPreview(options: IPreviewOptions, deps: IPreviewDeps)
       port,
       log_paths: [viteLog, engineLog],
       processes: started.map((one) => one.name),
-      next_step: `Open the url in a browser. ${NOT_A_MODULE_NOTE} Stop it with ${UI_PLUGIN_TOOLS.preview} action "stop".`,
+      next_step: `Open the url in a browser. ${NOT_A_MODULE_NOTE} Stop it with ${UI_PLUGIN_TOOLS.write} op "${UiPluginWriteOp.Preview}" action "stop".`,
     };
     const preview: IRunningPreview = { id, result, processes: started, tempDir };
     running.set(id, preview);
@@ -282,9 +282,6 @@ const hookExit = (): void => {
 
 // ── the tool ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface IPreviewToolContext {
-  readonly tools: { register: (name: string, spec: Record<string, unknown>) => unknown };
-}
 export interface IRegisterPreviewOptions {
   /** The worktree used when the input names no `workspace` (default: the current folder). */
   readonly workspace?: string;
@@ -293,44 +290,30 @@ export interface IRegisterPreviewOptions {
 
 const text = (input: Readonly<Record<string, unknown>>, key: string): string => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
-/** Register `ui_plugin_preview`. It spawns processes, so its access is `write` (a person approves every call, and the install gate does not apply to it). */
-export function registerPreviewTool(ctx: IPreviewToolContext, options: IRegisterPreviewOptions = {}): void {
+/**
+ * The handler of `ui_plugin_write` op `preview`. The op spawns processes, so the tool's access is `write` (a person approves every call, and the install gate does not apply to it).
+ * Inputs: `target` (`app`), `folder`, `workspace`, `action` (`start` or `stop`).
+ */
+export function previewHandler(options: IRegisterPreviewOptions = {}): (input: Readonly<Record<string, unknown>>) => Promise<string> {
   const deps = options.deps ?? realDeps;
-  ctx.tools.register(UI_PLUGIN_TOOLS.preview, {
-    description:
-      "Preview app source or a manifest plugin in a browser: starts the Vite dev server of a worktree and a second, isolated engine (own temp data folder, own token) that mounts " +
-      "`folder`, and returns the url. Browser mode loads no UI modules: preview a module plugin in the desktop app with ui_plugin_install status preview. " +
-      'Every wait has a timeout and what it started is killed on failure; `action: "stop"` kills it. A person approves every call.',
-    access: "write",
-    inputSchema: {
-      type: "object",
-      properties: {
-        target: { type: "string", enum: ["app"], description: "`app`: the app source in a worktree." },
-        folder: { type: "string", description: "Absolute path of the plugin folder (with ui.plugin.json) to mount. Not needed for `stop`." },
-        workspace: { type: "string", description: "Absolute path of the worktree with apps/ and config/ (default: the current folder)." },
-        action: { type: "string", enum: ["start", "stop"], description: "`start` (default) or `stop` every preview this engine started." },
-      },
-      required: ["target"],
-    },
-    handler: async (input: Readonly<Record<string, unknown>>) => {
-      if (text(input, "target") !== "app") {
-        throw new Error('target is "app"');
+  return async (input) => {
+    if (text(input, "target") !== "app") {
+      throw new Error('target is "app"');
+    }
+    if (text(input, "action") === "stop") {
+      const all = runningPreviews();
+      for (const one of all) {
+        stopPreview(one, deps);
       }
-      if (text(input, "action") === "stop") {
-        const all = runningPreviews();
-        for (const one of all) {
-          stopPreview(one, deps);
-        }
-        return `Stopped ${all.length} preview(s): ${all.flatMap((one) => one.result.processes).join(", ") || "none was running"}.`;
-      }
-      const folder = text(input, "folder");
-      if (!isAbsolute(folder)) {
-        throw new Error("`folder` is the absolute path of the plugin folder");
-      }
-      const given = text(input, "workspace");
-      hookExit();
-      const preview = await startPreview({ workspace: given === "" ? (options.workspace ?? process.cwd()) : given, folder }, deps);
-      return JSON.stringify(preview.result, null, 2);
-    },
-  });
+      return `Stopped ${all.length} preview(s): ${all.flatMap((one) => one.result.processes).join(", ") || "none was running"}.`;
+    }
+    const folder = text(input, "folder");
+    if (!isAbsolute(folder)) {
+      throw new Error("`folder` is the absolute path of the plugin folder");
+    }
+    const given = text(input, "workspace");
+    hookExit();
+    const preview = await startPreview({ workspace: given === "" ? (options.workspace ?? process.cwd()) : given, folder }, deps);
+    return JSON.stringify(preview.result, null, 2);
+  };
 }

@@ -97,14 +97,15 @@ export const keys = {
     get: (fileId: string) => ["files", "get", fileId] as const,
     units: (fileId: string, from: number) => ["files", "units", fileId, from] as const,
     /** The project file explorer (`files.tree`): the roots of a project, one folder level of it, and the prefix of both (a refresh invalidates it). */
+    // a session bound to a task folder sees other roots than the project: its id is in the key (null: none), so the two never share an entry
     treeOf: (projectId: string) => ["files", "tree", projectId] as const,
-    roots: (projectId: string) => ["files", "tree", projectId, "roots"] as const,
-    folder: (projectId: string, path: string) => ["files", "tree", projectId, "folder", path] as const,
+    roots: (projectId: string, sessionId: string | null = null) => ["files", "tree", projectId, "roots", sessionId] as const,
+    folder: (projectId: string, path: string, sessionId: string | null = null) => ["files", "tree", projectId, "folder", sessionId, path] as const,
     /** The composer's `@` search (`files.find`): the raw result of one query in one session, for one kind (null: both). Always fetched fresh (staleTime 0). */
     find: (sessionId: string, kind: "file" | "folder" | null, query: string) => ["files", "find", sessionId, kind, query] as const,
     /** The file viewer (`files.view`): the text of one file of a project, and the prefix of all of a project's (a refresh invalidates it). */
     viewOf: (projectId: string) => ["files", "view", projectId] as const,
-    view: (projectId: string, path: string) => ["files", "view", projectId, path] as const,
+    view: (projectId: string, path: string, sessionId: string | null = null) => ["files", "view", projectId, sessionId, path] as const,
   },
   memory: {
     all: ["memory"] as const,

@@ -3,9 +3,11 @@ import type { Script } from "@agent-harness/client-sdk/testing";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 
 // `files.tree`, `files.view` and `files.find` in the demo world: one level of an invented folder under the project's own root and under each of its repos, as the host serves it (the project root first, then the repos, with no `path`,
-// else the entries of a folder, folders first). No disk is read. Every root shows the same small project; the `locked` folder is refused
+// else the entries of a folder, folders first). With a session id and a project id together, a session bound to a task folder gets that folder's worktrees as roots
+// (each with its branch, and the answer names the task folder); when the folder is gone the roots are empty and the answer says it is missing (`taskFolder`). No disk is read. Every root shows the same small project; the `locked` folder is refused
 // `path_not_granted`, so the explorer's failure row can be seen. A session has no granted folders here, so its roots are empty.
 
+type Root = { name: string; path: string; kind: string; branch?: string | null };
 type Node = { readonly name: string; readonly children?: readonly Node[] };
 
 const dir = (name: string, ...children: Node[]): Node => ({ name, children });
@@ -32,7 +34,7 @@ const LARGE_LIMIT = 1_000_000;
 export const DEMO_LOCKED_FOLDER = LOCKED;
 
 /** As the host: the repos first (the project's target folders), then the project's own folder unless a repo is that folder. */
-const rootsOf = ({ root, repos }: DemoFolders): { name: string; path: string; kind: string }[] => [
+const rootsOf = ({ root, repos }: DemoFolders): Root[] => [
   ...repos.map((repo) => ({ name: repo.name, path: repo.path, kind: "repo" })),
   ...(repos.some((repo) => split(repo.path).join("/").toLowerCase() === split(root).join("/").toLowerCase()) ? [] : [{ name: split(root).at(-1) ?? root, path: root, kind: "project" }]),
 ];
@@ -101,14 +103,29 @@ const matchRank = (item: Found, needle: string): number => {
 
 type DemoFolders = { readonly root: string; readonly repos: readonly { name: string; path: string }[] };
 
+/** The task folder a demo session is bound to; `repos` is null when the folder is gone. */
+export type DemoTaskFolder = { readonly name: string; readonly repos: readonly { name: string; path: string; branch: string | null }[] | null };
+
+type Scope = { roots: Root[]; taskFolder?: { name: string; missing: boolean } };
+
 /** The demo `files.tree`; `foldersOf` gives the root folder and the repos of a project (id or slug). */
-export function createFileTree(foldersOf: (projectId: string) => DemoFolders): Script {
+export function createFileTree(foldersOf: (projectId: string) => DemoFolders, taskFolderOf: (sessionId: string) => DemoTaskFolder | undefined = () => undefined): Script {
+  /** The roots a call sees: the task folder's worktrees for a bound session (with a project id), else the project's. */
+  const scopeOf = (params: Record<string, unknown>): Scope => {
+    const projectId = params.projectId as string | undefined;
+    const sessionId = params.sessionId as string | undefined;
+    const folder = projectId === undefined || sessionId === undefined ? undefined : taskFolderOf(sessionId);
+    if (folder !== undefined) {
+      const roots = (folder.repos ?? []).map((repo) => ({ name: repo.name, path: repo.path, kind: "repo", branch: repo.branch }));
+      return { roots, taskFolder: { name: folder.name, missing: folder.repos === null } };
+    }
+    return { roots: projectId === undefined ? [] : rootsOf(foldersOf(projectId)) };
+  };
   return {
     "files.tree": (params) => {
-      const projectId = params.projectId as string | undefined;
-      const roots = projectId === undefined ? [] : rootsOf(foldersOf(projectId));
+      const { roots, taskFolder } = scopeOf(params);
       if (params.path === undefined) {
-        return { roots };
+        return { roots, ...(taskFolder === undefined ? {} : { taskFolder }) };
       }
       const { root, level } = locate(roots, params.path);
       if (level === undefined) {
@@ -123,11 +140,10 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders): S
       return { path: params.path, entries, truncated: false };
     },
     "files.find": (params) => {
-      const projectId = params.projectId as string | undefined;
       const needle = String(params.query ?? "").toLowerCase();
       const kind = params.kind as "file" | "folder" | undefined;
       const limit = Math.min(Math.max(Number(params.limit ?? FIND_DEFAULT_LIMIT), 1), FIND_MAX_LIMIT);
-      const roots = projectId === undefined ? [] : rootsOf(foldersOf(projectId));
+      const { roots } = scopeOf(params);
       const ranked = roots
         .flatMap(entriesOf)
         .filter((item) => kind === undefined || item.kind === kind)
@@ -137,8 +153,7 @@ export function createFileTree(foldersOf: (projectId: string) => DemoFolders): S
       return { items: ranked.slice(0, limit).map((one) => one.item), truncated: ranked.length > limit };
     },
     "files.view": (params) => {
-      const projectId = params.projectId as string | undefined;
-      const { node } = locate(projectId === undefined ? [] : rootsOf(foldersOf(projectId)), params.path as string);
+      const { node } = locate(scopeOf(params).roots, params.path as string);
       if (node === undefined || node.children !== undefined) {
         throw refused(params.path as string);
       }

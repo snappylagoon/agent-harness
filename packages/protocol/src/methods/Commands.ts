@@ -142,14 +142,14 @@ const sessionIdQuery = Id.optional().meta({ description: "With a session: what i
 
 const FilesTreeParams = z
   .strictObject({
-    session_id: Id.optional().meta({ description: "A session: its roots are its working folder and the folders given to the file tools" }),
-    project_id: Id.optional().meta({ description: "A project (id or slug): its roots are its own root folder, then its repos" }),
+    session_id: Id.optional().meta({ description: "A session: its roots are its working folder and the folders given to the file tools. With project_id too, and the session in a task folder of that project, its roots are the worktrees of the task folder" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): its roots are its own root folder, then its repos. With session_id too, the session's task folder (if it has one in this project) decides the roots" }),
     path: str.min(1).optional().meta({ description: "An absolute folder under a root (a path of an earlier answer); left out, the roots are listed" }),
   })
-  .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
+  .refine((params) => params.session_id !== undefined || params.project_id !== undefined, { error: "at least one of session_id or project_id is needed" });
 
 const FilesTreeResult = z.union([
-  z.object({ roots: z.array(z.object({ name: str, path: str, kind: z.enum(["project", "repo", "granted"]).optional().meta({ description: "What the root is: the project's own folder (listed first), one of its repos, or a folder granted to the file tools; left out for a session's working folder" }) })).meta({ description: "The granted roots, a folder once; empty when there are none (never the disk)" }) }),
+  z.object({ roots: z.array(z.object({ name: str, path: str, kind: z.enum(["project", "repo", "granted"]).optional().meta({ description: "What the root is: the project's own folder (listed first), one of its repos, or a folder granted to the file tools; left out for a session's working folder" }), branch: z.string().nullable().optional().meta({ description: "The branch of a task folder worktree; null when it cannot be read; left out for other roots" }) })).meta({ description: "The granted roots, a folder once; empty when there are none (never the disk)" }), task_folder: z.object({ name: str, missing: z.boolean().meta({ description: "True when the task folder is gone from the disk (then roots is empty)" }) }).optional().meta({ description: "Present when the roots are those of the session's task folder" }) }),
   z.object({
     path: str,
     entries: z.array(z.object({ name: str, path: str, kind: z.enum(["dir", "file", "link"]), size: Count.optional().meta({ description: "Bytes, files only" }) })).meta({ description: "Folders first, then files, by name without case; a link is listed and never followed" }),
@@ -159,12 +159,12 @@ const FilesTreeResult = z.union([
 
 const FilesViewParams = z
   .strictObject({
-    session_id: Id.optional().meta({ description: "A session: the file must be inside its working folder or a folder given to the file tools" }),
-    project_id: Id.optional().meta({ description: "A project (id or slug): the file must be inside its own root folder or one of its repos" }),
+    session_id: Id.optional().meta({ description: "A session: the file must be inside its working folder or a folder given to the file tools. With project_id too, a session in a task folder of that project reads the worktrees of the task folder" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): the file must be inside its own root folder or one of its repos. With session_id too, the session's task folder decides" }),
     path: str.min(1).meta({ description: "An absolute path of a file under a root (a path of a `files.tree` answer)" }),
     max_bytes: Count.optional().meta({ description: `The most bytes the file may have; the default is ${FILE_VIEW_DEFAULT_BYTES} (1 MiB), a larger value is clamped to ${FILE_VIEW_MAX_BYTES} (2 MiB)` }),
   })
-  .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
+  .refine((params) => params.session_id !== undefined || params.project_id !== undefined, { error: "at least one of session_id or project_id is needed" });
 
 const FilesViewResult = z.object({
   path: str,
@@ -179,13 +179,13 @@ const FilesViewResult = z.object({
 
 const FilesFindParams = z
   .strictObject({
-    session_id: Id.optional().meta({ description: "A session: the search covers its working folder and the folders given to the file tools" }),
-    project_id: Id.optional().meta({ description: "A project (id or slug): the search covers its folder and its repos" }),
+    session_id: Id.optional().meta({ description: "A session: the search covers its working folder and the folders given to the file tools. With project_id too, a session in a task folder of that project searches the worktrees of the task folder" }),
+    project_id: Id.optional().meta({ description: "A project (id or slug): the search covers its folder and its repos. With session_id too, the session's task folder decides" }),
     query: z.string().meta({ description: "Matched without case against the name, then the path; an empty query lists the shallowest entries" }),
     kind: z.enum(["file", "folder"]).optional().meta({ description: "Only files, or only folders; left out, both" }),
     limit: z.number().int().min(1).max(100).optional().meta({ description: "The most items to return (default 30, at most 100)" }),
   })
-  .refine((params) => (params.session_id === undefined) !== (params.project_id === undefined), { error: "exactly one of session_id or project_id is needed" });
+  .refine((params) => params.session_id !== undefined || params.project_id !== undefined, { error: "at least one of session_id or project_id is needed" });
 
 const FilesFindResult = z.object({
   items: z

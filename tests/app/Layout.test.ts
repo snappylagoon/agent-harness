@@ -424,6 +424,13 @@ describe("file panes", () => {
     expect(Object.keys(openFilePane(openFilePane(base, "p1", "/w/a.ts"), "p2", "/w/a.ts").panes)).toHaveLength(2);
   });
 
+  test("a file pane of a bound session keeps its session id through a saved layout", () => {
+    const next = openFilePane(base, "p1", "/w/t1/api/a.ts", "s1");
+    expect(next.panes[filePaneId("p1", "/w/t1/api/a.ts")]).toEqual({ ...file("/w/t1/api/a.ts"), sessionId: "s1" });
+    const saved = JSON.parse(JSON.stringify(next)) as unknown;
+    expect(parseLayout(saved, scope).panes[filePaneId("p1", "/w/t1/api/a.ts")]).toEqual({ ...file("/w/t1/api/a.ts"), sessionId: "s1" });
+  });
+
   test("the saved layout restores the pane with its project and path", () => {
     const saved = JSON.parse(JSON.stringify(openFilePane(base, "p1", "/w/a.ts"))) as unknown;
     expect(parseLayout(saved, scope).panes[filePaneId("p1", "/w/a.ts")]).toEqual(file("/w/a.ts"));

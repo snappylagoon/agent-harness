@@ -38,6 +38,12 @@ test("visible browser facts use the existing single app subscription",async()=>{
  }finally{stop();}
  expect(stopped).toBe(1);expect(disconnects).toBe(0);
 });
+test("a task folder event refreshes the workspaces list and its status of every project", () => {
+  const heads = INVALIDATES[EventType.TaskFolderChanged]!.map((key) => JSON.stringify(key).slice(0, -1));
+  for (const key of [keys.projects.workspaces("p1"), keys.projects.workspaceStatus("p1")]) {
+    expect(heads.some((head) => JSON.stringify(key).startsWith(head))).toBe(true);
+  }
+});
 const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
 
 /** A demo with the refresh running on it; `calls` is what was invalidated, one entry per invalidation. The first look at everything is waited for. */

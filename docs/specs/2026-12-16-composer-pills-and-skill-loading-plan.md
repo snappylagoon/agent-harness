@@ -1,6 +1,6 @@
 # Composer pills and automatic skill loading
 
-Status: Plan, written against `dev` at `a820fd6e` (2026-12-16). Not built. Based on four read-only reviews of the composer, the host skill path, the tool and wire contract, and the T3 Code and Orca composers.
+Status: Plan, written against `dev` at `a820fd6e` (2026-12-16). Not built. Section 11 adds the evidence from five other harnesses and the revised recommendations. Based on four read-only reviews of the composer, the host skill path, the tool and wire contract, and the T3 Code and Orca composers.
 
 ## 1. What the user asked for
 
@@ -94,7 +94,7 @@ A steering message and a queued message use the same path. A delegate turn inher
 - **Sent transcript:** render the same chip component for skills and files in the user message, with a tooltip.
 - **Not copied:** T3 Code's context envelope and records map (terminal output, selections). Add them when a kind needs a payload.
 
-## 6. Decision needed: may a skill grant tools?
+## 6. Decision needed: may a skill grant tools? (superseded by section 11: the evidence changed the recommendation)
 
 Today a skill cannot grant tools, and the 2026-12-15 plan recorded that as a decision. Two options:
 
@@ -121,7 +121,7 @@ The wrapper text `[Skill: …]` and the line "Skill mentions were limited" are g
 |---|---|---|---|
 | pl0 | Wire: `references` field, `ContextReferenceKind`, CHANGELOG, catalogue, `openapi.json`, demo mirror | none | G00-typecheck, G00-docs, G00-guards, G00-unit (scoped tests) |
 | pl1 | Host: merge typed references with the text scan, dedupe, `ignored_references`, `unresolved` record; the `skill.loaded` event kind | pl0 | G00-unit with a `ScriptedGenerator` test in the style of `tests/host/SkillMentions.test.ts` |
-| pl2 | Host: skill tool loading per section 6 (option chosen by the user), `AiToolsLoaded` with `by: "skill"`, replay test | pl1, decision | G00-unit; no existing test proves tool loading, so add one |
+| pl2 | Host: skill tool loading per section 11 (load deferred tools; ask before enabling others; never a silent grant), `AiToolsLoaded` with `by: "skill"`, replay test | pl1, decision | G00-unit; no existing test proves tool loading, so add one |
 | pl3 | Editor: reference pills for `$` and `@` (registry, validity facets, `pills()`, `removePill`), tests | none | G00-app, G00-unit scoped |
 | pl4 | Picker: consume Enter when no row is highlighted; tests for each case in 4.1 | none | G00-app |
 | pl5 | Send: build `references` from pills (CodeMirror) or tokens (textarea) with one pure function; the call carries them | pl0, pl3 | G00-app |
@@ -135,3 +135,56 @@ pl0 to pl2 (host) and pl3 to pl4 (editor) can run in parallel. The live steps (G
 1. Option A or B in section 6 (recommended: B).
 2. Should `@file` and `@folder` pills also add the file to the turn's context (a size-capped excerpt), or stay a label with the agent reading by tool? Recommended: label only, for now.
 3. A pill for a skill that is **disabled or missing at send time** (Unavailable): send anyway and let the host skip it (recommended), or block the send with a notice.
+
+## 11. Evidence from five harnesses, and the revised decisions
+
+Ten read-only reviews (two per harness): pi (`references/pi-mono`), DeepSeek Harness `dsh` (`references/deepseek-harness`), Codex, Claude Code, and DeepSeek TUI (`references/deepseek-tui`; a different project, used only for comparison).
+
+### 11.1 Skills
+
+| Harness | A picked skill grants tools? | How a user pick reaches the model | Unknown skill at send | Body after compaction |
+|---|---|---|---|---|
+| pi | No. `allowed-tools` is parsed and ignored | text wrapper `<skill name location>` in the user message | passes through as text, no notice | not handled |
+| DeepSeek Harness | No. No `allowed-tools` field. Tool limits come from per-scope allow and deny lists | menu inserts literal `/name `; the host injects a **separate** user message with a typed source `{kind: skill-invocation, name}` | silent prose, no error, no chip | can be summarized away; only the catalog is re-published |
+| Codex | No. Only an optional MCP dependency: it waits for the server, and asks the user before installing | **typed** `UserInput::Skill{name, path}`; the host injects the body as a separate recorded item | silently dropped; a warning event if the file cannot be read | dropped |
+| Claude Code | `allowed-tools` pre-approves the listed tools (no prompt) until the next user message. It does not make other tools appear; deny rules and the classifier still win | one message in the transcript | "Unknown command" error with a hint | re-attached, 5k tokens per skill, 25k in all, newest first |
+| DeepSeek TUI | No | slash pick: text in the user message; `$name` in text: a separate internal message | slash: typed error with names; `$name`: skipped silently | probably summarized |
+
+### 11.2 Composer and references
+
+| Harness | Editor | Skill pick | File reference | Sent form | Enter with a menu open |
+|---|---|---|---|---|---|
+| pi | TUI editor | plain text | plain path text | string only | Enter picks; sends only for a `/command` menu; stale menu swallows Enter |
+| DeepSeek Harness | Lexical | literal `/name` text, styled by a scan | **atomic chip** (file, folder, session); the codec turns it into `@path` text | text, plus uploaded files and images as typed parts | pick the highlight; no-op while refining; submit when nothing is highlighted |
+| Codex | TUI textarea with atomic elements | **atomic element** `$name` plus a binding | plain text path | typed list: `Text` with element ranges, `LocalImage`, `Skill{name,path}`, `Mention` | Enter picks the row; with no row, Enter sends |
+| Claude Code | terminal; VS Code has chips | plain text | the client reads the file and attaches the content (25k tokens, 256 KB caps) | text, plus typed image blocks in the SDK | classic: Enter needs an arrow-picked row; fullscreen: no row highlighted, so Enter sends |
+| DeepSeek TUI | plain string | plain text | inlined into the text at send, with caps; a typed side record is kept for inspection | one string plus images | the `@` menu: Enter inserts and never sends |
+
+### 11.3 Revised decisions (replaces section 6 and answers the open questions)
+
+1. **Tools from a skill: never a silent grant.**
+   - No harness lets a skill make a tool appear. Claude Code, the one that grants, only skips the prompt for tools that already exist. My option B ("a user-picked skill makes its tools callable") would go further than all five harnesses. Dropped.
+   - What the host does instead, for a skill that names tools (read from `allowed-tools`, as a "needs" list): (a) a tool that is enabled but deferred (the MCP on-demand case) is **loaded for the turn** with `selectTools` and an `AiToolsLoaded` record; this does not widen anything, so it matches the "load its tools automatically" request; (b) a tool that is not enabled, disabled, or missing gets a **visible warning event** with the names, and the turn runs; (c) later, an optional Codex-style question "Enable these tools for this session?" with an approval card; never automatic.
+   - Approvals and deny rules stay above all of this.
+2. **File references: label only.** The agent reads files with its file tools (pi, Codex and DeepSeek Harness do the same). The reference still travels as a typed `{kind: file|folder, id: path}` so the host can later add content, show it in the transcript, or apply deny rules, without a new wire change. Check that the path exists before drawing a chip in the transcript (DeepSeek Harness).
+3. **Skill missing at send time: warn, do not block.** The composer draws the pill as Unavailable before send. The host records the reference as `unresolved` and writes a visible warning event ("skill x was not found and was not loaded"), then the turn runs. All five harnesses fail silently or only for the model's own call; Codex's warning event is the pattern to copy.
+
+### 11.4 Changes to the plan from the evidence
+
+- **Separate record for the skill body.** DeepSeek Harness, Codex and DeepSeek TUI keep the user's message plain and store the injected body as its own record with a typed source `{kind: skill, name}`. Today our host appends the body into the stored user message. Move it to a separate record (same `[Skill: …]` wrapper text, so the evidence gate is not touched). The transcript reads the typed source and shows a chip; no regex on text. New step **pl1b**.
+- **Compaction keeps the skill body.** Only Claude Code does this (5k tokens per skill, 25k total, newest first). Codex, DeepSeek Harness and pi lose it. New step **pl8**, after pl6.
+- **Enter rule (DeepSeek Harness and Codex):** a highlighted row is picked and nothing is sent; while the list is loading, Enter is a no-op; when the list is ready and has no row (empty or failed), Enter sends the text as typed. This refines section 4.1 (which consumed Enter for loading, failed and empty alike).
+- **Triggers (Codex):** `$` rejects shell-like tokens (`$HOME`, `$1`); an `@` token under the caret wins over `/`; `/` mid-text only after a space and only for known names (Claude Code).
+- **Offsets (Codex):** never use byte ranges on the wire; use UTF-16 offsets, because the app is TypeScript.
+- **Typed list:** only Codex has one (`Skill`, `Mention`, `LocalImage`). Our `references` list goes one step further; the host must not trust text that merely looks like a reference (DeepSeek TUI warns that lexing text at send is lossy).
+- **Chip identity:** DeepSeek Harness chips are not keyboard-selectable, so arrows and Backspace step over them in one move; Claude Code and DeepSeek TUI had many Enter and chip bugs with plain-text placeholders. Our CodeMirror `atomicRanges` pills fit the good pattern.
+- **Draft:** DeepSeek Harness loses draft attachments on reload. Our draft stores the token text, so pills come back; images need the file bytes, which already live in the host box.
+
+### 11.5 Updated steps
+
+| Id | Change |
+|---|---|
+| pl1b (new) | Host: store the skill body as a separate record with a typed source; the stored user message stays as typed. Depends on pl1. |
+| pl2 | As in 11.3 item 1 (a) and (b); (c) stays out of scope until asked for. |
+| pl4 | Enter rule as in 11.4. |
+| pl8 (new) | Compaction re-attaches the newest skill bodies within a budget. Depends on pl1b. Optional. |

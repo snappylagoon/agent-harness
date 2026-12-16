@@ -119,8 +119,26 @@ A task folder is `<project>/workspaces/<name>/`. It holds one git worktree per g
 | Method | Does |
 |---|---|
 | `create(caller, projectId, { name, repos?, branch?, base?, includeFolders?, hooks?, setup? })` | the folder, a worktree per chosen git repo (default all) and a link per folder repo; answers the mode of each repo (`worktree`, `linked`, `marker`, `skipped`) |
-| `list(caller, projectId)` | the folders found on disk, each with its repos, the branch to path map of each repo, the dirty and unmerged flags and the live sessions bound to it |
+| `list(caller, projectId)` | the folders found on disk, each with its repos, the branch to path map of each repo, the dirty and unmerged flags, the live sessions bound to it and its `phase` (see "Lifecycle") |
 | `remove(caller, projectId, name, { force? })` | removes the worktrees, the links and the empty folder |
+
+**Lifecycle.** The phase of a task folder is `TaskFolderPhase` (`creating`, `ready`, `rolling_back`, `removing`, `missing`). One pure reducer, `reduceTaskFolder` in `packages/sessions/src/services/TaskFolderState.ts`, moves it. The service feeds it events while a locked task runs.
+
+| From | Event | To |
+|---|---|---|
+| none | `CreateRequested` | creating |
+| creating | `RepoReady` (per repo) | creating |
+| creating | `AllReady` | ready |
+| creating | `RepoFailed` | rolling_back |
+| rolling_back | `RolledBack` | none |
+| ready | `RemoveRequested` | removing |
+| removing | `Removed` | none |
+| removing | `RemoveFailed` | ready |
+| ready | `FolderVanished` | missing |
+| missing | `Recreate` | creating |
+| missing | `Forget` | none |
+
+A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady` when the phase is not `creating`, and a repeated `RolledBack` or `Removed` when there is no phase. Any other pair throws `TaskFolderTransitionError` (it carries the phase and the event kind; it is an internal error, not a wire code). The phase is not stored. The in-flight map of the service (by `<project id>/<name>`) gives `creating`, `rolling_back` and `removing`. Disk gives `ready` (the folder exists) or `missing` (a live session is bound to the name but the folder is gone, or the folder holds none of the project's repos). `projects.workspaces.list` returns it as `phase`.
 
 **Names and branches.** The folder name is refused (`workspace_name_invalid`) when it is empty, has a path separator or `..`, has a space at the start or the end (it is not trimmed), or is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, in any case, bare or with an extension). On Windows a worktree path (the task folder plus the repo name) longer than 240 characters is refused with `path_too_long` before anything is made; the message names the path, its length and the limit. Folder links are not checked. The branch defaults to the name and is made git-safe by `sanitizeBranchName` (no spaces, `..`, leading `-`, trailing `.lock` or `/`, control characters or `~^:?*[\`; each run becomes `-`; never empty). A branch that exists is checked out; else it is created from `base` (default the head of the repo).
 

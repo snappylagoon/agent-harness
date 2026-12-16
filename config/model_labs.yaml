@@ -30,6 +30,13 @@ labs:
         supported_parameters: [max_tokens, max_completion_tokens, tools, tool_choice, response_format, seed, structured_outputs, reasoning, reasoning_effort, verbosity]
         # OpenRouter model metadata, checked 2026-12-13. Deployment defaults override the upstream enabled default.
         reasoning: { mandatory: false, default_enabled: true, default_effort: medium, supported_efforts: [none, low, medium, high, xhigh, max] }
+      # Local speech-to-text (whisper.cpp, Q8_0 weights): audio in, text out. Its window is 30 s of audio, not tokens: context_length is the 448-token decoder limit (the card needs one).
+      - id: whisper-tiny
+        name: "Whisper tiny (local, Q8_0)"
+        context_length: 448
+        architecture: { input_modalities: [audio], output_modalities: [text] }
+        top_provider: { max_completion_tokens: 448 }
+        supported_parameters: []
   - id: qwen
     name: Qwen
     models:

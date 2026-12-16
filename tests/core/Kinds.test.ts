@@ -60,7 +60,7 @@ describe("the kinds table", () => {
     ["image", ["openrouter"], true],
     ["video", ["openrouter"], true],
     ["speech", ["openrouter", "openai"], false],
-    ["transcription", ["openrouter", "openai"], false],
+    ["transcription", ["openrouter", "openai", "transcribe_cpp"], false],
   ])("%s is served by %p (async %p), has no blocker, and its paths are routes", (id, backends, isAsync) => {
     const row = kindById(id);
     expect(row).toMatchObject({ implemented: true, backends, async: isAsync, blocker: null });

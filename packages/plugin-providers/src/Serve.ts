@@ -3,7 +3,7 @@ import type { Context } from "@agent-harness/kernel";
 import { z } from "zod";
 
 import { defaultProviders } from "@agent-harness/core/bindings/Defaults";
-import { ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT, OPENAI, OPENAI_BASE_URL, OPENROUTER, bindingFor, envSecretResolver, type SecretResolver } from "@agent-harness/core/bindings/index";
+import { ANTHROPIC_MESSAGES, GEMINI_GENERATE_CONTENT, OPENAI, OPENAI_BASE_URL, OPENROUTER, bindingFor, envSecretResolver, type BindingDeps, type SecretResolver } from "@agent-harness/core/bindings/index";
 import { EMPTY_MODEL_FILES } from "@agent-harness/core/models/File";
 import type { ModelFiles } from "@agent-harness/core";
 import { locateModelFiles, readFiles } from "@agent-harness/plugin-models/Files";
@@ -30,6 +30,7 @@ export function secretResolverOf(ctx: Context): SecretResolver {
  * built until a call needs the binding. The files are read through the `modelsFiles` service when the models plugin provides it, so a write
  * of the user file followed by its `refresh()` (or a followed edit) reaches the providers at once: they are registered again from the new
  * files, and a bad edit is refused by the service (the last good version keeps serving). Without the service the files are read here, once.
+ * `extraDeps` is what the host adds beside the secrets resolver (the local transcriber, found lazily).
  * `connection`, when given, is the schema of the row's `connection`: a row that does not fit it is refused, naming the provider.
  */
 export function serveProtocols(
@@ -37,6 +38,7 @@ export function serveProtocols(
   protocols: readonly string[],
   describe: (connection: Readonly<Record<string, unknown>>) => string,
   connection?: z.ZodType,
+  extraDeps: BindingDeps = {},
 ): void {
   const service = ctx.get("modelsFiles" as never) as ModelsFiles | undefined;
   const resolveSecret = secretResolverOf(ctx);
@@ -54,7 +56,7 @@ export function serveProtocols(
             throw new Error(`provider '${provider.id}' (${provider.protocol}): connection ${checked.error.message}`);
           }
         }
-        removes.push(ctx.providers.register(provider.id, bindingEntry(provider, () => bindingFor(provider, { deps: { resolveSecret } }), describe(provider.connection)), ctx));
+        removes.push(ctx.providers.register(provider.id, bindingEntry(provider, () => bindingFor(provider, { deps: { resolveSecret, ...extraDeps } }), describe(provider.connection)), ctx));
       }
     }
   };

@@ -175,8 +175,8 @@ The model files (`config/model_labs.yaml`, `config/model_providers.yaml`; docs/M
   `modelsFiles` service (like `promptsFiles`): `userPath`, `directory`, `write(text)` (the user file, atomically), `current()` and `refresh()`, which re-reads
   the files at once so a write shows in `models` and in the provider plugins with no watcher.
   `plugin-models/Inline` takes the same two documents as options, as objects, in place of the files.
-- `plugin-providers/Bedrock`, `Ollama`, `Openai`, `Openrouter`, `Anthropic` and `Google` register a `providers` entry for EACH enabled provider row whose `protocol` they
-  serve (`bedrock_converse`, `ollama`, `openai`, `openrouter`, `anthropic_messages`, `gemini_generate_content`), built from the row's `connection` (a Bedrock row's `region` and `profile`, an Ollama or OpenAI-compatible row's `base_url`) and, for the HTTP ones, its `credential_ref` through the `secrets` seam.
+- `plugin-providers/Bedrock`, `Ollama`, `Local`, `Openai`, `Openrouter`, `Anthropic` and `Google` register a `providers` entry for EACH enabled provider row whose `protocol` they
+  serve (`bedrock_converse`, `ollama`, `transcribe_cpp`, `openai`, `openrouter`, `anthropic_messages`, `gemini_generate_content`), built from the row's `connection` (a Bedrock row's `region` and `profile`, an Ollama or OpenAI-compatible row's `base_url`) and, for the HTTP ones, its `credential_ref` through the `secrets` seam.
   Their plugin rows are just `module` and `enabled`: there are no region or URL options. They read the files through `modelsFiles` when it is there and register again on each refresh. A deployment with no providers file has the
   built-in `ollama`, `bedrock-eu` and `bedrock-us`. `plugin-providers/Fake` is a test double with options of its own; it registers its
   provider and models through the same entries.

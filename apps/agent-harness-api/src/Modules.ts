@@ -34,6 +34,7 @@ import * as secrets from "@agent-harness/plugin-secrets";
 import * as seamAccess from "@agent-harness/plugin-seams/Access";
 import * as seamEmbedding from "@agent-harness/plugin-seams/Embedding";
 import * as seamExtractors from "@agent-harness/plugin-seams/Extractors";
+import * as seamLocalTranscriber from "@agent-harness/plugin-seams/LocalTranscriber";
 import * as seamFiles from "@agent-harness/plugin-seams/Files";
 import * as seamScreen from "@agent-harness/plugin-seams/Screen";
 import * as seamTenant from "@agent-harness/plugin-seams/Tenant";
@@ -97,6 +98,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-seams/Embedding": seamEmbedding,
   "@agent-harness/plugin-seams/Extractors": seamExtractors,
   "@agent-harness/plugin-seams/Files": seamFiles,
+  "@agent-harness/plugin-seams/LocalTranscriber": seamLocalTranscriber,
   "@agent-harness/plugin-seams/Screen": seamScreen,
   "@agent-harness/plugin-seams/Tenant": seamTenant,
   "@agent-harness/plugin-seams/TraceStore": seamTraceStore,

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
+import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
 import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_STATES } from "./Issues";
 import { FORGE_IDS, PROJECT_KINDS, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES, PROJECT_ROLES } from "./Projects";
@@ -544,6 +545,7 @@ export const Workspace = z.object({
   dirty: z.boolean(),
   unmerged: z.boolean(),
   sessions: z.array(Id).meta({ description: "The sessions bound to this folder that are not closed" }),
+  phase: z.enum(TASK_FOLDER_PHASES).meta({ description: "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)" }),
 });
 
 /** What `projects.workspaces.create` did for one repo. `mode`: `worktree` (git), `linked` (a junction or symlink), `marker` (a `.link.json` file when links are not allowed) or `skipped`. */

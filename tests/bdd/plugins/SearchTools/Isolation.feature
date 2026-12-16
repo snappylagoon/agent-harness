@@ -18,7 +18,7 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
     And a fact "fb" in the session "b1" says "Deploys go through the blue pipeline"
 
   Scenario: a search by a caller of tenant acme finds acme's rows and never tenant other's, though the person and the words are the same
-    When "ann" of tenant "acme" calls "session_search" with
+    When "ann" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "blue pipeline", "timeline": "all" }
       """
@@ -37,14 +37,14 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
     Then the result lists each "id" of "facts" as "fb"
 
   Scenario: a guessed id of the other tenant is not found, for a session, a turn and a fact
-    When "ann" of tenant "acme" calls "session_read" with
+    When "ann" of tenant "acme" calls "session" with
       """
-      { "session_id": "$b1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$b1", "scopes": ["turn_edges"] }
       """
     Then the call failed with "session_not_found"
-    When "ann" of tenant "acme" calls "session_read" with
+    When "ann" of tenant "acme" calls "session" with
       """
-      { "session_id": "$a1", "scopes": ["turn_edges"], "turn_ids": ["$turn_b1_1"] }
+      { "op": "read", "session_id": "$a1", "scopes": ["turn_edges"], "turn_ids": ["$turn_b1_1"] }
       """
     Then the call failed with "turn_not_found"
     When "ann" of tenant "acme" calls "memory_read" with
@@ -65,14 +65,14 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
     And the result at "fact.id" is "fa"
 
   Scenario: by default a session is its owner's: another person of the tenant finds and reads nothing of it
-    When "bob" of tenant "acme" calls "session_search" with
+    When "bob" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "blue pipeline", "timeline": "all" }
       """
     Then the result at "hits" has 0 items
-    When "bob" of tenant "acme" calls "session_read" with
+    When "bob" of tenant "acme" calls "session" with
       """
-      { "session_id": "$a1", "scopes": ["turn_edges", "turn_summaries"] }
+      { "op": "read", "session_id": "$a1", "scopes": ["turn_edges", "turn_summaries"] }
       """
     Then the call failed with "session_not_found"
     When "bob" of tenant "acme" calls "memory_read" with
@@ -91,27 +91,27 @@ Feature: The tools serve one tenant and the sessions their caller may view; what
     And "bob" is in the team "payments"
     And the session "a1" has the label "team" set to "payments"
     And the session "b1" has the label "team" set to "payments"
-    When "bob" of tenant "acme" calls "session_search" with
+    When "bob" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "blue pipeline", "timeline": "all" }
       """
     Then the result at "hits" has 2 items
     And the result text contains "$a1"
     And the result text does not contain "$b1"
-    When "bob" of tenant "acme" calls "session_read" with
+    When "bob" of tenant "acme" calls "session" with
       """
-      { "session_id": "$a1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$a1", "scopes": ["turn_edges"] }
       """
     Then the call completed
-    When "bob" of tenant "acme" calls "session_read" with
+    When "bob" of tenant "acme" calls "session" with
       """
-      { "session_id": "$b1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$b1", "scopes": ["turn_edges"] }
       """
     Then the call failed with "session_not_found"
     And "carl" is in the team "risk"
-    When "carl" of tenant "acme" calls "session_read" with
+    When "carl" of tenant "acme" calls "session" with
       """
-      { "session_id": "$a1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$a1", "scopes": ["turn_edges"] }
       """
     Then the call failed with "session_not_found"
 

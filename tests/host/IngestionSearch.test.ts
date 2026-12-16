@@ -16,7 +16,7 @@ import { updateSessionTypeSettings } from "@agent-harness/sessions/services/Sess
 import { DOCX, PPTX, bytesOf, docx, para, pdf, pdfText, pptx } from "../extractors/Fixtures";
 import { requests, toolCalls } from "../support/ToolCallProvider";
 
-// Attached documents found and read through the host only: attach, drain, then `session_search`, `session_read` and `file_read` (the
+// Attached documents found and read through the host only: attach, drain, then `session` (ops `search` and `read`) and `file_read` (the
 // host's methods and, for the tools, a model that calls them) cite the page or the slide.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -89,7 +89,7 @@ async function viaTool(host: IHost, sessionId: string, name: string, input: Reco
   return JSON.parse(result.content.slice(result.content.indexOf("{")));
 }
 
-describe("session_search finds attached documents and cites the unit", () => {
+describe("session op search finds attached documents and cites the unit", () => {
   test.each([
     ["keyword", { mode: "keyword", query: "supply chain delays" }, "report.docx, section Risks: ", "section Risks"],
     ["semantic, with the embedding", { mode: "semantic", query: "churn fell" }, "deck.pptx, slide 2: Numbers: ", "slide 2: Numbers"],
@@ -155,8 +155,8 @@ describe("session_search finds attached documents and cites the unit", () => {
   });
 });
 
-describe("session_read and file_read return the units", () => {
-  test("session_read: a range of units with their labels, a cap with a cut marker and a cursor", async () => {
+describe("session op read and file_read return the units", () => {
+  test("session op read: a range of units with their labels, a cap with a cut marker and a cursor", async () => {
     const { host, sessionId, slides } = await world();
     const both = await host.readHistory({ caller: ann, sessionId, scopes: ["file_units"], fileId: slides.id });
     expect(both.units?.map((unit) => unit.label)).toEqual(["slide 1: Intro", "slide 2: Numbers"]);
@@ -173,15 +173,15 @@ describe("session_read and file_read return the units", () => {
   test.each([
     ["a file of no session of the caller", "no-such-file", "file_not_found"],
     ["turn scopes mixed in", "mixed", "invalid_input"],
-  ])("session_read refuses %s", async (_name, which, code) => {
+  ])("session op read refuses %s", async (_name, which, code) => {
     const { host, sessionId, slides } = await world();
     const scopes = which === "mixed" ? ["file_units", "turn_edges"] : ["file_units"];
     await expect(host.readHistory({ caller: ann, sessionId, scopes, fileId: which === "mixed" ? slides.id : which } as never)).rejects.toMatchObject({ code });
   });
 
-  test("the session_read tool takes the scope and file_id", async () => {
+  test("the session tool op read takes the scope and file_id", async () => {
     const { host, sessionId, slides } = await world();
-    const wire = await viaTool(host, sessionId, "session_read", { session_id: sessionId, scopes: ["file_units"], file_id: slides.id, from_unit: 0, to_unit: 0 });
+    const wire = await viaTool(host, sessionId, "session", { op: "read", session_id: sessionId, scopes: ["file_units"], file_id: slides.id, from_unit: 0, to_unit: 0 });
     expect(wire).toMatchObject({ file: { name: "deck.pptx", ingest_state: "ready", unit_count: 2 }, units: [{ unit_index: 0, label: "slide 1: Intro" }] });
   });
 

@@ -36,24 +36,24 @@ Feature: A sub-agent's session is a session like any other for search: its own e
 
   Scenario: the owner of the lead finds the child's turn by words and by meaning, and reads it, and the type filter tells the two apart
     When the embedder drains every kind
-    And "ann" of tenant "$TENANT" calls "session_search" with
+    And "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "rollback checklist", "session_types": ["subagent"], "edge": "first" }
       """
     Then the result at "hits" has 1 items
     And the hit 1 of the result is of the session "c1" at position 1
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_snapshot $twin_volumes $twin_traffic", "edge": "last" }
       """
     Then the hit 1 of the result is of the session "c1" at position 1
-    When "ann" of tenant "$TENANT" calls "session_read" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
-      { "session_id": "$sid_c1", "scopes": ["turn_edges", "turn_full"] }
+      { "op": "read", "session_id": "$sid_c1", "scopes": ["turn_edges", "turn_full"] }
       """
     Then the call completed
     And the result at "turns.0.edges.1.parts.0.text" is "Checklist drafted: drain the queue, snapshot the volumes, switch the traffic."
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "rollback checklist", "session_types": ["chat"], "edge": "first" }
       """
@@ -61,24 +61,24 @@ Feature: A sub-agent's session is a session like any other for search: its own e
 
   Scenario: another person and another tenant do not find the child
     When the embedder drains every kind
-    And "bob" of tenant "$TENANT" calls "session_search" with
+    And "bob" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "rollback checklist" }
       """
     Then the result at "hits" has 0 items
-    When "bob" of tenant "$TENANT" calls "session_read" with
+    When "bob" of tenant "$TENANT" calls "session" with
       """
-      { "session_id": "$sid_c1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$sid_c1", "scopes": ["turn_edges"] }
       """
     Then the call failed with "session_not_found"
-    When "ann" of tenant "other-$TENANT" calls "session_search" with
+    When "ann" of tenant "other-$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_snapshot $twin_volumes $twin_traffic" }
       """
     Then the result at "hits" has 0 items
-    When "ann" of tenant "other-$TENANT" calls "session_read" with
+    When "ann" of tenant "other-$TENANT" calls "session" with
       """
-      { "session_id": "$sid_c1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$sid_c1", "scopes": ["turn_edges"] }
       """
     Then the call failed with "session_not_found"
 
@@ -86,9 +86,9 @@ Feature: A sub-agent's session is a session like any other for search: its own e
     Given the access policy is a team policy
     And "bob" is in the team "payments"
     And the session "s1" is of the team "payments"
-    When "bob" of tenant "$TENANT" calls "session_read" with
+    When "bob" of tenant "$TENANT" calls "session" with
       """
-      { "session_id": "$sid_c1", "scopes": ["turn_edges"] }
+      { "op": "read", "session_id": "$sid_c1", "scopes": ["turn_edges"] }
       """
     Then the call completed
     And the result at "turns.0.edges.0.parts.0.text" is "write the rollback checklist for the harbour migration"
@@ -97,7 +97,7 @@ Feature: A sub-agent's session is a session like any other for search: its own e
     Given the access policy is a team policy
     And "bob" is in the team "payments"
     And the session "s1" is of the team "payments"
-    When "bob" of tenant "$TENANT" calls "session_search" with
+    When "bob" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "harbour migration", "edge": "first" }
       """
@@ -122,12 +122,12 @@ Feature: A sub-agent's session is a session like any other for search: its own e
     And what the session "c1" owns is noted
     And "ann" deletes the session "c1"
     Then the noted session "c1" left behind no edge, no summary, no vector and no job
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "rollback checklist", "session_types": ["subagent"] }
       """
     Then the result at "hits" has 0 items
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_snapshot $twin_volumes $twin_traffic" }
       """

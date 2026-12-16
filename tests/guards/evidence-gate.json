@@ -6,7 +6,7 @@
   { "id": "note_environment", "kind": "note", "sha256": "f0e2230fbb2d71d76390d968037b280f016ec1088173d6de30c58b2817d6b15b", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
-  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "6fb92da3d160bbf62ab72da28b35fd58ba3a5f9b80d0a1b549a4c52499f5ad16", "report": "docs/specs/reports/2026-12-13-chrome-contract-benchmark.md" },
+  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "82cbb8ce61e5a126f0f3a266100c2392bbff80aa05ec4f90d18c586dce5248db", "report": "docs/specs/reports/2026-12-16-session-tool-merge.md" },
   { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "7749ba7e757ef752cf5e941fb7ef75abcbc244c0e08b2c92310685bccac6a706", "report": "docs/specs/reports/2026-12-16-orchestrator-skill-create.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },

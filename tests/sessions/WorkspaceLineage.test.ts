@@ -48,8 +48,8 @@ const row = (over: Partial<Parameters<typeof newLineage>[0]> = {}) =>
 
 describe("the wire values", () => {
   test.each([
-    [LineageOrigin, { Orchestrator: "orchestrator", Cli: "cli", Manual: "manual" }],
-    [LineageKind, { TaskFolder: "task_folder", Session: "session" }],
+    [LineageOrigin, { Orchestrator: "orchestrator", Cli: "cli", Manual: "manual" } as const],
+    [LineageKind, { TaskFolder: "task_folder", Session: "session" } as const],
   ])("%j", (actual, expected) => {
     expect({ ...actual }).toEqual(expected);
   });

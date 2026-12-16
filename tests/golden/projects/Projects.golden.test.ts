@@ -230,7 +230,7 @@ describe.skipIf(!live)(goldenLabel("G60b"), () => {
     expect(existsSync(w.tree("api"))).toBe(true);
 
     git(w.tree("api"), "clean", "-fdq");
-    expect(await remove()).toEqual({});
+    expect(await remove()).toMatchObject({ repos: [{ repo: "api" }] });
     expect(existsSync(w.task.path)).toBe(false);
     expect(git(w.api, "status", "--porcelain")).toBe("");
   }, TEST_TIMEOUT_MS);

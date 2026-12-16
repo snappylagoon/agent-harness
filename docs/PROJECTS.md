@@ -158,6 +158,8 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 
 **Events.** Each worktree made or removed fires `worktree_create` or `worktree_remove` (`docs/HOOKS.md`) with `path`, `project_id`, `repo` and `branch`; they have no session, so `session_id` and `turn_id` are null. No dispatcher, no event.
 
+**Bus events.** A task folder publishes three events on the bus (`docs/EVENT_BUS.md`, "Task folder facts"): `task_folder.created` after `create` made every repo, `task_folder.removed` after `remove` finished, and `task_folder.changed` when the branch or phase of an existing folder changes (the status steps publish it later). Each carries `project_id` and `name`. They are published after the disk and git work settled, never on failure, rollback, a refused remove, or a remove that found the folder already gone. A publish failure does not fail the call.
+
 The issues of a project (its tasks and boards) are described in `docs/ISSUES.md`.
 
 ## Methods

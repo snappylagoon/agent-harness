@@ -21,6 +21,6 @@ export {
   validateFolder,
 } from "./Store";
 export type { IFolderCheck, IHostFacts, IInstallOptions, IPluginRead, IPluginSnapshot, IStatusFile, InstallResult, InstallSource } from "./Store";
-export { PREVIEW_PREFIX, PREVIEW_STALE, registerPreviewTool, runningPreviews, startPreview, stopPreview } from "./Preview";
+export { PREVIEW_PREFIX, PREVIEW_STALE, previewHandler, runningPreviews, startPreview, stopPreview } from "./Preview";
 export type { IPreviewDeps, IPreviewOptions, IProcess, IProcessSpec, IRunningPreview } from "./Preview";
 export { UI_DOC_TEMPLATES, uiMinimalEntry, uiPluginContractMarkdown, uiPluginDocTopics, uiPluginDocs, uiScaffoldContract, uiTemplateSlot } from "./Docs";

@@ -1,6 +1,6 @@
 // The deterministic loop checks of plan 8.0, with no model at all: the refusals are the point (a broken plugin, an incompatible version, a rollback, the first screen
 // back after removal), so they go straight through the app's own API (`ui.plugins.*`, the calls behind the `ui_plugin_*` tools and the Extensions tab) and the DOM is
-// read as the person would. That the install asks a person even in Full access is asserted in the live specs, where the real agent's `ui_plugin_install` raises the card.
+// read as the person would. That the install asks a person even in Full access is asserted in the live specs, where the real agent's `ui_plugin_write` (op `install`) raises the card.
 import { connectClient } from "./Client";
 import { BROKEN_PROBLEM_FRAGMENT, FUTURE_ENGINES_RANGE, NavTitle, PluginId } from "./fixtures/Names";
 import { brokenPlugin, incompatiblePlugin, navPluginV1, navPluginV2 } from "./fixtures/Plugins";

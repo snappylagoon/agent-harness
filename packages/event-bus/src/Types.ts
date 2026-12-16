@@ -22,6 +22,12 @@ export const EventType = {
   ProjectUpdated: "project.updated",
   ProjectDeleted: "project.deleted",
   SessionProjectChanged: "session.project_changed",
+  /** A task folder was made (every repo ready); `data` is `TaskFolderFactData`. Published after the disk and git work settles. */
+  TaskFolderCreated: "task_folder.created",
+  /** A task folder was removed; `data` is `TaskFolderRemovedData`. Published only after the removal succeeded. */
+  TaskFolderRemoved: "task_folder.removed",
+  /** The branch or phase of an existing task folder changed; `data` is `TaskFolderFactData`. */
+  TaskFolderChanged: "task_folder.changed",
   SessionCreated: "session.created",
   SessionUpdated: "session.updated",
   SessionDeleted: "session.deleted",

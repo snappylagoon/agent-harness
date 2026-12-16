@@ -4,11 +4,13 @@ import { WorkspaceAccess, workspaceFolderStore } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { ProjectService, ProjectWorkspaceService, getSessionProject } from "@agent-harness/sessions/services";
-import type { CreateWorkspaceInput, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import { ProjectService, ProjectWorkspaceService, TaskFolderPublishKind, getSessionProject } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
+import { publishHostEvent } from "./Changes";
 
 /**
  * The host's methods of projects (docs/PROJECTS.md): a named folder under the projects base that holds one or many repos. They are the
@@ -16,7 +18,7 @@ import type { IHost } from "../Host";
  * also given to the file tools through the list of workspace folders, when the host keeps one.
  */
 
-type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit">;
+type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus">;
 
 /** The projects base: the host's option, else the environment variable, else `projects` in the working directory. Absolute. */
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
@@ -110,6 +112,8 @@ export async function hostRedetectProjectRepo(host: ProjectsHost, input: CallerI
   return await run(host, (service) => service.redetect(input.caller, input.projectId, input.repoId));
 }
 
+const TASK_FOLDER_EVENT = { [TaskFolderPublishKind.Created]: EventType.TaskFolderCreated, [TaskFolderPublishKind.Removed]: EventType.TaskFolderRemoved } as const;
+
 /**
  * The task folders of a project (docs/PROJECTS.md, "Task folders and worktrees"): the `ProjectWorkspaceService` over the same project service.
  * A setup command needs an approval, and the host has no way to approve a command outside a turn, so no hook runner is wired: a `setup`
@@ -120,7 +124,8 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
   return await host.withEnv((env) => {
     const access = liveAccess(host.kernel.root);
     const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders });
-    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks }));
+    const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
+    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, publish }));
   });
 }
 

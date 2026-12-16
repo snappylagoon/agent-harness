@@ -18,6 +18,7 @@
     "./BrowserHandoff": "./src/BrowserHandoff.ts",
     "./BrowserDriverCodes": "./src/BrowserDriverCodes.ts",
     "./BrowserDriverScript": "./src/BrowserDriverScript.ts",
+    "./TaskFolderPhase": "./src/TaskFolderPhase.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

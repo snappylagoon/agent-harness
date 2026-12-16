@@ -141,7 +141,11 @@ export function worktreeStatus(path: string, defaultBranch?: string | null, git:
   return { branch, dirty, unmerged: Number(count) > 0 };
 }
 
-/** Removes the worktree (`force` also drops a dirty one), prunes, and deletes its branch only when merged (`git branch -d`). */
+/**
+ * Removes the worktree (`force` also drops a dirty one), prunes, and deletes its branch only when merged (`git branch -d`). A
+ * folder that is already gone is a no-op: `worktree remove` is skipped, the stale entry is pruned and the call succeeds. When
+ * `worktree remove` fails the error is rethrown: nothing is pruned and no branch is deleted.
+ */
 export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit): void {
   let branch: string | null = null;
   if (existsSync(dest)) {

@@ -51,11 +51,16 @@ export function chatTests(): void {
       expect(bubble.textContent).toContain("Which file?");
       expect(bubble.textContent).not.toContain("<delegate_question");
       expect(ui.container.querySelector("[data-slot=agent-message-meta]")!.textContent).toBe("job j1 · session s1");
+      // the icon and the label are ONE header line, the bubble comes after it
+      const header = ui.container.querySelector("[data-slot=agent-message] > [data-slot=agent-message-header]") as HTMLElement;
+      expect(header.querySelector("svg")).not.toBeNull();
+      expect(header.textContent).toBe("Question from a sub-agent");
+      expect(header.nextElementSibling).toBe(bubble);
     });
   });
 
   describe("a delegate's result", () => {
-    const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-group][data-kind=reported]") as HTMLElement | null;
+    const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-row][data-merged]") as HTMLElement | null;
 
     test("is a sub-agent row with its state and Open sub-agent chat, its text in left agent bubbles (never the person's), and has no Edit nor Regenerate", async () => {
       const connection = demoConnection();
@@ -63,18 +68,21 @@ export function chatTests(): void {
       await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
       await waitFor(async () => expect((await connection.client.sessions.transcript({ sessionId: session.id })).items).toHaveLength(2), { timeout: 5000 });
       const ui = open(`#/sessions/${session.id}`, connection);
-      await waitFor(() => expect(reported(ui.view.container)!.querySelector("[data-slot=subagent-row]")).not.toBeNull(), { timeout: 8000 });
-      const group = reported(ui.view.container)!;
-      const row = group.querySelector("[data-slot=subagent-row]") as HTMLElement;
+      await waitFor(() => expect(reported(ui.view.container)).not.toBeNull(), { timeout: 8000 });
+      const row = reported(ui.view.container)!;
       await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
       expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
-      // one reporter: the same drawer as many (a header that opens and closes), and its row expands like a tool call
-      expect(group.getAttribute("data-layout")).toBeNull();
-      fireEvent.click(within(row).getByRole("button", { name: "Expand sub-agent" }));
-      expect(group.textContent).toContain("1 subagent reported");
+      // one reporter: ONE merged drawer (no "1 subagent reported" level above it), open, its Output open and its Input closed until clicked
+      expect(row.closest("[data-slot=subagent-group]")).toBeNull();
+      expect(row.textContent).toContain("has reported");
+      expect(row.textContent).not.toContain("1 subagent reported");
       await waitFor(() => expect(within(row).getByText("Output")).toBeTruthy(), { timeout: 5000 });
-      expect(within(row).getByText("Input")).toBeTruthy();
-      const turn = group.closest("article")!;
+      const input = within(row).getByRole("button", { name: "Input" });
+      expect(input.getAttribute("aria-expanded")).toBe("false");
+      expect(within(row).getByRole("button", { name: "Output" }).getAttribute("aria-expanded")).toBe("true");
+      fireEvent.click(input);
+      expect(input.getAttribute("aria-expanded")).toBe("true");
+      const turn = row.closest("article")!;
       expect(turn.querySelectorAll("[data-slot=bubble][data-align=end]").length).toBe(0);
       expect(turn.querySelectorAll("[data-slot=agent-message]").length).toBe(2);
       expect(within(turn).queryByRole("button", { name: "Edit" })).toBeNull();

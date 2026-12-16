@@ -126,7 +126,7 @@ export function axeTests(): void {
       await waitFor(async () => expect((await world.connection.client.sessions.transcript({ sessionId: session.id })).items).toHaveLength(2), { timeout: 5000 });
       window.location.hash = `#/sessions/${session.id}`;
       const view = render(<App connection={world.connection} />);
-      await waitFor(() => expect(view.container.querySelector("[data-slot=subagent-group][data-kind=reported]")).not.toBeNull(), { timeout: 8000 });
+      await waitFor(() => expect(view.container.querySelector("[data-slot=subagent-row][data-merged]")).not.toBeNull(), { timeout: 8000 });
       const results = await axe.run(document.body, { runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"], rules: { "color-contrast": { enabled: false } } });
       expect(results.violations.map((violation) => `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(" | ")}`)).toEqual([]);
     }, 20000);

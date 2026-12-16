@@ -119,14 +119,14 @@ export type GroupKind = (typeof GroupKind)[keyof typeof GroupKind];
 /** A folder of sub-agents is drawn only from this many: one sub-agent is its own row, with no "Started 1 subagent" wrapper above it. */
 export const MIN_GROUP_SIZE = 2;
 
-/** How a group is drawn: a drawer (header, rows under it) or the single started row alone. */
-export const GroupLayout = { Drawer: "drawer", Row: "row", None: "none" } as const;
+/**
+ * How a group is drawn: `Drawer` (a header "N subagents reported", a row per agent under it), `Single` (ONE that reported: header and row are merged into ONE
+ * collapsible drawer), `Row` (ONE the lead started: its own row) or `None`.
+ */
+export const GroupLayout = { Drawer: "drawer", Single: "single", Row: "row", None: "none" } as const;
 export type GroupLayout = (typeof GroupLayout)[keyof typeof GroupLayout];
 
-/**
- * The one decision of single versus many. Two or more sub-agents are a drawer, and so is ONE that reported (a header that opens and closes, its row an
- * expandable tool-call row inside). ONE the lead started is its own row (no "Started 1 subagent" wrapper).
- */
+/** The one decision of single versus many. */
 export function layoutOf(kind: GroupKind, count: number): GroupLayout {
   if (count <= 0) {
     return GroupLayout.None;
@@ -134,7 +134,21 @@ export function layoutOf(kind: GroupKind, count: number): GroupLayout {
   if (count >= MIN_GROUP_SIZE) {
     return GroupLayout.Drawer;
   }
-  return kind === GroupKind.Reported ? GroupLayout.Drawer : GroupLayout.Row;
+  return kind === GroupKind.Reported ? GroupLayout.Single : GroupLayout.Row;
+}
+
+/** The two bubbles of an open report: the task the lead gave and what came back. */
+export const BodyPart = { Input: "input", Output: "output" } as const;
+export type BodyPart = (typeof BodyPart)[keyof typeof BodyPart];
+
+/** Which of them is open; its owner keeps it, so a re-render does not close what was opened. */
+export type BodyOpen = Readonly<Record<BodyPart, boolean>>;
+
+/** The Input starts closed (the task is known), the Output open (it is what came back). */
+export const INITIAL_BODY_OPEN: BodyOpen = { input: false, output: true };
+
+export function toggledBody(state: BodyOpen, part: BodyPart): BodyOpen {
+  return { ...state, [part]: !state[part] };
 }
 
 const plural = (count: number): string => `${count} ${count === 1 ? "subagent" : "subagents"}`;
@@ -154,6 +168,22 @@ export function headerText(kind: GroupKind, summary: Summary): string {
     parts.push(`${tokenLabel(summary.tokens)} tokens`);
   }
   return parts.join(" · ");
+}
+
+/** The merged header of ONE sub-agent: "Agent builder has reported · 7m 35s · 6k tokens · <task>", the task last so that a long one is what truncates. */
+export function singleHeaderText(parts: { readonly agentRef: string; readonly state: RowState; readonly summary: Summary; readonly task: string }): string {
+  const verb = parts.state === RowState.Working ? "has been working" : parts.state === RowState.Failed ? "has failed" : "has reported";
+  const text = [`${agentLabel(parts.agentRef)} ${verb}`];
+  if (parts.summary.elapsedMs !== null) {
+    text.push(formatElapsed(parts.summary.elapsedMs));
+  }
+  if (parts.summary.tokens > 0) {
+    text.push(`${tokenLabel(parts.summary.tokens)} tokens`);
+  }
+  if (parts.task !== "") {
+    text.push(parts.task);
+  }
+  return text.join(" · ");
 }
 
 /** "general-purpose" reads "General purpose". */

@@ -8,7 +8,7 @@ const frame = (speech: boolean): Float32Array => new Float32Array(1600).fill(spe
 const OPTIONS = { hangoverFrames: 3, minSpeechFrames: 2, maxPhraseFrames: 8, preRollFrames: 1 };
 
 /** Runs the pattern; the closed phrases' lengths in frames, then the flushed one (or null). */
-function cut(pattern: string): { closed: number[]; flushed: number | null } {
+function cut(pattern: string): { closed: readonly number[]; flushed: number | null } {
   const cutter = new VadCutter(new EnergyVad(), OPTIONS);
   const closed: number[] = [];
   for (const symbol of pattern) {

@@ -1,3 +1,4 @@
+mod audio_capture;
 mod browser;
 mod managed_desktop;
 mod native_fixture;
@@ -305,10 +306,12 @@ pub fn run() {
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init());
     let builder=if fixture{builder}else{builder.plugin(tauri_plugin_updater::Builder::new().build())};
-    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers])
+    builder.invoke_handler(tauri::generate_handler![browser::browser_connect, browser::browser_command, browser::browser_control, managed_desktop::managed_desktop_bootstrap, managed_desktop::managed_desktop_resolve, managed_desktop::managed_desktop_observe, managed_desktop::managed_desktop_ack, managed_desktop::managed_desktop_connect, managed_desktop::managed_desktop_disconnect, managed_desktop::managed_desktop_shutdown, quit, launch_overrides, active_sidecar, shell_update_check, shell_update_install, frame_headers, audio_capture::dictation_native_available, audio_capture::dictation_capture_start, audio_capture::dictation_capture_stop])
         .on_page_load(move |view,payload|{
             #[cfg(windows)]
-            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();}
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{browser::windows::reset_renderer();audio_capture::install_main_webview_permissions(view);}
+            #[cfg(target_os = "linux")]
+            if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Started{audio_capture::enable_media_stream(view);}
             #[cfg(windows)]
             if view.label()=="main"&&payload.event()==tauri::webview::PageLoadEvent::Finished{if let Some(window)=&fixture_window{window.attest(view,payload.url().origin().ascii_serialization());}else{desktop_installation::attest_main(view,payload.url().origin().ascii_serialization());}}
         })

@@ -116,6 +116,86 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Commands"
   ],
+  "app.composer.dictationCancel": [
+    "Cancel dictation"
+  ],
+  "app.composer.dictationCopied": [
+    "The text was copied to the clipboard."
+  ],
+  "app.composer.dictationCopyFailed": [
+    "The dictated text could not be copied to the clipboard."
+  ],
+  "app.composer.dictationEngineFailed": [
+    "Dictation could not start. Try again."
+  ],
+  "app.composer.dictationInterrupted": [
+    "Dictation was interrupted. Nothing was inserted."
+  ],
+  "app.composer.dictationLevel": [
+    "Microphone level"
+  ],
+  "app.composer.dictationMicDeniedLinux": [
+    "The microphone is not available. Check that your sound server (PipeWire or PulseAudio) is running and that this app may use it."
+  ],
+  "app.composer.dictationMicDeniedMacos": [
+    "The microphone is blocked. Allow this app in System Settings, Privacy and Security, Microphone."
+  ],
+  "app.composer.dictationMicDeniedWindows": [
+    "The microphone is blocked. Allow microphone access for this app in Windows Settings, Privacy and security, Microphone."
+  ],
+  "app.composer.dictationModelMissing": [
+    "The speech model is not downloaded yet."
+  ],
+  "app.composer.dictationNoSpeech": [
+    "No speech was heard."
+  ],
+  "app.composer.dictationOpenSettings": [
+    "Open settings"
+  ],
+  "app.composer.dictationPreparing": [
+    "Preparing the microphone"
+  ],
+  "app.composer.dictationRetry": [
+    "Retry"
+  ],
+  "app.composer.dictationStart": [
+    "Start dictation"
+  ],
+  "app.composer.dictationStartTip": [
+    "Dictate (",
+    [
+      "chord"
+    ],
+    ")"
+  ],
+  "app.composer.dictationStop": [
+    "Stop dictation"
+  ],
+  "app.composer.dictationStopTip": [
+    "Stop and insert the text (",
+    [
+      "chord"
+    ],
+    "); Esc cancels"
+  ],
+  "app.composer.dictationStopping": [
+    "Transcribing"
+  ],
+  "app.composer.dictationTranscriptionFailed": [
+    "The speech could not be turned into text."
+  ],
+  "app.composer.dictationUnavailableInsecure": [
+    "The microphone needs a secure connection (HTTPS or localhost)."
+  ],
+  "app.composer.dictationUnavailableNoCapture": [
+    "This app cannot capture the microphone here."
+  ],
+  "app.composer.dictationUnavailableNoEngine": [
+    "No speech engine is available for this platform."
+  ],
+  "app.composer.dictationUnavailableUnsupportedPlatform": [
+    "Dictation is not supported on this platform."
+  ],
   "app.composer.editHint": [
     "Editing a queued message. Enter to save, Esc to cancel"
   ],

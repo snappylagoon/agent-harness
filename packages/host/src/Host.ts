@@ -53,6 +53,8 @@ import { listUi, listUiSlots } from "./methods/Ui";
 import { filesTree } from "./methods/FilesTree";
 import { filesView } from "./methods/FilesView";
 import { filesFind } from "./methods/FilesFind";
+import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
+import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
 import { createTurnSnapshots } from "./Snapshots";
@@ -938,6 +940,8 @@ export interface IHost {
   listDelegateSessions(input: ListDelegatesInput): Promise<DelegateSession[]>;
   /** The caller opened a session: stamps its `viewedAt` (the seen marker of `delegateState`); needs `view`. */
   markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput>;
+  /** The attention tier of each session the caller may view (`sessions.attention`): kept in memory from the bus events, seeded from storage with `restored` true. */
+  listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]>;
   /** Newest revision first. */
   listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput>;
   getTranscript(input: GetTranscriptInput): Promise<GetTranscriptOutput>;
@@ -2199,6 +2203,7 @@ class Host implements IHost {
     // the follows end, and the turns running without a caller are let finish (a unit used after its store is closed fails)
     this.closing.abort();
     // the notification consumer works through units: it stops before the store drains
+    await this.keptBus?.attention.then((stop) => stop()).catch(() => undefined);
     await this.keptBus?.snapshots.then((stop) => stop()).catch(() => undefined);
     await this.keptBus?.service.then((service) => service.stop()).catch(() => undefined);
     await Promise.race([Promise.allSettled([...this.detached]), new Promise((resolve) => setTimeout(resolve, DETACHED_GRACE_MS).unref())]);
@@ -2617,6 +2622,11 @@ class Host implements IHost {
     return markSessionSeenOf(this.methods(), input);
   }
 
+  async listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]> {
+    await this.bus();
+    return await listAttentionOf(this.methods(), this.attention, input);
+  }
+
   listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput> {
     return listSummariesOf(this.methods(), input);
   }
@@ -2650,7 +2660,8 @@ class Host implements IHost {
   }
 
   // --- ops: traces, jobs, admin, changes (the bodies are in `methods/`)
-  private keptBus: { readonly storage: StorageService["storage"]; readonly bus: Promise<StoredBus>; readonly service: Promise<NotificationService>; readonly snapshots: Promise<() => Promise<void>> } | undefined;
+  private keptBus: { readonly storage: StorageService["storage"]; readonly bus: Promise<StoredBus>; readonly service: Promise<NotificationService>; readonly snapshots: Promise<() => Promise<void>>; readonly attention: Promise<() => Promise<void>> } | undefined;
+  private readonly attention = new AttentionStamps();
   private readonly presence = new Presence();
   private readonly preferences: PreferencesStore;
 
@@ -2661,7 +2672,9 @@ class Host implements IHost {
       // the storage plugin was replaced: the bus of the closed store is not used again
       const old = this.keptBus;
       const opened = createStoredBus(storage);
-      this.keptBus = { storage, bus: opened, service: opened.then((bus) => startNotificationService(this, bus, this.presence, this.preferences)), snapshots: opened.then((bus) => startTurnSnapshots(this, bus)) };
+      this.keptBus = { storage, bus: opened, service: opened.then((bus) => startNotificationService(this, bus, this.presence, this.preferences)), snapshots: opened.then((bus) => startTurnSnapshots(this, bus)), attention: opened.then((bus) => followAttention(this.attention, bus)) };
+      this.attention.clear();
+      this.keptBus.attention.catch(() => undefined);
       this.keptBus.service.catch(() => undefined);
       this.keptBus.snapshots.catch(() => undefined);
       await this.closeBus(old);
@@ -2672,6 +2685,7 @@ class Host implements IHost {
 
   /** The notification service first (its consumer reads the store), then the bus. */
   private async closeBus(kept: Host["keptBus"]): Promise<void> {
+    await kept?.attention.then((stop) => stop()).catch(() => undefined);
     await kept?.snapshots.then((stop) => stop()).catch(() => undefined);
     await kept?.service.then((service) => service.stop()).catch(() => undefined);
     await kept?.bus.then((bus) => bus.close()).catch(() => undefined);

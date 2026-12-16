@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
+import { AttentionTier } from "../AttentionTier";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
 import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
 import { STATUS_FRESHNESSES } from "../StatusFreshness";
@@ -119,6 +120,15 @@ export const DelegateSession = SubAgentSession.extend({
   agent_state: z.enum(Object.values(DelegateState) as [DelegateState, ...DelegateState[]]).meta({ description: "How its work stands for the caller (docs/AGENT_SESSIONS.md, \"Agent states\"): working, blocked, done, idle or unknown" }),
   agent_state_cause: z.enum(Object.values(DelegateStateCause) as [DelegateStateCause, ...DelegateStateCause[]]).nullable().meta({ description: "Why `agent_state` is unknown; null for every other state" }),
   viewed_at: nts.meta({ description: "When the caller last opened it (`sessions.mark_seen`); null when never" }),
+});
+
+/** One row of `sessions.attention`: the tier of a session and when the host stamped it. */
+export const SessionAttention = z.object({
+  session_id: Id,
+  tier: z.enum(Object.values(AttentionTier) as [AttentionTier, ...AttentionTier[]]).meta({ description: "How much it asks for attention (docs/AGENT_SESSIONS.md, \"Attention tiers\"): needs_input, recently_done, working, stale or idle" }),
+  stamped_at: Timestamp.meta({ description: "When the host last wrote this tier; not rewritten for an unchanged tier within 10 seconds" }),
+  last_activity_at: Timestamp.meta({ description: "The newest sign of life of the session" }),
+  restored: z.boolean().meta({ description: "True until a live event confirmed the row after the host started" }),
 });
 
 export const TimelineView = z.object({

@@ -1,3 +1,4 @@
+import { AttentionTier, compareAttention } from "@agent-harness/client-sdk";
 import { MODEL_LABEL } from "../chat/Settings";
 import { isArchived } from "../sessions/Edit";
 
@@ -19,11 +20,51 @@ export function matchesQuery(row: SessionRow, query: string): boolean {
   return words.every((word) => haystack.includes(word));
 }
 
+/** How the list is ordered: by the time of the last change (default), or by how much each session asks for attention (the tier the host stamps). */
+export const SortMode = { Recent: "recent", Smart: "smart" } as const;
+export type SortMode = (typeof SortMode)[keyof typeof SortMode];
+
+/** One row of `sessions.attention`, as the client returns it. */
+export type AttentionItem = { readonly sessionId: string; readonly tier: AttentionTier; readonly stampedAt: string; readonly lastActivityAt: string; readonly restored: boolean };
+
+export type GroupOptions = { readonly sort?: SortMode; readonly tiers?: ReadonlyMap<string, AttentionItem> };
+
+const TIER_LABEL: Readonly<Record<AttentionTier, string>> = {
+  [AttentionTier.NeedsInput]: "Needs input",
+  [AttentionTier.RecentlyDone]: "Recently done",
+  [AttentionTier.Working]: "Working",
+  [AttentionTier.Stale]: "Stale",
+  [AttentionTier.Idle]: "Idle",
+};
+
+/** The short text of a tier on a row; a restored row (no live event confirmed it yet) adds "Unconfirmed". The host already decays a quiet restored row to stale. */
+export const rowTierLabel = (item: AttentionItem): string => (item.restored ? `${TIER_LABEL[item.tier]} · Unconfirmed` : TIER_LABEL[item.tier]);
+
+const byUpdated = (a: SessionRow, b: SessionRow): number => Date.parse(b.updatedAt) - Date.parse(a.updatedAt);
+
 /**
  * The rows that fit `query`, most recent first: the live sessions (any state but archived), the ones that need attention (a pending approval)
- * first. Whether a turn is running is not in the sessions list.
+ * first. Whether a turn is running is not in the sessions list. With `sort: Smart` the rest is in tier order (needs input, recently done, working,
+ * stale, idle; the newest activity first inside a tier) and a row with no tier comes last, newest first.
  */
-export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApproval: ReadonlySet<string>, query: string): SessionGroups<T> {
-  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query)).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
-  return { attention: sorted.filter((row) => needsApproval.has(row.id)), rest: sorted.filter((row) => !needsApproval.has(row.id)) };
+export function groupSessions<T extends SessionRow>(rows: readonly T[], needsApproval: ReadonlySet<string>, query: string, options: GroupOptions = {}): SessionGroups<T> {
+  const sorted = rows.filter((row) => !isArchived(row) && matchesQuery(row, query)).sort(byUpdated);
+  const attention = sorted.filter((row) => needsApproval.has(row.id));
+  const rest = sorted.filter((row) => !needsApproval.has(row.id));
+  const tiers = options.tiers;
+  if (options.sort === SortMode.Smart && tiers !== undefined) {
+    const key = (row: T) => {
+      const item = tiers.get(row.id);
+      return item === undefined ? null : { id: row.id, tier: item.tier, lastActivityAt: item.lastActivityAt };
+    };
+    rest.sort((a, b) => {
+      const left = key(a);
+      const right = key(b);
+      if (left === null || right === null) {
+        return left === right ? 0 : left === null ? 1 : -1;
+      }
+      return compareAttention(left, right);
+    });
+  }
+  return { attention, rest };
 }

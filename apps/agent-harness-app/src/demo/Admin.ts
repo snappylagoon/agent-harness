@@ -1,4 +1,4 @@
-import { WireErrorCode, delegateState, diffDocuments } from "@agent-harness/client-sdk";
+import { WireErrorCode, attentionTier, delegateState, diffDocuments } from "@agent-harness/client-sdk";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { WireTurnState } from "@agent-harness/client-sdk";
@@ -210,6 +210,21 @@ export function createAdmin(context: DemoContext, files: DemoFiles, operations: 
       const viewedAt = context.now();
       seenAt.set(session.id, viewedAt);
       return { sessionId: session.id, viewedAt };
+    },
+    "sessions.attention": (params) => {
+      const now = context.now();
+      const items = [...context.sessions.values()]
+        .filter((session) => session.state === "active")
+        .filter((session) => params.projectId === undefined || context.sessionsOfProject?.(params.projectId).has(session.id) === true)
+        .filter((session) => params.noProject !== true || context.isProjectBound?.(session.id) !== true)
+        .filter((session) => params.topLevel !== true || session.parentSessionId === null || session.parentSessionId === undefined)
+        .map((session) => {
+          const stated = statedChild(session);
+          const lastActivityAt = stated.endedAt ?? stated.startedAt ?? session.updatedAt;
+          const tier = attentionTier({ turnState: stated.turnState as WireTurnState | null, pendingApprovals: stated.pendingApprovals, endedAt: stated.endedAt ?? null, viewedAt: seenAt.get(session.id) ?? null, lastActivityAt, restored: false, now });
+          return { sessionId: session.id, tier, stampedAt: now, lastActivityAt, restored: false };
+        });
+      return { items };
     },
     "sessions.children": (params) => {
       context.sessionOf(params.sessionId);

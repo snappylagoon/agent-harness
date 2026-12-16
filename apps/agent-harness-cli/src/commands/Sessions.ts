@@ -578,6 +578,31 @@ const delegates: Command = {
   },
 };
 
+const attention: Command = {
+  path: ["sessions", "attention"],
+  summary: "The attention tier of each session (needs_input, recently_done, working, stale, idle), as Smart sort orders them",
+  usage: "",
+  min: 0,
+  max: 0,
+  client: true,
+  flags: [flag("project", "string", "Only the sessions of this project (id)", { value: "<project-id>" })],
+  examples: ["agha sessions attention", "agha sessions attention --project prj_1 --json"],
+  async run(ctx) {
+    const project = ctx.flags.string("project");
+    const got = await ctx.client.sessions.attention(project === undefined ? {} : { projectId: project });
+    ctx.print(got, () =>
+      orNone(
+        renderTable(
+          ["session", "tier", "restored", "stamped", "last activity"],
+          got.items.map((i) => [i.sessionId, i.tier, i.restored ? "yes" : "no", i.stampedAt, i.lastActivityAt]),
+        ),
+        got.items.length,
+        "sessions",
+      ),
+    );
+  },
+};
+
 const seen: Command = {
   path: ["sessions", "seen"],
   summary: "Mark a session as seen by you now (a delegate that is done becomes idle for you)",
@@ -1071,6 +1096,7 @@ export const SESSION_COMMANDS: readonly Command[] = [
   agentHistory,
   children,
   delegates,
+  attention,
   seen,
   summaries,
   context,

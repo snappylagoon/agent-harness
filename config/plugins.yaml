@@ -128,7 +128,7 @@ plugins:
     module: ./packages/plugin-commands/src/Directory.ts
     options: { directory: config/commands, workspace: false }
 
-  # The four search tools, registered once: memory_search and memory_read (the facts earlier sessions kept, docs/MEMORY.md),
+  # The search tools, registered once: memory with ops search and read (the facts earlier sessions kept, docs/MEMORY.md),
   # session_search and session_read (what was said in earlier sessions, docs/AGENT_SESSIONS.md). They read the storage seam, for
   # the tenant named here (left out: the `tenant` seam's) and the caller of the call; `scope` is the most the model may see of
   # facts. The embedding is the `embedding` seam's (none: modes keyword, grep, glob; a model adds hybrid, semantic); the mode is

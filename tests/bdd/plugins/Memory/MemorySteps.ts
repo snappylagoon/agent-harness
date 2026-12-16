@@ -86,7 +86,7 @@ export class MemoryWorld extends FullLoopWorld {
 
   drained: DrainOutcome | undefined;
 
-  /** What `memory_search` said, when a scenario called it. */
+  /** What `memory` said, when a scenario called it. */
   searched = "";
 
   /** `$TENANT` in anything a feature writes is the scenario's tenant: the plugins file is written before a session opens. */

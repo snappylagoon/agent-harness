@@ -1,5 +1,5 @@
 /**
- * `readSessionMemory`: one fact by id, with the cluster it belongs to and its edit history; what the `memory_read` tool answers.
+ * `readSessionMemory`: one fact by id, with the cluster it belongs to and its edit history; what the `memory` tool (op `read`) answers.
  *
  * The rules are the search's (`searchSessionMemory`): the tenant is the host's, the caller is asked `SessionAction.SearchMemory`,
  * and a fact is read only where a search would find it: its session type shares facts (`memory.visibility` `tenant`, or `owner`

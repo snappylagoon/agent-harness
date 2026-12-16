@@ -5,7 +5,7 @@
  * `agent/` or `sessions/`, so the contract cannot learn the loop.
  *
  * - `Ask.ts`: `ask_user_question`: the tool the model calls to put questions to a person; the person's answer is its result
- * - `Memory.ts`: `memory_search`: the tool the model calls to search kept facts; its host's `lookup` answers, as data
+ * - `Memory.ts`: `memory`: the tool the model calls to search (and read) kept facts; its host's `lookup` answers, as data
  * - `Approval.ts`: `AiApprover`: the port a person approves a write-capable call through
  * - `Call.ts`: `AiToolCall`, `AiToolCallState`: one call, its states and the rule for moving between them
  * - `Contract.ts`: the port: `IAiToolRuntime`, `AiToolSpec`, `AiToolList`, `AiToolInvocation`, the three outcomes, `AiToolError`
@@ -110,15 +110,17 @@ export {
   AiMemorySearchInputSchema,
   LOOKUP_TIMEOUT_SECONDS,
   MEMORY_LEAD,
-  MEMORY_SEARCH,
-  MemorySearchTool,
+  MEMORY_TOOL,
+  MemoryOp,
+  MemoryTool,
   SEARCH_MODES,
   modeSchema,
   factsAsData,
-  memorySearchSpec,
+  memoryToolSpec,
+  memoryOpOf,
   statementsIn,
 } from "./Memory";
-export type { AiMemorySearchInput, MemoryAnswer, MemoryLookup } from "./Memory";
+export type { AiMemorySearchInput, MemoryAnswer, MemoryLookup, MemoryReader } from "./Memory";
 export { HostedTool } from "./Hosted";
 export type { HostedAnswer } from "./Hosted";
 export { AccessOverride, AiMockEntrySchema, MockToolRuntime, RedactToolRuntime, redact, withAccess } from "./Overrides";

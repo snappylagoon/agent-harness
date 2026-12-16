@@ -311,14 +311,14 @@ Checklist:
 | `packages/plugin-tools/src/Memory.ts` (the plugin that mounts the four tools) | 117 |
 | `packages/plugin-tools/src/Runtime.ts` | 55 |
 | `packages/plugin-tools/src/Builtin.ts`, `Delegates.ts`, `Local.ts`, `index.ts` | 32, 23, 26, 9 |
-| `packages/sessions/src/SearchTools.ts` (`memory_search`, `memory_read`, `session_search`, `session_read`) | 294 |
+| `packages/sessions/src/SearchTools.ts` (`memory`, `session_search`, `session_read`) | 294 |
 | `packages/sessions/src/MemoryLookup.ts` | 196 |
 | `packages/sessions/src/MemoryQuery.ts` (the scope and access schemas) | - |
 | `packages/sessions/src/services/SessionMemoryRead.ts` | 144 |
 | `packages/sessions/src/services/SessionHistoryRead.ts` | 477 |
 
 Look for: the plugin's options schema is strict; the tenant is the plugin's (or the `tenant` seam's), the caller is the tool call's, and
-**neither is a tool argument**; `scope` only narrows; `memory_read` re-checks tenant, scope and type visibility for the fact, every
+**neither is a tool argument**; `scope` only narrows; `memory` op `read` re-checks tenant, scope and type visibility for the fact, every
 cluster member and every history version; `session_read` bounds its text; the embedding model comes from the `embedding` seam, not an
 option, and a change of the seam re-applies the plugin; tool names and arguments are snake_case; errors reach the model as tool
 failures, never as a stack.
@@ -330,7 +330,7 @@ Pinned by: `tests/bdd/plugins/SearchTools/Isolation.feature`, `MemoryRead.featur
 `tests/bdd/plugins/ToolsSkillsSeams/` (the plugin set), `tests/bdd/ToolNamingSteps.ts`, `tests/guards/PublicSurface.test.ts` (what `plugin-tools` exports).
 
 Checklist:
-- [ ] Try to read another tenant's, another owner's or an out-of-scope fact by id through `memory_read`. Which check refuses it?
+- [ ] Try to read another tenant's, another owner's or an out-of-scope fact by id through `memory` op `read`. Which check refuses it?
 - [ ] Is a screen applied to what these tools return to the model? (It is not today: see "Known open items".)
 - [ ] Is there any argument a model can pass that reaches SQL, a path or a regex without a bound?
 
@@ -399,7 +399,7 @@ What the wave 1 and wave 2 hand-backs left on purpose or could not close. Not fi
 say if you disagree with how they were left.
 
 - **Screen coverage gaps.** The screen (`env.screen`) covers a turn's `causeDetail`, the journal's titles and turn summaries, the
-  feed lines `followTurn` shows (`screenedLine`), the stored session titles and the memory judge's text. It does not cover what the four search
+  feed lines `followTurn` shows (`screenedLine`), the stored session titles and the memory judge's text. It does not cover what the search
   tools return to the model (`SearchTools.ts`, `SessionHistoryRead.ts`, `SessionMemoryRead.ts` apply no screen).
   A host that needs PII out of search results screens at the source, today.
 - **Library deep imports ratchet.** Programs outside the repository can import entries only, but the library packages still import each other's

@@ -21,7 +21,7 @@ turn answers ──► FactExtraction (side call) ──► SessionMemory rows, 
         host schedules: drainMemoryEmbedding ───────────┤  embeds them (the host's embedding model), then resolves each
                                                         ▼  (same fact in the boundary: one cluster; newer: supersedes)
 next turn ──► recallCandidates (search + gate) ──► MemoryRecall node (the `memory.recall` call, budget) ──► one `user` message before the turn's message
-              memory_search tool (the model asks) ────────────────────────────────────► a tool result, as data
+              memory tool, op search (the model asks) ────────────────────────────────────► a tool result, as data
 ```
 
 1. **Extraction** (`agent/default/nodes/FactExtraction.ts`). Runs once per turn, after the final answer, only for a
@@ -82,11 +82,11 @@ next turn ──► recallCandidates (search + gate) ──► MemoryRecall node
    message of the transcript, copied with the turn by a branch); every later request rebuilds the same message from that record before the same
    turn's first message (`withRecall`, `agent/records/Context.ts`), so the replayed history, recalled facts included, is the same bytes and its
    cached prefix holds. A turn the window or a summary no longer holds takes its recall with it; a turn without one has none inserted.
-6. **`memory_search`** (`agent/tools/Memory.ts`) and **`memory_read`**. The model searches facts with a `mode` (`hybrid`, `semantic`,
+6. **`memory`** (`agent/tools/Memory.ts`), one read-only tool with `op` `search` (the default) or `read`. With `op` `search` the model searches facts with a `mode` (`hybrid`, `semantic`,
    `keyword`, `grep`, `glob`) and a `query`, a `pattern` (regular expression) or a `glob` (over `memory/facts/<id>`), and filters
    (`tags`, `tags_mode`, `kinds`, `since`, `agent_refs` (matched against the `agentRef` a fact carries: the bound agent's id for a fact written under a binding, the session's legacy `agentRef` otherwise; stored facts are not rewritten), `session_types`, `owner_ids`, `session_ids`, `limit`). Each fact comes back with
    `id`, `statement`, `relevance` and `sessions` (how many sessions hold it), and the result with `semantic`, `truncated` and `bound`; all as
-   data under the same lead. What it asks only narrows what the agent's `memoryAccess.scope` allows. `memory_read` takes one fact by id
+   data under the same lead. What it asks only narrows what the agent's `memoryAccess.scope` allows. `op` `read` takes one fact by id
    (or the path `memory/facts/<id>`) and gives the fact, the **cluster** of the same fact in the sessions the reader may see (a member
    they may not see is neither listed nor counted), and its **history** (its edits and what superseded it, oldest first). It follows the
    rules of a search: a hidden or another tenant's fact is `memory_not_found` (`services/SessionMemoryRead.ts`). The old `text`,
@@ -192,7 +192,7 @@ types' `memory.visibility` as the tenant sees them, and the audience:
 | `owner` | the sessions and searches of the same `ownerId`; an administrator audience (`privileged`) too |
 | `tenant` | any session or search of the tenant |
 
-Another tenant's facts are never read: `tenant` is a `WHERE` term of every search. `memory_search`'s own scope narrows further
+Another tenant's facts are never read: `tenant` is a `WHERE` term of every search. The own scope of `memory` (op `search`) narrows further
 (`agentRefs`, `sessionTypes`, `ownerIds`, `sessionIds`, `teamRefs`; a field naming nothing finds nothing). `visibility` is a
 setting of the session type's layer: a session cannot widen it. The scenarios cover the
 matrix (session/owner/tenant against same owner, another owner, another tenant).
@@ -274,7 +274,7 @@ Per agent: `memoryAccess { scope, search, recall }` and the models of the
 
 **File units in session search.** `session_search` searches a third source, `file_units` (the pages, slides and sheets of files attached to sessions, docs/FILES.md), with the turn edges and summaries; `sources` picks the dimensions (all three by default). A hit of `kind: "file_unit"` has `session_id`, `file_id`, `unit_index`, `file_name`, `unit_label` (`page 12`, `slide 3: Title`) and no `turn_id` or `position`; its snippet starts with the file and the unit ("report.pdf, page 12: ..."); its `path` (for `glob`) is `sessions/<session_id>/files/<file_id>/<unit_index>`. All five modes work, the unit's vectors are ranked with the same per-model relevance floors, and the session visibility join, the tenant bound, the filters (session types, labels, the time the file was attached; `edge` and `timeline` do not apply), `exclude_session_ids` and the `truncated`/`bound` report are those of the other sources. `session_read` reads a file's units with the scope `file_units` (alone, with `file_id`, `from_unit`, `to_unit`, `limit` units a page, `max_chars` and `cursor`).
 
-The four search tools (`memory_search`, `memory_read`, `session_search`, `session_read`; the last two are in
+The search tools (`memory`, `session_search`, `session_read`; the last two are in
 [AGENT_SESSIONS.md](AGENT_SESSIONS.md)) are registered **once** by a plugin row (`tools-memory`, `packages/plugin-tools/src/Memory.ts`;
 options are data, so it mounts from `config/plugins.yaml`):
 

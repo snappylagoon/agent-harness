@@ -249,7 +249,7 @@ describe("the types' visibilities are read together", () => {
 });
 
 describe("a search that read the bound says so", () => {
-  test("memory_search over more facts than the scan reads is truncated, naming the bound", async () => {
+  test("memory search over more facts than the scan reads is truncated, naming the bound", async () => {
     const world = await factWorld();
     await world.uow.sessionTypes.addSettings(newSessionTypeSettings({ sessionType: "chat", version: 1, config: { operations: { memory: { options: { visibility: "tenant" } } } } as never }));
     const first = await world.fact("fact 0 about tea");

@@ -59,7 +59,7 @@ export function boosted(hits: readonly MemoryHit[], tags: Iterable<string>): [Me
 }
 
 /**
- * The relevance a recalled fact needs: the policy's own `minRelevance` when it sets one, else the floor `memory_search` uses
+ * The relevance a recalled fact needs: the policy's own `minRelevance` when it sets one, else the floor `memory` (op `search`) uses
  * (the embedding model's when the query was embedded, the words' otherwise).
  */
 export function recallFloorOf(policy: RecallPolicy, semantic: boolean, model: string | null | undefined): number {

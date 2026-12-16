@@ -46,7 +46,7 @@ export type SearchSessionMemoryInput = {
   readonly scanBudget?: Partial<ScanBudget>;
   /**
    * The least relevance a hit of the words and meaning modes must have (`relevanceOf`: the larger of the share of the query's
-   * distinctive words it holds and the cosine). A number; `"auto"`: `DEFAULT_MIN_RELEVANCE` (what the `memory_search` tool uses);
+   * distinctive words it holds and the cosine). A number; `"auto"`: `DEFAULT_MIN_RELEVANCE` (what the `memory` (op `search`) tool uses);
    * none: no floor (recall has its own gate).
    */
   readonly minRelevance?: number | "auto" | null;
@@ -302,7 +302,7 @@ async function scanSessionMemory(
 }
 
 /**
- * A turn's own search (the `memory_search` tool): the session's tenant and owner are the host's, from the session the turn
+ * A turn's own search (the `memory` (op `search`) tool): the session's tenant and owner are the host's, from the session the turn
  * is of; `access` is the agent's (its spec's), and what the model asked is narrowed to it.
  */
 export type LookUpSessionMemoryInput = {

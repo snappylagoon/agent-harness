@@ -23,6 +23,7 @@ import * as providersAnthropic from "@agent-harness/plugin-providers/Anthropic";
 import * as providersBedrock from "@agent-harness/plugin-providers/Bedrock";
 import * as providersFake from "@agent-harness/plugin-providers/Fake";
 import * as providersGoogle from "@agent-harness/plugin-providers/Google";
+import * as providersLocal from "@agent-harness/plugin-providers/Local";
 import * as providersOllama from "@agent-harness/plugin-providers/Ollama";
 import * as providersOpenai from "@agent-harness/plugin-providers/Openai";
 import * as providersOpenrouter from "@agent-harness/plugin-providers/Openrouter";
@@ -84,6 +85,7 @@ export const BUNDLED_MODULES: Readonly<Record<string, object>> = {
   "@agent-harness/plugin-providers/Bedrock": providersBedrock,
   "@agent-harness/plugin-providers/Fake": providersFake,
   "@agent-harness/plugin-providers/Google": providersGoogle,
+  "@agent-harness/plugin-providers/Local": providersLocal,
   "@agent-harness/plugin-providers/Ollama": providersOllama,
   "@agent-harness/plugin-providers/Openai": providersOpenai,
   "@agent-harness/plugin-providers/Openrouter": providersOpenrouter,

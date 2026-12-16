@@ -108,7 +108,7 @@ export const KINDS = Object.freeze([
   served("image", AiCategory.Generation, ["images", "images/jobs"], "zImageGenerationRequest", "image", ["openrouter"], { async: true }),
   served("video", AiCategory.Generation, ["videos"], "zVideoGenerationRequest", "video", ["openrouter"], { async: true }),
   served("speech", AiCategory.Generation, ["audio/speech"], "zSpeechRequest", "audio", ["openrouter", "openai"]),
-  served("transcription", AiCategory.Perception, ["audio/transcriptions"], "zSTTRequest", "audio", ["openrouter", "openai"]),
+  served("transcription", AiCategory.Perception, ["audio/transcriptions"], "zSTTRequest", "audio", ["openrouter", "openai", "transcribe_cpp"]),
   served("decision", AiCategory.Judgement, ["decisions", "systemone"], "zDecisionsRequest", "decisions", ["openrouter", "ollama"]),
   served("extraction", AiCategory.Judgement, ["extractions"], "zExtractionsRequest", "text", ["openrouter"]),
   served("embedding", AiCategory.Retrieval, ["embeddings"], "zCreateEmbeddingsBody", "embeddings", ["openrouter", "openai", "bedrock", "ollama"]),

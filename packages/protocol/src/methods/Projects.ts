@@ -4,8 +4,9 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
+import { LINEAGE_ORIGINS } from "../Lineage";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, SharedFolder, Workspace, WorkspaceCreated } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -250,6 +251,8 @@ export const projects = methodsOf([
       branch: str.optional().meta({ description: "The branch of every worktree; default the name, made safe for git" }),
       base: str.optional().meta({ description: "What a new branch starts from; default the head of the repo" }),
       include_folders: z.boolean().optional().meta({ description: "Link the folder repos too; default true" }),
+      parent: LineageRef.optional().meta({ description: "What made this folder (a task folder or a session); with it, one lineage row is written" }),
+      origin: z.enum(LINEAGE_ORIGINS).optional().meta({ description: "How the folder came to be, for the lineage row; default manual" }),
       setup: str.optional().meta({ description: "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)" }),
     }),
     result: WorkspaceCreated,
@@ -266,6 +269,19 @@ export const projects = methodsOf([
     summary: "The task folders of a project, read from disk and from git, with whether each is dirty, unmerged or in use by a session",
     params: z.strictObject({ project_id: projectId }),
     result: page(Workspace),
+    errors: ["project_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.workspaces.lineage",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/lineage`, status: 200 },
+    summary: "The lineage rows of a project, oldest first: which parent (a task folder or a session) made which child task folder, how, and who asked; kept when the parent is removed",
+    params: z.strictObject({ project_id: projectId }),
+    result: page(WorkspaceLineage),
     errors: ["project_not_found"],
     scope: Scope.ProjectsRead,
     host: "NEW",

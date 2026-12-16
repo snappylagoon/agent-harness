@@ -8,6 +8,7 @@ const detail = { ...project, repos: [repo] };
 const SHOWN = ["Shop", "shop", "coding", "api", "main"];
 
 const made = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", mode: "worktree", created: true, hook: "none" }] };
+const lineageRow = { id: "l1", projectId: "p1", parent: { kind: "session", id: "s1" }, child: { kind: "task_folder", id: "p1/fix-login" }, origin: "cli", createdBy: "ann", createdAt: "2026-12-16T10:00:00.000Z" };
 const listed = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", dirty: true, unmerged: false }], dirty: true, unmerged: false, sessions: [], phase: "ready" };
 
 export const ROWS: readonly Row[] = [
@@ -31,5 +32,7 @@ export const ROWS: readonly Row[] = [
   { name: "projects people rm", argv: ["projects", "people", "rm", "shop", "ana"], script: { "projects.people.remove": {} }, method: "projects.people.remove", params: { project_id: "shop", person: "ana" }, human: ["removed ana from shop"], json: {} },
   { name: "projects workspaces create", argv: ["projects", "workspaces", "create", "shop", "fix-login", "--repo", "api", "--branch", "fix-login", "--no-folders"], script: { "projects.workspaces.create": made }, method: "projects.workspaces.create", params: { project_id: "shop", name: "fix-login", repos: ["api"], branch: "fix-login", include_folders: false }, human: ["fix-login", "api", "worktree", "/base/shop/workspaces/fix-login/api"], json: { name: "fix-login", repos: [{ mode: "worktree" }] } },
   { name: "projects workspaces ls", argv: ["projects", "workspaces", "ls", "shop"], script: { "projects.workspaces.list": { items: [listed], nextCursor: null } }, method: "projects.workspaces.list", params: { project_id: "shop" }, human: ["fix-login", "ready", "api", "git", "fix-login", "yes"], json: { items: [{ name: "fix-login", dirty: true }] } },
+  { name: "projects workspaces create with a parent", argv: ["projects", "workspaces", "create", "shop", "fix-login", "--parent", "session:s1"], script: { "projects.workspaces.create": made }, method: "projects.workspaces.create", params: { project_id: "shop", name: "fix-login", parent: { kind: "session", id: "s1" }, origin: "cli" }, human: ["fix-login"], json: { name: "fix-login" } },
+  { name: "projects workspaces lineage", argv: ["projects", "workspaces", "lineage", "shop"], script: { "projects.workspaces.lineage": { items: [lineageRow], nextCursor: null } }, method: "projects.workspaces.lineage", params: { project_id: "shop" }, human: ["p1/fix-login", "session:s1", "cli", "ann"], json: { items: [{ origin: "cli" }] } },
   { name: "projects workspaces rm", argv: ["projects", "workspaces", "rm", "shop", "fix-login", "--force"], script: { "projects.workspaces.remove": {} }, method: "projects.workspaces.remove", params: { project_id: "shop", name: "fix-login", force: true }, human: ["removed fix-login from shop"], json: {} },
 ];

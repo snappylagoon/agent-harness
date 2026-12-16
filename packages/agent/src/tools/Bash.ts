@@ -16,6 +16,8 @@ import { inFullFolder } from "./WorkspaceFolders";
 import { toolCallContext } from "./Workspaces";
 import type { ToolCallContext, WorkspaceFolder } from "./Workspaces";
 import type { Workspace } from "./FilePaths";
+import { bashWrites } from "./WriterGate";
+import type { WriteGate } from "./WriterGate";
 
 /**
  * The `bash` tool: one command in the platform's shell, in the session's working folder (`Shell.ts` says which shell and how it runs).
@@ -48,6 +50,8 @@ export type BashOptions = {
   readonly checkouts?: (call: ToolCallContext) => readonly TaskCheckout[];
   /** The folder that keeps the whole output of a cut command, one folder per session (`spillFolderOf`); without it a cut output is only cut. */
   readonly spillDir?: string;
+  /** The one-writer check (`WriterGate.ts`): a command that writes is refused when another session is the writer of the task folder. */
+  readonly gate?: WriteGate;
 };
 
 /** The folder name of a session's spill files: the id reduced to letters and digits (a session id with or without dashes is the same folder), `none` without a session. */
@@ -144,6 +148,9 @@ export function registerBash(runtime: LocalRuntime, workspaceOf: (context: AiToo
     access: AiToolAccess.Delete,
     timeoutSeconds: MAX_SECONDS + 15,
     run: async ({ command, workdir, timeout_seconds: limit }, context) => {
+      if (bashWrites(command)) {
+        options.gate?.(context);
+      }
       const cwd = workdirOf(workspaceOf(context), workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
       const spill = options.spillDir === undefined ? undefined : { path: join(options.spillDir, spillFolderOf(context.conversationId), `bash-${Date.now()}-${newShortId(8)}.txt`) };
       try {

@@ -23,6 +23,8 @@ import { registerLogRead } from "./LogRead";
 import { ProcessRegistry, registerProcessTools } from "./Processes";
 import { registerTerminalTools } from "./Terminals";
 import type { TaskCheckout } from "./Bash";
+import { writeGateOf } from "./WriterGate";
+import type { WriteRefusal } from "./WriterGate";
 import { chooseShell } from "./Shell";
 import type { ShellSpec } from "./Shell";
 import { toolCallContext } from "./Workspaces";
@@ -111,6 +113,8 @@ export type BuiltinOptions = {
   shell?: ShellSpec;
   /** The task folders' checkouts of a call's session: `bash` refuses a `workdir` in a linked checkout of one of them. */
   checkouts?: (call: ToolCallContext) => readonly TaskCheckout[];
+  /** The one-writer hook (`WriterGate.ts`): the writer session id when the call's session must not write, else null. Write tools and `bash` commands that write are then refused with `task_folder_writer_busy`. */
+  writeRefusal?: WriteRefusal;
   /** The folder that keeps the whole output of a `bash` command whose output was cut (`<spillDir>/<session>/`); without it the output is only cut. */
   spillDir?: string;
   /** How `candidate_start` starts a candidate and how long it waits (a test gives a small fake program). */
@@ -159,6 +163,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     const call = toolCallContext(context.conversationId, context.caller);
     return fixed === null ? new Workspace((root as WorkspaceResolver)(call), true, added(call)) : new Workspace(fixed.root, false, added(call));
   };
+  const gate = writeGateOf(options.writeRefusal);
   const allowed = [...(options.hosts ?? DEFAULT_HOSTS)].map((host) => host.toLowerCase());
   const runtime = new BuiltinRuntime(options.candidates);
   const serve = <S extends z.ZodObject>(declaration: AiToolOptions<S>): void => {
@@ -176,7 +181,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
   };
 
   if (serving.has(BuiltinTool.Bash)) {
-    registerBash(runtime, workspaceOf, BuiltinTool.Bash, { shell: options.shell ?? chooseShell(), ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.spillDir === undefined ? {} : { spillDir: options.spillDir }) });
+    registerBash(runtime, workspaceOf, BuiltinTool.Bash, { shell: options.shell ?? chooseShell(), gate, ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.spillDir === undefined ? {} : { spillDir: options.spillDir }) });
   }
 
   serve({
@@ -298,6 +303,7 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
     input: z.object({ path: z.string(), content: z.string(), overwrite: z.boolean().default(false) }),
     access: AiToolAccess.Delete,
     run: ({ path, content, overwrite }, context) => {
+      gate(context);
       const workspace = workspaceOf(context);
       const file = workspace.inside(path);
       if (existsSync(file) && !overwrite) {
@@ -310,13 +316,13 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
   });
 
   if (serving.has(BuiltinTool.EditFile)) {
-    registerEditFile(runtime, workspaceOf);
+    registerEditFile(runtime, workspaceOf, gate);
   }
   if (serving.has(BuiltinTool.MoveFile)) {
-    registerMoveFile(runtime, workspaceOf);
+    registerMoveFile(runtime, workspaceOf, gate);
   }
   if (PROCESS_TOOLS.some((name) => name !== BuiltinTool.LogRead && serving.has(name))) {
-    registerProcessTools(runtime, workspaceOf, runtime.processes, { shell: options.shell ?? chooseShell(), ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }) }, serving);
+    registerProcessTools(runtime, workspaceOf, runtime.processes, { shell: options.shell ?? chooseShell(), gate, ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }) }, serving);
   }
   if (CANDIDATE_TOOLS.some((name) => serving.has(name))) {
     registerCandidateTools(runtime, workspaceOf, runtime.candidates, { shell: options.shell ?? chooseShell(), ...(options.checkouts === undefined ? {} : { checkouts: options.checkouts }), ...(options.candidateView === undefined ? {} : { view: options.candidateView }) }, serving);

@@ -54,7 +54,10 @@ type Seen = { event: string; payload: Record<string, unknown> };
 async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
+  // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
+  const gitCalls: string[] = [];
   const runGitFake: GitRunner = (args, cwd, opts) => {
+    if (args[0] === "worktree" && (args[1] === "add" || args[1] === "remove")) gitCalls.push(`${args[1]} ${cwd?.split(/[\\/]/).pop()}`);
     if (failAt.repo !== null && args[0] === "worktree" && args[1] === "add" && cwd?.endsWith(failAt.repo) === true) throw new Error("boom");
     return runGit(args, cwd, opts);
   };
@@ -69,7 +72,7 @@ async function world(repoNames: readonly string[], options: { runner?: IWorktree
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
   const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake });
-  return { service, uow, project, seen, failAt };
+  return { service, uow, project, seen, failAt, gitCalls };
 }
 
 describe("create rolls back what it made", () => {
@@ -203,5 +206,42 @@ describe("list and remove", () => {
     await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
     await service.remove(ann, project.id, "t");
     expect(await service.list(ann, project.id)).toEqual([]);
+  });
+});
+
+describe("locks", () => {
+  test("two parallel creates of one name make one worktree and both return it", async () => {
+    const { service, project, gitCalls } = await world(["a"]);
+    const [one, two] = await Promise.all([service.create(ann, project.id, { name: "t" }), service.create(ann, project.id, { name: "t" })]);
+    expect(one.path).toBe(two.path);
+    expect([one.repos[0]?.created, two.repos[0]?.created]).toEqual([true, false]);
+    expect(gitCalls.filter((call) => call.startsWith("add"))).toHaveLength(1);
+  });
+
+  test("two parallel removes: the second does nothing and does not throw", async () => {
+    const { service, project, seen } = await world(["a"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    await Promise.all([service.remove(ann, project.id, "t"), service.remove(ann, project.id, "t")]);
+    expect(existsSync(made.path)).toBe(false);
+    expect(seen.filter((one) => one.event === "worktree_remove")).toHaveLength(1);
+  });
+
+  test("create and remove of one name do not interleave", async () => {
+    const { service, project, gitCalls } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    gitCalls.length = 0;
+    const removing = service.remove(ann, project.id, "t");
+    const creating = service.create(ann, project.id, { name: "t" });
+    await Promise.all([removing, creating]);
+    expect(gitCalls).toEqual(["remove a", "add a"]);
+    expect(existsSync(join(project.rootPath, "workspaces", "t", "a"))).toBe(true);
+  });
+
+  test("a failing create releases the lock: a later create of the same name works", async () => {
+    const { service, project, failAt } = await world(["a"]);
+    failAt.repo = "a";
+    expect(await code(service.create(ann, project.id, { name: "t" }))).toBe("?");
+    failAt.repo = null;
+    expect((await service.create(ann, project.id, { name: "t" })).repos[0]?.created).toBe(true);
   });
 });

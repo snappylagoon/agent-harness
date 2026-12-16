@@ -98,7 +98,7 @@ async function buildBundle(): Promise<void> {
   mkdirSync(join(build, "engine"), { recursive: true });
   mkdirSync(join(build, "runtime"), { recursive: true });
   const at = performance.now();
-  const built = spawnSync(process.execPath, ["--no-install", "--no-env-file", join(ROOT, "scripts/BuildSidecar.ts"), join(ROOT, "apps/agent-harness-api/src/ManagedDesktopEntry.ts"), join(build, "engine/engine.js"), "--script", "--minify"], { cwd: ROOT, stdio: "inherit", timeout: 300_000 });
+  const built = spawnSync(process.execPath, ["--no-install", "--no-env-file", join(ROOT, "scripts/BuildSidecar.ts"), join(ROOT, "apps/agent-harness-api/src/ManagedDesktopEntry.ts"), join(build, "engine/engine.js"), "--script", "--minify", "--registered-workers"], { cwd: ROOT, stdio: "inherit", timeout: 300_000 });
   if (built.status !== 0) throw new Error("the engine bundle did not build");
   log(`build: engine bundle in ${((performance.now() - at) / 1000).toFixed(1)}s`);
   for (const name of ["model_labs.yaml", "model_providers.yaml", "system_prompt.md"]) copyFileSync(join(ROOT, "config", name), join(build, "engine", name));

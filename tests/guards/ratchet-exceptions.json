@@ -125,5 +125,21 @@
     "packages/sessions/src/services/SessionContext.ts": 1,
     "packages/sessions/src/SessionJournal.ts": 1
   },
-  "sm:nullableUseState": {}
+  "sm:nullableUseState": {},
+  "bundleUrlLookup": {
+    "packages/core/src/models/File.ts": 1,
+    "packages/harnesses/src/bindings/ClaudeCode.ts": 1,
+    "packages/harnesses/src/bindings/Pi.ts": 1,
+    "packages/host/src/speech/ChildEngine.ts": 1
+  },
+  "bundleDirLookup": {
+    "apps/agent-harness-api/src/ManagedDesktopEntry.ts": 2,
+    "apps/agent-harness-api/src/Version.ts": 1,
+    "packages/ui-sdk/src/BuildCli.ts": 1,
+    "packages/ui-sdk/src/Members.ts": 1,
+    "packages/ui-sdk/src/Template.ts": 1
+  },
+  "spawnWindowsHide": {
+    "packages/host/src/terminals/BunPtyDriver.ts": 1
+  }
 }

@@ -21,13 +21,14 @@ import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 const WAIT = { timeout: 15_000 }; // the full app renders slowly when the machine is loaded
 const TEST_TIMEOUT = 40_000;
 const SHOP = String.raw`C:\Work\shop`;
+const GIT_REPO = String.raw`C:\Work\shop-repo`; // the demo host treats a folder named *-repo as a git repo, the only kind with an external worktree
 
 type Demo = ReturnType<typeof createDemoBackend>;
 
-const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>) => {
+const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>, repo: string = SHOP) => {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
-  const project = await demo.client.projects.create({ name: "Shop", repos: [SHOP] });
+  const project = await demo.client.projects.create({ name: "Shop", repos: [repo] });
   await setup?.(demo, project.id);
   window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
   window.location.hash = `#/projects/${project.id}`;
@@ -51,10 +52,10 @@ export function workspacesTabTests(): void {
   });
 
   describe("the Workspaces tab of the right sidebar", () => {
-    test("is selected after a click and shows the empty text with no task folder", async () => {
+    test("is selected after a click and shows the empty text with no workspace", async () => {
       const { view } = await open();
       expect(view.getByRole("tab", { name: "Workspaces" }).getAttribute("aria-selected")).toBe("true");
-      await within(panel()).findByText("No task folders yet", {}, WAIT);
+      await within(panel()).findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       expect(view.getByRole("tab", { name: "Files" }).getAttribute("aria-selected")).toBe("false");
     }, TEST_TIMEOUT);
 
@@ -63,7 +64,7 @@ export function workspacesTabTests(): void {
         demo.client.projects.workspaces.list = () => new Promise(() => undefined);
       });
       await within(panel()).findByRole("status", {}, WAIT);
-      expect(view.queryByText("No task folders yet")).toBeNull();
+      expect(view.queryByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.")).toBeNull();
     }, TEST_TIMEOUT);
 
     test("shows a short message and Retry when the list fails, and Retry loads again", async () => {
@@ -76,13 +77,13 @@ export function workspacesTabTests(): void {
       await within(panel()).findByText(/host is down/, {}, WAIT);
       down = false;
       fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }, WAIT));
-      await within(panel()).findByText("No task folders yet", {}, WAIT);
+      await within(panel()).findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       // A late invalidation (for example the project event) may add one more fetch; Retry must at least fetch again.
       expect(calls).toBeGreaterThanOrEqual(2);
       expect(demo).toBeDefined();
     }, TEST_TIMEOUT);
 
-    test("lists a task folder with its name, branch and session count", async () => {
+    test("lists a workspace with its name, branch and session count", async () => {
       await open(async (demo, projectId) => {
         await demo.client.projects.workspaces.create({ projectId, name: "fix-1" });
       });
@@ -92,6 +93,35 @@ export function workspacesTabTests(): void {
       expect(within(rows[0]!).getByText("fix-1")).toBeTruthy();
       expect(rows[0]!.textContent).toContain("fix-1");
       expect(rows[0]!.textContent?.endsWith("0")).toBe(true);
+    }, TEST_TIMEOUT);
+
+    test("shows an external worktree as a read-only row under Other worktrees", async () => {
+      await open(async (demo, projectId) => {
+        await demo.client.projects.workspaces.create({ projectId, name: "fix-1" });
+        await demo.client.projects.workspaces.create({ projectId, name: "external-x" });
+      }, GIT_REPO);
+      const managed = await within(panel()).findByRole("list", { name: "Workspaces" }, WAIT);
+      const other = await within(panel()).findByRole("list", { name: "Other worktrees" }, WAIT);
+      expect(within(panel()).getByText("Other worktrees", { selector: "span" })).toBeTruthy();
+      expect(within(panel()).getByText("Made outside the app. Read-only.")).toBeTruthy();
+      expect(within(managed).getByRole("button", { name: "Remove workspace fix-1" })).toBeTruthy();
+      const rows = within(other).getAllByRole("listitem");
+      expect(rows.length).toBe(1);
+      expect(rows[0]!.hasAttribute("data-external")).toBe(true);
+      expect(within(rows[0]!).getByText("external")).toBeTruthy();
+      expect(rows[0]!.textContent).toContain("external-x");
+      expect(rows[0]!.querySelector("[title*='external-x']")).toBeTruthy();
+      expect(within(rows[0]!).queryByRole("button")).toBeNull();
+    }, TEST_TIMEOUT);
+
+    test("shows only external rows, with no empty text, when the project has no managed workspace", async () => {
+      await open(async (demo, projectId) => {
+        await demo.client.projects.workspaces.create({ projectId, name: "external-x" });
+      }, GIT_REPO);
+      const other = await within(panel()).findByRole("list", { name: "Other worktrees" }, WAIT);
+      expect(within(other).getAllByRole("listitem").length).toBe(1);
+      expect(within(panel()).queryByText(/No workspaces yet/)).toBeNull();
+      expect(within(panel()).queryByRole("list", { name: "Workspaces" })).toBeNull();
     }, TEST_TIMEOUT);
 
     test("an invalidation of the projects root, which the task-folder events cause, adds the new row", async () => {
@@ -106,7 +136,7 @@ export function workspacesTabTests(): void {
           </ClientProvider>
         </QueryClientProvider>,
       );
-      await view.findByText("No task folders yet", {}, WAIT);
+      await view.findByText("No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.", {}, WAIT);
       await demo.client.projects.workspaces.create({ projectId: project.id, name: "late-1" });
       await queries.invalidateQueries({ queryKey: keys.projects.all });
       await waitFor(() => expect(view.getAllByRole("listitem").length).toBe(1), WAIT);

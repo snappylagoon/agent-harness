@@ -66,6 +66,7 @@ export interface IWorktreeEntry {
   readonly bare: boolean;
   readonly detached: boolean;
   readonly prunable: boolean;
+  readonly locked: boolean;
 }
 
 /** Parses the porcelain output: blocks separated by a blank line, a Windows path stays as git printed it. */
@@ -78,6 +79,7 @@ export function parseWorktreeList(porcelain: string): IWorktreeEntry[] {
     let bare = false;
     let detached = false;
     let prunable = false;
+    let locked = false;
     for (const line of block.split(/\r?\n/)) {
       if (line.startsWith("worktree ")) path = line.slice("worktree ".length).trim();
       else if (line.startsWith("HEAD ")) head = line.slice("HEAD ".length).trim();
@@ -85,12 +87,33 @@ export function parseWorktreeList(porcelain: string): IWorktreeEntry[] {
       else if (line === "bare") bare = true;
       else if (line === "detached") detached = true;
       else if (line === "prunable" || line.startsWith("prunable ")) prunable = true;
+      else if (line === "locked" || line.startsWith("locked ")) locked = true;
     }
     if (path !== null && path !== "") {
-      entries.push({ path, branch, head, bare, detached, prunable });
+      entries.push({ path, branch, head, bare, detached, prunable, locked });
     }
   }
   return entries;
+}
+
+/** A path as a comparison key: absolute, forward slashes, no trailing slash; lower case on win32 or when it has a drive letter. */
+function comparable(path: string): string {
+  const slashed = resolve(path).replace(/\\/g, "/").replace(/\/+$/, "");
+  return process.platform === "win32" || /^[A-Za-z]:/.test(path) ? slashed.toLowerCase() : slashed;
+}
+
+/** The worktrees that are neither the main checkout, nor bare, nor inside the managed folder (the project's `workspaces/`). */
+export function externalWorktrees(
+  entries: readonly IWorktreeEntry[],
+  where: { readonly mainPath: string; readonly managedRoot: string },
+): IWorktreeEntry[] {
+  const main = comparable(where.mainPath);
+  const managed = comparable(where.managedRoot);
+  return entries.filter((entry, index) => {
+    if (index === 0 || entry.bare) return false;
+    const path = comparable(entry.path);
+    return path !== main && path !== managed && !path.startsWith(`${managed}/`);
+  });
 }
 
 /** The branch to path map of the entries (a detached or bare entry has no branch, so it is left out). */

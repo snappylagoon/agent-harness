@@ -56,11 +56,11 @@ export function RemoveWorkspaceDialog({ projectId, item, onClose }: { readonly p
   return (
     <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
       <DialogContent showCloseButton={false} aria-describedby="remove-task-folder-help">
-        <DialogTitle>Remove task folder {item.name}</DialogTitle>
-        <DialogDescription id="remove-task-folder-help">The worktrees of this task folder are removed from disk.</DialogDescription>
+        <DialogTitle>Remove workspace {item.name}</DialogTitle>
+        <DialogDescription id="remove-task-folder-help">The worktrees of this workspace are removed from disk.</DialogDescription>
         {done ? (
           <div className="flex flex-col gap-2 text-sm" role="status">
-            <p>Removed task folder {item.name}.</p>
+            <p>Removed workspace {item.name}.</p>
             <ul>
               {state.result.lines.map((line) => (
                 <li key={line}>{line}</li>

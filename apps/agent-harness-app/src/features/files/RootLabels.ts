@@ -13,4 +13,4 @@ export const rootLabel = (root: RootLike): string => {
 
 /** The text of an empty roots list: it says when the bound task folder is gone. */
 export const emptyRootsText = (taskFolder: TaskFolderInfo | undefined): string =>
-  taskFolder?.missing === true ? `The task folder ${taskFolder.name} is missing.` : "This project has no folder to show.";
+  taskFolder?.missing === true ? `The workspace ${taskFolder.name} is missing.` : "This project has no folder to show.";

@@ -94,7 +94,7 @@ export function BranchPane({ sessionId }: { sessionId: string }) {
     case BranchViewState.Ready:
     case BranchViewState.Truncated:
       return view.repos.length === 0 ? (
-        <p data-slot="branch-empty" className="p-4 text-sm text-muted-foreground">The task folder has no repo.</p>
+        <p data-slot="branch-empty" className="p-4 text-sm text-muted-foreground">The workspace has no repo.</p>
       ) : (
         <div data-slot="branch-pane" className="flex flex-col gap-3 p-2">
           {view.repos.map((repo) => (

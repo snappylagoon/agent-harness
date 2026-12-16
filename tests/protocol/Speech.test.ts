@@ -4,6 +4,7 @@ import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { SPEECH_EVENT_KINDS, SPEECH_MODEL_STATES, SpeechEventKind, SpeechModelState } from "@agent-harness/core/Speech";
 import { METHOD_LIST } from "@agent-harness/protocol/methods/index";
 import { SpeechStreamEvent } from "@agent-harness/protocol/methods/Speech";
+import type { HttpVerb } from "@agent-harness/protocol/Method";
 import { Scope } from "@agent-harness/protocol/Scopes";
 import { ERROR_TABLE } from "@agent-harness/protocol/wire/Errors";
 import * as wire from "@agent-harness/protocol/wire/Speech";
@@ -19,7 +20,7 @@ test.each([
 });
 
 describe("the methods", () => {
-  test.each([
+  test.each<[string, string, string, HttpVerb | undefined, string | undefined]>([
     ["speech.status", "rest+ws", Scope.SpeechRead, "GET", "/api/v1/harness/speech"],
     ["speech.download", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/download"],
     ["speech.download_cancel", "rest+ws", Scope.SpeechWrite, "POST", "/api/v1/harness/speech/download/cancel"],

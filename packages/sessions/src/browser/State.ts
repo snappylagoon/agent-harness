@@ -1,4 +1,4 @@
-import type { AiCaller, BrowserControllerRequest, BrowserControllerIdentity, BrowserCurrentPage, BrowserActionReceipt, BrowserNavigationAuthority, BrowserCapture, BrowserFixtureCleanupReference } from "@agent-harness/core";
+import type { AiCaller, BrowserProfileRestriction, BrowserControllerRequest, BrowserControllerIdentity, BrowserCurrentPage, BrowserActionReceipt, BrowserNavigationAuthority, BrowserCapture, BrowserFixtureCleanupReference } from "@agent-harness/core";
 import { BrowserActionPhase, BrowserHandoffReason } from "@agent-harness/core";
 export { BrowserActionPhase } from "@agent-harness/core";
 
@@ -85,7 +85,7 @@ export type BrowserActionState =
   | { phase: "capture_pending"; receipt: Extract<BrowserActionReceipt, { kind: "screenshot" }> }
   | { phase: "terminal"; receipt: BrowserActionReceipt };
 export interface BrowserActionRecord extends BrowserRecordBase {
-  kind: "action"; pageId: string; caller: AiCaller; requestHash: string; request: BrowserControllerRequest; state: BrowserActionState;
+  kind: "action"; pageId: string; caller: AiCaller; requestHash: string; /** Host-set access profiles in force when the action was prepared; read again when an opened receipt names a redirect target. Absent = none. */ restriction?: BrowserProfileRestriction; request: BrowserControllerRequest; state: BrowserActionState;
 }
 export interface BrowserCaptureRecord extends BrowserRecordBase {
   kind: "capture"; pageId: string; actionId: string; identity: BrowserControllerIdentity; candidate: BrowserCapture;

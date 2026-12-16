@@ -10,7 +10,7 @@ export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", Captur
 export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserPageReleaseKind = { Closed: "closed", CleanupUnconfirmed: "cleanup_unconfirmed" } as const;
 export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
-export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable", Occluded: "occluded", NotStable: "not_stable", NotActionable: "not_actionable" } as const;
+export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable", Occluded: "occluded", NotStable: "not_stable", NotActionable: "not_actionable", ProfileRefused: "profile_refused" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
 export const BrowserNavigationAuthorityKind = { ApprovedOrigins: "approved_origins", AnyPublic: "any_public", OwnedLocalFixture: "owned_local_fixture" } as const;
 /** Which automation engine drives a page: `cdp` is the existing WebView2/CDP path (the default), `in_page` the injected driver script. Set by trusted code, never by the model. */
@@ -201,6 +201,21 @@ export function browserProfileVerdict(profile: BrowserProfileLike, host: string)
   const named = domainDenied(profile.patterns, host);
   if (profile.mode === "allow_list") return named ? BrowserProfileVerdict.Allowed : BrowserProfileVerdict.NotInAllowList;
   return named ? BrowserProfileVerdict.Denied : BrowserProfileVerdict.Allowed;
+}
+/** One attached access profile as the host resolved it: its identity and revision (for the request hash), its name (for the refusal text) and its list. Host-set, trusted, never a model argument. */
+export interface BrowserRestrictionProfile extends BrowserProfileLike { readonly id: string; readonly name: string; readonly revision: number }
+/** The profiles in force for one browser action. Deny wins; a miss on any allow list refuses (intersection); an empty allow list refuses everything; no profiles allows. */
+export interface BrowserProfileRestriction { readonly profiles: readonly BrowserRestrictionProfile[] }
+export const BrowserRestrictionRule = { Deny: "deny", NotInAllowList: "not_in_allow_list" } as const;
+export type BrowserRestrictionRule = (typeof BrowserRestrictionRule)[keyof typeof BrowserRestrictionRule];
+/** Which profile refuses an origin and why; undefined when the restriction allows it. An unparseable origin is refused. Runs after the always-refused origin rules and never widens them. */
+export function browserRestrictionVerdict(restriction: BrowserProfileRestriction | undefined, origin: string): { readonly profileId: string; readonly profileName: string; readonly rule: BrowserRestrictionRule } | undefined {
+  if (restriction === undefined || restriction.profiles.length === 0) return undefined;
+  let host: string;
+  try { host = new URL(origin).hostname.toLowerCase(); } catch { const first = restriction.profiles[0]!; return { profileId: first.id, profileName: first.name, rule: BrowserRestrictionRule.NotInAllowList }; }
+  const verdicts = restriction.profiles.map(profile => ({ profile, verdict: browserProfileVerdict(profile, host) }));
+  const hit = verdicts.find(entry => entry.verdict === BrowserProfileVerdict.Denied) ?? verdicts.find(entry => entry.verdict === BrowserProfileVerdict.NotInAllowList);
+  return hit === undefined ? undefined : { profileId: hit.profile.id, profileName: hit.profile.name, rule: hit.verdict === BrowserProfileVerdict.Denied ? BrowserRestrictionRule.Deny : BrowserRestrictionRule.NotInAllowList };
 }
 export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
   return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;

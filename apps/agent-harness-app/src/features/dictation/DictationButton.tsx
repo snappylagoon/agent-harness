@@ -1,14 +1,17 @@
 import { useLocalization } from "@agent-harness/i18n/react";
-import { LoaderCircleIcon, MicIcon, XIcon } from "lucide-react";
+import { LoaderCircleIcon, MicIcon, MicOffIcon, XIcon } from "lucide-react";
 
 import { InputGroupButton } from "@/components/ui/input-group";
+import { navigate } from "../../router/Router";
+import { settingsAddress } from "../settings/SettingsNav";
 import { DICTATION_CHORD } from "../layout/Keymap";
 import { Tip } from "../sidebar/Tip";
+import { DictationButtonKind, type DictationButtonState } from "./ButtonState";
 import { DictationPhase } from "./DictationState";
-import { dictationLabel } from "./Messages";
+import { dictationLabel, type Translate } from "./Messages";
 import type { DictationApi } from "./useDictation";
 
-// The microphone button of the composer's footer, with its cancel. It is not drawn when dictation is not available. The phase comes from the session machine: the label,
+// The microphone button of the composer's footer, with its cancel. Its look follows the ButtonState: hidden, a quiet setup button (a click opens Settings > Voice and records nothing) or ready. The phase comes from the session machine: the label,
 // the meter (only while listening) and the busy spinner (preparing and stopping) are all derived from it. Sizes come from the chrome tokens.
 
 const BARS = [0.55, 1, 0.7] as const;
@@ -25,10 +28,31 @@ function LevelMeter({ level }: { level: number }) {
   );
 }
 
+/** The name and tip of a setup button: what is missing, and that the click opens Settings > Voice. */
+function setupText(t: Translate, state: DictationButtonState): string {
+  switch (state.kind) {
+    case DictationButtonKind.SetupEngine: return t("app.composer.dictationSetupEngine");
+    case DictationButtonKind.SetupDownloading: return state.percent === null ? t("app.composer.dictationSetupDownloadingUnknown") : t("app.composer.dictationSetupDownloading", { percent: Math.round(state.percent) });
+    case DictationButtonKind.SetupFailed: return t("app.composer.dictationSetupFailed");
+    case DictationButtonKind.SetupConsent: return t("app.composer.dictationSetupConsent");
+    default: return t("app.composer.dictationSetupModel");
+  }
+}
+
 export function DictationButton({ dictation }: { dictation: DictationApi }) {
   const { engine } = useLocalization();
-  const { view } = dictation;
-  if (!dictation.available) return null;
+  const { view, button } = dictation;
+  if (button.kind === DictationButtonKind.Hidden) return null;
+  if (button.kind !== DictationButtonKind.Ready) {
+    const text = setupText(engine.t, button);
+    return (
+      <Tip label={text}>
+        <InputGroupButton type="button" variant="ghost" size="icon-sm" aria-label={text} data-setup={button.kind} className={`${CHROME} text-muted-foreground opacity-60`} onClick={() => navigate(settingsAddress("voice"))}>
+          <MicOffIcon />
+        </InputGroupButton>
+      </Tip>
+    );
+  }
   const busy = view.phase === DictationPhase.Preparing || view.phase === DictationPhase.Stopping;
   const label = dictationLabel(engine.t, view.phase);
   const tip = view.phase === DictationPhase.Listening || view.phase === DictationPhase.Preparing

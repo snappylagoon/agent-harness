@@ -215,6 +215,30 @@
     "message": "Retry",
     "comment": "Toast action that tries the transcription again."
   },
+  "app.composer.dictationSetupConsent": {
+    "message": "Dictation: allow the remote speech model. Open Voice settings.",
+    "comment": "Tooltip and accessible name of the quiet microphone button when the chosen remote model needs the person's consent; the click opens Settings, Voice."
+  },
+  "app.composer.dictationSetupDownloading": {
+    "message": "Dictation: the speech model is downloading, {percent}%. Open Voice settings.",
+    "comment": "Tooltip and accessible name of the quiet microphone button while the model downloads; percent is a number from 0 to 100."
+  },
+  "app.composer.dictationSetupDownloadingUnknown": {
+    "message": "Dictation: the speech model is downloading. Open Voice settings.",
+    "comment": "Tooltip and accessible name of the quiet microphone button while the model downloads and the progress is not known yet."
+  },
+  "app.composer.dictationSetupEngine": {
+    "message": "Dictation: the speech engine is not installed. Open Voice settings.",
+    "comment": "Tooltip and accessible name of the quiet microphone button when the speech engine is missing from this install; the click opens Settings, Voice."
+  },
+  "app.composer.dictationSetupFailed": {
+    "message": "Dictation: the speech model download failed. Open Voice settings.",
+    "comment": "Tooltip and accessible name of the quiet microphone button after a failed model download; the click opens Settings, Voice."
+  },
+  "app.composer.dictationSetupModel": {
+    "message": "Dictation: download the speech model. Open Voice settings.",
+    "comment": "Tooltip and accessible name of the quiet microphone button when the speech model is not downloaded; the click opens Settings, Voice."
+  },
   "app.composer.dictationStart": {
     "message": "Start dictation",
     "comment": "Composer microphone button accessible name when idle."

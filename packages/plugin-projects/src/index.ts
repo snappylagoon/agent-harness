@@ -1,4 +1,4 @@
-export { GIT_FAILED, GitError, normalizePath, runGit, trustedWorktreeGit, prepareTrustedWorktreeGit } from "./Git";
+export { GIT_FAILED, GIT_OUTPUT_LIMIT_BYTES, GitError, INHERITED_GIT_VARIABLES, normalizePath, prepareTrustedWorktreeGit, realKey, runGit, samePath, trustedWorktreeGit } from "./Git";
 export type { GitRunner, IGitOptions, PreparedGitInvocation } from "./Git";
 export { markerAbove, probeGit } from "./Probe";
 export { GIT_COULD_NOT_RUN, probeOrMarker, readMarker } from "./Marker";
@@ -13,7 +13,6 @@ export type { IProjectTypesOptions } from "./Detect";
 export {
   LINK_MARKER_SUFFIX,
   addWorktree,
-  externalWorktrees,
   linkFolder,
   linkTarget,
   listWorktrees,
@@ -27,6 +26,12 @@ export {
   worktreeStatus,
   worktreesByBranch,
 } from "./Worktrees";
+export { SCAN_STAT_CONCURRENCY, SCAN_TIMEOUT_MS, WorktreeOwnership, isBelow, ownershipOf, resolveRepository, scanWorktrees, worktreeAdminDirs, worktreeFingerprint } from "./WorktreeScan";
+export type { IScanOptions, IScannedWorktree, IWorktreeScan } from "./WorktreeScan";
+export { IDLE_SCAN, ScanEventKind, ScanPhase, lastGood, reduceScan } from "./WorktreeScanState";
+export type { IKnownScan, ScanEvent, ScanState } from "./WorktreeScanState";
+export { SCAN_TTL_MS, WorktreeScanner } from "./WorktreeScanner";
+export type { IScanOutcome, IWorktreeScannerOptions } from "./WorktreeScanner";
 export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
 export { AT_RISK_LIMIT, ProtectedPathReason, atRiskFiles, preserveDetachedHead, protectedPathReason } from "./WorktreeSafety";
 export type { AtRiskOptions, AtRiskResult, ProtectedPathContext } from "./WorktreeSafety";

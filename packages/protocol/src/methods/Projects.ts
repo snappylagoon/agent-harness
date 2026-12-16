@@ -318,9 +318,11 @@ export const projects = methodsOf([
             detached: z.boolean().meta({ description: "True when the head is not on a branch" }),
             locked: z.boolean().meta({ description: "True when git locked the worktree" }),
             prunable: z.boolean().meta({ description: "True when the folder is gone and git can prune the entry" }),
+            main: z.boolean().meta({ description: "True for the main worktree of the repository (the first one git lists)" }),
+            bare: z.boolean().meta({ description: "True for a bare repository: it has no files to open" }),
           }),
         )
-        .meta({ description: "Git worktrees of the project's git repos that are not the main checkout and not under workspaces/" }),
+        .meta({ description: "Git worktrees of the project's repos that are not under workspaces/<name>/<repo>: the main checkout (unless it is the repo's own folder), a bare repository, and every worktree made outside the app" }),
       warnings: z.array(z.string()).meta({ description: "One line for each repo whose worktrees could not be listed" }),
     }),
     errors: ["project_not_found"],

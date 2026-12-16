@@ -54,6 +54,8 @@ test.each([
   ["a detached HEAD", ext({ branch: null, detached: true }), "detached HEAD", ["external"]],
   ["locked", ext({ locked: true }), "x", ["external", "locked"]],
   ["locked and prunable", ext({ locked: true, prunable: true }), "x", ["external", "locked", "prunable"]],
+  ["the main checkout", ext({ main: true }), "x", ["external", "main"]],
+  ["a bare repository", ext({ branch: null, bare: true, main: true }), "bare repository", ["external", "main", "bare"]],
 ])("externalRows: %s", (_name, input, label, badges) => {
   const [row] = externalRows([input]);
   expect([row!.branchLabel, row!.badges]).toEqual([label, badges]);

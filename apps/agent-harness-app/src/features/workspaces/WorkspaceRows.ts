@@ -80,6 +80,10 @@ export interface ExternalWorktreeItem {
   readonly detached: boolean;
   readonly locked: boolean;
   readonly prunable: boolean;
+  /** The main worktree of the repository. Absent from an older host. */
+  readonly main?: boolean;
+  /** A bare repository: no files to open. Absent from an older host. */
+  readonly bare?: boolean;
 }
 
 /** The fixed texts of the read-only section (STE). */
@@ -87,12 +91,13 @@ export const EXTERNAL_SECTION_LABEL = "Other worktrees";
 export const EXTERNAL_SECTION_HINT = "Made outside the app. Read-only.";
 export const EXTERNAL_BADGE = "external";
 export const DETACHED_LABEL = "detached HEAD";
+export const BARE_LABEL = "bare repository";
 
 export interface ExternalRow {
   readonly repo: string;
   readonly branchLabel: string;
   readonly path: string;
-  /** Text badges in order: always `external`, then `locked` and `prunable` when true. */
+  /** Text badges in order: always `external`, then `main`, `bare`, `locked` and `prunable` when true. */
   readonly badges: readonly string[];
 }
 
@@ -102,9 +107,9 @@ export function externalRows(items: readonly ExternalWorktreeItem[]): ExternalRo
   return items
     .map((item): ExternalRow => ({
       repo: item.repo,
-      branchLabel: item.branch ?? DETACHED_LABEL,
+      branchLabel: item.branch ?? (item.bare === true ? BARE_LABEL : DETACHED_LABEL),
       path: item.path,
-      badges: [EXTERNAL_BADGE, ...(item.locked ? ["locked"] : []), ...(item.prunable ? ["prunable"] : [])],
+      badges: [EXTERNAL_BADGE, ...(item.main === true ? ["main"] : []), ...(item.bare === true ? ["bare"] : []), ...(item.locked ? ["locked"] : []), ...(item.prunable ? ["prunable"] : [])],
     }))
     .sort((a, b) => order(a.repo, b.repo) || order(a.path, b.path));
 }

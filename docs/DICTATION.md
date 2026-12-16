@@ -138,3 +138,5 @@ Automated tests use fakes. A person must still run these:
 ## Live proof
 
 The opt-in test `tests/api/SpeechLive.test.ts` runs the real engine and the pinned model on a sample file. It is skipped unless the env var `AGENT_HARNESS_LIVE_SPEECH_SAMPLE` names a PCM16 mono 16 kHz WAV. It uses a temporary data dir. It is outside the golden tiers. The result of the run: [specs/reports/2026-12-16-dictation-live-proof.md](specs/reports/2026-12-16-dictation-live-proof.md).
+
+`AGENT_HARNESS_LIVE_SPEECH_MODEL=<catalogue id>` runs the same test with another local model (default `whisper-tiny`); it downloads that model with consent into the temp folder. The four NVIDIA models are measured in [specs/reports/2026-12-16-parakeet-live-proof.md](specs/reports/2026-12-16-parakeet-live-proof.md).

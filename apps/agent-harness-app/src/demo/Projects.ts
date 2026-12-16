@@ -278,7 +278,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       if (binding !== undefined) {
         bindings.set(sessionId, { ...binding, workspace: null });
       }
-      return (script["sessions.project.get"] as (input: unknown) => unknown)({ sessionId });
+      return (script["sessions.project.get"] as (input: unknown) => unknown)({ sessionId }) as MethodResult<"sessions.project.unbind">;
     },
     "projects.create":(params) => {
       const { name, repos } = params as { name: string; repos?: string[] };
@@ -418,7 +418,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       }));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
       if (parent !== undefined) {
-        const row = { id: context.nextId("lineage"), project_id: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", created_by: "demo", created_at: context.now() };
+        const row = { id: context.nextId("lineage"), projectId: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", createdBy: "demo", createdAt: context.now() };
         lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
       }
       folderFact(EventType.TaskFolderCreated, project.id, { name, repos: made });

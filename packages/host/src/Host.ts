@@ -50,7 +50,9 @@ import type { ConnectMcpInput, McpServerListed } from "./methods/Mcp";
 import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove, marketplaceSetEnabled, marketplaceUpdate, marketplaceUpload } from "./methods/Marketplace";
 import type { MarketplaceCall } from "./methods/Marketplace";
 import { listUi, listUiSlots } from "./methods/Ui";
+import type { SessionTaskFolder } from "./methods/FilesTaskFolder";
 import { filesTree } from "./methods/FilesTree";
+import { taskFolderMissing } from "@agent-harness/sessions/services/TaskFolderGuard";
 import { filesView } from "./methods/FilesView";
 import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
@@ -811,6 +813,8 @@ export interface IHost {
    * and whether it exists yet (it is made when a tool first needs it). Refused as `getSession` refuses.
    */
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
+  /** The task folder a session works in (its worktrees and branches), refused as `getSession` refuses; null when it is in no task folder. */
+  sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null>;
   /** The project the session works in and its task folder; `project` is null when it is bound to none. */
   getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
   unbindSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
@@ -2374,6 +2378,18 @@ class Host implements IHost {
     await this.bindings.refresh(session);
     const path = sessionWorkspace(this.kernel.root, session.id);
     return { path, exists: path !== null && existsSync(path) };
+  }
+
+  async sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null> {
+    const { session } = await this.getSession(input);
+    const bound = await this.bindings.refresh(session);
+    if (bound === null || bound.workspace === null) {
+      return null;
+    }
+    const project = await this.withEnv((env) => env.uow.projects.get(session.tenant, bound.projectId));
+    const missing = project === null || taskFolderMissing(project.rootPath, bound.workspace, bound.repos.map((repo) => repo.name));
+    const repos = bound.repos.flatMap((repo) => (repo.worktree === null || repo.worktree === undefined ? [] : [{ name: repo.name, path: repo.worktree, branch: repo.branch }]));
+    return { projectId: bound.projectId, name: bound.workspace, folder: bound.folder, missing, repos };
   }
 
   getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {

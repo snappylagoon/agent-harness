@@ -14,15 +14,17 @@ import { SEARCH_SKIPPED, samePlace, workspaceFolderStore } from "@agent-harness/
 import { SessionForbidden } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
+import { taskFolderRoots } from "./FilesTaskFolder";
+import type { TaskFolderRoots } from "./FilesTaskFolder";
 
 /** The most entries of one level; the rest is left out and `truncated` says so. */
 export const TREE_MAX_ENTRIES = 1000;
 
 export type TreeRootKind = "project" | "repo" | "granted";
-export type TreeRoot = { readonly name: string; readonly path: string; readonly kind?: TreeRootKind };
+export type TreeRoot = { readonly name: string; readonly path: string; readonly kind?: TreeRootKind; readonly branch?: string | null };
 export type TreeEntry = { readonly name: string; readonly path: string; readonly kind: "dir" | "file" | "link"; readonly size?: number };
 export type FilesTreeInput = { readonly caller: AiCaller; readonly sessionId?: string | undefined; readonly projectId?: string | undefined; readonly path?: string | undefined };
-export type FilesTreeOutput = { readonly roots: readonly TreeRoot[] } | { readonly path: string; readonly entries: readonly TreeEntry[]; readonly truncated: boolean };
+export type FilesTreeOutput = { readonly roots: readonly TreeRoot[]; readonly taskFolder?: TaskFolderRoots["taskFolder"] } | { readonly path: string; readonly entries: readonly TreeEntry[]; readonly truncated: boolean };
 
 export function realOf(path: string): string | null {
   try {
@@ -57,8 +59,20 @@ export function holdsFile(folder: string, depth = 0): boolean {
 }
 
 export async function rootsOf(host: IHost, input: FilesTreeInput): Promise<readonly TreeRoot[]> {
+  return (await rootsAndTaskFolder(host, input)).roots;
+}
+
+/** The roots, and the task folder they come from when a session in one is given with its project. */
+export async function rootsAndTaskFolder(host: IHost, input: FilesTreeInput): Promise<{ readonly roots: readonly TreeRoot[]; readonly taskFolder?: TaskFolderRoots["taskFolder"] }> {
   const found: TreeRoot[] = [];
-  if (input.sessionId !== undefined) {
+  if (input.sessionId !== undefined && input.projectId !== undefined) {
+    // a session in a task folder of this project: its roots are the folder's worktrees; else the project's roots
+    const bound = await taskFolderRoots(host, input.caller, input.sessionId, input.projectId);
+    if (bound !== null) {
+      return { roots: existing(bound.roots), taskFolder: bound.taskFolder };
+    }
+  }
+  if (input.sessionId !== undefined && input.projectId === undefined) {
     // refused as `getSession` refuses: a caller who cannot view the session lists nothing
     const own = await host.sessionWorkspace({ caller: input.caller, sessionId: input.sessionId });
     if (own.path !== null) {
@@ -82,8 +96,11 @@ export async function rootsOf(host: IHost, input: FilesTreeInput): Promise<reado
       found.push({ name: basename(project.rootPath) || project.rootPath, path: project.rootPath, kind: "project" });
     }
   }
-  // a root that is not there (a working folder made on first use) has nothing to show
-  // and one folder is listed once, under its first role
+  return { roots: existing(found) };
+}
+
+/** A root that is not there (a working folder made on first use) has nothing to show, and one folder is listed once, under its first role. */
+function existing(found: readonly TreeRoot[]): readonly TreeRoot[] {
   const kept: TreeRoot[] = [];
   for (const root of found) {
     const real = realOf(root.path);
@@ -120,9 +137,9 @@ function level(read: string, shown: string): { readonly entries: TreeEntry[]; re
 }
 
 export async function filesTree(host: IHost, input: FilesTreeInput): Promise<FilesTreeOutput> {
-  const roots = await rootsOf(host, input);
+  const { roots, taskFolder } = await rootsAndTaskFolder(host, input);
   if (input.path === undefined) {
-    return { roots };
+    return taskFolder === undefined ? { roots } : { roots, taskFolder };
   }
   const path = resolve(input.path);
   const real = realOf(path);

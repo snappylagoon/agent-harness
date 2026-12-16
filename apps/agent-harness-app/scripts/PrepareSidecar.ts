@@ -49,7 +49,7 @@ await packageEngine(ROOT, join(APP, "src-tauri/resources"));
 if (!args.includes("--no-compile")) {
   const out = join(APP, "src-tauri", sidecarFileName());
   mkdirSync(dirname(out), { recursive: true });
-  const build = Bun.spawnSync(["bun", join(ROOT, "scripts/BuildSidecar.ts"), entry, out, "--minify", "--worker", join(ROOT, "packages/plugin-extractors/src/Worker.ts")], {
+  const build = Bun.spawnSync(["bun", join(ROOT, "scripts/BuildSidecar.ts"), entry, out, "--minify", "--registered-workers"], {
     cwd: ROOT,
     stdout: "inherit",
     stderr: "inherit",

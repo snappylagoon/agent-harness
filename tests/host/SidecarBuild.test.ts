@@ -13,7 +13,6 @@ import { DOCX, docx, para } from "../extractors/Fixtures";
 const enabled = process.env["COMPILED_BUILD"] === "1";
 const root = join(import.meta.dir, "../..");
 const exeName = (name: string): string => (process.platform === "win32" ? `${name}.exe` : name);
-const WORKER = join(root, "packages/plugin-extractors/src/Worker.ts");
 const TOKEN = "agha_launch_sidecar_build_test";
 
 const seconds = (since: number): number => Math.round((performance.now() - since) / 1000);
@@ -33,7 +32,7 @@ async function step(name: string, cmd: string[], timeoutMs: number, env: Record<
   return { code, out: out + err };
 }
 
-const build = (name: string, entry: string, out: string) => step(name, [process.execPath, join(root, "scripts/BuildSidecar.ts"), join(root, entry), out, "--minify", "--worker", WORKER], 90_000);
+const build = (name: string, entry: string, out: string) => step(name, [process.execPath, join(root, "scripts/BuildSidecar.ts"), join(root, entry), out, "--minify", "--registered-workers"], 90_000);
 
 describe.skipIf(!enabled)("compiled sidecar and CLI", () => {
   test("the sidecar serves a scripted turn and a docx through the SDK, and stops when its input closes", async () => {

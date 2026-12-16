@@ -7,6 +7,7 @@
  */
 
 import { GREP_MAX_PATTERN, compileRegex } from "@agent-harness/core";
+import { WorkerId, workerUrl } from "@agent-harness/core/Workers";
 import { refused } from "./Refused";
 import { SCAN_BOUND } from "./Rank";
 
@@ -81,12 +82,17 @@ export async function grepScan<T>(
   if (items.length === 0 || limit <= 0) {
     return { matches, stopped: null };
   }
-  const worker = new Worker(new URL("./GrepWorker.ts", import.meta.url).href);
+  const url = workerUrl(WorkerId.Grep, import.meta.url); // a missing file is a WorkerMissingError naming it (docs/BUNDLE_CONTRACT.md), not a hang
+  const worker = new Worker(url);
   (worker as Worker & { unref(): void }).unref(); // Bun's Worker has `unref`; the DOM lib's (the app's tests compile this file with it) does not
   const waiting: ((answer: WorkerAnswer) => void)[] = [];
   worker.onmessage = (event: MessageEvent): void => waiting.shift()?.(event.data as WorkerAnswer);
+  let failure: string | null = null; // the worker could not start or crashed: remembered, because the error can come before anything waits
   worker.onerror = (event: ErrorEvent): void => {
-    waiting.shift()?.({ error: event.message });
+    failure = `${event.message} (worker ${url})`;
+    for (const wake of waiting.splice(0)) {
+      wake({ error: failure });
+    }
   };
   worker.postMessage({ source: pattern.source, flags: pattern.flags });
   let position = 0;
@@ -116,6 +122,9 @@ export async function grepScan<T>(
           clearTimeout(timer);
           resolve(value);
         });
+        if (failure !== null) {
+          waiting.shift()?.({ error: failure });
+        }
         worker.postMessage({ id: nextId++, texts });
       });
       if (answer === null) {

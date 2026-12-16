@@ -13,7 +13,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "bun ../../scripts/BuildSidecar.ts src/bin.ts dist/agent-harness --minify --worker ../../packages/plugin-extractors/src/Worker.ts"
+    "build": "bun ../../scripts/BuildSidecar.ts src/bin.ts dist/agent-harness --minify --registered-workers"
   },
   "dependencies": {
     "@agent-harness/api": "workspace:*",

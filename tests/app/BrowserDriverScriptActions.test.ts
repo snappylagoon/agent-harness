@@ -43,6 +43,8 @@ beforeEach(() => {
   clock = 0;
   layout.covers = [];
   document.body.innerHTML = "";
+  // The type action selects text; a left-over selection would make the next file's row clicks look like the end of a text selection.
+  window.getSelection()?.removeAllRanges();
   (document as unknown as Record<string, unknown>).execCommand = undefined;
 });
 

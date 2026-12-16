@@ -29,6 +29,8 @@ const treeOf = (markup: string, over: Partial<typeof REQUEST> = {}): string[] =>
 
 beforeEach(() => {
   document.body.innerHTML = "";
+  // React sets a no-op onclick on the body when a portal child has a click handler (Safari workaround); an earlier file leaves it and the body reads as clickable.
+  document.body.onclick = null;
 });
 
 describe("snapshot lines", () => {

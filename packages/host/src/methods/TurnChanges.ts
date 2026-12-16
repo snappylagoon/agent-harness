@@ -3,6 +3,7 @@
  * The snapshots are `Snapshots.ts`: one at each turn's start (`<turn id>.base`) and one at its end (`<turn id>`). The host takes them in the
  * background from the turn events of its bus (`startTurnSnapshots`), so a turn never waits for one and a failure never fails a turn; the methods wait
  * for the snapshots of the session that are running first (`settled`). A session with no working folder, or a host with no `snapshotsDir`, answers `{ off }`.
+ * A session in a task folder takes hidden-ref checkpoints of its repo worktrees instead (`TurnCheckpoints.ts`); they need no `snapshotsDir`, and undo answers `{ off }` for them.
  */
 
 import { EventType } from "@agent-harness/event-bus";
@@ -15,9 +16,11 @@ import type { IHost } from "../Host";
 import { SnapshotOff, baseSnapshotId } from "../Snapshots";
 import type { SnapshotChange, SnapshotFileDiff, SnapshotFileStat, SnapshotOffResult, SnapshotTurn, TurnSnapshots } from "../Snapshots";
 import { publishHostEvent } from "./Changes";
+import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs, turnDiffFromRefs } from "./TurnCheckpoints";
+import type { TurnCheckpointHost } from "./TurnCheckpoints";
 
 /** What the methods need of the host. */
-export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus"> & {
+export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus"> & TurnCheckpointHost & {
   readonly snapshots: TurnSnapshots | null;
   /** The folder the session's turns work in, or null when it has none (access is the caller's to check first). */
   snapshotFolder(sessionId: string): Promise<string | null>;
@@ -40,9 +43,17 @@ const str = (value: unknown): string => (typeof value === "string" ? value : "")
 
 const sum = (files: readonly SnapshotFileStat[], key: "added" | "removed"): number => files.reduce((total, file) => total + (file[key] ?? 0), 0);
 
-/** The snapshots of the session, once the access is checked (`action`); an `off` answer when there is nothing to read. */
-async function open(host: TurnChangesHost, caller: AiCaller, sessionId: string, action: SessionAction): Promise<{ readonly snapshots: TurnSnapshots; readonly turns: SnapshotTurn[] } | SnapshotOffResult> {
+/** The ref checkpoints being taken in the background (a method waits for them, like `settled` of the snapshots). */
+const refWork = new Set<Promise<void>>();
+
+/** The snapshots of the session, or its repo worktrees when it is in a task folder, once the access is checked (`action`); an `off` answer when there is nothing to read. */
+async function open(host: TurnChangesHost, caller: AiCaller, sessionId: string, action: SessionAction): Promise<{ readonly snapshots: TurnSnapshots; readonly turns: SnapshotTurn[] } | { readonly repos: readonly string[] } | SnapshotOffResult> {
   await host.withEnv(async (env) => await loadSession(env, sessionId, caller, { action }));
+  const repos = await taskFolderRepos(host, sessionId);
+  if (repos.length > 0) {
+    await Promise.allSettled([...refWork]);
+    return { repos };
+  }
   if (host.snapshots === null) {
     return { off: SnapshotOff.Disabled };
   }
@@ -58,6 +69,9 @@ export async function turnChangesList(host: TurnChangesHost, input: TurnChangesI
   const opened = await open(host, input.caller, input.sessionId, SessionAction.View);
   if ("off" in opened) {
     return opened;
+  }
+  if ("repos" in opened) {
+    return { turns: turnChangesFromRefs(opened.repos, input.sessionId) };
   }
   const out: TurnChange[] = [];
   for (const turn of opened.turns.filter((one) => one.ended)) {
@@ -83,6 +97,13 @@ export async function turnChangesDiff(host: TurnChangesHost, input: TurnChangesD
   if ("off" in opened) {
     return opened;
   }
+  if ("repos" in opened) {
+    const files = turnDiffFromRefs(opened.repos, input.sessionId, input.turnId, input.path);
+    if (files === null) {
+      throw new SessionNotFound("turn_not_found", `no changes recorded for turn ${input.turnId}`);
+    }
+    return { turnId: input.turnId, files };
+  }
   endedTurn(opened.turns, input.turnId);
   const diff = await opened.snapshots.diff(input.sessionId, baseSnapshotId(input.turnId), input.turnId, input.path);
   return "off" in diff ? diff : { turnId: input.turnId, files: diff.files };
@@ -93,6 +114,10 @@ export async function turnChangesUndo(host: TurnChangesHost, input: TurnChangesU
   const opened = await open(host, input.caller, input.sessionId, SessionAction.Run);
   if ("off" in opened) {
     return opened;
+  }
+  if ("repos" in opened) {
+    // restoring a task folder is not built here: it answers like a session with no folder to restore
+    return { off: SnapshotOff.NoFolder };
   }
   const first = endedTurn(opened.turns, input.turnId);
   const range = input.after === true ? opened.turns.slice(first) : [opened.turns[first] as SnapshotTurn];
@@ -123,10 +148,26 @@ export async function turnChangesUndo(host: TurnChangesHost, input: TurnChangesU
 }
 
 /** One turn event: the start snapshot (once per turn), or the end snapshot followed by the announcement of what the turn changed. */
-async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots, event: BusEvent): Promise<void> {
+async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots | null, event: BusEvent): Promise<void> {
   const sessionId = str(event.data["session_id"]);
   const turnId = str(event.data["turn_id"]);
   if (sessionId === "" || turnId === "") {
+    return;
+  }
+  const repos = await taskFolderRepos(host, sessionId);
+  if (repos.length > 0) {
+    // a task folder session: hidden-ref checkpoints of its worktrees, no snapshot of the folder
+    if (event.type === EventType.TurnStarted) {
+      checkpointTurnStart(repos, sessionId, turnId);
+      return;
+    }
+    const files = checkpointTurnEnd(repos, sessionId, turnId);
+    if (files !== null) {
+      await publishHostEvent(host, EventType.TurnChangesRecorded, sessionId, { session_id: sessionId, turn_id: turnId, files });
+    }
+    return;
+  }
+  if (snapshots === null) {
     return;
   }
   const folder = await host.snapshotFolder(sessionId);
@@ -153,9 +194,6 @@ async function onTurnEvent(host: TurnChangesHost, snapshots: TurnSnapshots, even
  */
 export function startTurnSnapshots(host: TurnChangesHost, bus: Bus): () => Promise<void> {
   const snapshots = host.snapshots;
-  if (snapshots === null) {
-    return async () => undefined;
-  }
   const running = new Set<Promise<void>>();
   const stop = new AbortController();
   const topics = [EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled];
@@ -164,7 +202,11 @@ export function startTurnSnapshots(host: TurnChangesHost, bus: Bus): () => Promi
       if (!("kind" in item && item.kind === "gap")) {
         const work = onTurnEvent(host, snapshots, item as BusEvent).catch(() => undefined);
         running.add(work);
-        void work.finally(() => running.delete(work));
+        refWork.add(work);
+        void work.finally(() => {
+          running.delete(work);
+          refWork.delete(work);
+        });
       }
     }
   })().catch(() => undefined);

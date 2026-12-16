@@ -71,6 +71,33 @@ The engine is found unpacked in the data folder, else as an installed `@transcri
 archive (URL, size, sha256) yet: `engineArchive` is null for every target, so there is no download of the engine, and a device with no installed engine is
 `available: false` ("not installed"). TODO(dictation): measure and pin one archive per target.
 
+## Composer
+
+The microphone button sits in the composer footer before Send (`features/dictation/DictationButton.tsx`, `useDictation.ts`, the words in `Messages.ts`). One `DictationController` is made per composer once `speech.status` (query key `keys.speech.status`, one raw shape) has answered. Nothing is recorded or downloaded before the person presses record, and the composer never downloads the model.
+
+**States.** The session machine (`DictationState.ts`) owns them; the button only derives from `DictationView`:
+
+| Phase | Button | Aria label |
+|---|---|---|
+| idle, error | microphone | Start dictation |
+| preparing | spinner (a click stops) | Preparing the microphone |
+| listening | three level bars (only here; no animation under prefers-reduced-motion) and a Cancel button | Stop dictation |
+| stopping | spinner, a click is refused | Transcribing |
+
+Sizes come from `--chrome-control-height`. A read-only pane (another pane has the session) disables the button and the chord, and cancels a recording.
+
+**Shortcut.** `Ctrl+Alt+V` (`DICTATION_CHORD` in `features/layout/Keymap.ts`, reserved so no dock command takes it) on the composer. `Shortcut.ts` decides the mode on one key: a tap shorter than 300 ms toggles (the next press stops), a hold of 300 ms or more is push to talk (release stops). Escape cancels. The chord while the button opened the recording stops it.
+
+**Insertion.** The caret is read when recording starts, every edit to the draft is logged, and the final text goes in at the mapped caret (`CommitTarget.ts`, `Commit.ts`). When the person moved to another session meanwhile, or cleared the box, the text goes to the clipboard and a toast says so (a failed copy says that instead).
+
+**Failures** are toasts (`lib/Toast.ts` `notifyProblem`), one per failed run: microphone denied (the guidance of the OS: Windows privacy settings, macOS privacy settings, the sound server on Linux), model missing (with an Open settings action: the composer has no download), engine failed, interrupted (device lost, session ended; nothing inserted), no speech (clears by itself after 2.5 s), transcription failed (with Retry).
+
+**Capability.** `resolveDictation` (`CaptureFacts.ts`) chooses web capture, native capture or neither. When neither, or when the host has no engine (`speech.status` `availability.available` false, or the call failed), the button is not drawn. `unavailableReasonText(t, reason)` in `Messages.ts` is the text per `UnavailableReason` for the Settings page to show.
+
+**Native capture contract** (the Tauri shell, `src-tauri`; the Rust side is unverified: no Rust toolchain was available to build it). Commands: `dictation_native_available` (returns a bool), `dictation_capture_start` (`{ deviceId, onFrame: Channel }`) and `dictation_capture_stop`. The channel carries snake_case messages: `{ kind: "frame", pcm_b64 }` (1600 samples, 16 kHz mono PCM16 little endian), `{ kind: "level", level }` and `{ kind: "error", error_kind, message }`. `NativeAudioSource.ts` is the page side; `useDictation` loads the Tauri bridge only when `__TAURI_INTERNALS__` exists.
+
+Tests: `tests/app/DictationButton.test.tsx` (the demo backend's scripted engine and a fake audio source).
+
 ## Pending real-device gates
 
 These cannot be proven without hardware and are not claimed:
@@ -81,3 +108,8 @@ These cannot be proven without hardware and are not claimed:
 - macOS arm64 and x64: the engine libraries load under the hardened runtime; the microphone prompt.
 - Linux x64 and arm64 (PipeWire, PulseAudio, Flatpak, Snap): the engine loads without a Vulkan driver.
 - The Silero VAD (only the energy VAD is built).
+- The microphone prompt on first use, per OS, with the real device (the composer shows its denied toast only on a real denial).
+- Windows: the WebView2 microphone permission is granted for the app origin only, never for others.
+- macOS: the WKWebView needs the microphone usage description in the plist and the audio-input entitlement; the native path needs the same for the app itself.
+- Linux: WebKitGTK media streams (`enable-media-stream`) for the web path; the cpal native path on PipeWire, PulseAudio, Flatpak and Snap (portal access).
+- The native Rust commands (`dictation_native_available`, `dictation_capture_start`, `dictation_capture_stop`) are unverified (not compiled here).

@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { CodeBlock, CodeBlockContent, CodeBlockHeader, CodeBlockTitle } from "@/components/ui/code-block";
 import { Message, MessageContent, MessageFooter } from "@/components/ui/message";
 import { MessageRow } from "./MessageReveal";
+import { AgentBlockKind, parseAgentBlock } from "./AgentBlocks";
+import type { AgentBlock } from "./AgentBlocks";
+import { BlockBubble, BubbleSide, MessageBubble } from "./MessageBubble";
+import { agentIconOf } from "../layout/TabIcons";
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceLine, TraceTitle } from "@/components/ui/trace";
 import type { ToolView } from "../../feed/Reducer";
 import type { TurnView } from "../../feed/TurnView";
@@ -136,6 +139,11 @@ export function ToolTrace({ tool, sessionId = "", turnId = "" }: { tool: ToolVie
   );
 }
 
+/** The ids of a block as small metadata: its status, its job and its session. */
+function blockMeta(block: AgentBlock): string[] {
+  return [block.ending, block.job === null ? null : `job ${block.job}`, block.session === null ? null : `session ${block.session}`].filter((part): part is string => part !== null);
+}
+
 export type TurnMessagesProps = {
   readonly view: TurnView;
   /** Replaces the person's bubble (the edit form). */
@@ -169,23 +177,38 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
           </MessageContent>
         </Message>
       )}
-      {view.userMessages.map((message, index) => message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined) ? null : (
-        <MessageRow align="end" key={message.messageId ?? index}>
-          <MessageContent>
-            <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
-            <MessageAttachments attachments={message.attachments} align="end" />
-            {(index === 0 ? userContent : undefined) ?? (message.text === "" ? null : (
-              <Bubble align="end" variant="muted">
-                <BubbleContent className="flex min-w-0 flex-col gap-2 whitespace-pre-wrap">
-                  {message.text === "" ? null : <span>{message.text}</span>}
-                </BubbleContent>
-              </Bubble>
-            ))}
-            <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
-            {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
-          </MessageContent>
-        </MessageRow>
-      ))}
+      {view.userMessages.map((message, index) => {
+        if (message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined)) return null;
+        // a block an agent sent (a delegate's question) is that agent's message: a left bubble with its icon, not the person's
+        const agent = index === 0 && userContent !== undefined ? { block: null, rest: message.text } : parseAgentBlock(message.text);
+        const text = agent.block === null ? message.text : agent.rest;
+        return (
+          <Fragment key={message.messageId ?? index}>
+            {agent.block === null ? null : (
+              <MessageRow align="start">
+                <MessageContent>
+                  <BlockBubble icon={agentIconOf(null)} label={agent.block.kind === AgentBlockKind.Question ? "Question from a sub-agent" : "Sub-agent result"} text={agent.block.text} meta={blockMeta(agent.block)} />
+                </MessageContent>
+              </MessageRow>
+            )}
+            {agent.block !== null && text === "" && message.attachments.length === 0 ? null : (
+              <MessageRow align="end">
+                <MessageContent>
+                  <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
+                  <MessageAttachments attachments={message.attachments} align="end" />
+                  {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
+                    <MessageBubble side={BubbleSide.Right}>
+                      <span>{text}</span>
+                    </MessageBubble>
+                  ))}
+                  <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
+                  {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
+                </MessageContent>
+              </MessageRow>
+            )}
+          </Fragment>
+        );
+      })}
       <MessageRow className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />

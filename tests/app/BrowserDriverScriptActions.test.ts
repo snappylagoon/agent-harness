@@ -1,5 +1,5 @@
 import { boxes, layout } from "./DriverLayout";
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, test } from "bun:test";
 import { BrowserDriverActionKind, BrowserDriverResultCode } from "@agent-harness/protocol/BrowserDriverScript";
 
 // The layout stubs are installed (shared) before the driver is imported.
@@ -44,11 +44,6 @@ beforeEach(() => {
   layout.covers = [];
   document.body.innerHTML = "";
   (document as unknown as Record<string, unknown>).execCommand = undefined;
-});
-
-// Select-all leaves a range on the shared window: the next file in the process (RowActivation reads the selection) would see a selected text.
-afterEach(() => {
-  window.getSelection()?.removeAllRanges();
 });
 
 const A = ActionabilityCheck;

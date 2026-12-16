@@ -26,8 +26,6 @@ export function render(ui: ReactNode, options?: RenderOptions) {
 /** Unmount, and forget the host's composer drafts (they outlive a mount, so one test's typing would show in the next test's box). */
 export const cleanup = (): void => {
   rtl.cleanup();
-  // React sets `onclick = noop` on the body when a portal (a dialog) listens for clicks there; the body would then look clickable to the in-page driver tests that run later in the same process.
-  document.body.onclick = null;
   resetBoxes();
 };
 

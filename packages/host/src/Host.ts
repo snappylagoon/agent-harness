@@ -354,10 +354,6 @@ import { TerminalsState, hostAckTerminal, hostAttachTerminal, hostCloseTerminal,
 import type { CreateTerminalInput, TerminalsOptions } from "./methods/Terminals";
 import type { TerminalChangeItem, TerminalStreamItem, TerminalView } from "./terminals/Registry";
 import type { DetectedShell } from "./terminals/Shells";
-import { SpeechState, hostSpeechAudio, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechStart, hostSpeechStatus, hostSpeechStop } from "./methods/Speech";
-import type { SpeechOptions, SpeechStatusView } from "./methods/Speech";
-import type { ModelStatus } from "./speech/ModelManager";
-import type { SpeechStreamItem } from "./speech/SpeechService";
 import type { DrainTiming, HostDrainInput, HostDrainOutput } from "./methods/HostDrain";
 import type { AdminCollectFilesInput, AdminDrainInput } from "./methods/Admin";
 import { HostDisposedError, hostAllows, hostStep } from "./HostPhase";
@@ -441,11 +437,6 @@ export type HostOptions = {
    * Operator-only even when on.
    */
   readonly terminals?: TerminalsOptions;
-  /**
-   * Dictation (`speech.*`, docs/DICTATION.md): the speech engine and model run on the device. Always present; `speech.status` says why dictation is
-   * not available. A test passes a fake engine and fetch.
-   */
-  readonly speech?: SpeechOptions;
   /** The tenant of the tools and calls that name none (default `default`); a session keeps its own. Mounts the `tenant` seam. */
   readonly tenant?: string;
   /** The embedding model (`"none"` or its setting); mounts the `embedding` seam. Default: the seam a plugins row provides, else none. */
@@ -987,18 +978,6 @@ export interface IHost {
   terminalShells(input: { readonly caller: AiCaller }): readonly DetectedShell[];
   /** Kill the tree of every terminal and close every pty, telling the attached clients first (host stop, `host.drain`). Returns how many were closed. */
   closeAllTerminals(notice?: string): Promise<number>;
-  /** Dictation (docs/DICTATION.md): whether the device can, the pinned model and where its download stands. */
-  speechStatus(input: { readonly caller: AiCaller }): SpeechStatusView;
-  /** Download the pinned speech model. Without `consent: true`: `speech_consent_required`, nothing is fetched. */
-  speechDownload(input: { readonly caller: AiCaller; readonly consent: boolean; readonly modelId?: string | undefined }): ModelStatus;
-  speechDownloadCancel(input: { readonly caller: AiCaller }): ModelStatus;
-  /** Open the one dictation session; `speech_model_missing` unless the model is ready, `speech_session_busy` when one is open. */
-  speechStart(input: { readonly caller: AiCaller; readonly language?: string | undefined; readonly run?: number | undefined }): Promise<{ readonly sessionId: string; readonly run: number }>;
-  /** One frame (100 ms, 16 kHz mono Float32, base64) in order; at most 2 unprocessed. */
-  speechAudio(input: { readonly caller: AiCaller; readonly sessionId: string; readonly run: number; readonly seq: number; readonly pcmB64: string }): { readonly acceptedSeq: number };
-  speechStop(input: { readonly caller: AiCaller; readonly sessionId: string; readonly run: number; readonly cancel?: boolean | undefined }): Promise<{ readonly stopped: boolean }>;
-  /** The events of a session as items (cursor = seq); ends after `ended`. */
-  speechFollow(input: { readonly caller: AiCaller; readonly sessionId: string; readonly after?: number | undefined; readonly signal?: AbortSignal | undefined }): AsyncGenerator<SpeechStreamItem, void, undefined>;
   /** The host's event bus (docs/EVENT_BUS.md), over its storage: opened at first use, closed on dispose, reopened when the storage plugin is replaced. `host_disposed` once closed. */
   bus(): Promise<Bus>;
   /**
@@ -2196,8 +2175,6 @@ class Host implements IHost {
     this.stopUiWatch();
     // the shells first: a pty must never outlive the host that started it
     await this.closeAllTerminals();
-    // the engine child process must not outlive the host either
-    await this.speechState?.service.close();
     await this.runner.stop();
     // the follows end, and the turns running without a caller are let finish (a unit used after its store is closed fails)
     this.closing.abort();
@@ -2925,42 +2902,6 @@ class Host implements IHost {
     const open = state.registry.size;
     await state.registry.disposeAll(notice);
     return open;
-  }
-
-  private speechState: SpeechState | null = null;
-
-  /** The state of dictation (made at first use). */
-  private speech(): SpeechState {
-    this.speechState ??= new SpeechState(this.options.speech ?? {});
-    return this.speechState;
-  }
-
-  speechStatus(input: Parameters<IHost["speechStatus"]>[0]): SpeechStatusView {
-    return hostSpeechStatus(this.speech(), input);
-  }
-
-  speechDownload(input: Parameters<IHost["speechDownload"]>[0]): ModelStatus {
-    return hostSpeechDownload(this.speech(), input);
-  }
-
-  speechDownloadCancel(input: Parameters<IHost["speechDownloadCancel"]>[0]): ModelStatus {
-    return hostSpeechDownloadCancel(this.speech(), input);
-  }
-
-  speechStart(input: Parameters<IHost["speechStart"]>[0]): ReturnType<IHost["speechStart"]> {
-    return hostSpeechStart(this.speech(), input);
-  }
-
-  speechAudio(input: Parameters<IHost["speechAudio"]>[0]): ReturnType<IHost["speechAudio"]> {
-    return hostSpeechAudio(this.speech(), input);
-  }
-
-  speechStop(input: Parameters<IHost["speechStop"]>[0]): ReturnType<IHost["speechStop"]> {
-    return hostSpeechStop(this.speech(), input);
-  }
-
-  speechFollow(input: Parameters<IHost["speechFollow"]>[0]): ReturnType<IHost["speechFollow"]> {
-    return hostSpeechFollow(this.speech(), input);
   }
 
   get draining(): boolean {

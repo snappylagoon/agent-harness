@@ -1,11 +1,6 @@
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-
 import { localCaller, localTransport } from "@agent-harness/api";
 import type { ApiCaller } from "@agent-harness/api";
 import { AiCallerSchema } from "@agent-harness/core";
-import { FakeEngineDriver } from "@agent-harness/host";
 import type { AiCaller } from "@agent-harness/core";
 import { createClient, createLocalClient } from "@agent-harness/client-sdk/index";
 import type { AgentClient } from "@agent-harness/client-sdk/index";
@@ -91,9 +86,7 @@ export async function settle(client: AgentClient, sessionId: string, turnId: str
 
 /** `fake` is laid over the options of the scripted fake provider (for example `embedModel`). */
 export async function startWorld(fake: Record<string, unknown> = {}): Promise<World> {
-  // dictation runs a fake engine and a fetch that never reaches the network: `speech.download` is answered, and fails in the background
-  const speech = { engine: new FakeEngineDriver(), dataDir: mkdtempSync(join(tmpdir(), "conf-speech-")), fetch: (async () => { throw new Error("no network in the conformance world"); }) as unknown as typeof fetch };
-  const running = await startServer({ auth, access: new WithAdmin(), speech }, {}, fake);
+  const running = await startServer({ auth, access: new WithAdmin() }, {}, fake);
   // the chat type keeps facts for their owner, so a fact can be added by hand
   const latest = await running.host.withEnv((env) => env.uow.sessionTypes.latestSettings("chat"));
   await running.host.withEnv((env) =>

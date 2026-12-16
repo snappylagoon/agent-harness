@@ -94,9 +94,7 @@ export const describeConflict = (conflict: ChordConflict): string =>
 // RESERVED_APP_CHORDS lives here (not in KeyRouting) so a load can refuse a reserved chord without a cycle.
 /** The right sidebar's toggle: the left one's Ctrl+B with Shift (Cmd+Shift+B on macOS). Not a dock command: the dock's chords are all Ctrl+Alt. */
 export const RIGHT_SIDEBAR_CHORD = "Ctrl+Shift+B";
-/** The composer's dictation chord (features/dictation/Shortcut.ts: a quick tap toggles, a hold is push to talk). Not a dock command, and no dock command may take it. */
-export const DICTATION_CHORD = "Ctrl+Alt+V";
-export const RESERVED_APP_CHORDS: readonly string[] = ["Ctrl+B", RIGHT_SIDEBAR_CHORD, "Ctrl+K", "Alt+ArrowLeft", "Ctrl+W", DICTATION_CHORD];
+export const RESERVED_APP_CHORDS: readonly string[] = ["Ctrl+B", RIGHT_SIDEBAR_CHORD, "Ctrl+K", "Alt+ArrowLeft", "Ctrl+W"];
 
 /** The owner and key of the overrides in `lib/PluginState.ts` (`agh.plugin.app.dock-keys`). */
 export const BINDINGS_STATE_OWNER = "app";

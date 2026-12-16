@@ -35,7 +35,6 @@ import { FILE_COMMANDS } from "./commands/Files";
 import { WEBHOOKS_COMMANDS } from "./commands/Webhooks";
 import { INFO_COMMANDS } from "./commands/Info";
 import { NOTIFICATIONS_COMMANDS } from "./commands/Notifications";
-import { SPEECH_COMMANDS } from "./commands/Speech";
 import { MEMORY_COMMANDS } from "./commands/Memory";
 import { PROFILE_COMMANDS } from "./commands/Profiles";
 import { RUN_COMMANDS } from "./commands/Run";
@@ -81,7 +80,6 @@ export const COMMANDS: readonly Command[] = [
   ...WATCH_COMMANDS,
   ...EVENTS_COMMANDS,
   ...NOTIFICATIONS_COMMANDS,
-  ...SPEECH_COMMANDS,
   ...WEBHOOKS_COMMANDS,
   ...INFO_COMMANDS,
   ...AI_COMMANDS,

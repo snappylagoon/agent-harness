@@ -170,7 +170,7 @@ export function catalogDelegates(root: Root, placeholder: AiAgent, taken: Readon
       continue;
     }
     const definition = entry.definition as AgentDefinition;
-    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...(issueRequired ? { issue: "required" as const } : {}), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
+    out.push({ name, description: definition.description, agent: placeholder, agentId: id, background: true, ...(maxRunning === undefined ? {} : { maxRunning }), validateModel: modelRefusal(root), ...(issueRequired ? { issue: "required" as const, taskFolder: "optional" as const } : {}), ...(definition.instructions === undefined ? {} : { instructions: definition.instructions }) });
   }
   return out;
 }

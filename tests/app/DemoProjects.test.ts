@@ -176,3 +176,75 @@ describe("demo projects.folders.shared", () => {
     expect((await client.projects.folders.shared({ excludeProjectId: solo.id })).items).toHaveLength(1);
   });
 });
+
+describe("demo missing task folder", () => {
+  const bound = async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [GIT] });
+    await client.projects.workspaces.create({ projectId: project.id, name: "fix-1" });
+    const { session } = await client.sessions.create({ title: "t", project: project.slug, workspace: "fix-1" });
+    return { client, project, sessionId: session.id };
+  };
+
+  test("a turn on a removed task folder is refused, with the project and the name", async () => {
+    const { client, project, sessionId } = await bound();
+    const removed = await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    expect(removed.repos.every((one) => "deleted" in one.branch)).toBe(true);
+    await expect(client.turns.start({ sessionId, message: "hi" })).rejects.toMatchObject({ code: "task_folder_missing", details: { project: project.slug, name: "fix-1" } });
+  });
+
+  test("recreate brings the folder back and the turn starts", async () => {
+    const { client, project, sessionId } = await bound();
+    await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    expect((await client.projects.workspaces.recreate({ projectId: project.id, name: "fix-1" })).name).toBe("fix-1");
+    await client.turns.start({ sessionId, message: "hi" });
+  });
+
+  test("unbind clears the task folder and the turn starts in the project root", async () => {
+    const { client, project, sessionId } = await bound();
+    await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    expect((await client.sessions.project.unbind({ sessionId })).workspace).toBeNull();
+    await client.turns.start({ sessionId, message: "hi" });
+  });
+
+  test("sessions.project.get names the writer: the earliest open session of the task folder", async () => {
+    const { client, project, sessionId } = await bound();
+    const { session: later } = await client.sessions.create({ title: "t2", project: project.slug, workspace: "fix-1" });
+    expect((await client.sessions.project.get({ sessionId })).writer).toBe(sessionId);
+    expect((await client.sessions.project.get({ sessionId: later.id })).writer).toBe(sessionId);
+    expect((await client.sessions.project.unbind({ sessionId: later.id })).writer).toBeNull();
+  });
+
+  test("recreate of an unknown name is worktree_not_found", async () => {
+    const { client, project } = await bound();
+    await expect(client.projects.workspaces.recreate({ projectId: project.id, name: "nope" })).rejects.toMatchObject({ code: "worktree_not_found" });
+  });
+});
+
+describe("demo setup approval", () => {
+  const stateAfter = async (approve: string | null, command: string) => {
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [GIT] });
+    const repo = project.repos[0]!.name;
+    if (approve !== null) await client.projects.workspaces.setupApprove({ projectId: project.id, repo, command: approve });
+    return (await client.projects.workspaces.create({ projectId: project.id, name: "fix-1", setup: command })).repos[0]!.setup;
+  };
+
+  test.each([
+    { name: "approved first", approve: "bun install", command: "bun install", state: "approved" },
+    { name: "the same text with spaces around it", approve: "bun install", command: "  bun install  ", state: "approved" },
+    { name: "not approved", approve: null, command: "bun install", state: "needs_approval" },
+    { name: "changed text", approve: "bun install", command: "bun install --frozen", state: "needs_approval" },
+    { name: "empty command", approve: null, command: "   ", state: "refused" },
+  ])("$name gives $state", async ({ approve, command, state }) => {
+    expect((await stateAfter(approve, command)).state).toBe(state);
+  });
+
+  test("no setup gives none, and approving twice gives the same hash", async () => {
+    expect(await stateAfter(null, undefined as unknown as string)).toEqual({ state: "none", command: null, hash: null });
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [GIT] });
+    const first = await client.projects.workspaces.setupApprove({ projectId: project.id, repo: project.repos[0]!.name, command: "make" });
+    expect(await client.projects.workspaces.setupApprove({ projectId: project.id, repo: project.repos[0]!.name, command: "make" })).toEqual(first);
+  });
+});

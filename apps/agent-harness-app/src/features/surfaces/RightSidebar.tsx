@@ -1,4 +1,4 @@
-import { FolderTreeIcon } from "lucide-react";
+import { FolderTreeIcon, GitBranchIcon } from "lucide-react";
 import type { KeyboardEvent, PointerEvent, ReactNode } from "react";
 import { useEffect, useMemo, useRef } from "react";
 
@@ -10,6 +10,7 @@ import { SlotEntry } from "../../slots/Slot";
 import { FileExplorer } from "../files/FileExplorer";
 import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "../sidebar/CurrentProject";
+import { WorkspacesTab } from "../workspaces/WorkspacesTab";
 import { KEY_STEP, SIDEBAR_MAX, SIDEBAR_MIN, clampWidth, sidebarEntryKey } from "./Geometry";
 import { RightSidebarEventKind, RightSidebarPhase, dispatchRightSidebar, isRightSidebarKey, setRightSidebarAvailable, setRightSidebarTab, shownWidth, useRightSidebar } from "./RightSidebarState";
 import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle";
@@ -21,6 +22,8 @@ import { RightSidebarToggle, RightSidebarToggleSite } from "./RightSidebarToggle
 
 /** The id of the built-in Files tab in the saved state; a plugin entry id never has this shape. */
 const FILES_TAB = "builtin:files";
+/** The id of the built-in Workspaces tab (the project's task folders). */
+const WORKSPACES_TAB = "builtin:workspaces";
 
 export function RightSidebar() {
   useHashPath();
@@ -70,10 +73,11 @@ export function RightSidebar() {
   if (!isOpen) {
     return frame(null);
   }
-  const tabCount = entries.length + (withFiles ? 1 : 0);
+  const tabCount = entries.length + (withFiles ? 2 : 0);
   const found = entries.find((entry) => entry.id === tab);
-  const filesActive = withFiles && (tab === FILES_TAB || found === undefined);
-  const active = filesActive ? null : (found ?? entries[0]!);
+  const workspacesActive = withFiles && tab === WORKSPACES_TAB;
+  const filesActive = withFiles && !workspacesActive && (tab === FILES_TAB || found === undefined);
+  const active = filesActive || workspacesActive ? null : (found ?? entries[0]!);
 
   const endDrag = (event: PointerEvent<HTMLElement>, commit: boolean): void => {
     if (drag.current === null) {
@@ -109,6 +113,11 @@ export function RightSidebar() {
                     <FolderTreeIcon className="size-4" />
                   </button>
                 ) : null}
+                {withFiles ? (
+                  <button type="button" role="tab" className="app-tab" aria-label="Workspaces" title="Workspaces" aria-selected={workspacesActive} onClick={() => setRightSidebarTab(WORKSPACES_TAB)}>
+                    <GitBranchIcon className="size-4" />
+                  </button>
+                ) : null}
                 {entries.map((entry) => (
                   <button key={entry.id} type="button" role="tab" className="app-tab" aria-selected={entry.id === active?.id} onClick={() => setRightSidebarTab(entry.id)}>
                     {entry.label ?? entry.id}
@@ -120,9 +129,13 @@ export function RightSidebar() {
             )}
             <RightSidebarToggle site={RightSidebarToggleSite.Column} />
           </div>
-          {active === null ? (
+          {workspacesActive ? (
+            <div role="tabpanel" aria-label="Workspaces" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+              <WorkspacesTab key={projectId} projectId={projectId!} />
+            </div>
+          ) : active === null ? (
             <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <FileExplorer key={projectId} projectId={projectId!} />
+              <FileExplorer key={`${projectId}:${sessionId ?? ""}`} projectId={projectId!} {...(sessionId === undefined ? {} : { sessionId })} />
             </div>
           ) : (
             <div role={tabCount > 1 || withFiles ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">

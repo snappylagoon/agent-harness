@@ -7,7 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 import { createEndpointRef } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
-import { INVALIDATES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
+import { INVALIDATES, TYPES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 
 import { sleep, until } from "./CountingClient";
@@ -37,6 +37,12 @@ test("visible browser facts use the existing single app subscription",async()=>{
   await until(()=>facts.length===1,"one browser fact");expect(subscriptions).toBe(1);
  }finally{stop();}
  expect(stopped).toBe(1);expect(disconnects).toBe(0);
+});
+test("a task folder event refreshes the workspaces list and its status of every project", () => {
+  const heads = INVALIDATES[EventType.TaskFolderChanged]!.map((key) => JSON.stringify(key).slice(0, -1));
+  for (const key of [keys.projects.workspaces("p1"), keys.projects.workspaceStatus("p1")]) {
+    expect(heads.some((head) => JSON.stringify(key).startsWith(head))).toBe(true);
+  }
 });
 const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
 
@@ -93,6 +99,9 @@ describe("what an event invalidates", () => {
 
   test.each([
     [EventType.ProjectCreated, [keys.projects.all]],
+    [EventType.TaskFolderCreated, [keys.projects.all]],
+    [EventType.TaskFolderChanged, [keys.projects.all]],
+    [EventType.TaskFolderRemoved, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.SessionCreated, [keys.sessions.all, keys.tree.all, keys.projects.summaries]],
     [EventType.ProjectDeleted, [keys.projects.all, keys.sessions.all, keys.tree.all, keys.issues.all]],
@@ -294,5 +303,12 @@ describe("stopping", () => {
     reconnect();
     await sleep(4 * busTiming.debounceMs);
     expect(calls.length).toBe(2);
+  });
+});
+
+describe("the topics the app subscribes to", () => {
+  test("they stay within the 32 patterns the host takes, and a task folder event is inside one", () => {
+    expect(TYPES.length).toBeLessThanOrEqual(32);
+    expect(TYPES).toContain("task_folder.**");
   });
 });

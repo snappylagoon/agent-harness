@@ -154,10 +154,12 @@ Each step is a vertical slice: code, tests, docs page and index lines. Scoped te
 
 - wt4a. Protected paths, at-risk ignored files (8 s deadline), detached HEAD preserve.
 - wt4b. Branch delete only when proven merged; `TaskFolderErrorReason` list in `core/src/ErrorCodes.ts` and the wire list.
+  Built: wt4b (compare-and-delete branch, `TaskFolderErrorReason`, remove answers the branch outcome per repo).
 
 **Phase 5: status stream** (needs phase 1)
 
 - wt5a. `workspaces.status` and the subscription, with watcher, focus, turn-end and own-write suppression. Test with a fake clock.
+  Built: wt5a (status method, watcher, focus, turn end, own-write suppression, demo host, app focus refresh).
 
 **Phase 6: app UI** (needs phases 1 and 5)
 
@@ -176,7 +178,9 @@ Each step is a vertical slice: code, tests, docs page and index lines. Scoped te
 
 - wt8a. Lineage row: parent and child task folder or session, origin (`orchestrator`, `cli`, `manual`), created by.
 - wt8b. The orchestrator tool creates a task folder for each builder it starts, and records the lineage.
+  Built: wt8b (optional `task_folder` argument on the delegate tools of a project chat; the folder is made by the create path, lineage origin `orchestrator`, a typed failure and nothing started on error).
 - wt8c. Attention tier on the session list: needs input, recently done, working, stale, idle; stamped by the host; "restored unconfirmed" decay at 30 min.
+  Built (host part): `AttentionStamps` (in memory, from the bus events, seeded from storage as restored), `sessions.attention` with its REST route and `agha sessions attention`.
 
 **Phase 9: commit, push, PR (spec only)**
 
@@ -198,7 +202,7 @@ Each step is a vertical slice: code, tests, docs page and index lines. Scoped te
 3. **One writer or many sessions per task folder?** Recommendation: many sessions may read; the first bound session is the writer; others get a clear refusal on write.
 4. **Branch names.** Keep the person's name as given, or use a temporary name renamed from the first message (T3 Code)? Recommendation: ask in the dialog; default to the task name.
 5. **Branch delete on remove.** Recommendation: delete only when proven merged, otherwise keep and tell the person.
-6. **Phase 8 scope.** Should the orchestrator create task folders by default for builders, or only on request?
+6. **Phase 8 scope.** Should the orchestrator create task folders by default for builders, or only on request? Decided: only on request (the `task_folder` argument).
 
 ## Verification
 

@@ -14,7 +14,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, LineageKind, LineageOrigin, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -55,9 +55,15 @@ import type { ConnectMcpInput, McpServerListed } from "./methods/Mcp";
 import { marketplaceAdd, marketplaceInspect, marketplaceList, marketplaceRemove, marketplaceSetEnabled, marketplaceUpdate, marketplaceUpload } from "./methods/Marketplace";
 import type { MarketplaceCall } from "./methods/Marketplace";
 import { listUi, listUiSlots } from "./methods/Ui";
+import type { SessionTaskFolder } from "./methods/FilesTaskFolder";
 import { filesTree } from "./methods/FilesTree";
+import { taskFolderMissing } from "@agent-harness/sessions/services";
 import { filesView } from "./methods/FilesView";
 import { filesFind } from "./methods/FilesFind";
+import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
+import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
+import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
+import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
 import { createTurnSnapshots } from "./Snapshots";
@@ -94,9 +100,13 @@ import {
   hostCreateProjectWorkspace,
   hostGetProject,
   hostGetSessionProject,
+  hostApproveProjectWorkspaceSetup,
+  hostRecreateProjectWorkspace,
+  hostUnbindSessionProject,
   hostListProjectPeople,
   hostListProjectRepos,
   hostListProjectWorkspaces,
+  hostListWorkspaceLineage,
   hostListProjectSummaries,
   hostListSharedFolders,
   hostListProjects,
@@ -104,12 +114,16 @@ import {
   hostRemoveProject,
   hostRemoveProjectPerson,
   hostRemoveProjectRepo,
+  hostProjectWorkspaceStatus,
   hostRemoveProjectWorkspace,
   hostUpdateProject,
   projectsBaseOf,
 } from "./methods/Projects";
-import type { CallerInput as ProjectCaller } from "./methods/Projects";
-import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceState } from "@agent-harness/sessions/services";
+import type { CallerInput as ProjectCaller, SessionProjectView } from "./methods/Projects";
+import type { LineageRecord } from "@agent-harness/sessions";
+import type { CreateWorkspaceInput, GetSessionProjectInput, ProjectServiceOptions, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
+import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
+import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
 import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
@@ -813,8 +827,11 @@ export interface IHost {
    * and whether it exists yet (it is made when a tool first needs it). Refused as `getSession` refuses.
    */
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
+  /** The task folder a session works in (its worktrees and branches), refused as `getSession` refuses; null when it is in no task folder. */
+  sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null>;
   /** The project the session works in and its task folder; `project` is null when it is bound to none. */
-  getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
+  getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
+  unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   /** The file that keeps the folders given to the file tools (`workspaceFolders`), or null when the host keeps none. */
   readonly workspaceFoldersFile: string | null;
   /** The absolute projects base (`projects` option, `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory). */
@@ -915,8 +932,14 @@ export interface IHost {
   createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated>;
   /** The task folders of the project, read from disk and git. */
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]>;
+  /** The lineage rows of a project, oldest first (`projects.workspaces.lineage`). */
+  listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]>;
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
-  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
+  approveProjectWorkspaceSetup(input: ProjectCaller & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }>;
+  recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated>;
+  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved>;
+  /** The git state of the task folders of a project (or of one: `name`): from the watched snapshot, or read now with `refresh`. A change is announced as `task_folder.changed`. */
+  projectWorkspaceStatus(input: ProjectCaller & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]>;
   /** The six aspects and their operations (ids, prompt ids, endpoint kinds, default chain, option schemas, prompt parameters), from the operations table. */
   operationCatalogue(): OperationCatalogue;
   /** The session's operation runs, newest first, narrowed by aspect, operation, status and turn; needs `view`. */
@@ -935,6 +958,8 @@ export interface IHost {
   listDelegateSessions(input: ListDelegatesInput): Promise<DelegateSession[]>;
   /** The caller opened a session: stamps its `viewedAt` (the seen marker of `delegateState`); needs `view`. */
   markSessionSeen(input: MarkSeenInput): Promise<MarkSeenOutput>;
+  /** The attention tier of each session the caller may view (`sessions.attention`): kept in memory from the bus events, seeded from storage with `restored` true. */
+  listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]>;
   /** Newest revision first. */
   listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput>;
   getTranscript(input: GetTranscriptInput): Promise<GetTranscriptOutput>;
@@ -1164,6 +1189,10 @@ export interface IHost {
   turnChangesDiff(input: TurnChangesDiffInput): Promise<TurnChangesDiffOutput>;
   /** Puts the files of a turn (or of it and every later one: `after`) back (`sessions.turn_changes.undo`). Needs the right to run the session; `turn_changes_conflict` writes nothing. */
   turnChangesUndo(input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput>;
+  /** What the branch of each repo of the session's task folder changed since its recorded base (`sessions.branch_changes.list`); `{ off }` when there is no task folder. */
+  branchChangesList(input: TurnChangesInput): Promise<BranchChangesListOutput>;
+  /** The diff of one file of the branch against its base (`sessions.branch_changes.diff`). */
+  branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput>;
   /** The MCP servers declared and their state (docs/MCP.md). Refused `mcp_not_configured` with no `mcp-servers` plugin. */
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   /** Connect a declared server by its id, or a new http server by URL. A server that does not connect stays declared, `failed`, and the refusal says why. */
@@ -1652,6 +1681,10 @@ class Host implements IHost {
       onTurnPending: (turnId) => this.runDetached(turnId),
       commands: commandGate(this),
       hooks: this.hooks,
+      taskFolders: {
+        create: (caller, projectId, name, parentSessionId) =>
+          hostCreateProjectWorkspace(this, { caller, projectId, name, parent: { kind: LineageKind.Session, id: parentSessionId }, origin: LineageOrigin.Orchestrator }),
+      },
       searchTimeoutSeconds: options.searchTimeoutSeconds ?? null,
       client: this.client,
       // a store that gives a unit a connection of its own gets jobs and sub-agents their own; one that shares a unit gets none
@@ -2202,6 +2235,7 @@ class Host implements IHost {
     this.advance("dispose");
     this.stopConfigHooks();
     this.stopUiWatch();
+    disposeStatusService(this);
     // the shells first: a pty must never outlive the host that started it
     await this.closeAllTerminals();
     await this.runner.stop();
@@ -2212,6 +2246,7 @@ class Host implements IHost {
     // the follows end, and the turns running without a caller are let finish (a unit used after its store is closed fails)
     this.closing.abort();
     // the notification consumer works through units: it stops before the store drains
+    await this.keptBus?.attention.then((stop) => stop()).catch(() => undefined);
     await this.keptBus?.snapshots.then((stop) => stop()).catch(() => undefined);
     await this.keptBus?.service.then((service) => service.stop()).catch(() => undefined);
     await Promise.race([Promise.allSettled([...this.detached]), new Promise((resolve) => setTimeout(resolve, DETACHED_GRACE_MS).unref())]);
@@ -2384,8 +2419,27 @@ class Host implements IHost {
     return { path, exists: path !== null && existsSync(path) };
   }
 
-  getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+  async sessionTaskFolder(input: GetSessionInput): Promise<SessionTaskFolder | null> {
+    const { session } = await this.getSession(input);
+    const bound = await this.bindings.refresh(session);
+    if (bound === null || bound.workspace === null) {
+      return null;
+    }
+    const project = await this.withEnv((env) => env.uow.projects.get(session.tenant, bound.projectId));
+    const missing = project === null || taskFolderMissing(project.rootPath, bound.workspace, bound.repos.map((repo) => repo.name));
+    const repos = bound.repos.flatMap((repo) => (repo.worktree === null || repo.worktree === undefined ? [] : [{ name: repo.name, path: repo.worktree, branch: repo.branch }]));
+    return { projectId: bound.projectId, name: bound.workspace, folder: bound.folder, missing, repos };
+  }
+
+  getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView> {
     return hostGetSessionProject(this, input);
+  }
+
+  async unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView> {
+    const out = await hostUnbindSessionProject(this, input);
+    const { session } = await this.getSession({ caller: input.caller, sessionId: input.sessionId });
+    await this.bindings.refresh(session);
+    return out;
   }
 
   get promptsDir(): string | null {
@@ -2555,7 +2609,23 @@ class Host implements IHost {
     return hostListProjectWorkspaces(this, input);
   }
 
-  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
+  approveProjectWorkspaceSetup(input: ProjectCaller & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {
+    return hostApproveProjectWorkspaceSetup(this, input);
+  }
+
+  recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
+    return hostRecreateProjectWorkspace(this, input);
+  }
+
+  listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]> {
+    return hostListWorkspaceLineage(this, input);
+  }
+
+  projectWorkspaceStatus(input: ProjectCaller & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]> {
+    return hostProjectWorkspaceStatus(this, input);
+  }
+
+  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {
     return hostRemoveProjectWorkspace(this, input);
   }
 
@@ -2607,6 +2677,11 @@ class Host implements IHost {
     return markSessionSeenOf(this.methods(), input);
   }
 
+  async listSessionAttention(input: ListAttentionInput): Promise<readonly AttentionItem[]> {
+    await this.bus();
+    return await listAttentionOf(this.methods(), this.attention, input);
+  }
+
   listSummaries(input: ListSessionSummariesInput): Promise<ListSessionSummariesOutput> {
     return listSummariesOf(this.methods(), input);
   }
@@ -2640,7 +2715,8 @@ class Host implements IHost {
   }
 
   // --- ops: traces, jobs, admin, changes (the bodies are in `methods/`)
-  private keptBus: { readonly storage: StorageService["storage"]; readonly bus: Promise<StoredBus>; readonly service: Promise<NotificationService>; readonly snapshots: Promise<() => Promise<void>> } | undefined;
+  private keptBus: { readonly storage: StorageService["storage"]; readonly bus: Promise<StoredBus>; readonly service: Promise<NotificationService>; readonly snapshots: Promise<() => Promise<void>>; readonly attention: Promise<() => Promise<void>> } | undefined;
+  private readonly attention = new AttentionStamps();
   private readonly presence = new Presence();
   private readonly preferences: PreferencesStore;
 
@@ -2651,7 +2727,9 @@ class Host implements IHost {
       // the storage plugin was replaced: the bus of the closed store is not used again
       const old = this.keptBus;
       const opened = createStoredBus(storage);
-      this.keptBus = { storage, bus: opened, service: opened.then((bus) => startNotificationService(this, bus, this.presence, this.preferences)), snapshots: opened.then((bus) => startTurnSnapshots(this, bus)) };
+      this.keptBus = { storage, bus: opened, service: opened.then((bus) => startNotificationService(this, bus, this.presence, this.preferences)), snapshots: opened.then((bus) => startTurnSnapshots(this, bus)), attention: opened.then((bus) => followAttention(this.attention, bus)) };
+      this.attention.clear();
+      this.keptBus.attention.catch(() => undefined);
       this.keptBus.service.catch(() => undefined);
       this.keptBus.snapshots.catch(() => undefined);
       await this.closeBus(old);
@@ -2662,6 +2740,7 @@ class Host implements IHost {
 
   /** The notification service first (its consumer reads the store), then the bus. */
   private async closeBus(kept: Host["keptBus"]): Promise<void> {
+    await kept?.attention.then((stop) => stop()).catch(() => undefined);
     await kept?.snapshots.then((stop) => stop()).catch(() => undefined);
     await kept?.service.then((service) => service.stop()).catch(() => undefined);
     await kept?.bus.then((bus) => bus.close()).catch(() => undefined);
@@ -3238,6 +3317,14 @@ class Host implements IHost {
     return turnChangesUndo(this, input);
   }
 
+  branchChangesList(input: TurnChangesInput): Promise<BranchChangesListOutput> {
+    return branchChangesList(this, input);
+  }
+
+  branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput> {
+    return branchChangesDiff(this, input);
+  }
+
   /** The per-turn snapshots (null without the `snapshotsDir` option). */
   readonly snapshots: TurnSnapshots | null;
 
@@ -3257,6 +3344,16 @@ class Host implements IHost {
     }
     return folder;
   }
+  /** The git worktrees of the session's repos when it is in a task folder (turn checkpoints, TurnCheckpoints.ts); empty when it is not. */
+  async taskFolderRepos(sessionId: string): Promise<readonly string[]> {
+    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
+    const bound = session === null ? null : await this.bindings.refresh(session);
+    if (bound === null || bound.workspace === null) {
+      return [];
+    }
+    return bound.repos.flatMap((repo) => (repo.worktree !== null && repo.worktree !== undefined && repo.kind === ProjectRepoKind.Git ? [repo.worktree] : []));
+  }
+
   listUiSlots(): ReturnType<typeof listUiSlots> {
     return listUiSlots();
   }

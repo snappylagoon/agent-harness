@@ -178,16 +178,28 @@ export const AiErrorCode = {
   WorkspaceNameInvalid: "workspace_name_invalid",
   /** A worktree path is longer than the Windows limit: pick a shorter task folder or repo name. */
   PathTooLong: "path_too_long",
+  /** No base ref resolves to a commit: the repo has no default branch and no commit, or the named base is gone. */
+  BaseMissing: "base_missing",
   /** The task folder has uncommitted files: remove it with `force`. */
   WorktreeDirty: "worktree_dirty",
   /** A setup hook was asked for and was not approved or no runner is wired: the worktree is kept. */
   WorktreeHookRefused: "worktree_hook_refused",
   /** A session that is not closed works in the task folder: never overridden by `force`. */
   WorktreeInUse: "worktree_in_use",
+  /** The session is bound to a task folder whose folder is gone. Data: `project` and `name`. Recreate the folder or unbind the session. */
+  TaskFolderMissing: "task_folder_missing",
+  /** Another session is the writer of this task folder; data: the writer session id. Reads stay allowed. */
+  TaskFolderWriterBusy: "task_folder_writer_busy",
+  /** `turn_changes.undo`: the session is not in a task folder, so there are no checkpoints to restore from. */
+  TaskFolderRequired: "task_folder_required",
   /** No task folder with this name in the project. */
   WorktreeNotFound: "worktree_not_found",
   /** A branch of the task folder has commits no default branch or remote has: remove it with `force`. */
   WorktreeUnmerged: "worktree_unmerged",
+  /** A task folder holds ignored files the main checkout has no identical copy of: remove it with `force`. */
+  WorktreeAtRisk: "worktree_at_risk",
+  /** The folder is a repo, a drive root, a parent of a repo, the home folder or holds a worktree: it is never removed, not even with `force`. */
+  ProtectedPath: "protected_path",
   QuestionExpired: "question_expired",
   /** The token is over its `requestsPerMinute`. */
   RateLimited: "rate_limited",

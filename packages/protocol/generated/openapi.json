@@ -16103,6 +16103,178 @@
         }
       }
     },
+    "/api/v1/harness/sessions/attention": {
+      "get": {
+        "operationId": "sessions_attention",
+        "summary": "The attention tier of each session (needs input, recently done, working, stale, idle) for Smart sort",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.attention",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "no_project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "top_level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tier": {
+                                "type": "string",
+                                "enum": [
+                                  "needs_input",
+                                  "recently_done",
+                                  "working",
+                                  "stale",
+                                  "idle"
+                                ],
+                                "description": "How much it asks for attention (docs/AGENT_SESSIONS.md, \"Attention tiers\"): needs_input, recently_done, working, stale or idle"
+                              },
+                              "stamped_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the host last wrote this tier; not rewritten for an unchanged tier within 10 seconds"
+                              },
+                              "last_activity_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "The newest sign of life of the session"
+                              },
+                              "restored": {
+                                "type": "boolean",
+                                "description": "True until a live event confirmed the row after the host started"
+                              }
+                            },
+                            "required": [
+                              "session_id",
+                              "tier",
+                              "stamped_at",
+                              "last_activity_at",
+                              "restored"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/sessions/{session_id}/seen": {
       "post": {
         "operationId": "sessions_mark_seen",
@@ -17032,6 +17204,123 @@
             },
             "x-error-codes": [
               "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      },
+      "delete": {
+        "operationId": "sessions_project_unbind",
+        "summary": "Clear the task folder of the session: it stays in the project and works in the project root from the next turn",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.project.unbind",
+        "x-transport": "rest",
+        "x-scope": "sessions:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/SessionProject"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
             ]
           },
           "404": {
@@ -18129,7 +18418,7 @@
             ]
           },
           "409": {
-            "description": "Error: external_ref_taken, session_state",
+            "description": "Error: external_ref_taken, session_state, task_folder_missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -18139,7 +18428,8 @@
             },
             "x-error-codes": [
               "external_ref_taken",
-              "session_state"
+              "session_state",
+              "task_folder_missing"
             ]
           },
           "422": {
@@ -18585,7 +18875,7 @@
             ]
           },
           "409": {
-            "description": "Error: external_ref_taken, session_state",
+            "description": "Error: external_ref_taken, session_state, task_folder_missing",
             "content": {
               "application/json": {
                 "schema": {
@@ -18595,7 +18885,8 @@
             },
             "x-error-codes": [
               "external_ref_taken",
-              "session_state"
+              "session_state",
+              "task_folder_missing"
             ]
           },
           "422": {
@@ -23669,10 +23960,508 @@
         }
       }
     },
+    "/api/v1/harness/sessions/{session_id}/branch-changes": {
+      "get": {
+        "operationId": "sessions_branch_changes_list",
+        "summary": "What the branch of each repo of the session's task folder changed since its recorded base: the files with their line counts (capped: `truncated` and `omitted`); `{ off }` when the session has no task folder",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.branch_changes.list",
+        "x-transport": "rest",
+        "x-scope": "turn_changes:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "repos": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "repo": {
+                                    "type": "string",
+                                    "description": "The folder name of the repo worktree"
+                                  },
+                                  "branch": {
+                                    "description": "The checked out branch; null on a detached head",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "base": {
+                                    "description": "The recorded base the diff starts from; null when none resolves",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
+                                  },
+                                  "files": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "path": {
+                                          "type": "string"
+                                        },
+                                        "status": {
+                                          "type": "string",
+                                          "enum": [
+                                            "added",
+                                            "modified",
+                                            "deleted",
+                                            "renamed"
+                                          ]
+                                        },
+                                        "added": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        },
+                                        "removed": {
+                                          "anyOf": [
+                                            {
+                                              "type": "integer",
+                                              "minimum": 0
+                                            },
+                                            {
+                                              "type": "null"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "required": [
+                                        "path",
+                                        "status",
+                                        "added",
+                                        "removed"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  },
+                                  "truncated": {
+                                    "type": "boolean"
+                                  },
+                                  "omitted": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "required": [
+                                  "repo",
+                                  "branch",
+                                  "base",
+                                  "files",
+                                  "truncated",
+                                  "omitted"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "repos"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "off": {
+                              "type": "string",
+                              "description": "The reason: no_folder, home_or_root, too_many_files, disabled, git_failed ..."
+                            },
+                            "detail": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "off"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/sessions/{session_id}/branch-changes/diff": {
+      "get": {
+        "operationId": "sessions_branch_changes_diff",
+        "summary": "The unified diff of one file of the branch against its recorded base (cut at a size cap: `truncated`); `{ off }` when the session has no task folder",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.branch_changes.diff",
+        "x-transport": "rest",
+        "x-scope": "turn_changes:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "path",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The file (query)"
+            }
+          },
+          {
+            "name": "repo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "The repo worktree folder name (query); needed when several repos have the file",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "path": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string",
+                              "enum": [
+                                "added",
+                                "modified",
+                                "deleted",
+                                "renamed"
+                              ]
+                            },
+                            "from": {
+                              "description": "The old path of a rename",
+                              "type": "string"
+                            },
+                            "added": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Lines added; null for a binary file"
+                            },
+                            "removed": {
+                              "anyOf": [
+                                {
+                                  "type": "integer",
+                                  "minimum": 0
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "Lines removed; null for a binary file"
+                            },
+                            "binary": {
+                              "type": "boolean"
+                            },
+                            "hunks": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "header": {
+                                    "type": "string",
+                                    "description": "The `@@ -a,b +c,d @@` line"
+                                  },
+                                  "lines": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "object",
+                                      "properties": {
+                                        "kind": {
+                                          "type": "string",
+                                          "enum": [
+                                            "same",
+                                            "removed",
+                                            "added"
+                                          ]
+                                        },
+                                        "text": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "required": [
+                                        "kind",
+                                        "text"
+                                      ],
+                                      "additionalProperties": false
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "header",
+                                  "lines"
+                                ],
+                                "additionalProperties": false
+                              }
+                            },
+                            "repo": {
+                              "type": "string"
+                            },
+                            "truncated": {
+                              "type": "boolean"
+                            }
+                          },
+                          "required": [
+                            "path",
+                            "status",
+                            "added",
+                            "removed",
+                            "binary",
+                            "hunks",
+                            "repo",
+                            "truncated"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "off": {
+                              "type": "string",
+                              "description": "The reason: no_folder, home_or_root, too_many_files, disabled, git_failed ..."
+                            },
+                            "detail": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "off"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, session_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "session_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/sessions/{session_id}/turn-changes/{turn_id}/undo": {
       "post": {
         "operationId": "sessions_turn_changes_undo",
-        "summary": "Put the files of a turn back (or of it and every later turn: `after`): all or nothing, refused `turn_changes_conflict` when a file changed since or another session works in the same folder; recorded as an audit event",
+        "summary": "Put the files of a turn back (or of it and every later turn: `after`) in every repo of the task folder, by checkpoint ref: all or nothing, refused `turn_changes_conflict` when a file changed since or a later turn runs, `task_folder_required` when the session is not in a task folder; recorded as an audit event",
         "tags": [
           "sessions"
         ],
@@ -23856,7 +24645,7 @@
             ]
           },
           "409": {
-            "description": "Error: turn_changes_conflict",
+            "description": "Error: task_folder_required, turn_changes_conflict",
             "content": {
               "application/json": {
                 "schema": {
@@ -23865,6 +24654,7 @@
               }
             },
             "x-error-codes": [
+              "task_folder_required",
               "turn_changes_conflict"
             ]
           },
@@ -38714,7 +39504,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A session: its roots are its working folder and the folders given to the file tools",
+              "description": "A session: its roots are its working folder and the folders given to the file tools. With project_id too, and the session in a task folder of that project, its roots are the worktrees of the task folder",
               "type": "string",
               "minLength": 1
             }
@@ -38724,7 +39514,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): its roots are its own root folder, then its repos",
+              "description": "A project (id or slug): its roots are its own root folder, then its repos. With session_id too, the session's task folder (if it has one in this project) decides the roots",
               "type": "string",
               "minLength": 1
             }
@@ -38778,6 +39568,13 @@
                                       "repo",
                                       "granted"
                                     ]
+                                  },
+                                  "branch": {
+                                    "description": "The branch of a task folder worktree; null when it cannot be read; left out for other roots",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -38787,6 +39584,24 @@
                                 "additionalProperties": false
                               },
                               "description": "The granted roots, a folder once; empty when there are none (never the disk)"
+                            },
+                            "task_folder": {
+                              "description": "Present when the roots are those of the session's task folder",
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "missing": {
+                                  "type": "boolean",
+                                  "description": "True when the task folder is gone from the disk (then roots is empty)"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "missing"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -38946,7 +39761,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A session: the file must be inside its working folder or a folder given to the file tools",
+              "description": "A session: the file must be inside its working folder or a folder given to the file tools. With project_id too, a session in a task folder of that project reads the worktrees of the task folder",
               "type": "string",
               "minLength": 1
             }
@@ -38956,7 +39771,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): the file must be inside its own root folder or one of its repos",
+              "description": "A project (id or slug): the file must be inside its own root folder or one of its repos. With session_id too, the session's task folder decides",
               "type": "string",
               "minLength": 1
             }
@@ -39173,7 +39988,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A session: the search covers its working folder and the folders given to the file tools",
+              "description": "A session: the search covers its working folder and the folders given to the file tools. With project_id too, a session in a task folder of that project searches the worktrees of the task folder",
               "type": "string",
               "minLength": 1
             }
@@ -39183,7 +39998,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): the search covers its folder and its repos",
+              "description": "A project (id or slug): the search covers its folder and its repos. With session_id too, the session's task folder decides",
               "type": "string",
               "minLength": 1
             }
@@ -54273,7 +55088,7 @@
     "/api/v1/harness/projects/{project_id}/workspaces": {
       "post": {
         "operationId": "projects_workspaces_create",
-        "summary": "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made",
+        "summary": "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made. A new worktree gets the files listed in the repo's .worktreeinclude and the shared directories; what could not be done comes back as warnings per repo",
         "tags": [
           "projects"
         ],
@@ -54322,15 +55137,35 @@
                     "type": "string"
                   },
                   "base": {
-                    "description": "What a new branch starts from; default the head of the repo",
+                    "description": "What a new branch starts from, pinned to a commit; default the default branch of the repo, then HEAD",
                     "type": "string"
                   },
                   "include_folders": {
                     "description": "Link the folder repos too; default true",
                     "type": "boolean"
                   },
+                  "parent": {
+                    "description": "What made this folder (a task folder or a session); with it, one lineage row is written",
+                    "$ref": "#/components/schemas/LineageRef"
+                  },
+                  "origin": {
+                    "description": "How the folder came to be, for the lineage row; default manual",
+                    "type": "string",
+                    "enum": [
+                      "orchestrator",
+                      "cli",
+                      "manual"
+                    ]
+                  },
+                  "shared_directories": {
+                    "description": "Existing gitignored folders of each repo, linked into each worktree this call made: a junction on Windows, a symlink elsewhere",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
+                  },
                   "setup": {
-                    "description": "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)",
+                    "description": "A setup command run once in each worktree this call made; the backend never runs it; each repo reports `setup` as approved (its hash is approved, so the app may run it), needs_approval (see projects.workspaces.setup_approve) or refused",
                     "type": "string"
                   }
                 },
@@ -54420,7 +55255,7 @@
             ]
           },
           "422": {
-            "description": "Error: path_too_long, workspace_name_invalid",
+            "description": "Error: base_missing, path_too_long, workspace_name_invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -54429,6 +55264,7 @@
               }
             },
             "x-error-codes": [
+              "base_missing",
               "path_too_long",
               "workspace_name_invalid"
             ]
@@ -54585,10 +55421,738 @@
         }
       }
     },
+    "/api/v1/harness/projects/{project_id}/workspaces/setup/approve": {
+      "post": {
+        "operationId": "projects_workspaces_setup_approve",
+        "summary": "Approve a setup command text for one repo of a project: its sha256 hash is stored. A create of a task folder reports that command as approved; changed text needs a new approval. Approving twice is the same as once",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.setup_approve",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "repo": {
+                    "type": "string",
+                    "description": "The repo name or id"
+                  },
+                  "command": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The setup command; the hash is made from the trimmed text"
+                  }
+                },
+                "required": [
+                  "repo",
+                  "command"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "repo": {
+                          "type": "string"
+                        },
+                        "hash": {
+                          "type": "string",
+                          "description": "The sha256 hex of the trimmed command"
+                        }
+                      },
+                      "required": [
+                        "repo",
+                        "hash"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, project_repo_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "project_repo_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/workspaces/{name}/recreate": {
+      "post": {
+        "operationId": "projects_workspaces_recreate",
+        "summary": "Make a task folder that is gone again, on the branches it had; a folder that is there is returned as it is",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.recreate",
+        "x-transport": "rest",
+        "x-scope": "projects:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The task folder's name: no path separator, no `..`"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "$ref": "#/components/schemas/WorkspaceCreated"
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope, project_forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope",
+              "project_forbidden"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: path_too_long, workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "path_too_long",
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/workspaces/lineage": {
+      "get": {
+        "operationId": "projects_workspaces_lineage",
+        "summary": "The lineage rows of a project, oldest first: which parent (a task folder or a session) made which child task folder, how, and who asked; kept when the parent is removed",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.lineage",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WorkspaceLineage"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/workspaces/status": {
+      "get": {
+        "operationId": "projects_workspaces_status",
+        "summary": "The git state of the task folders of a project (branch, head, dirty count, ahead and behind the base), from the host's watched snapshot; a change is announced by `task_folder.changed`",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.status",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "One task folder; default all of them",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Read git now and announce a change (the app sends it when its window gets focus); default: answer from the snapshot",
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "phase": {
+                                "type": "string",
+                                "enum": [
+                                  "creating",
+                                  "ready",
+                                  "rolling_back",
+                                  "removing",
+                                  "missing"
+                                ]
+                              },
+                              "freshness": {
+                                "type": "string",
+                                "enum": [
+                                  "live",
+                                  "cached"
+                                ]
+                              },
+                              "repos": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The repo's name in the project"
+                                    },
+                                    "branch": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "head_id": {
+                                      "description": "The commit id of HEAD",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "dirty_count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Entries of `git status`, untracked files included"
+                                    },
+                                    "ahead": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Commits on HEAD that the base lacks"
+                                    },
+                                    "behind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Commits on the base that HEAD lacks"
+                                    },
+                                    "base": {
+                                      "description": "The branch recorded as the base when the worktree was made",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "branch",
+                                    "head_id",
+                                    "dirty_count",
+                                    "ahead",
+                                    "behind",
+                                    "base"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "phase",
+                              "freshness",
+                              "repos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/projects/{project_id}/workspaces/{name}": {
       "delete": {
         "operationId": "projects_workspaces_remove",
-        "summary": "Remove a task folder and its worktrees; a dirty folder or an unmerged branch is refused unless forced, and a folder a live session works in is always refused",
+        "summary": "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused; each branch is deleted only when proven merged, otherwise kept and the result says why",
         "tags": [
           "projects"
         ],
@@ -54645,7 +56209,90 @@
                     },
                     "data": {
                       "type": "object",
-                      "properties": {},
+                      "properties": {
+                        "repos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "repo": {
+                                "type": "string"
+                              },
+                              "branch": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "deleted": {
+                                        "type": "boolean",
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "deleted"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "kept": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                          "detached_head",
+                                          "head_moved",
+                                          "dirty",
+                                          "unmerged",
+                                          "in_use",
+                                          "locked",
+                                          "name_taken",
+                                          "path_too_long",
+                                          "hook_refused",
+                                          "base_missing",
+                                          "protected_path",
+                                          "writer_busy",
+                                          "folder_missing"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "kept",
+                                      "reason"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "repo",
+                              "branch"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "repos"
+                      ],
                       "additionalProperties": false
                     }
                   },
@@ -54712,7 +56359,7 @@
             ]
           },
           "409": {
-            "description": "Error: worktree_dirty, worktree_in_use, worktree_unmerged",
+            "description": "Error: worktree_at_risk, worktree_dirty, worktree_in_use, worktree_unmerged",
             "content": {
               "application/json": {
                 "schema": {
@@ -54721,13 +56368,14 @@
               }
             },
             "x-error-codes": [
+              "worktree_at_risk",
               "worktree_dirty",
               "worktree_in_use",
               "worktree_unmerged"
             ]
           },
           "422": {
-            "description": "Error: workspace_name_invalid",
+            "description": "Error: protected_path, workspace_name_invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -54736,6 +56384,7 @@
               }
             },
             "x-error-codes": [
+              "protected_path",
               "workspace_name_invalid"
             ]
           },
@@ -58865,6 +60514,7 @@
           "automation_script_not_found",
           "bad_cursor",
           "bad_pattern",
+          "base_missing",
           "binary_file",
           "browser_profile_invalid_pattern",
           "browser_profile_name_taken",
@@ -59005,6 +60655,7 @@
           "prompt_invalid",
           "prompt_not_found",
           "prompts_not_configured",
+          "protected_path",
           "protocol_version_unsupported",
           "provider_disabled",
           "queue_full",
@@ -59047,6 +60698,8 @@
           "speech_session_busy",
           "speech_session_not_found",
           "state_not_settable",
+          "task_folder_missing",
+          "task_folder_required",
           "tenant_required",
           "terminal_cwd_invalid",
           "terminal_input_too_large",
@@ -59105,6 +60758,7 @@
           "workspace_folder_not_found",
           "workspace_folders_not_configured",
           "workspace_name_invalid",
+          "worktree_at_risk",
           "worktree_dirty",
           "worktree_hook_refused",
           "worktree_in_use",
@@ -61362,11 +63016,18 @@
               "string",
               "null"
             ]
+          },
+          "writer": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
           "project",
-          "workspace"
+          "workspace",
+          "writer"
         ],
         "additionalProperties": false
       },
@@ -69671,14 +71332,55 @@
             "type": "boolean",
             "description": "false when it existed already (create makes only what is missing)"
           },
-          "hook": {
-            "type": "string",
-            "enum": [
-              "none",
-              "ran",
-              "refused"
+          "base": {
+            "description": "The ref the new branch started from; null for a link, for a branch that existed, and for a worktree that existed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "setup": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "approved",
+                  "needs_approval",
+                  "refused"
+                ],
+                "description": "none: no setup command asked for, or the worktree existed. approved: its hash is approved, so the app may run it in a terminal pane. needs_approval: not approved yet (see projects.workspaces.setup_approve). refused: empty command, or this host cannot store approvals"
+              },
+              "command": {
+                "description": "The trimmed setup command; null for none",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "hash": {
+                "description": "The sha256 hex of the trimmed command; null for none and refused",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "state",
+              "command",
+              "hash"
             ],
-            "description": "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)"
+            "additionalProperties": false,
+            "description": "The setup command of the new worktree. The backend never runs it"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the .worktreeinclude copy and the shared directory links could not do (a refused line, a missing folder, a failed link). They never fail the create"
           }
         },
         "required": [
@@ -69688,9 +71390,30 @@
           "branch",
           "mode",
           "created",
-          "hook"
+          "base",
+          "setup",
+          "warnings"
         ],
         "additionalProperties": false
+      },
+      "LineageRef": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task_folder",
+              "session"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
       },
       "Workspace": {
         "type": "object",
@@ -69720,6 +71443,17 @@
               "minLength": 1
             },
             "description": "The sessions bound to this folder that are not closed"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "creating",
+              "ready",
+              "rolling_back",
+              "removing",
+              "missing"
+            ],
+            "description": "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)"
           }
         },
         "required": [
@@ -69728,7 +71462,8 @@
           "repos",
           "dirty",
           "unmerged",
-          "sessions"
+          "sessions",
+          "phase"
         ],
         "additionalProperties": false
       },
@@ -69772,6 +71507,50 @@
           "branch",
           "dirty",
           "unmerged"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspaceLineage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent": {
+            "$ref": "#/components/schemas/LineageRef"
+          },
+          "child": {
+            "$ref": "#/components/schemas/LineageRef"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "orchestrator",
+              "cli",
+              "manual"
+            ]
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "parent",
+          "child",
+          "origin",
+          "created_by",
+          "created_at"
         ],
         "additionalProperties": false
       }

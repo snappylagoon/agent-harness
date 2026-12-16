@@ -11,6 +11,7 @@
     "./BrowserInput": "./src/BrowserInput.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",
     "./Speech": "./src/Speech.ts",
+    "./TaskFolderErrorReasons": "./src/TaskFolderErrorReasons.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

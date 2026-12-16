@@ -143,6 +143,7 @@ Plans, decision records, investigations and reports: what was decided, found or 
 | [reports/2026-12-13-localization-ui-baseline.md](reports/2026-12-13-localization-ui-baseline.md) | Exact isolated pre-localization baseline comparison of eleven inherited UI failures |
 | [reports/](reports/) | Live checks run against real models and stores, dated |
 | [reports/2026-12-14-host-transaction-isolation.md](reports/2026-12-14-host-transaction-isolation.md) | Shared connection ownership reproduction, generation service port, focused checks and independent review gates |
+| [reports/2026-12-16-task-folder-ui-proof.md](reports/2026-12-16-task-folder-ui-proof.md) | Step wt6e: the task folder UI measured in headless Edge on the demo (row and control heights, composer chip at five widths), three defects fixed |
 | [research/](research/) | Research kept for a decision, such as OpenRouter's model card format |
 | [research/openrouter-api-reference.md](research/openrouter-api-reference.md) | The OpenRouter OpenAPI spec read for the implementation (2026-12-08): the 15 operations and their schema names, the error shape, the stream events, the nullable, open-enum and strictness pitfalls with counts, the 7 bad examples, the alpha endpoints, usage and finish-reason notes |
 | [research/2026-12-16-dictation-engine-spike.md](research/2026-12-16-dictation-engine-spike.md) | Step d0 of the composer dictation plan: `transcribe-cpp` under Bun measured on Windows x64 (Whisper tiny Q8_0 about 16x faster than real time), per-platform engine artifacts, licences and capture paths. |

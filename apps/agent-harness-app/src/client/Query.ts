@@ -60,6 +60,8 @@ export const keys = {
     list: (filter: { readonly search?: string; readonly project?: string } = {}) => ["sessions", "list", filter] as const,
     /** Every archived (closed) session with the project each is bound to: the Archived page of the Sessions settings. */
     archived: ["sessions", "archived"] as const,
+    /** The attention tier of each session of a project (`sessions.attention`), for the sidebar's Smart sort; under `sessions`, so a turn or an approval event refreshes it. */
+    attention: (project: string) => ["sessions", "attention", project] as const,
     get: (sessionId: string) => ["sessions", "get", sessionId] as const,
     root: (sessionId: string | null) => ["sessions", "root", sessionId] as const,
     /** A session's own settings layer and what it runs with (`sessions.settings.get`). */
@@ -67,9 +69,13 @@ export const keys = {
     timelines: (sessionId: string) => ["sessions", "timelines", sessionId] as const,
     /** The agent a session is bound to, and its past bindings (`sessions.agent.get`, `sessions.agent.history`). */
     agent: (sessionId: string) => ["sessions", "agent", sessionId] as const,
+    /** The project and task folder a session is bound to, and the folder writer (`sessions.project.get`): the task folder chip of the composer. */
+    project: (sessionId: string) => ["sessions", "project", sessionId] as const,
     agentHistory: (sessionId: string) => ["sessions", "agent", sessionId, "history"] as const,
     /** What each turn changed in the working folder (`sessions.turn_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
     turnChanges: (sessionId: string) => ["sessions", "turn_changes", sessionId] as const,
+    /** What the branch of each repo of the task folder changed since its base (`sessions.branch_changes.list`); under `sessions`, so the refresh of a turn that ended reads it again. */
+    branchChanges: (sessionId: string) => ["sessions", "branch_changes", sessionId] as const,
     transcript: (sessionId: string, timelineId: string | null) => ["sessions", "transcript", sessionId, timelineId] as const,
     /** The chat's whole thread of a timeline (`null`: the active one), every page of `sessions.transcript`: its own key, the sub-agent rows read the first page of the same session under `transcript`. */
     thread: (sessionId: string, timelineId: string | null) => ["sessions", "thread", sessionId, timelineId] as const,
@@ -99,14 +105,15 @@ export const keys = {
     get: (fileId: string) => ["files", "get", fileId] as const,
     units: (fileId: string, from: number) => ["files", "units", fileId, from] as const,
     /** The project file explorer (`files.tree`): the roots of a project, one folder level of it, and the prefix of both (a refresh invalidates it). */
+    // a session bound to a task folder sees other roots than the project: its id is in the key (null: none), so the two never share an entry
     treeOf: (projectId: string) => ["files", "tree", projectId] as const,
-    roots: (projectId: string) => ["files", "tree", projectId, "roots"] as const,
-    folder: (projectId: string, path: string) => ["files", "tree", projectId, "folder", path] as const,
+    roots: (projectId: string, sessionId: string | null = null) => ["files", "tree", projectId, "roots", sessionId] as const,
+    folder: (projectId: string, path: string, sessionId: string | null = null) => ["files", "tree", projectId, "folder", sessionId, path] as const,
     /** The composer's `@` search (`files.find`): the raw result of one query in one session, for one kind (null: both). Always fetched fresh (staleTime 0). */
     find: (sessionId: string, kind: "file" | "folder" | null, query: string) => ["files", "find", sessionId, kind, query] as const,
     /** The file viewer (`files.view`): the text of one file of a project, and the prefix of all of a project's (a refresh invalidates it). */
     viewOf: (projectId: string) => ["files", "view", projectId] as const,
-    view: (projectId: string, path: string) => ["files", "view", projectId, path] as const,
+    view: (projectId: string, path: string, sessionId: string | null = null) => ["files", "view", projectId, sessionId, path] as const,
   },
   memory: {
     all: ["memory"] as const,
@@ -187,6 +194,10 @@ export const keys = {
     people: (id: string) => ["projects", "people", id] as const,
     /** The folders (repos) of one project (`projects.repos.list`): what the composer names in a project. */
     repos: (id: string) => ["projects", "repos", id] as const,
+    /** The task folders of one project (`projects.workspaces.list`): the Workspaces tab of the right sidebar. */
+    workspaces: (id: string) => ["projects", "workspaces", id] as const,
+    /** The git state of the task folders of one project (`projects.workspaces.status`). */
+    workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
     /** The folders that two or more other projects share (`projects.folders.shared`): the Add folder picker of project `id`. */
     sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },

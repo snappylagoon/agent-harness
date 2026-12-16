@@ -3,6 +3,8 @@ import { dirname, resolve } from "node:path";
 
 import { normalizePath, runGit } from "./Git";
 import type { GitRunner } from "./Git";
+import { recordedBase, resolveBase } from "./WorktreeBase";
+import type { IWorktreeBase } from "./WorktreeBase";
 
 /** The longest worktree path (the repo folder inside the task folder) allowed on Windows; the system limit is 260. */
 export const WORKTREE_PATH_LIMIT_WINDOWS = 240;
@@ -118,24 +120,41 @@ export interface IAddedWorktree {
   readonly branch: string;
   /** False when the branch was already checked out at `dest`. */
   readonly created: boolean;
+  /** The start of a new branch (pinned commit and recorded ref). Null when the branch existed or was already at `dest`. */
+  readonly base: IWorktreeBase | null;
+}
+
+export interface IAddWorktreeOptions {
+  /** The default branch of the repo: the start of a new branch when no `base` is given. One that does not resolve is ignored. */
+  readonly defaultBranch?: string | null;
 }
 
 /**
  * A worktree of `repoPath` at `dest` on `branch`. Idempotent: the branch already checked out at `dest` is returned as is. A branch
- * that exists is checked out; else it is created from `base` (default: the current head of the repo).
+ * that exists is checked out untouched. Else it is created at a pinned commit: `base`, then `options.defaultBranch`, then the head
+ * (see `resolveBase`), and `branch.<branch>.base` is written once. The write is not locked here: the caller holds the per-repo lock.
  */
-export function addWorktree(repoPath: string, dest: string, branch: string, base?: string, git: GitRunner = runGit): IAddedWorktree {
+export function addWorktree(
+  repoPath: string,
+  dest: string,
+  branch: string,
+  base?: string,
+  git: GitRunner = runGit,
+  options: IAddWorktreeOptions = {},
+): IAddedWorktree {
   const wanted = normalizePath(dest);
   const present = listWorktrees(repoPath, git).find((entry) => normalizePath(entry.path) === wanted && !entry.prunable);
   if (present !== undefined && present.branch === branch) {
-    return { path: dest, branch, created: false };
+    return { path: dest, branch, created: false, base: null };
   }
   if (branchExists(repoPath, branch, git)) {
     git(["worktree", "add", dest, branch], repoPath);
-  } else {
-    git(["worktree", "add", "-b", branch, dest, ...(base === undefined ? [] : [base])], repoPath);
+    return { path: dest, branch, created: true, base: null };
   }
-  return { path: dest, branch, created: true };
+  const start = resolveBase(repoPath, git, base, options.defaultBranch);
+  git(["worktree", "add", "-b", branch, dest, start.commit], repoPath);
+  git(["config", `branch.${branch}.base`, recordedBase(start)], repoPath);
+  return { path: dest, branch, created: true, base: start };
 }
 
 export interface IWorktreeStatus {
@@ -166,23 +185,16 @@ export function worktreeStatus(path: string, defaultBranch?: string | null, git:
 }
 
 /**
- * Removes the worktree (`force` also drops a dirty one), prunes, and deletes its branch only when merged (`git branch -d`). A
+ * Removes the worktree (`force` also drops a dirty one) and prunes. The branch is never touched here: `deleteBranchIfMerged` (BranchDelete.ts) decides, and the caller reads the branch tip before this call. A
  * folder that is already gone is a no-op: `worktree remove` is skipped, the stale entry is pruned and the call succeeds. When
- * `worktree remove` fails the error is rethrown: nothing is pruned and no branch is deleted. On Windows a file lock error is
+ * `worktree remove` fails the error is rethrown: nothing is pruned. On Windows a file lock error is
  * retried (3 attempts in all, with a back-off); any other error, and any error elsewhere, is thrown at once.
  */
 export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit, options: RemoveWorktreeOptions = {}): void {
   const windows = (options.platform ?? process.platform) === "win32";
   const sleep = options.sleep ?? sleepSync;
   const attempts = options.attempts ?? REMOVE_LOCK_ATTEMPTS;
-  let branch: string | null = null;
   if (existsSync(dest)) {
-    try {
-      const name = git(["rev-parse", "--abbrev-ref", "HEAD"], dest);
-      branch = name === "HEAD" ? null : name;
-    } catch {
-      branch = null;
-    }
     for (let attempt = 1; ; attempt++) {
       try {
         git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
@@ -195,13 +207,6 @@ export function removeWorktree(repoPath: string, dest: string, force: boolean, g
     }
   }
   git(["worktree", "prune"], repoPath);
-  if (branch !== null) {
-    try {
-      git(["branch", "-d", branch], repoPath);
-    } catch {
-      // not merged (or checked out elsewhere): the branch stays
-    }
-  }
 }
 
 export type LinkMode = "linked" | "marker";

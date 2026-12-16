@@ -79,7 +79,11 @@ export type { BrowserPageRelease, BrowserFixtureCleanupReference } from "@agent-
 export { type IdFactory, newId, newShortId, sessionIdOfConversation } from "./Ids";
 export { COMMAND_NAME, CommandErrorCode, SKILL_MENTION_LIMITS, SessionActionErrorCode, commandInvocation, commandNameMatches, commandNameMatchesAny, skillMentions, skillMentionsWithArguments } from "./Commands";
 export { assertNever, ignoreUnknown } from "@agent-harness/protocol/Never";
+export { ATTENTION_DECAY_SECONDS, ATTENTION_STAMP_MIN_SECONDS, ATTENTION_TIER_ORDER, AttentionTier, attentionTier, compareAttention, stampNext } from "@agent-harness/protocol";
+export type { AttentionSortKey, AttentionStamp, AttentionTierInput } from "@agent-harness/protocol";
 export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState } from "@agent-harness/protocol";
+export { TaskFolderPhase, TASK_FOLDER_PHASES, TaskFolderErrorReason, TASK_FOLDER_ERROR_REASONS } from "@agent-harness/protocol";
+export { TASK_FOLDER_ERROR_REASON_BY_CODE, taskFolderReasonOf } from "./TaskFolderErrorReasons";
 export type { DelegateMoment, DelegateStateInput, DelegateStateResult } from "@agent-harness/protocol";
 export { HostLoop } from "@agent-harness/protocol";
 export { LOCAL_HOSTS, LocalUrlReason, localUrl } from "@agent-harness/protocol/LocalUrl";
@@ -210,3 +214,4 @@ export * from "./selfedit/Discovery";
 
 export { aiMessagesOpenToolUseIds } from "./generation/index";
 export { BrowserHandoffReason } from "@agent-harness/protocol/BrowserHandoff";
+export { LineageKind, LineageOrigin } from "@agent-harness/protocol";

@@ -4,13 +4,26 @@ import { defineMethod, methodsOf } from "../Method";
 import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
+import { LINEAGE_ORIGINS } from "../Lineage";
+import { TASK_FOLDER_ERROR_REASONS } from "../TaskFolderErrorReason";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, SharedFolder, Workspace, WorkspaceCreated } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
 const workspaceName = str.min(1).meta({ description: "The task folder's name: no path separator, no `..`" });
 const repoId = Id.meta({ description: "The repo's id or its name in the project" });
+
+/** What happened to the branch of one repo: deleted (proven merged) or kept, with the reason. */
+const WorkspaceBranchOutcome = z.union([
+  z.strictObject({ name: z.string().nullable(), deleted: z.literal(true) }),
+  z.strictObject({ name: z.string().nullable(), kept: z.literal(true), reason: z.enum(TASK_FOLDER_ERROR_REASONS) }),
+]);
+
+/** The result of `projects.workspaces.remove`: one entry per git repo whose worktree was removed. */
+const WorkspaceRemoved = z.strictObject({
+  repos: z.array(z.strictObject({ repo: z.string(), branch: WorkspaceBranchOutcome })),
+});
 
 export const projects = methodsOf([
   defineMethod({
@@ -242,18 +255,47 @@ export const projects = methodsOf([
     method: "projects.workspaces.create",
     transport: "rest",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces`, status: 200 },
-    summary: "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made",
+    summary: "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made. A new worktree gets the files listed in the repo's .worktreeinclude and the shared directories; what could not be done comes back as warnings per repo",
     params: z.strictObject({
       project_id: projectId,
       name: workspaceName,
       repos: z.array(str).optional().meta({ description: "Repo names or ids; default all the repos of the project" }),
       branch: str.optional().meta({ description: "The branch of every worktree; default the name, made safe for git" }),
-      base: str.optional().meta({ description: "What a new branch starts from; default the head of the repo" }),
+      base: str.optional().meta({ description: "What a new branch starts from, pinned to a commit; default the default branch of the repo, then HEAD" }),
       include_folders: z.boolean().optional().meta({ description: "Link the folder repos too; default true" }),
-      setup: str.optional().meta({ description: "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)" }),
+      parent: LineageRef.optional().meta({ description: "What made this folder (a task folder or a session); with it, one lineage row is written" }),
+      origin: z.enum(LINEAGE_ORIGINS).optional().meta({ description: "How the folder came to be, for the lineage row; default manual" }),
+      shared_directories: z.array(str).optional().meta({ description: "Existing gitignored folders of each repo, linked into each worktree this call made: a junction on Windows, a symlink elsewhere" }),
+      setup: str.optional().meta({ description: "A setup command run once in each worktree this call made; the backend never runs it; each repo reports `setup` as approved (its hash is approved, so the app may run it), needs_approval (see projects.workspaces.setup_approve) or refused" }),
     }),
     result: WorkspaceCreated,
-    errors: ["project_not_found", "project_forbidden", "project_repo_not_found", "workspace_name_invalid", "path_too_long"],
+    errors: ["project_not_found", "project_forbidden", "project_repo_not_found", "workspace_name_invalid", "path_too_long", "base_missing"],
+    scope: Scope.ProjectsWrite,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.workspaces.setup_approve",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/setup/approve`, status: 200 },
+    summary: "Approve a setup command text for one repo of a project: its sha256 hash is stored. A create of a task folder reports that command as approved; changed text needs a new approval. Approving twice is the same as once",
+    params: z.strictObject({ project_id: projectId, repo: str.meta({ description: "The repo name or id" }), command: str.min(1).meta({ description: "The setup command; the hash is made from the trimmed text" }) }),
+    result: z.object({ repo: str, hash: str.meta({ description: "The sha256 hex of the trimmed command" }) }),
+    errors: ["project_not_found", "project_forbidden", "project_repo_not_found"],
+    scope: Scope.ProjectsWrite,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.workspaces.recreate",
+    transport: "rest",
+    rest: { verb: "POST", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/{name}/recreate`, status: 200 },
+    summary: "Make a task folder that is gone again, on the branches it had; a folder that is there is returned as it is",
+    params: z.strictObject({ project_id: projectId, name: workspaceName }),
+    result: WorkspaceCreated,
+    errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found", "path_too_long"],
     scope: Scope.ProjectsWrite,
     host: "NEW",
     hostStatus: "NEW",
@@ -273,13 +315,43 @@ export const projects = methodsOf([
     idempotent: true,
   }),
   defineMethod({
+    method: "projects.workspaces.lineage",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/lineage`, status: 200 },
+    summary: "The lineage rows of a project, oldest first: which parent (a task folder or a session) made which child task folder, how, and who asked; kept when the parent is removed",
+    params: z.strictObject({ project_id: projectId }),
+    result: page(WorkspaceLineage),
+    errors: ["project_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.workspaces.status",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/status`, status: 200 },
+    summary: "The git state of the task folders of a project (branch, head, dirty count, ahead and behind the base), from the host's watched snapshot; a change is announced by `task_folder.changed`",
+    params: z.strictObject({
+      project_id: projectId,
+      name: workspaceName.optional().meta({ description: "One task folder; default all of them" }),
+      refresh: z.boolean().optional().meta({ description: "Read git now and announce a change (the app sends it when its window gets focus); default: answer from the snapshot" }),
+    }),
+    result: page(WorkspaceStatus),
+    errors: ["project_not_found", "workspace_name_invalid", "worktree_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
     method: "projects.workspaces.remove",
     transport: "rest",
     rest: { verb: "DELETE", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/{name}`, status: 200 },
-    summary: "Remove a task folder and its worktrees; a dirty folder or an unmerged branch is refused unless forced, and a folder a live session works in is always refused",
+    summary: "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused; each branch is deleted only when proven merged, otherwise kept and the result says why",
     params: z.strictObject({ project_id: projectId, name: workspaceName, force: z.boolean().optional().meta({ description: "Remove a dirty or unmerged folder too (never one a session works in)" }) }),
-    result: z.object({}),
-    errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found", "worktree_dirty", "worktree_unmerged", "worktree_in_use"],
+    result: WorkspaceRemoved,
+    errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found", "worktree_dirty", "worktree_unmerged", "worktree_at_risk", "protected_path", "worktree_in_use"],
     scope: Scope.ProjectsWrite,
     host: "NEW",
     hostStatus: "NEW",

@@ -14,7 +14,7 @@ export type PaneRef = {
   readonly sessionId?: string;
   readonly terminalId?: string;
   readonly cwd?: string;
-  /** A file pane: the project the file belongs to and its absolute path (the content is read again on restore, never saved). */
+  /** A file pane: the project the file belongs to and its absolute path (the content is read again on restore, never saved); its `sessionId` (optional) is the session whose bound task folder holds the file. */
   readonly projectId?: string;
   readonly path?: string;
   readonly url?: string;
@@ -394,8 +394,8 @@ export const filePaneId = (projectId: string, path: string): PaneId => `file:${p
 export const fileTabTitle = (path: string): string => path.split(/[\\/]/).filter((part) => part !== "").pop() ?? path;
 
 /** Open the file as a tab of the focused group and focus it; when its pane exists it is only focused (never a second tab). */
-export function openFilePane(doc: LayoutDoc, projectId: string, path: string): LayoutDoc {
-  return openPane(doc, filePaneId(projectId, path), { kind: PaneKind.File, projectId, path, title: fileTabTitle(path) });
+export function openFilePane(doc: LayoutDoc, projectId: string, path: string, sessionId?: string): LayoutDoc {
+  return openPane(doc, filePaneId(projectId, path), { kind: PaneKind.File, projectId, path, ...(sessionId === undefined ? {} : { sessionId }), title: fileTabTitle(path) });
 }
 
 // ---- plugin panes

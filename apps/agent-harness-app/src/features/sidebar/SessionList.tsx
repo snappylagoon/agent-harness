@@ -1,4 +1,4 @@
-import { ArchiveIcon, ShieldQuestionIcon } from "lucide-react";
+import { ArchiveIcon, ArrowDownWideNarrowIcon, ShieldQuestionIcon } from "lucide-react";
 import type { DragEvent, ReactNode } from "react";
 import { useMemo } from "react";
 
@@ -21,8 +21,11 @@ import { useSessionMenu } from "../sessions/SessionMenu";
 import { useFlag } from "../settings/Flags";
 import { ARCHIVED_SESSIONS_ADDRESS } from "../settings/SessionsView";
 import type { SessionRow } from "./Grouping";
-import { groupSessions, sessionTitle } from "./Grouping";
+import type { AttentionItem } from "./Grouping";
+import { SortMode, groupSessions, rowTierLabel, sessionTitle } from "./Grouping";
 import { useRowModel } from "../chat/SessionModel";
+import { useAttentionTiers } from "./AttentionTiers";
+import { setSortMode, toggleSort, useSortMode } from "./SortPref";
 import { NestedChildren } from "./NestedChildren";
 import { useRowActionRunner } from "./RowActions";
 import { RowContextMenu } from "./RowContextMenu";
@@ -65,18 +68,23 @@ const ROW = "block rounded-lg py-1 outline-none focus-visible:ring-3 focus-visib
 const SESSION_ROW = `${REVEAL_ROW} rounded-lg px-1 hover:bg-sidebar-accent has-[[aria-current=page]]:bg-sidebar-accent has-[[aria-expanded=true]]:bg-sidebar-accent`;
 
 /** The second line of every row: the model (truncating) and the time. */
-function Secondary({ row }: { row: SessionRow }) {
+function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
   const model = useRowModel(row);
   return (
     <span className="flex items-baseline gap-2">
       <span className="min-w-0 flex-1 truncate text-xs opacity-70">{model ?? ""}</span>
+      {tier === undefined ? null : (
+        <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[50%] shrink-0 truncate text-xs">
+          {rowTierLabel(tier)}
+        </span>
+      )}
       <Time iso={row.updatedAt} />
     </span>
   );
 }
 
 /** A session that needs attention: the title in bold with the approval marking (its text is for a screen reader), then the model and the time. */
-function AttentionItem({ row, current }: { row: SessionRow; current: boolean }) {
+function AttentionItem({ row, current, tier }: { row: SessionRow; current: boolean; tier?: AttentionItem }) {
   const drag = useRowDrag(row.id);
   return (
     <Tip label={sessionTitle(row)} side="right">
@@ -87,20 +95,20 @@ function AttentionItem({ row, current }: { row: SessionRow; current: boolean }) 
           <ShieldQuestionIcon className="size-3.5 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden="true" />
           <span className="sr-only">Needs approval</span>
         </span>
-        <Secondary row={row} />
+        <Secondary row={row} tier={tier} />
       </Link>
     </Tip>
   );
 }
 
 /** A session with nothing waiting: the title, then the model and the time. */
-export function PlainItem({ row, current }: { row: SessionRow; current: boolean }) {
+export function PlainItem({ row, current, tier }: { row: SessionRow; current: boolean; tier?: AttentionItem }) {
   const drag = useRowDrag(row.id);
   return (
     <Tip label={sessionTitle(row)} side="right">
       <Link to={pathFor(SESSION_ROUTE, { id: row.id })} {...drag} aria-current={current ? "page" : undefined} className={cn(ROW, "flex flex-col text-muted-foreground aria-[current=page]:text-foreground")}>
         <span className="truncate text-sm">{sessionTitle(row)}</span>
-        <Secondary row={row} />
+        <Secondary row={row} tier={tier} />
       </Link>
     </Tip>
   );
@@ -124,7 +132,11 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   const dock = useFlag("dockEnabled");
   const waiting = useWaiting();
   const needsApproval = useMemo(() => new Set((waiting.data ?? []).map((item) => item.sessionId)), [waiting.data]);
-  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query), [sessions.data, needsApproval, query]);
+  const sort = useSortMode();
+  const smart = sort === SortMode.Smart;
+  const tiers = useAttentionTiers(projectId, smart).data;
+  const groups = useMemo(() => groupSessions(sessions.data ?? [], needsApproval, query, { sort, tiers }), [sessions.data, needsApproval, query, sort, tiers]);
+  const tierOf = (id: string): AttentionItem | undefined => (smart ? tiers?.get(id) : undefined);
   const archivedCount = (sessions.data ?? []).filter(isArchived).length;
   // Deleting the open session leaves its chat: it is gone.
   const { menu, handlers, dialogs } = useSessionMenu({ onDeleted: (id) => (id === currentId ? navigate(SESSIONS_ROUTE) : undefined) });
@@ -170,12 +182,19 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   return (
     <div className="flex flex-col gap-2 px-1 pb-2">
       {dock ? <NeedsYou /> : null}
+      <div className="flex h-(--chrome-control-height) items-center justify-end px-1">
+        <Tip label="Sort by attention" side="right">
+          <button type="button" aria-label="Sort by attention" aria-pressed={smart} onClick={() => setSortMode(toggleSort(sort))} className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-pressed:bg-sidebar-accent aria-pressed:text-foreground">
+            <ArrowDownWideNarrowIcon className="size-4" aria-hidden="true" />
+          </button>
+        </Tip>
+      </div>
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (
         <ul aria-label="Sessions" className="flex flex-col gap-0.5">
-          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} />))}
-          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} />))}
+          {groups.attention.map((row) => withMenu(row, <AttentionItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} />))}
+          {groups.rest.map((row) => withMenu(row, <PlainItem row={row} current={isCurrent(row.id)} tier={tierOf(row.id)} />))}
         </ul>
       )}
       {archivedCount > 0 ? (

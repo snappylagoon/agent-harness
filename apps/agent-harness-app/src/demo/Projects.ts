@@ -1,6 +1,10 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { EventType } from "@agent-harness/event-bus";
+import { StatusFreshness } from "@agent-harness/protocol";
+import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
 
@@ -21,6 +25,9 @@ const SECRET = /(^|[\\/])\.(ssh|aws|gnupg|kube|docker|git)([\\/]|$)/i;
 
 /** The projects base of the demo world. */
 export const DEMO_PROJECTS_BASE = String.raw`C:\Demo\projects`;
+
+/** The commit id every demo worktree reports as HEAD. */
+const DEMO_HEAD_ID = "0123456789abcdef0123456789abcdef01234567";
 
 /** The folder names the demo world takes for git working trees, besides any name that ends in `-git` or `repo`. */
 const GIT_NAMES: ReadonlySet<string> = new Set(["agent-harness", "atlas"]);
@@ -65,6 +72,9 @@ export function probeDemoPath(path: string): Probe {
 
 type Person = MethodResult<"projects.people.add">;
 
+// Not `setupHash` of `@agent-harness/sessions` (node:crypto): the same sha256 hex through SubtleCrypto.
+const sha256Hex = async (text: string): Promise<string> => Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
 // The role a person added to a project gets. Not imported from `@agent-harness/core`: its barrel pulls Node's crypto into the browser build.
 const VIEWER: Person["role"] = "viewer";
 
@@ -78,11 +88,26 @@ const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/
 /** The project script, and what the folders script needs: `ensure` (the project of a folder just given: the one it is in, else a new one) and `projectOf`. */
 export type DemoProjects = { script: Script; ensure(path: string): { id: string; kind: Kind } | undefined; projectOf(path: string): { id: string; kind: Kind } | undefined };
 
+const demoDirty = (name: string): boolean => name.startsWith("dirty-");
+const demoBusy = (name: string): boolean => name.startsWith("busy-");
+// a demo folder named missing-* is gone from the disk: the list and the status say `missing`
+const demoPhase = (name: string): TaskFolderPhase => (name.startsWith("missing-") ? TaskFolderPhase.Missing : TaskFolderPhase.Ready);
+
 export function createProjects(context: DemoContext): DemoProjects {
+  // the views read task folders again on these facts, as they do from the host
+  const folderFact = (type: typeof EventType.TaskFolderCreated | typeof EventType.TaskFolderRemoved, projectId: string, folder: { name: string; repos: { name: string; branch: string | null }[] }): void => {
+    const data = type === EventType.TaskFolderRemoved ? { project_id: projectId, name: folder.name } : { project_id: projectId, name: folder.name, repos: folder.repos.map((repo) => repo.name), branches: Object.fromEntries(folder.repos.map((repo) => [repo.name, repo.branch])), phase: TaskFolderPhase.Ready };
+    context.publish?.(type, null, data);
+  };
   const projects: Stored[] = [];
   const people = new Map<string, Person[]>();
+  // approved setup commands, keyed project id / repo name / sha256 of the trimmed text
+  const approvedSetups = new Set<string>();
   const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
+  const lineage = new Map<string, MethodResult<"projects.workspaces.lineage">["items"]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
+  // task folders removed from the demo: what `projects.workspaces.recreate` brings back
+  const vanished = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const kindOf = (project: Stored): Kind => project.pinned ?? (project.repos.some((repo) => repo.kind === "git") ? "coding" : "folder");
   const detail = (project: Stored): Detail => {
     const { pinned: _pinned, repos, ...rest } = project;
@@ -209,15 +234,51 @@ export function createProjects(context: DemoContext): DemoProjects {
   };
   context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
   context.isProjectBound = (sessionId) => bindings.has(sessionId);
+  context.taskFolderOf = (sessionId) => {
+    const binding = bindings.get(sessionId);
+    if (binding === undefined || binding.workspace === null) {
+      return undefined;
+    }
+    const folder = (workspaces.get(binding.projectId) ?? []).find((one) => one.name === binding.workspace);
+    return { name: binding.workspace, repos: folder === undefined ? null : folder.repos.map(({ name, path, branch }) => ({ name, path, branch })) };
+  };
+  context.assertTaskFolder = (sessionId) => {
+    const binding = bindings.get(sessionId);
+    if (binding === undefined || binding.workspace === null || (workspaces.get(binding.projectId) ?? []).some((one) => one.name === binding.workspace)) {
+      return;
+    }
+    const project = projects.find((one) => one.id === binding.projectId);
+    throw fail(AiErrorCode.TaskFolderMissing, `The task folder '${binding.workspace}' is missing: recreate or unbind`, { project: project?.slug ?? binding.projectId, name: binding.workspace });
+  };
+  // the writer of a task folder: the earliest created bound session that is not closed (as the host decides it)
+  const writerOf = (projectId: string, workspace: string | null): string | null => {
+    if (workspace === null) {
+      return null;
+    }
+    const open = [...bindings]
+      .filter(([, one]) => one.projectId === projectId && one.workspace === workspace)
+      .map(([id]) => context.sessions.get(id))
+      .filter((one) => one !== undefined && one.state !== "closed")
+      .sort((a, b) => (a!.createdAt < b!.createdAt ? -1 : a!.createdAt > b!.createdAt ? 1 : a!.id < b!.id ? -1 : 1));
+    return open[0]?.id ?? null;
+  };
   const script: Script = {
     "sessions.project.get": (params) => {
       const binding = bindings.get((params as { sessionId: string }).sessionId);
       const project = projects.find((one) => one.id === binding?.projectId);
       if (project === undefined) {
-        return { project: null, workspace: null };
+        return { project: null, workspace: null, writer: null };
       }
       const { repos: _repos, ...view } = detail(project);
-      return { project: view, workspace: binding?.workspace ?? null };
+      return { project: view, workspace: binding?.workspace ?? null, writer: writerOf(project.id, binding?.workspace ?? null) };
+    },
+    "sessions.project.unbind": (params) => {
+      const sessionId = (params as { sessionId: string }).sessionId;
+      const binding = bindings.get(sessionId);
+      if (binding !== undefined) {
+        bindings.set(sessionId, { ...binding, workspace: null });
+      }
+      return (script["sessions.project.get"] as (input: unknown) => unknown)({ sessionId });
     },
     "projects.create":(params) => {
       const { name, repos } = params as { name: string; repos?: string[] };
@@ -327,15 +388,23 @@ export function createProjects(context: DemoContext): DemoProjects {
       touch(project);
       return { ...repo };
     },
+    // a demo folder named dirty-* has uncommitted changes and busy-* has a session: the Remove dialog can show both refusals
     // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
-    "projects.workspaces.create": (params) => {
-      const { projectId, name, repos, branch } = params as { projectId: string; name: string; repos?: string[]; branch?: string };
+    "projects.workspaces.create": async (params) => {
+      const { projectId, name, repos, branch, base, parent, origin, setup } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; setup?: string; sharedDirectories?: string[] };
       const project = find(projectId);
       if (name.trim() === "" || /[\\/]|\.\./.test(name)) {
         throw fail("workspace_name_invalid", `'${name}' is not a usable task folder name`);
       }
       const chosen = repos === undefined || repos.length === 0 ? project.repos : repos.map((ref) => findRepo(project, ref));
       const root = `${project.rootPath}/workspaces/${name}`;
+      const command = setup === undefined ? null : setup.trim();
+      const digest = command === null || command === "" ? null : await sha256Hex(command);
+      const setupOf = (repoName: string) => {
+        if (command === null) return { state: "none" as const, command: null, hash: null };
+        if (digest === null) return { state: "refused" as const, command: null, hash: null };
+        return { state: approvedSetups.has(`${project.id}/${repoName}/${digest}`) ? ("approved" as const) : ("needs_approval" as const), command, hash: digest };
+      };
       const made = chosen.map((repo) => ({
         name: repo.name,
         kind: repo.kind,
@@ -343,32 +412,93 @@ export function createProjects(context: DemoContext): DemoProjects {
         branch: repo.kind === "git" ? (branch ?? name) : null,
         mode: repo.kind === "git" ? ("worktree" as const) : ("linked" as const),
         created: true,
-        hook: "none" as const,
+        base: repo.kind === "git" ? (base ?? "main") : null,
+        setup: repo.kind === "git" ? setupOf(repo.name) : { state: "none" as const, command: null, hash: null },
+        warnings: [] as string[],
       }));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
+      if (parent !== undefined) {
+        const row = { id: context.nextId("lineage"), project_id: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", created_by: "demo", created_at: context.now() };
+        lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
+      }
+      folderFact(EventType.TaskFolderCreated, project.id, { name, repos: made });
       return { name, path: root, repos: made };
     },
+    "projects.workspaces.setup_approve": async (params) => {
+      const { projectId, repo, command } = params as { projectId: string; repo: string; command: string };
+      const project = find(projectId);
+      const found = findRepo(project, repo);
+      const hash = await sha256Hex(command.trim());
+      approvedSetups.add(`${project.id}/${found.name}/${hash}`);
+      return { repo: found.name, hash };
+    },
+    "projects.workspaces.lineage": (params) => ({ items: [...(lineage.get(find((params as { projectId: string }).projectId).id) ?? [])], nextCursor: null }),
     "projects.workspaces.list": (params) => {
       const project = find((params as { projectId: string }).projectId);
       const items = (workspaces.get(project.id) ?? []).map((one) => ({
         name: one.name,
         path: one.path,
-        repos: one.repos.map(({ name, kind, path, branch }) => ({ name, kind, path, branch, dirty: false, unmerged: false })),
-        dirty: false,
+        repos: one.repos.map(({ name, kind, path, branch }) => ({ name, kind, path, branch, dirty: demoDirty(one.name) && kind === "git", unmerged: false })),
+        dirty: demoDirty(one.name),
         unmerged: false,
-        sessions: [],
+        sessions: demoBusy(one.name) ? ["demo-session"] : [],
+        phase: demoPhase(one.name),
+      }));
+      return { items, nextCursor: null };
+    },
+    // the git state of the fake worktrees: clean, level with the base, always live (`refresh` changes nothing in a world with no git)
+    "projects.workspaces.status": (params) => {
+      const { projectId, name } = params as { projectId: string; name?: string };
+      const project = find(projectId);
+      const all = workspaces.get(project.id) ?? [];
+      const chosen = name === undefined ? all : all.filter((one) => one.name === name);
+      if (name !== undefined && chosen.length === 0) {
+        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+      }
+      const items = chosen.map((one) => ({
+        name: one.name,
+        phase: demoPhase(one.name),
+        freshness: StatusFreshness.Live,
+        repos: one.repos
+          .filter((repo) => repo.kind === "git")
+          .map((repo) => ({ name: repo.name, branch: repo.branch, headId: DEMO_HEAD_ID, dirtyCount: 0, ahead: 0, behind: 0, base: "main" })),
       }));
       return { items, nextCursor: null };
     },
     "projects.workspaces.remove": (params) => {
-      const { projectId, name } = params as { projectId: string; name: string };
+      const { projectId, name, force } = params as { projectId: string; name: string; force?: boolean };
       const project = find(projectId);
       const all = workspaces.get(projectId) ?? [];
       if (!all.some((one) => one.name === name)) {
         throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
       }
+      if (demoBusy(name)) {
+        throw fail(AiErrorCode.WorktreeInUse, `The task folder '${name}' is in use by a session`);
+      }
+      if (demoDirty(name) && force !== true) {
+        throw fail(AiErrorCode.WorktreeDirty, `The task folder '${name}' has uncommitted changes`);
+      }
       workspaces.set(projectId, all.filter((one) => one.name !== name));
-      return {};
+      vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);
+      const gone = all.find((one) => one.name === name)!;
+      folderFact(EventType.TaskFolderRemoved, project.id, gone);
+      return { repos: gone.repos.filter((repo) => repo.kind === "git").map((repo) => ({ repo: repo.name, branch: { name: repo.branch, deleted: true } })) };
+    },
+    "projects.workspaces.recreate": (params) => {
+      const { projectId, name } = params as { projectId: string; name: string };
+      const project = find(projectId);
+      const live = (workspaces.get(project.id) ?? []).find((one) => one.name === name);
+      if (live !== undefined) {
+        return { ...live, repos: live.repos.map((repo) => ({ ...repo, created: false })) };
+      }
+      const gone = (vanished.get(project.id) ?? []).find((one) => one.name === name);
+      if (gone === undefined) {
+        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+      }
+      vanished.set(project.id, (vanished.get(project.id) ?? []).filter((one) => one.name !== name));
+      workspaces.set(project.id, [...(workspaces.get(project.id) ?? []), gone]);
+      folderFact(EventType.TaskFolderCreated, project.id, gone);
+      return { ...gone, repos: gone.repos.map((repo) => ({ ...repo, created: true })) };
     },
   };
   return { script, ensure, projectOf };

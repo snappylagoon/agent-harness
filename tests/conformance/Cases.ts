@@ -98,6 +98,7 @@ export const CASES: readonly Case[] = [
   },
   { method: "sessions.children", params: sid },
   { method: "sessions.delegates", params: sid },
+  { method: "sessions.attention", params: () => ({}) },
   { method: "sessions.mark_seen", params: sid },
   { method: "sessions.timelines", params: sid },
   { method: "sessions.transcript", params: (w) => ({ ...sid(w), limit: 10 }) },
@@ -105,6 +106,7 @@ export const CASES: readonly Case[] = [
   { method: "sessions.context.measure", params: sid },
   { method: "sessions.workspace.get", params: sid },
   { method: "sessions.project.get", params: sid },
+  { method: "sessions.project.unbind", params: sid },
   { method: "sessions.usage", params: sid },
   // the on-demand actions are proven by the refusal a new session (no turn yet, no file tool in this world) gives: the binding, the host method and the code are on that path
   { method: "sessions.export", params: sid, error: "no_workspace" },
@@ -169,6 +171,8 @@ export const CASES: readonly Case[] = [
   { method: "sessions.turn_changes.list", params: sid },
   { method: "sessions.turn_changes.diff", params: () => ({ sessionId: FAKE, turnId: FAKE }), error: "session_not_found" },
   { method: "sessions.turn_changes.undo", params: () => ({ sessionId: FAKE, turnId: FAKE }), error: "session_not_found" },
+  { method: "sessions.branch_changes.list", params: sid },
+  { method: "sessions.branch_changes.diff", params: () => ({ sessionId: FAKE, path: "a.txt" }), error: "session_not_found" },
   // the world mounts no marketplace row: the binding, the host method, the scope and the code are on that path (the tests of tests/marketplace and tests/host prove the rest)
   { method: "marketplace.list", params: () => ({}), error: "marketplace_not_configured" },
   { method: "marketplace.inspect", params: () => ({ kind: "plugin", ref: "a@b" }), error: "marketplace_not_configured" },
@@ -315,6 +319,10 @@ export const CASES: readonly Case[] = [
   { method: "projects.people.remove", params: () => ({ projectId: "nope", person: "bob" }), error: "project_not_found" },
   { method: "projects.workspaces.create", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
   { method: "projects.workspaces.list", params: () => ({ projectId: "nope" }), error: "project_not_found" },
+  { method: "projects.workspaces.setup_approve", params: () => ({ projectId: "nope", repo: "api", command: "make" }), error: "project_not_found" },
+  { method: "projects.workspaces.recreate", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
+  { method: "projects.workspaces.lineage", params: () => ({ projectId: "nope" }), error: "project_not_found" },
+  { method: "projects.workspaces.status", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "projects.workspaces.remove", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
 
   // an issue needs a project: proven by its refusals (tests/host/Issues.test.ts proves the rest), and the board by the refusal of a project nobody has

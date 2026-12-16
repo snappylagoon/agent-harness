@@ -32,6 +32,7 @@ import { FOOTER_ROW } from "./ComposerCompact";
 import { ContextMeter } from "./ContextMeter";
 import { FolderPathNotices } from "./FolderPathNotices";
 import { FoldersChip } from "./FoldersChip";
+import { TaskFolderChip } from "./TaskFolderChip";
 import { useFolderPaths } from "./useFolderPaths";
 import { PermissionSelector } from "./PermissionSelector";
 import { ComposerModal, ComposerModalKind } from "./ComposerModals";
@@ -526,6 +527,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />
           <PermissionSelector sessionId={sessionId} />
           <FoldersChip onOpen={() => openModal(ComposerModalKind.Folders)} />
+          <TaskFolderChip sessionId={sessionId} />
           {sessionId === null ? null : <SubAgentChip sessionId={sessionId} />}
           <div className="ml-auto flex items-center gap-1.5 [&>*]:shrink-0">
             {sessionId === null ? null : <ContextMeter sessionId={sessionId} timelineId={timelineId} window={contextWindow} open={popup.kind === PopupKind.Meter} onOpenChange={popupOpen(PopupKind.Meter)} />}

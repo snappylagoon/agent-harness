@@ -57,7 +57,7 @@ export async function finishAuthorizedTool(input: Pick<AiPendingToolAuthorizatio
   if (!call || call.state !== AiToolCallState.Running) throw new AiToolAuthorizationRefused(context);
   const done = ended(call, outcome, { resultId: step.ids(), now: step.clock.now() });
   await emitEvent(step, AiToolResultEvent, { call: done, why: null });
-  return appendMessages(context, [AiMessageSchema.parse({ id: done.resultMessageId, role: AiRole.TOOL, content: [done.result] }), ...(done.error ? [stepMessage([AiToolErroredSchema.parse({ toolUseId, error: done.error })])] : [])], step);
+  return appendMessages(context, [AiMessageSchema.parse({ id: done.resultMessageId, role: AiRole.TOOL, content: [done.result, ...(outcome.kind === "completed" ? outcome.files : [])] }), ...(done.error ? [stepMessage([AiToolErroredSchema.parse({ toolUseId, error: done.error })])] : [])], step);
 }
 
 /** Use the existing approval node and single transcript/journal owner before an out-of-loop owned operation. */

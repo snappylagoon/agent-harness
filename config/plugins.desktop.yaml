@@ -41,8 +41,8 @@ plugins:
     module: "@agent-harness/plugin-projects/Detect"
   - id: builtin
     module: "@agent-harness/plugin-tools/Builtin"
-    # `bash`, and the four file tools the shipped builder uses (list_files, read_file, write_file, edit_file; the other agents narrow them away). A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
-    options: { tools: [bash, list_files, read_file, write_file, edit_file] }
+    # `bash`, and the four file tools the shipped builder uses (list_files, read_file, view_image, write_file, edit_file; the other agents narrow them away). A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
+    options: { tools: [bash, list_files, read_file, view_image, write_file, edit_file] }
   # the four issue tools (issue_create, issue_update, issue_list, issue_comment) the shipped agents use for the task board (docs/ISSUES.md)
   - id: issues
     module: "@agent-harness/plugin-tools/Issues"

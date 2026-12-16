@@ -1,6 +1,7 @@
-import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync, openSync, readSync, closeSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 
+import { AiFileSchema } from "@agent-harness/core";
 import type { AgentTerminalPort } from "@agent-harness/core";
 import { z } from "zod";
 
@@ -13,7 +14,8 @@ import { registerMoveFile } from "./MoveFile";
 import { registerFileSearch } from "./FileSearch";
 import { SKIPPED, Workspace, holdsSecrets, posix } from "./FilePaths";
 import { fnmatchCase } from "./Fnmatch";
-import { AiToolFailure, LocalRuntime } from "./Local";
+import { AiToolFailure, AiToolFiles, LocalRuntime } from "./Local";
+import { MAX_VIEW_IMAGE_BYTES, sniffImage } from "./ViewImage";
 import type { AiToolContext, AiToolOptions } from "./Local";
 import { registerBash } from "./Bash";
 import { CandidateRegistry, registerCandidateTools } from "./Candidates";
@@ -292,6 +294,39 @@ export function builtinTools(root: string | WorkspaceResolver, options: BuiltinO
       const chunk = text.slice(start, start + wanted);
       const more = text.length > start + wanted;
       return chunk + (more ? `\n... (more; read on from offset ${start + chunk.length})` : "");
+    },
+  });
+
+  serve({
+    name: BuiltinTool.ViewImage,
+    description: "Look at an image file (PNG, JPEG, GIF or WebP, at most 5 MB) of your working folder: the model is shown the picture itself, for example a screenshot you made.",
+    input: z.object({ path: z.string() }),
+    access: AiToolAccess.Read,
+    run: ({ path }, context) => {
+      const workspace = workspaceOf(context);
+      const file = workspace.inside(path);
+      let size = -1;
+      try {
+        const found = statSync(file);
+        size = found.isFile() ? found.size : -1;
+      } catch {
+        size = -1;
+      }
+      if (size < 0) {
+        throw new AiToolFailure(AiToolErrorKind.Input, "not_a_file", `[object Object] is not a file`);
+      }
+      if (holdsSecrets(workspace.insideRoot(file))) {
+        throw new AiToolFailure(AiToolErrorKind.Denied, "secret_path", `[object Object] is not readable`);
+      }
+      if (size > MAX_VIEW_IMAGE_BYTES) {
+        throw new AiToolFailure(AiToolErrorKind.Input, "image_too_large", `[object Object] is ${size} bytes; the largest image is ${MAX_VIEW_IMAGE_BYTES} bytes`);
+      }
+      const data = new Uint8Array(readFileSync(file));
+      const mediaType = sniffImage(data);
+      if (mediaType === null) {
+        throw new AiToolFailure(AiToolErrorKind.Input, "not_an_image", `[object Object] is not a PNG, JPEG, GIF or WebP image`);
+      }
+      return new AiToolFiles(`${workspace.relativePath(file)}: ${mediaType}, ${size} bytes (the image follows)`, [AiFileSchema.parse({ mediaType, source: { kind: "bytes", data } })]);
     },
   });
 

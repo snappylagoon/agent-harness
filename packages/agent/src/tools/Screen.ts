@@ -74,7 +74,7 @@ export class ScreenedRuntime implements IAiToolRuntime {
       return outcome;
     }
     const provenance = AiToolProvenanceSchema.parse({ ...(outcome.provenance ?? {}), redacted: { ...screened.findings } });
-    return aiToolCompleted(screened.text, provenance);
+    return aiToolCompleted(screened.text, provenance, outcome.files);
   }
 
   async aclose(): Promise<void> {

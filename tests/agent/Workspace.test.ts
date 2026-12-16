@@ -40,7 +40,7 @@ describe("a working folder per session", () => {
     const names = async (runtime: LocalRuntime): Promise<string[]> => (await runtime.tools(aiToolListEverything())).map((spec) => spec.tool.name).sort();
     expect(await names(builtinTools(base))).toEqual(["bash"]);
     expect(DEFAULT_BUILTIN_TOOLS.map(String)).toEqual(["bash"]);
-    expect(await names(builtinTools(base, { tools: FILES }))).toEqual(["edit_file", "glob", "grep", "http_get", "list_files", "move_file", "read_file", "write_file"]);
+    expect(await names(builtinTools(base, { tools: FILES }))).toEqual(["edit_file", "glob", "grep", "http_get", "list_files", "move_file", "read_file", "view_image", "write_file"]);
     expect(await names(builtinTools(base, { tools: [BuiltinTool.CurrentTime, BuiltinTool.ReadFile] }))).toEqual(["current_time", "read_file"]);
   });
 

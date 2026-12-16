@@ -273,7 +273,7 @@ export class RedactToolRuntime implements IAiToolRuntime {
     for (const [key, n] of counts) {
       merged[`field:${key}`] = n;
     }
-    return aiToolCompleted(redacted, AiToolProvenanceSchema.parse({ ...provenance, redacted: merged }));
+    return aiToolCompleted(redacted, AiToolProvenanceSchema.parse({ ...provenance, redacted: merged }), outcome.files);
   }
 }
 

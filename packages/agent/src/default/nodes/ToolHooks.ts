@@ -150,7 +150,7 @@ export async function postToolUse(step: AiGraphStep, call: AiToolCall, outcome: 
   if (verdict.additionalContext !== null) {
     output = `${output}\n\n[note from a hook] ${verdict.additionalContext}`;
   }
-  return output === outcome.output ? outcome : aiToolCompleted(output, outcome.provenance);
+  return output === outcome.output ? outcome : aiToolCompleted(output, outcome.provenance, outcome.files);
 }
 
 /** `post_tool_batch`: the batch settled. `settled` is each call as it ended. */

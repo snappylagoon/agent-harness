@@ -9,6 +9,7 @@ export const BuiltinTool = {
   CurrentTime: "current_time",
   ListFiles: "list_files",
   ReadFile: "read_file",
+  ViewImage: "view_image",
   WriteFile: "write_file",
   EditFile: "edit_file",
   MoveFile: "move_file",
@@ -39,6 +40,7 @@ export type BuiltinTool = (typeof BuiltinTool)[keyof typeof BuiltinTool];
 export const FILE_TOOLS: readonly BuiltinTool[] = [
   BuiltinTool.ListFiles,
   BuiltinTool.ReadFile,
+  BuiltinTool.ViewImage,
   BuiltinTool.WriteFile,
   BuiltinTool.EditFile,
   BuiltinTool.MoveFile,

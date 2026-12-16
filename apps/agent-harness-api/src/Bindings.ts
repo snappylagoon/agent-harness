@@ -274,6 +274,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.summaries.list": (c, p) => c.host.listSummaries({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId }),
   "sessions.workspace.get": (c, p) => c.host.sessionWorkspace({ caller: who(c), sessionId: p.sessionId }),
   "sessions.project.get": (c, p) => c.host.getSessionProject({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.project.unbind": (c, p) => c.host.unbindSessionProject({ caller: who(c), sessionId: p.sessionId }),
   "sessions.operations.list": async (c, p) => {
     const out = await c.host.listOperationRuns({ caller: who(c), sessionId: p.sessionId, aspect: p.aspect, operation: p.operation, status: p.status, turnId: p.turnId, limit: p.limit, before: beforeOf(p.cursor) });
     return { items: out.items, nextCursor: out.nextBefore === null ? null : out.nextBefore.toISOString() };
@@ -510,6 +511,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.workspaces.create": (c, p) =>
     c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, setup: p.setup }),
   "projects.workspaces.list": async (c, p) => pageOf(await c.host.listProjectWorkspaces({ caller: who(c), projectId: p.projectId })),
+  "projects.workspaces.recreate": (c, p) => c.host.recreateProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name }),
   "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
   // jobs
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),

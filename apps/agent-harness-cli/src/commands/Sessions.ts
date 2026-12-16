@@ -494,6 +494,21 @@ const agentUnbind: Command = {
   },
 };
 
+const projectUnbind: Command = {
+  path: ["sessions", "project", "unbind"],
+  summary: "Clear the task folder of a session: it stays in its project and works in the project root from its next turn",
+  usage: "<session-id>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha sessions project unbind ses_1"],
+  async run(ctx) {
+    const got = await ctx.client.sessions.project.unbind({ sessionId: ctx.args[0]! });
+    ctx.print(got, () => `unbound the task folder of ${ctx.args[0]!}${got.project === null ? "" : ` (project ${got.project.slug})`}`);
+  },
+};
+
 const agentHistory: Command = {
   path: ["sessions", "agent", "history"],
   summary: "Every agent binding of a session, newest first",
@@ -1052,6 +1067,7 @@ export const SESSION_COMMANDS: readonly Command[] = [
   agentShow,
   agentBind,
   agentUnbind,
+  projectUnbind,
   agentHistory,
   children,
   delegates,

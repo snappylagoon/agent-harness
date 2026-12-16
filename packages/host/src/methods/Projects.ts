@@ -6,7 +6,7 @@ import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { ProjectService, ProjectWorkspaceService, TaskFolderPublishKind, getSessionProject } from "@agent-harness/sessions/services";
+import { ProjectService, ProjectWorkspaceService, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -167,4 +167,14 @@ export async function hostFolderProjects(host: ProjectsHost, input: CallerInput 
   } catch {
     return input.paths.map(() => null);
   }
+}
+
+/** Make a task folder that is gone again, on the branches it had. */
+export async function hostRecreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
+  return await runWorkspaces(host, (service) => service.recreate(input.caller, input.projectId, input.name));
+}
+
+/** Clear the task folder of a session: it works in the project root. The caller refreshes the host's folder map. */
+export async function hostUnbindSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+  return await host.withEnv((env) => unbindSessionWorkspace(env, input));
 }

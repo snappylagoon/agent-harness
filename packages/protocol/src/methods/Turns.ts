@@ -52,7 +52,7 @@ const startResult = z.object({
   created: z.boolean(),
 });
 
-const startErrors = ["session_forbidden", "session_state", "queue_full", "no_agent_source", "limit_reached", "external_ref_taken", "invalid_input", "not_a_user_message"] as const;
+const startErrors = ["session_forbidden", "session_state", "queue_full", "no_agent_source", "limit_reached", "external_ref_taken", "invalid_input", "not_a_user_message", "task_folder_missing"] as const;
 
 const feedbackRoute = (verb: "GET" | "PUT" | "PATCH" | "DELETE") => ({
   verb,

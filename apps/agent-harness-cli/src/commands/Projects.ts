@@ -335,6 +335,21 @@ const workspacesCreate: Command = {
   },
 };
 
+const workspacesRecreate: Command = {
+  path: ["projects", "workspaces", "recreate"],
+  summary: "Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches",
+  usage: "<project> <name>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces recreate shop fix-login"],
+  async run(ctx) {
+    const made = await ctx.client.projects.workspaces.recreate({ projectId: ctx.args[0]!, name: ctx.args[1]! });
+    ctx.print(made, () => workspacesTable([made]));
+  },
+};
+
 const workspacesLs: Command = {
   path: ["projects", "workspaces", "ls"],
   summary: "The task folders of a project, with their repos and whether they are dirty",
@@ -365,4 +380,4 @@ const workspacesRm: Command = {
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesRecreate, workspacesLs, workspacesRm];

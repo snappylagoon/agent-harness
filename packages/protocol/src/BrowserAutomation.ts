@@ -33,10 +33,12 @@ export interface BrowserControllerIdentity { readonly tenant: string; readonly s
 export const BrowserControllerIdentityWireSchema = z.strictObject({ tenant: id, session_id: id, pane_id: id, instance_id: id, controller_instance_id: id, controller_epoch: epoch, lease_epoch: epoch, grant_id: id, expires_at: epoch });
 /** `any_public`: any public http(s) origin (never loopback, private, IP or non-http schemes), the authority of a tool call the person approved or bypassed; `approved_origins` is a person's exact list. */
 export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "any_public" } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
+/** The most origins one consent grant holds. */
+export const BROWSER_CONSENT_MAX_ORIGINS = 16;
 const origin = z.string().max(2048).refine(value => automationOrigin(value) === value && !value.includes("*"), "canonical public origin required");
 const localOrigin = z.string().refine(value => { try { const parsed = new URL(value); return parsed.origin === value && parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && Number(parsed.port) >= 1024 && Number(parsed.port) <= 65535; } catch { return false; } }, "exact ephemeral loopback origin required");
 export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(16).refine(origins => new Set(origins).size === origins.length) }),
+  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(BROWSER_CONSENT_MAX_ORIGINS).refine(origins => new Set(origins).size === origins.length) }),
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.AnyPublic) }),
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, listener_generation: epoch, origin: localOrigin, expires_at: epoch }),
 ]);

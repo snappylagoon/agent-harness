@@ -7,7 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 import { createEndpointRef } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
-import { INVALIDATES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
+import { INVALIDATES, TYPES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 
 import { sleep, until } from "./CountingClient";
@@ -303,5 +303,12 @@ describe("stopping", () => {
     reconnect();
     await sleep(4 * busTiming.debounceMs);
     expect(calls.length).toBe(2);
+  });
+});
+
+describe("the topics the app subscribes to", () => {
+  test("they stay within the 32 patterns the host takes, and a task folder event is inside one", () => {
+    expect(TYPES.length).toBeLessThanOrEqual(32);
+    expect(TYPES).toContain("task_folder.**");
   });
 });

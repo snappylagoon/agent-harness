@@ -2,6 +2,7 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { EventType } from "@agent-harness/event-bus";
 import { StatusFreshness } from "@agent-harness/protocol";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
@@ -89,8 +90,15 @@ export type DemoProjects = { script: Script; ensure(path: string): { id: string;
 
 const demoDirty = (name: string): boolean => name.startsWith("dirty-");
 const demoBusy = (name: string): boolean => name.startsWith("busy-");
+// a demo folder named missing-* is gone from the disk: the list and the status say `missing`
+const demoPhase = (name: string): TaskFolderPhase => (name.startsWith("missing-") ? TaskFolderPhase.Missing : TaskFolderPhase.Ready);
 
 export function createProjects(context: DemoContext): DemoProjects {
+  // the views read task folders again on these facts, as they do from the host
+  const folderFact = (type: typeof EventType.TaskFolderCreated | typeof EventType.TaskFolderRemoved, projectId: string, folder: { name: string; repos: { name: string; branch: string | null }[] }): void => {
+    const data = type === EventType.TaskFolderRemoved ? { project_id: projectId, name: folder.name } : { project_id: projectId, name: folder.name, repos: folder.repos.map((repo) => repo.name), branches: Object.fromEntries(folder.repos.map((repo) => [repo.name, repo.branch])), phase: TaskFolderPhase.Ready };
+    context.publish?.(type, null, data);
+  };
   const projects: Stored[] = [];
   const people = new Map<string, Person[]>();
   // approved setup commands, keyed project id / repo name / sha256 of the trimmed text
@@ -413,6 +421,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         const row = { id: context.nextId("lineage"), project_id: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", created_by: "demo", created_at: context.now() };
         lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
       }
+      folderFact(EventType.TaskFolderCreated, project.id, { name, repos: made });
       return { name, path: root, repos: made };
     },
     "projects.workspaces.setup_approve": async (params) => {
@@ -433,7 +442,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         dirty: demoDirty(one.name),
         unmerged: false,
         sessions: demoBusy(one.name) ? ["demo-session"] : [],
-        phase: TaskFolderPhase.Ready,
+        phase: demoPhase(one.name),
       }));
       return { items, nextCursor: null };
     },
@@ -448,7 +457,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       const items = chosen.map((one) => ({
         name: one.name,
-        phase: TaskFolderPhase.Ready,
+        phase: demoPhase(one.name),
         freshness: StatusFreshness.Live,
         repos: one.repos
           .filter((repo) => repo.kind === "git")
@@ -472,6 +481,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       workspaces.set(projectId, all.filter((one) => one.name !== name));
       vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);
       const gone = all.find((one) => one.name === name)!;
+      folderFact(EventType.TaskFolderRemoved, project.id, gone);
       return { repos: gone.repos.filter((repo) => repo.kind === "git").map((repo) => ({ repo: repo.name, branch: { name: repo.branch, deleted: true } })) };
     },
     "projects.workspaces.recreate": (params) => {
@@ -487,6 +497,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       vanished.set(project.id, (vanished.get(project.id) ?? []).filter((one) => one.name !== name));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []), gone]);
+      folderFact(EventType.TaskFolderCreated, project.id, gone);
       return { ...gone, repos: gone.repos.map((repo) => ({ ...repo, created: true })) };
     },
   };

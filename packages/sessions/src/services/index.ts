@@ -68,6 +68,7 @@ export * from "./SessionQueue";
 export * from "./SessionQueueEdit";
 export * from "./SessionRecovery";
 export * from "./SessionRegeneration";
+export * from "./AttentionReads";
 export * from "./SessionSubAgents";
 export * from "./SessionSubAgentArchive";
 export * from "./SessionViews";

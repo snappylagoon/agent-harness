@@ -20,6 +20,7 @@ import { AiErrorCode, ProjectRepoKind, systemClock, TaskFolderPhase } from "@age
 import type { AiCaller, Clock } from "@agent-harness/core";
 import {
   addWorktree,
+  BaseMissingError,
   KeyedLock,
   linkFolder,
   listWorktrees,
@@ -90,7 +91,7 @@ export type CreateWorkspaceInput = {
   readonly repos?: readonly string[];
   /** The branch of every worktree; default the name, sanitised. */
   readonly branch?: string;
-  /** What a new branch starts from; default the head of the repo. */
+  /** What a new branch starts from; default: the repo default branch, then HEAD. */
   readonly base?: string;
   /** Link the folder repos too (default true). */
   readonly includeFolders?: boolean;
@@ -108,6 +109,8 @@ export type WorkspaceRepoResult = {
   readonly branch: string | null;
   readonly mode: WorkspaceRepoMode;
   readonly created: boolean;
+  /** The ref the new branch started from; null for a link, a reused branch and a worktree that existed. */
+  readonly base: string | null;
   readonly hook: "none" | "ran" | "refused";
 };
 export type WorkspaceCreated = { readonly name: string; readonly path: string; readonly repos: readonly WorkspaceRepoResult[] };
@@ -240,7 +243,7 @@ export class ProjectWorkspaceService {
         } else if (input.includeFolders ?? true) {
           results.push(this.createLink(repo, dest));
         } else {
-          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
+          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, base: null, hook: "none" });
         }
         this.feed(key, { kind: TaskFolderEventKind.RepoReady, repo: repo.name });
       } catch (error) {
@@ -402,10 +405,11 @@ export class ProjectWorkspaceService {
     const existed = existsSync(dest);
     let added: ReturnType<typeof addWorktree>;
     try {
-      added = await this.withRepo(repo, () => addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git));
+      added = await this.withRepo(repo, () => addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git, { defaultBranch: repo.detected?.defaultBranch ?? null }));
     } catch (error) {
       // git may stop half way: a folder this call made is removed (best effort, the original error wins)
       if (!existed && existsSync(dest)) await this.undoWorktree(project, repo, branch, dest, false);
+      if (error instanceof BaseMissingError) throw new SessionRefused(AiErrorCode.BaseMissing, `The base '${error.ref}' does not resolve to a commit in repo '${repo.name}'.`);
       throw error;
     }
     if (added.created) {
@@ -418,7 +422,7 @@ export class ProjectWorkspaceService {
         const runner = this.options.hookRunner ?? null;
         hook = runner === null ? "refused" : await runner.run({ projectId: project.id, repo: repo.name, cwd: dest, command });
       }
-      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, hook };
+      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, base: added.base?.ref ?? null, hook };
     } catch (error) {
       // a worktree this call made does not stay when its setup fails; one that already existed is never touched
       if (added.created) await this.undoWorktree(project, repo, branch, dest, true);
@@ -467,7 +471,7 @@ export class ProjectWorkspaceService {
   private createLink(repo: ProjectRepo, dest: string): WorkspaceRepoResult {
     const present = existsSync(dest) || existsSync(`${dest}.link.json`) || isLink(dest);
     const mode: WorkspaceRepoMode = present ? (existsSync(`${dest}.link.json`) ? "marker" : "linked") : linkFolder(repo.path, dest);
-    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, hook: "none" };
+    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, hook: "none" };
   }
 
   private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>): WorkspaceState {

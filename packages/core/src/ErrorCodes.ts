@@ -174,6 +174,8 @@ export const AiErrorCode = {
   TaskFolderMissing: "task_folder_missing",
   /** Another session is the writer of this task folder; data: the writer session id. Reads stay allowed. */
   TaskFolderWriterBusy: "task_folder_writer_busy",
+  /** `turn_changes.undo`: the session is not in a task folder, so there are no checkpoints to restore from. */
+  TaskFolderRequired: "task_folder_required",
   /** No task folder with this name in the project. */
   WorktreeNotFound: "worktree_not_found",
   /** A branch of the task folder has commits no default branch or remote has: remove it with `force`. */

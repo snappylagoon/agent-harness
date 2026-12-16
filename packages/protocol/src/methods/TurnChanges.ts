@@ -36,6 +36,7 @@ export const TurnChangeDiffFile = TurnChangeFile.extend({
 const sessionId = Id;
 const turnId = Id;
 const TURN_CHANGES = `${HARNESS_PREFIX}/sessions/{session_id}/turn-changes`;
+const BRANCH_CHANGES = `${HARNESS_PREFIX}/sessions/{session_id}/branch-changes`;
 
 export const turnChanges = methodsOf([
   defineMethod({
@@ -68,13 +69,53 @@ export const turnChanges = methodsOf([
     idempotent: true,
   }),
   defineMethod({
+    method: "sessions.branch_changes.list",
+    transport: "rest",
+    rest: { verb: "GET", route: BRANCH_CHANGES, status: 200 },
+    summary: "What the branch of each repo of the session's task folder changed since its recorded base: the files with their line counts (capped: `truncated` and `omitted`); `{ off }` when the session has no task folder",
+    params: z.strictObject({ session_id: sessionId }),
+    result: z.union([
+      z.object({
+        repos: z.array(
+          z.object({
+            repo: str.meta({ description: "The folder name of the repo worktree" }),
+            branch: str.nullable().meta({ description: "The checked out branch; null on a detached head" }),
+            base: str.nullable().meta({ description: "The recorded base the diff starts from; null when none resolves" }),
+            files: z.array(z.object({ path: str, status: ChangeStatus, added: Count.nullable(), removed: Count.nullable() })),
+            truncated: z.boolean(),
+            omitted: Count,
+          }),
+        ),
+      }),
+      TurnChangesOff,
+    ]),
+    errors: ["session_not_found", "session_forbidden"],
+    scope: Scope.TurnChangesRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "sessions.branch_changes.diff",
+    transport: "rest",
+    rest: { verb: "GET", route: `${BRANCH_CHANGES}/diff`, status: 200 },
+    summary: "The unified diff of one file of the branch against its recorded base (cut at a size cap: `truncated`); `{ off }` when the session has no task folder",
+    params: z.strictObject({ session_id: sessionId, path: str.min(1).meta({ description: "The file (query)" }), repo: str.min(1).optional().meta({ description: "The repo worktree folder name (query); needed when several repos have the file" }) }),
+    result: z.union([TurnChangeDiffFile.extend({ repo: str, truncated: z.boolean() }), TurnChangesOff]),
+    errors: ["session_not_found", "session_forbidden"],
+    scope: Scope.TurnChangesRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
     method: "sessions.turn_changes.undo",
     transport: "rest",
     rest: { verb: "POST", route: `${TURN_CHANGES}/{turn_id}/undo`, status: 200 },
-    summary: "Put the files of a turn back (or of it and every later turn: `after`): all or nothing, refused `turn_changes_conflict` when a file changed since or another session works in the same folder; recorded as an audit event",
+    summary: "Put the files of a turn back (or of it and every later turn: `after`) in every repo of the task folder, by checkpoint ref: all or nothing, refused `turn_changes_conflict` when a file changed since or a later turn runs, `task_folder_required` when the session is not in a task folder; recorded as an audit event",
     params: z.strictObject({ session_id: sessionId, turn_id: turnId, after: z.boolean().default(false).meta({ description: "Undo this turn and every turn after it" }) }),
     result: z.union([z.object({ undone: z.array(z.object({ path: str, status: ChangeStatus, from: str.optional() })) }), TurnChangesOff]),
-    errors: ["session_not_found", "session_forbidden", "turn_not_found", "turn_changes_conflict"],
+    errors: ["session_not_found", "session_forbidden", "turn_not_found", "turn_changes_conflict", "task_folder_required"],
     scope: Scope.TurnChangesUndo,
     host: "NEW",
     hostStatus: "NEW",

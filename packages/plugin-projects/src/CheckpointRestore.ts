@@ -27,6 +27,8 @@ export function restoreFromCheckpoint(options: {
   readonly from: string;
   readonly to: string;
   readonly run?: GitRunner;
+  /** Only check: answer what would be restored (or the conflicts) and write nothing. */
+  readonly dryRun?: boolean;
 }): CheckpointRestoreResult {
   const run = options.run ?? runGit;
   const { from, to } = options;
@@ -44,6 +46,8 @@ export function restoreFromCheckpoint(options: {
     const later = new Set(names(inTemp(["diff", "--cached", "--no-renames", "--name-only", "-z", to])));
     const conflicts = [...changed.keys()].filter((path) => later.has(path)).sort();
     if (conflicts.length > 0) return { conflicts };
+
+    if (options.dryRun === true) return { restored: [...changed].map(([path, status]) => ({ path, status })) };
 
     const added = [...changed].filter(([, status]) => status === "added").map(([path]) => path);
     const written = [...changed].filter(([, status]) => status !== "added").map(([path]) => path);

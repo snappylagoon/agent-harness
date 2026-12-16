@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { HookDispatcher } from "@agent-harness/agent";
-import { AiErrorCode } from "@agent-harness/core";
+import { AiErrorCode, TaskFolderPhase } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { runGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
@@ -51,13 +51,14 @@ const code = async (work: Promise<unknown>): Promise<string | null> => await wor
 
 type Seen = { event: string; payload: Record<string, unknown> };
 
-async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner; platform?: NodeJS.Platform } = {}) {
+async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
   // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
   const gitCalls: string[] = [];
   const runGitFake: GitRunner = (args, cwd, opts) => {
     if (args[0] === "worktree" && (args[1] === "add" || args[1] === "remove")) gitCalls.push(`${args[1]} ${cwd?.split(/[\\/]/).pop()}`);
+    options.onGit?.(args);
     if (failAt.repo !== null && args[0] === "worktree" && args[1] === "add" && cwd?.endsWith(failAt.repo) === true) throw new Error("boom");
     return runGit(args, cwd, opts);
   };
@@ -206,6 +207,56 @@ describe("list and remove", () => {
     await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
     await service.remove(ann, project.id, "t");
     expect(await service.list(ann, project.id)).toEqual([]);
+  });
+});
+
+describe("task folder phase", () => {
+  const phaseOf = async (service: ProjectWorkspaceService, projectId: string, name: string) => (await service.list(ann, projectId)).find((one) => one.name === name)?.phase;
+
+  test("a made folder is ready", async () => {
+    const { service, project } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Ready);
+  });
+
+  test("a folder is creating while a create is held (no directory of a repo yet is needed)", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const runner: IWorktreeHookRunner = { run: async () => (await gate, "ran") };
+    const { service, project } = await world(["a"], { runner });
+    const creating = service.create(ann, project.id, { name: "t", setup: "echo" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Creating);
+    release();
+    await creating;
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Ready);
+  });
+
+  test("a folder is removing while a remove runs, and ready again after a refused remove", async () => {
+    let during: unknown = null;
+    const ref: { service: ProjectWorkspaceService | null } = { service: null };
+    const { service, project } = await world(["a"], {
+      onGit: (args) => {
+        if (args[0] === "worktree" && args[1] === "remove") during = (ref.service as unknown as { phases: Map<string, string> }).phases.values().next().value;
+      },
+    });
+    ref.service = service;
+    const made = await service.create(ann, project.id, { name: "t" });
+    writeFileSync(join(made.repos[0]?.path ?? "", "x.txt"), "x");
+    expect(await code(service.remove(ann, project.id, "t"))).toBe(AiErrorCode.WorktreeDirty);
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Ready);
+    await service.remove(ann, project.id, "t", { force: true });
+    expect(during).toBe(TaskFolderPhase.Removing);
+  });
+
+  test("a bound session whose folder was deleted is missing", async () => {
+    const { service, project, uow } = await world(["a"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    const { session } = await seedSession(uow);
+    await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
+    rmSync(made.path, { recursive: true, force: true });
+    const [one] = await service.list(ann, project.id);
+    expect(one).toMatchObject({ name: "t", phase: TaskFolderPhase.Missing, repos: [], sessions: [session.id] });
   });
 });
 

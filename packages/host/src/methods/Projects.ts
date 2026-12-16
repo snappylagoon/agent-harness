@@ -14,6 +14,7 @@ import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
 import { publishHostEvent } from "./Changes";
 import { statusServiceOf } from "./ProjectWorkspaceStatus";
+import { worktreeWatchOf } from "./ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 /**
@@ -154,7 +155,7 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
     const access = liveAccess(host.kernel.root);
     const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders });
     const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
-    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish }));
+    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish, scanner: worktreeWatchOf(host).scanner }));
   });
 }
 
@@ -175,7 +176,10 @@ export async function hostListProjectWorkspaces(host: ProjectsHost, input: Calle
 }
 
 export async function hostListProjectExternalWorktrees(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
-  return await runWorkspaces(host, (service) => service.listExternal(input.caller, input.projectId));
+  const { external, warnings, commonDirs } = await runWorkspaces(host, (service) => service.discoverExternal(input.caller, input.projectId));
+  // the repositories that were read are watched, so a worktree made or removed outside the app is announced
+  worktreeWatchOf(host).watch(input.projectId, commonDirs);
+  return { external, warnings };
 }
 
 export async function hostListWorkspaceLineage(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<LineageRecord[]> {

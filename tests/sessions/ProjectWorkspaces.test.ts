@@ -71,7 +71,7 @@ function held(uow: ISessionUnitOfWork, hold: Promise<void>): ISessionUnitOfWork 
   return new Proxy(uow, { get: (target, key) => (key === "projects" ? projects : Reflect.get(target, key)) });
 }
 
-async function world(repoNames: readonly string[], options: { approvals?: ISetupApprovalStore; hold?: Promise<void>; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
+async function world(repoNames: readonly string[], options: { repoPaths?: readonly string[]; approvals?: ISetupApprovalStore; hold?: Promise<void>; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
   const onGitFail = { on: false };
@@ -90,7 +90,7 @@ async function world(repoNames: readonly string[], options: { approvals?: ISetup
   const projects = new ProjectService({ uow, clock, base, tenant: "default", access });
   const folder = join(scratch(), "plain");
   mkdirSync(folder);
-  const paths = repoNames.map((name) => (name === "plain" ? folder : gitRepo(name)));
+  const paths = options.repoPaths ?? repoNames.map((name) => (name === "plain" ? folder : gitRepo(name)));
   const { project } = await projects.create(ann, { name: "Demo", repos: paths });
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
@@ -143,6 +143,61 @@ describe("listExternal", () => {
     expect(external[0]).toMatchObject({ repo: "a", branch: "ext", detached: false, locked: false, prunable: false });
     expect(normalizePath(external[0]?.path ?? "")).toBe(normalizePath(outside));
     expect(warnings).toEqual([]);
+  });
+
+  test("a project folder that is a linked worktree: the main checkout and the other worktrees show, the start worktree too", async () => {
+    const main = gitRepo("main-repo");
+    const start = join(scratch(), "start");
+    const other = join(scratch(), "other");
+    runGit(["worktree", "add", "-q", "-b", "s1", start], main);
+    runGit(["worktree", "add", "-q", "-b", "o1", other], main);
+    const { service, project } = await world([], { repoPaths: [start] });
+    const { external } = await service.listExternal(ann, project.id);
+    const byPath = (path: string) => external.find((row) => normalizePath(row.path) === normalizePath(path));
+    expect(byPath(main)).toMatchObject({ main: true, branch: "main" });
+    expect(byPath(other)).toMatchObject({ main: false, branch: "o1" });
+    expect(byPath(start)).toMatchObject({ main: false, branch: "s1" });
+    expect(external).toHaveLength(3);
+  });
+
+  test("a stored git root that is gone is probed again, the list works and the new root is stored", async () => {
+    const { service, project, uow, paths } = await world(["a"]);
+    const [repo] = await uow.projects.listRepos(project.id);
+    await uow.projects.updateRepo({ ...repo!, detected: { ...repo!.detected!, gitRoot: join(scratch(), "no-such-folder") } });
+    runGit(["worktree", "add", "-q", "-b", "ext", join(scratch(), "o")], paths[0]);
+    const { external, warnings } = await service.listExternal(ann, project.id);
+    expect(warnings).toEqual([]);
+    expect(external.map((row) => row.branch)).toEqual(["ext"]);
+    const [after] = await uow.projects.listRepos(project.id);
+    expect(normalizePath(after!.detected!.gitRoot)).toBe(normalizePath(paths[0]!));
+  });
+
+  test("a bare repository recorded as a folder lists its worktrees; a plain folder lists none and warns of nothing", async () => {
+    const source = gitRepo("source");
+    const bare = join(scratch(), "bare.git");
+    runGit(["clone", "-q", "--bare", source, bare]);
+    runGit(["worktree", "add", "-q", "-b", "bw", join(scratch(), "bw")], bare);
+    // the bare layout: a root with a `.git` file that points to `./.bare`
+    const layout = join(scratch(), "layout");
+    mkdirSync(layout);
+    runGit(["clone", "-q", "--bare", source, join(layout, ".bare")]);
+    writeFileSync(join(layout, ".git"), "gitdir: ./.bare\n");
+    runGit(["worktree", "add", "-q", join(layout, "wt"), "main"], layout);
+    const plain = join(scratch(), "plain-folder");
+    mkdirSync(plain);
+    const { service, project } = await world([], { repoPaths: [bare, layout, plain] });
+    const { external, warnings } = await service.listExternal(ann, project.id);
+    expect(warnings).toEqual([]);
+    // the bare repository is the main row only when it is not the repo's own folder (the layout root: its bare repository is `.bare`)
+    expect(external.map((row) => [row.repo, row.main, row.bare])).toEqual([["bare.git", false, false], ["layout", true, true], ["layout", false, false]]);
+  });
+
+  test("a folder in workspaces/ that holds no git worktree does not break list and is not read as a worktree", async () => {
+    const { service, project } = await world(["a"]);
+    mkdirSync(join(project.rootPath, "workspaces", "t1", "a"), { recursive: true });
+    const [state] = await service.list(ann, project.id);
+    expect(state?.name).toBe("t1");
+    expect(state?.repos).toMatchObject([{ name: "a", present: true, branch: null, worktrees: {}, dirty: false }]);
   });
 
   test("a repo whose git call fails gives one warning and no rows", async () => {

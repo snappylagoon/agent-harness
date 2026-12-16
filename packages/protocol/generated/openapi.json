@@ -55372,6 +55372,14 @@
                               "prunable": {
                                 "type": "boolean",
                                 "description": "True when the folder is gone and git can prune the entry"
+                              },
+                              "main": {
+                                "type": "boolean",
+                                "description": "True for the main worktree of the repository (the first one git lists)"
+                              },
+                              "bare": {
+                                "type": "boolean",
+                                "description": "True for a bare repository: it has no files to open"
                               }
                             },
                             "required": [
@@ -55381,11 +55389,13 @@
                               "head",
                               "detached",
                               "locked",
-                              "prunable"
+                              "prunable",
+                              "main",
+                              "bare"
                             ],
                             "additionalProperties": false
                           },
-                          "description": "Git worktrees of the project's git repos that are not the main checkout and not under workspaces/"
+                          "description": "Git worktrees of the project's repos that are not under workspaces/<name>/<repo>: the main checkout (unless it is the repo's own folder), a bare repository, and every worktree made outside the app"
                         },
                         "warnings": {
                           "type": "array",

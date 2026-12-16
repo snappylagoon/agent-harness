@@ -101,6 +101,7 @@ describe("what an event invalidates", () => {
     [EventType.ProjectCreated, [keys.projects.all]],
     [EventType.TaskFolderCreated, [keys.projects.all]],
     [EventType.TaskFolderChanged, [keys.projects.all]],
+    [EventType.ProjectWorktreesChanged, [keys.projects.all]],
     [EventType.TaskFolderRemoved, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.ProjectUpdated, [keys.projects.all, keys.sessions.all, keys.tree.all]],
     [EventType.SessionCreated, [keys.sessions.all, keys.tree.all, keys.projects.summaries]],

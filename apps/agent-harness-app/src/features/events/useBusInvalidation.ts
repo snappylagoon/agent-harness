@@ -45,6 +45,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.TaskFolderCreated]: [keys.projects.all],
   [EventType.TaskFolderChanged]: [keys.projects.all],
   [EventType.TaskFolderRemoved]: [keys.projects.all, ...SESSION],
+  [EventType.ProjectWorktreesChanged]: [keys.projects.all],
   [EventType.ProjectUpdated]: [keys.projects.all, ...SESSION],
   [EventType.ProjectDeleted]: PROJECT,
   [EventType.SessionProjectChanged]: PROJECT,

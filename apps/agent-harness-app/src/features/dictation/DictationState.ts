@@ -1,0 +1,146 @@
+// Dictation session machine (plan: docs/specs/2026-12-16-composer-dictation-plan.md, "The session machine").
+// Pure: no UI, no timers, no I/O. The owner feeds events in and runs the returned effects.
+import { assertNever } from "@agent-harness/client-sdk";
+
+/** The owner fires NoSpeechExpired this long after the no_speech error appears. */
+export const NO_SPEECH_CLEAR_MS = 2500;
+
+export const DictationPhase = { Idle: "idle", Preparing: "preparing", Listening: "listening", Stopping: "stopping", Error: "error" } as const;
+export type DictationPhase = (typeof DictationPhase)[keyof typeof DictationPhase];
+export const DictationErrorReason = {
+  Microphone: "microphone",
+  ModelMissing: "model_missing",
+  Engine: "engine",
+  NoSpeech: "no_speech",
+  Interrupted: "interrupted",
+  Transcription: "transcription",
+} as const;
+export type DictationErrorReason = (typeof DictationErrorReason)[keyof typeof DictationErrorReason];
+
+export type DictationState =
+  | { phase: typeof DictationPhase.Idle; lastRun: number }
+  | { phase: typeof DictationPhase.Preparing; run: number }
+  | { phase: typeof DictationPhase.Listening; run: number; queuedPhrases: string[] }
+  | { phase: typeof DictationPhase.Stopping; run: number; queuedPhrases: string[] }
+  | { phase: typeof DictationPhase.Error; run: number; reason: DictationErrorReason; retryable: boolean };
+
+export const DictationEventKind = {
+  Start: "start",
+  PermissionDenied: "permission_denied",
+  ModelMissing: "model_missing",
+  EngineFailed: "engine_failed",
+  Ready: "ready",
+  Phrase: "phrase",
+  Stop: "stop",
+  Cancel: "cancel",
+  DeviceLost: "device_lost",
+  Interrupted: "interrupted",
+  SessionChanged: "session_changed",
+  Final: "final",
+  Empty: "empty",
+  Retry: "retry",
+  Dismiss: "dismiss",
+  NoSpeechExpired: "no_speech_expired",
+} as const;
+const K = DictationEventKind;
+
+type RunKind =
+  | typeof K.PermissionDenied | typeof K.ModelMissing | typeof K.EngineFailed | typeof K.Ready | typeof K.Stop
+  | typeof K.DeviceLost | typeof K.Interrupted | typeof K.SessionChanged | typeof K.Empty | typeof K.NoSpeechExpired;
+
+/** Start, Cancel, Retry and Dismiss are commands from the person and carry no run. */
+export type DictationEvent =
+  | { kind: typeof K.Start | typeof K.Cancel | typeof K.Retry | typeof K.Dismiss }
+  | { kind: RunKind; run: number }
+  | { kind: typeof K.Phrase | typeof K.Final; run: number; text: string };
+
+export const DictationEffectKind = { Commit: "commit", ClearNoSpeechTimer: "clear_no_speech_timer", StartNoSpeechTimer: "start_no_speech_timer" } as const;
+export type DictationEffect =
+  | { kind: typeof DictationEffectKind.Commit; text: string; queued: string[] }
+  | { kind: typeof DictationEffectKind.ClearNoSpeechTimer | typeof DictationEffectKind.StartNoSpeechTimer };
+
+export type DictationResult = { state: DictationState; effects: DictationEffect[]; refused: boolean };
+
+export const initialDictation: DictationState = { phase: DictationPhase.Idle, lastRun: 0 };
+
+const currentRun = (state: DictationState): number => (state.phase === DictationPhase.Idle ? state.lastRun : state.run);
+const same = (state: DictationState): DictationResult => ({ state, effects: [], refused: false });
+const to = (state: DictationState, effects: DictationEffect[] = []): DictationResult => ({ state, effects, refused: false });
+const fail = (run: number, reason: DictationErrorReason, retryable = false): DictationState => ({ phase: DictationPhase.Error, run, reason, retryable });
+const idle = (lastRun: number): DictationState => ({ phase: DictationPhase.Idle, lastRun });
+const clearTimer: DictationEffect = { kind: DictationEffectKind.ClearNoSpeechTimer };
+
+/** Leaving an Error clears the self-clear timer; only no_speech ever had one. */
+const leaving = (state: DictationState): DictationEffect[] => (state.phase === DictationPhase.Error && state.reason === DictationErrorReason.NoSpeech ? [clearTimer] : []);
+
+function onStart(state: DictationState): DictationResult {
+  if (state.phase === DictationPhase.Idle || state.phase === DictationPhase.Error) {
+    return to({ phase: DictationPhase.Preparing, run: currentRun(state) + 1 }, leaving(state));
+  }
+  return { state, effects: [], refused: true };
+}
+
+function onPreparing(state: Extract<DictationState, { phase: "preparing" }>, event: DictationEvent): DictationResult {
+  switch (event.kind) {
+    case K.PermissionDenied: return to(fail(state.run, DictationErrorReason.Microphone));
+    case K.ModelMissing: return to(fail(state.run, DictationErrorReason.ModelMissing));
+    case K.EngineFailed: return to(fail(state.run, DictationErrorReason.Engine));
+    case K.Ready: return to({ phase: DictationPhase.Listening, run: state.run, queuedPhrases: [] });
+    case K.Stop: return to({ phase: DictationPhase.Stopping, run: state.run, queuedPhrases: [] });
+    default: return same(state);
+  }
+}
+
+function onListening(state: Extract<DictationState, { phase: "listening" }>, event: DictationEvent): DictationResult {
+  switch (event.kind) {
+    case K.Phrase: return to({ ...state, queuedPhrases: [...state.queuedPhrases, event.text] });
+    case K.Stop: return to({ phase: DictationPhase.Stopping, run: state.run, queuedPhrases: state.queuedPhrases });
+    case K.Cancel: return to(idle(state.run));
+    case K.DeviceLost:
+    case K.Interrupted:
+    case K.SessionChanged: return to(fail(state.run, DictationErrorReason.Interrupted));
+    default: return same(state);
+  }
+}
+
+function onStopping(state: Extract<DictationState, { phase: "stopping" }>, event: DictationEvent): DictationResult {
+  switch (event.kind) {
+    case K.Final: return to(idle(state.run), [{ kind: DictationEffectKind.Commit, text: event.text, queued: state.queuedPhrases }]);
+    case K.Empty: return to(fail(state.run, DictationErrorReason.NoSpeech), [{ kind: DictationEffectKind.StartNoSpeechTimer }]);
+    case K.EngineFailed: return to(fail(state.run, DictationErrorReason.Transcription, true));
+    default: return same(state);
+  }
+}
+
+function onError(state: Extract<DictationState, { phase: "error" }>, event: DictationEvent): DictationResult {
+  switch (event.kind) {
+    case K.Retry:
+      return state.retryable ? to({ phase: DictationPhase.Stopping, run: state.run + 1, queuedPhrases: [] }) : same(state);
+    case K.Dismiss: return to(idle(state.run), leaving(state));
+    case K.NoSpeechExpired: return state.reason === DictationErrorReason.NoSpeech ? to(idle(state.run)) : same(state);
+    default: return same(state);
+  }
+}
+
+const isRunEvent = (event: DictationEvent): event is Extract<DictationEvent, { run: number }> => "run" in event;
+
+/** Every (state, event) pair not in the plan's table leaves the state unchanged; nothing throws. */
+export function reduceDictation(state: DictationState, event: DictationEvent): DictationResult {
+  if (isRunEvent(event) && event.run !== currentRun(state)) return same(state);
+  if (event.kind === K.Start) return onStart(state);
+  switch (state.phase) {
+    case DictationPhase.Idle: return same(state);
+    case DictationPhase.Preparing: return onPreparing(state, event);
+    case DictationPhase.Listening: return onListening(state, event);
+    case DictationPhase.Stopping: return onStopping(state, event);
+    case DictationPhase.Error: return onError(state, event);
+    default: return assertNever(state);
+  }
+}
+
+export const isBusy = (state: DictationState): boolean =>
+  state.phase === DictationPhase.Preparing || state.phase === DictationPhase.Listening || state.phase === DictationPhase.Stopping;
+export const canStart = (state: DictationState): boolean => state.phase === DictationPhase.Idle || state.phase === DictationPhase.Error;
+export const canStop = (state: DictationState): boolean => state.phase === DictationPhase.Preparing || state.phase === DictationPhase.Listening;
+export const canCancel = (state: DictationState): boolean => state.phase === DictationPhase.Listening;
+export const canRetry = (state: DictationState): boolean => state.phase === DictationPhase.Error && state.retryable;

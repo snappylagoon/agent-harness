@@ -19,5 +19,6 @@ const elementsFromPoint = function (this: Document, ...args: [number, number]): 
   return own === undefined || own === elementsFromPoint ? placedElements(this) : own.apply(this, args);
 };
 Document.prototype.elementsFromPoint = elementsFromPoint;
-Object.defineProperty(window, "innerWidth", { value: 1000, configurable: true });
-Object.defineProperty(window, "innerHeight", { value: 800, configurable: true });
+// writable: the component tests narrow the window (`window.innerWidth = 600`) and restore it; a read-only property would throw in whichever file runs after this one.
+Object.defineProperty(window, "innerWidth", { value: 1000, writable: true, configurable: true });
+Object.defineProperty(window, "innerHeight", { value: 800, writable: true, configurable: true });

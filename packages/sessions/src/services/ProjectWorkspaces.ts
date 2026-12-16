@@ -21,8 +21,10 @@ import type { AiCaller, Clock } from "@agent-harness/core";
 import {
   addWorktree,
   BaseMissingError,
+  copyWorktreeInclude,
   KeyedLock,
   linkFolder,
+  linkSharedDirectories,
   listWorktrees,
   removeWorktree,
   WORKTREE_PATH_LIMIT_WINDOWS,
@@ -99,6 +101,8 @@ export type CreateWorkspaceInput = {
   readonly hooks?: Readonly<Record<string, string>>;
   /** One setup command for every git repo (a per-repo entry of `hooks` wins). */
   readonly setup?: string;
+  /** Existing gitignored folders of each repo, linked into every new worktree (a junction on Windows, a symlink elsewhere). */
+  readonly sharedDirectories?: readonly string[];
 };
 
 export type WorkspaceRepoMode = "worktree" | "linked" | "marker" | "skipped";
@@ -112,6 +116,8 @@ export type WorkspaceRepoResult = {
   /** The ref the new branch started from; null for a link, a reused branch and a worktree that existed. */
   readonly base: string | null;
   readonly hook: "none" | "ran" | "refused";
+  /** What the `.worktreeinclude` copy and the shared directory links could not do. They never fail the create. */
+  readonly warnings: readonly string[];
 };
 export type WorkspaceCreated = { readonly name: string; readonly path: string; readonly repos: readonly WorkspaceRepoResult[] };
 
@@ -243,7 +249,7 @@ export class ProjectWorkspaceService {
         } else if (input.includeFolders ?? true) {
           results.push(this.createLink(repo, dest));
         } else {
-          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, base: null, hook: "none" });
+          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, base: null, hook: "none", warnings: [] });
         }
         this.feed(key, { kind: TaskFolderEventKind.RepoReady, repo: repo.name });
       } catch (error) {
@@ -401,6 +407,26 @@ export class ProjectWorkspaceService {
     });
   }
 
+  /** Copies the `.worktreeinclude` files and links the shared directories of a new worktree. It never throws: every problem is a warning. */
+  private copyAndLink(repo: ProjectRepo, dest: string, input: CreateWorkspaceInput): string[] {
+    const warnings: string[] = [];
+    const root = this.gitRoot(repo);
+    try {
+      warnings.push(...copyWorktreeInclude(root, dest, this.git).warnings);
+    } catch (error) {
+      warnings.push(`.worktreeinclude: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    const dirs = input.sharedDirectories ?? [];
+    if (dirs.length > 0) {
+      try {
+        warnings.push(...linkSharedDirectories(root, dest, dirs, this.git).warnings);
+      } catch (error) {
+        warnings.push(`shared directories: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    return warnings;
+  }
+
   private async createWorktree(project: Project, repo: ProjectRepo, dest: string, branch: string, input: CreateWorkspaceInput): Promise<WorkspaceRepoResult> {
     const existed = existsSync(dest);
     let added: ReturnType<typeof addWorktree>;
@@ -415,6 +441,7 @@ export class ProjectWorkspaceService {
     if (added.created) {
       this.emit("create", project, repo, branch, dest);
     }
+    const warnings = added.created ? this.copyAndLink(repo, dest, input) : [];
     try {
       const command = input.hooks?.[repo.name] ?? input.setup;
       let hook: WorkspaceRepoResult["hook"] = "none";
@@ -422,7 +449,7 @@ export class ProjectWorkspaceService {
         const runner = this.options.hookRunner ?? null;
         hook = runner === null ? "refused" : await runner.run({ projectId: project.id, repo: repo.name, cwd: dest, command });
       }
-      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, base: added.base?.ref ?? null, hook };
+      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, base: added.base?.ref ?? null, hook, warnings };
     } catch (error) {
       // a worktree this call made does not stay when its setup fails; one that already existed is never touched
       if (added.created) await this.undoWorktree(project, repo, branch, dest, true);
@@ -471,7 +498,7 @@ export class ProjectWorkspaceService {
   private createLink(repo: ProjectRepo, dest: string): WorkspaceRepoResult {
     const present = existsSync(dest) || existsSync(`${dest}.link.json`) || isLink(dest);
     const mode: WorkspaceRepoMode = present ? (existsSync(`${dest}.link.json`) ? "marker" : "linked") : linkFolder(repo.path, dest);
-    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, hook: "none" };
+    return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, hook: "none", warnings: [] };
   }
 
   private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>): WorkspaceState {

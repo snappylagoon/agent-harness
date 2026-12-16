@@ -81,7 +81,7 @@ describe("the list", () => {
 
   test("the truncated marker passes through", async () => {
     const dir = repo("big", BRANCH_DIFF_MAX_FILES + 3);
-    const answer = (await branchChangesList(hostOf([dir]), call)) as { repos: { files: unknown[]; truncated: boolean; omitted: number }[] };
+    const answer = (await branchChangesList(hostOf([dir]), call)) as unknown as { repos: { files: unknown[]; truncated: boolean; omitted: number }[] };
     expect([answer.repos[0]?.files.length, answer.repos[0]?.truncated, answer.repos[0]?.omitted]).toEqual([BRANCH_DIFF_MAX_FILES, true, 4]);
   });
 

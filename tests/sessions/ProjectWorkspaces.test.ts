@@ -12,7 +12,7 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { newSessionProject } from "@agent-harness/sessions/records/index";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
-import { MemorySetupApprovalStore, setupHash } from "@agent-harness/sessions/services/SetupApprovals";
+import { MemorySetupApprovalStore, setupHash, SetupState } from "@agent-harness/sessions/services/SetupApprovals";
 import type { ISetupApprovalStore } from "@agent-harness/sessions/services/SetupApprovals";
 import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { fresh, seedSession } from "../db/support";
@@ -164,10 +164,10 @@ describe("create", () => {
   };
 
   test.each([
-    ["no store", null, { setup: "npm i" }, { state: "refused", command: "npm i", hash: null }],
-    ["an empty command", new MemorySetupApprovalStore(), { setup: "  " }, { state: "refused", command: null, hash: null }],
-    ["no approval", new MemorySetupApprovalStore(), { hooks: { a: "make" } }, { state: "needs_approval", command: "make", hash: setupHash("make") }],
-    ["no command", new MemorySetupApprovalStore(), {}, { state: "none", command: null, hash: null }],
+    ["no store", null, { setup: "npm i" }, { state: SetupState.Refused, command: "npm i", hash: null }],
+    ["an empty command", new MemorySetupApprovalStore(), { setup: "  " }, { state: SetupState.Refused, command: null, hash: null }],
+    ["no approval", new MemorySetupApprovalStore(), { hooks: { a: "make" } }, { state: SetupState.NeedsApproval, command: "make", hash: setupHash("make") }],
+    ["no command", new MemorySetupApprovalStore(), {}, { state: SetupState.None, command: null, hash: null }],
   ])("setup with %s", async (_name, approvals, input, expected) => {
     expect(await setupOf(approvals, input)).toEqual(expected);
   });

@@ -35,7 +35,7 @@ function fixture(overrides: Partial<SelfEditPreparationPorts> = {}) {
     createWorkspace: async (_project, input, git) => {
       const path = join(workspaces, input.name), dest = join(path, "repo");
       const result = addWorktree(base, dest, input.branch!, input.base, git);
-      return { name: input.name, path, repos: [{ name: "repo", kind: "git", path: dest, branch: input.branch!, mode: "worktree", created: result.created, setup: { state: "none", command: null, hash: null } }] };
+      return { name: input.name, path, repos: [{ name: "repo", kind: "git", path: dest, branch: input.branch!, mode: "worktree", created: result.created, base: null, warnings: [], setup: { state: "none", command: null, hash: null } }] };
     }, ...overrides,
   };
   const adapter = new SelfEditPreparationAdapter(ports);

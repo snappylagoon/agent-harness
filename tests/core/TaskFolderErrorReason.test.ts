@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
+import { TaskFolderErrorReason } from "@agent-harness/protocol";
 import { AiErrorCode, TASK_FOLDER_ERROR_REASON_BY_CODE, TASK_FOLDER_ERROR_REASONS, taskFolderReasonOf } from "@agent-harness/core";
 
 describe("TaskFolderErrorReason", () => {
@@ -9,17 +10,17 @@ describe("TaskFolderErrorReason", () => {
   });
 
   test.each([
-    [AiErrorCode.WorktreeDirty, "dirty"],
-    [AiErrorCode.WorktreeAtRisk, "dirty"],
-    [AiErrorCode.WorktreeUnmerged, "unmerged"],
-    [AiErrorCode.WorktreeInUse, "in_use"],
-    [AiErrorCode.WorktreeHookRefused, "hook_refused"],
-    [AiErrorCode.BaseMissing, "base_missing"],
-    [AiErrorCode.PathTooLong, "path_too_long"],
-    [AiErrorCode.ProtectedPath, "protected_path"],
-    [AiErrorCode.TaskFolderWriterBusy, "writer_busy"],
-    [AiErrorCode.TaskFolderMissing, "folder_missing"],
-    [AiErrorCode.WorktreeNotFound, "folder_missing"],
+    [AiErrorCode.WorktreeDirty, TaskFolderErrorReason.Dirty],
+    [AiErrorCode.WorktreeAtRisk, TaskFolderErrorReason.Dirty],
+    [AiErrorCode.WorktreeUnmerged, TaskFolderErrorReason.Unmerged],
+    [AiErrorCode.WorktreeInUse, TaskFolderErrorReason.InUse],
+    [AiErrorCode.WorktreeHookRefused, TaskFolderErrorReason.HookRefused],
+    [AiErrorCode.BaseMissing, TaskFolderErrorReason.BaseMissing],
+    [AiErrorCode.PathTooLong, TaskFolderErrorReason.PathTooLong],
+    [AiErrorCode.ProtectedPath, TaskFolderErrorReason.ProtectedPath],
+    [AiErrorCode.TaskFolderWriterBusy, TaskFolderErrorReason.WriterBusy],
+    [AiErrorCode.TaskFolderMissing, TaskFolderErrorReason.FolderMissing],
+    [AiErrorCode.WorktreeNotFound, TaskFolderErrorReason.FolderMissing],
   ])("%s maps to %s", (code, reason) => {
     expect(taskFolderReasonOf(code)).toBe(reason);
   });

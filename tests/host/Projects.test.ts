@@ -183,7 +183,7 @@ describe("task folders", () => {
     const first = await host.createProjectWorkspace({ caller: ann, projectId, name: "t", setup: "echo hi" });
     expect(first.repos[0]).toMatchObject({ mode: "worktree", created: true, setup: { state: "needs_approval", command: "echo hi" } });
     const approved = await host.approveProjectWorkspaceSetup({ caller: ann, projectId, repo: "api", command: "echo hi" });
-    expect(approved.hash).toBe(first.repos[0]!.setup.hash);
+    expect(first.repos[0]!.setup.hash).toBe(approved.hash);
     const second = await host.createProjectWorkspace({ caller: ann, projectId, name: "t2", setup: "echo hi" });
     expect(second.repos[0]?.setup.state).toBe("approved");
   });

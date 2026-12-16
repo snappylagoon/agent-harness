@@ -146,7 +146,7 @@ describe("the methods", () => {
     expect(await turnChangesList(mine, call)).toEqual({
       turns: [{ turnId: "m1", files: [{ path: "a.txt", status: "modified", added: 1, removed: 1 }], added: 1, removed: 1 }],
     });
-    const diff = (await turnChangesDiff(mine, { ...call, turnId: "m1", path: "a.txt" })) as { files: { hunks: { lines: unknown[] }[] }[] };
+    const diff = (await turnChangesDiff(mine, { ...call, turnId: "m1", path: "a.txt" })) as unknown as { files: { hunks: { lines: unknown[] }[] }[] };
     expect(diff.files[0]?.hunks[0]?.lines).toEqual([
       { kind: "removed", text: "a0" },
       { kind: "added", text: "a1" },
@@ -165,7 +165,7 @@ describe("the methods", () => {
     await mine.snapshots?.checkpoint(sessionId, dir, baseSnapshotId("s1"));
     put(dir, "f.txt", "x\n");
     await mine.snapshots?.checkpoint(sessionId, dir, "s1");
-    const list = (await turnChangesList(mine, call)) as { turns: { turnId: string; files: { path: string }[] }[] };
+    const list = (await turnChangesList(mine, call)) as unknown as { turns: { turnId: string; files: { path: string }[] }[] };
     expect(list.turns.map((one) => [one.turnId, one.files.map((file) => file.path)])).toEqual([["s1", ["f.txt"]]]);
   });
 
@@ -185,7 +185,7 @@ describe("the methods", () => {
     for (let i = 0; i < 100 && !listCheckpoints({ repo: dir, sessionId }).some((one) => one.turnId === id); i += 1) {
       await Bun.sleep(50);
     }
-    const list = (await turnChangesList(mine, call)) as { turns: { turnId: string }[] };
+    const list = (await turnChangesList(mine, call)) as unknown as { turns: { turnId: string }[] };
     expect(list.turns.map((one) => one.turnId)).toContain(id);
     const heard = await bus.read([EventType.TurnChangesRecorded], 0, 50);
     expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: id, files: 1, tenant: host.tenant });

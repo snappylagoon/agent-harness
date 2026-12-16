@@ -135,7 +135,7 @@ export function RightSidebar() {
             </div>
           ) : active === null ? (
             <div role="tabpanel" aria-label="Files" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-              <FileExplorer key={projectId} projectId={projectId!} />
+              <FileExplorer key={`${projectId}:${sessionId ?? ""}`} projectId={projectId!} {...(sessionId === undefined ? {} : { sessionId })} />
             </div>
           ) : (
             <div role={tabCount > 1 || withFiles ? "tabpanel" : undefined} className="min-h-0 flex-1 overflow-auto px-1 py-3">

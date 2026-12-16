@@ -223,6 +223,14 @@ export function createProjects(context: DemoContext): DemoProjects {
   };
   context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
   context.isProjectBound = (sessionId) => bindings.has(sessionId);
+  context.taskFolderOf = (sessionId) => {
+    const binding = bindings.get(sessionId);
+    if (binding === undefined || binding.workspace === null) {
+      return undefined;
+    }
+    const folder = (workspaces.get(binding.projectId) ?? []).find((one) => one.name === binding.workspace);
+    return { name: binding.workspace, repos: folder === undefined ? null : folder.repos.map(({ name, path, branch }) => ({ name, path, branch })) };
+  };
   context.assertTaskFolder = (sessionId) => {
     const binding = bindings.get(sessionId);
     if (binding === undefined || binding.workspace === null || (workspaces.get(binding.projectId) ?? []).some((one) => one.name === binding.workspace)) {

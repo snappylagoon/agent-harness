@@ -12,7 +12,7 @@ import { resolve } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { ProjectAction, projectAllowed } from "../Access";
+import { ProjectAction, projectAllowed, SessionAction } from "../Access";
 import { SessionNotFound } from "../Errors";
 import { newSessionProject } from "../records";
 import type { Project, Session } from "../records";
@@ -66,4 +66,17 @@ export async function getSessionProject(env: SessionEnv, input: GetSessionProjec
     return { project: null, workspace: null };
   }
   return { project, workspace: binding.workspace };
+}
+
+/**
+ * Clear the task folder of the session: it stays in the project and works in the project root from the next turn. A session with
+ * no binding is unchanged. The way out of `task_folder_missing` when the person does not want the folder back.
+ */
+export async function unbindSessionWorkspace(env: SessionEnv, input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+  const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Run });
+  const binding = await env.uow.sessionProjects.get(session.id);
+  if (binding !== null && binding.workspace !== null) {
+    await env.uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: binding.projectId, workspace: null }));
+  }
+  return await getSessionProject(env, input);
 }

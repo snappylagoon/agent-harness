@@ -89,6 +89,8 @@ import {
   hostCreateProjectWorkspace,
   hostGetProject,
   hostGetSessionProject,
+  hostRecreateProjectWorkspace,
+  hostUnbindSessionProject,
   hostListProjectPeople,
   hostListProjectRepos,
   hostListProjectWorkspaces,
@@ -803,6 +805,7 @@ export interface IHost {
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
   /** The project the session works in and its task folder; `project` is null when it is bound to none. */
   getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
+  unbindSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
   /** The file that keeps the folders given to the file tools (`workspaceFolders`), or null when the host keeps none. */
   readonly workspaceFoldersFile: string | null;
   /** The absolute projects base (`projects` option, `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory). */
@@ -904,6 +907,7 @@ export interface IHost {
   /** The task folders of the project, read from disk and git. */
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]>;
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
+  recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated>;
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
   /** The six aspects and their operations (ids, prompt ids, endpoint kinds, default chain, option schemas, prompt parameters), from the operations table. */
   operationCatalogue(): OperationCatalogue;
@@ -2355,6 +2359,13 @@ class Host implements IHost {
     return hostGetSessionProject(this, input);
   }
 
+  async unbindSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+    const out = await hostUnbindSessionProject(this, input);
+    const { session } = await this.getSession({ caller: input.caller, sessionId: input.sessionId });
+    await this.bindings.refresh(session);
+    return out;
+  }
+
   get promptsDir(): string | null {
     return this.options.promptsDir ?? null;
   }
@@ -2520,6 +2531,10 @@ class Host implements IHost {
 
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]> {
     return hostListProjectWorkspaces(this, input);
+  }
+
+  recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
+    return hostRecreateProjectWorkspace(this, input);
   }
 
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {

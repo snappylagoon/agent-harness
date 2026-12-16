@@ -57,6 +57,7 @@ import {
 import type { AgentSpec } from "../Spec";
 import { agentSpecDump } from "../Spec";
 import { drainQueue } from "./QueueDrain";
+import { requireTaskFolder } from "./TaskFolderGuard";
 import { LeaseKind, leaseState } from "./QueueLeases";
 import { type SessionEnv, loadSession, requireState, timelineOf } from "./Support";
 import { loadRunSettings } from "./TurnRunner";
@@ -240,6 +241,7 @@ export async function sendMessage(env: SessionEnv, input: SendMessageInput): Pro
   const uow = env.uow;
   const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Run });
   requireState(session, [SessionState.Active, SessionState.Suspended], "take a message");
+  await requireTaskFolder(env, session);
   if (input.idempotencyKey !== undefined && input.idempotencyKey !== null) {
     const seen = await uow.requests.byKey(session.id, input.idempotencyKey);
     if (seen !== null) {
@@ -293,6 +295,7 @@ export async function steerMessage(env: SessionEnv, input: SteerInput): Promise<
   const uow = env.uow;
   const session = await loadSession(env, input.sessionId, input.caller, { lock: true, action: SessionAction.Run });
   requireState(session, [SessionState.Active, SessionState.Suspended], "take a steer");
+  await requireTaskFolder(env, session);
   if (input.idempotencyKey !== undefined && input.idempotencyKey !== null) {
     const seen = await uow.requests.byKey(session.id, input.idempotencyKey);
     if (seen !== null) {

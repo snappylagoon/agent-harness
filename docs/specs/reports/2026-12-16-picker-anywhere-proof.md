@@ -82,3 +82,15 @@ Run: Vite dev server on port 14960 (stopped after), demo backend, a session made
 | "asd /release-notes more", pick the skill | text "asd $release-notes more", caret 18, menu closed, nothing sent |
 
 Screenshots (folder `.../172fe566707deb2f5c878ccceb240a57/slash-menu/`): `1-cm-asd-slash.png`, `2-textarea-asd-slash.png`, `3-cm-dollar.png`.
+
+## Feather (2026-12-16)
+
+The list of the cmdk menus fades its edges like the chat history (`fadeMask`, 24 px). Headless Edge 1400 x 900, demo backend, "asd /", the CodeMirror box and the textarea gave the same numbers (list 288 px high, 1722 px of rows):
+
+| Scroll | Top fade | Bottom fade | Mask |
+|---|---|---|---|
+| 0 | no | yes | clear down to 24 px above the bottom, then to transparent |
+| 300 (Commands heading stuck at 0) | yes | yes | clear for 28 px (the heading), transparent at 28 px, clear again at 52 px, bottom 24 px fade |
+| 1434 (end) | yes | no | heading clear, fade in below it, no bottom fade |
+
+12 ArrowDown presses from the top: the highlighted row was never closer than 24 px to the bottom edge of the list (it stays out of the feather). Screenshots: `chat-scratch/.../feather/cm-1-top.png`, `cm-2-mid.png`, `cm-3-bottom.png` and the same three for the textarea.

@@ -243,7 +243,7 @@ export class ProjectWorkspaceService {
         } else if (input.includeFolders ?? true) {
           results.push(this.createLink(repo, dest));
         } else {
-          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
+          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, base: null, hook: "none" });
         }
         this.feed(key, { kind: TaskFolderEventKind.RepoReady, repo: repo.name });
       } catch (error) {

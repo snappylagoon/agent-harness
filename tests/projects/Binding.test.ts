@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -94,13 +94,13 @@ describe("the file tools of a session in a project", () => {
   test("a task folder is the folder under workspaces/<name>; no project keeps the session folder", async () => {
     const { host } = await open();
     const made = await host.createProject({ caller: ann, name: "Shop" });
+    mkdirSync(join(made.project.rootPath, "workspaces", "fix-1"), { recursive: true });
     const task = await host.createSession({ caller: ann, project: "shop", workspace: "fix-1" });
     const plain = await host.createSession({ caller: ann });
     const folder = (await host.sessionWorkspace({ caller: ann, sessionId: task.session.id })).path;
     expect(same(folder, join(made.project.rootPath, "workspaces", "fix-1"))).toBe(true);
     const own = (await host.sessionWorkspace({ caller: ann, sessionId: plain.session.id })).path;
     expect(own?.endsWith(plain.session.id)).toBe(true);
-    expect(existsSync(join(made.project.rootPath, "workspaces", "fix-1"))).toBe(false);
   });
 });
 

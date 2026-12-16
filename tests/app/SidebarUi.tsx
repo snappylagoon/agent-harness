@@ -165,7 +165,8 @@ export function sidebarTests(): void {
       const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
       expect(titles(list)).toEqual(["Waiting one", "Beta", "Alpha"]);
       expect(within(list).getAllByText("Needs approval")).toHaveLength(1);
-      expect(within(sidebar()).getByText("demo:fast")).toBeTruthy(); // the model label of Alpha
+      // every row names its model: Alpha its label, the two with no label the model their settings resolve (no migration for a session made before the stamp)
+      await waitFor(() => expect(within(sidebar()).getAllByText("demo:fast")).toHaveLength(3));
       expect(within(sidebar()).queryByText("Settled")).toBeNull();
     });
 

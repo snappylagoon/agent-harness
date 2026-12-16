@@ -90,6 +90,14 @@ export function landingTests(): void {
       await waitFor(() => ui.view.getByText("You said: hello from the landing"), { timeout: 3000 });
     });
 
+    test("a first message with no model chosen still records the model the session runs on (its sidebar row names it)", async () => {
+      const ui = open("#/sessions");
+      fireEvent.change(await ui.view.findByLabelText("Message"), { target: { value: "no choice made" } });
+      fireEvent.click(ui.view.getByLabelText("Send"));
+      await waitFor(() => expect(window.location.hash).toMatch(/^#\/chats\/sessions\/session-\d+$/));
+      await waitFor(async () => expect((await ui.connection.client.sessions.list({})).items[0]!.labels).toEqual({ model: "demo:fast" }));
+    });
+
     test("a first message whose turn fails to start is retried on the session it created: no second session is made", async () => {
       const connection = demoConnection();
       const start = connection.client.turns.start.bind(connection.client.turns);

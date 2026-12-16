@@ -15,10 +15,13 @@ export interface TaskFolderSeed {
 
 export const LONG_FOLDER_NAME = "feature-a-very-long-task-folder-name-for-the-width-proof";
 
+/** A demo task folder with this name is one git worktree outside the project (see `demoExternal`): the list returns it as external, not as a task folder. */
+export const EXTERNAL_WORKTREE_NAME = "external-hotfix";
+
 export async function seedTaskFolders(client: AgentClient): Promise<TaskFolderSeed> {
   const project = await client.projects.create({ name: "Seeded", repos: ["C:/demo/web-repo", "C:/demo/api-repo"] });
   const projectId = project.id;
-  for (const name of [LONG_FOLDER_NAME, "dirty-wip", "busy-review", "missing-old", "lost"]) {
+  for (const name of [LONG_FOLDER_NAME, "dirty-wip", "busy-review", "missing-old", "lost", EXTERNAL_WORKTREE_NAME]) {
     await client.projects.workspaces.create({ projectId, name });
   }
   const start = async (workspace?: string) => (await client.sessions.create({ project: projectId, ...(workspace === undefined ? {} : { workspace }) })).session.id;

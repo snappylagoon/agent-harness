@@ -89,6 +89,8 @@ const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/
 export type DemoProjects = { script: Script; ensure(path: string): { id: string; kind: Kind } | undefined; projectOf(path: string): { id: string; kind: Kind } | undefined };
 
 const demoDirty = (name: string): boolean => name.startsWith("dirty-");
+// a demo task folder named external-* is a git worktree made outside the project (not a task folder): the list shows it under `external`
+const demoExternal = (name: string): boolean => name.startsWith("external-");
 const demoBusy = (name: string): boolean => name.startsWith("busy-");
 // a demo folder named missing-* is gone from the disk: the list and the status say `missing`
 const demoPhase = (name: string): TaskFolderPhase => (name.startsWith("missing-") ? TaskFolderPhase.Missing : TaskFolderPhase.Ready);
@@ -104,6 +106,7 @@ export function createProjects(context: DemoContext): DemoProjects {
   // approved setup commands, keyed project id / repo name / sha256 of the trimmed text
   const approvedSetups = new Set<string>();
   const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
+  const external = new Map<string, MethodResult<"projects.workspaces.list">["external"]>();
   const lineage = new Map<string, MethodResult<"projects.workspaces.lineage">["items"]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
   // task folders removed from the demo: what `projects.workspaces.recreate` brings back
@@ -416,6 +419,14 @@ export function createProjects(context: DemoContext): DemoProjects {
         setup: repo.kind === "git" ? setupOf(repo.name) : { state: "none" as const, command: null, hash: null },
         warnings: [] as string[],
       }));
+      if (demoExternal(name)) {
+        const repo = made.find((one) => one.kind === "git");
+        if (repo !== undefined) {
+          const row = { repo: repo.name, path: `${project.rootPath}-external/${name}`, branch: name, head: "0123456789abcdef0123456789abcdef01234567", detached: false, locked: false, prunable: false };
+          external.set(project.id, [...(external.get(project.id) ?? []).filter((one) => one.path !== row.path), row]);
+        }
+        return { name, path: root, repos: made };
+      }
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
       if (parent !== undefined) {
         const row = { id: context.nextId("lineage"), projectId: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", createdBy: "demo", createdAt: context.now() };
@@ -444,7 +455,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         sessions: demoBusy(one.name) ? ["demo-session"] : [],
         phase: demoPhase(one.name),
       }));
-      return { items, nextCursor: null, external: [], warnings: [] };
+      return { items, nextCursor: null, external: [...(external.get(project.id) ?? [])], warnings: [] };
     },
     // the git state of the fake worktrees: clean, level with the base, always live (`refresh` changes nothing in a world with no git)
     "projects.workspaces.status": (params) => {

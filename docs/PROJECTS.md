@@ -195,6 +195,10 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 
 The issues of a project (its tasks and boards) are described in `docs/ISSUES.md`.
 
+### Explorer roots
+
+The Files explorer follows the task folder. `files.tree`, `files.view` and `files.find` take `session_id` together with `project_id`. When the session is bound to a task folder of that project, the roots are the worktrees `<task folder>/<repo>`, each with its branch, and a file in the project's main checkout is refused `path_not_granted`. If the task folder is gone, the roots are empty and the answer says `task_folder.missing`. A session in no task folder gets the project's roots as before.
+
 ### Checkpoints
 
 `Checkpoints.ts` keeps one hidden git commit per turn. The ref is `refs/agha/checkpoints/<session>/<n>` (the prefix is `CHECKPOINT_REF_PREFIX`). Ids in the ref are encoded: only letters, digits, `_` and `-` stay, the rest becomes `%XX`.

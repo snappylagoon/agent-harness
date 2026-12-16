@@ -14,6 +14,7 @@ const DESTRUCTIVE: readonly (readonly [string, readonly string[], string])[] = [
   ["memory tombstones lift", ["memory", "tombstones", "lift", "tmb_1"], "memory.admin.tombstones.lift"],
   ["memory labels rm", ["memory", "labels", "rm", "lbl_1", "--strip"], "memory.labels.delete"],
   ["tool-groups rm", ["tool-groups", "rm", "browsing"], "tool_groups.delete"],
+  ["browser-profiles delete", ["browser-profiles", "delete", "allowlist"], "browser_profiles.delete"],
 ];
 
 describe("destructive commands ask first", () => {

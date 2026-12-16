@@ -7,6 +7,7 @@ import {
   addWorktree,
   linkFolder,
   linkTarget,
+  externalWorktrees,
   listWorktrees,
   normalizePath,
   parseWorktreeList,
@@ -70,10 +71,42 @@ describe("parseWorktreeList", () => {
     expect(parseWorktreeList(text).map((entry) => [entry.path, entry.branch])).toEqual(expected);
   });
 
+  const flags: readonly [string, string, [string, string | null, boolean, boolean, boolean, boolean]][]= [
+    ["main, linked branch", "worktree /r\nHEAD a\nbranch refs/heads/main\n\nworktree /w\nHEAD b\nbranch refs/heads/x\n", ["/w", "x", false, false, false, false]],
+    ["locked, no reason", "worktree /w\nHEAD b\nbranch refs/heads/x\nlocked\n", ["/w", "x", true, false, false, false]],
+    ["locked with a reason", "worktree /w\nHEAD b\nbranch refs/heads/x\nlocked in use\n", ["/w", "x", true, false, false, false]],
+    ["detached", "worktree /w\nHEAD b\ndetached\n", ["/w", null, false, true, false, false]],
+    ["path with spaces", "worktree /a b/w c\nHEAD b\nbranch refs/heads/x\n", ["/a b/w c", "x", false, false, false, false]],
+    ["Windows path with spaces", "worktree C:/x y/z\nHEAD b\nprunable gone\n", ["C:/x y/z", null, false, false, true, false]],
+    ["bare", "worktree /r.git\nbare\n", ["/r.git", null, false, false, false, true]],
+  ];
+  test.each(flags)("flags: %s", (_name, text, [path, branch, locked, detached, prunable, bare]) => {
+    const last = parseWorktreeList(text).at(-1);
+    expect([last?.path, last?.branch, last?.locked, last?.detached, last?.prunable, last?.bare]).toEqual([path, branch, locked, detached, prunable, bare]);
+  });
+
   test("the branch map leaves out entries with no branch", () => {
     const entries = parseWorktreeList("worktree /a\nbranch refs/heads/m\n\nworktree /b\ndetached\n");
     expect(worktreesByBranch(entries)).toEqual({ m: "/a" });
     expect(entries[1]?.detached).toBe(true);
+  });
+});
+
+describe("externalWorktrees", () => {
+  const list = (...paths: string[]) => paths.map((path, index) => ({ path, branch: "b" + index, head: "h", bare: false, detached: false, prunable: false, locked: false }));
+  const cases: readonly [string, string[], string, string, string[]][] = [
+    ["the main checkout is dropped", ["/r", "/o"], "/r", "/p/workspaces", ["/o"]],
+    ["a managed worktree is dropped", ["/r", "/p/workspaces/t/a", "/o"], "/r", "/p/workspaces", ["/o"]],
+    ["a drive-letter path is compared in lower case", ["C:/R", "c:/Proj/Workspaces/T/a", "D:/o"], "c:/r", "C:/proj/workspaces", ["D:/o"]],
+    ["a sibling with the same prefix is kept", ["/r", "/p/workspaces-x/a"], "/r", "/p/workspaces", ["/p/workspaces-x/a"]],
+  ];
+  test.each(cases)("%s", (_name, paths, mainPath, managedRoot, kept) => {
+    expect(externalWorktrees(list(...paths), { mainPath, managedRoot }).map((entry) => entry.path)).toEqual(kept);
+  });
+
+  test("a bare entry is dropped", () => {
+    const entries = [...list("/r", "/b"), { ...list("/c")[0]!, bare: true }];
+    expect(externalWorktrees(entries, { mainPath: "/r", managedRoot: "/p/workspaces" }).map((entry) => entry.path)).toEqual(["/b"]);
   });
 });
 

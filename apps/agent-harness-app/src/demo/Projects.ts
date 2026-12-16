@@ -444,7 +444,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         sessions: demoBusy(one.name) ? ["demo-session"] : [],
         phase: demoPhase(one.name),
       }));
-      return { items, nextCursor: null };
+      return { items, nextCursor: null, external: [], warnings: [] };
     },
     // the git state of the fake worktrees: clean, level with the base, always live (`refresh` changes nothing in a world with no git)
     "projects.workspaces.status": (params) => {

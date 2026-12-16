@@ -8,8 +8,12 @@ export interface LocalTranscriberPort {
 }
 
 export type LocalTranscriberOptions = {
-  /** The local speech-to-text engine. Given from code, never from a file. */
-  readonly transcriber: LocalTranscriberPort;
+  /**
+   * The local speech-to-text engine, as a function that returns it. Given from code, never from a file. It is a function because the plugin loader
+   * (the path of the compiled app, where modules come from the module map) copies option values: a class instance would arrive as a plain object
+   * without its methods (`availability is not a function`); a function is kept.
+   */
+  readonly source: () => LocalTranscriberPort;
 };
 
 /**
@@ -37,6 +41,6 @@ export class LocalTranscriberService extends Service implements LocalTranscriber
 export default definePlugin<LocalTranscriberOptions>({
   name: "localTranscriber",
   apply(ctx, options) {
-    new LocalTranscriberService(ctx, options.transcriber);
+    new LocalTranscriberService(ctx, options.source());
   },
 });

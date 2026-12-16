@@ -13,6 +13,7 @@
  */
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { HookDispatcher } from "@agent-harness/agent";
@@ -20,12 +21,15 @@ import { AiErrorCode, ProjectRepoKind, systemClock, TaskFolderPhase } from "@age
 import type { AiCaller, Clock, LineageKind, LineageOrigin } from "@agent-harness/core";
 import {
   addWorktree,
+  atRiskFiles,
   BaseMissingError,
   copyWorktreeInclude,
   KeyedLock,
   linkFolder,
   linkSharedDirectories,
   listWorktrees,
+  preserveDetachedHead,
+  protectedPathReason,
   removeWorktree,
   WORKTREE_PATH_LIMIT_WINDOWS,
   runGit,
@@ -80,6 +84,12 @@ export type ProjectWorkspaceServiceOptions = {
   readonly platform?: NodeJS.Platform;
   /** A synchronous wait for the remove retry; default a real wait. */
   readonly sleep?: (ms: number) => void;
+  /** The time limit of the at-risk file scan of one repo on remove, in ms; default 8000. */
+  readonly atRiskDeadlineMs?: number;
+  /** The clock of that scan, in ms; default `Date.now`. */
+  readonly atRiskNow?: () => number;
+  /** The home folder that is never removed; default the one of the user. */
+  readonly home?: string;
   /** The hook dispatcher for `worktree_create` and `worktree_remove`; none: no event. */
   readonly hooks?: HookDispatcher | null;
   readonly hookRunner?: IWorktreeHookRunner | null;
@@ -400,6 +410,7 @@ export class ProjectWorkspaceService {
   }
 
   private async removeGuarded(project: Project, folder: string, root: string, repos: readonly ProjectRepo[], state: WorkspaceState, options: { readonly force?: boolean }): Promise<void> {
+    this.refuseProtected(root, repos);
     if (state.sessions.length > 0) {
       throw new SessionConflict(AiErrorCode.WorktreeInUse, `a session works in task folder '${folder}': close it first`);
     }
@@ -410,12 +421,17 @@ export class ProjectWorkspaceService {
       if (state.unmerged) {
         throw new SessionConflict(AiErrorCode.WorktreeUnmerged, `task folder '${folder}' has commits that are not merged or pushed`);
       }
+      this.refuseAtRisk(folder, root, repos);
     }
     for (const repo of repos) {
       const dest = join(root, repo.name);
       if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
         const branch = state.repos.find((one) => one.name === repo.name)?.branch ?? null;
-        await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git, { platform: this.platform, sleep: this.options.sleep }));
+        // a detached HEAD keeps its commits as the branch preserved/<folder>, even with force
+        await this.withRepo(repo, () => {
+          preserveDetachedHead(this.gitRoot(repo), dest, folder, this.git);
+          return removeWorktree(this.gitRoot(repo), dest, true, this.git, { platform: this.platform, sleep: this.options.sleep });
+        });
         this.emit("remove", project, repo, branch, dest);
       } else {
         unlinkFolder(dest);
@@ -428,6 +444,49 @@ export class ProjectWorkspaceService {
   }
 
   // ---- internals ----
+
+  /** Throws `protected_path` when the task folder or one of its worktrees must never be removed. It holds with `force`. */
+  private refuseProtected(root: string, repos: readonly ProjectRepo[]): void {
+    const repoPaths = repos.map((repo) => this.gitRoot(repo));
+    const home = this.options.home ?? homedir();
+    const worktreesOf = (repo: ProjectRepo): string[] => {
+      try {
+        return listWorktrees(this.gitRoot(repo), this.git).map((entry) => entry.path);
+      } catch {
+        return [];
+      }
+    };
+    const check = (path: string, otherWorktrees: readonly string[]): void => {
+      const reason = protectedPathReason(path, { repoPaths, home, otherWorktrees, platform: this.platform });
+      if (reason !== null) throw new SessionRefused(AiErrorCode.ProtectedPath, `'${path}' is protected (${reason}) and is never removed`, { path, reason });
+    };
+    // the worktrees inside the task folder are its own: only the others can make it protected
+    const rootKey = resolve(root).toLowerCase();
+    const all = repos.flatMap((repo) => (repo.kind === ProjectRepoKind.Git ? worktreesOf(repo) : []));
+    check(root, all.filter((path) => !resolve(path).toLowerCase().startsWith(rootKey)));
+    for (const repo of repos) {
+      const dest = join(root, repo.name);
+      if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
+        check(dest, worktreesOf(repo).filter((path) => resolve(path).toLowerCase() !== resolve(dest).toLowerCase()));
+      }
+    }
+  }
+
+  /** Throws `worktree_at_risk` when a worktree holds ignored files the main checkout has no identical copy of. */
+  private refuseAtRisk(folder: string, root: string, repos: readonly ProjectRepo[]): void {
+    const atRisk: { repo: string; files: string[] }[] = [];
+    let complete = true;
+    for (const repo of repos) {
+      const dest = join(root, repo.name);
+      if (repo.kind !== ProjectRepoKind.Git || !existsSync(dest) || lstatSync(dest).isSymbolicLink()) continue;
+      const found = atRiskFiles(dest, this.gitRoot(repo), { git: this.git, deadlineMs: this.options.atRiskDeadlineMs, now: this.options.atRiskNow });
+      if (!found.complete) complete = false;
+      if (found.files.length > 0) atRisk.push({ repo: repo.name, files: found.files });
+    }
+    if (atRisk.length === 0) return;
+    const listed = atRisk.map((one) => `${one.repo}: ${one.files.slice(0, 5).join(", ")}${one.files.length > 5 ? ", ..." : ""}`).join("; ");
+    throw new SessionConflict(AiErrorCode.WorktreeAtRisk, `task folder '${folder}' has ignored files the main checkout has no copy of (${listed}${complete ? "" : "; the list may be incomplete"}): remove it with force to drop them`, { atRisk, complete });
+  }
 
   private folderOf(project: Project, name: string): string {
     const root = resolve(join(project.rootPath, "workspaces", name));

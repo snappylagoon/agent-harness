@@ -53671,7 +53671,7 @@
     "/api/v1/harness/projects/{project_id}/workspaces/{name}": {
       "delete": {
         "operationId": "projects_workspaces_remove",
-        "summary": "Remove a task folder and its worktrees; a dirty folder or an unmerged branch is refused unless forced, and a folder a live session works in is always refused",
+        "summary": "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused",
         "tags": [
           "projects"
         ],
@@ -53795,7 +53795,7 @@
             ]
           },
           "409": {
-            "description": "Error: worktree_dirty, worktree_in_use, worktree_unmerged",
+            "description": "Error: worktree_at_risk, worktree_dirty, worktree_in_use, worktree_unmerged",
             "content": {
               "application/json": {
                 "schema": {
@@ -53804,13 +53804,14 @@
               }
             },
             "x-error-codes": [
+              "worktree_at_risk",
               "worktree_dirty",
               "worktree_in_use",
               "worktree_unmerged"
             ]
           },
           "422": {
-            "description": "Error: workspace_name_invalid",
+            "description": "Error: protected_path, workspace_name_invalid",
             "content": {
               "application/json": {
                 "schema": {
@@ -53819,6 +53820,7 @@
               }
             },
             "x-error-codes": [
+              "protected_path",
               "workspace_name_invalid"
             ]
           },
@@ -58089,6 +58091,7 @@
           "prompt_invalid",
           "prompt_not_found",
           "prompts_not_configured",
+          "protected_path",
           "protocol_version_unsupported",
           "provider_disabled",
           "queue_full",
@@ -58125,7 +58128,6 @@
           "skill_not_found",
           "state_not_settable",
           "task_folder_missing",
-          "task_folder_writer_busy",
           "tenant_required",
           "terminal_cwd_invalid",
           "terminal_input_too_large",
@@ -58183,6 +58185,7 @@
           "workspace_folder_not_found",
           "workspace_folders_not_configured",
           "workspace_name_invalid",
+          "worktree_at_risk",
           "worktree_dirty",
           "worktree_hook_refused",
           "worktree_in_use",

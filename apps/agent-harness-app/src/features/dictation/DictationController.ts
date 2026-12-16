@@ -4,7 +4,9 @@
 //
 // One host session per run. The host echoes the run given to `speech.start` on every event and requires it on `speech.audio` and `speech.stop`,
 // so the session keeps that run (`hostRun`); a Retry opens a new reducer run but talks to the same host session.
-import { AiErrorCode, SpeechEventKind, ignoreUnknown } from "@agent-harness/core";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { SpeechEventKind } from "@agent-harness/core/Speech";
+import { ignoreUnknown } from "@agent-harness/protocol/Never";
 
 import type { AudioSource, AudioSourceError, Unsubscribe } from "./AudioSource";
 import { AudioSourceErrorKind } from "./AudioSource";
@@ -99,6 +101,8 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
   const timers = deps.timers ?? defaultTimers;
   const listeners = new Set<() => void>();
   let state: DictationState = initialDictation;
+  // Fresh read after an await: dispatch() reassigns `state` while a start is suspended, which control-flow narrowing cannot see.
+  const phaseNow = (): DictationState["phase"] => state.phase;
   let level = 0;
   let view: DictationView | null = null;
   let session: HostSession | null = null;
@@ -311,7 +315,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       await prepareFailed(run, code === AiErrorCode.SpeechModelMissing ? K.ModelMissing : K.EngineFailed);
       return;
     }
-    if (state.phase === DictationPhase.Stopping) {
+    if (phaseNow() === DictationPhase.Stopping) {
       await finishStop(s);
       return;
     }
@@ -336,7 +340,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       return;
     }
     if (disposed || runOf(state) !== run) return;
-    if (state.phase === DictationPhase.Stopping) {
+    if (phaseNow() === DictationPhase.Stopping) {
       await stopSource();
       await finishStop(s);
       return;

@@ -10,6 +10,7 @@
     "./ModelSelection": "./src/ModelSelection.ts",
     "./BrowserInput": "./src/BrowserInput.ts",
     "./ErrorCodes": "./src/ErrorCodes.ts",
+    "./Speech": "./src/Speech.ts",
     "./*": {
       "repo": "./src/*.ts"
     }

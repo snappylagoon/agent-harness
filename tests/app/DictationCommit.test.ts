@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import { mapCaret, resolveTranscriptCommit, type DraftEdit } from "@agent-harness/app/features/dictation/Commit";
+import { mapCaret, resolveTranscriptCommit, type DraftEdit, type TranscriptCommit } from "@agent-harness/app/features/dictation/Commit";
 
-const insert = (draft: string, caret: number) => ({ kind: "insert", draft, caret });
+const insert = (draft: string, caret: number): TranscriptCommit => ({ kind: "insert", draft, caret });
 
 test.each<[string, string, number, DraftEdit[], string, string, number]>([
   ["caret in the middle", "hello world", 5, [], "big", "hello big world", 9],
@@ -28,7 +28,7 @@ test.each<[string, string, number, DraftEdit[], string, string, number]>([
   expect(resolveTranscriptCommit({ draft, caret, edits, text, sessionChanged: false })).toEqual(insert(expectedDraft, expectedCaret));
 });
 
-test.each([
+test.each<[string, string, string, boolean, TranscriptCommit]>([
   ["empty text", "abc", "", false, { kind: "noop" }],
   ["whitespace-only text", "abc", " \n\t ", true, { kind: "noop" }],
   ["session changed", "abc", " hi ", true, { kind: "clipboard", text: "hi" }],

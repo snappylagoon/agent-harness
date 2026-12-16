@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { AudioSourceErrorKind, AudioSourceKind } from "@agent-harness/app/features/dictation/AudioSource";
 import { createFakeAudioSource } from "@agent-harness/app/features/dictation/FakeAudioSource";
-import { decideDictationCapability, defaultWebMediaReliable, permissionGuidanceFor, type DictationFacts } from "@agent-harness/app/features/dictation/Capability";
+import { decideDictationCapability, defaultWebMediaReliable, permissionGuidanceFor, type DictationCapability, type DictationFacts } from "@agent-harness/app/features/dictation/Capability";
 
 const good: DictationFacts = {
   os: "windows",
@@ -13,9 +13,9 @@ const good: DictationFacts = {
   hasNativeCapture: true,
   hasEngineArtifact: true,
 };
-const unavailable = (reason: string) => ({ kind: "unavailable", reason });
+const unavailable = (reason: string) => ({ kind: "unavailable", reason }) as DictationCapability;
 
-test.each<[string, Partial<DictationFacts>, object]>([
+test.each<[string, Partial<DictationFacts>, DictationCapability]>([
   ["windows x64 prefers web", {}, { kind: "web" }],
   ["windows arm64 prefers web", { arch: "arm64" }, { kind: "web" }],
   ["macos arm64 prefers web", { os: "macos", arch: "arm64" }, { kind: "web" }],

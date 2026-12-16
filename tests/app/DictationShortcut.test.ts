@@ -11,7 +11,7 @@ const toggled: ShortcutState = { mode: M.Toggled };
 const releasing: ShortcutState = { mode: M.Releasing };
 
 describe("the chosen behaviour decides what a release does", () => {
-  test.each<[string, typeof B[keyof typeof B], number, ShortcutState, string]>([
+  test.each<[string, typeof B[keyof typeof B], number, ShortcutState, E]>([
     ["auto: a tap toggles", B.Auto, 10, toggled, E.None],
     ["auto: a hold stops", B.Auto, PUSH_TO_TALK_HOLD_MS, initialShortcut, E.Stop],
     ["toggle: a hold still toggles", B.Toggle, PUSH_TO_TALK_HOLD_MS * 10, toggled, E.None],
@@ -23,7 +23,7 @@ describe("the chosen behaviour decides what a release does", () => {
 });
 
 describe("transition table", () => {
-  test.each<[string, ShortcutState, ShortcutEvent, ShortcutState, string]>([
+  test.each<[string, ShortcutState, ShortcutEvent, ShortcutState, E]>([
     ["Idle+Down starts", initialShortcut, down(1000), pressed, E.Start],
     ["Pressed+Up after the hold is push to talk", pressed, up(1000 + PUSH_TO_TALK_HOLD_MS), initialShortcut, E.Stop],
     ["Pressed+Up just before the hold is a tap", pressed, up(1000 + PUSH_TO_TALK_HOLD_MS - 1), toggled, E.None],

@@ -1,4 +1,4 @@
-import { SpeechEventKind, SpeechModelState } from "@agent-harness/core";
+import { SpeechEventKind, SpeechModelState } from "@agent-harness/core/Speech";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 

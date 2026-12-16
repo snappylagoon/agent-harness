@@ -22,6 +22,7 @@ const REPOSITORIES = {
   documentVersions: { append: true, latest: true, get: true, list: true, keys: true, purgeContent: true, prune: true, putBlob: true, getBlobs: true },
   memoryLabels: { list: true, get: true, getById: true, add: true, ensure: true, save: true, delete: true },
   toolGroups: { list: true, get: true, getByName: true, put: true, delete: true },
+  browserProfiles: { list: true, get: true, getByName: true, put: true, delete: true },
   sessions: { get: true, holdKeys: true, list: true, countOfType: true, childrenOfMany: true, childrenOf: true, byIds: true, childCounts: true, byKey: true, addOnce: true, add: true, save: true, move: true, setTitle: true, teamsOf: true, fillTeam: true, delete: true },
   timelines: { get: true, ofSession: true, add: true, append: true, head: true, turnCount: true, copyMembership: true },
   turns: { usage: true, usageOfSessions: true, get: true, byExternalRef: true, add: true, save: true, move: true, touch: true, stateOf: true, holderOf: true, claim: true, claimNext: true, current: true, resolve: true, cancelWaiting: true, awaitingDue: true, cancelPending: true, markCancel: true, liveness: true, reload: true, stale: true, activeByState: true, usageReport: true, waiting: true, inFlight: true, onTimelines: true, onTimeline: true, onTimelinePage: true, tailOfTimeline: true },

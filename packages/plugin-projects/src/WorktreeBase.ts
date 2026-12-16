@@ -35,7 +35,7 @@ function commitOf(repoPath: string, ref: string, git: GitRunner): string | null 
  * as given. Any other name is looked up qualified, in this order: branch, remote branch, tag. A short hex name is never looked up
  * bare, so a tag or branch named like a commit id cannot hijack another commit.
  */
-function resolveRef(repoPath: string, ref: string, git: GitRunner): string | null {
+export function resolveRef(repoPath: string, ref: string, git: GitRunner): string | null {
   if (FULL_COMMIT_ID.test(ref) || ref === "HEAD" || ref.startsWith("refs/")) return commitOf(repoPath, ref, git);
   for (const prefix of ["refs/heads/", "refs/remotes/", "refs/tags/"]) {
     const commit = commitOf(repoPath, `${prefix}${ref}`, git);

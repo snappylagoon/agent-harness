@@ -111,18 +111,24 @@ Options are `baseUrl`, `token` (a string or a function called for every request)
 | `images.jobs.create`, `.get`, `.wait` | `POST images/jobs`, `GET images/jobs/{id}` |
 | `videos.create`, `.get`, `.wait`, `.content`, `.models` | `POST videos`, `GET videos/{id}`, `GET videos/{id}/content`, `GET videos/models` |
 | `speech.create`, `.models` | `POST audio/speech` (bytes), `GET audio/speech/models` |
-| `transcriptions.create`, `.models` | `POST audio/transcriptions`, `GET audio/transcriptions/models` |
+| `transcriptions.create`, `.models` | `POST audio/transcriptions` (JSON, or multipart for an upload), `GET audio/transcriptions/models` |
 | `models.list({ outputModalities })`, `models.endpoints(author, slug)` | `GET models?output_modalities=`, `GET models/{author}/{slug}/endpoints` | Each model reports `decision` (`native`, `structured`, `plain` or `none`): read it, never recompute it.
 | `capabilities.get` | `GET capabilities` |
 | `generation.get(id)`, `generation.content(id)` | `GET generation?id=`, `GET generation/content?id=` |
 
 **Results.** Every call resolves to `{ data, generationId, requestId }`: the parsed body, the `X-Generation-Id` header (read the record back with `generation.get`) and the `X-Request-Id` header, each null when absent. Bytes (`speech.create`, `videos.content`) are `data: { bytes, contentType }`.
 
+**Uploads.** `transcriptions.create` takes the loose JSON request (`{ model, ... }`, sent as JSON) or a `TranscriptionUpload`: `{ model, file, filename?, contentType?, ...fields }`, where `file` is a `Blob`, `Uint8Array` or `ArrayBuffer`. An upload goes as `multipart/form-data`: the `file` part (named `filename`, default `audio`), `model`, and every other field as text (numbers and booleans as strings, an array as repeated `name[]` parts, an object such as `provider` as a JSON string). The client does not set `Content-Type`: `fetch` adds it with the boundary. The server refuses a file over its upload limit with 413.
+
 **Streaming.** `stream()` sends `stream: true` and resolves, once the headers are in, to an async iterable of the parsed `data:` frames (comment lines are skipped, `[DONE]` ends it) with `generationId` and `requestId` on it. A failure after the stream began arrives as one more chunk of the spec's error shape; leaving the loop or the `signal` closes the connection.
 
 **Polling.** `images.jobs.wait` and `videos.wait` call `GET` every `intervalMs` (2000) until `status` is `completed`, `succeeded`, `failed`, `cancelled`, `expired` or `error`, and resolve with the last answer (a failed job resolves: read `status`). After `timeoutMs` (600000) they throw `poll_timeout`; the `signal` aborts the sleep and the request (`aborted`).
 
 **Errors.** A non-2xx answer throws `AgentError` from OpenRouter's envelope `{ error: { code, message, metadata } }`: `code` is `metadata.reason` when present (a reserved kind answers `501` with `kind_not_implemented`), else `metadata.error_type` (such as `rate_limit_exceeded`), else the status; `status`, `message`, `details` (the metadata) and `requestId` are set. The client codes (`network_error`, `aborted`, `bad_response`, `unsupported`) are the same as `createClient`'s, plus `poll_timeout`.
+
+## Speech (dictation)
+
+The generic client carries the speech methods too (`sdk.speech.*`, from the protocol registry): `status`, `download`, `downloadCancel`, `consent`, `start`, `audio`, `stop` and `follow`. `audio` is a socket-only request: one call per 100 ms frame of PCM16 audio, base64 in `pcmB64`. `follow` is an `EventStream`; every event carries `run`, so an event of an old run is easy to drop. The coded refusals are `speech_consent_required` (a remote model without consent), `speech_not_available` and `speech_model_missing`. The routes, scopes and events are in [API_SERVER.md](API_SERVER.md), section "Speech".
 
 ## Without a network
 

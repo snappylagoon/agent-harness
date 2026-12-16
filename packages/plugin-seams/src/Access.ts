@@ -7,7 +7,9 @@ import { liveTenant } from "./Tenant";
 
 export type AccessOptions = {
   /** Who may view, run and administer a session. A function-valued object: given from code, never from a file. */
-  readonly policy: IAccessPolicy;
+  readonly policy?: IAccessPolicy;
+  /** The policy as a function that returns it. The form the host uses: the plugin loader of the compiled app copies option values, so an instance would arrive without its methods. */
+  readonly source?: () => IAccessPolicy;
 };
 
 /** The `access` seam. */
@@ -44,6 +46,10 @@ export function liveAccess(ctx: Context): IAccessPolicy {
 export default definePlugin<AccessOptions>({
   name: "access",
   apply(ctx, options) {
-    new AccessService(ctx, options.policy);
+    const policy = options.source?.() ?? options.policy;
+    if (policy === undefined) {
+      throw new Error("the access seam needs a `policy` (or a `source` that returns one)");
+    }
+    new AccessService(ctx, policy);
   },
 });

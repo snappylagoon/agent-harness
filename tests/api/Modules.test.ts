@@ -24,6 +24,16 @@ describe("the module map of a compiled program", () => {
     expect(seams.filter((name) => BUNDLED_MODULES[`@agent-harness/plugin-seams/${name}`] === undefined)).toEqual([]);
   });
 
+  test("holds every seam module the package ships, and the auth and secrets modules the host mounts by name (the regex above skips them)", () => {
+    const exportsOf = (pkg: string): string[] => Object.keys((JSON.parse(readFileSync(join(import.meta.dir, `../../packages/${pkg}/package.json`), "utf8")) as { exports: Record<string, unknown> }).exports);
+    const seamModules = exportsOf("plugin-seams").filter((key) => /^\.\/[A-Z]\w*$/.test(key)).map((key) => `@agent-harness/plugin-seams/${key.slice(2)}`);
+    expect(seamModules.length).toBeGreaterThan(5);
+    expect([...seamModules, "@agent-harness/plugin-auth/Auth", "@agent-harness/plugin-secrets"].filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
+    const host = readFileSync(join(import.meta.dir, "../../packages/host/src/Host.ts"), "utf8");
+    expect(host).toContain('const AUTH_PLUGINS = "@agent-harness/plugin-auth";');
+    expect([...host.matchAll(/this\.seam\("\w+", "(@[^"]+)"/g)].map((match) => match[1]!).filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);
+  });
+
   test("holds every module of config/plugins.desktop.yaml too (the desktop app's engine: the catalogue and Bedrock)", () => {
     const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.desktop.yaml"), "utf8")) as { plugins: Row[] }).plugins;
     expect(desktop.map((row) => row.module).filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);

@@ -49,7 +49,12 @@ export type FilesOptions = z.input<typeof FilesOptionsSchema>;
  * What the plugin takes: a row's options, or (from the host's `files` option) a store that is already built, bare or as `{ store }`.
  * A store that is an instance of a class cannot travel as a row's options (the kernel takes plain records), so the host wraps it in `{ store }`.
  */
-export type FilesPluginOptions = FilesOptions | IFileStore | { readonly store: IFileStore };
+export type FilesPluginOptions = FilesOptions | IFileStore | { readonly store: IFileStore } | { readonly source: () => IFileStore };
+
+/** A function that returns the store: the form that survives the plugin loader of the compiled app (it copies option values, so an instance loses its methods). */
+function isSourced(options: FilesPluginOptions): options is { readonly source: () => IFileStore } {
+  return typeof (options as { source?: unknown }).source === "function";
+}
 
 function isStore(options: FilesPluginOptions): options is IFileStore {
   return typeof (options as Partial<IFileStore>).put === "function";
@@ -102,6 +107,9 @@ export function buildFileStore(
   env: NodeJS.ProcessEnv = process.env,
   secrets: FilesSecrets = { store: () => envOnlyStore(env), redactor: () => null, tenant: () => "default" },
 ): { readonly store: IFileStore; readonly missingEnv: readonly string[] } {
+  if (isSourced(options)) {
+    return { store: options.source(), missingEnv: [] };
+  }
   if (isStore(options)) {
     return { store: options, missingEnv: [] };
   }

@@ -26,7 +26,7 @@ import { SessionConflict, SessionNotFound } from "@agent-harness/sessions/servic
 
 import type { IHost } from "../Host";
 import type { SnapshotChange, SnapshotStatus } from "../Snapshots";
-import { endedPairs, shown } from "./TurnCheckpoints";
+import { endedPairs, repoLabelledPath } from "./TurnCheckpoints";
 
 export const RestoreState = {
   Asked: "asked",
@@ -129,7 +129,7 @@ export async function restoreTurns(host: TurnRestoreHost, input: TurnRestoreInpu
   for (const plan of plans) {
     const checked = restoreFromCheckpoint({ ...options(plan), dryRun: true });
     if ("conflicts" in checked) {
-      found.push(...checked.conflicts.map((path) => shown(input.repos, plan.repo, path)));
+      found.push(...checked.conflicts.map((path) => repoLabelledPath(input.repos, plan.repo, path)));
     }
   }
   state = restoreNext(state, found.length > 0 ? RestoreEvent.Conflicts : RestoreEvent.Clean);
@@ -141,9 +141,9 @@ export async function restoreTurns(host: TurnRestoreHost, input: TurnRestoreInpu
     const done = restoreFromCheckpoint(options(plan));
     if ("conflicts" in done) {
       state = restoreNext(state, RestoreEvent.Conflicts);
-      throw conflict(`${done.conflicts.length} file(s) changed in ${basename(plan.repo)} while the undo ran`, done.conflicts.map((path) => shown(input.repos, plan.repo, path)));
+      throw conflict(`${done.conflicts.length} file(s) changed in ${basename(plan.repo)} while the undo ran`, done.conflicts.map((path) => repoLabelledPath(input.repos, plan.repo, path)));
     }
-    undone.push(...done.restored.map((file) => ({ path: shown(input.repos, plan.repo, file.path), status: STATUS[file.status] ?? "modified" })));
+    undone.push(...done.restored.map((file) => ({ path: repoLabelledPath(input.repos, plan.repo, file.path), status: STATUS[file.status] ?? "modified" })));
   }
   state = restoreNext(state, RestoreEvent.Written);
   return undone;

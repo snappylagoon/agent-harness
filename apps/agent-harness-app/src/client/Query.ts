@@ -56,6 +56,8 @@ export const keys = {
     list: (filter: { readonly search?: string; readonly project?: string } = {}) => ["sessions", "list", filter] as const,
     /** Every archived (closed) session with the project each is bound to: the Archived page of the Sessions settings. */
     archived: ["sessions", "archived"] as const,
+    /** The attention tier of each session of a project (`sessions.attention`), for the sidebar's Smart sort; under `sessions`, so a turn or an approval event refreshes it. */
+    attention: (project: string) => ["sessions", "attention", project] as const,
     get: (sessionId: string) => ["sessions", "get", sessionId] as const,
     root: (sessionId: string | null) => ["sessions", "root", sessionId] as const,
     /** A session's own settings layer and what it runs with (`sessions.settings.get`). */

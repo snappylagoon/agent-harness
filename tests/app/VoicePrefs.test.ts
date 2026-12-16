@@ -29,6 +29,8 @@ describe("reading", () => {
     ["an unknown shortcut mode", { shortcutMode: "shout" }, { shortcutMode: ShortcutBehaviour.Auto }],
     ["an empty device", { deviceId: "" }, { deviceId: null }],
     ["a device that is not text", { deviceId: 7 }, { deviceId: null }],
+    ["an empty model", { model: "" }, { model: DEFAULT_VOICE_PREFS.model }],
+    ["a model address", { model: "openai:whisper-1" }, { model: "openai:whisper-1" }],
     ["valid values", { language: "pt", deviceId: "mic-1", shortcutMode: ShortcutBehaviour.PushToTalk }, { language: "pt", deviceId: "mic-1", shortcutMode: ShortcutBehaviour.PushToTalk }],
   ])("%s", (_name, stored, expected) => {
     expect(readVoicePrefs(memory(JSON.stringify(stored)))).toMatchObject(expected);
@@ -51,7 +53,7 @@ describe("writing", () => {
   test("a change keeps the other fields", () => {
     const store = memory();
     setVoicePrefs({ language: "fr" }, store);
-    expect(setVoicePrefs({ deviceId: "mic-2" }, store)).toEqual({ language: "fr", deviceId: "mic-2", shortcutMode: ShortcutBehaviour.Auto });
+    expect(setVoicePrefs({ deviceId: "mic-2" }, store)).toEqual({ ...DEFAULT_VOICE_PREFS, language: "fr", deviceId: "mic-2" });
   });
 
   test("a store that refuses still holds the choice in memory", () => {

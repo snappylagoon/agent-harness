@@ -211,3 +211,31 @@ describe("demo missing task folder", () => {
     await expect(client.projects.workspaces.recreate({ projectId: project.id, name: "nope" })).rejects.toMatchObject({ code: "worktree_not_found" });
   });
 });
+
+describe("demo setup approval", () => {
+  const stateAfter = async (approve: string | null, command: string) => {
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [GIT] });
+    const repo = project.repos[0]!.name;
+    if (approve !== null) await client.projects.workspaces.setupApprove({ projectId: project.id, repo, command: approve });
+    return (await client.projects.workspaces.create({ projectId: project.id, name: "fix-1", setup: command })).repos[0]!.setup;
+  };
+
+  test.each([
+    { name: "approved first", approve: "bun install", command: "bun install", state: "approved" },
+    { name: "the same text with spaces around it", approve: "bun install", command: "  bun install  ", state: "approved" },
+    { name: "not approved", approve: null, command: "bun install", state: "needs_approval" },
+    { name: "changed text", approve: "bun install", command: "bun install --frozen", state: "needs_approval" },
+    { name: "empty command", approve: null, command: "   ", state: "refused" },
+  ])("$name gives $state", async ({ approve, command, state }) => {
+    expect((await stateAfter(approve, command)).state).toBe(state);
+  });
+
+  test("no setup gives none, and approving twice gives the same hash", async () => {
+    expect(await stateAfter(null, undefined as unknown as string)).toEqual({ state: "none", command: null, hash: null });
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [GIT] });
+    const first = await client.projects.workspaces.setupApprove({ projectId: project.id, repo: project.repos[0]!.name, command: "make" });
+    expect(await client.projects.workspaces.setupApprove({ projectId: project.id, repo: project.repos[0]!.name, command: "make" })).toEqual(first);
+  });
+});

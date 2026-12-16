@@ -11,9 +11,9 @@ const item = (name: string, phase: TaskFolderPhase = TaskFolderPhase.Ready, sess
   sessions,
   repos: [{ name: "api", branch: "feat", dirty: false }],
 });
-const status = (name: string, ahead: number | null, behind: number | null, dirty_count = 0): WorkspaceStatusItem => ({
+const status = (name: string, ahead: number | null, behind: number | null, dirtyCount = 0): WorkspaceStatusItem => ({
   name,
-  repos: [{ name: "api", dirty_count, ahead, behind }],
+  repos: [{ name: "api", dirtyCount, ahead, behind }],
 });
 
 test.each([

@@ -87,6 +87,9 @@ const keyOf = (path: string): string => path.replace(/[\\/]+$/, "").replace(/\\/
 /** The project script, and what the folders script needs: `ensure` (the project of a folder just given: the one it is in, else a new one) and `projectOf`. */
 export type DemoProjects = { script: Script; ensure(path: string): { id: string; kind: Kind } | undefined; projectOf(path: string): { id: string; kind: Kind } | undefined };
 
+const demoDirty = (name: string): boolean => name.startsWith("dirty-");
+const demoBusy = (name: string): boolean => name.startsWith("busy-");
+
 export function createProjects(context: DemoContext): DemoProjects {
   const projects: Stored[] = [];
   const people = new Map<string, Person[]>();
@@ -365,6 +368,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       touch(project);
       return { ...repo };
     },
+    // a demo folder named dirty-* has uncommitted changes and busy-* has a session: the Remove dialog can show both refusals
     // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
     "projects.workspaces.create": async (params) => {
       const { projectId, name, repos, branch, base, parent, origin, setup } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; setup?: string; sharedDirectories?: string[] };
@@ -413,10 +417,10 @@ export function createProjects(context: DemoContext): DemoProjects {
       const items = (workspaces.get(project.id) ?? []).map((one) => ({
         name: one.name,
         path: one.path,
-        repos: one.repos.map(({ name, kind, path, branch }) => ({ name, kind, path, branch, dirty: false, unmerged: false })),
-        dirty: false,
+        repos: one.repos.map(({ name, kind, path, branch }) => ({ name, kind, path, branch, dirty: demoDirty(one.name) && kind === "git", unmerged: false })),
+        dirty: demoDirty(one.name),
         unmerged: false,
-        sessions: [],
+        sessions: demoBusy(one.name) ? ["demo-session"] : [],
         phase: TaskFolderPhase.Ready,
       }));
       return { items, nextCursor: null };
@@ -441,11 +445,17 @@ export function createProjects(context: DemoContext): DemoProjects {
       return { items, nextCursor: null };
     },
     "projects.workspaces.remove": (params) => {
-      const { projectId, name } = params as { projectId: string; name: string };
+      const { projectId, name, force } = params as { projectId: string; name: string; force?: boolean };
       const project = find(projectId);
       const all = workspaces.get(projectId) ?? [];
       if (!all.some((one) => one.name === name)) {
         throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+      }
+      if (demoBusy(name)) {
+        throw fail(AiErrorCode.WorktreeInUse, `The task folder '${name}' is in use by a session`);
+      }
+      if (demoDirty(name) && force !== true) {
+        throw fail(AiErrorCode.WorktreeDirty, `The task folder '${name}' has uncommitted changes`);
       }
       workspaces.set(projectId, all.filter((one) => one.name !== name));
       vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);

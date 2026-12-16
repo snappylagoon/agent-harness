@@ -78,3 +78,8 @@ export { resolveTerminalCwd } from "./terminals/Cwd";
 export type { CwdDeps, TerminalCwd } from "./terminals/Cwd";
 export type { PtyDriver, PtyHandle, PtySpawn } from "./terminals/PtyDriver";
 export { selfEditJobStatus } from "./methods/SelfEdit";
+export { SpeechError } from "./speech/Engine";
+export type { EngineAvailability, EngineExit, SpeechEngine, SpeechEngineDriver } from "./speech/Engine";
+export { FakeEngine, FakeEngineDriver } from "./speech/FakeEngine";
+export type { FakeStep } from "./speech/FakeEngine";
+export { DriverTranscriber } from "./speech/DriverTranscriber";

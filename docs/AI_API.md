@@ -58,6 +58,8 @@ One row per entry of `KINDS`. A path in the table is the suffix under `/api/v1/a
 
 The provider `local` (protocol `transcribe_cpp`, plugin `plugin-providers/Local`) serves the model `whisper-tiny` as `local:whisper-tiny`, for `POST /api/v1/ai/audio/transcriptions` (multipart or JSON with inline audio) and `AiClient.transcribeWire`. It runs on this machine through the `LocalTranscriber` port that the host provides; it costs nothing (the answer carries `usage.cost` 0). The audio must be PCM16 mono 16 kHz WAV; any other audio is refused with `unsupported_audio_format`. `response_format` is `json` or `verbose_json`. When the host provides no engine, or the engine or its model is not ready, the call answers `speech_not_available` with the reason; an engine failure answers `speech_engine_failed`. The provider serves no chat.
 
+The engine is bundled with the app (a pinned package, run in a child process); only the model (`whisper-tiny`) is downloaded, once, with the person's consent. The API server builds both with `createLocalSpeech` (`docs/HOST.md`, seams) and gives them to the host as the `localTranscriber` option.
+
 ## Reserved kinds answer 501
 
 A kind with `implemented: false` is listed with its `blocker`, is never mounted, and its path (and anything below it) answers `501` with `metadata.reason` `kind_not_implemented` (`AiErrorCode.KindNotImplemented`) and `metadata.kind`: never `404`. The scope check comes first, so a caller with no token gets `401`. Adding a backend for a kind flips `implemented` and mounts the route in the same change, together with its schema, its test and this table.

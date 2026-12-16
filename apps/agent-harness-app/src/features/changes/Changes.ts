@@ -13,6 +13,9 @@ export type ChangedFile = TurnChanges["files"][number];
 export type DiffFile = Exclude<DiffResult, { off: string }>["files"][number];
 export type Hunk = DiffFile["hunks"][number];
 
+/** The words for an undo refused with `task_folder_required`: no file is put back; rewinding the conversation stays possible. */
+export const TASK_FOLDER_REQUIRED_TEXT = "Restoring files needs a task folder; this session works in a shared folder";
+
 /** The most file names the undo confirmation lists before it says "+N more". */
 export const UNDO_LIST_CAP = 8;
 
@@ -56,6 +59,9 @@ const asStrings = (value: unknown): string[] => (Array.isArray(value) ? value.fi
  * Null for any other error: the caller shows that error as it is.
  */
 export function conflictMessage(error: unknown): string | null {
+  if (isAgentError(error) && error.code === AiErrorCode.TaskFolderRequired) {
+    return TASK_FOLDER_REQUIRED_TEXT;
+  }
   if (!isAgentError(error) || error.code !== AiErrorCode.TurnChangesConflict) {
     return null;
   }

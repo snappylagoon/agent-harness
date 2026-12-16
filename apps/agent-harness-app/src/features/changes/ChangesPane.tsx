@@ -4,6 +4,8 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Button } from "@/components/ui/button";
 import { cn } from "cn";
 
+import { BranchPane } from "./BranchPane";
+import { ChangesMode } from "./BranchView";
 import { chipText, countsText, offMessage, statusLabel, undoConfirmText, undoFiles } from "./Changes";
 import type { ChangedFile, DiffFile, TurnChanges } from "./Changes";
 import { DiffView } from "./DiffView";
@@ -55,6 +57,7 @@ export function ChangesPane({ sessionId }: { sessionId: string | null }) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [asked, setAsked] = useState<Asked | null>(null);
   const [refusal, setRefusal] = useState("");
+  const [mode, setMode] = useState<ChangesMode>(ChangesMode.Turns);
   const root = useRef<HTMLDivElement>(null);
 
   // the chip of a turn card asks for its turn: scroll to it
@@ -133,12 +136,22 @@ export function ChangesPane({ sessionId }: { sessionId: string | null }) {
   const question = asked === null ? "" : undoConfirmText(undoFiles(changes.turns, asked.turnId, asked.after), asked.after);
   return (
     <div ref={root} data-slot="changes-pane" className="flex min-h-0 min-w-0 flex-1 flex-col overflow-auto">
+      <div role="group" aria-label="Changes view" data-slot="changes-mode" className="flex h-(--chrome-height) shrink-0 items-center gap-1 overflow-hidden whitespace-nowrap border-b px-2 [&_button]:h-(--chrome-control-height) [&_button]:shrink-0">
+        {[
+          [ChangesMode.Turns, "Turns"],
+          [ChangesMode.Branch, "Branch"],
+        ].map(([value, label]) => (
+          <Button key={value} type="button" size="xs" variant={mode === value ? "secondary" : "outline"} data-slot="changes-mode-option" data-mode={value} aria-pressed={mode === value} onClick={() => setMode(value as ChangesMode)}>
+            {label}
+          </Button>
+        ))}
+      </div>
       {refusal === "" ? null : (
         <p data-slot="changes-conflict" role="alert" className="border-b px-2 py-1 text-xs text-destructive">
           {refusal}
         </p>
       )}
-      {body}
+      {mode === ChangesMode.Branch && sessionId !== null ? <BranchPane key={sessionId} sessionId={sessionId} /> : body}
       <AlertDialog open={asked !== null} onOpenChange={(open) => (open ? undefined : setAsked(null))}>
         <AlertDialogContent>
           <AlertDialogHeader>

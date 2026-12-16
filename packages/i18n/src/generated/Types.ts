@@ -40,10 +40,13 @@ export interface MessageValues {
   "app.composer.cancelEditTip": {  };
   "app.composer.cancelSend": {  };
   "app.composer.commands": {  };
+  "app.composer.dictationBackpressure": {  };
   "app.composer.dictationCancel": {  };
   "app.composer.dictationCopied": {  };
   "app.composer.dictationCopyFailed": {  };
+  "app.composer.dictationDeviceLost": {  };
   "app.composer.dictationEngineFailed": {  };
+  "app.composer.dictationEngineStopped": {  };
   "app.composer.dictationInterrupted": {  };
   "app.composer.dictationLevel": {  };
   "app.composer.dictationMicDeniedLinux": {  };
@@ -53,6 +56,7 @@ export interface MessageValues {
   "app.composer.dictationNoSpeech": {  };
   "app.composer.dictationOpenSettings": {  };
   "app.composer.dictationPreparing": {  };
+  "app.composer.dictationRemoteFailed": {  };
   "app.composer.dictationRetry": {  };
   "app.composer.dictationSetupConsent": {  };
   "app.composer.dictationSetupDownloading": { "percent": string | number };

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SPEECH_MAX_FRAMES_IN_FLIGHT, SPEECH_SAMPLE_RATE, SpeechEventKind } from "@agent-harness/core/Speech";
+import { SPEECH_MAX_QUEUED_FRAMES, SPEECH_SAMPLE_RATE, SpeechEventKind } from "@agent-harness/core/Speech";
 import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { bytesToBase64, decodeWav } from "@agent-harness/core/Wav";
 import { createHost } from "@agent-harness/host";
@@ -152,16 +152,98 @@ describe("SpeechService", () => {
     expect(() => service.audio(frame(started.sessionId))).toThrow(expect.objectContaining({ code }));
   });
 
-  test("at most the in-flight limit of frames wait for the transcription", async () => {
-    const calls: unknown[] = [];
-    const service = new SpeechService({ transcribe: () => new Promise<string>(() => void calls.push(1)) });
-    const started = service.start({ run: 1 });
-    await feed(service, started, "SS......");
-    for (let seq = 8; seq < 8 + SPEECH_MAX_FRAMES_IN_FLIGHT - 1; seq += 1) {
-      service.audio({ sessionId: started.sessionId, run: 1, seq, pcmB64: quiet });
+  describe("the queue of accepted frames (the ack means queued, not processed)", () => {
+    /** A service whose first transcription waits: the frames after the closing one pile up in the queue. */
+    async function blocked() {
+      let release: () => void = () => undefined;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      const logs: string[] = [];
+      const service = new SpeechService({ transcribe: async () => (await gate, "kept"), log: (line) => logs.push(line) });
+      const started = service.start({ run: 1 });
+      await feed(service, started, "SS......");
+      const send = (seq: number) => service.audio({ sessionId: started.sessionId, run: 1, seq, pcmB64: quiet });
+      return { service, started, send, release, logs };
     }
-    expect(() => service.audio({ sessionId: started.sessionId, run: 1, seq: 7 + SPEECH_MAX_FRAMES_IN_FLIGHT, pcmB64: quiet })).toThrow(expect.objectContaining({ code: AiErrorCode.InvalidInput }));
-    service.close();
+
+    test.each([
+      { name: "well below the cap", extra: 3, refused: false },
+      { name: "one below the cap", extra: SPEECH_MAX_QUEUED_FRAMES - 2, refused: false },
+      { name: "at the cap", extra: SPEECH_MAX_QUEUED_FRAMES - 1, refused: true },
+    ])("$name", async ({ extra, refused }) => {
+      const { service, send, release } = await blocked();
+      // the closing frame of the phrase is in the transcription and counts as queued
+      for (let seq = 8; seq < 8 + extra; seq += 1) {
+        send(seq);
+      }
+      if (refused) {
+        expect(() => send(8 + extra)).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechBackpressure }));
+        // the refusal is not a failure and does not move the seq: the same frame is taken after a drain
+        expect(service.phase).toBe(SessionPhase.Listening);
+      } else {
+        expect(send(8 + extra).acceptedSeq).toBe(8 + extra);
+      }
+      release();
+      service.close();
+    });
+
+    test("the queue drains and the refused frame is then accepted with the same seq", async () => {
+      const { service, send, release, logs } = await blocked();
+      let seq = 8;
+      for (; service.queued < SPEECH_MAX_QUEUED_FRAMES; seq += 1) {
+        send(seq);
+      }
+      expect(() => send(seq)).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechBackpressure }));
+      expect(() => send(seq)).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechBackpressure }));
+      expect(logs.filter((line) => line.includes("queue full"))).toHaveLength(1);
+      release();
+      for (let guard = 0; guard < 100 && service.queued > 0; guard += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+      expect(service.queued).toBe(0);
+      expect(send(seq).acceptedSeq).toBe(seq);
+      service.close();
+    });
+
+    test("stop while frames are queued waits for them, then flushes and sends final", async () => {
+      const { service, started, send, release } = await blocked();
+      send(8);
+      send(9);
+      const stopping = service.stop({ ...started });
+      release();
+      await stopping;
+      expect((await collect(service, started.sessionId)).map((event) => event.kind)).toEqual([SpeechEventKind.Phrase, SpeechEventKind.Final, SpeechEventKind.Ended]);
+    });
+
+    test("cancel while frames are queued discards them: no phrase, only ended", async () => {
+      const { service, started, send, release } = await blocked();
+      send(8);
+      await service.stop({ ...started, cancel: true });
+      release();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect((await collect(service, started.sessionId)).map((event) => event.kind)).toEqual([SpeechEventKind.Ended]);
+      expect(service.queued).toBe(0);
+    });
+
+    test("a stale run is refused as unknown", async () => {
+      const { service, started, release } = await blocked();
+      expect(() => service.audio({ sessionId: started.sessionId, run: 99, seq: 8, pcmB64: quiet })).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechSessionNotFound }));
+      release();
+      service.close();
+    });
+  });
+
+  test("a failure is logged with its code, model, phase and times, and no text", async () => {
+    const logs: string[] = [];
+    let now = 1000;
+    const service = new SpeechService({ transcribe: async () => { now += 4000; throw new SpeechError(AiErrorCode.SpeechEngineFailed, "load failed"); }, log: (line) => logs.push(line), now: () => now });
+    const started = service.start({ run: 1, model: "local:parakeet-tdt-v3" });
+    await feed(service, started, "SS......");
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain("code=\"speech_engine_failed\"");
+    expect(logs[0]).toContain("phase=\"transcribe\"");
+    expect(logs[0]).toContain("model=\"local:parakeet-tdt-v3\"");
+    expect(logs[0]).toContain("first_call=true");
+    expect(logs[0]).toContain("call_ms=4000");
   });
 
   test("follow of an unknown session refuses at once", () => {

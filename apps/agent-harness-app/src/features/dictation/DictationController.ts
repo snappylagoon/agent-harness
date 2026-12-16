@@ -11,9 +11,10 @@ import { ignoreUnknown } from "@agent-harness/protocol/Never";
 import type { AudioSource, AudioSourceError, Unsubscribe } from "./AudioSource";
 import { AudioSourceErrorKind } from "./AudioSource";
 import {
-  canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason, DictationEventKind as K, DictationPhase, initialDictation, isBusy,
+  canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason, DictationEventKind as K, DictationPhase, HostFailure, initialDictation, isBusy,
   NO_SPEECH_CLEAR_MS, reduceDictation, type DictationEvent, type DictationState,
 } from "./DictationState";
+import { createFrameSender, FrameSenderFailureKind, type FrameSender, type FrameSenderFailure } from "./FrameSender";
 import { toSourceError } from "./SourceFailure";
 
 
@@ -83,16 +84,26 @@ export function pcm16ToBase64(pcm: Int16Array): string {
 interface HostSession {
   id: string;
   hostRun: number;
-  seq: number;
-  queue: Int16Array[];
-  inflight: number;
+  /** The frames not yet accepted by the host: their order, the call window and the resend after a `speech_backpressure` (FrameSender.ts). */
+  sender: FrameSender;
   closed: boolean;
   following: boolean;
   stream: { close?(): unknown } | null;
-  waiters: (() => void)[];
 }
 
-const MAX_IN_FLIGHT = 2;
+/** The failure a wire `code` stands for. A remote address that fails with the engine code is the provider's error, not this device's engine. */
+function failureOf(code: string | null, remote: boolean): HostFailure {
+  switch (code) {
+    case AiErrorCode.SpeechEngineFailed: return remote ? HostFailure.Remote : HostFailure.EngineStopped;
+    case AiErrorCode.SpeechNotAvailable: return HostFailure.EngineStopped;
+    case AiErrorCode.SpeechModelMissing: return HostFailure.ModelMissing;
+    case AiErrorCode.SpeechBackpressure: return HostFailure.Backpressure;
+    default: return HostFailure.Unknown;
+  }
+}
+
+/** A local address starts with `local:`; a controller with no address uses the host's default, which is local. */
+const isRemoteAddress = (model: string | undefined): boolean => model !== undefined && !model.startsWith("local:");
 
 const codeOf = (caught: unknown): string | null => {
   const code = (caught as { code?: unknown } | null)?.code;
@@ -156,9 +167,8 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     session = null;
     if (s === null) return;
     s.closed = true;
-    s.queue = [];
+    s.sender.close();
     void s.stream?.close?.();
-    for (const wake of s.waiters.splice(0)) wake();
   }
 
   function dropSourceSubscriptions(): void {
@@ -176,43 +186,24 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     if (s !== null && s.id !== "") void deps.speech.stop({ sessionId: s.id, run: s.hostRun, cancel: true }).catch(() => undefined);
   };
 
-  // Frames: at most MAX_IN_FLIGHT unacknowledged, nothing dropped or merged; the queue waits for acks.
-  function pump(s: HostSession): void {
-    while (!s.closed && s.id !== "" && s.inflight < MAX_IN_FLIGHT && s.queue.length > 0) {
-      const frame = s.queue.shift() as Int16Array;
-      const seq = s.seq++;
-      s.inflight++;
-      deps.speech
-        .audio({ sessionId: s.id, run: s.hostRun, seq, pcmB64: pcm16ToBase64(frame) })
-        .then(() => {
-          s.inflight--;
-          pump(s);
-          settle(s);
-        })
-        .catch(() => {
-          s.inflight--;
-          if (!s.closed) hostFailure(s);
-        });
-    }
-    settle(s);
-  }
-  function settle(s: HostSession): void {
-    if (s.queue.length === 0 && s.inflight === 0) for (const wake of s.waiters.splice(0)) wake();
-  }
-  const drained = (s: HostSession): Promise<void> =>
-    s.closed || (s.queue.length === 0 && s.inflight === 0) ? Promise.resolve() : new Promise((resolve) => s.waiters.push(resolve));
-
-  /** A call or a host error mid-session: a listening recording is interrupted, a stopping one failed to transcribe. */
-  function hostFailure(s: HostSession): void {
+  /** A call or a host error mid-session: the failure the code stands for; a listening recording ends and tells the host to drop the session. */
+  function hostFailure(s: HostSession, code: string | null): void {
     if (s !== session) return;
     const run = runOf(state);
+    const failure = failureOf(code, isRemoteAddress(deps.model));
     if (state.phase === DictationPhase.Listening) {
       const hadSession = session;
       void stopSource();
-      dispatch({ kind: K.Interrupted, run });
+      dispatch({ kind: K.HostFailed, run, failure });
       cancelHost(hadSession);
-    } else dispatch({ kind: K.EngineFailed, run });
+    } else if (state.phase === DictationPhase.Stopping) dispatch({ kind: K.HostFailed, run, failure });
   }
+
+  /** The sender gave up: the host refused a frame for good, or the frames it would not take outgrew the buffer. */
+  const senderFailed = (s: HostSession, failure: FrameSenderFailure): void => {
+    if (s.closed) return;
+    hostFailure(s, failure.kind === FrameSenderFailureKind.BufferFull ? AiErrorCode.SpeechBackpressure : failure.code);
+  };
 
   async function follow(s: HostSession): Promise<void> {
     s.following = true;
@@ -221,16 +212,16 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       s.stream = stream;
       for await (const raw of stream) {
         if (s.closed || s !== session) return;
-        onHostEvent(s, raw as { kind?: unknown; run?: unknown; text?: unknown });
+        onHostEvent(s, raw as { kind?: unknown; run?: unknown; text?: unknown; code?: unknown });
       }
     } catch {
-      if (!s.closed && s === session && state.phase === DictationPhase.Stopping) hostFailure(s);
+      if (!s.closed && s === session && state.phase === DictationPhase.Stopping) hostFailure(s, null);
     } finally {
       s.following = false;
     }
   }
 
-  function onHostEvent(s: HostSession, event: { kind?: unknown; run?: unknown; text?: unknown }): void {
+  function onHostEvent(s: HostSession, event: { kind?: unknown; run?: unknown; text?: unknown; code?: unknown }): void {
     if (event.run !== s.hostRun) return;
     const run = runOf(state);
     const text = typeof event.text === "string" ? event.text : "";
@@ -240,7 +231,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       case SpeechEventKind.Phrase: dispatch({ kind: K.Phrase, run, text }); return;
       case SpeechEventKind.Final: dispatch({ kind: K.Final, run, text }); return;
       case SpeechEventKind.Empty: dispatch({ kind: K.Empty, run }); return;
-      case SpeechEventKind.Error: hostFailure(s); return;
+      case SpeechEventKind.Error: hostFailure(s, typeof event.code === "string" ? event.code : null); return;
       case SpeechEventKind.Ended:
         if (state.phase === DictationPhase.Listening) {
           void stopSource();
@@ -254,13 +245,13 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
 
   /** The audio is sent in order; once the queue is empty the host is told to stop and `final` follows. */
   async function finishStop(s: HostSession): Promise<void> {
-    await drained(s);
+    await s.sender.drained();
     if (s.closed || s !== session) return;
     try {
       await deps.speech.stop({ sessionId: s.id, run: s.hostRun });
       if (!s.following && !s.closed) void follow(s);
-    } catch {
-      hostFailure(s);
+    } catch (caught) {
+      hostFailure(s, codeOf(caught));
     }
   }
 
@@ -297,7 +288,14 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
   }
 
   async function runStart(run: number): Promise<void> {
-    const s: HostSession = { id: "", hostRun: run, seq: 0, queue: [], inflight: 0, closed: false, following: false, stream: null, waiters: [] };
+    const s: HostSession = {
+      id: "", hostRun: run, closed: false, following: false, stream: null,
+      sender: createFrameSender({
+        send: (seq, frame) => deps.speech.audio({ sessionId: s.id, run: s.hostRun, seq, pcmB64: pcm16ToBase64(frame) }),
+        timers,
+        onFailure: (failure) => senderFailed(s, failure),
+      }),
+    };
     const stale = (): boolean => disposed || runOf(state) !== run || (state.phase !== DictationPhase.Preparing && state.phase !== DictationPhase.Stopping);
     const voice = deps.voice?.();
     const language = voice === undefined ? deps.language : voice.language;
@@ -324,8 +322,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     sourceSubs = [
       deps.source.onFrame((pcm) => {
         if (s.closed || session !== s) return;
-        s.queue.push(pcm);
-        pump(s);
+        s.sender.push(pcm);
       }),
       deps.source.onLevel((value) => {
         level = value;

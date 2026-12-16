@@ -237,12 +237,12 @@ describe("a failure shows its toast", () => {
     expect(w.problems[0]!.text).toContain("Windows Settings");
   });
 
-  test("a lost device interrupts the recording", async () => {
+  test("a lost device says the microphone was disconnected", async () => {
     const w = await world();
     await w.ready();
     await w.record();
     w.source.emitError({ kind: AudioSourceErrorKind.DeviceLost, message: "gone" });
-    await waitFor(() => expect(w.problems.map((p) => p.text)).toEqual(["Dictation was interrupted. Nothing was inserted."]));
+    await waitFor(() => expect(w.problems.map((p) => p.text)).toEqual(["The microphone was disconnected. Nothing was inserted."]));
     await w.until("idle");
     expect(w.box.value).toBe("hello world");
   });

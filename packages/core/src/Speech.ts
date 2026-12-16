@@ -20,8 +20,16 @@ export const SPEECH_FRAME_MS = 100;
 export const SPEECH_BYTES_PER_SAMPLE = 2;
 /** One frame: 100 ms = 1600 samples = 3200 bytes. */
 export const SPEECH_FRAME_BYTES = ((SPEECH_SAMPLE_RATE * SPEECH_FRAME_MS) / 1000) * SPEECH_BYTES_PER_SAMPLE;
-/** Frames the client may have sent without an ack of `speech.audio`. */
-export const SPEECH_MAX_FRAMES_IN_FLIGHT = 2;
+/**
+ * The backpressure contract of `speech.audio` (docs/DICTATION.md, "Backpressure"). The ack of a frame (`accepted_seq`) means "the host holds it in its queue",
+ * not "it was processed". The host queue is measured in audio time: at most this many accepted frames wait for the phrase cutter and the transcription
+ * (300 frames = 30 s, the longest phrase). A frame past that is refused with `speech_backpressure`; the client waits and sends the same frame again.
+ */
+export const SPEECH_MAX_QUEUED_FRAMES = 300;
+/** The client keeps at most this many frames (30 s) that the host has not accepted; past that the recording ends with a clear error. */
+export const SPEECH_MAX_CLIENT_BUFFERED_FRAMES = 300;
+/** How long the client waits before it sends a refused frame again. */
+export const SPEECH_BACKPRESSURE_RETRY_MS = 100;
 /** The local engine child process is stopped after this long without a session (15 minutes). */
 export const SPEECH_IDLE_UNLOAD_MS = 15 * 60 * 1000;
 

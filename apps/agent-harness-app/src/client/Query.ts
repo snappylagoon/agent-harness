@@ -183,6 +183,10 @@ export const keys = {
     people: (id: string) => ["projects", "people", id] as const,
     /** The folders (repos) of one project (`projects.repos.list`): what the composer names in a project. */
     repos: (id: string) => ["projects", "repos", id] as const,
+    /** The task folders of one project (`projects.workspaces.list`): the Workspaces tab of the right sidebar. */
+    workspaces: (id: string) => ["projects", "workspaces", id] as const,
+    /** The git state of the task folders of one project (`projects.workspaces.status`). */
+    workspaceStatus: (id: string) => ["projects", "workspaces", "status", id] as const,
     /** The folders that two or more other projects share (`projects.folders.shared`): the Add folder picker of project `id`. */
     sharedFolders: (excludeProjectId: string) => ["projects", "folders", "shared", excludeProjectId] as const,
   },

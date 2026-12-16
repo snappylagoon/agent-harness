@@ -5,9 +5,9 @@ import { join, resolve } from "node:path";
 
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
-import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL, MODEL_TEST_TOOL } from "@agent-harness/plugin-models";
+import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL } from "@agent-harness/plugin-models";
 
-// `models-tools`: the agent reads the catalogue (`model_catalogue`), edits its user layer (`model_edit`) and tests a connection (`model_test`), with the logic
+// `models-tools`: the agent reads the catalogue (`model_catalogue`), edits its user layer (`model_edit`) and tests a connection (`model_edit` op `test`), with the logic
 // of the app's `model_catalogue.*` methods.
 
 const ROOT = resolve(import.meta.dir, "..", "..");
@@ -59,11 +59,10 @@ const refusal = (kernel: IKernel, tool: string, input: Record<string, unknown>):
     (error: Error) => error.message,
   );
 
-describe("model_catalogue, model_edit and model_test", () => {
+describe("model_catalogue and model_edit", () => {
   test.each([
     [MODEL_CATALOGUE_TOOL, "read"],
     [MODEL_EDIT_TOOL, "write"],
-    [MODEL_TEST_TOOL, "write"],
   ] as const)("%s is a %s tool, and never unasked", async (tool, access) => {
     const entry = (await boot()).kernel.root.tools.get(tool)!;
     expect(entry.access).toBe(access);
@@ -99,11 +98,11 @@ describe("model_catalogue, model_edit and model_test", () => {
     expect(existsSync(user)).toBe(false);
   });
 
-  test("model_test asks the network through the injected fetch only, and needs a provider or a link", async () => {
+  test("model_edit op test asks the network through the injected fetch only, and needs a provider or a link", async () => {
     const { kernel, urls } = await boot();
-    const result = JSON.parse(await call(kernel, MODEL_TEST_TOOL, { provider: "bedrock-eu" }));
+    const result = JSON.parse(await call(kernel, MODEL_EDIT_TOOL, { op: "test", provider: "bedrock-eu" }));
     expect(result.ok).toBe(true);
     expect(urls).toEqual(["https://bedrock-runtime.eu-west-1.amazonaws.com/"]);
-    expect(await refusal(kernel, MODEL_TEST_TOOL, {})).toContain("model_invalid");
+    expect(await refusal(kernel, MODEL_EDIT_TOOL, { op: "test" })).toContain("model_invalid");
   });
 });

@@ -9,7 +9,7 @@ import { ISSUE_COMMENT, ISSUE_CREATE, ISSUE_LIST, ISSUE_UPDATE } from "@agent-ha
 import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
-import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL, MODEL_TEST_TOOL } from "@agent-harness/plugin-models/Tools";
+import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL } from "@agent-harness/plugin-models/Tools";
 import { PROMPT_EDIT_TOOL, PROMPT_GET_TOOL } from "@agent-harness/plugin-prompts/Tools";
 import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire/UiPlugin";
@@ -28,7 +28,7 @@ const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Sessions, [SESSION_SEARCH, SESSION_READ]],
   [ToolTopic.Memory, [MEMORY_SEARCH, MEMORY_READ]],
   [ToolTopic.Issues, [ISSUE_CREATE, ISSUE_UPDATE, ISSUE_LIST, ISSUE_COMMENT]],
-  [ToolTopic.Models, [MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL, MODEL_TEST_TOOL]],
+  [ToolTopic.Models, [MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL]],
   [ToolTopic.Prompts, [PROMPT_GET_TOOL, PROMPT_EDIT_TOOL]],
   [ToolTopic.UiPlugins, Object.values(UI_PLUGIN_TOOLS)],
   [ToolTopic.McpSetup, [MCP_INSTALL_TOOL]],

@@ -6,23 +6,22 @@ import { testConnection } from "./ConnectionTest";
 import type { ConnectionDeps } from "./ConnectionTest";
 
 /**
- * Plugin `models-tools`: the agent's three tools for the model catalogue, the same logic as the app's `model_catalogue.*` methods (`CatalogueEdit.ts`,
+ * Plugin `models-tools`: the agent's two tools for the model catalogue, the same logic as the app's `model_catalogue.*` methods (`CatalogueEdit.ts`,
  * `ConnectionTest.ts`).
  *
  * `model_catalogue` reads (no approval): the labs, models, providers and links with the merged fields, origin, hidden, enabled, refused and, for a link, where each
  * field comes from; disabled and broken rows included. `model_edit` writes (asks a person every call, who sees the exact ops): the same ops as
- * `model_catalogue.apply`, all or none, a key-looking value refused. `model_test` asks every call too (it touches the network) and spends no tokens: it never calls a model.
+ * `model_catalogue.apply`, all or none, a key-looking value refused. `model_edit` with `op` `test` asks every call too (it touches the network) and spends no tokens: it never calls a model.
  */
 
 export const MODEL_CATALOGUE_TOOL = "model_catalogue";
 export const MODEL_EDIT_TOOL = "model_edit";
-export const MODEL_TEST_TOOL = "model_test";
 
 const KINDS: readonly CatalogueKind[] = ["lab", "model", "provider", "link"];
 const OPS = ["upsert", "unset", "hide", "reset"] as const;
 
 export type ModelToolsOptions = {
-  /** The network and the credential chain of `model_test`; tests give fakes. */
+  /** The network and the credential chain of `model_edit` op `test`; tests give fakes. */
   readonly connection?: ConnectionDeps;
 };
 
@@ -88,14 +87,18 @@ export default definePlugin<ModelToolsOptions>({
       MODEL_EDIT_TOOL,
       {
         description:
-          "Edit the model catalogue's user layer. `ops` is a list of { kind: lab|model|provider|link, op: upsert|unset|hide|reset, id, patch }: `upsert` merges `patch` into the row " +
+          "Edit or test the model catalogue. `op` `edit` (default) changes the user layer: `ops` is a list of { kind: lab|model|provider|link, op: upsert|unset|hide|reset, id, patch }: `upsert` merges `patch` into the row " +
           "(a field set to null clears the shipped value), `unset` clears the keys of `patch`, `hide` hides a shipped row (deletes one you added), `reset` drops your change of the row. " +
           "All or none: a row the parser refuses writes nothing and the reason is the error. A key (an API key, a token) is refused: use `credential_ref: secret:env:NAME`. " +
-          "Read the rows first with `model_catalogue`. A person approves every call and sees the ops.",
+          "Read the rows first with `model_catalogue`. " +
+          "`op` `test` checks a provider's or a link's connection (give `provider`, an id, or `link`, `<provider id>:<wire id>`): is the endpoint reachable, do the credentials resolve, is the model installed (Ollama). It never calls a model and spends no tokens. A person approves every call.",
         access: "write",
         inputSchema: {
           type: "object",
           properties: {
+            op: { type: "string", enum: ["edit", "test"], description: "`edit` (default) applies `ops`; `test` checks a connection." },
+            provider: { type: "string", description: "For `test`: a provider id." },
+            link: { type: "string", description: "For `test`: a link, `<provider id>:<wire id>`." },
             ops: {
               type: "array",
               description: "The edits, applied together.",
@@ -111,35 +114,13 @@ export default definePlugin<ModelToolsOptions>({
               },
             },
           },
-          required: ["ops"],
-        },
-        handler: (input) => {
-          try {
-            return JSON.stringify(flatRows(applyOps(ctx.modelsFiles, opsOf(input))), null, 2);
-          } catch (error) {
-            return refusal(error);
-          }
-        },
-      },
-      ctx,
-    );
-    ctx.tools.register(
-      MODEL_TEST_TOOL,
-      {
-        description:
-          "Test a provider's or a link's connection: is the endpoint reachable, do the credentials resolve, is the model installed (Ollama). It never calls a model and spends no tokens. " +
-          "Give `provider` (an id) or `link` (`<provider id>:<wire id>`). A person approves every call, because it touches the network.",
-        access: "write",
-        inputSchema: {
-          type: "object",
-          properties: {
-            provider: { type: "string", description: "A provider id." },
-            link: { type: "string", description: "A link: `<provider id>:<wire id>`." },
-          },
         },
         handler: async (input) => {
           try {
-            return JSON.stringify(await testConnection(ctx.modelsFiles, { provider: str(input, "provider"), link: str(input, "link") }, options?.connection), null, 2);
+            if (str(input, "op") === "test") {
+              return JSON.stringify(await testConnection(ctx.modelsFiles, { provider: str(input, "provider"), link: str(input, "link") }, options?.connection), null, 2);
+            }
+            return JSON.stringify(flatRows(applyOps(ctx.modelsFiles, opsOf(input))), null, 2);
           } catch (error) {
             return refusal(error);
           }

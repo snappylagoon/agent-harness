@@ -193,8 +193,11 @@ export interface MessageValues {
   "app.voice.title": {  };
   "app.voice.transcriptionModel": {  };
   "app.voice.transcriptionModelHelp": {  };
-  "app.voice.transcriptionModelsFailed": {  };
+  "app.voice.transcriptionModelsFailed": { "reason": string | number };
+  "app.voice.transcriptionModelsLoading": {  };
+  "app.voice.transcriptionModelsNone": {  };
   "app.voice.transcriptionTitle": {  };
+  "app.voice.transcriptionUnavailable": { "name": string | number };
   "app.voice.withdraw": {  };
   "common.actions.cancel": {  };
   "common.greeting.hello": { "name": string | number };

@@ -34,6 +34,8 @@ export type EnvFixed = {
   /** The deployment's hooks, one dispatcher for the host's life (`createHost({ hooks })`); null: none. */
   readonly hooks: HookDispatcher | null;
   readonly searchTimeoutSeconds: number | null;
+  /** Makes the task folder a delegate asks for (`task_folder`); null: none. */
+  readonly taskFolders?: SessionEnv["taskFolders"];
   readonly client: AiClient;
   /** The way to open a unit of its own, as the storage allows it now (null: units are shared). Asked at each use. */
   readonly openUnitNow: () => (() => ISessionUnitOfWork) | null;
@@ -120,6 +122,7 @@ export function liveSessionEnv(
     onQueueEvent: fixed.onQueueEvent,
     onTurnPending: fixed.onTurnPending,
     commands: fixed.commands,
+    taskFolders: fixed.taskFolders ?? null,
     worker: fixed.worker,
     scrubText: (text: string) => scrubPatterns(scrubbed(ctx, text)).text,
     get openUnit() {

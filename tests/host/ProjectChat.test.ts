@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
-import { AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import { AiCallerSchema, AiErrorCode, LineageKind, LineageOrigin, parseAgentYaml } from "@agent-harness/core";
+import { runGit } from "@agent-harness/plugin-projects";
 import { DEFAULT_PROJECT_AGENT, catalogDelegates, createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { ProjectBindings, projectNote } from "@agent-harness/host/ProjectBinding";
@@ -193,6 +194,36 @@ describe("the delegates of a chat", () => {
       ["agent_builder", true, cap],
       ["agent_reviewer", true, cap],
     ]);
+  });
+});
+
+describe("a delegate's task_folder", () => {
+  test.each([
+    ["a project chat", true, "optional"],
+    ["a chat that need not give an issue", false, undefined],
+  ])("%s: the catalog delegates take it only when the flag is set", async (_name, issueRequired, expected) => {
+    const host = await open();
+    const lead = { id: "orchestrator", delegates: ["builder"] };
+    const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, issueRequired);
+    expect(made.map((one) => one.taskFolder)).toEqual([expected]);
+  });
+
+  test("the host seam makes the folder with lineage: origin orchestrator, parent the lead session", async () => {
+    const host = await open();
+    const base = mkdtempSync(join(tmpdir(), "host-prj-seam-"));
+    dirs.push(base);
+    const repo = join(base, "api");
+    mkdirSync(repo, { recursive: true });
+    runGit(["init", "-q", "-b", "main"], repo);
+    runGit(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "first"], repo);
+    const projectId = (await host.createProject({ caller: ann, name: "Seam", repos: [repo] })).project.id;
+    const { session } = await host.createSession({ caller: ann, project: projectId });
+    const env = await host.env();
+    await env.taskFolders!.create(ann, projectId, "feat-x", session.id);
+    expect(await host.listWorkspaceLineage({ caller: ann, projectId })).toMatchObject([
+      { parentKind: LineageKind.Session, parentId: session.id, childKind: LineageKind.TaskFolder, childId: `${projectId}/feat-x`, origin: LineageOrigin.Orchestrator },
+    ]);
+    await expect(env.taskFolders!.create(ann, projectId, "../bad", session.id)).rejects.toMatchObject({ code: AiErrorCode.WorkspaceNameInvalid });
   });
 });
 

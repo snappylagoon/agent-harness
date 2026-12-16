@@ -31,6 +31,16 @@ export const CANARY = "synthetic_self_edit_credential_8462";
 export const full = { mode: AiPermissionMode.Bypass };
 export const runGit = trustedWorktreeGit();
 
+let leaseBinary: string | undefined;
+/** Compiles scripts/selfedit/PromotionLease.rs once per test process. rustc is slow under load, so the timeout is long. */
+export function policyLeaseBinary(): string {
+  if (leaseBinary && existsSync(leaseBinary)) return leaseBinary;
+  const binary = join(mkdtempSync(join(tmpdir(), "selfedit-lease-")), "policy-lease.exe");
+  const compile = Bun.spawnSync(["rustc", "--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 180000, stdout: "pipe", stderr: "pipe", windowsHide: true });
+  expect(compile.exitCode).toBe(0);
+  return leaseBinary = binary;
+}
+
 export async function world(options: { foundation?: Awaited<ReturnType<typeof freshEnv>>; parentTurnPermissions?: AiPermissionSettings; parentRef?: (jobId: string) => string; leak?: boolean; longRunning?: boolean; mode?: SelfEditExecutionMode; parent?: AiPermissionSettings; stopConfirmed?: boolean; onBeforeExecute?: (job: SelfEditJob) => Promise<void> } = {}) {
   const root = mkdtempSync(join(tmpdir(), "selfedit-runs-")); roots.push(root);
   const base = join(root, "repo"); mkdirSync(base);
@@ -97,9 +107,7 @@ export async function world(options: { foundation?: Awaited<ReturnType<typeof fr
   if (!options.foundation) {
     // Lower-level runner fixture: synthetic configured permissions, not original active-step authority.
     // The production binding table captures from its real held journal step instead.
-    const binary = join(root, "policy-lease.exe");
-    const compile = Bun.spawnSync(["rustc", "--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 20000, stdout: "pipe", stderr: "pipe", windowsHide: true });
-    expect(compile.exitCode).toBe(0);
+    const binary = policyLeaseBinary();
     const prepare = runs.prepare.bind(runs);
     runs.prepare = async (...args) => {
       const receipt = await prepare(...args);

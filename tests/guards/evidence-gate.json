@@ -6,7 +6,7 @@
   { "id": "note_environment", "kind": "note", "sha256": "f0e2230fbb2d71d76390d968037b280f016ec1088173d6de30c58b2817d6b15b", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_user", "kind": "note", "sha256": "5f698dab3614bbd18a858b8ba033e5674b69e33c37539024374e8189af7ea869", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
   { "id": "note_names", "kind": "note", "sha256": "b670af1d7b67d041128b730bf84545b41d8ced10a69fdbab23fa5b9cf8b01c05", "report": "docs/specs/reports/FREEHAND_EVIDENCE_BASELINE.md" },
-  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "05b8a62dac1260e492aec5af0a59ecd98f8bb1b861693e19bc5f79b05010cfcc", "report": "docs/specs/reports/2026-12-13-chrome-contract-benchmark.md" },
+  { "id": "repository_agent_instructions", "kind": "instructions", "sha256": "6fb92da3d160bbf62ab72da28b35fd58ba3a5f9b80d0a1b549a4c52499f5ad16", "report": "docs/specs/reports/2026-12-13-chrome-contract-benchmark.md" },
   { "id": "orchestrator_agent_instructions", "kind": "instructions", "sha256": "e2dc06a0996348ecce045388146ac149e6aed878768d3181d041383831ea07dd", "report": "docs/specs/reports/2026-12-13-orchestrator-routing-benchmark.md" },
   { "id": "write_file_description", "kind": "tool_description", "sha256": "18da1b68d4214f14f5e2031157d9722c22fe998f95b6952d6141fa7b9cbe3549", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },
   { "id": "edit_file_description", "kind": "tool_description", "sha256": "49a7cd0fc04a217507bcba1d3ccd17c424143c9f69429bc955b56c46dc3cca3a", "report": "docs/specs/reports/2026-12-13-full-access-wording-benchmark.md" },

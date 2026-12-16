@@ -69,7 +69,8 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
 };
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)
-const TYPES = [...Object.keys(INVALIDATES), EventType.HostRestarting];
+// as one pattern per topic family (`session.**`): the host takes at most 32 topic patterns, and the types are more than that. A type in a family with no entry above invalidates nothing.
+export const TYPES = [...new Set([...Object.keys(INVALIDATES), EventType.HostRestarting].map((type) => `${type.split(".")[0]}.**`))];
 
 const keyId = (key: QueryKey): string => JSON.stringify(key);
 

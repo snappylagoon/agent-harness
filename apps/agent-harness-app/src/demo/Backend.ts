@@ -775,6 +775,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const context: DemoContext = {
     operator: options.operator !== false,
     delayMs,
+    publish,
     nextId,
     now,
     sessions,

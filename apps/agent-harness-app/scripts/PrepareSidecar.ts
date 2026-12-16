@@ -43,7 +43,7 @@ copy(join(ROOT, "config/model_providers.yaml"), join(APP, "src-tauri/resources/m
 // the system prompt (docs/SYSTEM_PROMPT.md): edit config/system_prompt.md, then rebuild; or drop a system_prompt.md in the app data folder, which needs no rebuild
 copy(join(ROOT, "config/system_prompt.md"), join(APP, "src-tauri/resources/system_prompt.md"));
 
-// the speech engine (docs/COMPILED_BUILD.md): src-tauri/resources/speech-engine/<platform>-<arch>/, bundled by tauri.conf.json; fails naming a missing package
+// the speech engine (docs/COMPILED_BUILD.md): src-tauri/resources/speech-engine/<platform>-<arch>/, bundled by tauri.macos.conf.json and tauri.linux.conf.json; fails naming a missing package
 await packageEngine(ROOT, join(APP, "src-tauri/resources"));
 
 if (!args.includes("--no-compile")) {

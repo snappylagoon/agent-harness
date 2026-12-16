@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "resources/speech-engine/": "resources/speech-engine/" }
+  }
+}

@@ -86,3 +86,18 @@ describe("the shell's static files", () => {
     expect(page).toContain('QUIT_COMMAND = "quit"');
   });
 });
+
+describe("the speech engine folder is bundled only where the prepare step writes it", () => {
+  // Windows packs the engine into the managed stage (resources/managed/, mapped by tauri.windows.conf.json); macOS and Linux write
+  // src-tauri/resources/speech-engine/ (bun run sidecar). A base entry for that folder made every Windows build fail in Tauri's build script:
+  // "resource path resources\speech-engine doesn't exist". One table: which config names the folder.
+  const SPEECH = "resources/speech-engine/";
+  test.each([
+    { file: "tauri.conf.json", names: false },
+    { file: "tauri.windows.conf.json", names: false },
+    { file: "tauri.macos.conf.json", names: true },
+    { file: "tauri.linux.conf.json", names: true },
+  ])("$file names the speech engine folder: $names", ({ file, names }) => {
+    expect(Object.keys(json(file).bundle?.resources ?? {}).includes(SPEECH)).toBe(names);
+  });
+});

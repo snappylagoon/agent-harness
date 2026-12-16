@@ -37,8 +37,7 @@
       "resources/plugins.yaml": "resources/plugins.yaml",
       "resources/model_labs.yaml": "resources/model_labs.yaml",
       "resources/model_providers.yaml": "resources/model_providers.yaml",
-      "resources/system_prompt.md": "resources/system_prompt.md",
-      "resources/speech-engine/": "resources/speech-engine/"
+      "resources/system_prompt.md": "resources/system_prompt.md"
     }
   },
   "plugins": {

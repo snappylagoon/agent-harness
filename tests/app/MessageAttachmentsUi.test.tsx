@@ -8,6 +8,7 @@ import { emptyLiveTurn, reduceFeed } from "@agent-harness/app/feed/Reducer";
 import { FeedKind } from "@agent-harness/app/feed/Kinds";
 import { viewOfLive } from "@agent-harness/app/feed/TurnView";
 import { MessageAttachmentCard } from "@agent-harness/app/features/attachments/MessageAttachmentCard";
+import { VIEW_LIMIT_BYTES } from "@agent-harness/app/features/attachments/AttachmentViewer";
 
 releaseDom();
 afterEach(cleanup);
@@ -126,6 +127,100 @@ test("a PDF attachment opens in an embedded viewer and the close button closes i
     fireEvent.click(ui.getByRole("button", { name: "Close" }));
     await waitUntilGone(() => document.querySelector("[role=dialog]"));
   } finally { await done(); }
+});
+
+test("closing the viewer revokes the object URL it made for a PDF", async () => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "Revoke fixture" });
+  const file = await demo.client.files.attach({ sessionId: session.id, name: "revoke.pdf" }, new Uint8Array([37, 80, 68, 70]), { contentType: "application/pdf" });
+  const live = reduceFeed(emptyLiveTurn(), { e: { kind: FeedKind.messageAppended, seq: 1, message: { role: "user", content: [{ kind: "file", name: file.name, mediaType: file.mediaType, source: { kind: "stored_file", fileId: file.id } }] } } });
+  const created: string[] = [];
+  const revoked: string[] = [];
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = () => { const url = `blob:revoke-${created.length}`; created.push(url); return url; };
+  URL.revokeObjectURL = (url) => { revoked.push(url); };
+  const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={viewOfLive(live, "turn")} /></QueryClientProvider></ClientProvider>);
+  try {
+    fireEvent.click(await ui.findByRole("button", { name: "View revoke.pdf" }));
+    const dialog = await ui.findByRole("dialog");
+    await waitFor(() => expect(dialog.querySelector("iframe")).not.toBeNull());
+    expect(created).toHaveLength(1);
+    expect(revoked).toEqual([]);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitUntilGone(() => document.querySelector("[role=dialog]"));
+    expect(revoked).toEqual(created);
+  } finally {
+    ui.unmount();
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    await demo.client.close();
+  }
+});
+
+test("a deleted attachment has no viewer to open", async () => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "Deleted fixture" });
+  const file = await demo.client.files.attach({ sessionId: session.id, name: "gone.pdf" }, "gone", { contentType: "application/pdf" });
+  await demo.client.files.delete({ fileId: file.id });
+  const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><MessageAttachmentCard attachment={{ fileId: file.id, name: file.name, mediaType: file.mediaType }} presentation="row" /></QueryClientProvider></ClientProvider>);
+  try {
+    await waitFor(() => expect(ui.container.textContent).toContain("File deleted or unavailable."));
+    expect(ui.queryByRole("button", { name: "View gone.pdf" })).toBeNull();
+    expect(document.querySelector("[role=dialog]")).toBeNull();
+  } finally {
+    ui.unmount();
+    await demo.client.close();
+  }
+});
+
+test("a file that fails to load in the viewer shows an error and no embedded content", async () => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "Failed fixture" });
+  const file = await demo.client.files.attach({ sessionId: session.id, name: "broken.pdf" }, new Uint8Array([37]), { contentType: "application/pdf" });
+  const client = { ...demo.client, files: { ...demo.client.files, read: async () => { throw new Error("read failed"); } } };
+  const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><MessageAttachmentCard attachment={{ fileId: file.id, name: file.name, mediaType: file.mediaType }} /></QueryClientProvider></ClientProvider>);
+  try {
+    fireEvent.click(await ui.findByRole("button", { name: "View broken.pdf" }));
+    const dialog = await ui.findByRole("dialog");
+    await waitFor(() => expect(dialog.textContent).toContain("The file could not be loaded."));
+    expect(dialog.querySelector("iframe")).toBeNull();
+  } finally {
+    ui.unmount();
+    await demo.client.close();
+  }
+});
+
+test("a file above the size cap is not read to be shown and offers a download on a click", async () => {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "Large fixture" });
+  const file = await demo.client.files.attach({ sessionId: session.id, name: "huge.pdf" }, new Uint8Array([37]), { contentType: "application/pdf" });
+  let reads = 0;
+  const client = { ...demo.client, files: { ...demo.client.files,
+    get: async (...args: Parameters<typeof demo.client.files.get>) => ({ ...await demo.client.files.get(...args), bytes: VIEW_LIMIT_BYTES + 1 }),
+    read: async (...args: Parameters<typeof demo.client.files.read>) => { reads++; return demo.client.files.read(...args); },
+  } };
+  const created: string[] = [];
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = () => { const url = `blob:huge-${created.length}`; created.push(url); return url; };
+  URL.revokeObjectURL = () => {};
+  const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><MessageAttachmentCard attachment={{ fileId: file.id, name: file.name, mediaType: file.mediaType }} /></QueryClientProvider></ClientProvider>);
+  try {
+    fireEvent.click(await ui.findByRole("button", { name: "View huge.pdf" }));
+    const dialog = await ui.findByRole("dialog");
+    await waitFor(() => expect(dialog.textContent).toContain("too large to show here"));
+    expect(dialog.querySelector("iframe")).toBeNull();
+    expect(reads).toBe(0);
+    fireEvent.click(ui.getByRole("button", { name: /^Download/ }));
+    await waitFor(() => expect(reads).toBe(1));
+    await waitFor(() => expect(created).toHaveLength(1));
+  } finally {
+    ui.unmount();
+    URL.createObjectURL = originalCreate;
+    URL.revokeObjectURL = originalRevoke;
+    await demo.client.close();
+  }
 });
 
 test("another type of attachment offers a download in its modal", async () => {

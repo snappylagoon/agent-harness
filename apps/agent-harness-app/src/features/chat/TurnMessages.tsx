@@ -1,3 +1,4 @@
+import { assertNever } from "@agent-harness/client-sdk";
 import { Fragment, useState } from "react";
 import type { ReactNode } from "react";
 
@@ -191,81 +192,105 @@ export type TurnMessagesProps = {
 
 export function TurnMessages({ view, userContent, children, footer, userFooter, sessionType, sessionId }: TurnMessagesProps) {
   const hint = stepsHint(view.state, view.error, sessionType);
-  const reasoning = reasoningLine(view.live);
   // The delegating calls of the turn are one group row, drawn where the first of them is (not one tool row each).
   const delegations = delegationsOf(view);
   const delegated = new Set(delegations.map((one) => one.callId));
   // What a plugin's note around a message may read (docs/specs/UI_SLOTS.md, "Context"). The slots add around the built-in content, never over it.
   const turn = { sessionId: sessionId ?? "", turnId: view.turnId, turnState: view.state, sessionType: sessionType ?? null, route: "chat" };
+  // One user message: a block an agent sent (a delegate's question) is that agent's message, a left bubble with its icon, not the person's.
+  const userRow = (message: (typeof view.userMessages)[number], index: number): ReactNode => {
+    if (message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined)) return null;
+    const agent = index === 0 && userContent !== undefined ? { block: null, rest: message.text } : parseAgentBlock(message.text);
+    const text = agent.block === null ? message.text : agent.rest;
+    return (
+      <Fragment key={message.messageId ?? `u${index}`}>
+        {agent.block === null ? null : (
+          <MessageRow align="start">
+            <MessageContent>
+              <AgentBlockBubble block={agent.block} sessionId={sessionId} />
+            </MessageContent>
+          </MessageRow>
+        )}
+        {agent.block !== null && text === "" && message.attachments.length === 0 ? null : (
+          <MessageRow align="end">
+            <MessageContent>
+              <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
+              <MessageAttachments attachments={message.attachments} align="end" />
+              {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
+                <MessageBubble side={BubbleSide.Right}>
+                  <span>{text}</span>
+                </MessageBubble>
+              ))}
+              <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
+              {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
+            </MessageContent>
+          </MessageRow>
+        )}
+      </Fragment>
+    );
+  };
+  // What came in while the turn worked is drawn in its place among the parts (the reports of sub-agents too); the turn's own opening, its first message and the
+  // reports that started it, is above them. Reasoning is a part like the rest: a collapsed "Thought" once said, a running "Thinking" line while it streams.
+  const reported = new Set(view.parts.flatMap((part) => (part.kind === "report" ? part.results.map((one) => one.job_id) : [])));
+  const opening = view.delegateResults.filter((one) => !reported.has(one.job_id));
+  const thought = (text: string, live: boolean, key: string): ReactNode => {
+    const line = reasoningLine(live);
+    return (
+      <Fragment key={key}>
+        <Trace>
+          <TraceCollapsible>
+            <TraceCollapsibleTrigger>
+              <TraceLine status={line.status}>
+                <TraceTitle>{line.title}</TraceTitle>
+              </TraceLine>
+            </TraceCollapsibleTrigger>
+            <TraceCollapsibleContent className="whitespace-pre-wrap text-sm text-muted-foreground">{text}</TraceCollapsibleContent>
+          </TraceCollapsible>
+        </Trace>
+        <Slot slot={UiSlot.TurnPartReasoning} ctx={turn} />
+      </Fragment>
+    );
+  };
   return (
     <>
-      {view.delegateResults.length === 0 ? null : (
+      {opening.length === 0 ? null : (
         <Message>
           <MessageContent className="gap-2">
-            <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(view.delegateResults)} sessionId={sessionId ?? ""} />
+            <SubAgentGroup kind={GroupKind.Reported} entries={entriesOfResults(opening)} sessionId={sessionId ?? ""} />
           </MessageContent>
         </Message>
       )}
-      {view.userMessages.map((message, index) => {
-        if (message.text === "" && message.attachments.length === 0 && (index !== 0 || userContent === undefined)) return null;
-        // a block an agent sent (a delegate's question) is that agent's message: a left bubble with its icon, not the person's
-        const agent = index === 0 && userContent !== undefined ? { block: null, rest: message.text } : parseAgentBlock(message.text);
-        const text = agent.block === null ? message.text : agent.rest;
-        return (
-          <Fragment key={message.messageId ?? index}>
-            {agent.block === null ? null : (
-              <MessageRow align="start">
-                <MessageContent>
-                  <AgentBlockBubble block={agent.block} sessionId={sessionId} />
-                </MessageContent>
-              </MessageRow>
-            )}
-            {agent.block !== null && text === "" && message.attachments.length === 0 ? null : (
-              <MessageRow align="end">
-                <MessageContent>
-                  <Slot slot={UiSlot.TurnUserMessageBefore} ctx={turn} />
-                  <MessageAttachments attachments={message.attachments} align="end" />
-                  {(index === 0 ? userContent : undefined) ?? (text === "" ? null : (
-                    <MessageBubble side={BubbleSide.Right}>
-                      <span>{text}</span>
-                    </MessageBubble>
-                  ))}
-                  <Slot slot={UiSlot.TurnUserMessageAfter} ctx={turn} />
-                  {index !== 0 || userFooter === undefined ? null : <MessageFooter className="justify-end gap-1 px-0">{userFooter}</MessageFooter>}
-                </MessageContent>
-              </MessageRow>
-            )}
-          </Fragment>
-        );
-      })}
+      {view.userMessages.slice(0, 1).map((message, index) => userRow(message, index))}
       <MessageRow className="flex-col">
         <MessageContent className="gap-2">
           <Slot slot={UiSlot.TurnAssistantMessageBefore} ctx={turn} />
           <MessageAttachments attachments={view.attachments} align="start" />
-          {view.reasoning === "" ? null : (
-            <>
-            <Trace>
-              <TraceCollapsible>
-                <TraceCollapsibleTrigger>
-                  <TraceLine status={reasoning.status}>
-                    <TraceTitle>{reasoning.title}</TraceTitle>
-                  </TraceLine>
-                </TraceCollapsibleTrigger>
-                <TraceCollapsibleContent className="whitespace-pre-wrap text-sm text-muted-foreground">{view.reasoning}</TraceCollapsibleContent>
-              </TraceCollapsible>
-            </Trace>
-            <Slot slot={UiSlot.TurnPartReasoning} ctx={turn} />
-            </>
-          )}
-          {view.parts.map((part, index) =>
-            part.kind === "text" ? (
-              <Markdown key={`t${index}`}>{part.text}</Markdown>
-            ) : delegated.has(part.callId) ? (
-              part.callId === delegations[0]?.callId ? <SubAgentGroup key="subagents" kind={GroupKind.KickedOff} entries={entriesOfDelegations(delegations)} sessionId={sessionId ?? ""} /> : null
-            ) : view.tools[part.callId] === undefined ? null : (
-              <ToolTrace key={part.callId} tool={view.tools[part.callId]!} sessionId={sessionId ?? ""} turnId={view.turnId} />
-            ),
-          )}
+          {view.parts.map((part, index) => {
+            switch (part.kind) {
+              case "text":
+                return <Markdown key={`p${index}`}>{part.text}</Markdown>;
+              case "reasoning":
+                return thought(part.text, false, `p${index}`);
+              case "user":
+                // a message said while the turn worked: the person's (or an agent's block) row, drawn where it was said
+                return (
+                  <div key={`p${index}`} className="flex w-full flex-col items-end gap-2">
+                    {userRow(part.message, 1)}
+                  </div>
+                );
+              case "report":
+                return <SubAgentGroup key={`p${index}`} kind={GroupKind.Reported} entries={entriesOfResults(part.results)} sessionId={sessionId ?? ""} />;
+              case "tool":
+                return delegated.has(part.callId) ? (
+                  part.callId === delegations[0]?.callId ? <SubAgentGroup key="subagents" kind={GroupKind.KickedOff} entries={entriesOfDelegations(delegations)} sessionId={sessionId ?? ""} /> : null
+                ) : view.tools[part.callId] === undefined ? null : (
+                  <ToolTrace key={part.callId} tool={view.tools[part.callId]!} sessionId={sessionId ?? ""} turnId={view.turnId} />
+                );
+              default:
+                return assertNever(part, "turn part");
+            }
+          })}
+          {view.reasoning === "" ? null : thought(view.reasoning, view.live, "thinking")}
           {view.streaming === "" ? null : <Markdown>{view.streaming}</Markdown>}
           {view.retrying === null ? null : <p className="text-sm text-muted-foreground">Retrying: {view.retrying}</p>}
           {children}

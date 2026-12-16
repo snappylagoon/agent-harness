@@ -23,6 +23,7 @@
  */
 
 import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
+import { AiToolResultSchema } from "@agent-harness/core/Messages";
 import type { AiExtension, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
 import { AiAskInputInvalid, answerResult, askUserQuestion } from "../../tools/Ask";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved, aiToolCallRepairRequest } from "../../tools/Call";
@@ -56,6 +57,7 @@ import {
   AiRepairRequestedSchema,
   AiToolDispatchedSchema,
   AiToolErroredSchema,
+  AiToolClosedSchema,
   AiToolRepairedSchema,
   requestAnsweredBy,
   stepMessage,
@@ -151,8 +153,8 @@ export class RunTools extends AiNode {
     }
 
     try {
-      // raced, so a cancel ends the wait now
-      for await (const [running, outcome] of batch.results(step.cancellation.wait())) {
+      // raced, so a cancel ends the wait now, and so does a person's message: the commands in flight are stopped and it is said right away
+      for await (const [running, outcome] of batch.results(Promise.race([step.cancellation.wait(), step.steering.waitInject()]))) {
         // `post_tool_use`: after the runtime's redaction, so a hook never sees what the redactor scrubbed
         const raw = answeredBy(outcome);
         const answered = raw.kind === "completed" ? await postToolUse(step, running, raw) : raw;
@@ -172,8 +174,13 @@ export class RunTools extends AiNode {
       // a throw (a refused commit, say) leaves no tool running behind it
       batch.close();
     }
-    const canceled = batch.stopped;
-    if (!canceled) {
+    // stopped with no cancel asked: a person's message interrupted the batch; the turn goes on
+    const interrupted = batch.stopped && step.cancellation.requested === null;
+    const canceled = batch.stopped && !interrupted;
+    if (interrupted) {
+      await interruptOpen(step, calls, results, settled, recorded, resultId);
+    }
+    if (!batch.stopped) {
       postToolBatch(step, calls.map((call) => settled.get(call.toolUseId) ?? call));
     }
 
@@ -185,7 +192,7 @@ export class RunTools extends AiNode {
     if (ordered.length > 0) {
       messages.push(AiMessageSchema.parse({ id: resultId, role: AiRole.TOOL, content: ordered }));
     }
-    const request = canceled ? null : await repairs(input.context, step, calls, settled, resultId, recorded);
+    const request = batch.stopped ? null : await repairs(input.context, step, calls, settled, resultId, recorded);
     if (recorded.length > 0) {
       messages.push(stepMessage(recorded));
     }
@@ -194,6 +201,34 @@ export class RunTools extends AiNode {
       messages.push(request);
     }
     return canceled ? AiNodeOutput.canceled(null, { messages }) : AiNodeOutput.success(messages);
+  }
+}
+
+/** What the model reads for a command a person's message stopped. */
+const INTERRUPTED = "interrupted: the person sent a new message, so this call was stopped before it finished; read the message and answer it";
+
+/**
+ * A person's message stopped the batch: each call with no result yet (running, or waiting for a slot) is answered with an error the model
+ * reads and moves `-> canceled`, so every `tool_use` has its result and the turn goes on to say the message.
+ */
+async function interruptOpen(
+  step: AiGraphStep,
+  calls: readonly AiToolCall[],
+  results: Map<string, AiToolResult>,
+  settled: Map<string, AiToolCall>,
+  recorded: AiExtension[],
+  resultId: string,
+): Promise<void> {
+  for (const call of calls) {
+    if (results.has(call.toolUseId) || (call.state !== C.Pending && call.state !== C.Replied)) {
+      continue;
+    }
+    const result = AiToolResultSchema.parse({ toolUseId: call.toolUseId, output: INTERRUPTED, isError: true });
+    const closed = aiToolCallMoved(call, C.Canceled, { error: null, result, resultMessageId: resultId, resolvedAt: aiGraphStepNow(step) });
+    results.set(call.toolUseId, result);
+    settled.set(call.toolUseId, closed);
+    recorded.push(AiToolClosedSchema.parse({ toolUseId: call.toolUseId, reason: INTERRUPTED, failed: false }));
+    await emitEvent(step, AiToolResultEvent, { call: closed, why: INTERRUPTED });
   }
 }
 

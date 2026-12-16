@@ -14,6 +14,7 @@ import { to } from "@agent-harness/agent/engine/Transition";
 import { AiAgentCommandName } from "@agent-harness/agent/events/Kinds";
 import { AiTurnOutcome } from "@agent-harness/agent/records/Outcome";
 import { aiToolCompleted } from "@agent-harness/agent/tools/Contract";
+import type { AiToolInvocation } from "@agent-harness/agent/tools/Contract";
 import { FakeRuntime, runDefault } from "./DefaultSupport";
 import { ScriptedGenerator, agentContext, answer, chatTexts, eventsOf, recordingStep, toolCall } from "./EngineSupport";
 import type { Scripted } from "./EngineSupport";
@@ -139,21 +140,39 @@ describe("an inject", () => {
 });
 
 describe("an inject during a tool batch", () => {
-  test("waits for the results, then is said to the model as a user message, and the turn takes it", async () => {
+  // a command that runs until it is told to stop: it is killed through the call's signal, as the shell tool does
+  class Long extends FakeRuntime {
+    killed = false;
+    constructor(private readonly steering: AiSteering, private readonly text: string) {
+      super(() => aiToolCompleted("unused"));
+    }
+    override async invoke(call: AiToolInvocation) {
+      this.invoked.push(call.tool);
+      this.steering.submit(steer(AiAgentCommandName.Inject, this.text));
+      return await new Promise<ReturnType<typeof aiToolCompleted>>((resolve) => {
+        call.signal?.addEventListener("abort", () => {
+          this.killed = true;
+          resolve(aiToolCompleted("killed"));
+        });
+      });
+    }
+  }
+
+  test("stops the running command, answers it as interrupted, and the turn says the message right away", async () => {
     const steering = new AiSteering();
-    const runtime = new FakeRuntime(() => {
-      steering.submit(steer(AiAgentCommandName.Inject, "also this"));
-      return aiToolCompleted("found");
-    });
-    const generator = new ScriptedGenerator(toolCall("lookup"), answer("Done."));
+    const runtime = new Long(steering, "how is the progress?");
+    const generator = new ScriptedGenerator(toolCall("lookup"), answer("Here is the progress."));
 
     const { result } = await runDefault(runtime, generator, { steering });
 
     expect(result.status).toBe(AiTurnOutcome.Completed);
+    expect(runtime.killed).toBe(true);
     expect(generator.calls).toBe(2);
-    const roles = (generator.requests[1]?.messages ?? []).map((m) => m.role);
-    expect(roles).toEqual(["user", "assistant", "tool", "user"]);
-    expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("also this");
+    const second = generator.requests[1]?.messages ?? [];
+    expect(second.map((m) => m.role)).toEqual(["user", "assistant", "tool", "user"]);
+    // the call has its result, an error the model reads, and the message comes after it
+    expect(JSON.stringify(second[2])).toContain("interrupted: the person sent a new message");
+    expect(generator.requests[1] && chatTexts(generator.requests[1]).at(-1)).toBe("how is the progress?");
   });
 });
 

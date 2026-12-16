@@ -15,10 +15,10 @@ export const TASK_FOLDER_LABEL_TIER = LabelTier.Tertiary;
 
 /**
  * The size classes of the chip (written out in full so Tailwind finds them). The footer is one row at every width (`FOOTER_ROW`), so a long folder name is cut at a cap
- * that grows with the chat column, and the icon-only chip (under the label threshold) gets narrower in two steps: 24px, then 20px under 20rem. Proven in a real browser
- * at the column widths 280 to 1000 by `scripts/TaskFolderGeometry.ts`.
+ * that grows with the chat column, and under the label threshold the chip is an icon-only 24px button. It is never hidden, at any width: it carries the read-only and
+ * missing warnings (its `data-state`, aria-label and tooltip). Proven in a real browser at the column widths 280 to 1000 by `scripts/TaskFolderGeometry.ts`.
  */
-export const TASK_FOLDER_CHIP_SIZE = "max-w-32 @min-[56rem]/chat:max-w-56 @max-[52rem]/chat:w-6 @max-[52rem]/chat:px-0 @max-[20rem]/chat:w-5 @max-[22rem]/chat:hidden";
+export const TASK_FOLDER_CHIP_SIZE = "max-w-32 @min-[56rem]/chat:max-w-56 @max-[52rem]/chat:w-6 @max-[52rem]/chat:px-0";
 export const TASK_FOLDER_LABEL_CLASS = "min-w-0 truncate";
 
 export const PROJECT_ROOT_LABEL = "Project root";
@@ -35,6 +35,12 @@ export const TaskFolderChipKind = {
 } as const;
 export type TaskFolderChipKind = (typeof TaskFolderChipKind)[keyof typeof TaskFolderChipKind];
 
+/** The tone of the chip's icon, which is all of the chip when it is icon-only: a missing folder is destructive and a read-only one amber (written out in full so Tailwind finds them); the other kinds keep the button's own colour. */
+export function taskFolderIconTone(kind: TaskFolderChipKind): string {
+  if (kind === TaskFolderChipKind.Missing) return "text-destructive";
+  if (kind === TaskFolderChipKind.ReadOnly) return "text-amber-600 dark:text-amber-400";
+  return "";
+}
 export const TaskFolderChipAction = {
   Pick: "pick",
   Recreate: "recreate",

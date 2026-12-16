@@ -99,7 +99,7 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
   // their Badge (a running one has none). Tokens, cost and the trace are in the options.
   // A running turn says nothing in words: until the first thing (text, reasoning or a tool call) shows, a spinner turns in the message body, where the
   // content will appear (not in this row); then the content is the sign.
-  const started = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
+  const started = view.parts.some((part) => part.kind !== "user" && part.kind !== "report") || view.streaming !== "" || view.reasoning !== "";
   const pending = view.state === TurnStage.Running && !started;
   const state =
     view.state === TurnStage.FinalAnswer || view.state === TurnStage.Running ? null : (

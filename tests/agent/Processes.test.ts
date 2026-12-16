@@ -1,4 +1,4 @@
-import { afterAll, afterEach, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,8 @@ import { PROCESS_NAME_PREFIX } from "@agent-harness/agent/tools/Processes";
 import { sessionWorkspaces } from "@agent-harness/agent/tools/Workspaces";
 
 // The process tools: a process that outlives the call, is stopped by closing stdin, then by killing its tree, and belongs to its session.
+// Each test starts real bun processes (a cold start takes seconds on Windows), and `until` waits up to 15 s: the ceiling must be larger.
+setDefaultTimeout(60_000);
 
 const A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const B = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";

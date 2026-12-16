@@ -30,7 +30,7 @@ Plans, decision records, investigations and dated reports are not here: they liv
 | [NOTIFICATIONS.md](NOTIFICATIONS.md) | The `notifications` package: the rules table, channels (inbox, OS, webhook), preferences, de-duplication and coalescing, presence and the one-client OS notice, `notifications.*` and `presence.set`, the app inbox and badge |
 | [WEBHOOKS.md](WEBHOOKS.md) | Webhooks, both ways: outbound subscriptions (the signed request, how to verify it, the retry table, the delivery log, auto-disable, the SSRF rules) and inbound hooks (`POST /api/v1/hooks/<name>`, the signature and 5 minute window, the seen-id table, status codes, `external.<name>.received`) |
 | [MEMORY.md](MEMORY.md) | Facts, history search, the embedding drain, the vector index |
-| [BROWSER_PROFILES.md](BROWSER_PROFILES.md) | Browser access profiles: a named allow list or deny list of domain patterns, host-wide, versioned; the contract, the methods and the pattern syntax (evaluation is planned) |
+| [BROWSER_PROFILES.md](BROWSER_PROFILES.md) | Browser access profiles: a named allow list or deny list of domain patterns, host-wide, versioned; attached to a session type, an agent or a session; enforced at open, navigate and redirect; `browser_profiles.*`, `agha browser-profiles`, the `browser_profiles` table, the Settings editor |
 | [TOOL_GROUPS.md](TOOL_GROUPS.md) | Tool groups: a name and members (tool names or patterns) resolved against the live registry; derived groups per plugin, MCP server and access, custom groups host-wide; `tool_groups.*`, `agha tool-groups`, the `tool_groups` table |
 | [MODELS.md](MODELS.md) | Cards, offerings and providers; adding, removing or overriding a model; pricing |
 | [PRICING.md](PRICING.md) | What a call cost: price lists and usage |

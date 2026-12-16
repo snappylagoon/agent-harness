@@ -2,7 +2,7 @@
 
 A **browser access profile** is a name, a description, a **mode** and a list of **domain patterns**: a person's named allow list or deny list for the browser tools. Profiles are host-wide rows (no tenant). Only the host reads a profile; it is never in a `browser_*` input schema and never shown to the model.
 
-This page says what is built: the profile, its storage, the four methods, the event and the version history. The evaluation (what a profile does to `open`, `navigate` and a redirect) is built in slice 2 and attaching a profile to a session type, an agent or a session in slice 3 of [the plan](specs/2026-12-16-browser-access-profiles-plan.md). The editor stays planned for a later slice. No browser tool, skill text, system prompt or agent file changed.
+This page says what is built: the profile, its storage, the four methods, the event, the version history, the evaluation at `open`, `navigate` and a redirect, attaching a profile to a session type, an agent or a session, the pickers, the Settings editor and the CLI (the six slices of [the plan](specs/2026-12-16-browser-access-profiles-plan.md)). The **Browser profiles** tab of Settings (operators only) lists the profiles with search, New, Edit and Delete; the editor is a dialog whose lifecycle is one reducer (`features/settings/BrowserProfileEditor.ts`: new, editing, outdated, saving, failed), with the mode, a pattern box (one per line) and a live check of a sample origin against the draft. `browser_profiles.changed` refreshes the list and marks an open draft outdated. No browser tool, skill text, system prompt or agent file changed. The live proof on the real app is pending for the owner (see Limits).
 
 Not to be confused with `BrowserProfileMode` (`fresh` or `site`), the webview data profile of an `open` action. The profile here is `BrowserAccessProfileMode`.
 
@@ -83,6 +83,9 @@ The settings ladder merges these into one winning name (session over agent over 
 | none | none | none | open to any public site |
 | deny `a` | allow `a`, `b` | none | `a` refused (deny wins), `b` allowed, `c` refused |
 | none | allow `a`, `b` | allow `b` | only `b` |
+| allow `a` | none | deny `a` | everything refused: `a` by the deny (deny wins), the rest by the allow list |
+
+In short: every name that is set (type, agent, session) applies together; deny wins; allow lists intersect; the always-refused origin rules run first; no name found means open to any public site.
 
 **Missing name.** A name no profile has now has the status `missing` (the same word as a skill reference): it adds nothing and blocks nothing, and the session still runs with the other layers' profiles. `browserProfileStatuses` (`packages/host/src/methods/BrowserProfiles.ts`) answers each name's layer, status and revision for a session, so the person can be warned that a name points at nothing. A profile lookup that fails during a turn is reported through the host's note-skipped log and counts as missing for that turn; it never breaks the turn.
 
@@ -105,3 +108,29 @@ The settings ladder merges these into one winning name (session over agent over 
 | Allow list with no exact host | Nothing is loaded; the dialog says so |
 
 The pure part is `loadProfileOrigins` (`apps/agent-harness-app/src/features/automation/ConsentProfile.ts`); the notices are view state cleared when the person edits the field.
+
+## CLI
+
+`agha browser-profiles` (`apps/agent-harness-cli/src/commands/BrowserProfiles.ts`) maps one to one onto the four methods:
+
+| Command | Method | Notes |
+|---|---|---|
+| `browser-profiles ls` | `browser_profiles.list` | Any caller. |
+| `browser-profiles get <profile-id>` | `browser_profiles.get` | Any caller; an id, or a name when no profile has that id. |
+| `browser-profiles put <name> --mode --pattern --description --id` | `browser_profiles.put` | Admin. `--mode` is `allow_list` or `deny_list`; `--pattern` is repeatable; `--id` replaces an existing profile (a rename keeps the id). |
+| `browser-profiles delete <profile-id> --yes` | `browser_profiles.delete` | Admin. Asks first; `--yes` skips the question. |
+
+## What a profile can never do
+
+- Widen the always-refused origin rules (`automationOrigin`, `public_origin`): they run first.
+- Grant or replace consent: it only restricts. Loading an allow list into the consent origins grants nothing.
+- Appear in a `browser_*` input schema, a tool result or a note, or be read by the model.
+- Change a tool description, the skill text, a system prompt or an agent file (the evidence gate is untouched).
+
+## Limits
+
+- At most 200 patterns of at most 253 characters; name at most 80 characters, description at most 300.
+- No IP address, port, path, scheme, credentials or bare `*`. `*.x` matches subdomains, not the root `x`.
+- A consent grant holds at most 16 origins (`BROWSER_CONSENT_MAX_ORIGINS`), which caps **Load allow list into origins**.
+- Profiles are host-wide, not per tenant.
+- Live proof: the live scenarios `deny profile` and `no profile open` are defined in `tests/e2e/BrowserSkill.ts` (see [BROWSER.md](BROWSER.md#access-profiles)) but have not been run on the real app: pending for the owner.

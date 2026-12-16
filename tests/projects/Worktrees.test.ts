@@ -10,6 +10,7 @@ import {
   listWorktrees,
   normalizePath,
   parseWorktreeList,
+  removeWorktree,
   runGit,
   sanitizeBranchName,
   unlinkFolder,
@@ -102,6 +103,32 @@ describe("worktrees on a real repository", () => {
     runGit(["add", "."], dest);
     runGit(["commit", "-q", "-m", "work"], dest);
     expect(worktreeStatus(dest, "main")).toEqual({ branch: "task-3", dirty: false, unmerged: true });
+  });
+});
+
+describe("removeWorktree", () => {
+  const recorder = (fail: (args: readonly string[]) => boolean) => {
+    const calls: string[] = [];
+    const git = (args: readonly string[]): string => {
+      calls.push(args.slice(0, 2).join(" "));
+      if (fail(args)) throw new Error("git failed");
+      return "";
+    };
+    return { calls, git };
+  };
+
+  test("a folder that is gone succeeds: no remove, prune runs", () => {
+    const { calls, git } = recorder(() => false);
+    removeWorktree("repo", join(scratch(), "gone"), true, git);
+    expect(calls).toEqual(["worktree prune"]);
+  });
+
+  test("a failed remove is rethrown: no prune, no branch delete", () => {
+    const dest = join(scratch(), "here");
+    mkdirSync(dest);
+    const { calls, git } = recorder((args) => args[0] === "worktree" && args[1] === "remove");
+    expect(() => removeWorktree("repo", dest, true, git)).toThrow("git failed");
+    expect(calls).toEqual(["rev-parse --abbrev-ref", "worktree remove"]);
   });
 });
 

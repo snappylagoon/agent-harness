@@ -57696,6 +57696,7 @@
           "skill_not_found",
           "state_not_settable",
           "task_folder_missing",
+          "task_folder_writer_busy",
           "tenant_required",
           "terminal_cwd_invalid",
           "terminal_input_too_large",

@@ -1,3 +1,4 @@
+import type { WriteGate } from "./WriterGate";
 import { cpSync, existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -50,7 +51,7 @@ function relocate(from: string, to: string): void {
   }
 }
 
-export function registerMoveFile(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace): void {
+export function registerMoveFile(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, gate: WriteGate = () => undefined): void {
   runtime.tool({
     name: BuiltinTool.MoveFile,
     description:
@@ -59,6 +60,7 @@ export function registerMoveFile(runtime: LocalRuntime, workspaceOf: (context: A
     input: z.object({ from: z.string(), to: z.string() }),
     access: AiToolAccess.Delete,
     run: ({ from, to }, context) => {
+      gate(context);
       const workspace = workspaceOf(context);
       const source = workspace.inside(from);
       const target = workspace.inside(to);

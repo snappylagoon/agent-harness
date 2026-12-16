@@ -14,6 +14,8 @@ export type DemoContext = {
   sessionsOfProject?: (projectId: string) => ReadonlySet<string>;
   /** Whether a session is bound to any project (the `no_project` filter of `sessions.list`). Set by the projects part. */
   isProjectBound?: (sessionId: string) => boolean;
+  /** The task folder a session is bound to (its repos are null when the folder is gone), or undefined when it is bound to none. Set by the projects part. */
+  taskFolderOf?: (sessionId: string) => { name: string; repos: { name: string; path: string; branch: string | null }[] | null } | undefined;
   /** Throws `task_folder_missing` when a session is bound to a task folder that is gone (a turn never falls back to the project root). Set by the projects part. */
   assertTaskFolder?: (sessionId: string) => void;
   readonly delayMs: number;

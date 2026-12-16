@@ -18,6 +18,8 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { openFile as openFileTab } from "./OpenFile";
+import { emptyRootsText, rootLabel } from "./RootLabels";
+import type { TaskFolderInfo } from "./RootLabels";
 import { FileTreeEventKind, RowKind, TreeKey, fileTreeReducer, initialFileTree, keyAction, pendingFolders, visibleRows } from "./FileTreeState";
 import type { FileEntry, TreeRow } from "./FileTreeState";
 
@@ -29,8 +31,8 @@ const INDENT = 20;
 const CACHE_MS = 30_000;
 const ROW = "flex h-7 w-full min-w-0 items-center gap-1 rounded-md pr-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-selected:bg-accent aria-selected:text-accent-foreground";
 
-type Root = { readonly name: string; readonly path: string; readonly kind?: "project" | "repo" | "granted" | undefined };
-const labelOf = (root: Root): string => (root.kind === "project" ? "Project root" : root.name);
+type Root = { readonly name: string; readonly path: string; readonly kind?: "project" | "repo" | "granted" | undefined; readonly branch?: string | null | undefined };
+const labelOf = rootLabel;
 const NO_ROOTS: readonly Root[] = [];
 
 type TreeAnswer = MethodResult<"files.tree">;
@@ -41,7 +43,11 @@ export const rootsOf = (answer: TreeAnswer): readonly Root[] => ("roots" in answ
 /** The entries of a tree answer (none when it lists the roots). */
 export const entriesOf = (answer: TreeAnswer): { readonly entries: readonly FileEntry[]; readonly truncated: boolean } => ("entries" in answer ? { entries: answer.entries, truncated: answer.truncated } : { entries: [], truncated: false });
 
-export function FileExplorer({ projectId }: { readonly projectId: string }) {
+/** The task folder a tree answer names (none for a folder listing, or roots that are not a task folder's). */
+export const taskFolderOf = (answer: TreeAnswer): TaskFolderInfo | undefined => ("roots" in answer ? answer.taskFolder : undefined);
+
+// `sessionId`: the session whose bound task folder gives the roots (the host answers the project's roots when it is bound to none)
+export function FileExplorer({ projectId, sessionId }: { readonly projectId: string; readonly sessionId?: string }) {
   const client = useClient();
   const queries = useQueryClient();
   const [state, dispatch] = useReducer(fileTreeReducer, initialFileTree);
@@ -50,8 +56,10 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   const moved = useRef(false);
 
   // the key holds the host's answer; the roots are taken from it with `select`
-  const roots = useQuery({ queryKey: keys.files.roots(projectId), queryFn: () => client.files.tree({ projectId }), select: rootsOf, retry: false });
-  const list = roots.data ?? NO_ROOTS;
+  const scope = sessionId === undefined ? {} : { sessionId };
+  const roots = useQuery({ queryKey: keys.files.roots(projectId, sessionId ?? null), queryFn: () => client.files.tree({ projectId, ...scope }), retry: false });
+  const list = roots.data === undefined ? NO_ROOTS : rootsOf(roots.data);
+  const taskFolder = roots.data === undefined ? undefined : taskFolderOf(roots.data);
 
   // the first root opens by itself, and a root that is no longer granted gives way to the first one
   useEffect(() => {
@@ -75,9 +83,9 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
       const stamp = { root, generation: state.generation, path };
       queries
         .fetchQuery({
-          queryKey: keys.files.folder(projectId, path),
+          queryKey: keys.files.folder(projectId, path, sessionId ?? null),
           staleTime: CACHE_MS,
-          queryFn: () => client.files.tree({ projectId, path }),
+          queryFn: () => client.files.tree({ projectId, ...scope, path }),
         })
         .then(
           (answer) => dispatch({ type: FileTreeEventKind.ChildrenLoaded, ...stamp, ...entriesOf(answer) }),
@@ -85,7 +93,9 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
         )
         .finally(() => inFlight.current.delete(id));
     }
-  }, [state, client, queries, projectId]);
+    // the scope follows sessionId
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, client, queries, projectId, sessionId]);
 
   const rows = visibleRows(state);
   const items = rows.filter((row) => row.kind !== RowKind.Status);
@@ -99,7 +109,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
   }, [state.selected]);
 
   // Enter or a double click opens the file as a tab of the main area (the dock owns the tab; this tree stays as it is)
-  const openFile = (path: string): void => openFileTab(projectId, path);
+  const openFile = (path: string): void => openFileTab(projectId, path, sessionId);
 
   const refresh = (): void => {
     void queries.invalidateQueries({ queryKey: keys.files.treeOf(projectId), refetchType: "none" });
@@ -181,7 +191,7 @@ export function FileExplorer({ projectId }: { readonly projectId: string }) {
         ) : roots.isPending ? (
           <Skeleton className="h-6 w-full" aria-label="Loading the folders" />
         ) : list.length === 0 ? (
-          <p className="px-2 py-3 text-sm text-muted-foreground">This project has no folder to show.</p>
+          <p className="px-2 py-3 text-sm text-muted-foreground">{emptyRootsText(taskFolder)}</p>
         ) : (
           <div role="tree" aria-label="Project files" onKeyDown={onKeyDown}>
             {rows.map((row) => (

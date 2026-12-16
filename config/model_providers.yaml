@@ -25,15 +25,3 @@ providers:
     model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
     models:
       - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local }
-  # Speech-to-text on this machine, through the local engine of the host (no network, no credential). It serves transcription only:
-  # address local:<model id> for every model of the host's speech catalogue. Without an engine or the model, a call answers speech_not_available.
-  - id: local
-    protocol: transcribe_cpp
-    connection: {}
-    models:
-      - { id: whisper-tiny, lab_model: openai/whisper-tiny, key: whisperTinyLocal }
-      - { id: whisper-large-v3-turbo, lab_model: openai/whisper-large-v3-turbo, key: whisperLargeV3TurboLocal }
-      - { id: parakeet-tdt-v3, lab_model: nvidia/parakeet-tdt-v3, key: parakeetTdtV3Local }
-      - { id: parakeet-tdt-v2, lab_model: nvidia/parakeet-tdt-v2, key: parakeetTdtV2Local }
-      - { id: parakeet-unified-en, lab_model: nvidia/parakeet-unified-en, key: parakeetUnifiedEnLocal }
-      - { id: nemotron-3.5-asr, lab_model: nvidia/nemotron-3.5-asr, key: nemotronAsrLocal }

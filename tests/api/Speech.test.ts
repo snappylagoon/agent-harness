@@ -7,7 +7,7 @@ import { SpeechDestination, SpeechEventKind, SpeechModelState } from "@agent-har
 import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "@agent-harness/core/Speech";
 import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { bytesToBase64 } from "@agent-harness/core/Wav";
-import { ModelLibrary, WHISPER_TINY } from "@agent-harness/host";
+import { ModelLibrary, PARAKEET_TDT_V3 } from "@agent-harness/host";
 import { HARNESS_PREFIX, METHODS } from "@agent-harness/protocol";
 
 import { Frames, call, cleanup, startServer } from "./Support";
@@ -24,7 +24,7 @@ const noFetch = (async () => {
 }) as unknown as typeof fetch;
 
 /** A tiny pinned model whose file is already in place, so the model is ready with no download. */
-const READY = { ...WHISPER_TINY, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
+const READY = { ...PARAKEET_TDT_V3, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
 const frame = (level: number): string => bytesToBase64(new Uint8Array(new Int16Array(SPEECH_FRAME_BYTES / 2).fill(level).buffer));
 
 /** The engine port as the real one reports: not available while the model is missing, and when the device has no engine. */
@@ -82,7 +82,7 @@ describe("speech over REST", () => {
 
   test.each([
     { name: "a remote address with no consent", query: "?model=openai:whisper-1", state: SpeechDestination.RemoteNeedsConsent },
-    { name: "a local address", query: "?model=local:whisper-tiny", state: SpeechDestination.Local },
+    { name: "a local address", query: "?model=local:parakeet-tdt-v3", state: SpeechDestination.Local },
   ])("status for $name says where the audio goes", async ({ query, state }) => {
     expect((await call(missing, "GET", `${S}${query}`)).json.data.destination.state).toBe(state);
   });
@@ -90,7 +90,7 @@ describe("speech over REST", () => {
   test("status lists the library's models with their state and every row answers the schema", async () => {
     const ran = await call(ready, "GET", S);
     expect(ran.json.data.models).toHaveLength(1);
-    expect(ran.json.data.models[0]).toMatchObject({ id: "whisper-tiny", quality: "poor", recommended: false, status: { state: SpeechModelState.Ready, reason: null } });
+    expect(ran.json.data.models[0]).toMatchObject({ id: "parakeet-tdt-v3", quality: "good", recommended: true, status: { state: SpeechModelState.Ready, reason: null } });
     expect(ran.json.data.backend).toEqual({ use_gpu: false, active: null, gpu_fallback: null });
     expect(METHODS["speech.status"].result.safeParse(ran.json.data).success).toBe(true);
   });
@@ -98,7 +98,7 @@ describe("speech over REST", () => {
   test("model_remove deletes the file: the model is not downloaded after, and an unknown id is refused", async () => {
     const own = await open("removable", true, true);
     const body = {};
-    expect((await call(own, "POST", `${S}/models/whisper-tiny/remove`, { body })).json.data).toEqual({ state: SpeechModelState.NotDownloaded, percent: null, error: null, reason: null });
+    expect((await call(own, "POST", `${S}/models/parakeet-tdt-v3/remove`, { body })).json.data).toEqual({ state: SpeechModelState.NotDownloaded, percent: null, error: null, reason: null });
     expect((await call(own, "GET", S)).json.data.models[0].status.state).toBe(SpeechModelState.NotDownloaded);
     expect((await call(own, "POST", `${S}/models/nope/remove`, { body })).json.error.code).toBe("invalid_input");
     expect((await call(own, "POST", `${S}/download`, { body: { consent: true, model_id: "nope" } })).json.error.code).toBe("invalid_input");

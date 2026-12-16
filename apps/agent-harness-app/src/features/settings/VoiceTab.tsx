@@ -21,7 +21,7 @@ import { VOICE_LANGUAGES, VOICE_LANGUAGE_AUTO, setVoicePrefs, useVoicePrefs } fr
 import { tauriBridge } from "../dictation/useDictation";
 import { DICTATION_CHORD } from "../layout/Keymap";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
-import { microphoneChoices, sizeText, syncModelDownload, transcriptionChoices, type MicrophoneChoice } from "./VoiceModel";
+import { TranscriptionPickerKind, isLocalAddress, localModelId, microphoneChoices, sizeText, syncModelDownload, transcriptionPicker, type MicrophoneChoice } from "./VoiceModel";
 
 // Settings > Voice: whether dictation can run here, the consent text, the model (download, progress, cancel, retry), the language, the microphone and the
 // shortcut. The model status is the composer's own query (`keys.speech.status`, one raw shape); the download machine is moved by what that status says.
@@ -90,7 +90,8 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
   });
   const raw = status.data;
   const listed = useQuery({ queryKey: keys.transcriptionModels, queryFn: async () => (ai === undefined ? { data: [] } : (await ai.transcriptions.models()).data), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
-  const choices = transcriptionChoices(listed.data?.data ?? [], DEFAULT_DICTATION_MODEL, address);
+  const picker = transcriptionPicker({ listed: listed.data?.data, failed: listed.isError }, DEFAULT_DICTATION_MODEL, address);
+  const modelId = isLocalAddress(address) ? localModelId(address) : undefined;
 
   // The download machine, moved by what the host says; the render uses the synced value so there is no frame with a stale phase.
   const [stored, setStored] = useState<ModelDownloadState>(initialModelDownload);
@@ -171,12 +172,15 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
       <SettingsCategory title={t("app.voice.transcriptionTitle")}>
         <SettingsGroup>
           <SettingsRow label={t("app.voice.transcriptionModel")} htmlFor="voice-model" description={t("app.voice.transcriptionModelHelp")}>
-            <select id="voice-model" value={address} onChange={(event) => setVoicePrefs({ model: event.target.value })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
-              {choices.map((choice) => <option key={choice.address} value={choice.address}>{choice.label}</option>)}
-            </select>
+            {picker.kind === TranscriptionPickerKind.Ready ? (
+              <select id="voice-model" value={address} onChange={(event) => setVoicePrefs({ model: event.target.value })} className="h-(--chrome-control-height) max-w-full rounded-md border bg-background px-2 text-sm">
+                {picker.choices.map((choice) => <option key={choice.address} value={choice.address}>{choice.available ? choice.label : t("app.voice.transcriptionUnavailable", { name: choice.label })}</option>)}
+              </select>
+            ) : (
+              <span id="voice-model" role="status" className="text-sm">{picker.kind === TranscriptionPickerKind.Loading ? t("app.voice.transcriptionModelsLoading") : picker.kind === TranscriptionPickerKind.None ? t("app.voice.transcriptionModelsNone") : t("app.voice.transcriptionModelsFailed", { reason: listed.error instanceof Error ? listed.error.message : String(listed.error) })}</span>
+            )}
           </SettingsRow>
           <div className="flex flex-col gap-2 px-4 py-3 text-sm" data-destination={raw?.destination.state}>
-            {listed.isError ? <p role="alert">{t("app.voice.transcriptionModelsFailed")}</p> : null}
             {raw === undefined ? null : <p role="status">{destinationText(t, raw.destination.state, raw.destination.model)}</p>}
             {refused ? <p role="alert">{t("app.voice.actionFailed")}</p> : null}
             {raw?.destination.state === SpeechDestination.RemoteNeedsConsent ? <div className="flex gap-2"><Button onClick={() => void act(() => client.speech.consent({ model: address, granted: true }))}>{t("app.voice.allow")}</Button></div> : null}
@@ -203,9 +207,9 @@ export function VoiceTab({ deps }: { deps?: VoiceTabDeps }) {
                 </>
               ) : null}
               <div className="flex gap-2">
-                {canDownload(model) ? <Button disabled={!hostAvailable} onClick={() => void act(() => client.speech.download({ consent: true }))}>{t("app.voice.download", { size: sizeText(raw.model.sizeBytes) })}</Button> : null}
-                {canRetryDownload(model) ? <Button disabled={!hostAvailable} onClick={() => void act(() => client.speech.download({ consent: true }))}>{t("app.voice.retry")}</Button> : null}
-                {canCancelDownload(model) ? <Button variant="outline" onClick={() => void act(() => client.speech.downloadCancel())}>{t("app.voice.cancel")}</Button> : null}
+                {canDownload(model) ? <Button disabled={!hostAvailable} onClick={() => void act(() => client.speech.download({ consent: true, ...(modelId === undefined ? {} : { modelId }) }))}>{t("app.voice.download", { size: sizeText(raw.model.sizeBytes) })}</Button> : null}
+                {canRetryDownload(model) ? <Button disabled={!hostAvailable} onClick={() => void act(() => client.speech.download({ consent: true, ...(modelId === undefined ? {} : { modelId }) }))}>{t("app.voice.retry")}</Button> : null}
+                {canCancelDownload(model) ? <Button variant="outline" onClick={() => void act(() => client.speech.downloadCancel(modelId === undefined ? undefined : { modelId }))}>{t("app.voice.cancel")}</Button> : null}
               </div>
             </div>
           </SettingsGroup>

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 
+import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
 import { ShortcutBehaviour } from "@agent-harness/app/features/dictation/Shortcut";
 import {
-  DEFAULT_VOICE_PREFS, languageForWire, readVoicePrefs, resetVoicePrefs, setVoicePrefs, type PrefsStore,
+  DEFAULT_VOICE_PREFS, LEGACY_DEFAULT_DICTATION_MODEL, VOICE_PREFS_VERSION, languageForWire, readVoicePrefs, resetVoicePrefs, setVoicePrefs, type PrefsStore,
 } from "@agent-harness/app/features/dictation/VoicePrefs";
 
 // The voice preferences: defaults, junk in the storage, each shortcut mode, and a store that refuses.
@@ -64,5 +65,43 @@ describe("writing", () => {
   test("auto is no language on the wire", () => {
     expect(languageForWire(DEFAULT_VOICE_PREFS)).toBeUndefined();
     expect(languageForWire({ ...DEFAULT_VOICE_PREFS, language: "es" })).toBe("es");
+  });
+});
+
+// The stored model is a choice, not a copy of the default: a change of the default reaches everyone who never chose, and the old code's pin of the old default is dropped once.
+describe("the model choice", () => {
+  test("the default is Parakeet TDT v3", () => {
+    expect(DEFAULT_DICTATION_MODEL).toBe("local:parakeet-tdt-v3");
+  });
+
+  test.each<[string, object, string]>([
+    ["the old default written by the old code (no version)", { model: LEGACY_DEFAULT_DICTATION_MODEL }, DEFAULT_DICTATION_MODEL],
+    ["the old default written with a version (a choice)", { version: VOICE_PREFS_VERSION, model: LEGACY_DEFAULT_DICTATION_MODEL }, LEGACY_DEFAULT_DICTATION_MODEL],
+    ["another model written by the old code", { model: "local:whisper-large-v3-turbo" }, "local:whisper-large-v3-turbo"],
+  ])("%s reads as %s", (_name, stored, expected) => {
+    expect(readVoicePrefs(memory(JSON.stringify(stored))).model).toBe(expected);
+  });
+
+  test.each<[string, string, boolean]>([
+    ["the default", DEFAULT_DICTATION_MODEL, false],
+    ["another local model", "local:whisper-tiny", true],
+    ["a remote model", "openai:whisper-1", true],
+  ])("picking %s %s stored", (_name, address, stored) => {
+    const store = memory();
+    setVoicePrefs({ model: address }, store);
+    expect(JSON.parse(store.value!).model !== undefined).toBe(stored);
+    expect(readVoicePrefs(store).model).toBe(address);
+  });
+
+  test("the old default picked after the migration stays chosen", () => {
+    const store = memory();
+    setVoicePrefs({ model: LEGACY_DEFAULT_DICTATION_MODEL }, store);
+    expect(readVoicePrefs(store).model).toBe(LEGACY_DEFAULT_DICTATION_MODEL);
+  });
+
+  test("another change does not store the default model", () => {
+    const store = memory();
+    setVoicePrefs({ language: "fr" }, store);
+    expect(JSON.parse(store.value!)).not.toHaveProperty("model");
   });
 });

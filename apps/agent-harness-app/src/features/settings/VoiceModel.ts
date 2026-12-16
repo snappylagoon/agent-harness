@@ -90,26 +90,45 @@ export interface TranscriptionEntry {
 export interface TranscriptionChoice {
   readonly address: string;
   readonly label: string;
+  /** The host lists it. A chosen address the host does not list is shown as unavailable. */
+  readonly available: boolean;
 }
 
 /** A local address (`local:<model>`) runs on this device. */
 export const isLocalAddress = (address: string): boolean => address.split(":")[0] === "local";
 
+/** The model id of a local address: `local:parakeet-tdt-v3` is `parakeet-tdt-v3`. */
+export const localModelId = (address: string): string => address.slice(address.indexOf(":") + 1);
+
+/** What the picker shows: the request is out, it failed, the host lists nothing, or the host's models. */
+export const TranscriptionPickerKind = { Loading: "loading", Failed: "failed", None: "none", Ready: "ready" } as const;
+export type TranscriptionPickerKind = (typeof TranscriptionPickerKind)[keyof typeof TranscriptionPickerKind];
+
+export type TranscriptionPicker =
+  | { readonly kind: typeof TranscriptionPickerKind.Loading | typeof TranscriptionPickerKind.Failed | typeof TranscriptionPickerKind.None }
+  | { readonly kind: typeof TranscriptionPickerKind.Ready; readonly choices: readonly TranscriptionChoice[] };
+
 /**
- * The transcription models for the select: local ones first, then the others, each group in the host's order. The default model and the chosen
- * one are always there (the list may fail or not hold them), the default first among the locals.
+ * The picker from what the host reported (`ai.transcriptions.models`); it never invents an option. `listed` is `undefined` while the request runs.
+ * | request | list | picker |
+ * |---|---|---|
+ * | running | none yet | loading |
+ * | failed | any | failed (no option) |
+ * | done | empty | none (no option) |
+ * | done | models | the models: local first, the default first among them, each group in the host's order; a chosen address the list lacks is added last, unavailable |
  */
-export function transcriptionChoices(listed: readonly TranscriptionEntry[], defaultAddress: string, chosen: string): readonly TranscriptionChoice[] {
+export function transcriptionPicker(request: { readonly listed: readonly TranscriptionEntry[] | undefined; readonly failed: boolean }, defaultAddress: string, chosen: string): TranscriptionPicker {
+  if (request.failed) return { kind: TranscriptionPickerKind.Failed };
+  if (request.listed === undefined) return { kind: TranscriptionPickerKind.Loading };
+  if (request.listed.length === 0) return { kind: TranscriptionPickerKind.None };
   const seen = new Set<string>();
   const all: TranscriptionChoice[] = [];
-  const add = (address: string, label?: string | null): void => {
-    if (seen.has(address)) return;
-    seen.add(address);
-    all.push({ address, label: label === undefined || label === null || label === "" ? address : label });
-  };
-  for (const entry of listed) add(entry.id, entry.name);
-  add(defaultAddress);
-  add(chosen);
+  for (const entry of request.listed) {
+    if (seen.has(entry.id)) continue;
+    seen.add(entry.id);
+    all.push({ address: entry.id, label: entry.name === undefined || entry.name === null || entry.name === "" ? entry.id : entry.name, available: true });
+  }
   const rank = (choice: TranscriptionChoice): number => (choice.address === defaultAddress ? 0 : isLocalAddress(choice.address) ? 1 : 2);
-  return all.map((choice, index) => ({ choice, index })).sort((a, b) => rank(a.choice) - rank(b.choice) || a.index - b.index).map(({ choice }) => choice);
+  const ordered = all.map((choice, index) => ({ choice, index })).sort((a, b) => rank(a.choice) - rank(b.choice) || a.index - b.index).map(({ choice }) => choice);
+  return { kind: TranscriptionPickerKind.Ready, choices: seen.has(chosen) ? ordered : [...ordered, { address: chosen, label: chosen, available: false }] };
 }

@@ -15,13 +15,21 @@ export interface VoicePrefs {
   /** null: the system default microphone. */
   readonly deviceId: string | null;
   readonly shortcutMode: ShortcutBehaviour;
-  /** The transcription model address (provider:model) dictation uses; `speech.status` and `speech.start` take it. */
+  /** The transcription model address (provider:model) dictation uses; `speech.status` and `speech.start` take it. The default address until the person picks another one. */
   readonly model: string;
 }
 
 export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto, model: DEFAULT_DICTATION_MODEL };
 
 export const VOICE_PREFS_KEY = "agent-harness-app.voice";
+
+/**
+ * The stored shape: `version` 2 writes `model` only for a model the person picked that is not the default, so a change of the default reaches everyone
+ * who never chose. Before version 2 the model was always written, and the only model the old page offered was the old default, so a stored
+ * `local:whisper-tiny` without a version was never a choice: it reads as the default (one-time migration, done on read; the next write stores version 2).
+ */
+export const VOICE_PREFS_VERSION = 2;
+export const LEGACY_DEFAULT_DICTATION_MODEL = "local:whisper-tiny";
 
 /** The part of `Storage` this module uses; tests pass their own. */
 export interface PrefsStore {
@@ -44,7 +52,9 @@ export function parseVoicePrefs(raw: string | null): VoicePrefs {
   const language = (VOICE_LANGUAGES as readonly unknown[]).includes(record.language) ? (record.language as VoiceLanguage) : DEFAULT_VOICE_PREFS.language;
   const deviceId = typeof record.deviceId === "string" && record.deviceId !== "" ? record.deviceId : null;
   const shortcutMode = typeof record.shortcutMode === "string" && SHORTCUT_BEHAVIOURS.includes(record.shortcutMode) ? (record.shortcutMode as ShortcutBehaviour) : DEFAULT_VOICE_PREFS.shortcutMode;
-  const model = typeof record.model === "string" && record.model !== "" ? record.model : DEFAULT_VOICE_PREFS.model;
+  const storedModel = typeof record.model === "string" && record.model !== "" ? record.model : null;
+  const legacyPin = record.version !== VOICE_PREFS_VERSION && storedModel === LEGACY_DEFAULT_DICTATION_MODEL;
+  const model = storedModel === null || legacyPin ? DEFAULT_VOICE_PREFS.model : storedModel;
   return { language, deviceId, shortcutMode, model };
 }
 
@@ -74,9 +84,10 @@ export const languageForWire = (prefs: VoicePrefs): string | undefined => (prefs
 
 /** Change some preferences and keep them. A store that refuses leaves the choice for this window only. */
 export function setVoicePrefs(change: Partial<VoicePrefs>, store: PrefsStore | null = browserStore()): VoicePrefs {
-  snapshot = parseVoicePrefs(JSON.stringify({ ...current(), ...change }));
+  snapshot = parseVoicePrefs(JSON.stringify({ version: VOICE_PREFS_VERSION, ...current(), ...change }));
   try {
-    store?.setItem(VOICE_PREFS_KEY, JSON.stringify(snapshot));
+    const { model, ...rest } = snapshot;
+    store?.setItem(VOICE_PREFS_KEY, JSON.stringify({ version: VOICE_PREFS_VERSION, ...rest, ...(model === DEFAULT_VOICE_PREFS.model ? {} : { model }) }));
   } catch {
     // Not stored: the choice holds until the window closes.
   }

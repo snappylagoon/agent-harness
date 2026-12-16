@@ -39,6 +39,7 @@ import {
 import type { AiLab, AiLabModel, AiModelSettings, AiProvider, AiProviderModel } from "./Catalogue";
 import { EMPTY_HIDDEN, EMPTY_PATCHED, denormalise, mergeUserLayer, normalise, userRowsOf } from "./Flat";
 import type { HiddenIds, PatchedFields } from "./Flat";
+import { withLocalSpeech } from "./LocalSpeech";
 import { parsePricing } from "./Pricing";
 import type { AiPricing } from "./Pricing";
 
@@ -1017,10 +1018,10 @@ export function readModelFiles(paths: ModelFilePaths): ModelFiles {
   return { ...files, labsPath: paths.labs, providersPath: paths.providers, userPath };
 }
 
-/** The catalogue a deployment has: from its two files (a missing one is empty), or empty when neither is there. */
+/** The catalogue a deployment has: from its two files (a missing one is empty), or empty when neither is there; the local speech provider is layered in (`withLocalSpeech`). */
 export function loadModelFiles(environ: Readonly<Record<string, string | undefined>> = process.env): ModelFiles {
   const paths = modelFilePaths(environ);
-  return paths.labs === null && paths.providers === null ? EMPTY_MODEL_FILES : readModelFiles(paths);
+  return withLocalSpeech(paths.labs === null && paths.providers === null ? EMPTY_MODEL_FILES : readModelFiles(paths));
 }
 
 /** `<provider>:<wire id>` of the offering with `key` (`sonnet55`), for scripts and the live suite. */

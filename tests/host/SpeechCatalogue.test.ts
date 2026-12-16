@@ -1,17 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
-
-import { SpeechQuality, speechQualityOf } from "@agent-harness/core/Speech";
+import { DEFAULT_LOCAL_SPEECH_MODEL_ID, SpeechQuality, speechQualityOf } from "@agent-harness/core/Speech";
 import { MODEL_CATALOGUE, modelEntry } from "@agent-harness/host/speech/Catalogue";
 
-// The catalogue's pins and its link to the model cards of config/ (the cards list every catalogue model, nothing else).
-
-const CONFIG = join(import.meta.dir, "..", "..", "config");
-const localCards = (): string[] => {
-  const providers = (Bun.YAML.parse(readFileSync(join(CONFIG, "model_providers.yaml"), "utf8")) as { providers: { id: string; models: { id: string }[] }[] }).providers;
-  return providers.find((provider) => provider.id === "local")!.models.map((model) => model.id);
-};
+// The catalogue's pins. The model cards of the `local` provider are built from it (tests/core/LocalSpeech.test.ts), not copied in yaml.
 
 describe("the model catalogue", () => {
   test("ids are unique and exactly one model is recommended", () => {
@@ -19,8 +10,8 @@ describe("the model catalogue", () => {
     expect(MODEL_CATALOGUE.filter((entry) => entry.recommended).map((entry) => entry.id)).toEqual(["parakeet-tdt-v3"]);
   });
 
-  test("the local provider's cards are the catalogue's ids", () => {
-    expect(localCards().sort()).toEqual(MODEL_CATALOGUE.map((entry) => entry.id).sort());
+  test("the default model is the recommended one", () => {
+    expect(modelEntry(DEFAULT_LOCAL_SPEECH_MODEL_ID)?.recommended).toBe(true);
   });
 
   test.each(MODEL_CATALOGUE.map((entry) => [entry.id, entry] as const))("%s is pinned to an immutable revision, a size and a sha256", (_id, entry) => {

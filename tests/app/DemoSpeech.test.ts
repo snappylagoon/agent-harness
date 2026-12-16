@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { DEMO_PHRASE } from "@agent-harness/app/demo/Speech";
 
@@ -48,7 +49,7 @@ test("three frames give one phrase, stop gives the final and ends, each with the
 test("status reports the destination; a remote address needs consent before start", async () => {
   const { client } = createDemoBackend({ validate: true });
   const remote = "openai:whisper-1";
-  expect((await client.speech.status()).destination).toEqual({ state: "local", model: "local:whisper-tiny" });
+  expect((await client.speech.status()).destination).toEqual({ state: "local", model: DEFAULT_DICTATION_MODEL });
   expect((await client.speech.status({ model: remote })).destination).toEqual({ state: "remote_needs_consent", model: remote });
   await expect(client.speech.start({ model: remote, run: 1 })).rejects.toMatchObject({ code: "speech_consent_required" });
   expect(await client.speech.consent({ model: remote, granted: true })).toEqual({ model: remote, granted: true });

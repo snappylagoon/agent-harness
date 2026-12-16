@@ -744,10 +744,25 @@ export const messages: Messages = {
     "Local models run on this device. A change applies to the next dictation."
   ],
   "app.voice.transcriptionModelsFailed": [
-    "The host did not list its transcription models. The default model is shown."
+    "The host did not list its transcription models: ",
+    [
+      "reason"
+    ]
+  ],
+  "app.voice.transcriptionModelsLoading": [
+    "Asking the host for its transcription models."
+  ],
+  "app.voice.transcriptionModelsNone": [
+    "The host has no transcription models available."
   ],
   "app.voice.transcriptionTitle": [
     "Transcription model"
+  ],
+  "app.voice.transcriptionUnavailable": [
+    [
+      "name"
+    ],
+    " (unavailable)"
   ],
   "app.voice.withdraw": [
     "Withdraw permission"

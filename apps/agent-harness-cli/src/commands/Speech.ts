@@ -17,7 +17,7 @@ type ModelStatus = Awaited<ReturnType<AgentClient["speech"]["status"]>>["modelSt
 const mb = (bytes: number): string => `${Math.round(bytes / 1_000_000)} MB`;
 const stateText = (model: ModelStatus): string => `${model.state}${model.percent === null ? "" : ` ${model.percent}%`}${model.reason === null ? "" : ` (${model.reason})`}`;
 
-const modelFlag = flag("model", "string", "The transcription model address, provider:model (default local:whisper-tiny)", { value: "<address>" });
+const modelFlag = flag("model", "string", "The transcription model address, provider:model (default local:parakeet-tdt-v3)", { value: "<address>" });
 
 const modelLine = (model: ModelStatus): string => `model ${model.state}${model.percent === null ? "" : ` ${model.percent}%`}${model.error === null ? "" : ` (${model.error})`}`;
 
@@ -63,7 +63,7 @@ const status: Command = {
 
 const download: Command = {
   path: ["speech", "download"],
-  summary: "Download a local speech model (default whisper-tiny; needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state",
+  summary: "Download a local speech model (default parakeet-tdt-v3; needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state",
   usage: "[<model-id>]",
   min: 0,
   max: 1,
@@ -82,7 +82,7 @@ const download: Command = {
 
 const downloadCancel: Command = {
   path: ["speech", "download-cancel"],
-  summary: "Cancel a running model download (default whisper-tiny; the partial file is removed)",
+  summary: "Cancel a running model download (default parakeet-tdt-v3; the partial file is removed)",
   usage: "[<model-id>]",
   min: 0,
   max: 1,

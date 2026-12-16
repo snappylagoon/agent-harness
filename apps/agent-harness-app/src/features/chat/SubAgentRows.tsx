@@ -18,8 +18,8 @@ import { notifyInfo } from "../../lib/Toast";
 import { openSession } from "../sessions/BackButton";
 import { useFlag } from "../settings/Flags";
 import { agentIconOf, ROLE_ICON, AgentRole } from "../layout/TabIcons";
+import { AgentAvatar } from "./AgentAvatar";
 import { BlockBubble } from "./MessageBubble";
-import { MarkIcon } from "../subagents/StateBadge";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
 import { BodyPart, GroupKind, GroupLayout, INITIAL_BODY_OPEN, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, rowStateOf, singleHeaderText, summarise, timeOfDay, toggledBody } from "../subagents/Rows";
 import type { BodyOpen, Delegation, Member } from "../subagents/Rows";
@@ -169,8 +169,7 @@ function ChildRow({ entry, item, open, setOpen, body, toggleBody, headline }: { 
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
           <button type="button" aria-expanded={open} onClick={toggle} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
-            <BotIcon aria-hidden className="size-3.5 shrink-0" />
-            <MarkIcon mark={mark} className={`size-3.5 shrink-0 ${state === RowState.Failed ? "text-destructive" : ""}`} />
+            <AgentAvatar agentRef={item?.agentRef ?? entry.agentRef} mark={mark} failed={state === RowState.Failed} />
             <TraceTitle className={state === RowState.Working ? "shimmer" : undefined}>{title === "" ? "Untitled task" : title}</TraceTitle>
           </button>
           {entry.sessionId === null ? null : (

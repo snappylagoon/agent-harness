@@ -71,6 +71,10 @@ Build first (PowerShell, after `aws sso login --profile apex-dev`): `$env:AGENT_
 
 Observe-after-act is an internal engine capability, off by default and not exposed to the model: no tool, tool description or output field mentions it. The contract lives in `packages/protocol/src/BrowserDriverScript.ts`: a `BrowserObserveRequest` (`diff`, `settleMs`, at most `BROWSER_OBSERVE_LIMITS.settleMs`) and, on an `ok` result only, an optional `BrowserObservation` (the changed snapshot lines, whether they were truncated, and a network settle report of pending and failed requests plus page errors, each list and string capped). An observation is only valid when the engine reports `network_observe`; the WebView2 CDP engine reports it, the in-page engine does not (its `network_observe` flag is false). Every string in it comes from the page and is untrusted. Showing it to the agent needs a benchmark report first (evidence gate).
 
+## Access profiles
+
+A named allow list or deny list of domains, attached to a session type, an agent or a session, restricts where `open`, `navigate` and a redirect may go; it never grants consent and the model never sees it. See [BROWSER_PROFILES.md](BROWSER_PROFILES.md): [precedence](BROWSER_PROFILES.md#attaching-a-profile) (every name that is set applies, deny wins, no profile means open to any public site), [enforcement points](BROWSER_PROFILES.md#enforcement-points) and the [refusal](BROWSER_PROFILES.md#refusal) code `profile_refused`. Two live scenarios, `deny profile` and `no profile open`, are defined in `tests/e2e/BrowserSkill.ts` (the profile setup is a TODO for the owner); they have not been run yet.
+
 ## Verification and limits
 
 ### Agent control of a visible page

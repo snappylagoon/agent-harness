@@ -11,6 +11,7 @@ for await (const chunk of Bun.stdin.stream()) {
       await new Promise(() => undefined);
     }
     if (request.op === EngineOp.Transcribe && process.env.SPEECH_STUB === "crash") {
+      console.error("native fault: vulkan device lost");
       process.exit(3);
     }
     if (request.op === EngineOp.Load && request.useGpu && process.env.SPEECH_STUB === "gpufail") {

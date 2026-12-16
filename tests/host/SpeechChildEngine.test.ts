@@ -62,7 +62,7 @@ describe("ChildEngine", () => {
     engine.onExit((exit) => exits.push(exit.code ?? -1));
     try {
       await engine.load("model.gguf");
-      await expect(engine.transcribe(new Float32Array(10), null)).rejects.toMatchObject({ code: AiErrorCode.SpeechEngineFailed });
+      await expect(engine.transcribe(new Float32Array(10), null)).rejects.toMatchObject({ code: AiErrorCode.SpeechEngineFailed, message: expect.stringContaining("vulkan device lost") });
       expect(exits).toEqual([3]);
     } finally {
       await engine.unload();

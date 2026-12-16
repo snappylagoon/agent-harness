@@ -23,6 +23,10 @@ const reply = (message: EngineReply): void => {
   process.stdout.write(encodeLine(message));
 };
 
+/** The shortest audio the engine takes (25 ms at 16 kHz), and the length of the warm-up run after a load (0.5 s of silence). */
+const MIN_SAMPLES = 400;
+const WARM_UP_SAMPLES = 8000;
+
 async function handle(request: EngineRequest): Promise<EngineReply> {
   switch (request.op) {
     case EngineOp.Load: {
@@ -30,6 +34,8 @@ async function handle(request: EngineRequest): Promise<EngineReply> {
       await engine.initialize();
       model = await engine.TranscribeModel.load(request.modelPath, { backend: request.useGpu ? "auto" : "cpu" });
       session = model.createSession({});
+      // The first run on a GPU builds its pipelines (8 to 28 s measured): do it inside the load, where the long load timeout applies, not in the first phrase.
+      await session.run(new Float32Array(WARM_UP_SAMPLES), { timestamps: "none" }).catch(() => undefined);
       const type = model.device?.deviceType;
       return { id: request.id, ok: true, backend: type === "gpu" || type === "igpu" ? EngineBackend.Gpu : EngineBackend.Cpu };
     }
@@ -37,10 +43,15 @@ async function handle(request: EngineRequest): Promise<EngineReply> {
       if (model === null || session === null) {
         return { id: request.id, ok: false, error: "no model is loaded" };
       }
+      const audio = pcmFromB64(request.pcmB64);
+      if (audio.length < MIN_SAMPLES) {
+        // The engine refuses audio shorter than 400 samples ("invalid argument"): that is silence to a person, not a failure.
+        return { id: request.id, ok: true, text: "" };
+      }
       const wanted = request.language;
       const languages = model.capabilities.languages;
       const language = wanted === null ? undefined : (languages.find((code) => code === wanted) ?? languages.find((code) => code.startsWith(`${wanted}-`)));
-      const result = await session.run(pcmFromB64(request.pcmB64), { timestamps: "none", ...(language === undefined ? {} : { language }), ...spellingHints(model, request.prompt) });
+      const result = await session.run(audio, { timestamps: "none", ...(language === undefined ? {} : { language }), ...spellingHints(model, request.prompt) });
       return { id: request.id, ok: true, text: result.text };
     }
     case EngineOp.Unload:

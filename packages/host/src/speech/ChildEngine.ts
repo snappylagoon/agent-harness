@@ -40,6 +40,11 @@ const childEnv = (extra: Readonly<Record<string, string>> | undefined): Record<s
   return { ...env, ...extra };
 };
 
+/** The load includes a warm-up run (the first GPU run builds its pipelines: 8 to 28 s measured), so it gets two minutes. */
+const LOAD_TIMEOUT_MS = 120_000;
+/** How much of the child's stderr is kept for a failure message. */
+const STDERR_TAIL_CHARS = 600;
+
 const WORKER = fileURLToPath(new URL("./EngineWorker.ts", import.meta.url));
 
 type Pending = { readonly resolve: (reply: EngineReply) => void; readonly reject: (error: Error) => void; readonly timer: ReturnType<typeof setTimeout> };
@@ -50,7 +55,7 @@ type Pending = { readonly resolve: (reply: EngineReply) => void; readonly reject
  * `maxRestarts` crashes in a row. A native fault or a hang never reaches the host process.
  */
 export class ChildEngine implements SpeechEngine {
-  private proc: Bun.Subprocess<"pipe", "pipe", "ignore"> | null = null;
+  private proc: Bun.Subprocess<"pipe", "pipe", "pipe"> | null = null;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly listeners: ((exit: EngineExit) => void)[] = [];
@@ -58,6 +63,7 @@ export class ChildEngine implements SpeechEngine {
   private useGpu = false;
   private crashes = 0;
   private stopping = false;
+  private stderrTail = "";
 
   constructor(private readonly options: ChildEngineOptions = {}) {}
 
@@ -69,7 +75,7 @@ export class ChildEngine implements SpeechEngine {
     this.modelPath = modelPath;
     this.useGpu = options.useGpu === true;
     this.crashes = 0;
-    const reply = await this.request({ op: EngineOp.Load, modelPath, modulePath: this.options.modulePath ?? null, useGpu: this.useGpu }, this.options.loadTimeoutMs ?? 60_000);
+    const reply = await this.request({ op: EngineOp.Load, modelPath, modulePath: this.options.modulePath ?? null, useGpu: this.useGpu }, this.options.loadTimeoutMs ?? LOAD_TIMEOUT_MS);
     return reply.backend ?? EngineBackend.Cpu;
   }
 
@@ -97,16 +103,28 @@ export class ChildEngine implements SpeechEngine {
     this.stopping = false;
   }
 
-  private spawn(): Bun.Subprocess<"pipe", "pipe", "ignore"> {
+  private spawn(): Bun.Subprocess<"pipe", "pipe", "pipe"> {
     const command = this.options.command ?? [process.execPath, WORKER];
-    const proc = Bun.spawn([...command], { stdin: "pipe", stdout: "pipe", stderr: "ignore", cwd: this.options.cwd, env: childEnv(this.options.env) });
+    const proc = Bun.spawn([...command], { stdin: "pipe", stdout: "pipe", stderr: "pipe", cwd: this.options.cwd, env: childEnv(this.options.env) });
     this.proc = proc;
     void this.read(proc);
+    void this.collectStderr(proc);
     void proc.exited.then((code) => this.ended(proc, code));
     return proc;
   }
 
-  private async read(proc: Bun.Subprocess<"pipe", "pipe", "ignore">): Promise<void> {
+  /** The last bytes the child wrote to stderr: what a failure of the engine says (a native library prints its reason there). */
+  private async collectStderr(proc: Bun.Subprocess<"pipe", "pipe", "pipe">): Promise<void> {
+    try {
+      for await (const chunk of proc.stderr) {
+        this.stderrTail = (this.stderrTail + new TextDecoder().decode(chunk)).slice(-STDERR_TAIL_CHARS);
+      }
+    } catch {
+      // the pipe closed with the child
+    }
+  }
+
+  private async read(proc: Bun.Subprocess<"pipe", "pipe", "pipe">): Promise<void> {
     const lines = new LineSplitter();
     for await (const chunk of proc.stdout) {
       for (const line of lines.push(chunk)) {
@@ -130,7 +148,8 @@ export class ChildEngine implements SpeechEngine {
       return;
     }
     this.crashes += 1;
-    const exit: EngineExit = { code, reason: `the engine process ended (exit code ${String(code)})` };
+    const said = this.stderrTail.trim();
+    const exit: EngineExit = { code, reason: `the engine process ended (exit code ${String(code)})${said === "" ? "" : `: ${said}`}` };
     for (const [id, waiting] of this.pending) {
       this.pending.delete(id);
       clearTimeout(waiting.timer);
@@ -150,7 +169,7 @@ export class ChildEngine implements SpeechEngine {
       if (this.crashes > (this.options.maxRestarts ?? 2)) {
         throw new SpeechError(AiErrorCode.SpeechEngineFailed, "the engine process keeps crashing");
       }
-      await this.send({ op: EngineOp.Load, modelPath: this.modelPath, modulePath: this.options.modulePath ?? null, useGpu: this.useGpu }, this.options.loadTimeoutMs ?? 60_000);
+      await this.send({ op: EngineOp.Load, modelPath: this.modelPath, modulePath: this.options.modulePath ?? null, useGpu: this.useGpu }, this.options.loadTimeoutMs ?? LOAD_TIMEOUT_MS);
     }
     return this.send(body, timeoutMs);
   }
@@ -165,7 +184,7 @@ export class ChildEngine implements SpeechEngine {
         if (this.proc === proc) {
           this.proc = null;
         }
-        reject(new SpeechError(AiErrorCode.SpeechEngineFailed, `the engine did not answer within ${timeoutMs} ms`));
+        reject(new SpeechError(AiErrorCode.SpeechEngineFailed, `the engine did not answer within ${timeoutMs} ms${this.stderrTail.trim() === "" ? "" : `: ${this.stderrTail.trim()}`}`));
         proc.kill();
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });

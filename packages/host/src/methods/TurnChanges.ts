@@ -3,14 +3,13 @@
  * The snapshots are `Snapshots.ts`: one at each turn's start (`<turn id>.base`) and one at its end (`<turn id>`). The host takes them in the
  * background from the turn events of its bus (`startTurnSnapshots`), so a turn never waits for one and a failure never fails a turn; the methods wait
  * for the snapshots of the session that are running first (`settled`). A session with no working folder, or a host with no `snapshotsDir`, answers `{ off }`.
- * A session in a task folder takes hidden-ref checkpoints of its repo worktrees instead (`TurnCheckpoints.ts`); they need no `snapshotsDir`, and undo answers `{ off }` for them.
+ * A session in a task folder takes hidden-ref checkpoints of its repo worktrees instead (`TurnCheckpoints.ts`); they need no `snapshotsDir`. Only such a session can undo, by checkpoint ref (`TurnRestore.ts`); any other is refused `task_folder_required`.
  */
 
 import { EventType } from "@agent-harness/event-bus";
 import type { Bus, BusEvent } from "@agent-harness/event-bus";
-import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { SessionAction, SessionConflict, SessionNotFound, loadSession } from "@agent-harness/sessions/services";
+import { SessionAction, SessionNotFound, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { SnapshotOff, baseSnapshotId } from "../Snapshots";
@@ -18,9 +17,10 @@ import type { SnapshotChange, SnapshotFileDiff, SnapshotFileStat, SnapshotOffRes
 import { publishHostEvent } from "./Changes";
 import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs, turnDiffFromRefs } from "./TurnCheckpoints";
 import type { TurnCheckpointHost } from "./TurnCheckpoints";
+import { restoreTurns } from "./TurnRestore";
 
 /** What the methods need of the host. */
-export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus"> & TurnCheckpointHost & {
+export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus" | "listTurns"> & TurnCheckpointHost & {
   readonly snapshots: TurnSnapshots | null;
   /** The folder the session's turns work in, or null when it has none (access is the caller's to check first). */
   snapshotFolder(sessionId: string): Promise<string | null>;
@@ -29,7 +29,7 @@ export type TurnChangesHost = Pick<IHost, "tenant" | "withEnv" | "bus"> & TurnCh
 export type TurnChange = { readonly turnId: string; readonly files: readonly SnapshotFileStat[]; readonly added: number; readonly removed: number };
 export type TurnChangesListOutput = { readonly turns: readonly TurnChange[] } | SnapshotOffResult;
 export type TurnChangesDiffOutput = { readonly turnId: string; readonly files: readonly SnapshotFileDiff[] } | SnapshotOffResult;
-export type TurnChangesUndoOutput = { readonly undone: readonly SnapshotChange[] } | SnapshotOffResult;
+export type TurnChangesUndoOutput = { readonly undone: readonly SnapshotChange[] };
 
 export type TurnChangesInput = { readonly caller: AiCaller; readonly sessionId: string };
 export type TurnChangesDiffInput = TurnChangesInput & { readonly turnId: string; readonly path?: string | undefined };
@@ -111,40 +111,18 @@ export async function turnChangesDiff(host: TurnChangesHost, input: TurnChangesD
 
 export async function turnChangesUndo(host: TurnChangesHost, input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput> {
   // an undo is a write: it needs the right to run the session
-  const opened = await open(host, input.caller, input.sessionId, SessionAction.Run);
-  if ("off" in opened) {
-    return opened;
-  }
-  if ("repos" in opened) {
-    // restoring a task folder is not built here: it answers like a session with no folder to restore
-    return { off: SnapshotOff.NoFolder };
-  }
-  const first = endedTurn(opened.turns, input.turnId);
-  const range = input.after === true ? opened.turns.slice(first) : [opened.turns[first] as SnapshotTurn];
-  const last = range[range.length - 1] as SnapshotTurn;
-  if (range.some((turn) => !turn.ended)) {
-    throw new SessionConflict(AiErrorCode.TurnChangesConflict, "a turn after this one is still running: undo when it has ended", { conflicts: [], overlap: [] });
-  }
-  const done = await opened.snapshots.restore(input.sessionId, baseSnapshotId(input.turnId), last.turnId);
-  if ("off" in done) {
-    return done;
-  }
-  if ("conflicts" in done) {
-    throw new SessionConflict(
-      AiErrorCode.TurnChangesConflict,
-      done.overlap.length > 0 ? "another session works in the same folder: nothing was undone" : `${done.conflicts.length} file(s) changed since the turn ended: nothing was undone`,
-      { conflicts: done.conflicts, overlap: done.overlap },
-    );
-  }
+  await host.withEnv(async (env) => await loadSession(env, input.sessionId, input.caller, { action: SessionAction.Run }));
+  await Promise.allSettled([...refWork]);
+  const undone = await restoreTurns(host, { caller: input.caller, sessionId: input.sessionId, turnId: input.turnId, after: input.after === true, repos: await taskFolderRepos(host, input.sessionId) });
   // the audit record of the write
   await publishHostEvent(host, EventType.TurnChangesUndone, input.sessionId, {
     session_id: input.sessionId,
     turn_id: input.turnId,
     after: input.after === true,
-    files: done.undone.length,
+    files: undone.length,
     caller: input.caller.id,
   });
-  return { undone: done.undone };
+  return { undone };
 }
 
 /** One turn event: the start snapshot (once per turn), or the end snapshot followed by the announcement of what the turn changed. */

@@ -11,25 +11,31 @@ The host takes them only when it is given `snapshotsDir`, in the background, nev
 
 ## Task folder sessions
 
-A session in a task folder does not use the hidden snapshot repository. The host takes one hidden-ref checkpoint of each repo worktree per turn, under `refs/agha/checkpoints/<session>/<n>` (the user's index, HEAD and branches are not touched; see [PROJECTS.md](PROJECTS.md) "Checkpoints"). A turn's changes are the diff from the checkpoint before it to its own, so a branch switch during a run shows in the next turn. The wire is the same. With several repos the paths start with the repo name. Undo is not built for these sessions: it answers `{ off: "no_folder" }`.
+A session in a task folder does not use the hidden snapshot repository. The host takes one hidden-ref checkpoint of each repo worktree per turn, under `refs/agha/checkpoints/<session>/<n>` (the user's index, HEAD and branches are not touched; see [PROJECTS.md](PROJECTS.md) "Checkpoints"). A turn's changes are the diff from the checkpoint before it to its own, so a branch switch during a run shows in the next turn. The wire is the same. With several repos the paths start with the repo name. Undo works by checkpoint ref (see "Undo"). A session with no task folder cannot undo: it is refused with `task_folder_required`.
 
 ## The feed, scopes and the watch kind
 
-Three REST methods (`packages/protocol/src/methods/TurnChanges.ts`, bodies in `packages/host/src/methods/TurnChanges.ts`):
+Five REST methods (`packages/protocol/src/methods/TurnChanges.ts`, bodies in `packages/host/src/methods/TurnChanges.ts`):
 
 | Method | Scope | What |
 |---|---|---|
 | `sessions.turn_changes.list` | `turn_changes:read` | Per ended turn, oldest first: files (`path`, `status`, `from`, `added`, `removed`) and totals |
 | `sessions.turn_changes.diff` | `turn_changes:read` | The unified hunks of one file (`path`) or all of a turn |
 | `sessions.turn_changes.undo` | `turn_changes:undo` | Put a turn's files back, or the turn and every later one (`after`) |
+| `sessions.branch_changes.list` | `turn_changes:read` | Per repo of the task folder: `repo` (folder name), `branch`, `base`, the files (`path`, `status`, `added`, `removed`), `truncated` and `omitted` |
+| `sessions.branch_changes.diff` | `turn_changes:read` | The hunks of one file of the branch (`path`, `repo`?), with `binary` and `truncated` |
 
-The scopes are in `packages/protocol/src/Scopes.ts`. Each method answers `{ off: reason }` (a result, not an error) when there are no snapshots. Errors: `session_not_found`, `session_forbidden`, `turn_not_found`, and for undo `turn_changes_conflict`.
+The scopes are in `packages/protocol/src/Scopes.ts`. Each method answers `{ off: reason }` (a result, not an error) when there are no snapshots. Errors: `session_not_found`, `session_forbidden`, `turn_not_found`, and for undo `turn_changes_conflict` and `task_folder_required`. The branch methods answer `{ off: "no_folder" }` for a session that is not in a task folder.
 
-The watch: `changes()` (`packages/host/src/methods/Changes.ts`) turns the bus event into the `DomainChange` kind `turn_changes` (`{ seq, sessionId, turnId, files }`), so a client refreshes without polling. The command line has `agha sessions turn-changes ls | diff | undo` (`apps/agent-harness-cli/src/commands/TurnChanges.ts`, [CLI.md](CLI.md)).
+The watch: `changes()` (`packages/host/src/methods/Changes.ts`) turns the bus event into the `DomainChange` kind `turn_changes` (`{ seq, sessionId, turnId, files }`), so a client refreshes without polling. The command line has `agha sessions turn-changes ls | diff | undo` and `agha sessions branch-changes <session>` and `agha sessions branch-changes diff <session> <path>` (`apps/agent-harness-cli/src/commands/TurnChanges.ts`, [CLI.md](CLI.md)).
+
+## Branch changes
+
+The branch view is not per turn: it is what the branch of each repo worktree changed since its recorded base (`branch.<name>.base`, then the default branch). `sessions.branch_changes.list` reads the file list and the line counts only. It is capped at 500 files per repo: `truncated` and `omitted` say what is not listed. `sessions.branch_changes.diff` reads the patch of one file when a person opens it, cut at 1 MB (`truncated`). A repo whose base does not resolve shows `base: null` and no files. The git work is in `packages/plugin-projects/src/BranchDiff.ts` and the bodies in `packages/host/src/methods/BranchChanges.ts` ([PROJECTS.md](PROJECTS.md) "Branch diff and restore").
 
 ## Undo
 
-An undo is all or nothing and file level. Files the turn added are deleted, the others are written back from the turn's start snapshot, a rename is reversed, and the audit event `turn_changes.undone` is published. Before writing anything it compares each file with the state when the last turn of the range ended: a file the person changed since, another session working in an overlapping folder, or a turn of the range still running refuses the whole undo with `turn_changes_conflict` (409) and the paths in `detail`. Nothing is merged.
+Only a session in a task folder can undo. Any other session is refused with `task_folder_required` (409, `detail: {}`); the hidden snapshot repository no longer restores. An undo is all or nothing and file level, and it is one run of a small machine (`packages/host/src/methods/TurnRestore.ts`): asked, then checked, then written, or refused. For each repo it finds the checkpoint before the turn and, with `after`, the end checkpoint of the last turn, and puts the files back from the first one (files the turn added are deleted, the others are written back). It checks every repo before it writes any: a file the person changed since the range ended, in any repo, or a turn that is still running refuses the whole undo with `turn_changes_conflict` (409) and the paths in `detail.conflicts` (with several repos a path starts with the repo name). Nothing is merged. On success it publishes the audit event `turn_changes.undone` and answers `{ undone }`. The undo of the conversation only (a rewind) is another path and is not changed.
 
 ## In the app
 

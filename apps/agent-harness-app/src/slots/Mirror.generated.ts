@@ -232,6 +232,8 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "turns.feedback.remove": "feedback:write",
   "sessions.turn_changes.list": "turn_changes:read",
   "sessions.turn_changes.diff": "turn_changes:read",
+  "sessions.branch_changes.list": "turn_changes:read",
+  "sessions.branch_changes.diff": "turn_changes:read",
   "sessions.turn_changes.undo": "turn_changes:undo",
   "approvals.list": "approvals:read",
   "approvals.answer": "turns:run",

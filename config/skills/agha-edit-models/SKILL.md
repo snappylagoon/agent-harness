@@ -1,33 +1,36 @@
 ---
 name: agha-edit-models
-description: Explains how to read, edit and test the model catalogue (models, providers and links), with the model_catalogue, model_edit and model_test tools.
-when_to_use: The person asks to add, remove, hide, rename or reprice a model, change its context window or limits, point a provider at another address, or check that a model or provider is reachable.
+description: Reads, edits and tests the model catalogue with the model_catalogue, model_edit and model_test tools.
+when_to_use: The person asks to add, remove, hide, rename or reprice a model, change its limits, point a provider at another address, or check that a model or provider is reachable.
 loading: on_demand
 ---
-# Editing the model catalogue
+Context: the person wants to change the model catalogue. Reference: `docs/MODELS.md`. Shipped files are never edited. A person's changes live in `models.user.yaml`.
 
-Full reference: `docs/MODELS.md`. Plugin: `models` (`packages/plugin-models`). The shipped files are never edited; a person's changes live in their own file `models.user.yaml`, a patch on top.
+## Tools
 
-## Use your tools, not the files
+Do not write `models.user.yaml` yourself.
 
-**To read call `model_catalogue`; to change call `model_edit`; to check connectivity call `model_test`.** Do not write `models.user.yaml` yourself.
+1. `model_catalogue`: read rows and where each value came from. Read before you edit.
+2. `model_edit`: change with `ops` (set, clear, hide, add, remove). The person sees the ops and approves. A refused op writes nothing.
+3. `model_test`: check that the provider answers and knows the model. It costs no tokens.
 
-- `model_catalogue` (no approval) returns the rows with where each value came from (shipped, provider default, link or user). Filter by kind and id. Read before you edit.
-- `model_edit` (the person is asked every call and sees the exact ops) takes the same `ops` as the app's Models tab: set, clear, hide, add, remove. A refused op writes nothing and says why.
-- `model_test` (the person is asked; it costs no tokens) checks the connection only: that the provider answers and the model is known to it. It does not call the model.
+## Layers
 
-## Three layers
+A row has three parts: the model (limits, price), the provider (address, defaults), and the link (one model on one provider).
 
-A model row is built from three kinds of row: the **model** (limits, modalities, price), the **provider** (the address, protocol and defaults all its models inherit) and the **link** (one model served by one provider: it may override either). The user file is a **patch layer** on top of all three.
+Edit the narrowest part:
 
-Edit at the **narrowest level** that does the job: a price for one provider is a link patch, not a change to the model; an address for every model of a provider is a provider patch. A `null` value clears a patch and the shipped value shows again.
+- A price for one provider: the link.
+- An address for all models of a provider: the provider.
+
+`null` clears a patch.
 
 ## Values
 
-- Prices are **per token, as decimal strings** (`"0.000003"`), never numbers per million. Convert, and show the person the per-million figure to confirm.
-- Never write, ask for or print an API key. A provider that needs a credential names it with `credential_ref` (the name of a secret or environment variable), never the value.
-- Ids are lowercase and as the provider spells them.
+- Prices are per token, as decimal strings (`"0.000003"`). Show the per-million price to the person.
+- Never write or print an API key. Use `credential_ref` (a secret name).
+- Ids are lowercase, as the provider spells them.
 
-## Check it
+## Check
 
-After an edit read the row again with `model_catalogue`; the model selector shows it at once. Run `model_test` for a new provider or address. A failure names the step that failed (address, credential, model unknown): report that, not a guess.
+Read the row again. Run `model_test` for a new provider. Report the failing step, not a guess.

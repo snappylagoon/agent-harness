@@ -1,13 +1,13 @@
 // Build a program that hosts the harness into one executable (`bun build --compile`), with what the bare CLI cannot do: embed libSQL's
 // native addon, and ship the extractor Worker as a second entry. How to use it and what the program must do: docs/COMPILED_BUILD.md.
 //
-//   bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--worker <file.ts>]... [--target bun-windows-x64]
+//   bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--worker <file.ts>]... [--target bun-windows-x64] [--build-id <sha[-dirty]>]
 //
 // `--worker packages/plugin-extractors/src/Worker.ts` ships the extractor worker. Every entry is named flat (`[name].[ext]`), so a
 // worker file lands beside the main entry and the program finds it with `new URL("./Worker.ts", import.meta.url)`.
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
-import { gitBuildId } from "../apps/agent-harness-api/src/Version";
+import { gitBuildId, givenBuildId } from "../apps/agent-harness-api/src/Version";
 import { publishSwapFile, swapDigest } from "./selfedit/SwapFiles";
 import { SwapArtifactKind, scriptBundleManifestSchema } from "./selfedit/Artifacts";
 
@@ -15,7 +15,7 @@ const ROOT = resolve(import.meta.dir, "..");
 const args = process.argv.slice(2);
 const flag = (name: string): boolean => args.includes(name);
 const values = (name: string): string[] => args.flatMap((a, i) => (a === name ? [args[i + 1]!] : []));
-const positional = args.filter((a, i) => !a.startsWith("--") && !["--worker", "--target"].includes(args[i - 1] ?? ""));
+const positional = args.filter((a, i) => !a.startsWith("--") && !["--worker", "--target", "--build-id"].includes(args[i - 1] ?? ""));
 const [entry, outfile] = positional;
 if (entry === undefined || outfile === undefined) {
   console.error("usage: bun scripts/BuildSidecar.ts <entry.ts> <out> [--minify] [--sourcemap] [--worker <file.ts>]... [--target bun-<os>-<arch>]");
@@ -52,7 +52,10 @@ const scripted = flag("--script");
 if (scripted && (!outfile.endsWith(".js") || target !== `bun-${hostOs}-${process.arch}` || values("--worker").length > 0)) throw new Error("script build requires one local .js entry; compiled workers are a separate tier");
 const started = performance.now();
 // the build id (git sha, `-dirty` when uncommitted changes exist) is fixed here, at build time, and read by apps/agent-harness-api/src/Version.ts
-const buildId = gitBuildId(ROOT);
+// `--build-id` lets a caller that builds several bundles (the managed desktop: driver and engine) fix ONE id for all of them; each build would otherwise read git
+// again, and a change in between (a commit, an edit, a slow `git status`) gives the bundles different ids.
+const givenId = values("--build-id")[0];
+const buildId = givenId === undefined ? gitBuildId(ROOT) : givenBuildId(givenId);
 console.log(`building ${entry} -> ${outfile} for ${target}${flag("--minify") ? " (minified)" : ""}`);
 const result = await Bun.build({
   entrypoints: [resolve(entry), ...values("--worker").map((w) => resolve(w))],

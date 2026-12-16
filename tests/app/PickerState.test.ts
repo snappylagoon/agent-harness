@@ -19,7 +19,7 @@ import {
   reducePicker,
   settleIndex,
 } from "@agent-harness/app/features/chat/PickerState";
-import type { Choice, PickerEvent, PickerKey, PickerState } from "@agent-harness/app/features/chat/PickerState";
+import type { Choice, Pickable, PickerEvent, PickerKey, PickerState } from "@agent-harness/app/features/chat/PickerState";
 
 // The picker's state machine and what feeds it (docs/specs/CHAT_COMPOSER_PLAN.md, 4.3): trigger detection, the transition table, the key a picker
 // takes, what a choice does, the rows and their search.
@@ -175,7 +175,7 @@ describe("keys", () => {
 });
 
 describe("what a choice does", () => {
-  test.each<[string, PickerTrigger, { name: string; requiredArguments: number }, "choose" | "insert", boolean, Choice]>([
+  test.each<[string, PickerTrigger, Pickable, "choose" | "insert", boolean, Choice]>([
     ["a skill is inserted", "skills", { name: "pdf-report", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Insert, token: "$pdf-report " }],
     ["a skill with Tab", "skills", { name: "pdf-report", requiredArguments: 0 }, "insert", true, { kind: ChoiceKind.Insert, token: "$pdf-report " }],
     ["a command with arguments to give is inserted", "commands", { name: "rename", requiredArguments: 1 }, "choose", true, { kind: ChoiceKind.Insert, token: "/rename " }],

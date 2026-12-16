@@ -130,6 +130,47 @@ describe("removeWorktree", () => {
     expect(() => removeWorktree("repo", dest, true, git)).toThrow("git failed");
     expect(calls).toEqual(["rev-parse --abbrev-ref", "worktree remove"]);
   });
+
+  describe("a file lock", () => {
+    const locked = (message: string, times: number, platform: NodeJS.Platform) => {
+      const dest = join(scratch(), "here");
+      mkdirSync(dest);
+      const calls: string[] = [];
+      const waits: number[] = [];
+      let left = times;
+      const git = (args: readonly string[]): string => {
+        calls.push(args.slice(0, 2).join(" "));
+        if (args[1] === "remove" && left-- > 0) throw new Error(message);
+        return "";
+      };
+      const run = () => removeWorktree("repo", dest, true, git, { platform, sleep: (ms) => void waits.push(ms) });
+      return { calls, waits, run };
+    };
+
+    test("is retried on Windows and succeeds on attempt 2", () => {
+      const { calls, waits, run } = locked("error: Permission denied", 1, "win32");
+      run();
+      expect(calls.filter((c) => c === "worktree remove")).toHaveLength(2);
+      expect(waits).toEqual([200]);
+    });
+
+    test("gives up after 3 attempts and rethrows: no prune, no branch delete", () => {
+      const { calls, waits, run } = locked("unable to delete 'x': Directory not empty", 9, "win32");
+      expect(run).toThrow("Directory not empty");
+      expect(calls).toEqual(["rev-parse --abbrev-ref", "worktree remove", "worktree remove", "worktree remove"]);
+      expect(waits).toEqual([200, 400]);
+    });
+
+    test.each([
+      ["a message that is not a lock", "git failed", "win32"],
+      ["a lock message on linux", "Permission denied", "linux"],
+    ] as const)("%s is not retried", (_label, message, platform) => {
+      const { calls, waits, run } = locked(message, 9, platform);
+      expect(run).toThrow(message);
+      expect(calls.filter((c) => c === "worktree remove")).toHaveLength(1);
+      expect(waits).toEqual([]);
+    });
+  });
 });
 
 describe("linkFolder", () => {

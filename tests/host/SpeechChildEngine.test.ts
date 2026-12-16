@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { DriverTranscriber } from "@agent-harness/host/speech/DriverTranscriber";
 import { BUN_BE_BUN_ENV, ChildEngine, ChildEngineDriver, ENGINE_DIR_ENV } from "@agent-harness/host/speech/ChildEngine";
 
 // The real driver's message protocol against a stub worker script (no native engine): round trip, a crash, a hang past the timeout, availability.
@@ -20,6 +21,28 @@ describe("ChildEngine", () => {
       expect(await engine.transcribe(new Float32Array(10), null)).toBe("10 samples, auto");
     } finally {
       await engine.unload();
+    }
+  });
+
+  test("the backend asked for comes back from the load, and the hints reach the child", async () => {
+    const engine = engineWith("ok");
+    try {
+      expect(await engine.load("model.gguf")).toBe("cpu");
+      expect(await engine.load("model.gguf", { useGpu: true })).toBe("gpu");
+      expect(await engine.transcribe(new Float32Array(10), "en", "Orca")).toBe("10 samples, en, Orca");
+    } finally {
+      await engine.unload();
+    }
+  });
+
+  test("a GPU load the child refuses falls back to a CPU load in the transcriber, with the reason", async () => {
+    const transcriber = new DriverTranscriber({ name: "stub", availability: () => ({ available: true }), create: () => engineWith("gpufail") }, () => "model.gguf");
+    transcriber.configure({ useGpu: true });
+    try {
+      expect(await transcriber.transcribe(new Float32Array(10), null)).toBe("10 samples, auto");
+      expect(transcriber.backend()).toEqual({ useGpu: true, active: "cpu", gpuFallback: "no gpu device" });
+    } finally {
+      await transcriber.dispose();
     }
   });
 

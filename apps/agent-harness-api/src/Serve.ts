@@ -189,7 +189,7 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const speech = createLocalSpeech({ dataDir: resolve(dataDir ?? "data"), ...(env[ENGINE_DIR_ENV] === undefined || env[ENGINE_DIR_ENV] === "" ? {} : { engineDir: env[ENGINE_DIR_ENV] }) });
   const options: HostOptions = {
     localTranscriber: speech.transcriber,
-    speech: { models: speech.models, dataDir: resolve(dataDir ?? "data") },
+    speech: { models: speech.models, engine: speech.transcriber, dataDir: resolve(dataDir ?? "data") },
     plugins,
     ...(previousWorker === undefined ? {} : { previousWorker }),
     ...(tenant === undefined ? {} : { tenant }),

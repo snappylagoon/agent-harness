@@ -4,6 +4,8 @@ import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "./Destination";
 import { SpeechError } from "./Engine";
 import { SessionEventKind, SessionPhase, idleSession, isBusy, reduceSession } from "./SessionState";
 import type { SessionEvent, SessionState } from "./SessionState";
+import { cleanTranscript, vocabularyHints } from "./TextCleanup";
+import type { CleanupOptions, VocabularyEntry } from "./TextCleanup";
 import { EnergyVad, VadCutter } from "./Vad";
 import type { Vad } from "./Vad";
 
@@ -16,8 +18,8 @@ export type SpeechEvent =
 export type SpeechStreamItem = { readonly seq: number; readonly event: SpeechEvent };
 
 export type SpeechServiceOptions = {
-  /** One phrase as a WAV (16 kHz mono PCM16) to the transcription model at the address; the text. Rejects with a `SpeechError` to name a code. */
-  readonly transcribe: (wav: Uint8Array, language: string | null, model: string, signal?: AbortSignal) => Promise<string>;
+  /** One phrase as a WAV (16 kHz mono PCM16) to the transcription model at the address; the text. `hints`: the spelling hints of the session (comma separated terms), or null. Rejects with a `SpeechError` to name a code. */
+  readonly transcribe: (wav: Uint8Array, language: string | null, model: string, signal?: AbortSignal, hints?: string | null) => Promise<string>;
   /** Makes the voice activity detector of a session (default: `EnergyVad`). */
   readonly vad?: () => Vad;
   /** Events kept per session for a late `speech.follow` (default 100). */
@@ -47,6 +49,8 @@ class Session {
     readonly run: number,
     readonly language: string | null,
     readonly model: string,
+    readonly cleanup: CleanupOptions,
+    readonly hints: string | null,
     vad: Vad,
     private readonly backlog: number,
   ) {
@@ -122,13 +126,21 @@ export class SpeechService {
   }
 
   /** Opens the one session. The caller checked consent and the local engine; this only takes the slot. */
-  start(input: { readonly language?: string | undefined; readonly run: number; readonly model?: string | undefined }): { readonly sessionId: string; readonly run: number } {
+  start(input: {
+    readonly language?: string | undefined;
+    readonly run: number;
+    readonly model?: string | undefined;
+    readonly removeFillers?: boolean | undefined;
+    readonly vocabulary?: readonly VocabularyEntry[] | undefined;
+  }): { readonly sessionId: string; readonly run: number } {
     if (isBusy(this.state)) {
       throw new SpeechError(AiErrorCode.SpeechSessionBusy, "a dictation session is already open");
     }
     const sessionId = newId();
     this.step({ kind: SessionEventKind.Start, sessionId, run: input.run });
-    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, (this.options.vad ?? (() => new EnergyVad()))(), this.options.backlog ?? 100);
+    const vocabulary = input.vocabulary ?? [];
+    const cleanup = { removeFillers: input.removeFillers === true, vocabulary };
+    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), (this.options.vad ?? (() => new EnergyVad()))(), this.options.backlog ?? 100);
     return { sessionId, run: input.run };
   }
 
@@ -186,7 +198,7 @@ export class SpeechService {
       if (rest !== null) {
         await this.transcribe(session, rest);
       }
-      const text = session.texts.join(" ");
+      const text = cleanTranscript(session.texts.join(" "), session.cleanup);
       session.emit(text === "" ? { kind: SpeechEventKind.Empty, run: session.run } : { kind: SpeechEventKind.Final, run: session.run, text });
       this.step({ kind: SessionEventKind.Done, sessionId: session.id });
       this.finish(session);
@@ -236,7 +248,8 @@ export class SpeechService {
   }
 
   private async transcribe(session: Session, phrase: Float32Array): Promise<void> {
-    const text = (await this.options.transcribe(encodePcm16Wav(phrase), session.language, session.model)).trim();
+    const heard = await this.options.transcribe(encodePcm16Wav(phrase), session.language, session.model, undefined, session.hints);
+    const text = cleanTranscript(heard.trim(), session.cleanup);
     if (session.discarded || text === "") {
       return;
     }

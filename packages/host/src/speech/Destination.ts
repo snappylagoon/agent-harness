@@ -24,3 +24,8 @@ export function speechDestination(input: { readonly local: boolean; readonly con
 export function isLocalAddress(address: string): boolean {
   return address.split(":", 1)[0] === "local";
 }
+
+/** The model id of a local address: `local:parakeet-tdt-v3` is `parakeet-tdt-v3`. */
+export function localModelId(address: string): string {
+  return address.slice(address.indexOf(":") + 1);
+}

@@ -31,8 +31,8 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
-import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
-import type { SpeechOptions, SpeechStatusView } from "./methods/Speech";
+import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechModelRemove, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
+import type { SpeechOptions, SpeechSessionOptions, SpeechStatusView } from "./methods/Speech";
 import { SpeechError } from "./speech/Engine";
 import type { ModelStatus } from "./speech/ModelManager";
 import type { SpeechStreamItem } from "./speech/SpeechService";
@@ -1110,11 +1110,13 @@ export interface IHost {
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }>;
   /** Dictation (docs/DICTATION.md): the local engine, the pinned model and its download, and where the audio of the asked model address goes (`destination`). */
   speechStatus(input: { readonly caller: AiCaller; readonly model?: string | undefined }): SpeechStatusView;
-  /** Download the pinned local speech model. Without `consent: true`: `speech_consent_required`, nothing is fetched. */
+  /** Download a local speech model of the catalogue (default: the pinned default). Without `consent: true`: `speech_consent_required`, nothing is fetched. An unknown id: `invalid_input`. */
   speechDownload(input: { readonly caller: AiCaller; readonly consent: boolean; readonly modelId?: string | undefined }): ModelStatus;
-  speechDownloadCancel(input: { readonly caller: AiCaller }): ModelStatus;
+  speechDownloadCancel(input: { readonly caller: AiCaller; readonly modelId?: string | undefined }): ModelStatus;
+  /** Delete a downloaded model's file (a running download of it is cancelled instead). */
+  speechModelRemove(input: { readonly caller: AiCaller; readonly modelId: string }): Promise<ModelStatus>;
   /** Open the one dictation session on a model address (default the local one). `speech_consent_required` for a remote address without consent; `speech_not_available` or `speech_model_missing` for a local one that cannot run; `speech_session_busy` when one is open. */
-  speechStart(input: { readonly caller: AiCaller; readonly language?: string | undefined; readonly run?: number | undefined; readonly model?: string | undefined }): { readonly sessionId: string; readonly run: number };
+  speechStart(input: { readonly caller: AiCaller; readonly language?: string | undefined; readonly run?: number | undefined; readonly model?: string | undefined } & SpeechSessionOptions): { readonly sessionId: string; readonly run: number };
   /** One frame (100 ms, 16 kHz mono PCM16 little-endian, base64) in order; at most 2 unprocessed. */
   speechAudio(input: { readonly caller: AiCaller; readonly sessionId: string; readonly run: number; readonly seq: number; readonly pcmB64: string }): { readonly acceptedSeq: number };
   speechStop(input: { readonly caller: AiCaller; readonly sessionId: string; readonly run: number; readonly cancel?: boolean | undefined }): Promise<{ readonly stopped: boolean }>;
@@ -3156,6 +3158,10 @@ class Host implements IHost {
 
   speechDownloadCancel(input: Parameters<IHost["speechDownloadCancel"]>[0]): ModelStatus {
     return hostSpeechDownloadCancel(this.speech(), input);
+  }
+
+  speechModelRemove(input: Parameters<IHost["speechModelRemove"]>[0]): Promise<ModelStatus> {
+    return hostSpeechModelRemove(this.speech(), input);
   }
 
   speechStart(input: Parameters<IHost["speechStart"]>[0]): ReturnType<IHost["speechStart"]> {

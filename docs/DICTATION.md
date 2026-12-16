@@ -10,7 +10,7 @@ mic - AudioSource (web or cpal) - 100 ms PCM16 frames - ws speech.audio -> host 
                                                                            v
                                                          AiClient.transcribe("<address>", WAV)
                                                   +----------------+------------------+
-                                        local:whisper-tiny   openai:whisper-1   <harness>:<model>
+                                        local:<model id>     openai:whisper-1   <harness>:<model>
                                         transcribe_cpp        openai binding     openai binding, base_url = other host
                                         binding + port
                                                |
@@ -25,17 +25,50 @@ mic - AudioSource (web or cpal) - 100 ms PCM16 frames - ws speech.audio -> host 
 
 ## The local binding and the port
 
-The binding `TranscribeCppBinding` (protocol `transcribe_cpp`, `packages/core/src/bindings/transcribe-cpp/`) lives in `core` and depends only on the `LocalTranscriber` port (`packages/core/src/LocalTranscriber.ts`: availability, and transcribe of PCM16 16 kHz with a language and an abort signal). So core stays browser-safe: nothing the app imports reaches `node:` or `bun:`. The provider `local` and the model `whisper-tiny` (`local:whisper-tiny`, cost 0) are in `config/model_providers.yaml` and `config/model_labs.yaml`. The binding reads PCM16 mono 16 kHz WAV only (the codec is `core/Wav`); any other audio is `unsupported_audio_format`. With no engine, the call is `speech_not_available`.
+The binding `TranscribeCppBinding` (protocol `transcribe_cpp`, `packages/core/src/bindings/transcribe-cpp/`) lives in `core` and depends only on the `LocalTranscriber` port (`packages/core/src/LocalTranscriber.ts`: availability, and transcribe of PCM16 16 kHz with a language and an abort signal). So core stays browser-safe: nothing the app imports reaches `node:` or `bun:`. The provider `local` and one model per catalogue entry (`local:<model id>`, for example `local:whisper-tiny`, cost 0) are in `config/model_providers.yaml` and `config/model_labs.yaml`: the cards are static (a test keeps them equal to the catalogue), so `ai.transcriptions.models` lists every model and `speech.status` says which are downloaded; a call for one that is not downloaded is `speech_not_available`. The port takes the model id (`availability(model)`, `transcribe(..., { model, prompt })`; the binding reads the id from the address and `prompt` from the multipart field of that name). The binding reads PCM16 mono 16 kHz WAV only (the codec is `core/Wav`); any other audio is `unsupported_audio_format`. With no engine, the call is `speech_not_available`.
 
-The host implements the port with `ChildEngineDriver` (`ChildEngine.ts`, `DriverTranscriber.ts`): a supervised Bun child (`EngineWorker.ts`, the messages in `EngineProtocol.ts`) that loads `transcribe-cpp` through koffi on the CPU backend. The child exits when idle (`SPEECH_IDLE_UNLOAD_MS`) and when the host stops. `createLocalSpeech({ dataDir, engineDir? })` builds the driver and the model manager; the API server gives them to the host (`localTranscriber`, `speech: { models, dataDir }`, [HOST.md](HOST.md)). Tests use a fake engine (`FakeEngine.ts`) and no network.
+The host implements the port with `ChildEngineDriver` (`ChildEngine.ts`, `DriverTranscriber.ts`): a supervised Bun child (`EngineWorker.ts`, the messages in `EngineProtocol.ts`) that loads `transcribe-cpp` through koffi on the CPU backend (the GPU only when a session asks, see "Session options"). The engine holds one model at a time: a call for another model unloads the loaded one and loads that one. The child exits after `keep_loaded_s` seconds idle (default `SPEECH_DEFAULT_KEEP_LOADED_S`, 15 minutes) and when the host stops. `createLocalSpeech({ dataDir, engineDir? })` builds the driver and the model manager; the API server gives them to the host (`localTranscriber`, `speech: { models, dataDir }`, [HOST.md](HOST.md)). Tests use a fake engine (`FakeEngine.ts`) and no network.
 
 ## The bundled engine
 
 The engine is bundled, not downloaded. `transcribe-cpp` 0.6.0 and `koffi` are pinned in `packages/host/package.json`; the platform packages `@transcribe-cpp/<target>` are optional dependencies, so a build installs the one for its platform. A compiled program embeds JavaScript only, so the engine ships as plain files in a resource folder, `<resources>/speech-engine/<platform>-<arch>/`, written by `scripts/PackageEngine.ts` (a `node_modules` tree plus `worker.js`). The same step is the build check: it fails and names the package or native file when one is missing. The driver finds the folder from the `engineDir` option, then `AGENT_HARNESS_ENGINE_DIR`, then the managed runtime layout, then `node_modules` in development. In a compiled sidecar the child is the sidecar itself started with `BUN_BE_BUN=1`. The packaging step, the layout and the Windows notes: [COMPILED_BUILD.md](COMPILED_BUILD.md), "The bundled speech engine". Nothing downloads the engine at run time.
 
-## The model
+## The models
 
-Only the model is downloaded, and only after the person agrees. The pinned model is Whisper tiny, Q8_0, multilingual (`WHISPER_TINY` in `Catalogue.ts`: URL on Hugging Face at a fixed revision, about 46 MB, SHA-256 checked). `ModelManager` downloads to the data dir (`speech/`), verifies the hash, and keeps one download at a time (`ModelDownloadState`: the states are in `SpeechModelState`). `speech.download` needs `consent: true`; `speech.download_cancel` removes the partial file. With no model, `speech.start` for a local address is `speech_model_missing`.
+Only the models are downloaded, and only after the person agrees. The catalogue (`MODEL_CATALOGUE` in `Catalogue.ts`) holds six local models. Each is a Q8_0 GGUF file of the `handy-computer` conversions on Hugging Face at a pinned immutable revision (a commit, never `main`), with its size and SHA-256 (read from the Hugging Face tree API, equal to Orca's pins; checked on download). The quality is rated from the mean error rate of Orca's bench of these same files over the languages it measured (`speechQualityOf` in core: up to 8 percent good, up to 20 fair, above poor).
+
+| Id | Name | Quality | Size (bytes) | Languages | Licence | Revision | SHA-256 |
+|---|---|---|---|---|---|---|---|
+| `parakeet-tdt-v3` (recommended) | Parakeet TDT v3 | good | 739,508,576 | 25 European | CC-BY-4.0 | `85ac09ea` | `5859f779` |
+| `whisper-large-v3-turbo` | Whisper Large v3 Turbo | good | 886,381,760 | about 100 | Apache-2.0 (card; upstream MIT) | `5eaf945c` | `b2e30cc2` |
+| `parakeet-tdt-v2` | Parakeet TDT v2 | good | 729,574,912 | English | CC-BY-4.0 | `07cee061` | `f0d0e99c` |
+| `parakeet-unified-en` | Parakeet Unified EN | good | 731,357,568 | English | NVIDIA Open Model License | `843b1b17` | `4b50b6dd` |
+| `nemotron-3.5-asr` | Nemotron 3.5 ASR | fair | 751,094,240 | 28 | OpenMDW-1.1 | `6d44e540` | `b94545b3` |
+| `whisper-tiny` (the default) | Whisper Tiny | poor | 45,981,088 | about 100 | Apache-2.0 (card; upstream MIT) | `6687f30c` | `325b9c79` |
+
+A language list is base codes; the helper `speechLanguageSupported(language, languages)` (core, browser-safe, so the app can grey a model out: "Doesn't support your language") answers: a code or tag counts by its base code; `auto` is supported only by a model with more than one language; `["*"]` means any. The host does not refuse a language on `speech.start` (the engine falls back to its own detection); the check is advice for the app.
+
+`ModelLibrary` keeps one `ModelManager` (one download machine, `ModelDownloadState`, states in `SpeechModelState`) per catalogue model. The machines are independent: several models may download side by side (no queue: the person chooses, each streams to its own part file under `speech/models/<revision>/`), and cancelling or removing one never touches another. A download is checked for size and hash and renamed into place; a failure keeps its reason (`network`, `checksum`, `disk_full`, `unknown`). `speech.download` needs `consent: true` and takes a `model_id` (default `whisper-tiny`, an unknown id is `invalid_input`); `speech.download_cancel` takes the same `model_id` and removes the partial file; `speech.model_remove` deletes a downloaded file (the engine lets go of it first; for a model that is downloading it cancels instead). With no model, `speech.start` for a local address is `speech_model_missing`; the address `local:<model id>` picks the model of the session. `speech.status` lists every model with its state.
+
+## Session options
+
+`speech.start` takes four options, per session:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `remove_fillers` | false | Take "um", "uh", "er" and "ah" out as whole words, any case, with the comma after them; a filler that opened a sentence passes its capital on (`removeFillers` in `speech/TextCleanup.ts`, pure) |
+| `vocabulary` | none | At most 200 entries `{ term, heard_as? }`. With `heard_as`: whole-word, case-insensitive occurrences of it become `term` (`applyVocabulary`, one pass, the longest phrase wins). Without it, the term is a spelling hint: it goes to the local engine as the `prompt` (never to a remote model) and the worker uses it when the loaded model takes it (`vocabulary` of a model with that feature, else the whisper initial prompt, else nothing) |
+| `use_gpu` | false | Try the GPU backend for a local model. On any load failure (an error or a crash) the host loads on the CPU and keeps the reason; `speech.status` `backend` shows `use_gpu`, `active` and `gpu_fallback`. The GPU is not tried again until the setting is turned off and on. Absent means false |
+| `keep_loaded_s` | unchanged (900) | Seconds the engine stays loaded while idle, 0 to 86400. Host-wide: the last value wins. 0 unloads right after each phrase |
+
+The vocabulary is applied first, then the fillers (so a `heard_as` may hold a filler word), to every phrase and again to the final text; a phrase left empty is dropped. The engine settings apply to local sessions only. `DriverTranscriber` implements `EngineControl` (`configure`, `backend`, `release`, `engineAvailability`) next to the port.
+
+| State \ event | call (same model, setting) | call (other model or setting) | idle timer | crash | `release(model)` | dispose |
+|---|---|---|---|---|---|---|
+| no engine | load, run | load, run | . | . | . | . |
+| loaded | run | unload, load, run | unload | no engine | unload if the same model | unload |
+
+The AI cleanup of a transcript (a language model rewriting it) is not built: it needs a benchmark report first (the evidence gate in AGENTS.md).
 
 ## Destination and consent
 
@@ -60,7 +93,7 @@ A remote address is one provider entry; there is no code per remote.
 
 ## Methods, CLI and errors
 
-The `speech.*` methods (`status`, `consent`, `download`, `download_cancel`, `start`, `audio`, `follow`, `stop`) are in [PROTOCOL.md](PROTOCOL.md), "Speech"; the REST routes in [API_SERVER.md](API_SERVER.md), "Speech"; the client in [CLIENT_SDK.md](CLIENT_SDK.md). `speech.audio` is a WebSocket request only. CLI: `agha speech status [--model]`, `speech download --consent`, `speech download-cancel`, `speech consent <address> [--revoke]` ([CLI.md](CLI.md)).
+The `speech.*` methods (`status`, `consent`, `download`, `download_cancel`, `model_remove`, `start`, `audio`, `follow`, `stop`) are in [PROTOCOL.md](PROTOCOL.md), "Speech"; the REST routes in [API_SERVER.md](API_SERVER.md), "Speech"; the client in [CLIENT_SDK.md](CLIENT_SDK.md). `speech.audio` is a WebSocket request only. CLI: `agha speech status [--model]` (the model table), `speech download [<model-id>] --consent`, `speech download-cancel [<model-id>]`, `speech remove <model-id>`, `speech consent <address> [--revoke]` ([CLI.md](CLI.md)).
 
 | Code | Meaning |
 |---|---|
@@ -87,13 +120,16 @@ A Linux build needs the ALSA development libraries for native capture; Windows n
 
 ## App
 
-Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download, the language, the microphone and the shortcut. The composer the button is one named state (`features/dictation/ButtonState.ts`, a pure decision with a table). Hidden: the host has not answered yet, the capability is not resolved or is unavailable for a microphone reason, or this OS and architecture have no engine build. Ready: the local engine and model are ready, or the address is remote and the person consented; the button records. Setup: the engine is missing from this install, the local model is not downloaded, is downloading or failed, or a remote address needs consent; the button is drawn quiet (a muted microphone with a tooltip that says what is missing, with the progress while downloading) and a click opens Settings > Voice and records nothing. The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
+Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download (the table of `speech.status` `models`), the language, the microphone and the shortcut. The composer button is one named state (`features/dictation/ButtonState.ts`, a pure decision with a table). Hidden: the host has not answered yet, the capability is not resolved or is unavailable for a microphone reason, or this OS and architecture have no engine build. Ready: the local engine and model are ready, or the address is remote and the person consented; the button records. Setup: the engine is missing from this install, the local model is not downloaded, is downloading or failed, or a remote address needs consent; the button is drawn quiet (a muted microphone with a tooltip that says what is missing, with the progress while downloading) and a click opens Settings > Voice and records nothing. The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
 
 ## Not yet proven (device gates)
 
 Automated tests use fakes. A person must still run these:
 
 - Each platform (Windows x64, macOS arm64 and x64, Linux x64 and arm64) loads the bundled engine and transcribes a spoken sentence.
+- Each catalogue model other than Whisper Tiny loads in transcribe-cpp 0.6.0 and transcribes (Orca pinned these files for 0.4.x; the hashes and sizes are verified against Hugging Face, the load is not; Nemotron and Parakeet Unified are the least proven).
+- The GPU path (`use_gpu`): the tests use a stub worker; a real Vulkan or Metal load, its fallback to the CPU on a failing driver, and a native crash during a GPU load need a device. Only the CPU backend is measured (see the spike).
+- The spelling hints (`vocabulary` terms without `heard_as`): whether the loaded model takes them is read from `model.supports("vocabulary")` and `supports("initial_prompt")`; it needs a real model to see an effect.
 - macOS: the unsigned `.dylib` question (library validation) in a signed build.
 - Windows: an update replaces the engine files after the app quit.
 - One real remote run (host A to a real server B).

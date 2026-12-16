@@ -30,8 +30,9 @@ export const SpeechDestination = { Local: "local", RemoteNeedsConsent: "remote_n
 export type SpeechDestination = (typeof SpeechDestination)[keyof typeof SpeechDestination];
 export const SPEECH_DESTINATIONS = Object.values(SpeechDestination) as [SpeechDestination, ...SpeechDestination[]];
 
-/** The address of the transcription model dictation uses unless the app names another. */
-export const DEFAULT_DICTATION_MODEL = "local:whisper-tiny";
+/** The id of the local model dictation uses unless the app names another, and its address (`local:<id>`). */
+export const DEFAULT_LOCAL_SPEECH_MODEL_ID = "whisper-tiny";
+export const DEFAULT_DICTATION_MODEL = `local:${DEFAULT_LOCAL_SPEECH_MODEL_ID}`;
 
 /** The destination of a dictation: local audio never leaves the device; remote audio needs a consent for that address. */
 export function speechDestination(input: { readonly local: boolean; readonly consented: boolean }): SpeechDestination {
@@ -40,3 +41,69 @@ export function speechDestination(input: { readonly local: boolean; readonly con
   }
   return input.consented ? SpeechDestination.Remote : SpeechDestination.RemoteNeedsConsent;
 }
+
+/** How well a local model transcribes, from Orca's bench (`speechQualityOf`). The wire spelling is the string. */
+export const SpeechQuality = { Poor: "poor", Fair: "fair", Good: "good" } as const;
+export type SpeechQuality = (typeof SpeechQuality)[keyof typeof SpeechQuality];
+export const SPEECH_QUALITIES = Object.values(SpeechQuality) as [SpeechQuality, ...SpeechQuality[]];
+
+/** Mean error rate (percent, WER or CER, over the languages a model was measured on) up to which a model is `good`, and up to which it is `fair`. */
+export const SPEECH_GOOD_MAX_ERROR_PERCENT = 8;
+export const SPEECH_FAIR_MAX_ERROR_PERCENT = 20;
+
+/** The quality rating of a model from its mean measured error rate: up to 8 good, up to 20 fair, above that poor. */
+export function speechQualityOf(meanErrorPercent: number): SpeechQuality {
+  if (meanErrorPercent <= SPEECH_GOOD_MAX_ERROR_PERCENT) {
+    return SpeechQuality.Good;
+  }
+  return meanErrorPercent <= SPEECH_FAIR_MAX_ERROR_PERCENT ? SpeechQuality.Fair : SpeechQuality.Poor;
+}
+
+/** In a model's language list: the model takes any language. */
+export const SPEECH_ANY_LANGUAGE = "*";
+/** The language setting that asks the engine to detect the language. */
+export const SPEECH_AUTO_LANGUAGE = "auto";
+
+/** The base code of a BCP-47 tag: `pt-BR` and `pt_br` are `pt`. */
+export function speechLanguageBase(code: string): string {
+  return code.trim().toLowerCase().split(/[-_]/, 1)[0] ?? "";
+}
+
+/**
+ * Whether a model can transcribe a language (the app greys the model out otherwise). Pure, browser-safe.
+ * `languages` is the model's list of base codes, or `["*"]` for any language.
+ * | language | model | answer |
+ * |---|---|---|
+ * | any | `["*"]` | supported |
+ * | `auto` | two or more languages | supported (the model is multilingual) |
+ * | `auto` | one language | not supported (an English-only model cannot detect another language) |
+ * | a code or tag | its base code is in the list | supported |
+ * | a code or tag | its base code is not in the list | not supported |
+ */
+export function speechLanguageSupported(language: string, languages: readonly string[]): boolean {
+  if (languages.includes(SPEECH_ANY_LANGUAGE)) {
+    return true;
+  }
+  if (language.trim().toLowerCase() === SPEECH_AUTO_LANGUAGE) {
+    return languages.length > 1;
+  }
+  return languages.includes(speechLanguageBase(language));
+}
+
+/** The seconds a loaded local engine waits idle before it unloads: the default, and the most a session may ask for (24 hours). */
+export const SPEECH_DEFAULT_KEEP_LOADED_S = SPEECH_IDLE_UNLOAD_MS / 1000;
+export const SPEECH_MAX_KEEP_LOADED_S = 24 * 60 * 60;
+
+/** The most vocabulary entries a session takes, and the longest term or phrase in one (characters). */
+export const SPEECH_MAX_VOCABULARY = 200;
+export const SPEECH_MAX_VOCABULARY_TERM = 100;
+
+/** Why a model download failed (`speech.status` shows it on a failed model). */
+export const SpeechDownloadFailure = { Network: "network", Checksum: "checksum", DiskFull: "disk_full", Unknown: "unknown" } as const;
+export type SpeechDownloadFailure = (typeof SpeechDownloadFailure)[keyof typeof SpeechDownloadFailure];
+export const SPEECH_DOWNLOAD_FAILURES = Object.values(SpeechDownloadFailure) as [SpeechDownloadFailure, ...SpeechDownloadFailure[]];
+
+/** The backend a loaded local model runs on. */
+export const SpeechBackend = { Cpu: "cpu", Gpu: "gpu" } as const;
+export type SpeechBackend = (typeof SpeechBackend)[keyof typeof SpeechBackend];
+export const SPEECH_BACKENDS = Object.values(SpeechBackend) as [SpeechBackend, ...SpeechBackend[]];

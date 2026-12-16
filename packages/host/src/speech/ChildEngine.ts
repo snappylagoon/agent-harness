@@ -7,7 +7,7 @@ import { AiErrorCode, SPEECH_IDLE_UNLOAD_MS } from "@agent-harness/core";
 import { ENGINE_TARGETS, targetKey } from "./Catalogue";
 import { SpeechError } from "./Engine";
 import type { EngineAvailability, EngineExit, SpeechEngine, SpeechEngineDriver } from "./Engine";
-import { EngineOp, LineSplitter, encodeLine, pcmToB64 } from "./EngineProtocol";
+import { EngineBackend, EngineOp, LineSplitter, encodeLine, pcmToB64 } from "./EngineProtocol";
 import type { EngineReply, EngineRequest } from "./EngineProtocol";
 
 export { SPEECH_IDLE_UNLOAD_MS };
@@ -55,6 +55,7 @@ export class ChildEngine implements SpeechEngine {
   private readonly pending = new Map<number, Pending>();
   private readonly listeners: ((exit: EngineExit) => void)[] = [];
   private modelPath: string | null = null;
+  private useGpu = false;
   private crashes = 0;
   private stopping = false;
 
@@ -64,14 +65,16 @@ export class ChildEngine implements SpeechEngine {
     this.listeners.push(listener);
   }
 
-  async load(modelPath: string): Promise<void> {
+  async load(modelPath: string, options: { readonly useGpu?: boolean } = {}): Promise<EngineBackend> {
     this.modelPath = modelPath;
+    this.useGpu = options.useGpu === true;
     this.crashes = 0;
-    await this.request({ op: EngineOp.Load, modelPath, modulePath: this.options.modulePath ?? null }, this.options.loadTimeoutMs ?? 60_000);
+    const reply = await this.request({ op: EngineOp.Load, modelPath, modulePath: this.options.modulePath ?? null, useGpu: this.useGpu }, this.options.loadTimeoutMs ?? 60_000);
+    return reply.backend ?? EngineBackend.Cpu;
   }
 
-  async transcribe(pcm: Float32Array, language: string | null): Promise<string> {
-    const reply = await this.request({ op: EngineOp.Transcribe, pcmB64: pcmToB64(pcm), language }, this.options.requestTimeoutMs ?? 30_000);
+  async transcribe(pcm: Float32Array, language: string | null, prompt: string | null = null): Promise<string> {
+    const reply = await this.request({ op: EngineOp.Transcribe, pcmB64: pcmToB64(pcm), language, prompt }, this.options.requestTimeoutMs ?? 30_000);
     this.crashes = 0;
     return reply.ok ? (reply.text ?? "") : "";
   }
@@ -147,7 +150,7 @@ export class ChildEngine implements SpeechEngine {
       if (this.crashes > (this.options.maxRestarts ?? 2)) {
         throw new SpeechError(AiErrorCode.SpeechEngineFailed, "the engine process keeps crashing");
       }
-      await this.send({ op: EngineOp.Load, modelPath: this.modelPath, modulePath: this.options.modulePath ?? null }, this.options.loadTimeoutMs ?? 60_000);
+      await this.send({ op: EngineOp.Load, modelPath: this.modelPath, modulePath: this.options.modulePath ?? null, useGpu: this.useGpu }, this.options.loadTimeoutMs ?? 60_000);
     }
     return this.send(body, timeoutMs);
   }

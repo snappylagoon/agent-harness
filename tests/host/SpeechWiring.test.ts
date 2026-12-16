@@ -75,6 +75,6 @@ describe("createLocalSpeech", () => {
     expect(none.transcriber.availability()).toEqual({ available: false, reason: "no engine here" });
     const noModel = createLocalSpeech({ dataDir: dir, driver: new FakeEngineDriver() });
     expect(noModel.transcriber.availability()).toMatchObject({ available: false });
-    expect(noModel.models.modelPath()).toBeNull();
+    expect(noModel.models.modelPath("whisper-tiny")).toBeNull();
   });
 });

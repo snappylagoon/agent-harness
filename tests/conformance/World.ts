@@ -7,7 +7,7 @@ import type { ApiCaller } from "@agent-harness/api";
 import { AiCallerSchema } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
-import { ModelManager } from "@agent-harness/host";
+import { ModelLibrary } from "@agent-harness/host";
 import { createClient, createLocalClient } from "@agent-harness/client-sdk/index";
 import type { AgentClient } from "@agent-harness/client-sdk/index";
 import { METHODS, toWire } from "@agent-harness/protocol";
@@ -98,7 +98,7 @@ export async function startWorld(fake: Record<string, unknown> = {}): Promise<Wo
     throw new Error("no network in the conformance world");
   }) as unknown as typeof fetch;
   const localTranscriber: LocalTranscriber = { availability: () => ({ available: false, reason: "the model is not downloaded" }), transcribe: async () => "" };
-  const speech = { models: new ModelManager({ dataDir, fetch: noFetch }), dataDir };
+  const speech = { models: new ModelLibrary({ dataDir, fetch: noFetch }), dataDir };
   const running = await startServer({ auth, access: new WithAdmin(), localTranscriber, speech }, {}, fake);
   // the chat type keeps facts for their owner, so a fact can be added by hand
   const latest = await running.host.withEnv((env) => env.uow.sessionTypes.latestSettings("chat"));

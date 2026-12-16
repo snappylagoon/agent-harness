@@ -96,7 +96,7 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "operator (a terminal is a shell: create, close, resize, type, attach, ack)", scope: Scope.TerminalsRun, methods: "terminals.create, update, close, resize, input, attach, ack" },
   { access: "operator (list and watch the terminals, the shells to pick from)", scope: Scope.TerminalsRead, methods: "terminals.list, get, watch, shells" },
   { access: "none (the status of the dictation engine and model of the host)", scope: Scope.SpeechRead, methods: "speech.status" },
-  { access: "none (the caller dictates: download the local model with consent, consent to a remote model, start, audio, stop, follow)", scope: Scope.SpeechWrite, methods: "speech.download, download_cancel, consent, start, audio, stop, follow" },
+  { access: "none (the caller dictates: download a local model with consent, remove one, consent to a remote model, start, audio, stop, follow)", scope: Scope.SpeechWrite, methods: "speech.download, download_cancel, model_remove, consent, start, audio, stop, follow" },
   { access: "operator", scope: Scope.AdminOperator, methods: "admin.*, host.events; self_edit.create, cancel, retry" },
   { access: "any caller (a call of a model, spent from the token's limits)", scope: Scope.ModelsCall, methods: "/api/v1/chat/completions, /api/v1/responses, /api/v1/messages, /api/v1/embeddings, /api/v1/rerank, /api/v1/models, /api/v1/models/{author}/{slug}/endpoints, /api/v1/generation, /api/v1/generation/content, /api/v1/systemone, /api/alpha/decisions (HTTP routes, not catalogue methods)" },
 ];

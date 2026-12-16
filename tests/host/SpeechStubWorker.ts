@@ -1,5 +1,5 @@
 // A stand-in for the engine child (EngineWorker.ts) that speaks the same line protocol without any native library: it answers `transcribe` with
-// the number of samples (the process id when SPEECH_STUB=pid), hangs on a request when SPEECH_STUB=hang, and dies on one when SPEECH_STUB=crash.
+// the number of samples (and the spelling hints when there are some; the process id when SPEECH_STUB=pid), says on load which backend it got (gpu when asked, an error when SPEECH_STUB=gpufail), hangs on a request when SPEECH_STUB=hang, and dies on one when SPEECH_STUB=crash.
 import { EngineOp, LineSplitter, encodeLine, pcmFromB64 } from "@agent-harness/host/speech/EngineProtocol";
 import type { EngineRequest } from "@agent-harness/host/speech/EngineProtocol";
 
@@ -13,7 +13,12 @@ for await (const chunk of Bun.stdin.stream()) {
     if (request.op === EngineOp.Transcribe && process.env.SPEECH_STUB === "crash") {
       process.exit(3);
     }
-    const text = request.op === EngineOp.Transcribe && process.env.SPEECH_STUB === "pid" ? String(process.pid) : request.op === EngineOp.Transcribe ? `${pcmFromB64(request.pcmB64).length} samples, ${request.language ?? "auto"}` : undefined;
-    process.stdout.write(encodeLine({ id: request.id, ok: true, ...(text === undefined ? {} : { text }) }));
+    if (request.op === EngineOp.Load && request.useGpu && process.env.SPEECH_STUB === "gpufail") {
+      process.stdout.write(encodeLine({ id: request.id, ok: false, error: "no gpu device" }));
+      continue;
+    }
+    const text = request.op === EngineOp.Transcribe && process.env.SPEECH_STUB === "pid" ? String(process.pid) : request.op === EngineOp.Transcribe ? `${pcmFromB64(request.pcmB64).length} samples, ${request.language ?? "auto"}${request.prompt === null ? "" : `, ${request.prompt}`}` : undefined;
+    const backend = request.op === EngineOp.Load ? { backend: request.useGpu ? "gpu" : "cpu" } : {};
+    process.stdout.write(encodeLine({ id: request.id, ok: true, ...backend, ...(text === undefined ? {} : { text }) } as never));
   }
 }

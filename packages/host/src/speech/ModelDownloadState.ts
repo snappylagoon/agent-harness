@@ -1,4 +1,4 @@
-import { SpeechModelState } from "@agent-harness/core";
+import { SpeechDownloadFailure, SpeechModelState } from "@agent-harness/core";
 
 /**
  * The download machine of the speech model on the host. It mirrors the app's (`features/dictation/ModelDownloadState.ts`): same phases
@@ -13,8 +13,8 @@ import { SpeechModelState } from "@agent-harness/core";
  *
  * `attempt` counts started downloads; Progress, Completed and Failed of an older attempt change nothing. Unlisted pairs return the same object.
  */
-export const DownloadFailure = { Network: "network", Checksum: "checksum", DiskFull: "disk_full", Unknown: "unknown" } as const;
-export type DownloadFailure = (typeof DownloadFailure)[keyof typeof DownloadFailure];
+export const DownloadFailure = SpeechDownloadFailure;
+export type DownloadFailure = SpeechDownloadFailure;
 
 export type DownloadState =
   | { readonly phase: typeof SpeechModelState.NotDownloaded; readonly attempt: number }

@@ -27,6 +27,7 @@ export * from "./DocumentVersions";
 export * from "./SessionSettings";
 export * from "./SessionAgentBinding";
 export * from "./SessionProjectBinding";
+export * from "./TaskFolderGuard";
 export * from "./ProjectOrchestrator";
 export * from "./SessionTypeSettings";
 export * from "./SessionReads";

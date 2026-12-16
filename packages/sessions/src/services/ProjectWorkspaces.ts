@@ -41,6 +41,8 @@ import type { Project, ProjectRepo } from "../records";
 import { SessionState } from "../records/Session";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { ProjectService } from "./Projects";
+import { taskFolderMissing } from "./TaskFolderGuard";
+import { pruneWorktrees, recordedBranch } from "./TaskFolderRecreate";
 import { reduceTaskFolder, TaskFolderEventKind } from "./TaskFolderState";
 import type { TaskFolderEvent } from "./TaskFolderState";
 
@@ -90,6 +92,8 @@ export type CreateWorkspaceInput = {
   readonly repos?: readonly string[];
   /** The branch of every worktree; default the name, sanitised. */
   readonly branch?: string;
+  /** Internal (not on the wire): the branch per repo name, from `recreate`; it wins over `branch`. */
+  readonly branches?: Readonly<Record<string, string>>;
   /** What a new branch starts from; default the head of the repo. */
   readonly base?: string;
   /** Link the folder repos too (default true). */
@@ -205,6 +209,48 @@ export class ProjectWorkspaceService {
     });
   }
 
+  /**
+   * Make a task folder that is gone again, on the branches it had (docs/PROJECTS.md, "Task folder lifecycle"). A folder that is
+   * there is a no-op (nothing made, nothing published). A name that no live session uses and no repo has a branch for is
+   * `worktree_not_found`. The same lock, rollback, path check, hook refusal and `Created` publication as `create` apply.
+   */
+  async recreate(caller: AiCaller, projectId: string, name: string): Promise<WorkspaceCreated> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
+    const folder = workspaceFolderName(name);
+    const key = `${project.id}/${folder}`;
+    return await this.folderLock.run(key, async () => {
+      try {
+        const repos = await this.options.uow.projects.listRepos(project.id);
+        if (!taskFolderMissing(project.rootPath, folder, repos.map((repo) => repo.name))) {
+          return await this.createLocked(project, folder, { name: folder }, key);
+        }
+        const root = this.folderOf(project, folder);
+        const branches: Record<string, string> = {};
+        for (const repo of repos.filter((one) => one.kind === ProjectRepoKind.Git)) {
+          const found = recordedBranch(this.git, this.gitRoot(repo), join(root, repo.name), folder);
+          if (found !== null) branches[repo.name] = found;
+        }
+        if (!(await this.liveSessions(project)).has(folder) && Object.keys(branches).length === 0) {
+          throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}' to recreate`);
+        }
+        for (const repo of repos.filter((one) => one.kind === ProjectRepoKind.Git)) {
+          await this.withRepo(repo, () => pruneWorktrees(this.git, this.gitRoot(repo)));
+        }
+        const made = await this.createLocked(project, folder, { name: folder, branches }, key, true);
+        await this.announce(TaskFolderPublishKind.Created, {
+          project_id: project.id,
+          name: folder,
+          repos: made.repos.map((repo) => repo.name),
+          branches: Object.fromEntries(made.repos.map((repo) => [repo.name, repo.branch])),
+          phase: TaskFolderPhase.Ready,
+        });
+        return made;
+      } finally {
+        this.phases.delete(key);
+      }
+    });
+  }
+
   /** Publish through the port; a failure of the port is swallowed. */
   private async announce(kind: TaskFolderPublishKind, data: TaskFolderPublication): Promise<void> {
     try {
@@ -222,11 +268,10 @@ export class ProjectWorkspaceService {
     else this.phases.set(key, next.phase);
   }
 
-  private async createLocked(project: Project, name: string, input: CreateWorkspaceInput, key: string): Promise<WorkspaceCreated> {
-    this.feed(key, { kind: TaskFolderEventKind.CreateRequested });
+  private async createLocked(project: Project, name: string, input: CreateWorkspaceInput, key: string, recreating = false): Promise<WorkspaceCreated> {
+    this.feed(key, { kind: recreating ? TaskFolderEventKind.Recreate : TaskFolderEventKind.CreateRequested }, recreating ? TaskFolderPhase.Missing : null);
     const all = await this.options.uow.projects.listRepos(project.id);
     const chosen = this.pick(project, all, input.repos);
-    const branch = sanitizeBranchName(input.branch ?? name);
     const root = this.folderOf(project, name);
     this.checkPathLength(root, chosen);
     const folderMade = !existsSync(root);
@@ -236,7 +281,7 @@ export class ProjectWorkspaceService {
       const dest = join(root, repo.name);
       try {
         if (repo.kind === ProjectRepoKind.Git) {
-          results.push(await this.createWorktree(project, repo, dest, branch, input));
+          results.push(await this.createWorktree(project, repo, dest, sanitizeBranchName(input.branches?.[repo.name] ?? input.branch ?? name), input));
         } else if (input.includeFolders ?? true) {
           results.push(this.createLink(repo, dest));
         } else {
@@ -279,7 +324,7 @@ export class ProjectWorkspaceService {
       const state = this.stateOf(join(base, entry.name), entry.name, repos, bound);
       const inFlight = this.phases.get(`${project.id}/${entry.name}`);
       // a folder with a bound session that holds none of the project's repos is gone for practical purposes
-      const hollow = state.repos.length === 0 && state.sessions.length > 0 && repos.length > 0;
+      const hollow = state.sessions.length > 0 && taskFolderMissing(project.rootPath, entry.name, repos.map((repo) => repo.name));
       states.push({ ...state, phase: inFlight ?? (hollow ? TaskFolderPhase.Missing : TaskFolderPhase.Ready) });
     }
     const prefix = `${project.id}/`;

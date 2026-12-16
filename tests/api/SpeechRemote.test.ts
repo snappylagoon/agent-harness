@@ -7,7 +7,7 @@ import { AiErrorCode, SpeechDestination, SpeechEventKind } from "@agent-harness/
 import { SPEECH_FRAME_BYTES } from "@agent-harness/core/Speech";
 import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { bytesToBase64 } from "@agent-harness/core/Wav";
-import { ModelManager, WHISPER_TINY } from "@agent-harness/host";
+import { ModelLibrary, WHISPER_TINY } from "@agent-harness/host";
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
 
 import { Frames, call, cleanup, startServer } from "./Support";
@@ -56,7 +56,7 @@ async function open(name: string, text: string, calls: { count: number }, user?:
       { id: "openai", module: "@agent-harness/plugin-providers/Openai" },
     ] as never,
     localTranscriber: counting(text, calls),
-    speech: { models: new ModelManager({ dataDir, fetch: noFetch, entry: READY }), dataDir },
+    speech: { models: new ModelLibrary({ dataDir, fetch: noFetch, entries: [READY] }), dataDir },
   });
 }
 

@@ -60,8 +60,8 @@ describe("the model", () => {
     const w = world();
     await w.until("not_downloaded");
     expect(w.view.getByText(/no audio leaves it/)).toBeTruthy();
-    expect(w.view.getByText("Demo speech model")).toBeTruthy();
-    expect(w.view.getByText("MIT")).toBeTruthy();
+    expect(w.view.getByText("Whisper Tiny")).toBeTruthy();
+    expect(w.view.getByText("Apache-2.0")).toBeTruthy();
     expect(w.view.getByRole("button", { name: /^Download/ })).toBeTruthy();
     await new Promise((done) => setTimeout(done, 50));
     expect(w.calls).toEqual([]);
@@ -82,7 +82,7 @@ describe("the model", () => {
   test("a failed download shows its text and Retry downloads again", async () => {
     let failed = true;
     const w = world({
-      override: (status) => (failed ? { ...status, modelState: { state: "failed", percent: null, error: "speech_download_failed" } } : status),
+      override: (status) => (failed ? { ...status, modelState: { state: "failed", percent: null, error: "speech_download_failed", reason: "network" } } : status),
     });
     await w.until("failed");
     expect(w.view.getByText("The download failed. Check your connection and try again.")).toBeTruthy();

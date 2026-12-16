@@ -878,7 +878,7 @@ Reading a feed for a UI: `model.delta` for the typing effect (drop it with `incl
 
 ### 4.15 Counts
 
-Current registry (2026-12-16): **276 methods**: **241 rest**, **14 ws**, **21 rest+ws**, including `projects.orchestrator.ensure`, the automation script catalogue and the eight `speech.*` methods (4.27). The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
+Current registry (2026-12-16): **277 methods**: **241 rest**, **14 ws**, **22 rest+ws**, including `projects.orchestrator.ensure`, the automation script catalogue and the nine `speech.*` methods (4.27). The section breakdown below is the earlier catalogue snapshot; the registry/document parity tests check the current method tables.
 
 | Section | Methods | EXISTS | EXTEND | NEW | SERVER | rest | ws | rest+ws |
 |---|---|---|---|---|---|---|---|---|
@@ -1329,6 +1329,7 @@ Dictation into the composer ([2026-12-16-dictation-transcription-client-plan.md]
 | `speech.status` | rest+ws | `GET /api/v1/harness/speech` | NEW | NEW | none (`speech:read`) |
 | `speech.download` | rest+ws | `POST /api/v1/harness/speech/download` | NEW | NEW | none (`speech:write`) |
 | `speech.download_cancel` | rest+ws | `POST /api/v1/harness/speech/download/cancel` | NEW | NEW | none (`speech:write`) |
+| `speech.model_remove` | rest+ws | `POST /api/v1/harness/speech/models/{model_id}/remove` | NEW | NEW | none (`speech:write`) |
 | `speech.consent` | rest+ws | `POST /api/v1/harness/speech/consent` | NEW | NEW | none (`speech:write`) |
 | `speech.start` | rest+ws | `POST /api/v1/harness/speech/sessions` | NEW | NEW | none (`speech:write`) |
 | `speech.audio` | ws | none | NEW | NEW | none (`speech:write`) |
@@ -1338,15 +1339,16 @@ Dictation into the composer ([2026-12-16-dictation-transcription-client-plan.md]
 | Method | Params | Result | Errors | Notes |
 |---|---|---|---|---|
 | `speech.status` | `model` (an address; default `local:whisper-tiny`) | `SpeechStatus` | none | |
-| `speech.download` | `consent` *req* (must be `true`); `model_id` | `SpeechModelStatus` | `speech_not_available`, `speech_consent_required`, `speech_download_failed`, `invalid_input` | idempotent: a repeat while downloading or ready answers the current state |
-| `speech.download_cancel` | none | `SpeechModelStatus` | `speech_not_available` | the partial file is removed |
+| `speech.download` | `consent` *req* (must be `true`); `model_id` (default `whisper-tiny`) | `SpeechModelStatus` | `speech_not_available`, `speech_consent_required`, `speech_download_failed`, `invalid_input` | idempotent: a repeat while downloading or ready answers the current state |
+| `speech.download_cancel` | `model_id` (default `whisper-tiny`) | `SpeechModelStatus` | `speech_not_available`, `invalid_input` | the partial file is removed |
+| `speech.model_remove` | `model_id` *req* (in the path) | `SpeechModelStatus` | `invalid_input` | deletes the downloaded file; a running download of the model is cancelled instead; the state after is `not_downloaded` |
 | `speech.consent` | `model` *req* (an address, not empty); `granted` *req* boolean | `{ model, granted }` | `invalid_input` | idempotent; a local address always answers `granted: true` |
-| `speech.start` | `model` (an address; default `local:whisper-tiny`); `language`; `run` (default 0) | `{ session_id, run }` | `speech_not_available`, `speech_consent_required`, `speech_model_missing`, `speech_session_busy`, `speech_engine_failed`, `invalid_input` | a remote address without consent is refused; the local one is refused unless the engine runs here and the model is ready |
+| `speech.start` | `model` (an address; default `local:whisper-tiny`); `language`; `run` (default 0); `remove_fillers` (default false); `vocabulary` (`{ term, heard_as? }` list, at most 200); `use_gpu` (default false); `keep_loaded_s` (0 to 86400) | `{ session_id, run }` | `speech_not_available`, `speech_consent_required`, `speech_model_missing`, `speech_session_busy`, `speech_engine_failed`, `invalid_input` | a remote address without consent is refused; the local one is refused unless the engine runs here and the model is ready |
 | `speech.audio` | `session_id` *req*; `run` *req*; `seq` *req*; `pcm_b64` *req* | `{ accepted_seq }` | `speech_session_not_found`, `speech_engine_failed`, `invalid_input` | a frame is 100 ms of 16 kHz mono PCM16 little-endian (3200 bytes); a frame of odd, zero or over 6400 bytes is `invalid_input`; at most 2 frames unacked |
 | `speech.stop` | `run` *req*; `cancel` boolean | `{ stopped }` | `speech_session_not_found`, `speech_engine_failed` | `session_id` in the path; `cancel` discards the audio, else the last phrase is flushed and `final` follows |
 | `speech.follow` | `session_id` *req*; `after` | `{ sub, cursor }`; events below | `speech_session_not_found` | events: `{ kind: "phrase", run, text }`, `{ kind: "final", run, text }`, `{ kind: "empty", run }`, `{ kind: "error", run, code }`, `{ kind: "ended", run }`; the cursor is the event's seq |
 
-**Views.** `SpeechStatus`: `{ availability: { available, reason, platform, arch }, engine, model: { id, name, size_bytes, sha256, revision, licence, source_url }, model_state: { state (not_downloaded, downloading, ready, failed), percent, error }, destination: { state (local, remote_needs_consent, remote), model } }`. `availability` is the local engine; `reason` says why not when `available` is false (for example Windows arm64 has no engine).
+**Views.** `SpeechModelEntry`: `{ id, name, description, quality (poor, fair, good), recommended, languages (base codes, or `["*"]` for any), size_bytes, sha256, revision, licence, source_url }`. `SpeechModelStatus`: `{ state (not_downloaded, downloading, ready, failed), percent, error, reason (network, checksum, disk_full, unknown; only when failed) }`. `SpeechStatus`: `{ availability: { available, reason, platform, arch }, engine, model (the entry of the asked local address, else the pinned default), model_state (its status), models: [SpeechModelEntry + status: SpeechModelStatus] (the whole catalogue, in table order), backend: { use_gpu, active (cpu, gpu, null), gpu_fallback }, destination: { state (local, remote_needs_consent, remote), model } }`. `availability` is the local engine (it does not depend on a model); `reason` says why not when `available` is false (for example Windows arm64 has no engine). Downloads of different models run side by side.
 
 **Gaps.** None: the host methods are NEW (the transcription client call, the session and the consent store).
 

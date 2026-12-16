@@ -37,6 +37,41 @@ labs:
         architecture: { input_modalities: [audio], output_modalities: [text] }
         top_provider: { max_completion_tokens: 448 }
         supported_parameters: []
+      - id: whisper-large-v3-turbo
+        name: "Whisper Large v3 Turbo (local, Q8_0)"
+        context_length: 448
+        architecture: { input_modalities: [audio], output_modalities: [text] }
+        top_provider: { max_completion_tokens: 448 }
+        supported_parameters: []
+  # NVIDIA's local speech-to-text models (GGUF, Q8_0, through the transcribe-cpp engine). The card list is the whole catalogue of `packages/host/src/speech/Catalogue.ts`
+  # (a test keeps them equal); whether a model is downloaded is `speech.status`, not a card. The context_length is a placeholder the card needs (the models are not token windows).
+  - id: nvidia
+    name: NVIDIA
+    models:
+      - id: parakeet-tdt-v3
+        name: "Parakeet TDT v3 (local, Q8_0)"
+        context_length: 448
+        architecture: { input_modalities: [audio], output_modalities: [text] }
+        top_provider: { max_completion_tokens: 448 }
+        supported_parameters: []
+      - id: parakeet-tdt-v2
+        name: "Parakeet TDT v2 (local, Q8_0)"
+        context_length: 448
+        architecture: { input_modalities: [audio], output_modalities: [text] }
+        top_provider: { max_completion_tokens: 448 }
+        supported_parameters: []
+      - id: parakeet-unified-en
+        name: "Parakeet Unified EN (local, Q8_0)"
+        context_length: 448
+        architecture: { input_modalities: [audio], output_modalities: [text] }
+        top_provider: { max_completion_tokens: 448 }
+        supported_parameters: []
+      - id: nemotron-3.5-asr
+        name: "Nemotron 3.5 ASR (local, Q8_0)"
+        context_length: 448
+        architecture: { input_modalities: [audio], output_modalities: [text] }
+        top_provider: { max_completion_tokens: 448 }
+        supported_parameters: []
   - id: qwen
     name: Qwen
     models:

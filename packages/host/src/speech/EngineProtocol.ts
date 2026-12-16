@@ -6,11 +6,15 @@ export const EngineOp = { Load: "load", Transcribe: "transcribe", Unload: "unloa
 export type EngineOp = (typeof EngineOp)[keyof typeof EngineOp];
 
 export type EngineRequest =
-  | { readonly id: number; readonly op: typeof EngineOp.Load; readonly modelPath: string; readonly modulePath: string | null }
-  | { readonly id: number; readonly op: typeof EngineOp.Transcribe; readonly pcmB64: string; readonly language: string | null }
+  | { readonly id: number; readonly op: typeof EngineOp.Load; readonly modelPath: string; readonly modulePath: string | null; readonly useGpu: boolean }
+  | { readonly id: number; readonly op: typeof EngineOp.Transcribe; readonly pcmB64: string; readonly language: string | null; readonly prompt: string | null }
   | { readonly id: number; readonly op: typeof EngineOp.Unload };
 
-export type EngineReply = { readonly id: number; readonly ok: true; readonly text?: string } | { readonly id: number; readonly ok: false; readonly error: string };
+/** The load reply names the backend the model runs on; `text` is a transcribe reply. */
+export type EngineReply = { readonly id: number; readonly ok: true; readonly text?: string; readonly backend?: EngineBackend } | { readonly id: number; readonly ok: false; readonly error: string };
+
+export const EngineBackend = { Cpu: "cpu", Gpu: "gpu" } as const;
+export type EngineBackend = (typeof EngineBackend)[keyof typeof EngineBackend];
 
 export const encodeLine = (message: EngineRequest | EngineReply): string => `${JSON.stringify(message)}\n`;
 

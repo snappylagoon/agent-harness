@@ -128,7 +128,7 @@ Options are `baseUrl`, `token` (a string or a function called for every request)
 
 ## Speech (dictation)
 
-The generic client carries the speech methods too (`sdk.speech.*`, from the protocol registry): `status`, `download`, `downloadCancel`, `consent`, `start`, `audio`, `stop` and `follow`. `audio` is a socket-only request: one call per 100 ms frame of PCM16 audio, base64 in `pcmB64`. `follow` is an `EventStream`; every event carries `run`, so an event of an old run is easy to drop. The coded refusals are `speech_consent_required` (a remote model without consent), `speech_not_available` and `speech_model_missing`. The routes, scopes and events are in [API_SERVER.md](API_SERVER.md), section "Speech".
+The generic client carries the speech methods too (`sdk.speech.*`, from the protocol registry): `status`, `download`, `downloadCancel`, `modelRemove`, `consent`, `start`, `audio`, `stop` and `follow`. `audio` is a socket-only request: one call per 100 ms frame of PCM16 audio, base64 in `pcmB64`. `follow` is an `EventStream`; every event carries `run`, so an event of an old run is easy to drop. The coded refusals are `speech_consent_required` (a remote model without consent), `speech_not_available` and `speech_model_missing`. The routes, scopes and events are in [API_SERVER.md](API_SERVER.md), section "Speech".
 
 ## Without a network
 

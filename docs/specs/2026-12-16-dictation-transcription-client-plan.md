@@ -1,6 +1,6 @@
 # Dictation through the transcription client (local first, remote when you choose)
 
-Status: Proposed, 2026-12-16, written against `dev` at `f5f89ea1`, which is `dev` **without** the first dictation merge (`5d9175ab` was reverted; its branch `feature/composer-dictation` is kept as the source to re-land from). Nothing here is built. This plan replaces the host and engine parts of [2026-12-16-composer-dictation-plan.md](2026-12-16-composer-dictation-plan.md); that plan still holds for the composer, the shortcut and the capture on each platform.
+Status: Built on the integration branch, 2026-12-16 (written against `dev` at `f5f89ea1`, which is `dev` **without** the first dictation merge `5d9175ab`; its branch `feature/composer-dictation` was the source to re-land from). Steps tr1 to tr7 are done: contracts and the local binding, the bundled engine and child driver, the session service and the speech methods, the SDK multipart upload and the two-host remote proof, the app slice, native capture, and the docs ([../DICTATION.md](../DICTATION.md)) with an opt-in live proof. Tested with fakes; the device gates are pending (each platform transcribes a spoken sentence, macOS library validation of the unsigned dylib, Windows update after quit, one real remote run, the compiled sidecar beyond the Windows x64 spike). This plan replaces the host and engine parts of [2026-12-16-composer-dictation-plan.md](2026-12-16-composer-dictation-plan.md); that plan still holds for the composer, the shortcut and the capture on each platform.
 
 ## Why a new shape
 

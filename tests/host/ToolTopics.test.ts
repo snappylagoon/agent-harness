@@ -5,7 +5,7 @@ import { ASK_USER_QUESTION, BuiltinTool } from "@agent-harness/agent";
 import { SKILLS_TOOL } from "@agent-harness/agent/SkillsTool";
 import { MEMORY_TOOL } from "@agent-harness/agent/tools/Memory";
 import { DELEGATE_TALK_TOOL_NAMES } from "@agent-harness/core/DelegateTalk";
-import { ISSUE_COMMENT, ISSUE_CREATE, ISSUE_LIST, ISSUE_UPDATE } from "@agent-harness/core/Issues";
+import { ISSUE_READ, ISSUE_WRITE } from "@agent-harness/core/Issues";
 import { browserToolDescriptions } from "@agent-harness/host/browser/Tools";
 import { automationCatalogueDescriptions } from "@agent-harness/host/automation/CatalogueTools";
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
@@ -14,7 +14,7 @@ import { PROMPT_EDIT_TOOL, PROMPT_GET_TOOL } from "@agent-harness/plugin-prompts
 import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire/UiPlugin";
 import { FILE_LIST, FILE_READ } from "@agent-harness/sessions/FileTools";
-import { SESSION_READ, SESSION_SEARCH } from "@agent-harness/sessions/SearchTools";
+import { SESSION_TOOL } from "@agent-harness/sessions/SearchTools";
 
 // The semantic groups (docs/TOOL_GROUPS.md): every tool the product registers or offers per turn is named by one of them, not by "Other".
 
@@ -25,9 +25,9 @@ const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Browser, [BuiltinTool.HttpGet, ...Object.keys(browserToolDescriptions)]],
   [ToolTopic.Skills, [SKILLS_TOOL, SKILL_WRITE_TOOL]],
   [ToolTopic.Agents, DELEGATE_TALK_TOOL_NAMES],
-  [ToolTopic.Sessions, [SESSION_SEARCH, SESSION_READ]],
+  [ToolTopic.Sessions, [SESSION_TOOL]],
   [ToolTopic.Memory, [MEMORY_TOOL]],
-  [ToolTopic.Issues, [ISSUE_CREATE, ISSUE_UPDATE, ISSUE_LIST, ISSUE_COMMENT]],
+  [ToolTopic.Issues, [ISSUE_READ, ISSUE_WRITE]],
   [ToolTopic.Models, [MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL]],
   [ToolTopic.Prompts, [PROMPT_GET_TOOL, PROMPT_EDIT_TOOL]],
   [ToolTopic.UiPlugins, Object.values(UI_PLUGIN_TOOLS)],

@@ -160,7 +160,7 @@ calling `kernel.sync(rows)` creates new rows, removes missing ones (and what the
 `options` or `enabled` changed, and re-imports one whose `module` changed. `kernel.watch({ config })` does that on every
 edit of the file. The shipped file is a working offline default (clock, MikroORM storage over a libSQL file, model catalogue, Bedrock and Ollama
 providers that build nothing until called, the scripted provider disabled, the harnesses (our own loop and `claude_code`, which can reach any model through the local model gateway, `docs/MODEL_GATEWAY.md`, experimental; `pi` and `codex` are experimental and not mounted, `config/plugins.experimental.yaml`) and the router, built-in tools,
-a skills folder, and the `memory` row, off until its tenant is yours: the search tools `memory` (ops `search` and `read`), `session_search` and `session_read`, registered once, with the explicit option `embedding: none | "<provider:model>"`, see docs/MEMORY.md); `bun examples/Kernel.ts [file] [--no-watch]` boots it with watching on and logs every reload and sync.
+a skills folder, and the `memory` row, off until its tenant is yours: the search tools `memory` and `session` (each with ops `search` and `read`), registered once, with the explicit option `embedding: none | "<provider:model>"`, see docs/MEMORY.md); `bun examples/Kernel.ts [file] [--no-watch]` boots it with watching on and logs every reload and sync.
 
 ## The model plugins
 
@@ -276,7 +276,7 @@ Ambiguity is never `safe`. An ask is answered as for any tool (once, for the tur
 
 ## The issue tools: `issues`
 
-The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the four issue tools `issue_create`, `issue_update`, `issue_list` and `issue_comment` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
+The `issues` plugin (`packages/plugin-tools/src/Issues.ts`, off by default) registers the two issue tools `issue_read` and `issue_write` once (`docs/ISSUES.md`). Options: `tenant` (left out: the `tenant` seam's), `timeoutSeconds` (10) and `prefix`. It reads the `storage` seam and the `access` seam at each call. An agent uses the tools by listing them in `tools.enabled`.
 
 ```yaml
   - id: issues

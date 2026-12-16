@@ -43,7 +43,7 @@ plugins:
     module: "@agent-harness/plugin-tools/Builtin"
     # `bash`, and the four file tools the shipped builder uses (list_files, read_file, view_image, write_file, edit_file; the other agents narrow them away). A working folder per session under AGENT_HARNESS_WORKSPACES_DIR (the app sets it to Documents/Agent Harness); made when a tool first needs it
     options: { tools: [bash, list_files, read_file, view_image, write_file, edit_file] }
-  # the four issue tools (issue_create, issue_update, issue_list, issue_comment) the shipped agents use for the task board (docs/ISSUES.md)
+  # the two issue tools (issue_read, issue_write) the shipped agents use for the task board (docs/ISSUES.md)
   - id: issues
     module: "@agent-harness/plugin-tools/Issues"
 
@@ -99,7 +99,7 @@ plugins:
   - id: ui-plugins
     module: "@agent-harness/plugin-ui/Plugins"
     options: { create: true, watch: true }   # watch: an install is visible within one refetch of the app, though the app's engine does not watch its plugins
-  # the agent's tools for them: ui_plugin_scaffold, _validate, _install, _list, _disable, _restore (the writes ask a person)
+  # the agent's tools for them: ui_plugin_read (ops docs, list, validate) and ui_plugin_write (ops scaffold, install, disable, restore, preview; it asks a person)
   - id: ui-tools
     module: "@agent-harness/plugin-ui/Tools"
 

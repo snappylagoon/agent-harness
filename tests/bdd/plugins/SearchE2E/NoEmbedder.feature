@@ -41,31 +41,31 @@ Feature: With no embedder (embedding: none) everything still works by words, and
     And the tenant has no vector and the embedding model was not called
 
   Scenario: keyword, grep and glob find edges and summaries, newest first, and say they are not semantic
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "release" }
       """
     Then the result at "semantic" is "false"
     And the hit 1 of the result is of the session "s1" at position 1
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "keyword", "query": "canary rollout", "sources": ["turn_summaries"] }
       """
     Then the result at "hits" has 1 items
     And the hit 1 of the result is of the kind "turn_summary"
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "grep", "pattern": "certificate[sd]? (are|were) renew" }
       """
     Then the result at "hits" has at least 1 items
     And the hit 1 of the result is of the session "s2" at position 1
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "glob", "glob": "sessions/$sid_s1/turns/*/summary" }
       """
     Then the result at "hits" has 1 items
     And the hit 1 of the result is of the kind "turn_summary"
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "glob", "glob": "sessions/$sid_s2/turns/1/first" }
       """
@@ -73,7 +73,7 @@ Feature: With no embedder (embedding: none) everything still works by words, and
     And the hit 1 of the result is of the session "s2" at position 1
 
   Scenario: a forced semantic search is refused, naming the modes that exist, and the schemas list only those
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "release" }
       """
@@ -85,11 +85,11 @@ Feature: With no embedder (embedding: none) everything still works by words, and
       """
     Then the call failed with "mode_unavailable"
     And the failure says "keyword, grep, glob"
-    And the tool "session_search" of tenant "$TENANT" lists the modes "keyword, grep, glob"
+    And the tool "session" of tenant "$TENANT" lists the modes "keyword, grep, glob"
     And the tool "memory" of tenant "$TENANT" lists the modes "keyword, grep, glob"
 
   Scenario: the default mode is keyword when no mode is given
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "query": "release" }
       """

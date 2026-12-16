@@ -71,7 +71,7 @@ option any more: it waits for the seam, and its `tenant` is optional.
 The screen covers: free text in a cause's detail, turn summaries and session titles as they are stored, and the output and error of a
 tool call as `followTurn` shows it (a stored trace keeps them whole). Where it throws, a cause's text is dropped, a summary or title is
 not stored, and the feed shows `[withheld: ...]`. Not covered yet (a product decision): the text sent to side operations (title,
-summary, facts, recall, resolve), the facts a turn keeps, and what `session_read` / `memory` return to the model.
+summary, facts, recall, resolve), the facts a turn keeps, and what `session` (op `read`) / `memory` return to the model.
 
 ## Session types and agents
 

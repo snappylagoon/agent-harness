@@ -156,7 +156,7 @@ console.log("-- embed calls (inputs, ms)", JSON.stringify(calls));
 
 const history = async (mode: string, query: string): Promise<void> => {
   const result = await host.withEnv((one) => searchSessionHistory(one, { tenant, caller, mode, query, embedding, limit: 3 }));
-  console.log(`-- session_search ${mode} :: ${query}`);
+  console.log(`-- session (op search) ${mode} :: ${query}`);
   console.log(`   semantic=${result.semantic} hits=${result.hits.length}`);
   for (const hit of result.hits) console.log(`   ${hit.relevance.toFixed(3)} ${hit.kind}/${hit.edge ?? "-"} sem=${hit.semantic} :: ${hit.snippet.slice(0, 90)}`);
 };

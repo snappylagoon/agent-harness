@@ -128,8 +128,8 @@ plugins:
     module: ./packages/plugin-commands/src/Directory.ts
     options: { directory: config/commands, workspace: false }
 
-  # The search tools, registered once: memory with ops search and read (the facts earlier sessions kept, docs/MEMORY.md),
-  # session_search and session_read (what was said in earlier sessions, docs/AGENT_SESSIONS.md). They read the storage seam, for
+  # The search tools, registered once: memory with op search or read (the facts earlier sessions kept, docs/MEMORY.md),
+  # and session with op search or read (what was said in earlier sessions, docs/AGENT_SESSIONS.md). They read the storage seam, for
   # the tenant named here (left out: the `tenant` seam's) and the caller of the call; `scope` is the most the model may see of
   # facts. The embedding is the `embedding` seam's (none: modes keyword, grep, glob; a model adds hybrid, semantic); the mode is
   # logged at startup. The plugin waits for that seam. Off until the tenant is yours.
@@ -138,7 +138,7 @@ plugins:
     enabled: false
     options: { tenant: default, scope: {} }
 
-  # The four issue tools, registered once: issue_create, issue_update, issue_list and issue_comment (docs/ISSUES.md), the task board
+  # The two issue tools, registered once: issue_read and issue_write (docs/ISSUES.md), the task board
   # of the chat a call runs in. The chat, its project and the caller come from the call, the tenant from here (left out: the
   # `tenant` seam's); issue text passes the secret scrubber. An agent lists the tools in tools.enabled to use them (the shipped
   # builder, reviewer and orchestrator do), so they are mounted.

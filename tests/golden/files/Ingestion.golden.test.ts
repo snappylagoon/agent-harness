@@ -59,7 +59,7 @@ describe.skipIf(!live)(goldenLabel("G12"), () => {
     expect(done).toMatchObject({ ingestState: FileIngestState.Ready, ingestError: null });
     expect(done.unitCount).toBeGreaterThanOrEqual(1);
 
-    // the unit holds the unique marker (the call session_search makes; a marker is found by its characters, so grep)
+    // the unit holds the unique marker (the call session op search makes; a marker is found by its characters, so grep)
     const found = await host.searchHistory({ caller, mode: SearchMode.Grep, pattern: marker, sources: [HistorySource.FileUnits] });
     expect(JSON.stringify(found.hits)).toContain(marker);
 

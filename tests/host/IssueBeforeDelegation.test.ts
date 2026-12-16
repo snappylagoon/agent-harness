@@ -21,10 +21,10 @@ const lookup: DelegationIssueLookupFn = async (sessionId, number) => {
 
 describe("a delegation of a project chat needs an issue that is open in its project", () => {
   test.each<[string, string, unknown, boolean, string | null]>([
-    ["missing", "chat", {}, true, "issue_create"],
-    ["zero", "chat", { issue: 0 }, true, "issue_create"],
-    ["a string", "chat", { issue: "1" }, true, "issue_create"],
-    ["a fraction", "chat", { issue: 1.5 }, true, "issue_create"],
+    ["missing", "chat", {}, true, "issue_write"],
+    ["zero", "chat", { issue: 0 }, true, "issue_write"],
+    ["a string", "chat", { issue: "1" }, true, "issue_write"],
+    ["a fraction", "chat", { issue: 1.5 }, true, "issue_write"],
     ["unknown number", "chat", { issue: 9 }, true, "no issue #9"],
     ["closed", "chat", { issue: 3 }, true, "closed"],
     ["open", "chat", { issue: 1 }, false, null],

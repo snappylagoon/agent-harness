@@ -40,7 +40,12 @@ export type SecretsOptions = z.input<typeof SecretsOptionsSchema>;
  * What the plugin takes: a row's options, or (from the host's `secrets` option) a store that is already built, bare or as
  * `{ store, allowPlaintext? }`. A store is an instance of a class and cannot travel as a row's options, so the host wraps it.
  */
-export type SecretsPluginOptions = SecretsOptions | ISecretStore | { readonly store: ISecretStore; readonly allowPlaintext?: boolean };
+export type SecretsPluginOptions = SecretsOptions | ISecretStore | { readonly store: ISecretStore; readonly allowPlaintext?: boolean } | { readonly source: () => ISecretStore; readonly allowPlaintext?: boolean };
+
+/** A function that returns the store: the form that survives the plugin loader of the compiled app (it copies option values, so an instance loses its methods). */
+function isSourced(options: unknown): options is { readonly source: () => ISecretStore; readonly allowPlaintext?: boolean } {
+  return typeof (options as { source?: unknown }).source === "function";
+}
 
 function isStore(options: unknown): options is ISecretStore {
   if (typeof options !== "object" || options === null) {
@@ -75,6 +80,9 @@ export class SecretsService extends Service implements ISecretsService {
     if (isStore(options)) {
       this.store = options;
       this.allowPlaintext = false;
+    } else if (isSourced(options)) {
+      this.store = options.source();
+      this.allowPlaintext = options.allowPlaintext === true;
     } else if (isWrapped(options)) {
       this.store = options.store;
       this.allowPlaintext = options.allowPlaintext === true;

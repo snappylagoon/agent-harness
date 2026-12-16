@@ -95,6 +95,10 @@ The private `scripts/selfedit/SourceWorker.ts` entry also requires both flags an
 
 UI plugin code modules (contract 5, [UI_PLUGINS.md](UI_PLUGINS.md)) are prebuilt `.js` and `.css` files built in the plugin workspace and installed as files: the sidecar compiles nothing for them, so `Bun.build` inside the compiled binary is not needed for them (decided, not tested).
 
+### Option values through the plugin loader
+
+A module that comes from the module map mounts through the plugin loader, which copies option values; a source host mounts a workspace module as a file row, with its options intact. The copy keeps plain data and functions. A class instance, a `Date`, a `Map`, a `Uint8Array`, an `AbortSignal` or an emitter arrives as a plain object without its prototype (`tests/api/LoaderOptions.test.ts`). So the host gives every seam a value it built as a function that returns it, `{ source: () => value }`: the `files`, `extractors`, `secrets`, `access`, `auth` and `localTranscriber` seams. A seam that fails to mount now fails `createHost` (`the <key> seam did not mount: ...`) instead of being silently absent. `tests/api/SeamOptionsCompiled.test.ts` mounts each one from the map.
+
 ## The bundled speech engine
 
 On-device dictation runs the `transcribe-cpp` engine in a child process. The engine is native code, and a compiled program embeds only JavaScript, so the engine is not inside the binary: it ships as plain files in a resource folder (spike and launch rules: `docs/specs/2026-12-16-dictation-transcription-client-plan.md`, "Spike t2"). The model is not bundled; it is downloaded after the person agrees.

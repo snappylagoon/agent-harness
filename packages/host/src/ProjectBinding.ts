@@ -70,7 +70,7 @@ export function worktreeBranch(worktree: string): string | null {
 }
 
 /** The writer of task folder `workspace` of the project: the earliest bound session that is not closed. */
-async function writerOf(uow: ISessionUnitOfWork, projectId: string, workspace: string): Promise<string | null> {
+export async function writerOf(uow: ISessionUnitOfWork, projectId: string, workspace: string): Promise<string | null> {
   const candidates = [];
   for (const one of await uow.sessionProjects.listByProject(projectId)) {
     if (one.workspace !== workspace) {

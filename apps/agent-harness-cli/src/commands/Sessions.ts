@@ -733,6 +733,7 @@ const projectCommand: Command = {
         ["project", got.project === null ? null : `${got.project.slug} (${got.project.id})`],
         ["kind", got.project?.kind ?? null],
         ["workspace", got.workspace],
+        ["writer", got.writer !== null && got.writer !== ctx.args[0] ? got.writer : null],
       ]),
     );
   },

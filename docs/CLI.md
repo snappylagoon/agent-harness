@@ -66,7 +66,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions context <session-id>` | How much of the model's window the context of a timeline takes now, part by part (an estimate) |
 | `sessions usage <session-id>` | Turns, tokens and cost over every turn on every branch of a session |
 | `sessions workspace <session-id>` | The working folder of a session: where its file tools work |
-| `sessions project <session-id>` | The project a session works in and its task folder |
+| `sessions project <session-id>` | The project a session works in and its task folder; the writer is shown when it is another session |
 | `sessions timelines <session-id>` | The root timeline and each branch of a session, oldest first; * marks the active one |
 | `sessions regenerate <session-id> [turn-id]` | Run a turn again on a new timeline (the last turn by default) and follow it |
 | `sessions edit <session-id> <turn-id> <message\|->` | Replace the user message of a turn and run it again on a new timeline (the message is - for standard input) |

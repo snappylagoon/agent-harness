@@ -31,6 +31,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "skills", label: "Skills", about: "The skills the model can use, and where they come from.", group: "Capabilities", operator: true },
   { id: "prompts", label: "Prompts", about: "Your own reusable prompts: write one, import one, or export one. They run as /name in the composer.", group: "Capabilities", operator: true },
   { id: "tools", label: "Tools", about: "The tools the model can call.", group: "Capabilities", operator: true },
+  { id: "browser-profiles", label: "Browser profiles", about: "Named allow and deny lists of the sites the browser tools may open, attached where the browser is used.", group: "Capabilities", operator: true },
   { id: "mcp", label: "MCP servers", about: "Servers whose tools the model can use. A tool asks before it runs unless its server says it only reads and you trust that.", group: "Capabilities", operator: true },
   { id: "agents", label: "Agents", about: "Named agents: instructions, skills, MCP servers, tools, a model and limits that a session can run as. Write one, import one, or export one to share.", group: "Capabilities", operator: true },
   { id: "projects", label: "Projects", about: "Projects: a folder of its own and one or many repos, with the branch and remotes git finds in each.", group: "Capabilities", operator: true },

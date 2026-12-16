@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
+import { BrowserAccessProfileMode } from "../../packages/core/src/BrowserProfiles";
 import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
@@ -136,6 +137,20 @@ export function typeSettingsTests(): void {
         .map((node) => (node.tagName === "DETAILS" ? "Advanced" : node.getAttribute("aria-label")))
         .filter((name) => ["Model", "Approvals", "Automations", "Memory", "Session prompts", "Limits", "Tools", "Advanced"].includes(name ?? ""));
       expect(order).toEqual(["Model", "Approvals", "Limits", "Tools", "Advanced"]);
+    });
+
+    test("the Browser profile row lists the profiles, picking writes agent.browser.profile, a missing name is warned and clearing unsets it", async () => {
+      const connection = connect();
+      await connection.client.browserProfiles.put({ name: "News", mode: BrowserAccessProfileMode.AllowList, patterns: ["example.com"] });
+      const ui = await openTypes(connection);
+      const section = await waitFor(() => ui.view.getByRole("region", { name: "Browser access" }));
+      fireEvent.click(within(section).getByRole("combobox", { name: "Browser profile" }));
+      fireEvent.click(await waitFor(() => within(section).getByRole("option", { name: /News/ })));
+      await waitFor(() => expect(JSON.parse(ui.json().value).agent.browser).toEqual({ profile: "News" }));
+      fireEvent.change(ui.json(), { target: { value: JSON.stringify({ agent: { browser: { profile: "Gone" }, budget: { maxOutputTokens: 2048 } } }) } });
+      await waitFor(() => within(section).getByText('Profile "Gone" does not exist: it adds no restriction'));
+      fireEvent.click(within(section).getByRole("button", { name: "No profile" }));
+      await waitFor(() => expect(JSON.parse(ui.json().value).agent.browser).toBeUndefined());
     });
 
     test("the rename switch moved to the Title card: it shows the stored value and saves operations.title.enabled with the type", async () => {

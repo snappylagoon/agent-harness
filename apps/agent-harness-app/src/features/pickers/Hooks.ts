@@ -30,6 +30,12 @@ export function useMcpServerList() {
   return useQuery({ queryKey: keys.mcp.servers, queryFn: async () => (await client.mcp.servers.list({})).items, retry: false });
 }
 
+/** The browser access profiles (`browser_profiles.list`), under the key and function of the Settings tab so the cache is shared. */
+export function useBrowserProfileList() {
+  const client = useClient();
+  return useQuery({ queryKey: keys.commands.browserProfiles, queryFn: async () => (await client.browserProfiles.list({})).items, retry: false });
+}
+
 /** The session types (`session_types.list`). */
 export function useSessionTypeList() {
   const client = useClient();

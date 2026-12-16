@@ -6,7 +6,7 @@ import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 import type { DemoContext } from "./Context";
 
 // The dictation of the demo world, in memory with a scripted engine (what `speech.*` does on a host, docs/DICTATION.md; the audio frames carry PCM16 little-endian base64, the demo does not decode them): four local models, each starting not downloaded;
-// `speech.download` starts one (default whisper-tiny) and every `speech.status` after that advances each running download by half until it is ready (no timers, so a test sees each step); `speech.model_remove` deletes a ready one;
+// `speech.download` starts one (default parakeet-tdt-v3) and every `speech.status` after that advances each running download by half until it is ready (no timers, so a test sees each step); `speech.model_remove` deletes a ready one;
 // `speech.start` is refused for a remote address without a `speech.consent` (speech_consent_required), for the local one until the model is ready, and while a session is open; the third audio frame of a session yields one scripted phrase, and
 // `speech.stop` sends its `final` (or `empty` when no frame was heard, or nothing with `cancel`) and then `ended`. Every event carries the client's run.
 
@@ -78,7 +78,7 @@ export function createSpeech(context: DemoContext): DemoSpeech {
     "speech.status": (params) => {
       advance();
       const address = addressOf(params);
-      const asked = DEMO_MODELS.find((entry) => entry.id === localId(isLocal(address) ? address : DEFAULT_DICTATION_MODEL)) ?? DEMO_MODELS[3]!;
+      const asked = DEMO_MODELS.find((entry) => entry.id === localId(isLocal(address) ? address : DEFAULT_DICTATION_MODEL)) ?? DEMO_MODELS[0]!;
       return {
         availability: { available: true, reason: null, platform: "demo", arch: "demo" },
         engine: "demo (scripted)",

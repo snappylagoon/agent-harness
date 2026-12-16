@@ -744,10 +744,25 @@ export const messages: Messages = {
     "Lôôcáál môôdëëls rüün ôôn thïïs dëëvïïcëë. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
   ],
   "app.voice.transcriptionModelsFailed": [
-    "Thëë hôôst dïïd nôôt lïïst ïïts tráánscrïïptïïôôn môôdëëls. Thëë dëëfááüült môôdëël ïïs shôôwn."
+    "Thëë hôôst dïïd nôôt lïïst ïïts tráánscrïïptïïôôn môôdëëls: ",
+    [
+      "reason"
+    ]
+  ],
+  "app.voice.transcriptionModelsLoading": [
+    "ÁÁskïïng thëë hôôst fôôr ïïts tráánscrïïptïïôôn môôdëëls."
+  ],
+  "app.voice.transcriptionModelsNone": [
+    "Thëë hôôst háás nôô tráánscrïïptïïôôn môôdëëls áávááïïlááblëë."
   ],
   "app.voice.transcriptionTitle": [
     "Tráánscrïïptïïôôn môôdëël"
+  ],
+  "app.voice.transcriptionUnavailable": [
+    [
+      "name"
+    ],
+    " (üünáávááïïlááblëë)"
   ],
   "app.voice.withdraw": [
     "Wïïthdrááw pëërmïïssïïôôn"

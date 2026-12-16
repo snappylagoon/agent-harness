@@ -772,12 +772,24 @@
     "comment": "Voice settings: help for the transcription model select."
   },
   "app.voice.transcriptionModelsFailed": {
-    "message": "The host did not list its transcription models. The default model is shown.",
-    "comment": "Voice settings: the request for the list of transcription models failed."
+    "message": "The host did not list its transcription models: {reason}",
+    "comment": "Voice settings: the request for the list of transcription models failed; the reason follows."
+  },
+  "app.voice.transcriptionModelsLoading": {
+    "message": "Asking the host for its transcription models.",
+    "comment": "Voice settings: the list of transcription models is being requested."
+  },
+  "app.voice.transcriptionModelsNone": {
+    "message": "The host has no transcription models available.",
+    "comment": "Voice settings: the host listed no transcription model."
   },
   "app.voice.transcriptionTitle": {
     "message": "Transcription model",
     "comment": "Heading of the Voice settings section where the person picks the model that turns speech into text."
+  },
+  "app.voice.transcriptionUnavailable": {
+    "message": "{name} (unavailable)",
+    "comment": "Voice settings: the chosen transcription model is not in the host's list; the name or address of the model."
   },
   "app.voice.withdraw": {
     "message": "Withdraw permission",

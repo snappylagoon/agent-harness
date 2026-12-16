@@ -52824,6 +52824,19 @@
                     "description": "Link the folder repos too; default true",
                     "type": "boolean"
                   },
+                  "parent": {
+                    "description": "What made this folder (a task folder or a session); with it, one lineage row is written",
+                    "$ref": "#/components/schemas/LineageRef"
+                  },
+                  "origin": {
+                    "description": "How the folder came to be, for the lineage row; default manual",
+                    "type": "string",
+                    "enum": [
+                      "orchestrator",
+                      "cli",
+                      "manual"
+                    ]
+                  },
                   "setup": {
                     "description": "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)",
                     "type": "string"
@@ -53221,6 +53234,144 @@
             "x-error-codes": [
               "path_too_long",
               "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/projects/{project_id}/workspaces/lineage": {
+      "get": {
+        "operationId": "projects_workspaces_lineage",
+        "summary": "The lineage rows of a project, oldest first: which parent (a task folder or a session) made which child task folder, how, and who asked; kept when the parent is removed",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.lineage",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/components/schemas/WorkspaceLineage"
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found"
             ]
           },
           "500": {
@@ -68348,6 +68499,25 @@
         ],
         "additionalProperties": false
       },
+      "LineageRef": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "task_folder",
+              "session"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
       "Workspace": {
         "type": "object",
         "properties": {
@@ -68440,6 +68610,50 @@
           "branch",
           "dirty",
           "unmerged"
+        ],
+        "additionalProperties": false
+      },
+      "WorkspaceLineage": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "project_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "parent": {
+            "$ref": "#/components/schemas/LineageRef"
+          },
+          "child": {
+            "$ref": "#/components/schemas/LineageRef"
+          },
+          "origin": {
+            "type": "string",
+            "enum": [
+              "orchestrator",
+              "cli",
+              "manual"
+            ]
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "project_id",
+          "parent",
+          "child",
+          "origin",
+          "created_by",
+          "created_at"
         ],
         "additionalProperties": false
       }

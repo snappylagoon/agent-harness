@@ -6,7 +6,7 @@ import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
-import { projectView } from "./Projects";
+import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
 import { Download, Lines } from "./Context";
@@ -509,9 +509,10 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.people.add": (c, p) => c.host.addProjectPerson({ caller: who(c), projectId: p.projectId, person: p.person, role: p.role }),
   "projects.people.remove": (c, p) => c.host.removeProjectPerson({ caller: who(c), projectId: p.projectId, person: p.person }),
   "projects.workspaces.create": (c, p) =>
-    c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, setup: p.setup }),
+    c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, parent: p.parent, origin: p.origin, setup: p.setup }),
   "projects.workspaces.list": async (c, p) => pageOf(await c.host.listProjectWorkspaces({ caller: who(c), projectId: p.projectId })),
   "projects.workspaces.recreate": (c, p) => c.host.recreateProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name }),
+  "projects.workspaces.lineage": async (c, p) => pageOf((await c.host.listWorkspaceLineage({ caller: who(c), projectId: p.projectId })).map(lineageView)),
   "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
   // jobs
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),

@@ -7,6 +7,7 @@ import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
 import { ProjectService, ProjectWorkspaceService, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
+import type { LineageRecord } from "@agent-harness/sessions";
 import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -136,6 +137,10 @@ export async function hostCreateProjectWorkspace(host: ProjectsHost, input: Call
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
   return [...(await runWorkspaces(host, (service) => service.list(input.caller, input.projectId)))];
+}
+
+export async function hostListWorkspaceLineage(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<LineageRecord[]> {
+  return [...(await runWorkspaces(host, (service) => service.lineage(input.caller, input.projectId)))];
 }
 
 export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {

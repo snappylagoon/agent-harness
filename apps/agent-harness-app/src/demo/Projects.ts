@@ -84,6 +84,7 @@ export function createProjects(context: DemoContext): DemoProjects {
   const projects: Stored[] = [];
   const people = new Map<string, Person[]>();
   const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
+  const lineage = new Map<string, MethodResult<"projects.workspaces.lineage">["items"]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
   // task folders removed from the demo: what `projects.workspaces.recreate` brings back
   const vanished = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
@@ -349,7 +350,7 @@ export function createProjects(context: DemoContext): DemoProjects {
     },
     // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
     "projects.workspaces.create": (params) => {
-      const { projectId, name, repos, branch, base } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string };
+      const { projectId, name, repos, branch, base, parent, origin } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual" };
       const project = find(projectId);
       if (name.trim() === "" || /[\\/]|\.\./.test(name)) {
         throw fail("workspace_name_invalid", `'${name}' is not a usable task folder name`);
@@ -367,8 +368,13 @@ export function createProjects(context: DemoContext): DemoProjects {
         hook: "none" as const,
       }));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
+      if (parent !== undefined) {
+        const row = { id: context.nextId("lineage"), project_id: project.id, parent, child: { kind: "task_folder" as const, id: `${project.id}/${name}` }, origin: origin ?? "manual", created_by: "demo", created_at: context.now() };
+        lineage.set(project.id, [...(lineage.get(project.id) ?? []), row]);
+      }
       return { name, path: root, repos: made };
     },
+    "projects.workspaces.lineage": (params) => ({ items: [...(lineage.get(find((params as { projectId: string }).projectId).id) ?? [])], nextCursor: null }),
     "projects.workspaces.list": (params) => {
       const project = find((params as { projectId: string }).projectId);
       const items = (workspaces.get(project.id) ?? []).map((one) => ({

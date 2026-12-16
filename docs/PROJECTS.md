@@ -145,6 +145,8 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 
 **Missing folder.** A task folder is `missing` when its folder is gone from disk but a live session is bound to it (or the folder is hollow). A turn of such a session is refused with `task_folder_missing` (see "Binding to sessions"). `recreate(caller, projectId, name)` (`projects.workspaces.recreate`, `recreateProjectWorkspace`) brings it back. The reducer moves `missing` to `creating` (`Recreate`) and then to `ready`. It adds the worktrees of that name again on their recorded branches. An existing branch is reused. The branch comes from the entry of the vanished worktree, else from the sanitised name. It goes through the same create path as `create`, so the keyed lock, the rollback, the path-length check, the setup refusal and the `task_folder.created` event all apply. A `ready` folder is a no-op: it returns the existing state with `created: false`. A name that is neither `missing` nor `ready` is `worktree_not_found`. The other way out is `sessions.project.unbind`.
 
+**Lineage.** A lineage row says that a parent made a child task folder. `projects.workspaces.create` takes an optional `parent` (`{ kind, id }`: a `task_folder` as `<project id>/<name>`, or a `session`) and an optional `origin`. With a parent, one row is written after the folder is made. With none, no row is written. A row holds the parent, the child, the `origin`, `created_by` and `created_at`. The origin is `orchestrator`, `cli` or `manual` (default `manual`; `agha projects workspaces create --parent` sends `cli`). The parent need not exist, now or later: the row stays when it is removed. `projects.workspaces.lineage` lists the rows of a project, oldest first. The table is `task_lineage` (docs/STORAGE.md).
+
 **Idempotence.** A second `create` with the same name returns the existing state and makes only what is missing: a branch already checked out at the folder is `created: false`, and no event is emitted for it.
 
 **Guards on `remove`.** Uncommitted files are `worktree_dirty`; a branch with commits that neither the default branch nor any remote has is `worktree_unmerged`; `force` overrides both. A session bound to the folder that is not closed is `worktree_in_use`, and `force` never overrides it. A closed session does not block. A folder that is not there is `worktree_not_found`. Only worktrees and links are removed (a link's target is never touched); the folder is deleted only when it is empty and inside the project folder. After a worktree is removed its branch is deleted only when merged (`git branch -d`). On Windows `remove` tries a worktree up to 3 times when a file lock stops it (back-off of 200 ms, then 400 ms); after the last try it returns the git error and leaves the folder, with no prune and no branch delete.
@@ -191,6 +193,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
 | `projects.workspaces.recreate` | `POST /projects/{project_id}/workspaces/{name}/recreate` | write | `project_not_found`, `project_forbidden`, `workspace_name_invalid`, `worktree_not_found`, `path_too_long` |
 | `sessions.project.unbind` | `DELETE /sessions/{session_id}/project` | `sessions:write` | `session_not_found` |
+| `projects.workspaces.lineage` | `GET /projects/{project_id}/workspaces/lineage` | read | |
 | `projects.workspaces.remove` | `DELETE /projects/{project_id}/workspaces/{name}` | write | `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_in_use` |
 
 `projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. The app's project Add folder form offers the folders other projects share (`projects.folders.shared`) as a picker that fills the path. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
@@ -219,9 +222,10 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects people ls <project>` | the people with a role |
 | `projects people add <project> <person> [--role <role>]` | give or change a role (`owner`, `editor`, `viewer`; default `viewer`) |
 | `projects people rm <project> <person>` | take a person off |
-| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--setup <cmd>]` | make a task folder |
+| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--parent <kind:id>] [--origin <origin>] [--setup <cmd>]` | make a task folder |
 | `projects workspaces ls <project>` | the task folders, with their repos and dirty flags |
 | `projects workspaces recreate <project> <name>` | bring back a missing task folder |
+| `projects workspaces lineage <project>` | the lineage rows: child, parent, origin, who asked, when |
 | `projects workspaces rm <project> <name> [--force]` | remove a task folder |
 | `sessions project unbind <session>` | clear the task folder of a session; it works in the project root |
 

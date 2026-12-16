@@ -21,13 +21,14 @@ import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 const WAIT = { timeout: 15_000 }; // the full app renders slowly when the machine is loaded
 const TEST_TIMEOUT = 40_000;
 const SHOP = String.raw`C:\Work\shop`;
+const GIT_REPO = String.raw`C:\Work\shop-repo`; // the demo host treats a folder named *-repo as a git repo, the only kind with an external worktree
 
 type Demo = ReturnType<typeof createDemoBackend>;
 
-const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>) => {
+const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>, repo: string = SHOP) => {
   const demo = createDemoBackend({ validate: true });
   const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
-  const project = await demo.client.projects.create({ name: "Shop", repos: [SHOP] });
+  const project = await demo.client.projects.create({ name: "Shop", repos: [repo] });
   await setup?.(demo, project.id);
   window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
   window.location.hash = `#/projects/${project.id}`;
@@ -92,6 +93,35 @@ export function workspacesTabTests(): void {
       expect(within(rows[0]!).getByText("fix-1")).toBeTruthy();
       expect(rows[0]!.textContent).toContain("fix-1");
       expect(rows[0]!.textContent?.endsWith("0")).toBe(true);
+    }, TEST_TIMEOUT);
+
+    test("shows an external worktree as a read-only row under Other worktrees", async () => {
+      await open(async (demo, projectId) => {
+        await demo.client.projects.workspaces.create({ projectId, name: "fix-1" });
+        await demo.client.projects.workspaces.create({ projectId, name: "external-x" });
+      }, GIT_REPO);
+      const managed = await within(panel()).findByRole("list", { name: "Workspaces" }, WAIT);
+      const other = await within(panel()).findByRole("list", { name: "Other worktrees" }, WAIT);
+      expect(within(panel()).getByText("Other worktrees", { selector: "span" })).toBeTruthy();
+      expect(within(panel()).getByText("Made outside the app. Read-only.")).toBeTruthy();
+      expect(within(managed).getByRole("button", { name: "Remove workspace fix-1" })).toBeTruthy();
+      const rows = within(other).getAllByRole("listitem");
+      expect(rows.length).toBe(1);
+      expect(rows[0]!.hasAttribute("data-external")).toBe(true);
+      expect(within(rows[0]!).getByText("external")).toBeTruthy();
+      expect(rows[0]!.textContent).toContain("external-x");
+      expect(rows[0]!.querySelector("[title*='external-x']")).toBeTruthy();
+      expect(within(rows[0]!).queryByRole("button")).toBeNull();
+    }, TEST_TIMEOUT);
+
+    test("shows only external rows, with no empty text, when the project has no managed workspace", async () => {
+      await open(async (demo, projectId) => {
+        await demo.client.projects.workspaces.create({ projectId, name: "external-x" });
+      }, GIT_REPO);
+      const other = await within(panel()).findByRole("list", { name: "Other worktrees" }, WAIT);
+      expect(within(other).getAllByRole("listitem").length).toBe(1);
+      expect(within(panel()).queryByText(/No workspaces yet/)).toBeNull();
+      expect(within(panel()).queryByRole("list", { name: "Workspaces" })).toBeNull();
     }, TEST_TIMEOUT);
 
     test("an invalidation of the projects root, which the task-folder events cause, adds the new row", async () => {

@@ -385,6 +385,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "projects.workspaces.recreate": "projects:write",
   "projects.workspaces.list": "projects:read",
   "projects.workspaces.lineage": "projects:read",
+  "projects.workspaces.status": "projects:read",
   "projects.workspaces.remove": "projects:write",
   "admin.files.collect": "admin:operator",
   "admin.drain": "admin:operator",

@@ -12,6 +12,8 @@ import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, Workspa
 
 import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
+import { statusServiceOf } from "./ProjectWorkspaceStatus";
+import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 /**
  * The host's methods of projects (docs/PROJECTS.md): a named folder under the projects base that holds one or many repos. They are the
@@ -19,7 +21,7 @@ import { publishHostEvent } from "./Changes";
  * also given to the file tools through the list of workspace folders, when the host keeps one.
  */
 
-type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus">;
+type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces">;
 
 /** The projects base: the host's option, else the environment variable, else `projects` in the working directory. Absolute. */
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
@@ -132,7 +134,14 @@ async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorks
 
 export async function hostCreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
   const { caller, projectId, ...rest } = input;
-  return await runWorkspaces(host, (service) => service.create(caller, projectId, rest));
+  const created = await runWorkspaces(host, (service) => service.create(caller, projectId, rest));
+  statusServiceOf(host).created(projectId, created);
+  return created;
+}
+
+/** The git state of the task folders of a project (one, or all), from the host's watched snapshot; `refresh` reads git now. */
+export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]> {
+  return await statusServiceOf(host).status(input);
 }
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
@@ -145,6 +154,7 @@ export async function hostListWorkspaceLineage(host: ProjectsHost, input: Caller
 
 export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
   await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
+  statusServiceOf(host).removed(input.projectId, input.name);
   return {};
 }
 

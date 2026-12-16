@@ -513,6 +513,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.workspaces.list": async (c, p) => pageOf(await c.host.listProjectWorkspaces({ caller: who(c), projectId: p.projectId })),
   "projects.workspaces.recreate": (c, p) => c.host.recreateProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name }),
   "projects.workspaces.lineage": async (c, p) => pageOf((await c.host.listWorkspaceLineage({ caller: who(c), projectId: p.projectId })).map(lineageView)),
+  "projects.workspaces.status": async (c, p) => pageOf(await c.host.projectWorkspaceStatus({ caller: who(c), projectId: p.projectId, name: p.name, refresh: p.refresh })),
   "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
   // jobs
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),

@@ -152,35 +152,11 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
-function ChildRow({ entry, item, open, setOpen, fixed = false }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; readonly fixed?: boolean }): ReactNode {
+function ChildRow({ entry, item, open, setOpen }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void }): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
   const title = item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
   const toggle = (): void => setOpen(!open);
-  if (fixed) {
-    // the single reporter: its title line and its content, always shown, nothing to expand
-    return (
-      <Trace data-slot="subagent-row" data-state={state} data-session={entry.sessionId ?? undefined}>
-        <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
-          <span className="flex min-w-0 flex-1 items-center gap-2">
-            <BotIcon aria-hidden className="size-3.5 shrink-0" />
-            <MarkIcon mark={mark} className={`size-3.5 shrink-0 ${state === RowState.Failed ? "text-destructive" : ""}`} />
-            <TraceTitle className={state === RowState.Working ? "shimmer" : undefined}>{title === "" ? "Untitled task" : title}</TraceTitle>
-          </span>
-          {entry.sessionId === null ? null : (
-            <button type="button" aria-label="Open sub-agent chat" title="Open sub-agent chat" onClick={() => openSession(entry.sessionId as string)} className="flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md hover:bg-muted hover:text-foreground">
-              <ArrowUpRightIcon aria-hidden className="size-3.5" />
-            </button>
-          )}
-          {dock && entry.sessionId !== null ? <OpenBeside name={title === "" ? "sub-agent" : title} sessionIds={[entry.sessionId]} /> : null}
-          <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
-        </div>
-        <div className="flex flex-col gap-2 pt-2">
-          <ChildBody entry={entry} item={item} state={state} open />
-        </div>
-      </Trace>
-    );
-  }
   return (
     <Trace data-slot="subagent-row" data-state={state} data-session={entry.sessionId ?? undefined}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
@@ -230,19 +206,6 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
   const layout = layoutOf(kind, entries.length);
   if (layout === GroupLayout.Row) {
     return <>{states.map(row)}</>;
-  }
-  if (layout === GroupLayout.Captioned) {
-    // one sub-agent reported: no drawer. The same one-line summary as a static caption, then its row with the content shown
-    const only = states[0] as (typeof states)[number];
-    return (
-      <Trace data-slot="subagent-group" data-kind={kind} data-layout={layout}>
-        <TraceLine status={running ? "running" : undefined}>
-          <BotIcon aria-hidden className="size-4 shrink-0" />
-          <TraceTitle>{headerText(kind, summary)}</TraceTitle>
-        </TraceLine>
-        <ChildRow key={only.entry.key} entry={only.entry} item={only.item} open setOpen={() => undefined} fixed />
-      </Trace>
-    );
   }
   const header = (
     <TraceCollapsibleTrigger>

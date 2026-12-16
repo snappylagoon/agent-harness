@@ -103,12 +103,12 @@ describe("layoutOf: one sub-agent or many", () => {
     [GroupKind.KickedOff, 2, GroupLayout.Drawer],
     [GroupKind.KickedOff, 3, GroupLayout.Drawer],
     [GroupKind.Reported, 0, GroupLayout.None],
-    [GroupKind.Reported, 1, GroupLayout.Captioned],
+    [GroupKind.Reported, 1, GroupLayout.Drawer],
     [GroupKind.Reported, 2, GroupLayout.Drawer],
   ])("%s with %i sub-agents: %s", (kind, count, layout) => expect(layoutOf(kind, count)).toBe(layout));
 
-  test("the caption of a single reporter keeps duration and tokens", () =>
-    expect(headerText(GroupKind.Reported, { total: 1, working: 0, done: 1, failed: 0, elapsedMs: 273_000, tokens: 2400 })).toBe("This agent reported · 1 done · 4m 33s · 2.4k tokens"));
+  test("the header of a single reporter reads as one subagent, with duration and tokens", () =>
+    expect(headerText(GroupKind.Reported, { total: 1, working: 0, done: 1, failed: 0, elapsedMs: 273_000, tokens: 2400 })).toBe("1 subagent reported · 1 done · 4m 33s · 2.4k tokens"));
 });
 
 describe("what a sub-agent shows", () => {

@@ -119,13 +119,13 @@ export type GroupKind = (typeof GroupKind)[keyof typeof GroupKind];
 /** A folder of sub-agents is drawn only from this many: one sub-agent is its own row, with no "Started 1 subagent" wrapper above it. */
 export const MIN_GROUP_SIZE = 2;
 
-/** How a group is drawn: a drawer (header, rows under it), the single row alone, or the single reporter open under a static caption. */
-export const GroupLayout = { Drawer: "drawer", Row: "row", Captioned: "captioned", None: "none" } as const;
+/** How a group is drawn: a drawer (header, rows under it) or the single started row alone. */
+export const GroupLayout = { Drawer: "drawer", Row: "row", None: "none" } as const;
 export type GroupLayout = (typeof GroupLayout)[keyof typeof GroupLayout];
 
 /**
- * The one decision of single versus many. Two or more sub-agents are a drawer. ONE the lead started is its own row (no "Started 1 subagent" wrapper); ONE that reported
- * is drawn with no drawer: a static caption ("This agent reported · ...") and its row with the content already shown, nothing to expand.
+ * The one decision of single versus many. Two or more sub-agents are a drawer, and so is ONE that reported (a header that opens and closes, its row an
+ * expandable tool-call row inside). ONE the lead started is its own row (no "Started 1 subagent" wrapper).
  */
 export function layoutOf(kind: GroupKind, count: number): GroupLayout {
   if (count <= 0) {
@@ -134,14 +134,14 @@ export function layoutOf(kind: GroupKind, count: number): GroupLayout {
   if (count >= MIN_GROUP_SIZE) {
     return GroupLayout.Drawer;
   }
-  return kind === GroupKind.Reported ? GroupLayout.Captioned : GroupLayout.Row;
+  return kind === GroupKind.Reported ? GroupLayout.Drawer : GroupLayout.Row;
 }
 
 const plural = (count: number): string => `${count} ${count === 1 ? "subagent" : "subagents"}`;
 
 /** "Started 3 subagents · 1 working · 2 done · 9m 15s · 182.9k tokens": a zero count, an unknown time and no tokens are left out. */
 export function headerText(kind: GroupKind, summary: Summary): string {
-  const parts = [kind === GroupKind.KickedOff ? `Started ${plural(summary.total)}` : summary.total === 1 ? "This agent reported" : `${plural(summary.total)} reported`];
+  const parts = [kind === GroupKind.KickedOff ? `Started ${plural(summary.total)}` : `${plural(summary.total)} reported`];
   for (const [count, word] of [[summary.working, "working"], [summary.done, "done"], [summary.failed, "failed"]] as const) {
     if (count > 0) {
       parts.push(`${count} ${word}`);

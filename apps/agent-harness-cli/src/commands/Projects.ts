@@ -40,6 +40,15 @@ const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
     "task folders",
   );
 
+type ExternalRow = { repo: string; path: string; branch: string | null; head: string; detached: boolean; locked: boolean; prunable: boolean; main?: boolean; bare?: boolean };
+
+// The worktrees git lists that this app did not make: one row each, with what is special about it (main checkout, bare, detached, locked, prunable).
+const externalTable = (rows: readonly ExternalRow[]): string =>
+  renderTable(
+    ["repo", "branch", "head", "notes", "path"],
+    rows.map((r) => [r.repo, r.branch ?? (r.bare === true ? "-" : "(detached)"), r.head.slice(0, 8) || "-", [r.main === true ? "main" : "", r.bare === true ? "bare" : "", r.locked ? "locked" : "", r.prunable ? "prunable" : ""].filter(Boolean).join(",") || "-", r.path]),
+  );
+
 type LineageRow = { parent: { kind: string; id: string }; child: { kind: string; id: string }; origin: string; createdBy: string; createdAt: string };
 
 // One row per lineage row: the child task folder, the parent that made it, how, who asked, when.
@@ -395,7 +404,7 @@ const workspacesRecreate: Command = {
 
 const workspacesLs: Command = {
   path: ["projects", "workspaces", "ls"],
-  summary: "The task folders of a project, with their repos and whether they are dirty",
+  summary: "The task folders of a project, with their repos and whether they are dirty, then the other worktrees git lists",
   usage: "<project>",
   min: 1,
   max: 1,
@@ -404,7 +413,12 @@ const workspacesLs: Command = {
   examples: ["agha projects workspaces ls shop"],
   async run(ctx) {
     const page = await ctx.client.projects.workspaces.list({ projectId: ctx.args[0]! });
-    ctx.print(page, () => workspacesTable(page.items));
+    ctx.print(page, () => {
+      const external = (page.external ?? []) as readonly ExternalRow[];
+      const other = external.length === 0 ? [] : ["", "Other worktrees (made outside the app, read-only)", externalTable(external)];
+      const warned = (page.warnings ?? []).map((line) => `warning: ${line}`);
+      return [workspacesTable(page.items), ...other, ...warned].join("\n");
+    });
   },
 };
 

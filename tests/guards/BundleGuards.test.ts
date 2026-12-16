@@ -79,10 +79,10 @@ describe("child processes start hidden on Windows", () => {
     return null;
   }
 
-  test("each spawn in packages/host/src and packages/agent/src passes windowsHide", () => {
+  test("each spawn in packages/host/src, packages/agent/src and packages/plugin-projects/src (git) passes windowsHide", () => {
     const found: Record<string, number> = {};
     for (const file of sourceFiles()) {
-      if (!file.path.startsWith("packages/host/src/") && !file.path.startsWith("packages/agent/src/")) continue;
+      if (!["packages/host/src/", "packages/agent/src/", "packages/plugin-projects/src/"].some((root) => file.path.startsWith(root))) continue;
       for (const match of file.code.matchAll(CALL)) {
         const text = callText(file.code, match.index + match[0].length - 1);
         if (text !== null && !text.includes("windowsHide")) found[file.path] = (found[file.path] ?? 0) + 1;

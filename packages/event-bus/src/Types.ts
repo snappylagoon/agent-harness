@@ -28,6 +28,8 @@ export const EventType = {
   TaskFolderRemoved: "task_folder.removed",
   /** The branch or phase of an existing task folder changed; `data` is `TaskFolderFactData`. */
   TaskFolderChanged: "task_folder.changed",
+  /** The git worktrees of a project's repos changed outside the app (made, removed, locked or moved by git, an editor or another tool); `data` is `{ project_id }`. */
+  ProjectWorktreesChanged: "project.worktrees_changed",
   SessionCreated: "session.created",
   SessionUpdated: "session.updated",
   SessionDeleted: "session.deleted",

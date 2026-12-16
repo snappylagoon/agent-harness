@@ -30,19 +30,26 @@ import {
   KeyedLock,
   linkFolder,
   linkSharedDirectories,
-  externalWorktrees,
+  isBelow,
   listWorktrees,
+  normalizePath,
+  ownershipOf,
   preserveDetachedHead,
+  probeGit,
   protectedPathReason,
+  realKey,
   removeWorktree,
+  samePath,
   WORKTREE_PATH_LIMIT_WINDOWS,
   runGit,
+  WorktreeOwnership,
+  WorktreeScanner,
   sanitizeBranchName,
   unlinkFolder,
   worktreeStatus,
   worktreesByBranch,
 } from "@agent-harness/plugin-projects";
-import type { BranchDeleteOutcome, GitRunner } from "@agent-harness/plugin-projects";
+import type { BranchDeleteOutcome, GitRunner, IWorktreeScan } from "@agent-harness/plugin-projects";
 
 import { ProjectAction } from "../Access";
 import type { IAccessPolicy } from "../Access";
@@ -108,6 +115,8 @@ export type ProjectWorkspaceServiceOptions = {
    * never on failure or rollback, and a failure of the port never fails the operation.
    */
   readonly publish?: TaskFolderPublish;
+  /** The cache of worktree scans. The host gives one that lives longer than a call; with none, each service scans afresh. */
+  readonly scanner?: WorktreeScanner;
 };
 
 export type CreateWorkspaceInput = {
@@ -176,7 +185,7 @@ export type WorkspaceState = {
   readonly phase: TaskFolderPhase;
 };
 
-/** A git worktree of one of the project's repos that is not the main checkout and not under `workspaces/`. */
+/** A git worktree of one of the project's repos that is not under `workspaces/<name>/<repo>`: the main checkout (when it is not the repo's own folder), a bare repository, and every worktree made outside the app. */
 export type ExternalWorktree = {
   readonly repo: string;
   readonly path: string;
@@ -185,7 +194,14 @@ export type ExternalWorktree = {
   readonly detached: boolean;
   readonly locked: boolean;
   readonly prunable: boolean;
+  /** True for the main worktree of the repository (the first one git lists). */
+  readonly main: boolean;
+  /** True for a bare repository: it has no files to open. */
+  readonly bare: boolean;
 };
+
+/** The scan of one project repo: what git lists, and the error of the newest scan when `scan` is the last good one. */
+type RepoScan = { readonly scan: IWorktreeScan; readonly error: string | null };
 
 const NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/;
 
@@ -221,11 +237,13 @@ export class ProjectWorkspaceService {
   private readonly repoLock = new KeyedLock();
   /** The phase of each task folder a locked task is working on, by the lock key. Moved only through `reduceTaskFolder`. */
   private readonly phases = new Map<string, TaskFolderPhase>();
+  private readonly scanner: WorktreeScanner;
 
   constructor(private readonly options: ProjectWorkspaceServiceOptions) {
     this.clock = options.clock ?? systemClock;
     this.git = options.runGit ?? runGit;
     this.platform = options.platform ?? process.platform;
+    this.scanner = options.scanner ?? new WorktreeScanner({ git: this.git });
   }
 
   /** Resolve the authorized Git repository before a trusted caller reserves or creates a workspace. */
@@ -371,12 +389,16 @@ export class ProjectWorkspaceService {
     const base = join(project.rootPath, "workspaces");
     const repos = await this.options.uow.projects.listRepos(project.id);
     const bound = await this.liveSessions(project);
+    const scans = new Map<string, IWorktreeScan | null>();
+    for (const repo of repos) {
+      if (repo.kind === ProjectRepoKind.Git) scans.set(repo.id, (await this.discover(repo))?.scan ?? null);
+    }
     const states: WorkspaceState[] = [];
     const seen = new Set<string>();
     const dirs = existsSync(base) ? readdirSync(base, { withFileTypes: true }).filter((one) => one.isDirectory()) : [];
     for (const entry of dirs) {
       seen.add(entry.name);
-      const state = this.stateOf(join(base, entry.name), entry.name, repos, bound);
+      const state = this.stateOf(join(base, entry.name), entry.name, repos, bound, scans);
       const inFlight = this.phases.get(`${project.id}/${entry.name}`);
       // a folder with a bound session that holds none of the project's repos is gone for practical purposes
       const hollow = state.sessions.length > 0 && taskFolderMissing(project.rootPath, entry.name, repos.map((repo) => repo.name));
@@ -396,25 +418,88 @@ export class ProjectWorkspaceService {
     return states.sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  /** The worktrees git knows in the project's git repos that this service does not manage. A repo that fails to list adds one warning. */
+  /** The worktrees git lists in the project's repos that are not managed here. A repo that fails to list adds one warning. */
   async listExternal(caller: AiCaller, projectId: string): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
+    const { external, warnings } = await this.discoverExternal(caller, projectId);
+    return { external, warnings };
+  }
+
+  /**
+   * `listExternal` and the git common dirs that were read (the host watches them). Managed: git lists it and it is at
+   * `workspaces/<name>/<repo>`. Everything else git lists is external, read-only here, and shown once even when two repos of the project
+   * are worktrees of one repository. The main checkout is left out only when it is the repo's own folder.
+   */
+  async discoverExternal(caller: AiCaller, projectId: string): Promise<{ external: ExternalWorktree[]; warnings: string[]; commonDirs: string[] }> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.View);
     const managedRoot = resolve(project.rootPath, "workspaces");
     const external: ExternalWorktree[] = [];
     const warnings: string[] = [];
+    const commonDirs: string[] = [];
+    const seen = new Set<string>();
     for (const repo of await this.options.uow.projects.listRepos(project.id)) {
-      if (repo.kind !== ProjectRepoKind.Git) continue;
-      try {
-        const mainPath = this.gitRoot(repo);
-        for (const entry of externalWorktrees(listWorktrees(mainPath, this.git), { mainPath, managedRoot })) {
-          external.push({ repo: repo.name, path: entry.path, branch: entry.branch, head: entry.head ?? "", detached: entry.detached, locked: entry.locked, prunable: entry.prunable });
-        }
-      } catch (error) {
+      const found = await this.discover(repo).catch((error: unknown): null => {
         const message = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]?.trim() ?? "";
         warnings.push(`repo ${repo.name}: ${message.slice(0, 200)}`);
+        return null;
+      });
+      if (found === null) continue;
+      if (found.error !== null) warnings.push(`repo ${repo.name}: ${found.error} (the list may be old)`);
+      const { scan } = found;
+      if (!commonDirs.includes(scan.commonDir)) commonDirs.push(scan.commonDir);
+      const own = [repo.path, this.gitRoot(repo)];
+      for (const entry of scan.entries) {
+        if (ownershipOf(entry, managedRoot) === WorktreeOwnership.Managed) continue;
+        if (entry.main && own.some((path) => samePath(path, entry.path))) continue;
+        const id = `${scan.repoKey}|${realKey(entry.path) ?? normalizePath(entry.path)}`;
+        if (seen.has(id)) continue;
+        seen.add(id);
+        external.push({ repo: repo.name, path: entry.path, branch: entry.branch, head: entry.head ?? "", detached: entry.detached, locked: entry.locked, prunable: entry.prunable, main: entry.main, bare: entry.bare });
       }
     }
-    return { external, warnings };
+    return { external, warnings, commonDirs };
+  }
+
+  /**
+   * What git lists for one project repo; null when it has no repository to list. A git repo is scanned from its stored root; when that
+   * fails the folder is probed once more and the new root is stored (a moved or deleted folder leaves a stale root). A folder repo is
+   * scanned too: a bare repository (`bare.git`, or a root with a `.git` file that points to `./.bare`) is recorded as a folder, and
+   * counts only when its git common dir is the folder or inside it, so a plain folder inside another repository lists nothing.
+   */
+  private async discover(repo: ProjectRepo): Promise<RepoScan | null> {
+    if (repo.kind !== ProjectRepoKind.Git) {
+      try {
+        const found = await this.scanner.scan(repo.path);
+        const home = found.scan.commonDir;
+        return samePath(home, repo.path) || isBelow(home, repo.path) ? found : null;
+      } catch {
+        return null;
+      }
+    }
+    try {
+      return await this.scanner.scan(this.gitRoot(repo));
+    } catch (first) {
+      const probe = probeGit(repo.path, { runGit: this.git });
+      const root = probe.kind === "repo" ? probe.root : repo.path;
+      if (normalizePath(root) === normalizePath(this.gitRoot(repo))) throw first;
+      let found: RepoScan;
+      try {
+        found = await this.scanner.scan(root);
+      } catch {
+        throw first;
+      }
+      await this.storeRoot(repo, root);
+      return found;
+    }
+  }
+
+  /** Stores the new git root of a repo. A failure to store is ignored: the next call probes again. */
+  private async storeRoot(repo: ProjectRepo, root: string): Promise<void> {
+    if (repo.detected === null) return;
+    try {
+      await this.options.uow.projects.updateRepo({ ...repo, detected: { ...repo.detected, gitRoot: root } });
+    } catch {
+      // best effort
+    }
   }
 
   async remove(caller: AiCaller, projectId: string, name: string, options: { readonly force?: boolean } = {}): Promise<WorkspaceRemoved> {
@@ -443,7 +528,7 @@ export class ProjectWorkspaceService {
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
-    const state = this.stateOf(root, folder, repos, await this.liveSessions(project));
+    const state = this.stateOf(root, folder, repos, await this.liveSessions(project), new Map());
     // the folder is on disk, so its phase before the guards is Ready
     this.feed(key, { kind: TaskFolderEventKind.RemoveRequested }, TaskFolderPhase.Ready);
     let removed: WorkspaceRemoved;
@@ -696,16 +781,19 @@ export class ProjectWorkspaceService {
     return { name: repo.name, kind: repo.kind, path: dest, branch: null, mode, created: !present, base: null, setup: NO_SETUP, warnings: [] };
   }
 
-  private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>): WorkspaceState {
+  private stateOf(root: string, name: string, repos: readonly ProjectRepo[], bound: ReadonlyMap<string, readonly string[]>, scans: ReadonlyMap<string, IWorktreeScan | null>): WorkspaceState {
     const states: WorkspaceRepoState[] = repos.map((repo) => {
       const dest = join(root, repo.name);
       const present = existsSync(dest) || existsSync(`${dest}.link.json`);
-      const isWorktree = repo.kind === ProjectRepoKind.Git && existsSync(dest) && !isLink(dest);
+      const scan = scans.get(repo.id) ?? null;
+      // a folder is a worktree when git lists it; with no scan (git failed) the folder itself is taken as one, as before
+      const listed = scan === null || scan.entries.some((entry) => !entry.prunable && samePath(entry.path, dest));
+      const isWorktree = repo.kind === ProjectRepoKind.Git && existsSync(dest) && !isLink(dest) && listed;
       if (!isWorktree) {
         return { name: repo.name, kind: repo.kind, path: dest, present, branch: null, worktrees: {}, dirty: false, unmerged: false };
       }
       const status = worktreeStatus(dest, repo.detected?.defaultBranch ?? repo.detected?.branch ?? null, this.git);
-      const worktrees = worktreesByBranch(listWorktrees(this.gitRoot(repo), this.git));
+      const worktrees = scan === null ? {} : worktreesByBranch(scan.entries);
       return { name: repo.name, kind: repo.kind, path: dest, present, branch: status.branch, worktrees, dirty: status.dirty, unmerged: status.unmerged };
     });
     return {

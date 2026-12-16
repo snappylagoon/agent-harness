@@ -124,6 +124,7 @@ import type { CallerInput as ProjectCaller, SessionProjectView } from "./methods
 import type { LineageRecord } from "@agent-harness/sessions";
 import type { CreateWorkspaceInput, GetSessionProjectInput, ProjectServiceOptions, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
+import { disposeWorktreeWatch } from "./methods/ProjectWorktreeWatch";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
 import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
@@ -2244,6 +2245,7 @@ class Host implements IHost {
     this.stopConfigHooks();
     this.stopUiWatch();
     disposeStatusService(this);
+    disposeWorktreeWatch(this);
     // the shells first: a pty must never outlive the host that started it
     await this.closeAllTerminals();
     await this.runner.stop();

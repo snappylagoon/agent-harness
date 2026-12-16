@@ -422,7 +422,7 @@ export function createProjects(context: DemoContext): DemoProjects {
       if (demoExternal(name)) {
         const repo = made.find((one) => one.kind === "git");
         if (repo !== undefined) {
-          const row = { repo: repo.name, path: `${project.rootPath}-external/${name}`, branch: name, head: "0123456789abcdef0123456789abcdef01234567", detached: false, locked: false, prunable: false };
+          const row = { repo: repo.name, path: `${project.rootPath}-external/${name}`, branch: name, head: "0123456789abcdef0123456789abcdef01234567", detached: false, locked: false, prunable: false, main: false, bare: false };
           external.set(project.id, [...(external.get(project.id) ?? []).filter((one) => one.path !== row.path), row]);
         }
         return { name, path: root, repos: made };

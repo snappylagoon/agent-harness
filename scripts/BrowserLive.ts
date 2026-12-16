@@ -11,7 +11,7 @@
 // Every step prints progress; a wait that does not end prints `STALE: <step>`; the app it started is stopped by pid at the end, in every case.
 // --fake (CI, no AWS, no desktop, no cost): the table tests of the scenarios and the skill (tests/e2e/BrowserSkill.test.ts, tests/host/BrowserSkill.test.ts).
 import { Database } from "bun:sqlite";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
@@ -22,7 +22,6 @@ import { killTree } from "../tests/e2e/support/Process";
 const ROOT = resolve(import.meta.dir, "..");
 const PROFILE = "apex-dev";
 const APP = join(ROOT, "apps/agent-harness-app/src-tauri/target/debug/agent-harness-app.exe");
-const BROWSER_TOOLS = ["browser_open", "browser_navigate", "browser_snapshot", "browser_click", "browser_type", "browser_screenshot", "browser_capture_get", "browser_close"];
 const started = Date.now();
 const log = (line: string): void => console.log(`[${Math.round((Date.now() - started) / 1000)}s] ${line}`);
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -37,13 +36,6 @@ async function exec(command: string[], limitMs: number): Promise<{ code: number;
 
 async function awsLoginValid(): Promise<boolean> {
   return (await exec(["aws", "sts", "get-caller-identity", "--profile", PROFILE], 30_000)).code === 0;
-}
-
-/** The shipped orchestrator (the agent every /chat and /projects session starts as) with the browser tools and the skill added: a person's own agents-folder copy. */
-function orchestratorWithBrowser(): string {
-  const text = readFileSync(join(ROOT, "config/agents/orchestrator.agent.yaml"), "utf8");
-  if (!text.includes("enabled: [bash,") || !text.includes("access: read")) throw new Error("the shipped orchestrator tool list changed: update orchestratorWithBrowser");
-  return `${text.replace("enabled: [bash,", `enabled: [bash, ${BROWSER_TOOLS.join(", ")},`).replace("access: read", "access: write").trimEnd()}\nskills: [browser-requests]\n`;
 }
 
 type Person = { drive(action: string, args?: Record<string, string>): Promise<void> };
@@ -146,7 +138,7 @@ async function live(filter: string, model: string): Promise<boolean> {
   const evidence = join(run, "evidence");
   mkdirSync(join(data, "agents"), { recursive: true });
   mkdirSync(evidence, { recursive: true });
-  writeFileSync(join(data, "agents", "orchestrator.agent.yaml"), orchestratorWithBrowser());
+  // no agent copy: the run uses the shipped default agent, which gets the browser tools from the skill (SKILL_TURN_TOOLS)
   const env: Record<string, string> = { ...(process.env as Record<string, string>), AGENT_HARNESS_DATA_DIR: data };
   for (const name of Object.keys(env)) if (name.startsWith("WEBVIEW2_")) delete env[name];
   const app = Bun.spawn([APP], { env, stdin: "ignore", stdout: "ignore", stderr: "ignore" });

@@ -47,6 +47,15 @@ export const SCENARIOS: readonly Scenario[] = [
     minUrls: 1,
   },
   {
+    name: "chat duckduckgo weather pt",
+    where: "chat",
+    ask: "Qual é o tempo em lisboa. Usa o browser e o duck duck go",
+    nudge: "Use your browser-requests skill and do exactly that.",
+    order: ["browser_open", "browser_snapshot"],
+    answer: WEATHER_ANSWER,
+    minUrls: 1,
+  },
+  {
     name: "chat research",
     where: "chat",
     ask: "Which year was the 25 de Abril Bridge in Lisbon opened? Use the browser and cite your sources.",

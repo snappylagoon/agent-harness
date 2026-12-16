@@ -83,3 +83,11 @@ export type { EngineAvailability, EngineExit, SpeechEngine, SpeechEngineDriver }
 export { FakeEngine, FakeEngineDriver } from "./speech/FakeEngine";
 export type { FakeStep } from "./speech/FakeEngine";
 export { DriverTranscriber } from "./speech/DriverTranscriber";
+export { ChildEngine, ChildEngineDriver, ENGINE_DIR_ENV, BUN_BE_BUN_ENV } from "./speech/ChildEngine";
+export type { ChildEngineDriverOptions, ChildEngineOptions } from "./speech/ChildEngine";
+export { ENGINE_TARGETS, MODEL_CATALOGUE, WHISPER_TINY, targetKey } from "./speech/Catalogue";
+export type { EngineTarget, ModelEntry } from "./speech/Catalogue";
+export { ModelManager } from "./speech/ModelManager";
+export type { ModelManagerOptions, ModelStatus } from "./speech/ModelManager";
+export { DownloadEventKind, DownloadFailure, initialDownload, reduceDownload } from "./speech/ModelDownloadState";
+export type { DownloadEvent, DownloadState } from "./speech/ModelDownloadState";

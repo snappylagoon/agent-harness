@@ -46,7 +46,7 @@ describe("approvals", () => {
   const waiting = [
     { sessionId: "s", turnId: "t1", askId: "a1", tool: "mcp_install", input: {} },
     { sessionId: "s", turnId: "t1", askId: "a2", tool: "golden_wipe", input: {} },
-    { sessionId: "s", turnId: "t2", askId: "a3", tool: "skill_create", input: {} },
+    { sessionId: "s", turnId: "t2", askId: "a3", tool: "skill_write", input: {} },
   ];
 
   test.each([
@@ -126,14 +126,14 @@ describe("tool calls of a journal", () => {
   test.each([
     ["the skill loads first", "agha-add-mcp", "mcp_install", true],
     ["another skill was loaded", "agha-add-skill", "mcp_install", false],
-    ["the tool never ran", "agha-add-mcp", "skill_create", false],
+    ["the tool never ran", "agha-add-mcp", "skill_write", false],
   ])("skillLoadedBefore: %s", (_name, skill, tool, expected) => {
     expect(skillLoadedBefore(toolCallsOf(lines), "skills", skill, tool)).toBe(expected);
   });
 
   test("skillLoadedBefore is false when the skill loads after the tool", () => {
-    const late = [started(1, "u2", "skill_create"), started(2, "u1", "skills", { skill_name: "agha-add-skill" })];
-    expect(skillLoadedBefore(toolCallsOf(late), "skills", "agha-add-skill", "skill_create")).toBe(false);
+    const late = [started(1, "u2", "skill_write"), started(2, "u1", "skills", { skill_name: "agha-add-skill" })];
+    expect(skillLoadedBefore(toolCallsOf(late), "skills", "agha-add-skill", "skill_write")).toBe(false);
   });
 });
 

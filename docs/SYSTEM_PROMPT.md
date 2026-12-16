@@ -1,6 +1,6 @@
 # The system prompt
 
-The model has a system prompt of its own: a short markdown file, `config/system_prompt.md`, that says who it is, how it works, what it does about folders, secrets and approvals, and where its own configuration lives (`mcp_install`, `skill_create`, the `agha-*` skills, among them `agha-edit-models` for the model catalogue and `agha-edit-prompts` for the operation prompts, whose tools `prompt_get` and `prompt_edit` come from the `prompts-tools` plugin). It is shaped after [pi](https://github.com/badlogic/pi-mono)'s: small, in plain sections, replaced by one file and added to by another. Nothing is built into the code: the text is the file.
+The model has a system prompt of its own: a short markdown file, `config/system_prompt.md`, that says who it is, how it works, what it does about folders, secrets and approvals, and where its own configuration lives (`mcp_install`, `skill_write`, the `agha-*` skills, among them `agha-edit-models` for the model catalogue and `agha-edit-prompts` for the operation prompts, whose tools `prompt_get` and `prompt_edit` come from the `prompts-tools` plugin). It is shaped after [pi](https://github.com/badlogic/pi-mono)'s: small, in plain sections, replaced by one file and added to by another. Nothing is built into the code: the text is the file.
 
 ## Where the text comes from
 

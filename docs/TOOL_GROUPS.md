@@ -19,7 +19,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Shell (`shell`) | `bash`, `log_read`, `process_start`, `process_stop`, `process_list`, `process_status`, `terminal_open`, `terminal_list`, `terminal_read`, `terminal_send`, `terminal_wait`, `terminal_run` |
 | Candidates (`candidates`) | `candidate_start`, `candidate_stop`, `candidate_status`, `candidate_logs`, `candidate_call`, `candidate_view` |
 | Browser (`browser`) | `browser_*` (open, navigate, snapshot, click, type, screenshot, capture_get, close), `http_get` |
-| Skills (`skills`) | `skills`, `skill_create` |
+| Skills (`skills`) | `skills`, `skill_write` |
 | Agents (`agents`) | `send_message`, `delegate_output`, `ask_parent` |
 | Sessions (`sessions`) | `session_search`, `session_read` |
 | Memory (`memory`) | `memory_search`, `memory_read` |

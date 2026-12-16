@@ -116,7 +116,7 @@ plugins:
   - id: skills-internal
     module: "@agent-harness/plugin-skills/Internal"
 
-  # --- the skills the model writes for the person (`skill_create`, asked before every call): a folder of the app's data, loaded when the engine starts, and each new one live ---
+  # --- the skills the model writes for the person (`skill_write`, asked before every call): a folder of the app's data, loaded when the engine starts, and each new one live ---
   - id: skills-authored
     module: "@agent-harness/plugin-skills/Authored"
     options: { directory: ./skills }

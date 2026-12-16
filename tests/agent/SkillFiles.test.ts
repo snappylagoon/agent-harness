@@ -2,15 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { skillLookupRuntime } from "@agent-harness/agent/SkillResources";
 import { skillsRuntime } from "@agent-harness/agent/SkillsTool";
 import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools/Contract";
 import type { IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
-import { CATALOG_TOOLS } from "@agent-harness/core";
 import { readSkillText } from "@agent-harness/plugin-skills/Directory";
 import { INTERNAL_SKILLS, INTERNAL_SKILL_FILES } from "@agent-harness/plugin-skills/Internal";
 
-// The files a built-in skill attaches (references/, templates/) reach the model through `skills` and `skill_resource`.
+// The files a built-in skill attaches (references/, templates/) reach the model through `skills` (op `file`).
 
 const SKILLS_FOLDER = join(import.meta.dir, "../../config/skills");
 
@@ -49,11 +47,11 @@ describe.each(Object.keys(INTERNAL_SKILLS))("the internal skill %s", (name) => {
     }
   });
 
-  test("`skill_resource` returns each file", async () => {
+  test("`skills` op file returns each file", async () => {
     const skill = loaded(name);
-    const runtime = skillLookupRuntime([skill]);
+    const runtime = skillsRuntime([skill]);
     for (const path of onDisk(name)) {
-      const text = await call(runtime, CATALOG_TOOLS.SkillResource, { skill: name, path });
+      const text = await call(runtime, "skills", { op: "file", skill_name: name, path });
       expect(text.startsWith((skill.files[path] as string).slice(0, 40))).toBe(true);
     }
   });

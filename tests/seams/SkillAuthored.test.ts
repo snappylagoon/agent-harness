@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { Service, bootHarness } from "@agent-harness/kernel";
 import type { IKernel, IVersionRecordOptions } from "@agent-harness/kernel";
 
-// `skills-authored`: the skills the model writes (`skill_create`), live at once and back after a restart.
+// `skills-authored`: the skills the model writes (`skill_write`), live at once and back after a restart.
 
 const kernels: IKernel[] = [];
 const dirs: string[] = [];
@@ -27,7 +27,7 @@ async function boot(directory: string): Promise<IKernel> {
   kernels.push(kernel);
   return kernel;
 }
-const create = async (kernel: IKernel, input: Record<string, unknown>): Promise<unknown> => await kernel.root.tools.get("skill_create")!.handler(input, {} as never);
+const create = async (kernel: IKernel, input: Record<string, unknown>): Promise<unknown> => await kernel.root.tools.get("skill_write")!.handler(input, {} as never);
 /** A `versions` seam that keeps what it is given, or throws when `failing`. */
 class StubVersions extends Service {
   readonly recorded: { readonly key: string; readonly content: Record<string, unknown> | null; readonly options: IVersionRecordOptions }[] = [];
@@ -46,9 +46,9 @@ class StubVersions extends Service {
 }
 const GOOD = { name: "release-notes", description: "Writes release notes: from the git log.", when_to_use: 'The person asks for "release notes".', body: "Run `git log`, group by type, one line per change." };
 
-describe("skill_create", () => {
+describe("skill_write", () => {
   test("is a write tool that is never unasked", async () => {
-    const entry = (await boot(folder())).root.tools.get("skill_create")!;
+    const entry = (await boot(folder())).root.tools.get("skill_write")!;
     expect(entry.access).toBe("write");
     expect(entry.unasked).toBeUndefined();
   });
@@ -60,6 +60,24 @@ describe("skill_create", () => {
     const text = readFileSync(join(directory, "wait-what", "SKILL.md"), "utf8");
     expect(text).toContain("disable-model-invocation: true");
     expect(text).not.toContain("user-invocable");
+  });
+
+  test("edit changes the named fields and keeps the rest, the other front matter and the files", async () => {
+    const directory = folder();
+    const kernel = await boot(directory);
+    await create(kernel, { ...GOOD, op: "create" });
+    const path = join(directory, "release-notes", "SKILL.md");
+    writeFileSync(path, readFileSync(path, "utf8").replace("loading: on_demand", "loading: on_demand\nargument-hint: range"), "utf8");
+    expect(String(await create(kernel, { op: "edit", name: "release-notes", description: "New text." }))).toContain("edited skill release-notes");
+    const text = readFileSync(path, "utf8");
+    expect(text).toContain("New text.");
+    expect(text).toContain("argument-hint: range");
+    expect(text).toContain(GOOD.body);
+  });
+
+  test("edit refuses a skill that is not the person's own", async () => {
+    const kernel = await boot(folder());
+    await expect(create(kernel, { op: "edit", name: "nope", description: "x" })).rejects.toThrow("only a skill you own");
   });
 
   test("writes the SKILL.md, registers the skill live, and it is back after a restart", async () => {
@@ -96,11 +114,11 @@ describe("skill_create", () => {
   });
 });
 
-describe("skill_create history", () => {
+describe("skill_write history", () => {
   test("records the new skill as source tool, with the session as author", async () => {
     const kernel = await boot(folder());
     const seam = new StubVersions(kernel);
-    await kernel.root.tools.get("skill_create")!.handler(GOOD, { extras: { conversationId: "sess-1" } } as never);
+    await kernel.root.tools.get("skill_write")!.handler(GOOD, { extras: { conversationId: "sess-1" } } as never);
     expect(seam.recorded).toHaveLength(1);
     expect(seam.recorded[0]).toMatchObject({ key: "release-notes", options: { author: "sess-1", source: "tool" } });
     expect(String(seam.recorded[0]!.content?.["skillMd"])).toContain("group by type");

@@ -8,14 +8,17 @@ Context: the person wants a skill in the app, not a file in a repository.
 
 ## Rule
 
-Call `skill_create`. It writes the skill to the app's own skills folder. The skill is listed at once. The person approves the call.
+Call `skill_write`. It writes the skill to the app's own skills folder. The skill is listed at once. The person approves the call.
+
+To read skills, call `skills`: `op` `list` finds skills, `load` gives one, `file` reads a file of one.
 
 Never write a `SKILL.md` into `config/skills/`, the workspace, or any folder you can reach. The app does not list those.
 
-If `skill_create` is not in your tools, stop. Say so. Tell the person to use Settings > Skills > Add skills. Do not use another route.
+If `skill_write` is not in your tools, stop. Say so. Tell the person to use Settings > Skills > Add skills. Do not use another route.
 
-## Input of `skill_create`
+## Input of `skill_write`
 
+- `op`: `create` (default) or `edit`. An edit changes your own skill. Fields you leave out stay as they are.
 - `name`: lowercase words with hyphens, such as `release-notes`.
 - `description`: what the skill does. One or two sentences.
 - `when_to_use`: what the person asks when it applies.
@@ -24,7 +27,7 @@ If `skill_create` is not in your tools, stop. Say so. Tell the person to use Set
 - `disable_model_invocation`: `true` when only the person calls it (`/name`).
 - `user_invocable`: `false` when only you call it.
 
-A taken name is refused. Nothing is replaced.
+A taken name is refused on `create`. Nothing is replaced.
 
 ## Other routes (the person does these)
 

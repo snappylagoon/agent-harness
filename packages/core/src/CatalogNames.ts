@@ -5,12 +5,8 @@
 export const CATALOG_TOOLS = {
   /** Loads tools of an on-demand MCP server (or plugin) into the session's loaded set. */
   LoadTools: "load_tools",
-  /** Lists and searches skills: name, description, resource counts, loaded. */
-  ListSkills: "list_skills",
   /** Lists MCP servers, or one server's tools, with no schemas. */
   ListMcps: "list_mcps",
-  /** Lists a skill's resources, or reads one (reference, asset, script), loaded or not. */
-  SkillResource: "skill_resource",
 } as const;
 export type CatalogToolName = (typeof CATALOG_TOOLS)[keyof typeof CATALOG_TOOLS];
 

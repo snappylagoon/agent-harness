@@ -111,7 +111,7 @@ describe("the shipped prompt", () => {
   test("exists, says who the assistant is, and names the tools and skills it points to", () => {
     expect(existsSync(join(import.meta.dir, "../../config/system_prompt.md"))).toBe(true);
     expect(text).toMatch(/^You are an assistant running inside Agent Harness/);
-    for (const name of ["mcp_install", "skill_create", "bash", "ask_user_question", "agha-add-mcp", "agha-add-skill", "agha-edit-ui", "agha-edit-core", "agha-edit-models", "agha-edit-prompts"]) {
+    for (const name of ["mcp_install", "skill_write", "bash", "ask_user_question", "agha-add-mcp", "agha-add-skill", "agha-edit-ui", "agha-edit-core", "agha-edit-models", "agha-edit-prompts"]) {
       expect(text).toContain(`\`${name}\``);
     }
   });

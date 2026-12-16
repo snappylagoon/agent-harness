@@ -148,7 +148,7 @@ import { AiAgentRun } from "./Run";
 import type { AiSettle } from "./Run";
 import { AiCatalog } from "./Catalog";
 import type { ICatalogSource } from "./Catalog";
-import { SkillsTaken, skillLookupRuntime } from "./SkillResources";
+import { SkillsTaken } from "./SkillResources";
 import { onDemand, skillsRuntime } from "./SkillsTool";
 import { abandons, conversationOf, end, isAiRefused, start } from "./Turn";
 import type { AiResumption } from "./Turn";
@@ -267,7 +267,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
   // functions, runtimes or named groups: the loop holds one runtime
   private tools: IAiToolRuntime | null;
 
-  // the skills the model took, per conversation: bound from the transcript at each turn (`list_skills` reads it)
+  // the skills the model took, per conversation: bound from the transcript at each turn (`skills` op `list` reads it)
   private readonly skillsTaken = new SkillsTaken();
 
   // the lazy catalog of MCP tools, when the host gave the servers
@@ -346,7 +346,7 @@ export class AiAgent extends AiSubscriptions<AiEventSink> {
     const loadedLater = onDemand(skills);
     if (loadedLater.length > 0) {
       // the `skills` tool is the agent's own: offered whatever the grant says
-      this.tools = withOwnTools(this.tools, skillsRuntime(loadedLater, this.skillsTaken), skillLookupRuntime(loadedLater, this.skillsTaken));
+      this.tools = withOwnTools(this.tools, skillsRuntime(loadedLater, this.skillsTaken));
     }
     this.catalog = options.catalog === undefined || options.catalog === null ? null : new AiCatalog(options.catalog);
     if (this.catalog !== null) {

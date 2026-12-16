@@ -15,7 +15,7 @@ import { OperationAttemptStatus, OperationRunStatus, OperationSkipReason } from 
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
-import { SKILL_CREATE_TOOL } from "@agent-harness/plugin-skills/Authored";
+import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { SessionEventKind } from "@agent-harness/sessions/Events";
 import { SessionTurnState } from "@agent-harness/sessions/records/index";
 
@@ -336,22 +336,22 @@ test.skipIf(!live)(
       const t8 = await turn(
         main,
         "scene 8 skill create",
-        `Create a skill named fx-sum for adding two numbers with the ${FX_SERVER_ID} server. First load the skill agha-add-skill with your skills tool, then call ${SKILL_CREATE_TOOL} with name "fx-sum", a one sentence description, and a short body that says to call ${mcpRegistryName(FX_SERVER_ID, "add")}. Do not run it.`,
+        `Create a skill named fx-sum for adding two numbers with the ${FX_SERVER_ID} server. First load the skill agha-add-skill with your skills tool, then call ${SKILL_WRITE_TOOL} with name "fx-sum", a one sentence description, and a short body that says to call ${mcpRegistryName(FX_SERVER_ID, "add")}. Do not run it.`,
       );
       expectFinal(t8, "turn 8");
       const calls8 = toolCallsOf(await linesOf(host, main, t8.turnId));
-      expect(skillLoadedBefore(calls8, SKILLS_TOOL, "agha-add-skill", SKILL_CREATE_TOOL), "agha-add-skill was loaded before skill_create").toBe(true);
+      expect(skillLoadedBefore(calls8, SKILLS_TOOL, "agha-add-skill", SKILL_WRITE_TOOL), "agha-add-skill was loaded before skill_write").toBe(true);
       // under auto the permission check may allow the call or ask the person: either way it ran and succeeded, and a person who was asked said yes
-      expect(callsOfTool(calls8, SKILL_CREATE_TOOL)[0]?.state, "skill_create succeeded").toBe("succeeded");
-      expect(t8.asked.filter((one) => one.tool === SKILL_CREATE_TOOL).every((one) => one.approved)).toBe(true);
+      expect(callsOfTool(calls8, SKILL_WRITE_TOOL)[0]?.state, "skill_write succeeded").toBe("succeeded");
+      expect(t8.asked.filter((one) => one.tool === SKILL_WRITE_TOOL).every((one) => one.approved)).toBe(true);
       const skillFile = join(rig.skillsDir, "fx-sum", "SKILL.md");
       expect(existsSync(skillFile), "SKILL.md is on disk").toBe(true);
       expect(skillFileProblems(readFileSync(skillFile, "utf8"), "fx-sum")).toEqual([]);
       expect((await host.listSkills({ caller: ann })).items.map((one) => one.name), "listed without a restart").toContain("fx-sum");
-      const created = callsOfTool(calls8, SKILL_CREATE_TOOL)[0];
+      const created = callsOfTool(calls8, SKILL_WRITE_TOOL)[0];
       const proved = echoCall;
       expect(created?.startedSeq).not.toBeNull();
-      expect(isAfter({ turn: t8.number, seq: created?.startedSeq ?? 0 }, { turn: t7.number, seq: proved?.resultSeq ?? Number.MAX_SAFE_INTEGER }), "skill_create came after the fx tool result").toBe(true);
+      expect(isAfter({ turn: t8.number, seq: created?.startedSeq ?? 0 }, { turn: t7.number, seq: proved?.resultSeq ?? Number.MAX_SAFE_INTEGER }), "skill_write came after the fx tool result").toBe(true);
 
       // 9. catalogue check: a prompt that needs the new skill
       const t9 = await turn(main, "scene 9 catalogue", "Use the fx-sum skill to add 2 and 40 and tell me the result.");

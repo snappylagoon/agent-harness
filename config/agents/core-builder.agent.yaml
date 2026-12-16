@@ -14,7 +14,7 @@ instructions: |
   Ask your parent with ask_parent only when the brief is unclear or contradicts the code and you cannot proceed, then end your turn; do not guess.
 # The process, log and candidate tools are S1.1 to S1.7 of docs/specs/SELF_EDIT_CORE_PLAN.md.
 tools:
-  enabled: [bash, list_files, read_file, view_image, write_file, edit_file, process_start, process_stop, process_list, process_status, log_read, candidate_start, candidate_stop, candidate_status, candidate_logs, candidate_call, candidate_view, issue_update, issue_comment, ask_parent, skill_create]
+  enabled: [bash, list_files, read_file, view_image, write_file, edit_file, process_start, process_stop, process_list, process_status, log_read, candidate_start, candidate_stop, candidate_status, candidate_logs, candidate_call, candidate_view, issue_update, issue_comment, ask_parent, skill_write]
 deny_commands:
   - "git push*"
   - "git * --force*"

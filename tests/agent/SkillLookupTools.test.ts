@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
-import { SKILL_RESOURCE_PAGE_CHARS, SkillsTaken, skillLookupRuntime } from "@agent-harness/agent/SkillResources";
+import { SKILL_RESOURCE_PAGE_CHARS, SkillsTaken } from "@agent-harness/agent/SkillResources";
 import { availableSkills, onDemand, skillsRuntime } from "@agent-harness/agent/SkillsTool";
 import { AiSkillSchema } from "@agent-harness/agent/skills/Skill";
 import { AiToolInvocationSchema, aiToolListOf } from "@agent-harness/agent/tools/Contract";
 import type { IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
-import { CATALOG_TOOLS } from "@agent-harness/core";
 
 const skill = (name: string, extra: Record<string, unknown> = {}) =>
   AiSkillSchema.parse({ name, description: `${name} skill`, template: "body", directory: `/s/${name}`, loading: "on_demand", ...extra });
@@ -33,11 +32,11 @@ async function call(runtime: IAiToolRuntime, tool: string, input: Record<string,
   return outcome.output;
 }
 
-const lookup = skillLookupRuntime(onDemand([pdf, docx, hidden]));
+const lookup = skillsRuntime(onDemand([pdf, docx, hidden]));
 const listed = async (input: Record<string, unknown>, runtime: IAiToolRuntime = lookup) =>
-  (JSON.parse(await call(runtime, CATALOG_TOOLS.ListSkills, input)) as { skills: { name: string; description: string; resources: Record<string, number>; loaded: boolean }[] }).skills;
+  (JSON.parse(await call(runtime, "skills", { op: "list", ...input })) as { skills: { name: string; description: string; resources: Record<string, number>; loaded: boolean }[] }).skills;
 
-describe("list_skills", () => {
+describe("skills op list", () => {
   test.each([
     ["no query: sorted by name, without a kept-back skill", {}, ["docx", "pdf"]],
     ["a query matches the description, case-insensitively", { query: "WORD" }, ["docx"]],
@@ -55,12 +54,12 @@ describe("list_skills", () => {
   test("a skill the model took with `skills` is loaded", async () => {
     const taken = new SkillsTaken();
     await call(skillsRuntime([pdf], taken), "skills", { skill_name: "pdf" });
-    expect((await listed({ query: "pdf" }, skillLookupRuntime([pdf], taken)))[0]?.loaded).toBe(true);
+    expect((await listed({ query: "pdf" }, skillsRuntime([pdf], taken)))[0]?.loaded).toBe(true);
   });
 });
 
-describe("skill_resource", () => {
-  const read = (input: Record<string, unknown>) => call(lookup, CATALOG_TOOLS.SkillResource, { skill: "pdf", ...input });
+describe("skills op file", () => {
+  const read = (input: Record<string, unknown>) => call(lookup, "skills", { op: "file", skill_name: "pdf", ...input });
 
   test("without a path it lists path, kind and size", async () => {
     const { resources } = JSON.parse(await read({})) as { resources: { path: string; kind: string; size: number }[] };
@@ -86,7 +85,7 @@ describe("skill_resource", () => {
   });
 
   test.each([
-    ["an unknown skill names the ones that exist", { skill: "nope" }, "Available: docx, pdf"],
+    ["an unknown skill names the ones that exist", { skill_name: "nope" }, "Available: docx, pdf"],
     ["an unknown path names the nearest", { path: "forms.md" }, "Nearest: references/forms.md"],
     ["a path out of the directory is refused", { path: "../docx/SKILL.md" }, "refused"],
     ["an absolute path is refused", { path: "/etc/passwd" }, "refused"],
@@ -96,9 +95,9 @@ describe("skill_resource", () => {
 });
 
 describe("the skills tool and its listing", () => {
-  test("the result points at skill_resource beside the file list", async () => {
+  test("the result points at op file beside the file list", async () => {
     const out = await call(skillsRuntime([pdf]), "skills", { skill_name: "pdf" });
-    expect(out).toContain(`call \`${CATALOG_TOOLS.SkillResource}\``);
+    expect(out).toContain(`call \`skills\` with op \`file\``);
   });
 
   test("the listing is sorted by name and carries the resource count", () => {

@@ -10,13 +10,13 @@ import type { IHost } from "@agent-harness/host";
 import { bootHarness } from "@agent-harness/kernel";
 import type { IKernel } from "@agent-harness/kernel";
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
-import { SKILL_CREATE_TOOL } from "@agent-harness/plugin-skills/Authored";
+import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { ScriptedGenerator, answer } from "../../agent/EngineSupport";
 import { PLUGIN_EVENTS, collectPluginEvents } from "../support/PluginEvents";
 
 // G30 (offline): the MCP and skills seams hold together, seen through the plugin events the journal does not carry: `mcp_install` on a real stdio server,
-// `skill_create` live without a restart, and the marketplace install flow. The behaviour of each is held by tests/mcp/Install.test.ts,
+// `skill_write` live without a restart, and the marketplace install flow. The behaviour of each is held by tests/mcp/Install.test.ts,
 // tests/seams/SkillAuthored.test.ts and tests/host/Marketplace.test.ts; this one holds that none of them warns, refuses or breaks a bundle.
 
 const STDIO_SCRIPT = resolve("tests/mcp/fixtures/StdioServer.ts");
@@ -58,7 +58,7 @@ async function until(check: () => boolean | Promise<boolean>, step: string, ms =
 }
 
 describe(`${goldenLabel("G30")}: the MCP and skills seams`, () => {
-  test("mcp_install and skill_create: a server connects, a skill is listed at once, and nothing warns or refuses", async () => {
+  test("mcp_install and skill_write: a server connects, a skill is listed at once, and nothing warns or refuses", async () => {
     const dir = temp("golden-seams-");
     const skills = join(dir, "skills");
     mkdirSync(skills);
@@ -76,7 +76,7 @@ describe(`${goldenLabel("G30")}: the MCP and skills seams`, () => {
     await until(() => events.count(PLUGIN_EVENTS.McpChanged) > 0, "mcp/changed after the install");
     expect(kernel.root.tools.has("fx___echo")).toBe(true);
 
-    await call(SKILL_CREATE_TOOL, { name: "release-notes", description: "Writes release notes.", when_to_use: "Release notes are asked for.", body: "Group the git log by type." });
+    await call(SKILL_WRITE_TOOL, { name: "release-notes", description: "Writes release notes.", when_to_use: "Release notes are asked for.", body: "Group the git log by type." });
     expect(kernel.root.skills.get("release-notes")?.render()).toContain("Group the git log by type.");
 
     expect(events.count(PLUGIN_EVENTS.McpWarned)).toBe(0);

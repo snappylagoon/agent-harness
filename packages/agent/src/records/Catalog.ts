@@ -191,8 +191,9 @@ export function skillsLoadedIn(messages: Iterable<AiMessage>): Set<string> {
       continue;
     }
     for (const use of aiMessageToolUses(message)) {
-      const named = (use.input as { skill_name?: unknown } | null)?.skill_name;
-      if (use.name === SKILLS_TOOL && typeof named === "string") {
+      const asInput = use.input as { skill_name?: unknown; op?: unknown } | null;
+      const named = asInput?.skill_name;
+      if (use.name === SKILLS_TOOL && typeof named === "string" && (asInput?.op === undefined || asInput.op === "load")) {
         asked.set(use.toolUseId, named);
       }
     }

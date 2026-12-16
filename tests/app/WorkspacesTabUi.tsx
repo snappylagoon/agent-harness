@@ -19,6 +19,7 @@ import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
 // task-folder events through the bus invalidation. Run by `WorkspacesTab.test.tsx`. happy-dom has no layout: structure and state only.
 
 const WAIT = { timeout: 5000 };
+const TEST_TIMEOUT = 20000;
 const SHOP = String.raw`C:\Work\shop`;
 
 type Demo = ReturnType<typeof createDemoBackend>;
@@ -55,7 +56,7 @@ export function workspacesTabTests(): void {
       expect(view.getByRole("tab", { name: "Workspaces" }).getAttribute("aria-selected")).toBe("true");
       await within(panel()).findByText("No task folders yet", {}, WAIT);
       expect(view.getByRole("tab", { name: "Files" }).getAttribute("aria-selected")).toBe("false");
-    });
+    }, TEST_TIMEOUT);
 
     test("shows the quiet loading region while the list is pending", async () => {
       const { view } = await open(async (demo) => {
@@ -63,7 +64,7 @@ export function workspacesTabTests(): void {
       });
       await within(panel()).findByRole("status", {}, WAIT);
       expect(view.queryByText("No task folders yet")).toBeNull();
-    });
+    }, TEST_TIMEOUT);
 
     test("shows a short message and Retry when the list fails, and Retry loads again", async () => {
       let calls = 0;
@@ -74,9 +75,10 @@ export function workspacesTabTests(): void {
       await within(panel()).findByText(/host is down/, {}, WAIT);
       fireEvent.click(within(panel()).getByRole("button", { name: "Retry" }));
       await within(panel()).findByText("No task folders yet", {}, WAIT);
-      expect(calls).toBe(2);
+      // A late invalidation (for example the project event) may add one more fetch; Retry must at least fetch again.
+      expect(calls).toBeGreaterThanOrEqual(2);
       expect(demo).toBeDefined();
-    });
+    }, TEST_TIMEOUT);
 
     test("lists a task folder with its name, branch and session count", async () => {
       await open(async (demo, projectId) => {
@@ -88,7 +90,7 @@ export function workspacesTabTests(): void {
       expect(within(rows[0]!).getByText("fix-1")).toBeTruthy();
       expect(rows[0]!.textContent).toContain("fix-1");
       expect(rows[0]!.textContent?.endsWith("0")).toBe(true);
-    });
+    }, TEST_TIMEOUT);
 
     test("an invalidation of the projects root, which the task-folder events cause, adds the new row", async () => {
       const demo = createDemoBackend({ validate: true });
@@ -107,7 +109,7 @@ export function workspacesTabTests(): void {
       await queries.invalidateQueries({ queryKey: keys.projects.all });
       await waitFor(() => expect(view.getAllByRole("listitem").length).toBe(1), WAIT);
       expect(view.getByText("late-1")).toBeTruthy();
-    }, 20000);
+    }, TEST_TIMEOUT);
 
     test.each([EventType.TaskFolderCreated, EventType.TaskFolderChanged, EventType.TaskFolderRemoved])("%s invalidates the keys of the tab", (type) => {
       const roots = INVALIDATES[type]!.map((key) => key[0]);

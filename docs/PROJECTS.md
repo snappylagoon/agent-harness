@@ -142,6 +142,8 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 
 **Names and branches.** The folder name is refused (`workspace_name_invalid`) when it is empty, has a path separator or `..`, has a space at the start or the end (it is not trimmed), or is a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to `COM9`, `LPT1` to `LPT9`, in any case, bare or with an extension). On Windows a worktree path (the task folder plus the repo name) longer than 240 characters is refused with `path_too_long` before anything is made; the message names the path, its length and the limit. Folder links are not checked. The branch defaults to the name and is made git-safe by `sanitizeBranchName` (no spaces, `..`, leading `-`, trailing `.lock` or `/`, control characters or `~^:?*[\`; each run becomes `-`; never empty). A branch that exists is checked out; else it is created from `base` (default the head of the repo).
 
+**Lineage.** A lineage row says that a parent made a child task folder. `projects.workspaces.create` takes an optional `parent` (`{ kind, id }`: a `task_folder` as `<project id>/<name>`, or a `session`) and an optional `origin`. With a parent, one row is written after the folder is made. With none, no row is written. A row holds the parent, the child, the `origin`, `created_by` and `created_at`. The origin is `orchestrator`, `cli` or `manual` (default `manual`; `agha projects workspaces create --parent` sends `cli`). The parent need not exist, now or later: the row stays when it is removed. `projects.workspaces.lineage` lists the rows of a project, oldest first. The table is `task_lineage` (docs/STORAGE.md).
+
 **Idempotence.** A second `create` with the same name returns the existing state and makes only what is missing: a branch already checked out at the folder is `created: false`, and no event is emitted for it.
 
 **Guards on `remove`.** Uncommitted files are `worktree_dirty`; a branch with commits that neither the default branch nor any remote has is `worktree_unmerged`; `force` overrides both. A session bound to the folder that is not closed is `worktree_in_use`, and `force` never overrides it. A closed session does not block. A folder that is not there is `worktree_not_found`. Only worktrees and links are removed (a link's target is never touched); the folder is deleted only when it is empty and inside the project folder. After a worktree is removed its branch is deleted only when merged (`git branch -d`). On Windows `remove` tries a worktree up to 3 times when a file lock stops it (back-off of 200 ms, then 400 ms); after the last try it returns the git error and leaves the folder, with no prune and no branch delete.
@@ -186,6 +188,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.people.remove` | `DELETE /projects/{project_id}/people/{person}` | write | `project_owner_required` |
 | `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid`, `path_too_long` |
 | `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
+| `projects.workspaces.lineage` | `GET /projects/{project_id}/workspaces/lineage` | read | |
 | `projects.workspaces.remove` | `DELETE /projects/{project_id}/workspaces/{name}` | write | `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_in_use` |
 
 `projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. The app's project Add folder form offers the folders other projects share (`projects.folders.shared`) as a picker that fills the path. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
@@ -214,8 +217,9 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects people ls <project>` | the people with a role |
 | `projects people add <project> <person> [--role <role>]` | give or change a role (`owner`, `editor`, `viewer`; default `viewer`) |
 | `projects people rm <project> <person>` | take a person off |
-| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--setup <cmd>]` | make a task folder |
+| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--parent <kind:id>] [--origin <origin>] [--setup <cmd>]` | make a task folder |
 | `projects workspaces ls <project>` | the task folders, with their repos and dirty flags |
+| `projects workspaces lineage <project>` | the lineage rows: child, parent, origin, who asked, when |
 | `projects workspaces rm <project> <name> [--force]` | remove a task folder |
 
 ## App and demo

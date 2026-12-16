@@ -30,6 +30,7 @@ import {
   KeyedLock,
   linkFolder,
   linkSharedDirectories,
+  externalWorktrees,
   listWorktrees,
   preserveDetachedHead,
   protectedPathReason,
@@ -173,6 +174,17 @@ export type WorkspaceState = {
   readonly sessions: readonly string[];
   /** In-flight phases come from the running task; `ready` and `missing` come from disk (docs/PROJECTS.md, "Lifecycle"). */
   readonly phase: TaskFolderPhase;
+};
+
+/** A git worktree of one of the project's repos that is not the main checkout and not under `workspaces/`. */
+export type ExternalWorktree = {
+  readonly repo: string;
+  readonly path: string;
+  readonly branch: string | null;
+  readonly head: string;
+  readonly detached: boolean;
+  readonly locked: boolean;
+  readonly prunable: boolean;
 };
 
 const NAME_FORBIDDEN = /[\\/:*?"<>|\u0000-\u001f]/;
@@ -382,6 +394,27 @@ export class ProjectWorkspaceService {
       if (!seen.has(name)) states.push(this.emptyState(project, name, bound, TaskFolderPhase.Missing));
     }
     return states.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** The worktrees git knows in the project's git repos that this service does not manage. A repo that fails to list adds one warning. */
+  async listExternal(caller: AiCaller, projectId: string): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.View);
+    const managedRoot = resolve(project.rootPath, "workspaces");
+    const external: ExternalWorktree[] = [];
+    const warnings: string[] = [];
+    for (const repo of await this.options.uow.projects.listRepos(project.id)) {
+      if (repo.kind !== ProjectRepoKind.Git) continue;
+      try {
+        const mainPath = this.gitRoot(repo);
+        for (const entry of externalWorktrees(listWorktrees(mainPath, this.git), { mainPath, managedRoot })) {
+          external.push({ repo: repo.name, path: entry.path, branch: entry.branch, head: entry.head ?? "", detached: entry.detached, locked: entry.locked, prunable: entry.prunable });
+        }
+      } catch (error) {
+        const message = (error instanceof Error ? error.message : String(error)).split(/\r?\n/)[0]?.trim() ?? "";
+        warnings.push(`repo ${repo.name}: ${message.slice(0, 200)}`);
+      }
+    }
+    return { external, warnings };
   }
 
   async remove(caller: AiCaller, projectId: string, name: string, options: { readonly force?: boolean } = {}): Promise<WorkspaceRemoved> {

@@ -55286,7 +55286,7 @@
       },
       "get": {
         "operationId": "projects_workspaces_list",
-        "summary": "The task folders of a project, read from disk and from git, with whether each is dirty, unmerged or in use by a session",
+        "summary": "The task folders of a project, read from disk and from git, with whether each is dirty, unmerged or in use by a session; also the external git worktrees of its git repos",
         "tags": [
           "projects"
         ],
@@ -55336,11 +55336,70 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "external": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "repo": {
+                                "type": "string",
+                                "description": "The name of the project repo the worktree belongs to"
+                              },
+                              "path": {
+                                "type": "string",
+                                "description": "The worktree folder, as git prints it"
+                              },
+                              "branch": {
+                                "description": "The short branch name; null for a detached head",
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "head": {
+                                "type": "string",
+                                "description": "The commit the worktree has checked out; empty if git gave none"
+                              },
+                              "detached": {
+                                "type": "boolean",
+                                "description": "True when the head is not on a branch"
+                              },
+                              "locked": {
+                                "type": "boolean",
+                                "description": "True when git locked the worktree"
+                              },
+                              "prunable": {
+                                "type": "boolean",
+                                "description": "True when the folder is gone and git can prune the entry"
+                              }
+                            },
+                            "required": [
+                              "repo",
+                              "path",
+                              "branch",
+                              "head",
+                              "detached",
+                              "locked",
+                              "prunable"
+                            ],
+                            "additionalProperties": false
+                          },
+                          "description": "Git worktrees of the project's git repos that are not the main checkout and not under workspaces/"
+                        },
+                        "warnings": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "description": "One line for each repo whose worktrees could not be listed"
                         }
                       },
                       "required": [
                         "items",
-                        "next_cursor"
+                        "next_cursor",
+                        "external",
+                        "warnings"
                       ],
                       "additionalProperties": false
                     }

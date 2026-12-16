@@ -11,11 +11,18 @@ export interface MessageValues {
   "app.browserConsent.invalid": {  };
   "app.browserConsent.limits": {  };
   "app.browserConsent.list": {  };
+  "app.browserConsent.loadDenyList": {  };
+  "app.browserConsent.loadNothing": {  };
+  "app.browserConsent.loadProfile": {  };
+  "app.browserConsent.loadSkipped": { "count": number };
+  "app.browserConsent.loadTruncated": { "count": number; "max": string | number };
   "app.browserConsent.loading": {  };
   "app.browserConsent.minutes": { "count": number };
   "app.browserConsent.noScreenshots": {  };
   "app.browserConsent.originHelp": {  };
   "app.browserConsent.origins": {  };
+  "app.browserConsent.profile": {  };
+  "app.browserConsent.profileNone": {  };
   "app.browserConsent.review": {  };
   "app.browserConsent.revoke": {  };
   "app.browserConsent.revoked": {  };

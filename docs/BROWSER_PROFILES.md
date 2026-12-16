@@ -89,3 +89,19 @@ The settings ladder merges these into one winning name (session over agent over 
 **Snapshot.** Binding an agent records `browserProfile: { name, revision }` in the session agent's snapshot (revision `null` when no profile had the name). The revision is the content revision, so a changed profile is visible against what was bound. The agent's own revision hash includes the `browser_profile` field.
 
 **Host-side only.** The host resolves the restriction at turn build (`sessionBrowserRestriction`) and hands it to `browserTools` as a trusted parameter, which passes it to `prepareBrowserAction`. It is in no `browser_*` input schema, tool result or note: a request cannot attach, change or read a profile. The always-refused origin rules still run first and a profile never widens them.
+
+## Pickers and consent
+
+**The picker.** The profile is attached by **name** from a picker: in the agent editor (`browser_profile`), in the session type settings and in the session settings (`agent.browser.profile`). The picker kind is `browser_profiles`; its list is the profile list (`browser_profiles.list`), so it refreshes when a profile changes. A name the machine lacks shows a `missing` warning, derived in the app from that list; it adds no restriction (see "Missing name" above).
+
+**Load allow list into origins.** The session **Browser consent** tab has an access profile select and a **Load allow list into origins** button above the origins field. It only fills the text; the person still presses **Review consent** and **Approve browser access**, so nothing is granted by loading. Every loaded line goes through the same origin validation as a typed one.
+
+| Chosen profile | What the action does |
+|---|---|
+| Allow list, exact hosts | Each host becomes `https://<host>`; new distinct lines are added to the lines already in the field |
+| Deny list | The button stays disabled and says a deny list has no consent equivalent: it only refuses sites |
+| Wildcard pattern (`*.host`) | Skipped and counted: "N wildcard patterns were skipped: consent needs exact origins" |
+| More than 16 origins in all | Loading stops at the grant cap (`BROWSER_CONSENT_MAX_ORIGINS`, 16); the rest is counted: "N more were not loaded: a grant holds at most 16 origins" |
+| Allow list with no exact host | Nothing is loaded; the dialog says so |
+
+The pure part is `loadProfileOrigins` (`apps/agent-harness-app/src/features/automation/ConsentProfile.ts`); the notices are view state cleared when the person edits the field.

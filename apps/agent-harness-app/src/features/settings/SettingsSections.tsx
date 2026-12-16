@@ -15,12 +15,16 @@ import { ModelPicker } from "../models/ModelPicker";
 import { navigate } from "../../router/Router";
 import { MEMORY_ROUTE } from "../../screens/memory/paths";
 import { withQuery } from "../../lib/Hash";
+import { EntityPicker } from "@/components/ui/entity-picker";
+import { useBrowserProfileList } from "../pickers/Hooks";
+import { missingProfileName } from "./BrowserProfileRefs";
 import { SettingsCategory, SettingsGroup, SettingsRow } from "./Group";
 import { AUTO_RENAME_PATH, MEMORY_ENABLED_PATH, MEMORY_LABELS_PATH, MEMORY_LABEL_MODES, memoryLabelsModeOf, parseSettings } from "./Settings";
 import type { MemoryLabelsMode } from "./Settings";
 import {
   AUTO_APPROVE_CHOICES,
   AUTO_APPROVE_PATH,
+  BROWSER_PROFILE_PATH,
   LIMIT_FIELDS,
   MAX_ATTEMPTS_PATH,
   MAX_CONCURRENT_PATH,
@@ -65,7 +69,7 @@ export type Origin = {
 const OriginContext = createContext<Origin | null>(null);
 export const OriginProvider = OriginContext.Provider;
 
-export type SectionName = "model" | "approvals" | "automations" | "memory" | "limits" | "tools" | "advanced";
+export type SectionName = "model" | "approvals" | "automations" | "memory" | "limits" | "tools" | "browser" | "advanced";
 
 const DEFAULT_CHOICE = "default";
 
@@ -127,6 +131,17 @@ function Source({ path, draft, edit }: { path: string; draft: Dict; edit: (next:
         </Button>
       ) : null}
     </span>
+  );
+}
+
+/** Says in place that the profile named does not exist (it then adds no restriction); nothing while the list is not loaded. */
+function MissingProfile({ name }: { name: string }) {
+  const list = useBrowserProfileList();
+  const missing = missingProfileName(name, list.data);
+  return missing === null ? null : (
+    <p role="status" data-missing-profile={missing} className="text-xs text-amber-600 dark:text-amber-400">
+      Profile "{missing}" does not exist: it adds no restriction
+    </p>
   );
 }
 
@@ -312,6 +327,7 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
   const autoRename = getIn(view, AUTO_RENAME_PATH) === true;
   const labelsMode = memoryLabelsModeOf(view);
   const memoryOn = getIn(view, MEMORY_ENABLED_PATH) === true;
+  const profile = String(getIn(view, BROWSER_PROFILE_PATH) ?? "");
   const concurrent = getIn(view, MAX_CONCURRENT_PATH);
   const attempts = getIn(view, MAX_ATTEMPTS_PATH);
   const held = origin === null ? undefined : getIn(origin.inherited, AUTO_APPROVE_PATH);
@@ -388,6 +404,19 @@ export function SettingsSections({ form, without = [], subject = "this type" }: 
           <>
             <CountRow label="Calls at once" help="How many tool calls of one turn run at the same time (default 4)." value={typeof concurrent === "number" ? concurrent : undefined} onChange={(value) => edit(setIn(draft, MAX_CONCURRENT_PATH, value))} onError={report("maxConcurrent")} source={source(MAX_CONCURRENT_PATH)} />
             <CountRow label="Tries per call" help="A tool call and the repairs asked for it (default 3)." value={typeof attempts === "number" ? attempts : undefined} onChange={(value) => edit(setIn(draft, MAX_ATTEMPTS_PATH, value))} onError={report("maxAttempts")} source={source(MAX_ATTEMPTS_PATH)} />
+          </>
+        </Section>
+      ) : null}
+
+      {shown("browser") ? (
+        <Section title="Browser access" help={`Which sites the browser of ${subject} may open.`}>
+          <>
+            <SettingsRow label="Browser profile" htmlFor="settings-browser-profile" description="A named allow or deny list of sites. Left empty, any public site may be opened." source={source(BROWSER_PROFILE_PATH)}>
+              <div className="flex flex-col gap-1.5">
+                <EntityPicker allowUnknown clearLabel="No profile" kind="browser_profiles" id="settings-browser-profile" ariaLabel="Browser profile" placeholder="No profile" value={profile === "" ? null : profile} onChange={(name) => edit(setIn(draft, BROWSER_PROFILE_PATH, name === "" ? undefined : name))} />
+                <MissingProfile name={profile} />
+              </div>
+            </SettingsRow>
           </>
         </Section>
       ) : null}

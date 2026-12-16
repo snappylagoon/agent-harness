@@ -247,7 +247,7 @@ function uploadForm(upload: TranscriptionUpload): FormData {
   const form = new FormData();
   const { file, filename, contentType } = upload;
   const options: BlobPropertyBag = contentType === undefined ? {} : { type: contentType };
-  const blob = file instanceof Blob && contentType === undefined ? file : new Blob([file], options);
+  const blob = file instanceof Blob && contentType === undefined ? file : new Blob([file as BlobPart], options);
   form.append("file", blob, filename ?? "audio");
   for (const [key, value] of Object.entries(upload)) {
     if (UPLOAD_PART_KEYS.has(key) || value === undefined || value === null) {

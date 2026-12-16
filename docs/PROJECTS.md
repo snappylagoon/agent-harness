@@ -170,6 +170,16 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 
 The issues of a project (its tasks and boards) are described in `docs/ISSUES.md`.
 
+### Checkpoints
+
+`Checkpoints.ts` keeps one hidden git commit per turn. The ref is `refs/agha/checkpoints/<session>/<n>` (the prefix is `CHECKPOINT_REF_PREFIX`). Ids in the ref are encoded: only letters, digits, `_` and `-` stay, the rest becomes `%XX`.
+
+`takeCheckpoint` uses a temporary index file in the git common dir (`GIT_INDEX_FILE`). It reads HEAD into it, runs `git add -A`, writes the tree and commits it with a fixed author. The person's index, HEAD and branch are never touched, and the temporary file is always deleted. The checkpoint holds the working tree at that moment: modified and untracked files, but not ignored files. A branch switch during a run lands in the next checkpoint.
+
+The turn id is in the commit subject. A second call for the same turn returns the first checkpoint with `created: false` and writes nothing. `n` is the highest `n` of the session plus one.
+
+`listCheckpoints` answers the checkpoints of a session by `n`. `checkpointDiff` answers the changed files (path, status, added and removed lines) and the unified patch between two refs, from plain `git diff` without renames. `removeCheckpoints` deletes the refs of a session.
+
 ## Methods
 
 All are REST methods under `/api/v1/harness` (not the model-call kinds), generated into the client SDK (`sdk.projects.*`) and checked in `docs/specs/PROTOCOL_CATALOGUE.md`; the full schemas are in `docs/PROTOCOL.md` and the catalogue. `{project_id}` is the id or the slug. Read methods need `projects:read`, the others `projects:write` except `projects.orchestrator.ensure`, which uses `sessions:write`; the access policy then decides per project (`project_not_found` for one the caller may not view, `project_forbidden` for one that may be viewed and not changed). Defined in `packages/protocol/src/methods/Projects.ts`, served by `packages/host/src/methods/Projects.ts` and `apps/agent-harness-api/src/Projects.ts`.

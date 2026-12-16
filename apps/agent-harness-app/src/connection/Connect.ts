@@ -29,6 +29,11 @@ export async function connect(plan: ConnectionPlan, progress: ConnectProgress = 
     case "demo": {
       const { createDemoBackend } = await import("../demo/Backend");
       const demo = createDemoBackend({ delayMs: 40 });
+      // the task folder geometry proof asks for a seeded world (`?demo&seed=task-folders`)
+      if (new URLSearchParams(globalThis.location?.search ?? "").get("seed") === "task-folders") {
+        const { seedTaskFolders } = await import("../demo/TaskFolderSeed");
+        (globalThis as { __taskFolderSeed?: unknown }).__taskFolderSeed = await seedTaskFolders(demo.client);
+      }
       return {
         mode: "demo",
         client: demo.client,

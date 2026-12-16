@@ -10,6 +10,8 @@ import { LABEL_HIDDEN } from "./ComposerCompact";
 import {
   INITIAL_TASK_FOLDER_PICK,
   PROJECT_ROOT_LABEL,
+  TASK_FOLDER_CHIP_SIZE,
+  TASK_FOLDER_LABEL_CLASS,
   TASK_FOLDER_LABEL_TIER,
   TaskFolderChipAction,
   TaskFolderPickEventKind,
@@ -86,10 +88,10 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
     <>
       <GitBranchIcon aria-hidden="true" />
       {/* geometry (icon only under the container threshold) is proven in a real browser (wt6e); the DOM test checks the class only */}
-      <span className={LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]}>{view.label}</span>
+      <span className={`${TASK_FOLDER_LABEL_CLASS} ${LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]}`}>{view.label}</span>
     </>
   );
-  const props = { type: "button", size: "xs", "aria-label": view.ariaLabel, "data-slot": "task-folder-chip", "data-state": view.kind } as const;
+  const props = { type: "button", size: "xs", className: TASK_FOLDER_CHIP_SIZE, "aria-label": view.ariaLabel, "data-slot": "task-folder-chip", "data-state": view.kind } as const;
   const button = <InputGroupButton {...props}>{content}</InputGroupButton>;
   if (view.actions.length === 0) return <Tip label={view.tip}>{button}</Tip>;
 

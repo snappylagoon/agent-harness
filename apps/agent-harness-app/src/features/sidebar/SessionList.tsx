@@ -40,6 +40,19 @@ import { Tip } from "./Tip";
 // sessions (the engine's `closed`) are not in the list: the "Archived" button under it opens Settings > Sessions > Archived, where they are restored or
 // deleted. It shares the sessions list query, so what refreshes the chat refreshes it.
 
+/** The sort toggle (by attention or by time). It sits in the search row of the sidebar header (`SidebarFrame.tsx`), on the same row as the search input, in Chats and in Projects. */
+export function SortButton() {
+  const sort = useSortMode();
+  const smart = sort === SortMode.Smart;
+  return (
+    <Tip label="Sort by attention" side="right">
+      <button type="button" aria-label="Sort by attention" aria-pressed={smart} onClick={() => setSortMode(toggleSort(sort))} className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-pressed:bg-sidebar-accent aria-pressed:text-foreground">
+        <ArrowDownWideNarrowIcon className="size-4" aria-hidden="true" />
+      </button>
+    </Tip>
+  );
+}
+
 function Time({ iso }: { iso: string }) {
   const display = useDisplayFormat();
   return (
@@ -182,13 +195,6 @@ export function SessionList({ query, currentId, projectId }: { query: string; cu
   return (
     <div className="flex flex-col gap-2 px-1 pb-2">
       {dock ? <NeedsYou /> : null}
-      <div className="flex h-(--chrome-control-height) items-center justify-end px-1">
-        <Tip label="Sort by attention" side="right">
-          <button type="button" aria-label="Sort by attention" aria-pressed={smart} onClick={() => setSortMode(toggleSort(sort))} className="inline-flex size-(--chrome-control-height) shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-sidebar-ring/50 aria-pressed:bg-sidebar-accent aria-pressed:text-foreground">
-            <ArrowDownWideNarrowIcon className="size-4" aria-hidden="true" />
-          </button>
-        </Tip>
-      </div>
       {empty ? (
         <p className="px-2 py-2 text-xs text-muted-foreground">{none}</p>
       ) : (

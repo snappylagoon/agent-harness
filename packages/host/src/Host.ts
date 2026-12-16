@@ -1577,7 +1577,7 @@ class Host implements IHost {
     await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
     await this.seam("access", "Access", { policy: given.access }, given.access !== undefined, given.access !== undefined);
     await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
-    await this.seam("localTranscriber", "LocalTranscriber", { transcriber: given.localTranscriber }, given.localTranscriber !== undefined, given.localTranscriber !== undefined);
+    await this.seam("localTranscriber", "LocalTranscriber", { source: () => given.localTranscriber }, given.localTranscriber !== undefined, given.localTranscriber !== undefined);
     const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
     if (given.trace !== undefined && followingTrace !== undefined) {
       throw new Error("the trace store is set by the `trace` option and by `following.trace`: set it in one place");

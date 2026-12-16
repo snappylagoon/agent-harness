@@ -52,7 +52,7 @@ import type { MarketplaceCall } from "./methods/Marketplace";
 import { listUi, listUiSlots } from "./methods/Ui";
 import type { SessionTaskFolder } from "./methods/FilesTaskFolder";
 import { filesTree } from "./methods/FilesTree";
-import { taskFolderMissing } from "@agent-harness/sessions/services/TaskFolderGuard";
+import { taskFolderMissing } from "@agent-harness/sessions/services";
 import { filesView } from "./methods/FilesView";
 import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";

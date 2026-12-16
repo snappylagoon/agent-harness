@@ -288,6 +288,7 @@ export function agentLayerOf(binding: SessionAgent | null | undefined): SessionC
     ...(definition.approvals?.autoApprove === undefined ? {} : { approvals: { autoApprove: definition.approvals.autoApprove } }),
     ...(definition.tools?.enabled === undefined ? {} : { tools: { enabled: withSkillTurnTools(definition.tools.enabled, definition.skills) } }),
     ...(permissions === undefined ? {} : { permissions }),
+    ...(definition.browser_profile === undefined ? {} : { browser: { profile: definition.browser_profile } }),
   };
   return Object.keys(agent).length === 0 ? null : SessionConfigSchema.parse({ agent });
 }

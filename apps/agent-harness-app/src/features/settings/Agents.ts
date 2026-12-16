@@ -17,6 +17,8 @@ export type AgentForm = {
   description: string;
   instructions: string;
   model: string;
+  /** Name of the browser access profile (`""`: none). */
+  browserProfile: string;
   /** Names of skills the host resolves, one per entry. */
   skills: string;
   /** Names of MCP servers. */
@@ -52,6 +54,7 @@ export function formOf(definition: Definition): AgentForm {
     description: String(definition["description"] ?? ""),
     instructions: String(definition["instructions"] ?? ""),
     model: String(definition["model"] ?? ""),
+    browserProfile: String(definition["browser_profile"] ?? ""),
     skills: list(definition["skills"])
       .filter((one) => typeof one === "string" || record(one)["body"] === undefined)
       .map((one) => (typeof one === "string" ? one : String(record(one)["name"])))
@@ -96,6 +99,7 @@ export function definitionOf(form: AgentForm, base: Definition): Definition {
     description: form.description.trim(),
     ...(form.instructions.trim() === "" && base["instructionsFile"] !== undefined ? keep("instructionsFile") : { instructions: form.instructions }),
     ...(form.model.trim() === "" ? {} : { model: form.model.trim() }),
+    ...(form.browserProfile.trim() === "" ? {} : { browser_profile: form.browserProfile.trim() }),
     ...keep("reasoning"),
     ...(skills.length === 0 ? {} : { skills }),
     ...(mcp.length === 0 ? {} : { mcp }),

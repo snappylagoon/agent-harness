@@ -37,6 +37,55 @@ export const messages: Messages = {
   "app.browserConsent.list": [
     "Sëëssïïôôn brôôwsëër côônsëënt"
   ],
+  "app.browserConsent.loadDenyList": [
+    "ÁÁ dëëny lïïst háás nôô côônsëënt ëëqüüïïváálëënt: ïït ôônly rëëfüüsëës sïïtëës. Chôôôôsëë áán áállôôw lïïst."
+  ],
+  "app.browserConsent.loadNothing": [
+    "Thïïs áállôôw lïïst háás nôô ëëxááct hôôsts tôô lôôáád: côônsëënt nëëëëds ëëxááct ôôrïïgïïns."
+  ],
+  "app.browserConsent.loadProfile": [
+    "Lôôáád áállôôw lïïst ïïntôô ôôrïïgïïns"
+  ],
+  "app.browserConsent.loadSkipped": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " wïïldcáárd pááttëërn wáás skïïppëëd: côônsëënt nëëëëds ëëxááct ôôrïïgïïns"
+        ],
+        "other": [
+          "#",
+          " wïïldcáárd pááttëërns wëërëë skïïppëëd: côônsëënt nëëëëds ëëxááct ôôrïïgïïns"
+        ]
+      }
+    ]
+  ],
+  "app.browserConsent.loadTruncated": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " môôrëë wáás nôôt lôôáádëëd: áá gráánt hôôlds áát môôst ",
+          [
+            "max"
+          ],
+          " ôôrïïgïïns"
+        ],
+        "other": [
+          "#",
+          " môôrëë wëërëë nôôt lôôáádëëd: áá gráánt hôôlds áát môôst ",
+          [
+            "max"
+          ],
+          " ôôrïïgïïns"
+        ]
+      }
+    ]
+  ],
   "app.browserConsent.loading": [
     "Lôôáádïïng brôôwsëër côônsëënt…"
   ],
@@ -64,6 +113,12 @@ export const messages: Messages = {
   ],
   "app.browserConsent.origins": [
     "ÁÁpprôôvëëd ôôrïïgïïns"
+  ],
+  "app.browserConsent.profile": [
+    "ÁÁccëëss prôôfïïlëë"
+  ],
+  "app.browserConsent.profileNone": [
+    "Chôôôôsëë áá prôôfïïlëë"
   ],
   "app.browserConsent.review": [
     "Rëëvïïëëw côônsëënt"

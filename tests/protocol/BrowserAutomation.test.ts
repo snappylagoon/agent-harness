@@ -66,3 +66,62 @@ test("BrowserAutomation exact leaf bundles for browsers without launcher/native/
   expect(result.success).toBe(true);
   expect(inputs.filter(path => /packages\/(host|sessions|storage|playwright-runner)|apps\//.test(path))).toEqual([]);
 });
+
+// Browser access profiles (docs/BROWSER_PROFILES.md): the pattern parser and the matcher the host applies.
+import { BROWSER_PROFILE_LIMITS, BrowserProfilePatternProblem, BrowserProfileVerdict, browserProfileVerdict, domainDenied, parseBrowserProfilePatterns } from "@agent-harness/protocol/BrowserAutomation";
+
+test.each([
+  [["Example.com", " *.Docs.Example.com "], ["example.com", "*.docs.example.com"]],
+  [["a.com", "A.com", "a.com"], ["a.com"]],
+  [[], []],
+])("profile patterns %j are cleaned to %j", (input, expected) => {
+  expect(parseBrowserProfilePatterns(input)).toEqual({ ok: true, patterns: expected });
+});
+
+test.each([
+  ["", BrowserProfilePatternProblem.Empty],
+  ["  ", BrowserProfilePatternProblem.Empty],
+  ["*", BrowserProfilePatternProblem.Malformed],
+  ["*.", BrowserProfilePatternProblem.Malformed],
+  ["*.com", BrowserProfilePatternProblem.Malformed],
+  ["localhost", BrowserProfilePatternProblem.Malformed],
+  ["10.0.0.1", BrowserProfilePatternProblem.Malformed],
+  ["example.com:8080", BrowserProfilePatternProblem.Malformed],
+  ["example.com/path", BrowserProfilePatternProblem.Malformed],
+  ["https://example.com", BrowserProfilePatternProblem.Malformed],
+  ["user@example.com", BrowserProfilePatternProblem.Malformed],
+  [`${"a".repeat(BROWSER_PROFILE_LIMITS.patternChars)}.com`, BrowserProfilePatternProblem.TooLong],
+])("profile pattern %j is refused as %s", (pattern, problem) => {
+  expect(parseBrowserProfilePatterns(["ok.com", pattern])).toEqual({ ok: false, problem, pattern });
+});
+
+test("a profile holds at most 200 patterns after repeats are dropped", () => {
+  const many = (count: number) => Array.from({ length: count }, (_, index) => `h${index}.example.com`);
+  expect(parseBrowserProfilePatterns(many(BROWSER_PROFILE_LIMITS.patterns))).toMatchObject({ ok: true });
+  expect(parseBrowserProfilePatterns([...many(BROWSER_PROFILE_LIMITS.patterns), ...many(5)])).toMatchObject({ ok: true });
+  expect(parseBrowserProfilePatterns(many(BROWSER_PROFILE_LIMITS.patterns + 1))).toEqual({ ok: false, problem: BrowserProfilePatternProblem.TooMany, pattern: "" });
+});
+
+test.each([
+  [["example.com"], "example.com", true],
+  [["example.com"], "EXAMPLE.com", true],
+  [["example.com"], "www.example.com", false],
+  [["*.example.com"], "www.example.com", true],
+  [["*.example.com"], "a.b.example.com", true],
+  [["*.example.com"], "example.com", false],
+  [["*.example.com"], "badexample.com", false],
+  [[], "example.com", false],
+])("patterns %j name host %s: %s", (patterns, host, named) => {
+  expect(domainDenied(patterns, host)).toBe(named);
+});
+
+test.each([
+  ["deny_list", ["bad.com"], "bad.com", BrowserProfileVerdict.Denied],
+  ["deny_list", ["bad.com"], "good.com", BrowserProfileVerdict.Allowed],
+  ["deny_list", [], "good.com", BrowserProfileVerdict.Allowed],
+  ["allow_list", ["good.com"], "good.com", BrowserProfileVerdict.Allowed],
+  ["allow_list", ["good.com"], "other.com", BrowserProfileVerdict.NotInAllowList],
+  ["allow_list", [], "good.com", BrowserProfileVerdict.NotInAllowList],
+] as const)("a %s profile of %j for %s: %s", (mode, patterns, host, verdict) => {
+  expect(browserProfileVerdict({ mode, patterns }, host)).toBe(verdict);
+});

@@ -30,13 +30,15 @@ type Common = {
   readonly ariaLabel?: string;
   readonly id?: string;
   readonly variant?: "popover" | "field";
+  /** Single mode: a button with this text (shown while a value is chosen) gives the value up: `onChange("")`. */
+  readonly clearLabel?: string;
 };
 export type EntityPickerProps =
   | (Common & { readonly multiple?: false; readonly value: string | null; readonly onChange: (id: string) => void })
   | (Common & { readonly multiple: true; readonly value: readonly string[]; readonly onChange: (ids: string[]) => void });
 
 export function EntityPicker(props: EntityPickerProps) {
-  const { kind, disabled, placeholder, trigger, allowUnknown = false, filter, ariaLabel, id, variant = "field" } = props;
+  const { kind, disabled, placeholder, trigger, allowUnknown = false, filter, ariaLabel, id, variant = "field", clearLabel } = props;
   const descriptor = KINDS[kind];
   const source = descriptor.useItems();
   const [open, setOpen] = useState(false);
@@ -112,6 +114,11 @@ export function EntityPicker(props: EntityPickerProps) {
       </Button>
       {chips}
       {single}
+      {clearLabel !== undefined && !multiple && values.length > 0 && !disabled ? (
+        <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => props.onChange("")}>
+          {clearLabel}
+        </Button>
+      ) : null}
       {open ? (
         <InlinePanel onClose={close}>
           {list}

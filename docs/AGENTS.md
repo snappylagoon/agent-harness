@@ -31,9 +31,10 @@ approvals: { autoApprove: read }  # narrowing only
 delegates: [explorer, builder]  # optional: the catalog agents this agent may delegate to (below)
 deny_commands: ["git push*", "rm*"]   # optional: shell commands it never runs (fnmatch globs; a project or session adds more, never removes)
 shell_profile: read_only        # optional: default, or read_only (a shell call runs only when every command in it only reads)
+browser_profile: Work sites     # optional: the name of a browser access profile (docs/BROWSER_PROFILES.md); it applies together with the type's and the session's, never alone widening them
 ```
 
-The keys `deny_commands` and `shell_profile` are snake_case, as wire strings are (the older keys such as `autoApprove` keep their spelling).
+The keys `deny_commands`, `shell_profile` and `browser_profile` are snake_case, as wire strings are (the older keys such as `autoApprove` keep their spelling).
 
 ## Rules
 

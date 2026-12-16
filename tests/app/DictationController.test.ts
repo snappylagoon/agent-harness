@@ -226,7 +226,7 @@ describe("on a scripted host", () => {
     expect(w.commits).toEqual(["again"]);
   });
 
-  test.each([
+  test.each<{ name: string; pcm: number[]; bytes: number[] | null }>([
     { name: "known samples", pcm: [16384, -32768, 1, 0], bytes: [0x00, 0x40, 0x00, 0x80, 0x01, 0x00, 0x00, 0x00] },
     { name: "a full 100 ms frame is SPEECH_FRAME_BYTES", pcm: new Array(1600).fill(7), bytes: null },
   ])("the frame wire form is little endian Int16: $name", ({ pcm, bytes }) => {

@@ -40,7 +40,7 @@ test("without the approved tool call and without a grant the refusal names the r
 test.each([
   [new Error("rule: no consent grant for origin https://a.example. Approve this exact origin in Automation scripts > Browser consent"), "no consent grant for origin https://a.example", "Browser consent"],
   [Object.assign(new Error("[]"), { issues: [{ path: ["action", "url"], message: "canonical HTTP(S) URL required" }] }), "invalid input action.url: canonical HTTP(S) URL required", "take a fresh snapshot"],
-  [new Error("browser generation controller unavailable"), "controller unavailable", "restart the app"],
+  [new Error("browser generation controller unavailable"), "controller unavailable", "start the desktop app normally"],
 ])("the refusal text for %#", (error, rule, remedy) => {
   const text = browserRefusalText(error);
   expect(text).toContain(rule);

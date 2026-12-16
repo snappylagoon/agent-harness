@@ -1,5 +1,5 @@
 import { DEFAULT_PROJECT_AGENT } from "@agent-harness/client-sdk";
-import { CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageSquareIcon, PlugIcon, ScanSearchIcon, SquareTerminalIcon, WorkflowIcon } from "lucide-react";
+import { BotIcon, CompassIcon, FileDiffIcon, FileIcon, GlobeIcon, HammerIcon, KanbanIcon, MessageSquareIcon, PlugIcon, ScanSearchIcon, SquareTerminalIcon, WorkflowIcon } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 
 import { PaneKind } from "./Constants";
@@ -35,4 +35,9 @@ const isAgentRole = (value: string): value is AgentRole => roles.includes(value)
 /** The icon of a tab of `kind`; for a chat, `agentRef` (the session's agent) picks the role icon when it is one of the roles. */
 export function tabIconOf(kind: PaneKind, agentRef?: string): LucideIcon {
   return kind === PaneKind.Chat && agentRef !== undefined && isAgentRole(agentRef) ? ROLE_ICON[agentRef] : PANE_ICON[kind];
+}
+
+/** The icon of an agent in a message bubble: its role icon when it is one of the roles, else the sub-agent robot of the sub-agent rows. */
+export function agentIconOf(agentRef: string | null | undefined): LucideIcon {
+  return agentRef !== null && agentRef !== undefined && isAgentRole(agentRef) ? ROLE_ICON[agentRef] : BotIcon;
 }

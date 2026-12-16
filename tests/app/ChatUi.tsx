@@ -42,10 +42,22 @@ export function chatTests(): void {
     });
   });
 
+  describe("a sub-agent's question", () => {
+    test("is a left agent bubble with the question and muted ids, never the person's bubble", () => {
+      const text = '<delegate_question session="s1" job="j1">\nWhich file?\n</delegate_question>';
+      const ui = render(<TurnMessages view={viewOfLive(emptyLiveTurn(text, "t1"), "t1")} />);
+      expect(ui.container.querySelectorAll("[data-slot=bubble][data-align=end]").length).toBe(0);
+      const bubble = ui.container.querySelector("[data-slot=agent-message] [data-slot=bubble][data-side=left]") as HTMLElement;
+      expect(bubble.textContent).toContain("Which file?");
+      expect(bubble.textContent).not.toContain("<delegate_question");
+      expect(ui.container.querySelector("[data-slot=agent-message-meta]")!.textContent).toBe("job j1 · session s1");
+    });
+  });
+
   describe("a delegate's result", () => {
     const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-group][data-kind=reported]") as HTMLElement | null;
 
-    test("is a sub-agent row with its state and Open sub-agent chat, not a bubble, and has no Edit nor Regenerate", async () => {
+    test("is a sub-agent row with its state and Open sub-agent chat, its text in left agent bubbles (never the person's), and has no Edit nor Regenerate", async () => {
       const connection = demoConnection();
       const { session } = await connection.client.sessions.create({ title: "Lead" });
       await connection.client.turns.start({ sessionId: session.id, message: "delegate and report" });
@@ -56,12 +68,15 @@ export function chatTests(): void {
       const row = group.querySelector("[data-slot=subagent-row]") as HTMLElement;
       await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
       expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
-      // the row opens like a tool call: the task as Input, the final message as Output
-      fireEvent.click(within(row).getByRole("button", { name: "Expand sub-agent" }));
+      // one reporter: no drawer and no expander, a static caption, the task as Input and the final message as Output already shown
+      expect(group.getAttribute("data-layout")).toBe("captioned");
+      expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
+      expect(group.textContent).toContain("This agent reported");
       await waitFor(() => expect(within(row).getByText("Output")).toBeTruthy(), { timeout: 5000 });
       expect(within(row).getByText("Input")).toBeTruthy();
       const turn = group.closest("article")!;
-      expect(turn.querySelectorAll("[data-slot=bubble]").length).toBe(0);
+      expect(turn.querySelectorAll("[data-slot=bubble][data-align=end]").length).toBe(0);
+      expect(turn.querySelectorAll("[data-slot=agent-message]").length).toBe(2);
       expect(within(turn).queryByRole("button", { name: "Edit" })).toBeNull();
       expect(within(turn).queryByRole("button", { name: "Regenerate" })).toBeNull();
     }, 20000);

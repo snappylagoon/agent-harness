@@ -43,6 +43,26 @@
     "message": "Session browser consent",
     "comment": "Accessible list region."
   },
+  "app.browserConsent.loadDenyList": {
+    "message": "A deny list has no consent equivalent: it only refuses sites. Choose an allow list.",
+    "comment": "Reason shown while a deny list profile is chosen and the load button is disabled."
+  },
+  "app.browserConsent.loadNothing": {
+    "message": "This allow list has no exact hosts to load: consent needs exact origins.",
+    "comment": "Shown when the chosen allow list has only wildcard patterns or none."
+  },
+  "app.browserConsent.loadProfile": {
+    "message": "Load allow list into origins",
+    "comment": "Button: copies the exact hosts of the chosen allow list into the origins field. Grants nothing."
+  },
+  "app.browserConsent.loadSkipped": {
+    "message": "{count, plural, one {# wildcard pattern was skipped: consent needs exact origins} other {# wildcard patterns were skipped: consent needs exact origins}}",
+    "comment": "Shown after loading; count is the number of *.host patterns left out."
+  },
+  "app.browserConsent.loadTruncated": {
+    "message": "{count, plural, one {# more was not loaded: a grant holds at most {max} origins} other {# more were not loaded: a grant holds at most {max} origins}}",
+    "comment": "Shown after loading; count is the origins over the grant cap, max is the cap."
+  },
   "app.browserConsent.loading": {
     "message": "Loading browser consent…",
     "comment": "Query status."
@@ -62,6 +82,14 @@
   "app.browserConsent.origins": {
     "message": "Approved origins",
     "comment": "Label for exact origins, one per line."
+  },
+  "app.browserConsent.profile": {
+    "message": "Access profile",
+    "comment": "Label of the select that picks a browser access profile to load origins from."
+  },
+  "app.browserConsent.profileNone": {
+    "message": "Choose a profile",
+    "comment": "Empty option of the access profile select."
   },
   "app.browserConsent.review": {
     "message": "Review consent",

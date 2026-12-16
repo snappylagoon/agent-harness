@@ -23,5 +23,12 @@
   { "id": "app.browserConsent.expired", "message": "Expired", "comment": "Derived expired state." },
   { "id": "app.browserConsent.stale", "message": "Controller unavailable or changed", "comment": "Old consent cannot revive on rotation." },
   { "id": "app.browserConsent.expires", "message": "Expires: {time}", "comment": "time is a localized display timestamp." },
-  { "id": "app.browserConsent.limits", "message": "Basic page actions do not provide trusted user activation or complete network isolation. Revocation prevents new actions; an action already in progress may still take effect. Page cleanup may remain pending.", "comment": "Native control practical limits." }
+  { "id": "app.browserConsent.limits", "message": "Basic page actions do not provide trusted user activation or complete network isolation. Revocation prevents new actions; an action already in progress may still take effect. Page cleanup may remain pending.", "comment": "Native control practical limits." },
+  { "id": "app.browserConsent.profile", "message": "Access profile", "comment": "Label of the select that picks a browser access profile to load origins from." },
+  { "id": "app.browserConsent.profileNone", "message": "Choose a profile", "comment": "Empty option of the access profile select." },
+  { "id": "app.browserConsent.loadProfile", "message": "Load allow list into origins", "comment": "Button: copies the exact hosts of the chosen allow list into the origins field. Grants nothing." },
+  { "id": "app.browserConsent.loadDenyList", "message": "A deny list has no consent equivalent: it only refuses sites. Choose an allow list.", "comment": "Reason shown while a deny list profile is chosen and the load button is disabled." },
+  { "id": "app.browserConsent.loadSkipped", "message": "{count, plural, one {# wildcard pattern was skipped: consent needs exact origins} other {# wildcard patterns were skipped: consent needs exact origins}}", "comment": "Shown after loading; count is the number of *.host patterns left out." },
+  { "id": "app.browserConsent.loadTruncated", "message": "{count, plural, one {# more was not loaded: a grant holds at most {max} origins} other {# more were not loaded: a grant holds at most {max} origins}}", "comment": "Shown after loading; count is the origins over the grant cap, max is the cap." },
+  { "id": "app.browserConsent.loadNothing", "message": "This allow list has no exact hosts to load: consent needs exact origins.", "comment": "Shown when the chosen allow list has only wildcard patterns or none." }
 ]

@@ -1,9 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
 import { listAllSessions } from "../sessions/ListAll";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -17,8 +18,6 @@ import { formatTime, formatTokens, formatUsd } from "../../lib/Format";
 import { operationLabel } from "../operations/Catalogue";
 import type { CatalogueAspect } from "../operations/Catalogue";
 import { useSessionOperationRuns } from "../operations/Hooks";
-import { fadeMask } from "../../lib/ScrollEdges";
-import { useScrollEdges } from "../../lib/useScrollEdges";
 import { DetailDialog } from "../inspect/DetailDialog";
 import { useDetail } from "../inspect/useDetail";
 import { LOCKED_HEADER } from "./ScrollPages";
@@ -32,10 +31,7 @@ type Run = ReturnType<typeof useSessionOperationRuns>["data"] extends infer D ? 
 export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; aspect: string }) {
   const runs = useSessionOperationRuns(sessionId, { aspect });
   const detail = useDetail<string>();
-  const { ref, edges, update } = useScrollEdges(true);
-  const [header, setHeader] = useState(0);
   const items = runs.data?.pages.flatMap((page) => page.items) ?? [];
-  useEffect(() => setHeader(ref.current?.querySelector<HTMLElement>("[data-slot=table-header]")?.offsetHeight ?? 0), [ref, edges, items.length]);
   if (runs.isError) {
     return <ProblemAlert message={messageOf(runs.error)} />;
   }
@@ -46,19 +42,9 @@ export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; a
     return <p className="text-sm text-muted-foreground">No run of this aspect in this session yet.</p>;
   }
   const open: Run | null = items.find((run) => run.id === detail.shown) ?? null;
-  const mask = fadeMask(edges, undefined, header);
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div
-        ref={ref}
-        data-slot="scroll-pages"
-        data-scrolled={edges.top ? "" : undefined}
-        data-fade-top={edges.top ? "" : undefined}
-        data-fade-bottom={edges.bottom ? "" : undefined}
-        onScroll={update}
-        style={mask === undefined ? undefined : { maskImage: mask, WebkitMaskImage: mask }}
-        className={`min-h-0 flex-1 overflow-y-auto pr-1 ${LOCKED_HEADER}`}
-      >
+      <ScrollArea fade className="min-h-0 flex-1" viewportClassName={`overflow-y-auto pr-3 ${LOCKED_HEADER}`} viewportProps={{ "data-slot": "scroll-pages" }}>
         <Table aria-label="Operation runs">
           <TableHeader>
             <TableRow>
@@ -87,7 +73,7 @@ export function OperationRunsTable({ sessionId, aspect }: { sessionId: string; a
             ))}
           </TableBody>
         </Table>
-      </div>
+      </ScrollArea>
       {runs.hasNextPage ? (
         <div>
           <Button type="button" size="sm" variant="outline" disabled={runs.isFetchingNextPage} onClick={() => void runs.fetchNextPage()}>

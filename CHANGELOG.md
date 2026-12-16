@@ -7,12 +7,9 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
-<<<<<<< HEAD
 - `projects.workspaces.create` copies the gitignored files of the repo's `.worktreeinclude` into a new worktree, takes `shared_directories` (linked: junction on Windows, symlink elsewhere; CLI `--share`) and returns `warnings` per repo. Problems are warnings and never fail the create (docs/PROJECTS.md).
 
-=======
 - Added the one-writer gate of the agent tools (`packages/agent/src/tools/WriterGate.ts`): with the new `writeRefusal` hook (plugin option `sessionWriteRefusal`) `write_file`, `edit_file`, `move_file`, `process_start` and a `bash` command that is not read-only fail with `task_folder_writer_busy` (`AiErrorCode.TaskFolderWriterBusy`, tool refusal, the message names the writer session). Reads stay allowed.
->>>>>>> step/wt3b
 - `projects.workspaces.create` pins the start of a new branch to a commit (base chain: explicit `base`, the default branch of the repo, `HEAD`), writes `branch.<name>.base` in the repo git config once, and returns `base` per repo. New refusal `base_missing` (`AiErrorCode.BaseMissing`) when no base resolves (docs/PROJECTS.md).
 - Added the missing task folder block (docs/PROJECTS.md, "Missing folder"): `turns.start` and `turns.steer` on a session bound to a task folder that is gone fail with `task_folder_missing` (`AiErrorCode.TaskFolderMissing`, HTTP 409, data `project` and `name`) and never fall back to the project root. Methods `projects.workspaces.recreate` (`POST /api/v1/harness/projects/{project_id}/workspaces/{name}/recreate`, scope `projects:write`, host `recreateProjectWorkspace`) and `sessions.project.unbind` (`DELETE /api/v1/harness/sessions/{session_id}/project`, scope `sessions:write`, host `unbindSessionProject`); CLI `agha projects workspaces recreate` and `agha sessions project unbind`; the demo backend answers all three.
 - Added the method `projects.workspaces.lineage` (`GET /api/v1/harness/projects/{project_id}/workspaces/lineage`, scope `projects:read`, host `listWorkspaceLineage`, SDK `projects.workspaces.lineage`, CLI `agha projects workspaces lineage <project>`) and the optional params `parent` and `origin` of `projects.workspaces.create` (CLI `--parent <kind:id>`, `--origin`). `LineageKind` and `LineageOrigin` move to `@agent-harness/protocol` (still exported by core) (docs/PROJECTS.md, "Lineage").

@@ -136,6 +136,22 @@ export const AiErrorCode = {
   TerminalInputTooLarge: "terminal_input_too_large",
   /** The host does not run terminals (`terminals.enabled` is off). */
   TerminalsNotConfigured: "terminals_not_configured",
+  /** The host cannot dictate here: no speech engine for this platform or architecture (`speech.status` says why), or the engine did not load. */
+  SpeechNotAvailable: "speech_not_available",
+  /** `speech.download` was called without the person's consent (`consent: true`). Nothing is downloaded without it. */
+  SpeechConsentRequired: "speech_consent_required",
+  /** `speech.start` was called while the speech model is not downloaded (or not verified). */
+  SpeechModelMissing: "speech_model_missing",
+  /** The engine process crashed, hung past its timeout or returned an error; the dictation session ended. */
+  SpeechEngineFailed: "speech_engine_failed",
+  /** A second `speech.start` while a dictation session is open: one session at a time. */
+  SpeechSessionBusy: "speech_session_busy",
+  /** No dictation session with this id (it ended, or the `run` does not match). */
+  SpeechSessionNotFound: "speech_session_not_found",
+  /** The model download failed (network, checksum or disk). */
+  SpeechDownloadFailed: "speech_download_failed",
+  /** The audio is not PCM16 mono 16 kHz WAV. */
+  UnsupportedAudioFormat: "unsupported_audio_format",
   /** No issue with this id or number is visible to the caller. */
   IssueNotFound: "issue_not_found",
   /** The state change is not in the transition table (`ISSUE_TRANSITIONS`). */

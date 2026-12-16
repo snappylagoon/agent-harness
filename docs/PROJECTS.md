@@ -132,6 +132,8 @@ A task folder is `<project>/workspaces/<name>/`. It holds one git worktree per g
 
 **Remove of a gone folder.** `removeWorktree` on a folder that is missing is a no-op: it skips `git worktree remove`, prunes the stale entry and succeeds. When `git worktree remove` fails, the error is rethrown and nothing is pruned. Prune (and the merged-branch delete) run only after a successful remove or a gone folder.
 
+**Locks.** A keyed lock per `<project id>/<name>` runs `create` and `remove` of one folder one after another. A second parallel `create` waits and then finds the worktrees of the first (`created: false`), so it returns the same folder. A second parallel `remove` waits, finds the folder gone and does nothing; a `remove` of a folder that never existed, and did not wait, is still `worktree_not_found`. A keyed lock per repo path runs the `git worktree add` and `remove` calls of one repo one after another. Both locks are released when a call fails (`KeyedLock`, `packages/plugin-projects/src/KeyedLock.ts`).
+
 **Setup hook.** `hooks` (a command per repo name) or `setup` (one for every git repo) runs once in a worktree this call created, and only through the injected `IWorktreeHookRunner`, which asks for approval and runs the command in the sandbox. With no runner the hook is `refused` (`hook: "refused"` for that repo; the worktree is kept); the code `worktree_hook_refused` is the shared name for that refusal.
 
 **Folder repos and Windows.** A folder repo is linked with a directory symlink, or a junction on Windows (no privilege needed). When no link can be made a marker file `<repo-name>.link.json` with `{ "target": "..." }` is written next to it and the mode is `marker`. `remove` deletes the link or the marker only.

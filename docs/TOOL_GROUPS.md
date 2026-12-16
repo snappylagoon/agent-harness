@@ -22,7 +22,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Skills (`skills`) | `skills`, `skill_write` |
 | Agents (`agents`) | `send_message`, `delegate_output`, `ask_parent` |
 | Sessions (`sessions`) | `session` (ops `search`, `read`) |
-| Memory (`memory`) | `memory_search`, `memory_read` |
+| Memory (`memory`) | `memory` (ops `search`, `read`) |
 | Issues (`issues`) | `issue_read`, `issue_write` |
 | Models (`models`) | `model_catalogue`, `model_edit` |
 | Prompts (`prompts`) | `prompt_get`, `prompt_edit` |

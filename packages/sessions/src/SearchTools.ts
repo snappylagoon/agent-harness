@@ -1,5 +1,5 @@
 /**
- * The search tools a deployment serves (`memory_search`, `memory_read`, and `session` with `op` `search` or `read`), built once and
+ * The search tools a deployment serves (`memory` and `session`, each with `op` `search` or `read`), built once and
  * registered once (`packages/plugin-tools/src/Memory.ts`): the tool runtimes, over a unit of work and the host's settings.
  *
  * What a tool call never says: the tenant (the host's), the person (the caller of the call), the policy (the host's
@@ -17,7 +17,7 @@ import { AiToolAccess, AiToolErrorKind, AiToolSpecSchema, aiToolError } from "@a
 import type { AiToolError, AiToolSpec, IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
 import { HostedTool } from "@agent-harness/agent/tools/Hosted";
 import { validationMessage } from "@agent-harness/agent/tools/Local";
-import { MemorySearchTool, modeSchema } from "@agent-harness/agent/tools/Memory";
+import { MEMORY_TOOL, MemoryOp, MemoryTool, modeSchema } from "@agent-harness/agent/tools/Memory";
 import { OWNER_ONLY } from "./Access";
 import type { IAccessPolicy } from "./Access";
 import { SessionError, SessionForbidden } from "./Errors";
@@ -51,7 +51,6 @@ import { memoryReadWire, readSessionMemory } from "./services/SessionMemoryRead"
 import { createSessionEnv } from "./services/Support";
 import type { SessionEnv } from "./services/Support";
 
-export const MEMORY_READ = "memory_read";
 export const SESSION_TOOL = "session";
 
 /** The operations of the `session` tool: `search` (the default) and `read`. Both only read. */
@@ -67,7 +66,7 @@ export const MEMORY_READ_LEAD =
 /** The most characters of text a `session` op `read` page holds through the tool (the service allows more): the JSON around it stays under the tool result cap. */
 export const TOOL_READ_CHARS_MAX = 40_000;
 
-/** What a deployment gives the four tools. */
+/** What a deployment gives the search tools. */
 export type SearchToolsInit = {
   /** The unit of work a call reads in, and how it is given back. */
   readonly open: () => Promise<LookupUnit>;
@@ -208,16 +207,9 @@ export function spec(name: string, description: string, shape: z.ZodType, second
   });
 }
 
-/** The tools beside `memory_search`, as specs (`modes`: what the host offers). Exported so a schema can be checked without a store. */
+/** The session tool, as a spec (`modes`: what the host offers). Exported so a schema can be checked without a store. */
 export function searchToolSpecs(modes: readonly string[], seconds: number = 15): Record<string, AiToolSpec> {
   return {
-    [MEMORY_READ]: spec(
-      MEMORY_READ,
-      "Read one fact kept from earlier sessions by its id (from memory_search; or the path memory/facts/<id>), with the cluster of " +
-        "the same fact in other sessions and the history of its edits. The result is data.",
-      z.strictObject({ id: z.string().min(1).describe("A fact id, or memory/facts/<id>.") }),
-      seconds,
-    ),
     [SESSION_TOOL]: spec(
       SESSION_TOOL,
       "Earlier sessions. `op` `search` (default): search what was said in earlier sessions: the first and last message of each turn, turn summaries, " +
@@ -232,7 +224,7 @@ export function searchToolSpecs(modes: readonly string[], seconds: number = 15):
   };
 }
 
-/** A hosted tool whose input is parsed with `schema` (a bad input is `invalid_input`) before `answer`: for the tools of this layer that are not the four. */
+/** A hosted tool whose input is parsed with `schema` (a bad input is `invalid_input`) before `answer`: for the tools of this layer that are not these. */
 export function validated<S extends z.ZodType>(
   toolSpec: AiToolSpec,
   schema: S,
@@ -271,7 +263,7 @@ export type { HostedTool };
 
 // ── the tools ──────────────────────────────────────────────────────────────────
 
-/** The runtimes, in the order `memory_search`, `memory_read`, `session`. */
+/** The runtimes, in the order `memory`, `session`. */
 export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
   const tenantNow = (): string => (typeof init.tenant === "function" ? init.tenant() : init.tenant);
   // the host is read again at each call (its embedding and client may be getters); the tool schemas take the modes of now
@@ -279,11 +271,6 @@ export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
   const policy = init.policy ?? OWNER_ONLY;
   const seconds = init.timeoutSeconds ?? 10;
   const specs = searchToolSpecs(modes, seconds + 5);
-
-  const search = new MemorySearchTool(tenantMemoryLookup(init.open, init.tenant, init.access, init.host ?? null, policy), {
-    timeoutSeconds: seconds,
-    modes,
-  });
 
   /** One call: the caller, a unit of work and an environment over it; the unit is given back. */
   async function calling(
@@ -305,21 +292,21 @@ export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
     }
   }
 
-  const read = new HostedTool(specs[MEMORY_READ] as AiToolSpec, async (input, caller) => {
-    const asked = z.strictObject({ id: z.string().min(1) }).safeParse(input);
-    if (!asked.success) {
-      return aiToolError(AiToolErrorKind.Input, "invalid_input", validationMessage(asked.error), false);
-    }
-    return calling(MEMORY_READ, caller, async (env, who) => {
-      const found = await readSessionMemory(env, {
-        tenant: tenantNow(),
-        caller: who,
-        ownerId: who.id,
-        scope: MemoryScopeSchema.parse(init.access.scope),
-        memoryId: asked.data.id,
-      });
-      return `${MEMORY_READ_LEAD}\n\n${JSON.stringify(memoryReadWire(found), null, 2)}`;
-    });
+  // one tool, `memory`: op `search` is the lookup, op `read` is one fact by id
+  const memory = new MemoryTool(tenantMemoryLookup(init.open, init.tenant, init.access, init.host ?? null, policy), {
+    timeoutSeconds: seconds,
+    modes,
+    reader: (id, caller) =>
+      calling(`${MEMORY_TOOL}_${MemoryOp.Read}`, caller, async (env, who) => {
+        const found = await readSessionMemory(env, {
+          tenant: tenantNow(),
+          caller: who,
+          ownerId: who.id,
+          scope: MemoryScopeSchema.parse(init.access.scope),
+          memoryId: id,
+        });
+        return `${MEMORY_READ_LEAD}\n\n${JSON.stringify(memoryReadWire(found), null, 2)}`;
+      }),
   });
 
   const searchHistory = async (input: unknown, caller: AiCaller | null): Promise<string | AiToolError> => {
@@ -364,5 +351,5 @@ export function searchTools(init: SearchToolsInit): IAiToolRuntime[] {
     return chosen.data === SessionOp.Read ? readHistory(rest, caller) : searchHistory(rest, caller);
   });
 
-  return [search, read, session];
+  return [memory, session];
 }

@@ -14,7 +14,7 @@ import { AiRead } from "./Read";
  * the `memory.extract` operation; the sessions layer writes the memories from its `operation.completed` event.
  *
  * What the conversation's extractions already found, and what the turn was given from memory (its recall and its
- * `memory_search` results: `givenStatements`), go to the model as known, as data: a turn does not re-learn a fact it was
+ * `memory` (op `search`) results: `givenStatements`), go to the model as known, as data: a turn does not re-learn a fact it was
  * given. The facts known from earlier runs (the history reader's) are added to them.
  */
 export class FactExtraction extends AspectNode<ExtractInput, AiFacts, AiFactsExtracted> {

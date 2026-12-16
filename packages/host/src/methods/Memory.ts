@@ -66,7 +66,7 @@ export type HostMemorySearch = {
   readonly tags?: readonly string[];
   readonly tagsMode?: "any" | "all";
   readonly limit?: number;
-  /** A number, or `"auto"` (the defaults of the `memory_search` tool); left out: no floor. */
+  /** A number, or `"auto"` (the defaults of the `memory` (op `search`) tool); left out: no floor. */
   readonly minRelevance?: number | "auto" | null;
 };
 export type MemorySearched = MemorySearchResult;

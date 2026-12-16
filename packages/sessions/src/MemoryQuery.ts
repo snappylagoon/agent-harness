@@ -100,7 +100,7 @@ export function narrow(allowed: MemoryScope, requested: MemoryScope): MemoryScop
 
 /**
  * What an agent may reach of its tenant's facts (`AgentSpec.memoryAccess`), given by the client, so trusted: `scope` is the
- * most it may see beyond its own session; `search` offers it the `memory_search` tool; `recall` lets a turn recall from
+ * most it may see beyond its own session; `search` offers it the `memory` (op `search`) tool; `recall` lets a turn recall from
  * `scope` when its type's `memory.recall.sources` is `tenant`.
  */
 export const MemoryAccessSpecSchema = z
@@ -256,7 +256,7 @@ export const MemoryEmbeddingSchema = z
 export type MemoryEmbedding = z.infer<typeof MemoryEmbeddingSchema>;
 
 /**
- * What a host gives the searches it runs for an agent (the `memory_search` tool, recall): the embedding model and the
+ * What a host gives the searches it runs for an agent (the `memory` (op `search`) tool, recall): the embedding model and the
  * client that embeds a query's text (either none: full text only), and the longest one search may run.
  */
 export type MemorySearchHost = {
@@ -264,7 +264,7 @@ export type MemorySearchHost = {
   /** Seconds. */
   readonly timeout?: number;
   readonly client?: unknown;
-  /** The `memory_search` tool's floor when the call names none (default: `DEFAULT_MIN_RELEVANCE`, by whether the query was embedded). */
+  /** The `memory` (op `search`) tool's floor when the call names none (default: `DEFAULT_MIN_RELEVANCE`, by whether the query was embedded). */
   readonly minRelevance?: number | null;
 };
 

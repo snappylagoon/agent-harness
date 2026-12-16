@@ -5,7 +5,7 @@ Feature: The four search tools reach a CLI harness over the local MCP endpoint, 
 
   Background:
     Given the side call "memory.extract" runs on "extractor:scripted"
-    And the agent may use only the tools "memory_search,memory_read,session"
+    And the agent may use only the tools "memory,session"
     And the chat sessions keep memory as:
       """
       enabled: true
@@ -23,13 +23,13 @@ Feature: The four search tools reach a CLI harness over the local MCP endpoint, 
       - '{"facts":[]}'
       """
 
-  Scenario: a CLI harness calls session and memory_search over MCP and gets the rows of the plugin's tenant only
+  Scenario: a CLI harness calls session and memory over MCP and gets the rows of the plugin's tenant only
     Given the tools plugin is mounted with the embedding "none"
     And the claude CLI is the MCP stub, which calls:
       """
       [
         { "tool": "session", "input": { "mode": "keyword", "query": "deploy" } },
-        { "tool": "memory_search", "input": { "mode": "keyword", "query": "blue pipeline" } }
+        { "tool": "memory", "input": { "mode": "keyword", "query": "blue pipeline" } }
       ]
       """
     And a kernel booted from the standard plugins
@@ -58,9 +58,9 @@ Feature: The four search tools reach a CLI harness over the local MCP endpoint, 
     Given the agent is on the harness "claude_code" with the model "fake:scripted"
     When "ann" opens the session "s2" in the tenant "main"
     And the session "s2" is told "Search for deploys."
-    Then the CLI listed the search tools "memory_search, memory_read, session"
+    Then the CLI listed the search tools "memory, session"
     And the CLI saw the modes "keyword, grep, glob" on the tool "session"
-    And the CLI saw the modes "keyword, grep, glob" on the tool "memory_search"
+    And the CLI saw the modes "keyword, grep, glob" on the tool "memory"
     And the CLI's call number 1 failed saying "input/mode"
 
   Scenario: with an embedding model the tool list over MCP shows all five modes
@@ -74,4 +74,4 @@ Feature: The four search tools reach a CLI harness over the local MCP endpoint, 
     When "ann" opens the session "s2" in the tenant "main"
     And the session "s2" is told "Search for deploys."
     Then the CLI saw the modes "hybrid, semantic, keyword, grep, glob" on the tool "session"
-    And the CLI saw the modes "hybrid, semantic, keyword, grep, glob" on the tool "memory_search"
+    And the CLI saw the modes "hybrid, semantic, keyword, grep, glob" on the tool "memory"

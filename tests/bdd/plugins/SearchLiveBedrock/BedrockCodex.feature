@@ -5,7 +5,7 @@ Feature: The real Codex CLI calls the four search tools on a Bedrock model throu
 
   Background:
     Given the side call "memory.extract" runs on "extractor:scripted"
-    And the agent may use only the tools "memory_search,memory_read,session"
+    And the agent may use only the tools "memory,session"
     And the chat sessions keep memory as:
       """
       enabled: true

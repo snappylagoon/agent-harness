@@ -6,7 +6,7 @@ Feature: The real Claude Code CLI calls the four search tools on Bedrock models,
 
   Background:
     Given the side call "memory.extract" runs on "extractor:scripted"
-    And the agent may use only the tools "memory_search,memory_read,session"
+    And the agent may use only the tools "memory,session"
     And the chat sessions keep memory as:
       """
       enabled: true

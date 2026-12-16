@@ -17,6 +17,7 @@ import {
   TaskFolderPickEventKind,
   reduceTaskFolderPick,
   taskFolderChipView,
+  taskFolderIconTone,
 } from "./TaskFolderChipState";
 import type { TaskFolderPickEvent, TaskFolderPickState } from "./TaskFolderChipState";
 import { useClient } from "../../client/ClientProvider";
@@ -86,7 +87,7 @@ export function TaskFolderChip({ sessionId }: { sessionId: string | null }) {
 
   const content = (
     <>
-      <GitBranchIcon aria-hidden="true" />
+      <GitBranchIcon aria-hidden="true" className={taskFolderIconTone(view.kind)} />
       {/* geometry (icon only under the container threshold) is proven in a real browser (wt6e); the DOM test checks the class only */}
       <span className={`${TASK_FOLDER_LABEL_CLASS} ${LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]}`}>{view.label}</span>
     </>

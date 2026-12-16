@@ -61,8 +61,8 @@ export function queueTests(): void {
       const ui = await queued("first", "second");
       await ui.client.turns.queue.promote({ sessionId: ui.sessionId, requestId: (await waitingTexts(ui))[1]!.id });
       const menu = await openMenu(ui);
-      await waitFor(() => within(menu).getByRole("region", { name: "Steering (applied at the next step)" }));
-      expect(within(within(menu).getByRole("region", { name: "Steering (applied at the next step)" })).getByText("second")).toBeTruthy();
+      await waitFor(() => within(menu).getByRole("region", { name: "Steering (said right away)" }));
+      expect(within(within(menu).getByRole("region", { name: "Steering (said right away)" })).getByText("second")).toBeTruthy();
       expect(within(within(menu).getByRole("region", { name: "Queued (next turns)" })).getByText("first")).toBeTruthy();
     });
 
@@ -70,7 +70,7 @@ export function queueTests(): void {
       const ui = await queued("first", "second");
       await ui.client.turns.queue.promote({ sessionId: ui.sessionId, requestId: (await waitingTexts(ui))[1]!.id });
       const menu = await openMenu(ui);
-      await waitFor(() => within(menu).getByRole("region", { name: "Steering (applied at the next step)" }));
+      await waitFor(() => within(menu).getByRole("region", { name: "Steering (said right away)" }));
       expect(buttonsOf(rowOf(menu, "first"))).toEqual(["Steer message", "Edit message", "Delete message"]);
       expect(buttonsOf(rowOf(menu, "second"))).toEqual(["Delete message"]);
     });
@@ -79,7 +79,7 @@ export function queueTests(): void {
       const ui = await queued("first");
       const menu = await openMenu(ui);
       fireEvent.click(within(rowOf(menu, "first")).getByRole("button", { name: "Steer message" }));
-      await waitFor(() => within(within(menu).getByRole("region", { name: "Steering (applied at the next step)" })).getByText("first"));
+      await waitFor(() => within(within(menu).getByRole("region", { name: "Steering (said right away)" })).getByText("first"));
       expect((await waitingTexts(ui))[0]).toMatchObject({ kind: "steer" });
     });
 

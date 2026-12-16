@@ -263,7 +263,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 
 **Steering** ([engine/Steering.ts](../packages/agent/src/engine/Steering.ts), `AiAgentRun.inject/redirect`). Both are requests applied at boundaries, never mid-call.
 
-- `inject(message)`: appended as a `user` message before the next model call, only when no tool batch is open (a `tool_use` needs its result first). If the model answers while an inject waits, the answer is not final: the same node is entered again by edge `steered`.
+- `inject(message)`: a tool batch in flight is stopped at once (each running command is killed through the call's signal), every call with no result is answered with the error "interrupted: the person sent a new message ..." (it moves `-> canceled`, with an `AiToolClosed` record), and the message is appended as a `user` message before the next model call. Calls that finished keep their results. A cancel always wins over an interrupt (`engine/Steering.ts` `waitInject`, `default/nodes/RunTools.ts`). If the model answers while an inject waits, the answer is not final: the same node is entered again by edge `steered`.
 - `redirect(message, reason)`: after the running node, open calls are answered with an error saying why, the message is appended and the graph goes back to its entry (edge `redirect`). Dispatched work is not recalled.
 - Both return `false` once the run has ended. `control.accepted` when a gate first sees it, `control.applied` when in the transcript, `control.rejected` if the turn ended first.
 
@@ -285,7 +285,7 @@ at a time, for the exact input, with `tool.approval_requested`, then `accepted` 
 - an approver that fails or does not answer in time: the turn ends `failed`, whatever `onDeny` says;
 - a model error the recovery rules cannot repair: the turn ends `failed`.
 
-Everything else is information for the model and the loop goes on: a failing command (its exit code and output are the result), a timeout (text with the limit, no exit code), a refused or thrown tool (any `AiToolErrorKind`, as `<kind> error (<code>): <message>`), a rejected `edit_file` (its code and a hint), a deny rule, a tool never enabled, and a steering message (said as a `user` message before the next model call).
+Everything else is information for the model and the loop goes on: a failing command (its exit code and output are the result), a timeout (text with the limit, no exit code), a refused or thrown tool (any `AiToolErrorKind`, as `<kind> error (<code>): <message>`), a rejected `edit_file` (its code and a hint), a deny rule, a tool never enabled, and a steering message (said as a `user` message before the next model call; it stops the tool batch in flight first).
 
 | Situation | What happens | Where |
 |---|---|---|

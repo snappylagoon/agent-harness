@@ -6,6 +6,7 @@ import {
   MISSING_LABEL,
   PROJECT_ROOT_LABEL,
   READ_ONLY_LABEL,
+  TASK_FOLDER_CHIP_SIZE,
   TASK_FOLDER_LABEL_TIER,
   TaskFolderChipAction,
   TaskFolderChipKind,
@@ -13,6 +14,7 @@ import {
   reduceTaskFolderPick,
   taskFolderChipActions,
   taskFolderChipView,
+  taskFolderIconTone,
   type TaskFolderChipInput,
   type TaskFolderPickEvent,
 } from "@agent-harness/app/features/chat/TaskFolderChipState";
@@ -94,6 +96,20 @@ describe("the compact label rule", () => {
   test("the chip uses the tertiary tier and its hidden class", () => {
     expect(TASK_FOLDER_LABEL_TIER).toBe(LabelTier.Tertiary);
     expect(LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]).toBe("@max-[52rem]/chat:hidden");
+  });
+
+  test("the chip is never hidden or narrowed past its icon, so a warning stays in view", () => {
+    expect(TASK_FOLDER_CHIP_SIZE).not.toContain("hidden");
+    expect(TASK_FOLDER_CHIP_SIZE).not.toContain("20rem");
+  });
+
+  test.each([
+    [TaskFolderChipKind.Missing, "text-destructive"],
+    [TaskFolderChipKind.ReadOnly, "text-amber-600 dark:text-amber-400"],
+    [TaskFolderChipKind.Folder, ""],
+    [TaskFolderChipKind.ProjectRoot, ""],
+  ])("the icon of the %s chip has the tone %p", (kind, tone) => {
+    expect(taskFolderIconTone(kind)).toBe(tone);
   });
 
   test("the thresholds are unchanged", () => {

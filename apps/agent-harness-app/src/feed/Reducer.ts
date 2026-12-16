@@ -31,13 +31,26 @@ export type ToolView = {
   readonly reason: string | null;
 };
 
-/** What a turn shows, in order: the model's text and its tool calls. */
-export type Part = { readonly kind: "text"; readonly text: string } | { readonly kind: "tool"; readonly callId: string };
+/**
+ * What a turn shows, in the order it happened: the model's reasoning, its text and its tool calls, and what came in while it worked: a message the person
+ * sent (a steer) and the reports of sub-agents. The turn's first message is not a part: it opens the turn above them.
+ */
+export type Part =
+  | { readonly kind: "text"; readonly text: string }
+  | { readonly kind: "reasoning"; readonly text: string }
+  | { readonly kind: "tool"; readonly callId: string }
+  | { readonly kind: "user"; readonly message: UserMessageView }
+  | { readonly kind: "report"; readonly results: readonly DelegateResult[] };
 
 /** What changed since the timeline's previous turn (model, reasoning, a day gap, a branch): the engine's, as the transcript stores it. */
 export type TurnSeparator = MethodResult<"sessions.transcript">["items"][number]["separators"][number];
 
 export type Usage = { readonly inputTokens: number; readonly outputTokens: number; readonly cacheReadTokens?: number; readonly cacheWriteTokens?: number; readonly costUsd: string | null };
+
+/** What a user message after the first adds to the turn, in its place: the words the person said, then the reports that came with it. */
+export function inlineParts(message: UserMessageView, results: readonly DelegateResult[]): Part[] {
+  return [...(message.text === "" && message.attachments.length === 0 ? [] : [{ kind: "user" as const, message }]), ...(results.length === 0 ? [] : [{ kind: "report" as const, results }])];
+}
 
 /** One delegate's result as read from a `<delegate_result>` block of a user message (`parseDelegateResults`). */
 export type DelegateResult = ReturnType<typeof parseDelegateResults>["results"][number];
@@ -155,6 +168,15 @@ const withTool = (state: LiveTurn, call: Dict, fallback: ToolStatus, extra: Part
   return { ...state, tools: { ...state.tools, [callId]: merged }, parts: known ? state.parts : [...state.parts, { kind: "tool", callId }] };
 };
 
+/** The reasoning blocks of a stored assistant message, joined: what the model thought before it answered (a block with no text, only a signature, says nothing). */
+export const reasoningOf = (message: Dict): string =>
+  asArray(message["content"])
+    .map(asDict)
+    .filter((part) => part["kind"] === "reasoning")
+    .map((part) => asString(part["text"]))
+    .filter((text) => text !== "")
+    .join("\n\n");
+
 /**
  * The text parts of a stored message, joined, without its turn notes: every leading `<note name="...">...</note>` text part of a user
  * message (the run ends at the first part that is not one, and the last part is never a note) is a fact told to the model, not something the person wrote
@@ -206,20 +228,23 @@ function reduceKind(state: LiveTurn, kind: string, event: Dict): LiveTurn {
       if (message["role"] === "user") {
         const { results, rest } = parseDelegateResults(text);
         const first = !state.userSeen;
+        const said = { messageId: null, text: rest, attachments: attachmentsOf(message) };
         const started = first && results.length > 0 && rest === "";
         return {
           ...state,
           turnId,
           userSeen: true,
           userText: first ? rest : state.userText,
-          userMessages: [...(first ? [] : state.userMessages), { messageId: null, text: rest, attachments: attachmentsOf(message) }],
+          userMessages: [...(first ? [] : state.userMessages), said],
+          parts: first ? state.parts : [...state.parts, ...inlineParts(said, results)],
           trigger: started ? JOB_RESULT_TRIGGER : state.trigger,
           jobId: started ? (results[0]?.job_id ?? null) : state.jobId,
           delegateResults: results.length === 0 ? state.delegateResults : [...state.delegateResults, ...results],
         };
       }
       if (message["role"] === "assistant") {
-        return { ...state, turnId, streaming: "", reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)], parts: text === "" ? state.parts : [...state.parts, { kind: "text", text }] };
+        const thought = state.reasoning !== "" ? state.reasoning : reasoningOf(message);
+        return { ...state, turnId, streaming: "", reasoning: "", attachments: [...state.attachments, ...attachmentsOf(message)], parts: [...state.parts, ...(thought === "" ? [] : [{ kind: "reasoning" as const, text: thought }]), ...(text === "" ? [] : [{ kind: "text" as const, text }])] };
       }
       return state;
     }

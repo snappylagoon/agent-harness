@@ -49,8 +49,8 @@ function ViewerBody({ attachment, mediaType, kind, imageUrl, bytes }: { readonly
       try {
         const response = await client.files.read({ fileId }, { signal: abort.signal });
         // The metadata may be missing; the response's own length is the second check, before any body is read.
-        if (Number(response.headers.get("content-length") ?? 0) > VIEW_LIMIT_BYTES) {
-          void response.body?.cancel();
+        if ((response.contentLength ?? 0) > VIEW_LIMIT_BYTES) {
+          await response.body.cancel().catch(() => undefined);
           if (!abort.signal.aborted) setLoaded({ state: "large" });
           return;
         }

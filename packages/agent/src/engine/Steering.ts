@@ -2,8 +2,8 @@
  * Steering: a message that changes a turn in flight.
  *
  * Two commands carry a message. **`inject`** adds to what the run is doing: the message is appended, as a `user` message,
- * **before the next model call**, when no tool batch is open (a `tool_use` needs its result before anything else is said,
- * so an inject waits for the batch to resolve). An answer the model gives while an inject waits is never final: the node
+ * **before the next model call**. A tool batch in flight is stopped first (`waitInject`, raced by `RunTools`): the commands
+ * are killed and each call with no result is answered as interrupted, so every `tool_use` has its result before the message is said. An answer the model gives while an inject waits is never final: the node
  * that answered goes again, with the inject said first, so the turn takes it even when it would have ended on that answer
  * (one with no tools at all, otherwise, would never apply one). **`redirect`** changes the goal: at the next boundary
  * (after the node that is running) the run's open calls are abandoned (answered with an error result, as the closer
@@ -20,7 +20,7 @@
  */
 
 import type { AiMessage } from "@agent-harness/core/Messages";
-import type { AiAgentCommandName } from "../events/Kinds";
+import { AiAgentCommandName } from "../events/Kinds";
 
 export type AiSteer = {
   /** `inject` or `redirect`. */
@@ -55,6 +55,7 @@ export function aiSteer(
 export class AiSteering {
   private pending: AiSteer[] = [];
   private closed = false;
+  private injectWaiters: (() => void)[] = [];
 
   /** Take a steer, to be applied at the next boundary. `false` once the run has ended: nothing is left to steer. */
   submit(steer: AiSteer): boolean {
@@ -62,6 +63,11 @@ export class AiSteering {
       return false;
     }
     this.pending.push(steer);
+    if (steer.command === AiAgentCommandName.Inject) {
+      const waiters = this.injectWaiters;
+      this.injectWaiters = [];
+      waiters.forEach((wake) => wake());
+    }
     return true;
   }
 
@@ -71,6 +77,19 @@ export class AiSteering {
     const left = this.pending;
     this.pending = [];
     return left;
+  }
+
+  /**
+   * Resolves when an inject is pending (now, or when one comes). What a running tool batch races, so a person's message stops the
+   * commands in flight and is said right away; it never resolves for a run that has ended.
+   */
+  waitInject(): Promise<void> {
+    if (this.has(AiAgentCommandName.Inject)) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      this.injectWaiters.push(resolve);
+    });
   }
 
   unannounced(): AiSteer[] {

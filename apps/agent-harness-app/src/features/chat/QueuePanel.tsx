@@ -28,7 +28,7 @@ function Row({ item, steerable, queue, onEdit }: { item: QueueItem; steerable: b
         <div className="flex shrink-0 items-center gap-0.5">
           {steerable ? (
             <>
-              <Tip label="Steer: apply at the next step">
+              <Tip label="Steer: stop the running command and answer now">
                 <Button type="button" variant="ghost" size="icon-xs" aria-label="Steer message" disabled={off} onClick={() => void queue.steer(id)}>
                   <CornerUpRightIcon />
                 </Button>
@@ -81,7 +81,7 @@ export default function QueuePanel({ queue, mode, running, onEdit }: QueuePanelP
           {note}
         </p>
       )}
-      <Group title="Steering (applied at the next step)" items={queue.steering} steerable={false} queue={queue} onEdit={onEdit} />
+      <Group title="Steering (said right away)" items={queue.steering} steerable={false} queue={queue} onEdit={onEdit} />
       <Group title="Queued (next turns)" items={queue.queued} steerable queue={queue} onEdit={onEdit} />
     </div>
   );

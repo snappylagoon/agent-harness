@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { CHIP_HIDDEN, COMPACT_BELOW, FOOTER_END, FOOTER_ROW, FOOTER_START, LABEL_HIDDEN, LabelTier, WORD_SR_ONLY } from "@agent-harness/app/features/chat/ComposerCompact";
+import { CHIP_HIDDEN, COMPACT_BELOW, FOOTER_END, FOOTER_ROW, FOOTER_START, LABEL_HIDDEN, LabelTier, METER_COMPACT, WORD_SR_ONLY } from "@agent-harness/app/features/chat/ComposerCompact";
 
 // The collapse of the composer footer is pure CSS (container queries on `@container/chat`): what is testable here is the class each tier writes and the row that never wraps. Layout itself was measured in a browser (docs/APP.md).
 describe("the compact composer footer", () => {
@@ -34,8 +34,13 @@ describe("the compact composer footer", () => {
     expect(FOOTER_START).toContain("overflow-hidden");
   });
 
-  test("whole chips leave the left group only under 26rem, and the sub-agents chip is never one of them", () => {
-    expect(CHIP_HIDDEN).toEqual({ folders: "@max-[26rem]/chat:hidden", taskFolder: "@max-[22rem]/chat:hidden", meter: "@max-[20rem]/chat:hidden" });
+  test("only the folders chip leaves the left group, under 26rem: the task folder and sub-agents chips are never hidden", () => {
+    expect(CHIP_HIDDEN).toEqual({ folders: "@max-[26rem]/chat:hidden" });
+  });
+
+  test("the context ring leaves the row under 22rem but is never display:none, so the open_context card keeps its anchor", () => {
+    expect(METER_COMPACT).toContain("@max-[22rem]/chat:sr-only");
+    expect(METER_COMPACT).not.toContain("hidden");
   });
 
   test("the row never wraps", () => {

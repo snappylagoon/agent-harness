@@ -335,6 +335,10 @@
     "message": "Queue (Enter)",
     "comment": "Composer action tooltip."
   },
+  "app.composer.removeAttachment": {
+    "message": "Remove attachment {name}",
+    "comment": "Accessible name of the round remove button on an image preview; name is an unchanged filename."
+  },
   "app.composer.removeFile": {
     "message": "Remove {name}",
     "comment": "Attachment action accessible name; name is an unchanged filename."

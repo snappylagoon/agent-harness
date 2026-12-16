@@ -29,6 +29,8 @@ import { usePane } from "../layout/PaneContext";
 import { DictationButton } from "../dictation/DictationButton";
 import { useDictation } from "../dictation/useDictation";
 import { FOOTER_END, FOOTER_ROW, FOOTER_START } from "./ComposerCompact";
+import { AttachmentThumbnail, useAttachmentUrls } from "./AttachmentPreview";
+import { PreviewShape, previewEntries } from "./AttachmentPreviewState";
 import { ContextMeter } from "./ContextMeter";
 import { FolderPathNotices } from "./FolderPathNotices";
 import { FoldersChip } from "./FoldersChip";
@@ -127,6 +129,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     const files = (typeof next === "function" ? next(current.files.map((file) => ({ id: fileKey(file), file }))) : next).map((chip) => chip.file);
     writeBox(boxId, { ...current, files });
   };
+  const imageUrls = useAttachmentUrls(chips);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   // folder paths in what is pasted or sent are given to the model's file tools, with a notice and an undo (FolderPaths.ts)
   const folderPaths = useFolderPaths();
@@ -462,8 +465,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       >
         {chips.length === 0 ? null : (
           <InputGroupAddon align="block-start">
-            <AttachmentGroup aria-label={engine.t("app.composer.files")}>
-              {chips.map((chip) => (
+            <AttachmentGroup aria-label={engine.t("app.composer.files")} className="items-center pr-2 pt-2.5">
+              {previewEntries(chips).map(({ item: chip, index, shape }) => shape === PreviewShape.Thumbnail && imageUrls.has(chip.id) ? (
+                <AttachmentThumbnail key={chip.id} name={chip.file.name} url={imageUrls.get(chip.id)!} index={index} onRemove={() => setChips((current) => current.filter((other) => other.id !== chip.id))} />
+              ) : (
                 <Attachment key={chip.id} size="sm" data-file={chip.file.name}>
                   <AttachmentMedia>
                     <FileIcon />

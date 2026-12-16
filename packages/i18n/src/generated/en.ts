@@ -325,6 +325,12 @@ export const messages: Messages = {
   "app.composer.queueTip": [
     "Queue (Enter)"
   ],
+  "app.composer.removeAttachment": [
+    "Remove attachment ",
+    [
+      "name"
+    ]
+  ],
   "app.composer.removeFile": [
     "Remove ",
     [

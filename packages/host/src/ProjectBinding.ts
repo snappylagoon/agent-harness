@@ -6,7 +6,9 @@ import type { AiTurnNote, TaskCheckout, ToolCallContext, WorkspaceFolder } from 
 import { ProjectRepoKind } from "@agent-harness/core";
 import type { AgentTerminalPort, AiCaller, ProjectKind } from "@agent-harness/core";
 import { NoteName } from "./NoteName";
+import { SessionState } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, Session } from "@agent-harness/sessions";
+import { mustRefuseWrite, taskFolderWriter } from "./TaskFolderWriter";
 
 /**
  * The binding of a session to a project, as the file tools and the model see it (docs/AGENT_SESSIONS.md, "A session in a project").
@@ -45,6 +47,8 @@ export type SessionBinding = {
   readonly folder: string;
   readonly workspace: string | null;
   readonly repos: readonly BoundRepo[];
+  /** The session that may write in the task folder (see `TaskFolderWriter.ts`); null or absent when the session is not in a task folder. */
+  readonly writer?: string | null;
 };
 
 /** The branch a linked worktree is on, read from its files (no git needed); null when it cannot be read or HEAD is detached. */
@@ -65,6 +69,21 @@ export function worktreeBranch(worktree: string): string | null {
   }
 }
 
+/** The writer of task folder `workspace` of the project: the earliest bound session that is not closed. */
+async function writerOf(uow: ISessionUnitOfWork, projectId: string, workspace: string): Promise<string | null> {
+  const candidates = [];
+  for (const one of await uow.sessionProjects.listByProject(projectId)) {
+    if (one.workspace !== workspace) {
+      continue;
+    }
+    const other = await uow.sessions.get(one.sessionId);
+    if (other !== null) {
+      candidates.push({ sessionId: other.id, createdAt: other.createdAt, closed: other.state === SessionState.Closed });
+    }
+  }
+  return taskFolderWriter(candidates);
+}
+
 /** The binding of `session` read from the database, or null when it is bound to none (or its project is gone). */
 export async function loadBinding(uow: ISessionUnitOfWork, session: Session): Promise<SessionBinding | null> {
   const bound = await uow.sessionProjects.get(session.id);
@@ -77,12 +96,14 @@ export async function loadBinding(uow: ISessionUnitOfWork, session: Session): Pr
   }
   const repos = await uow.projects.listRepos(project.id);
   const folder = projectFolder({ projectRoot: project.rootPath, workspace: bound.workspace });
+  const writer = bound.workspace === null ? null : await writerOf(uow, project.id, bound.workspace);
   return {
     projectId: project.id,
     name: project.name,
     kind: project.kind,
     folder,
     workspace: bound.workspace,
+    writer,
     // the project has no access setting yet: a write in a repo asks first
     repos: repos.map((repo) => {
       // in a task folder the repo is worked on where the folder holds it: its worktree (on the task's own branch), not the linked checkout
@@ -170,6 +191,13 @@ export class ProjectBindings {
     const repos = (this.bindings.get(context.sessionId)?.repos ?? []).map((repo) => ({ path: repo.path, access: repo.access }));
     // reference folders: read; a write there asks first, never full
     return [...repos, ...(this.references.get(context.sessionId) ?? []).map((path) => ({ path, access: WorkspaceAccess.Ask }))];
+  };
+
+  /** The `sessionWriteRefusal` hook: the writer's session id when this session is in a task folder and is not its writer; else null. */
+  readonly writeRefusalOf = (context: ToolCallContext): string | null => {
+    const id = context.sessionId;
+    const writer = id === null ? null : (this.bindings.get(id)?.writer ?? null);
+    return id !== null && mustRefuseWrite(id, writer) ? writer : null;
   };
 
   /** The `sessionCheckouts` hook: the git repos of a session in a task folder, each with its linked checkout and its worktree (`bash` refuses the checkout). */

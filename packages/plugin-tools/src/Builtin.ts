@@ -44,6 +44,8 @@ export interface IBuiltinToolsOptions {
    * `workdir` in a linked checkout of one of them. Set programmatically by the host, not from yaml.
    */
   readonly sessionCheckouts?: (context: ToolCallContext) => readonly TaskCheckout[];
+  /** The one-writer hook: the writer session id when the call's session must not write in its task folder, else null. Set programmatically by the host. */
+  readonly sessionWriteRefusal?: (context: ToolCallContext) => string | null;
   /** The folder that keeps the whole output of a `bash` command whose output was cut (`<spillDir>/<session>/`). Set by the host (`toolOutputDir`). */
   readonly spillDir?: string;
   /**
@@ -99,6 +101,7 @@ export default definePlugin<IBuiltinToolsOptions>({
       ...(withFolders ? { folders: foldersOf } : {}),
       ...(shell === null ? {} : { shell }),
       ...(options.sessionCheckouts === undefined ? {} : { checkouts: options.sessionCheckouts }),
+      ...(options.sessionWriteRefusal === undefined ? {} : { writeRefusal: options.sessionWriteRefusal }),
       ...(options.spillDir === undefined ? {} : { spillDir: options.spillDir }),
       ...(options.terminals === undefined ? {} : { terminals: options.terminals }),
       ...(options.tools === undefined ? {} : { tools: options.tools }),

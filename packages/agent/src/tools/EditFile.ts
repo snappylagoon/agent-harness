@@ -1,3 +1,4 @@
+import type { WriteGate } from "./WriterGate";
 import { chmodSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 
@@ -125,7 +126,7 @@ export function replaceFile(temporary: string, target: string, text: string, ops
   }
 }
 
-export function registerEditFile(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace): void {
+export function registerEditFile(runtime: LocalRuntime, workspaceOf: (context: AiToolContext) => Workspace, gate: WriteGate = () => undefined): void {
   runtime.tool({
     name: BuiltinTool.EditFile,
     description:
@@ -140,6 +141,7 @@ export function registerEditFile(runtime: LocalRuntime, workspaceOf: (context: A
     }),
     access: AiToolAccess.Delete,
     run: ({ path, old_text: oldRaw, new_text: newRaw, replace_all: replaceAll }, context) => {
+      gate(context);
       const workspace = workspaceOf(context);
       const file = workspace.inside(path);
       let stat;

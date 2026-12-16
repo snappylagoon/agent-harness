@@ -127,6 +127,7 @@ export const REASONING_PATH = "agent.generation.text.reasoning";
 export const AUTO_APPROVE_PATH = "agent.approvals.autoApprove";
 export const ON_DENY_PATH = "agent.approvals.onDeny";
 export const MAX_CONCURRENT_PATH = "agent.tools.maxConcurrent";
+export const BROWSER_PROFILE_PATH = "agent.browser.profile";
 export const MAX_ATTEMPTS_PATH = "agent.tools.maxAttempts";
 
 export const AUTO_APPROVE_CHOICES: readonly { readonly value: string; readonly label: string }[] = [

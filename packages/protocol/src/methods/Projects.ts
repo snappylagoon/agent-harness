@@ -243,7 +243,7 @@ export const projects = methodsOf([
     method: "projects.workspaces.create",
     transport: "rest",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces`, status: 200 },
-    summary: "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made",
+    summary: "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made. A new worktree gets the files listed in the repo's .worktreeinclude and the shared directories; what could not be done comes back as warnings per repo",
     params: z.strictObject({
       project_id: projectId,
       name: workspaceName,
@@ -253,6 +253,7 @@ export const projects = methodsOf([
       include_folders: z.boolean().optional().meta({ description: "Link the folder repos too; default true" }),
       parent: LineageRef.optional().meta({ description: "What made this folder (a task folder or a session); with it, one lineage row is written" }),
       origin: z.enum(LINEAGE_ORIGINS).optional().meta({ description: "How the folder came to be, for the lineage row; default manual" }),
+      shared_directories: z.array(str).optional().meta({ description: "Existing gitignored folders of each repo, linked into each worktree this call made: a junction on Windows, a symlink elsewhere" }),
       setup: str.optional().meta({ description: "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)" }),
     }),
     result: WorkspaceCreated,

@@ -52768,7 +52768,7 @@
     "/api/v1/harness/projects/{project_id}/workspaces": {
       "post": {
         "operationId": "projects_workspaces_create",
-        "summary": "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made",
+        "summary": "Make a task folder: one git worktree per git repo on a branch of the task's name, and a link to each folder repo; only what is missing is made. A new worktree gets the files listed in the repo's .worktreeinclude and the shared directories; what could not be done comes back as warnings per repo",
         "tags": [
           "projects"
         ],
@@ -52836,6 +52836,13 @@
                       "cli",
                       "manual"
                     ]
+                  },
+                  "shared_directories": {
+                    "description": "Existing gitignored folders of each repo, linked into each worktree this call made: a junction on Windows, a symlink elsewhere",
+                    "type": "array",
+                    "items": {
+                      "type": "string"
+                    }
                   },
                   "setup": {
                     "description": "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)",
@@ -68756,6 +68763,13 @@
               "refused"
             ],
             "description": "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)"
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What the .worktreeinclude copy and the shared directory links could not do (a refused line, a missing folder, a failed link). They never fail the create"
           }
         },
         "required": [
@@ -68766,7 +68780,8 @@
           "mode",
           "created",
           "base",
-          "hook"
+          "hook",
+          "warnings"
         ],
         "additionalProperties": false
       },

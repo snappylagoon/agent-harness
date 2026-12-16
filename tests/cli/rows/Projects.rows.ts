@@ -7,7 +7,7 @@ const sharedFolder = { path: "/work/api", projects: [{ id: "prj_1", name: "Shop"
 const detail = { ...project, repos: [repo] };
 const SHOWN = ["Shop", "shop", "coding", "api", "main"];
 
-const made = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", mode: "worktree", created: true, hook: "none" }] };
+const made = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", mode: "worktree", created: true, hook: "none", warnings: [] }] };
 const lineageRow = { id: "l1", projectId: "p1", parent: { kind: "session", id: "s1" }, child: { kind: "task_folder", id: "p1/fix-login" }, origin: "cli", createdBy: "ann", createdAt: "2026-12-16T10:00:00.000Z" };
 const listed = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", dirty: true, unmerged: false }], dirty: true, unmerged: false, sessions: [], phase: "ready" };
 

@@ -98,12 +98,6 @@ export interface IStorage extends AsyncDisposable {
    * `rollback`). Each call returns a distinct owner. Where `concurrentUnits` is false units lease one shared connection until settlement.
    */
   unitOfWork(): Promise<ISessionUnitOfWork>;
-  /**
-   * Optional: tell `onWake` when another connection appended events (PostgreSQL LISTEN/NOTIFY). Resolves once listening, rejects
-   * when the database cannot listen (the caller polls instead); `onState(false)` says the listener is down and being replaced,
-   * `onState(true)` that it is up again (after a wake that catches up). The result stops listening.
-   */
-  eventWake?(onWake: () => void, onState?: (listening: boolean) => void): Promise<() => void>;
   close(): Promise<void>;
 }
 

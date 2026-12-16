@@ -29,8 +29,6 @@ export const ENTITY_SCHEMAS = ENTITIES as EntitySchema<any>[];
 export type MikroHooks = {
   /** Make the missing tables (the default is the SQLite family's catalogue read plus `schema.create`/`update`). */
   readonly createSchema?: (mikro: MikroORM, options: StorageOptions) => Promise<void>;
-  /** The driver's event wake-up listener (`IStorage.eventWake`). */
-  readonly eventWake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
 };
 
 export class MikroStorage implements IStorage {
@@ -39,9 +37,6 @@ export class MikroStorage implements IStorage {
   private readonly connectionTransactions = new ConnectionTransactions();
 
   private readonly dialect: Dialect;
-
-  /** Set when the driver can listen for appended events. */
-  readonly eventWake?: (onWake: () => void, onState?: (listening: boolean) => void) => Promise<() => void>;
 
   constructor(
     readonly database: string,
@@ -52,9 +47,6 @@ export class MikroStorage implements IStorage {
     private readonly hooks: MikroHooks = {},
   ) {
     this.dialect = database === "postgres" ? "postgres" : "sqlite";
-    if (hooks.eventWake !== undefined) {
-      this.eventWake = hooks.eventWake;
-    }
     if (options.vectorIndex === "pgvector" && this.dialect !== "postgres") {
       throw new Error(`the pgvector index needs PostgreSQL; this store is ${database}`);
     }

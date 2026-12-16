@@ -41,6 +41,10 @@ describe("a valid file", () => {
     expect([definition.delegates, definition.deny_commands, definition.shell_profile]).toEqual([["explorer", "writer"], ["git push*"], "read_only"]);
   });
 
+  test("browser_profile is trimmed and kept", () => {
+    expect(parsed(`${MINIMAL}browser_profile: "  Work sites  "\n`).definition.browser_profile).toBe("Work sites");
+  });
+
   test("instructionsFile alone is valid", () => {
     expect(parsed("version: 1\nagent: a\ndescription: d\ninstructionsFile: ./a.md\n").definition.instructionsFile).toBe("./a.md");
   });
@@ -59,6 +63,8 @@ describe("an invalid file names the path", () => {
     ["a delegate named twice", `${MINIMAL}delegates: [a, a]\n`, "delegates"],
     ["an empty command rule", `${MINIMAL}deny_commands: [""]\n`, "deny_commands[0]"],
     ["a multi-line command rule", `${MINIMAL}deny_commands: ["rm\\nls"]\n`, "deny_commands[0]"],
+    ["an empty browser profile", `${MINIMAL}browser_profile: "  "\n`, "browser_profile"],
+    ["a browser profile over 80 characters", `${MINIMAL}browser_profile: ${"x".repeat(81)}\n`, "browser_profile"],
     ["a shell profile that writes", `${MINIMAL}shell_profile: write\n`, "shell_profile"],
     ["a null limit (no limit would widen)", `${MINIMAL}limits: { maxSteps: null }\n`, "limits.maxSteps"],
   ])("%s", (_name, text, path) => {
@@ -115,6 +121,7 @@ describe("the revision", () => {
     ["the instructions", RICH.replace("each problem", "every problem")],
     ["a limit", RICH.replace("maxSteps: 5", "maxSteps: 6")],
     ["a server", RICH.replace("[github, docs]", "[github]")],
+    ["a browser profile", `${RICH}browser_profile: Work\n`],
   ])("changes with %s", (_name, text) => {
     expect(parsed(text).revision).not.toBe(parsed(RICH).revision);
   });

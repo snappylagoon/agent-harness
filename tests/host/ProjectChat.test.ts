@@ -201,7 +201,7 @@ describe("a delegate's task_folder", () => {
   test.each([
     ["a project chat", true, "optional"],
     ["a chat that need not give an issue", false, undefined],
-  ])("%s: the catalog delegates take it only when the flag is set", async (_name, issueRequired, expected) => {
+  ] as const)("%s: the catalog delegates take it only when the flag is set", async (_name, issueRequired, expected) => {
     const host = await open();
     const lead = { id: "orchestrator", delegates: ["builder"] };
     const made = catalogDelegates(host.kernel.root, {} as never, new Set(), lead, undefined, issueRequired);

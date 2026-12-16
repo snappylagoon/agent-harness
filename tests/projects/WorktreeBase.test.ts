@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { addWorktree, BaseMissingError, resolveBase, runGit } from "@agent-harness/plugin-projects";
+import type { WorktreeBaseSource } from "@agent-harness/plugin-projects";
 
 const temp: string[] = [];
 const scratch = (): string => {
@@ -40,7 +41,7 @@ function repoWithDev(): string {
 const configBase = (repo: string, branch: string): string => runGit(["config", "--get", `branch.${branch}.base`], repo);
 
 describe("resolveBase", () => {
-  const cases: readonly [string, string | undefined, string | null | undefined, string, string][] = [
+  const cases: readonly [string, string | undefined, string | null | undefined, string, WorktreeBaseSource][] = [
     ["explicit wins over default", "dev", "main", "dev", "explicit"],
     ["default used without explicit", undefined, "dev", "dev", "default"],
     ["head when no default", undefined, undefined, "HEAD", "head"],

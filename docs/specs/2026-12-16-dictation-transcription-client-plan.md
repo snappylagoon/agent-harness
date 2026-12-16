@@ -100,3 +100,28 @@ New, small: the **destination** of dictation, derived from `dictation.model` and
 ## Out of scope
 
 Larger models (Parakeet, Whisper turbo), streaming transcription kinds, a supervisor for external engine servers, diarization, an operation that uses transcription, Windows arm64 local engine.
+
+## Spike t2: bundled engine and the compiled sidecar
+
+Status: measured on Windows x64 (Bun 1.4.5, `transcribe-cpp` 0.6.0, koffi 3.5.0, 16 Dec 2026). macOS and Linux are inferred (same Bun behaviour, not run).
+
+Question: can a child process started by the compiled sidecar load the native engine files from a resource folder? Setup: `scripts/PackageEngine.ts` wrote a node_modules-shaped tree (`transcribe-cpp`, `koffi`, `@koromix/koffi-win32-x64`, `@transcribe-cpp/win32-x64-cpu-vulkan`); a probe script ran `initialize({ backend: "cpu" })`.
+
+| Launch | Result |
+|---|---|
+| (a) system Bun, cwd = engine folder | works |
+| (b) Bun runtime copied into the folder (`runtime/bun.exe`, as the managed build ships), cwd = engine folder | works |
+| (b2) same runtime, cwd = any other folder, script inside the folder | works |
+| (c) a `bun build --compile` binary that spawns `[bun.exe, probe.mjs]` with `cwd` = engine folder | works |
+| (c2) the compiled binary re-entering itself as Bun (`BUN_BE_BUN=1 <binary> probe.mjs`, cwd = engine folder) | works |
+| worker file outside the folder, `[bun.exe, elsewhere.mjs]` with cwd = engine folder | works (Bun also resolves bare imports from the cwd) |
+| (d) the compiled binary importing the engine in its own process from the external folder | works (not used: the child isolation measured in the d0 spike stays) |
+
+Finding: the compiled sidecar embeds JavaScript only, so the engine stays OUTSIDE the binary as plain files, and the child is a separate Bun process. The prebuilt fallbacks of the Risks list (system Bun, runtime download) are not needed.
+
+Final convention (B and C read this):
+
+- **Folder:** `<resources>/speech-engine/<platform>-<arch>/`, written by `scripts/PackageEngine.ts`. It holds `node_modules/{transcribe-cpp,koffi,@koromix/koffi-<os>-<arch>,@transcribe-cpp/<target>}` and `worker.js` (the bundled `EngineWorker.ts`; `transcribe-cpp` and `koffi` stay external). `<resources>` is `src-tauri/resources` in a build, the Tauri resource directory (`.../resources`) when installed, and the managed version directory on Windows (`resources/managed/<digest>/speech-engine/win32-x64`). Windows arm64 has no folder: the driver reports unavailable.
+- **Finding the folder (driver):** the `engineDir` driver option; else the env var `AGENT_HARNESS_ENGINE_DIR` (the shell or outer sets it to the folder); else, for the Windows managed runtime, `../speech-engine/<platform>-<arch>` relative to `runtime/bun.exe`; else (development) `node_modules` found from `process.cwd()` and the worker source file.
+- **Launch:** command `[bun, <folder>/worker.js]`, cwd = the folder, env = a minimal one (PATH only; nothing secret). `bun` is `process.execPath` when it is a Bun runtime (the managed `runtime/bun.exe`, or Bun in development). In a compiled sidecar `process.execPath` is the sidecar itself: the command is then `[process.execPath, <folder>/worker.js]` with `BUN_BE_BUN=1` in the child's env, so no second runtime ships. Without `engineDir` in development the command stays `[process.execPath, EngineWorker.ts]`.
+- **Open points, outside this step:** the Rust outer for the Windows managed build does not yet export `AGENT_HARNESS_ENGINE_DIR` or verify the engine files (the TypeScript preparation hashes them and folds them into the version digest, and the runtime-relative lookup above needs no env); the Visual C++ 2015-2022 runtime 14.40 or newer is a prerequisite on Windows (documented in `docs/COMPILED_BUILD.md`).

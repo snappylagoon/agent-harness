@@ -1,10 +1,11 @@
 /** Fixed Windows local installation; complete script closures, never Bun --compile or arbitrary entries. */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve, sep } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { join, relative, resolve, sep } from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { devAwsEnv, modelSource } from "./ModelSource";
 import { gitBuildId } from "../../agent-harness-api/src/Version";
+import { packageEngine } from "../../../scripts/PackageEngine";
 
 const root = resolve(import.meta.dir, "../../.."), native = join(root, "apps/agent-harness-app/src-tauri");
 if (process.platform !== "win32" || process.arch !== "x64" || process.argv.length !== 2) throw new Error("managed_desktop_preparation_refused");
@@ -34,6 +35,12 @@ for (const name of ["model_labs.yaml", "model_providers.yaml"] as const) copyFil
 copyFileSync(join(root, "config", "system_prompt.md"), join(stage, "engine", "system_prompt.md"));
 progress("copy measured Bun runtime");
 mkdirSync(join(stage, "runtime")); copyFileSync(process.execPath, join(stage, "runtime/bun.exe"));
+// The speech engine (docs/COMPILED_BUILD.md): a node_modules-shaped tree beside the runtime, in the version directory the Tauri mapping already bundles. Every file is
+// hashed below; the content digest covers them, so a changed engine makes a new version directory. The descriptor shape is unchanged.
+progress("package speech engine");
+const engineFolder = await packageEngine(root, stage);
+const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ? walk(join(dir, entry.name)) : [join(dir, entry.name)]);
+const speechFiles = engineFolder === null ? [] : walk(join(stage, "speech-engine")).map(file => asset(relative(stage, file))).sort((a, b) => a.path.localeCompare(b.path));
 await run("compile native owner", join(homedir(), ".cargo/bin/rustc.exe"), ["--edition", "2021", "-O", join(root, "scripts/selfedit/PromotionLease.rs"), "-o", join(stage, "owner.exe")]);
 const closure = (role: "driver" | "engine") => {
   const value = JSON.parse(readFileSync(join(stage, role, `${role}.js.manifest.json`), "utf8"));
@@ -68,12 +75,12 @@ const normalOuter=asset("normal-outer.exe");
 writeFileSync(join(stage,"normal-engine.json"),JSON.stringify({version:1,kind:"normal_desktop_engine",buildId:engine.buildId,outer:normalOuter,runtime,entry:engine.entry,assets:engineAssets,references}),{flag:"wx"});
 const normal={outer:normalOuter,manifest:asset("normal-engine.json"),references:referenceWire};
 const content = { version: 1, tier: "trusted_bun_script", buildId: engine.buildId, helper, runtime, driver, engine, normal };
-const version = createHash("sha256").update(JSON.stringify(content)).digest("hex");
+const version = createHash("sha256").update(JSON.stringify(content)).update(JSON.stringify(speechFiles)).digest("hex");
 const versionRoot = join(resources, version);
 // Reusing a prior version never overwrites it; a different content identity gets a new directory.
 if (existsSync(versionRoot)) {
   const files = [content.helper, content.runtime, normal.outer,normal.manifest,...[driver,engine].flatMap(value => [value.entry,...value.assets.map(item=>({...item,path:join(value===driver?"driver":"engine",item.path)}))])];
-  for (const file of files) if(hash(join(versionRoot,file.path))!==file.digest)throw new Error("managed_existing_version_refused");
+  for (const file of [...files, ...speechFiles]) if(hash(join(versionRoot,file.path))!==file.digest)throw new Error("managed_existing_version_refused");
   if (!resolve(stage).startsWith(`${resolve(resources)}${sep}`) || !stage.includes("stage-")) throw new Error("managed_stage_cleanup_refused");
   rmSync(stage,{recursive:true});
 } else renameSync(stage, versionRoot);

@@ -43,7 +43,16 @@
     "@agent-harness/sessions": "workspace:*",
     "@agent-harness/storage": "workspace:*",
     "@agent-harness/webhooks": "workspace:*",
-    "@xterm/headless": "6.0.0"
+    "@xterm/headless": "6.0.0",
+    "koffi": "3.5.0",
+    "transcribe-cpp": "0.6.0"
+  },
+  "optionalDependencies": {
+    "@transcribe-cpp/darwin-arm64-metal": "0.6.0",
+    "@transcribe-cpp/darwin-x64-cpu": "0.6.0",
+    "@transcribe-cpp/linux-arm64-cpu-vulkan": "0.6.0",
+    "@transcribe-cpp/linux-x64-cpu-vulkan": "0.6.0",
+    "@transcribe-cpp/win32-x64-cpu-vulkan": "0.6.0"
   },
   "devDependencies": {
     "@types/bun": "^1.4.5",

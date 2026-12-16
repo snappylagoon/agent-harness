@@ -32,11 +32,17 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | turn changes | `turn_changes.recorded` (the end-of-turn snapshot is taken; `session_id`, `turn_id`, `files`), `turn_changes.undone` (the audit record of an undo; `session_id`, `turn_id`, `after`, `files`, `caller`) |
 | jobs and delegates | `job.started`, `job.finished`, `job.failed`, `delegate.started`, `delegate.finished` |
 | approvals | `approval.asked`, `approval.settled` |
+| approval claims | `approval.claimed`, `approval.released` |
+| issues | `issue.created`, `issue.updated`, `issue.commented`, `issue.assigned` |
+| project people | `project.people_changed` |
+| turn queue and steer | `turn.cancel_requested`, `turn.steered`, `turn_queue.changed` |
 | memory | `memory.changed` |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
 | plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled` |
 | notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
+
+The issue, project people, turn queue and steer, and approval claim types are reserved by the constants; nothing publishes them yet, later work items do. `emitEvent(unit, type, subject, data, options?)` takes `options.tenant` (the provenance tenant; the session is then not read) and `options.actor` (`{ id, kind }`, written as `actor_id` and `actor_kind` in `data`, never otherwise); `EventActorKind` is `person`, `agent` or `system`.
 
 `data` carries ids and small state only: never message text, tool output or a secret. A subscriber that needs the content reads it by id.
 
@@ -97,7 +103,17 @@ A subscriber holds a cursor, not a queue: it is woken on publish and reads at it
 - Consumers: `bus.consumer(name, filter, handler, options)` keeps the offset in `event_consumers` and runs under a lease. A process takes the lease with a compare-and-set on the store clock (`leaseMs`, default 30 s), renews it every `renewMs` (default 10 s), advances the offset only while it is still the owner, and stops delivering when a renew or an advance reports the lease lost. A process that does not hold the lease retries every `renewMs`, so it takes over after the holder dies and resumes from `last_seq` (the event the old holder was handling may repeat). `stop()` and `close()` release the lease. Retry with backoff and dead letters (rows of `event_dead_letters`) are those of `runConsumer`; a `ConsumerStore` that offers `acquire`, `renew` and `release` (and a `saveOffset` that resolves false when the lease is lost) gets the same behaviour.
 - A shared unit (SQLite and libSQL have one connection per process) is committed after a bus read only when no other work of it is pending.
 
-Tests: `tests/event-bus/StoredBus.test.ts` runs `busContract` on it (libSQL by default, `STORAGE_URL=sqlite:` or a PostgreSQL URL for the others) and `StoredBusProcess.test.ts` publishes from a second process (`ProcessPublisher.ts`).
+Tests: `tests/event-bus/StoredBus.test.ts` runs `busContract` on it (libSQL by default, `STORAGE_URL=sqlite:` or a PostgreSQL URL for the others) and `StoredBusProcess.test.ts` publishes from a second process (`ProcessPublisher.ts`, also on PostgreSQL through the schema argument).
+
+### Wake-up of other processes: LISTEN/NOTIFY (PostgreSQL)
+
+On PostgreSQL `createStoredBus` passes the storage's `eventWake` to `StoredBusOptions.wake`. Every `append` runs `pg_notify('ah_events' or 'ah_events_<schema>', seq)` in its own transaction, so the notification is delivered at commit and never when the unit rolls back. One dedicated connection per bus listens on that channel and each notification wakes the readers, which re-read the log (the payload is not used and the hole wait above is untouched). A subscriber of another process is therefore woken in milliseconds. While the listener is healthy the head poll is only a safety net every `max(pollMs, 15 s)`. If the connection dies it is replaced with a growing delay, LISTEN is issued again and one wake follows to catch up; meanwhile the poll returns to `pollMs`. If the listener cannot start, a warning is logged once and the bus polls every `pollMs`. A pooler in transaction mode (PgBouncer) cannot keep a LISTEN and silently drops the notifications: point the store at the database directly or in session mode, otherwise delivery falls back to the safety poll. SQLite and libSQL have no listener and keep the `pollMs` poll (default 1 s). Tests: `tests/event-bus/StoredBusListen.test.ts`.
+
+### Ordering and delivery guarantees
+
+- Delivery is at least once: a subscriber or durable consumer may see an event again after a reconnect, a crash between the handler and the offset save, or a lease takeover. Handlers de-duplicate by event `id`.
+- Each reader sees events in `seq` order. `seq` is the order of the numbers given, which on PostgreSQL is not always the commit order: a transaction that appended `seq` n can commit after one that appended n + 1.
+- Holes are tolerated for 3 s. When a page has a gap in the seq numbers and the event after the gap is younger than `holeWaitMs` (option of `StoredBusOptions`, default `HOLE_WAIT_MS` = 3000), the reader delivers only the events before the gap, keeps its cursor before it (`read` returns a `head` that stops there) and reads again on the next wake or after 100 ms. If the late transaction commits, its event is delivered in order; once the event after the gap is older than the wait, the gap is a rolled-back seq and the cursor passes it. A rollback with later committed events therefore delays readers by up to `holeWaitMs`; a gap at the end of the log cannot be seen, and the late commit is then read normally. No column or lock is added (tests: `tests/event-bus/StoredBusOrder.test.ts`).
 
 ## Publishing
 

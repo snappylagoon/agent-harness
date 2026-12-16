@@ -160,6 +160,7 @@ export const CASES: readonly Case[] = [
   // no such project: the binding, the host method and the code are on that path (tests/host/FilesTree.test.ts proves the rest)
   { method: "files.tree", params: () => ({ project_id: "none" }), error: "project_not_found" },
   { method: "files.view", params: () => ({ project_id: "none", path: "/none/a.txt" }), error: "project_not_found" },
+  { method: "files.find", params: () => ({ project_id: "none", query: "a" }), error: "project_not_found" },
   // the world keeps no snapshots (no `snapshotsDir`): the list answers `{ off }`, and the others are refused at their first check, the session (tests/host/TurnChanges.test.ts proves the rest)
   { method: "sessions.turn_changes.list", params: sid },
   { method: "sessions.turn_changes.diff", params: () => ({ sessionId: FAKE, turnId: FAKE }), error: "session_not_found" },

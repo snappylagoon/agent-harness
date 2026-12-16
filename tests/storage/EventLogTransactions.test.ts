@@ -77,7 +77,7 @@ test("aborting a settlement wait removes its abort listener and leaves writer ow
   const stop = new AbortController();
   let removed = 0;
   const remove = stop.signal.removeEventListener.bind(stop.signal);
-  stop.signal.removeEventListener = (...args) => { removed++; remove(...args); };
+  stop.signal.removeEventListener = (...args: Parameters<typeof remove>) => { removed++; remove(...args); };
   let ran = false;
   const pending = unit.withSettledEventLog(async () => { ran = true; }, stop.signal);
   const outcome = pending.then(() => null, (error: unknown) => error);

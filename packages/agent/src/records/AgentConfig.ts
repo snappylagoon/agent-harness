@@ -278,6 +278,8 @@ export const AiAgentConfigSchema = z
       routing: AiRoutingSettingsSchema.optional(),
       tools: AiToolSettingsSchema.optional(),
       wait: AiWaitSettingsSchema.optional(),
+      /** The browser access profile this layer names (docs/BROWSER_PROFILES.md); layers add theirs, none removes another's. */
+      browser: z.strictObject({ profile: z.string().min(1).max(80).optional() }).readonly().optional(),
     }),
   )
   .readonly();
@@ -294,6 +296,7 @@ export const AGENT_CONFIG_MERGE_RULES: MergeRules = {
     routing: {},
     tools: {},
     wait: {},
+    browser: {},
   },
 };
 

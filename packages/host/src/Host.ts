@@ -302,6 +302,8 @@ import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
 import { editMemory, getMemory, importMemories, listMemory, memoryMembers, readMemory, removeMemory, searchMemory } from "./methods/Memory";
 import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
 import { createLabel, deleteLabel, listLabels, updateLabel } from "./methods/MemoryLabels";
+import { browserProfilesApplier, deleteBrowserProfile, getBrowserProfile, listBrowserProfiles, putBrowserProfile, sessionBrowserRestriction } from "./methods/BrowserProfiles";
+import type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
 import { deleteToolGroup, listToolGroups, putToolGroup } from "./methods/ToolGroups";
 import type { PutToolGroupInput, ToolGroupListed } from "./methods/ToolGroups";
 import type { CreateLabelInput, DeleteLabelInput, ListLabelsInput, UpdateLabelInput } from "./methods/MemoryLabels";
@@ -1094,6 +1096,14 @@ export interface IHost {
   putToolGroup(input: PutToolGroupInput): Promise<{ readonly group: ToolGroupListed }>;
   /** `tool_groups.delete`: remove a custom group; `tool_group_not_found` when there is none. */
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }>;
+  /** `browser_profiles.list`: the browser access profiles, by name (docs/BROWSER_PROFILES.md). */
+  listBrowserProfiles(): Promise<{ readonly items: readonly BrowserProfileView[] }>;
+  /** `browser_profiles.get`: one profile by id, or by name; `browser_profile_not_found` when there is none. */
+  getBrowserProfile(idOrName: string): Promise<{ readonly profile: BrowserProfileView }>;
+  /** `browser_profiles.put`: create or replace a profile and record its version; `browser_profile_name_taken`, `browser_profile_invalid_pattern`. */
+  putBrowserProfile(input: PutBrowserProfileInput): Promise<{ readonly profile: BrowserProfileView }>;
+  /** `browser_profiles.delete`: record a tombstone, then remove the profile; `browser_profile_not_found` when there is none. */
+  deleteBrowserProfile(profileId: string, caller?: AiCaller): Promise<{ readonly removed: boolean }>;
   /** The plugins rows: what they are, never their options. */
   listPlugins(): { readonly items: readonly PluginListed[] };
   /** What plugins and `config/ui/` put in the app's slots, for a caller that holds these scopes (default: all). Docs: specs/UI_SLOTS.md. */
@@ -1236,7 +1246,12 @@ export function registryAgentSource(
         { onSkip: onNoteSkipped },
       );
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
-      const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools);
+      // the profiles the session's type, agent and own settings name, resolved here and handed to the tools as a trusted input (never a model argument)
+      const restriction = options.services === undefined || browser === undefined ? undefined : await options.services.run(
+        { sessionId: session.id, turnId: options.services.turnId, signal: AbortSignal.timeout(5000) },
+        (env) => sessionBrowserRestriction(env, session, (name, error) => onNoteSkipped?.(`browser_profile:${name}`, error)),
+      ).then((resolved) => resolved.restriction, (error: unknown) => { onNoteSkipped?.("browser_profile", error); return undefined; });
+      const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools, restriction);
       const sources = [agent.turnTools, catalogue, visibleBrowser].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       const made = await registryAgent(root, {
@@ -1547,10 +1562,12 @@ class Host implements IHost {
       provider.register("ui_plugin", uiPluginVersionRegistration());
     }
     provider.register("skill", { applier: skillsApplier(this), hashOf: skillHashOf });
+    provider.register("browser_profile", { applier: browserProfilesApplier(this) });
     try {
       await provider.prime("prompt");
       await provider.prime("agent");
       await provider.prime("skill");
+      await provider.prime("browser_profile");
     } catch (error) {
       console.warn(`the agents' version history could not be read: ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -3085,6 +3102,22 @@ class Host implements IHost {
 
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }> {
     return deleteToolGroup(this, groupId);
+  }
+
+  listBrowserProfiles(): Promise<{ readonly items: readonly BrowserProfileView[] }> {
+    return listBrowserProfiles(this);
+  }
+
+  getBrowserProfile(idOrName: string): Promise<{ readonly profile: BrowserProfileView }> {
+    return getBrowserProfile(this, idOrName);
+  }
+
+  putBrowserProfile(input: PutBrowserProfileInput): Promise<{ readonly profile: BrowserProfileView }> {
+    return putBrowserProfile(this, input);
+  }
+
+  deleteBrowserProfile(profileId: string, caller?: AiCaller): Promise<{ readonly removed: boolean }> {
+    return deleteBrowserProfile(this, profileId, caller);
   }
 
   listPlugins(): { readonly items: readonly PluginListed[] } {

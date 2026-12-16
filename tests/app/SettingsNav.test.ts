@@ -16,7 +16,7 @@ describe("the options", () => {
     expect(offered(true).map((group) => group.title)).toEqual(["General", "Capabilities", "Extensibility", "Data", "This app"]);
     expect(offered(true).map((group) => group.options.map((option) => option.id))).toEqual([
       ["host", "types", "models"],
-      ["skills", "prompts", "tools", "mcp", "agents", "projects"],
+      ["skills", "prompts", "tools", "browser-profiles", "mcp", "agents", "projects"],
       ["plugins", "extensions"],
       ["folders", "files", "webhooks"],
       ["experimental"],

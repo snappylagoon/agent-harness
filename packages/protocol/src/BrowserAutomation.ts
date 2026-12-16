@@ -10,7 +10,7 @@ export const BrowserActionPhase = { Queued: "queued", Claimed: "claimed", Captur
 export const BrowserActionOutcome = { Completed: "completed", Refused: "refused", Uncertain: "uncertain" } as const;
 export const BrowserPageReleaseKind = { Closed: "closed", CleanupUnconfirmed: "cleanup_unconfirmed" } as const;
 export const BrowserReceiptKind = { Opened: "opened", Snapshot: "snapshot", Acted: "acted", Screenshot: "screenshot", Closed: "closed", Refused: "refused", Uncertain: "uncertain" } as const;
-export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable", Occluded: "occluded", NotStable: "not_stable", NotActionable: "not_actionable" } as const;
+export const BrowserRefusalCode = { InvalidRequest: "invalid_request", AuthorityUnavailable: "authority_unavailable", LeaseRevoked: "lease_revoked", Expired: "expired", StalePage: "stale_page", StaleSnapshot: "stale_snapshot", StaleElement: "stale_element", UnsupportedTarget: "unsupported_target", CancelledBeforeDispatch: "cancelled_before_dispatch", NativeUnavailable: "native_unavailable", CaptureUnavailable: "capture_unavailable", Occluded: "occluded", NotStable: "not_stable", NotActionable: "not_actionable", ProfileRefused: "profile_refused" } as const;
 export const BrowserUncertainCode = { MutationOutcomeUnknown: "mutation_outcome_unknown", CancelledAfterDispatch: "cancelled_after_dispatch" } as const;
 export const BrowserNavigationAuthorityKind = { ApprovedOrigins: "approved_origins", AnyPublic: "any_public", OwnedLocalFixture: "owned_local_fixture" } as const;
 /** Which automation engine drives a page: `cdp` is the existing WebView2/CDP path (the default), `in_page` the injected driver script. Set by trusted code, never by the model. */
@@ -33,10 +33,12 @@ export interface BrowserControllerIdentity { readonly tenant: string; readonly s
 export const BrowserControllerIdentityWireSchema = z.strictObject({ tenant: id, session_id: id, pane_id: id, instance_id: id, controller_instance_id: id, controller_epoch: epoch, lease_epoch: epoch, grant_id: id, expires_at: epoch });
 /** `any_public`: any public http(s) origin (never loopback, private, IP or non-http schemes), the authority of a tool call the person approved or bypassed; `approved_origins` is a person's exact list. */
 export type BrowserNavigationAuthority = { readonly kind: "approved_origins"; readonly origins: readonly string[] } | { readonly kind: "any_public" } | { readonly kind: "owned_local_fixture"; readonly fixtureGrantId: string; readonly listenerIdentity: string; readonly listenerGeneration: number; readonly origin: string; readonly expiresAt: number };
+/** The most origins one consent grant holds. */
+export const BROWSER_CONSENT_MAX_ORIGINS = 16;
 const origin = z.string().max(2048).refine(value => automationOrigin(value) === value && !value.includes("*"), "canonical public origin required");
 const localOrigin = z.string().refine(value => { try { const parsed = new URL(value); return parsed.origin === value && parsed.protocol === "http:" && parsed.hostname === "127.0.0.1" && Number(parsed.port) >= 1024 && Number(parsed.port) <= 65535; } catch { return false; } }, "exact ephemeral loopback origin required");
 export const BrowserNavigationAuthorityWireSchema = z.discriminatedUnion("kind", [
-  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(16).refine(origins => new Set(origins).size === origins.length) }),
+  z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.ApprovedOrigins), origins: z.array(origin).min(1).max(BROWSER_CONSENT_MAX_ORIGINS).refine(origins => new Set(origins).size === origins.length) }),
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.AnyPublic) }),
   z.strictObject({ kind: z.literal(BrowserNavigationAuthorityKind.OwnedLocalFixture), fixture_grant_id: id, listener_identity: id, listener_generation: epoch, origin: localOrigin, expires_at: epoch }),
 ]);
@@ -160,6 +162,62 @@ export function domainAllows(allowedDomains: readonly string[] | undefined, orig
   if (allowedDomains === undefined) return true;
   let host: string; try { host = new URL(origin).hostname.toLowerCase(); } catch { return false; }
   return allowedDomains.some(domain => domain.startsWith("*.") ? host.endsWith(domain.slice(1)) : host === domain);
+}
+/** The caps of a browser access profile (docs/BROWSER_PROFILES.md): the name and description are the host's to check, the pattern caps are `parseBrowserProfilePatterns`'s. */
+export const BROWSER_PROFILE_LIMITS = { nameChars: 80, descriptionChars: 300, patterns: 200, patternChars: 253 } as const;
+/** Why a profile pattern list is refused. */
+export const BrowserProfilePatternProblem = { Empty: "empty", TooLong: "too_long", Malformed: "malformed", TooMany: "too_many" } as const;
+export type BrowserProfilePatternProblem = (typeof BrowserProfilePatternProblem)[keyof typeof BrowserProfilePatternProblem];
+export type BrowserProfilePatternsResult =
+  | { readonly ok: true; readonly patterns: readonly string[] }
+  | { readonly ok: false; readonly problem: BrowserProfilePatternProblem; /** The entry at fault as written; empty for `too_many`. */ readonly pattern: string };
+/** Cleans a profile's pattern list: each entry trimmed and lowercased, repeats dropped (first kept), then held to the same form as a task allowlist entry (a hostname of two or more labels, or `*.` plus one; never an IP address, port, path, scheme, credentials or a bare `*`). Returns the cleaned list or the first problem. */
+export function parseBrowserProfilePatterns(value: readonly string[]): BrowserProfilePatternsResult {
+  const cleaned: string[] = [];
+  for (const raw of value) {
+    const pattern = raw.trim().toLowerCase();
+    if (pattern === "") return { ok: false, problem: BrowserProfilePatternProblem.Empty, pattern: raw };
+    if (pattern.length > BROWSER_PROFILE_LIMITS.patternChars) return { ok: false, problem: BrowserProfilePatternProblem.TooLong, pattern: raw };
+    if (!allowedDomain(pattern)) return { ok: false, problem: BrowserProfilePatternProblem.Malformed, pattern: raw };
+    if (!cleaned.includes(pattern)) cleaned.push(pattern);
+  }
+  if (cleaned.length > BROWSER_PROFILE_LIMITS.patterns) return { ok: false, problem: BrowserProfilePatternProblem.TooMany, pattern: "" };
+  return { ok: true, patterns: Object.freeze(cleaned) };
+}
+/** Whether a host (lowercase, no port) is named by a pattern: an exact host, or `*.x` for its subdomains at any depth, never the root `x`. */
+export function browserProfilePatternMatches(pattern: string, host: string): boolean {
+  const lowered = host.toLowerCase();
+  return pattern.startsWith("*.") ? lowered.endsWith(pattern.slice(1)) : lowered === pattern;
+}
+/** Whether any pattern names the host. */
+export function domainDenied(patterns: readonly string[], host: string): boolean {
+  return patterns.some(pattern => browserProfilePatternMatches(pattern, host));
+}
+/** What a profile says about a host. */
+export const BrowserProfileVerdict = { Allowed: "allowed", Denied: "denied", NotInAllowList: "not_in_allow_list" } as const;
+export type BrowserProfileVerdict = (typeof BrowserProfileVerdict)[keyof typeof BrowserProfileVerdict];
+/** The mode words of a profile, mirrored from `BrowserAccessProfileMode` of core (core depends on this package, not the other way). */
+export type BrowserProfileLike = { readonly mode: "allow_list" | "deny_list"; readonly patterns: readonly string[] };
+/** An allow list lets only its hosts through, a deny list refuses its hosts and lets the rest through. The always-refused origin rules run before this and are never widened by it. */
+export function browserProfileVerdict(profile: BrowserProfileLike, host: string): BrowserProfileVerdict {
+  const named = domainDenied(profile.patterns, host);
+  if (profile.mode === "allow_list") return named ? BrowserProfileVerdict.Allowed : BrowserProfileVerdict.NotInAllowList;
+  return named ? BrowserProfileVerdict.Denied : BrowserProfileVerdict.Allowed;
+}
+/** One attached access profile as the host resolved it: its identity and revision (for the request hash), its name (for the refusal text) and its list. Host-set, trusted, never a model argument. */
+export interface BrowserRestrictionProfile extends BrowserProfileLike { readonly id: string; readonly name: string; readonly revision: string }
+/** The profiles in force for one browser action. Deny wins; a miss on any allow list refuses (intersection); an empty allow list refuses everything; no profiles allows. */
+export interface BrowserProfileRestriction { readonly profiles: readonly BrowserRestrictionProfile[] }
+export const BrowserRestrictionRule = { Deny: "deny", NotInAllowList: "not_in_allow_list" } as const;
+export type BrowserRestrictionRule = (typeof BrowserRestrictionRule)[keyof typeof BrowserRestrictionRule];
+/** Which profile refuses an origin and why; undefined when the restriction allows it. An unparseable origin is refused. Runs after the always-refused origin rules and never widens them. */
+export function browserRestrictionVerdict(restriction: BrowserProfileRestriction | undefined, origin: string): { readonly profileId: string; readonly profileName: string; readonly rule: BrowserRestrictionRule } | undefined {
+  if (restriction === undefined || restriction.profiles.length === 0) return undefined;
+  let host: string;
+  try { host = new URL(origin).hostname.toLowerCase(); } catch { const first = restriction.profiles[0]!; return { profileId: first.id, profileName: first.name, rule: BrowserRestrictionRule.NotInAllowList }; }
+  const verdicts = restriction.profiles.map(profile => ({ profile, verdict: browserProfileVerdict(profile, host) }));
+  const hit = verdicts.find(entry => entry.verdict === BrowserProfileVerdict.Denied) ?? verdicts.find(entry => entry.verdict === BrowserProfileVerdict.NotInAllowList);
+  return hit === undefined ? undefined : { profileId: hit.profile.id, profileName: hit.profile.name, rule: hit.verdict === BrowserProfileVerdict.Denied ? BrowserRestrictionRule.Deny : BrowserRestrictionRule.NotInAllowList };
 }
 export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
   return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;

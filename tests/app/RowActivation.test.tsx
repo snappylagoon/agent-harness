@@ -10,7 +10,11 @@ import { Table, TableBody, TableCell, TableRow } from "@agent-harness/app/compon
 // When a click on a row or card opens it (docs/APP.md, "Settings collections"): the guard, then the two components that use it.
 
 releaseDom();
-afterEach(() => cleanup());
+// stage() writes into document.body: clear it, or the next file of the process finds these nodes.
+afterEach(() => {
+  cleanup();
+  document.body.innerHTML = "";
+});
 
 const ROW = `<div id="row">
   <span id="plain">cell</span>

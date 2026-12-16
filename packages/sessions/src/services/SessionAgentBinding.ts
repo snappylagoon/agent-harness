@@ -14,6 +14,7 @@ import { SessionAction } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } from "../Errors";
 import { SessionState, newSessionAgent } from "../records";
 import type { Session, SessionAgent } from "../records";
+import { browserRecordRevision } from "../BrowserProfileResolution";
 import { agentLayerWidenings } from "../SettingsGuard";
 import { agentLayerOf, effectiveConfig } from "../SettingsLadder";
 import { loadSession, requireState } from "./Support";
@@ -71,6 +72,8 @@ export async function bindAgentToSession(
   role: AgentRole = AgentRole.Primary,
 ): Promise<{ readonly binding: SessionAgent; readonly previous: SessionAgent | null }> {
   const entry = await catalogEntryOf(env, agentId);
+  const profileName = entry.definition.browser_profile;
+  const profile = profileName === undefined ? null : await env.uow.browserProfiles.getByName(profileName);
   const binding = newSessionAgent({
     tenant: session.tenant,
     sessionId: session.id,
@@ -83,6 +86,7 @@ export async function bindAgentToSession(
       skills: (entry.definition.skills ?? []).flatMap((skill) =>
         typeof skill === "string" ? [{ name: skill, hash: null }] : "body" in skill ? [] : [{ name: skill.name, hash: skill.hash ?? null }],
       ),
+      ...(profileName === undefined ? {} : { browserProfile: { name: profileName, revision: profile === null ? null : browserRecordRevision(profile) } }),
     },
     boundAt: env.clock.now(),
     boundBy: by.id,

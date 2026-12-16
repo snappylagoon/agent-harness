@@ -35,6 +35,7 @@ export type { ISessionRequestRepository } from "./Requests";
 export type { ISecretKeys, ISecrets, SecretKey, SecretValuePatch } from "./Secrets";
 export type { HistoryEdgeRow, HistoryScan, HistorySummaryRow, ISessionSearchRepository } from "./Search";
 export type { ISessionMemoryLabelRepository } from "./MemoryLabels";
+export type { IBrowserProfileRepository } from "./BrowserProfiles";
 export type { IToolGroupRepository } from "./ToolGroups";
 export type { IDocumentVersionRepository, VersionPrunePolicy, VersionPruneResult } from "./DocumentVersions";
 export type { ISessionAgentRepository } from "./SessionAgents";

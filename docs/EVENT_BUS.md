@@ -34,6 +34,7 @@ A publisher passes a `NewEvent` (no `seq`; `id` and `time` optional); `completeE
 | approvals | `approval.asked`, `approval.settled` |
 | memory | `memory.changed` |
 | tool groups | `tool_groups.changed` (a custom group was written or removed; `group_id`; host-wide, so no session or tenant, and delivered to every caller like the plugin events) |
+| browser profiles | `browser_profiles.changed` (a browser access profile was written with changed content or removed; `profile_id`; host-wide, so no session or tenant, and delivered to every caller like the tool group events) |
 | plugins | `ui_plugin.installed`, `ui_plugin.removed`, `ui_plugin.changed`, `plugin.enabled`, `plugin.disabled` |
 | notifications | `notification.created`, `notification.seen`, `webhook.delivery_failed` |
 | host | `host.restarting` (`data`: `{ reason, pending_swap? }`; published by `host.drain` with `restart`, before the host stops: [SELF_EDIT.md](SELF_EDIT.md)). The swap supervisor's drain call publishes it; delivery is at-least-once and the cursor continues across the swap: the new engine's `events.subscribe` with `after` = the last seq seen returns the next events, no gap. A rolled-back swap is told to the user by the supervisor's notification (reason and outcome) |
@@ -113,6 +114,7 @@ The host is the publisher (source `host`). Each repository write appends its eve
 | approval ask `add`, `close` | `approval.asked`, `approval.settled` | `approval_id`, `session_id` (the root), `tool`, `decision?` |
 | a memory change recorded | `memory.changed` | `memory_id`, `change`, `change_id`, `session_id` |
 | tool group `put`, `delete` (only when a row was removed) | `tool_groups.changed` | `group_id` |
+| browser profile `put` (only when the content changed), `delete` (only when a row was removed) | `browser_profiles.changed` | `profile_id` |
 | the host: UI plugins, plugin switches | `ui_plugin.installed`, `removed`, `changed`; `plugin.enabled`, `disabled` | `plugin_id`, `version` or `origin` |
 
 Never message text, tool output or a secret: a subscriber that needs content reads it by id, and checks who may see it (an event names a session and says nothing of who may view it).

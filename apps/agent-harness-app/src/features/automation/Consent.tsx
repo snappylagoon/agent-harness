@@ -2,13 +2,15 @@ import { useEffect, useReducer, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocalization } from "@agent-harness/i18n/react";
 import type { MethodResult } from "@agent-harness/client-sdk";
-import { BrowserConsentState, browserNavigationAuthority } from "@agent-harness/protocol/BrowserAutomation";
+import { BROWSER_CONSENT_MAX_ORIGINS, BrowserConsentState, browserNavigationAuthority } from "@agent-harness/protocol/BrowserAutomation";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { Button } from "../../components/ui/button";
 import { ProblemAlert } from "../../components/ProblemAlert";
 import { messageOf } from "../../lib/Errors";
 import { useDisplayFormat } from "../localization/DisplayFormat";
+import { sortProfiles } from "../settings/BrowserProfiles";
+import { loadProfileOrigins, type ProfileLoad } from "./ConsentProfile";
 
 type Request = { sessionId: string; requestId: string; origins: string[]; screenshots: boolean; expiresAt: number };
 type Mutation = { phase: "editing" } | { phase: "review"; request: Request } | { phase: "saving" } | { phase: "failed"; message: string };
@@ -35,6 +37,10 @@ export function Consent({ sessionId }: { sessionId: string }) {
   const list = useQuery({ queryKey: keys.browser.grants(sessionId), queryFn: async ({ signal }) => { const result = await client.browser.grants.list({ sessionId }, { signal }); if (result.items.some(row => row.sessionId !== sessionId)) throw Error(engine.t("app.browserConsent.unavailable")); return result; }, retry: false });
   const refresh = () => queries.invalidateQueries({ queryKey: keys.browser.grants(sessionId) });
   useEffect(() => { const deadlines = [...(list.data?.items ?? []), ...(mutation.phase === "review" ? [mutation.request] : [])]; const next = deadlines.filter(row => row.expiresAt > now).reduce((min, row) => Math.min(min, row.expiresAt), Infinity); if (!Number.isFinite(next)) return; const timer = setTimeout(() => setNow(Date.now()), Math.max(1, next - Date.now() + 1)); return () => clearTimeout(timer); }, [list.data, mutation, now]);
+  const profiles = useQuery({ queryKey: keys.commands.browserProfiles, queryFn: async () => (await client.browserProfiles.list({})).items, retry: false });
+  const [profileId, setProfileId] = useState(""), [loadResult, setLoadResult] = useState<ProfileLoad | null>(null);
+  const profileRows = sortProfiles(profiles.data ?? []), profile = profileRows.find(row => row.id === profileId), denied = profile ? loadProfileOrigins(profile, "").kind === "deny_list" : false;
+  const load = () => { if (!profile) return; const result = loadProfileOrigins(profile, origins); setLoadResult(result); if (result.kind === "loaded") setOrigins(result.text); };
   const saving = mutation.phase === "saving", parsed = consentOrigins(origins), available = list.isSuccess && list.data.available;
   const items = list.isSuccess ? list.data.items : [];
   const review = () => { if (parsed && available) send({ type: "review", request: { sessionId, requestId: crypto.randomUUID(), origins: parsed, screenshots, expiresAt: Date.now() + minutes * 60_000 } }); };
@@ -61,8 +67,15 @@ export function Consent({ sessionId }: { sessionId: string }) {
       <p>{engine.t("app.browserConsent.expires", { time: formatTime(new Date(mutation.request.expiresAt).toISOString()) })}</p>
       <div className="automation-chrome"><Button variant="outline" onClick={() => send({ type: "edit" })}>{engine.t("app.browserConsent.cancel")}</Button><Button disabled={!available || mutation.request.expiresAt <= now} onClick={() => void create()}>{engine.t("app.browserConsent.confirm")}</Button></div>
     </div> : <form onSubmit={event => { event.preventDefault(); review(); }}>
+      <label htmlFor="browser-consent-profile">{engine.t("app.browserConsent.profile")}</label>
+      <select id="browser-consent-profile" value={profileId} disabled={saving} onChange={event => { setProfileId(event.target.value); setLoadResult(null); }}><option value="">{engine.t("app.browserConsent.profileNone")}</option>{profileRows.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>
+      <Button type="button" variant="outline" disabled={saving || !profile || denied} onClick={load}>{engine.t("app.browserConsent.loadProfile")}</Button>
+      {denied ? <p>{engine.t("app.browserConsent.loadDenyList")}</p> : null}
+      {loadResult?.kind === "nothing" ? <p role="status">{engine.t("app.browserConsent.loadNothing")}</p> : null}
+      {loadResult?.kind === "loaded" && loadResult.skippedWildcards > 0 ? <p role="status">{engine.t("app.browserConsent.loadSkipped", { count: loadResult.skippedWildcards })}</p> : null}
+      {loadResult?.kind === "loaded" && loadResult.truncated > 0 ? <p role="status">{engine.t("app.browserConsent.loadTruncated", { count: loadResult.truncated, max: BROWSER_CONSENT_MAX_ORIGINS })}</p> : null}
       <label htmlFor="browser-consent-origins">{engine.t("app.browserConsent.origins")}</label>
-      <textarea id="browser-consent-origins" value={origins} disabled={saving} maxLength={32768} spellCheck={false} onChange={event => setOrigins(event.target.value)} aria-describedby="browser-consent-origin-help" />
+      <textarea id="browser-consent-origins" value={origins} disabled={saving} maxLength={32768} spellCheck={false} onChange={event => { setOrigins(event.target.value); setLoadResult(null); }} aria-describedby="browser-consent-origin-help" />
       <p id="browser-consent-origin-help">{engine.t("app.browserConsent.originHelp")}</p>
       <label><input type="checkbox" checked={screenshots} disabled={saving} onChange={event => setScreenshots(event.target.checked)} /> {engine.t("app.browserConsent.screenshots")}</label>
       <label htmlFor="browser-consent-duration">{engine.t("app.browserConsent.duration")}</label><select id="browser-consent-duration" value={minutes} disabled={saving} onChange={event => setMinutes(Number(event.target.value))}>{[1, 5, 10].map(count => <option key={count} value={count}>{engine.t("app.browserConsent.minutes", { count })}</option>)}</select>

@@ -6,6 +6,10 @@
  * `create` is idempotent and makes only what is missing; when a repo fails it undoes only what that call made and names the failed repo; `remove` refuses a dirty folder, an unmerged branch and a folder a live
  * session works in (`force` overrides the first two, never the third). Git is run through the injected runner. A setup hook runs
  * only through the injected `IWorktreeHookRunner` (which approves and sandboxes it): with no runner it is refused.
+ *
+ * Locks: a keyed lock per `<project id>/<name>` runs `create` and `remove` of one folder one after another (a second parallel
+ * `create` finds the worktrees of the first; a second parallel `remove` finds the folder gone and does nothing). A keyed lock
+ * per repo path runs the `git worktree add` and `remove` calls of one repo one after another. Locks are released on error.
  */
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, rmdirSync } from "node:fs";
@@ -16,6 +20,7 @@ import { AiErrorCode, ProjectRepoKind, systemClock } from "@agent-harness/core";
 import type { AiCaller, Clock } from "@agent-harness/core";
 import {
   addWorktree,
+  KeyedLock,
   linkFolder,
   listWorktrees,
   removeWorktree,
@@ -130,6 +135,8 @@ function namedFailure(error: unknown, repo: string): unknown {
 export class ProjectWorkspaceService {
   private readonly clock: Clock;
   private readonly git: GitRunner;
+  private readonly folderLock = new KeyedLock();
+  private readonly repoLock = new KeyedLock();
 
   constructor(private readonly options: ProjectWorkspaceServiceOptions) {
     this.clock = options.clock ?? systemClock;
@@ -147,6 +154,10 @@ export class ProjectWorkspaceService {
   async create(caller: AiCaller, projectId: string, input: CreateWorkspaceInput): Promise<WorkspaceCreated> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
     const name = workspaceFolderName(input.name);
+    return await this.folderLock.run(`${project.id}/${name}`, () => this.createLocked(project, name, input));
+  }
+
+  private async createLocked(project: Project, name: string, input: CreateWorkspaceInput): Promise<WorkspaceCreated> {
     const all = await this.options.uow.projects.listRepos(project.id);
     const chosen = this.pick(project, all, input.repos);
     const branch = sanitizeBranchName(input.branch ?? name);
@@ -165,7 +176,7 @@ export class ProjectWorkspaceService {
           results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
         }
       } catch (error) {
-        this.rollback(project, chosen, results, root, folderMade);
+        await this.rollback(project, chosen, results, root, folderMade);
         throw namedFailure(error, repo.name);
       }
     }
@@ -190,8 +201,16 @@ export class ProjectWorkspaceService {
   async remove(caller: AiCaller, projectId: string, name: string, options: { readonly force?: boolean } = {}): Promise<void> {
     const project = await this.options.projects.load(caller, projectId, ProjectAction.Admin);
     const folder = workspaceFolderName(name);
+    const key = `${project.id}/${folder}`;
+    const waited = this.folderLock.has(key);
+    await this.folderLock.run(key, () => this.removeLocked(project, folder, waited, options));
+  }
+
+  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }): Promise<void> {
     const root = this.folderOf(project, folder);
     if (!existsSync(root)) {
+      // a call that waited behind another task of this folder finds it gone: that is a no-op
+      if (waited) return;
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
@@ -211,7 +230,7 @@ export class ProjectWorkspaceService {
       const dest = join(root, repo.name);
       if (repo.kind === ProjectRepoKind.Git && existsSync(dest) && !lstatSync(dest).isSymbolicLink()) {
         const branch = state.repos.find((one) => one.name === repo.name)?.branch ?? null;
-        removeWorktree(this.gitRoot(repo), dest, true, this.git);
+        await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git));
         this.emit("remove", project, repo, branch, dest);
       } else {
         unlinkFolder(dest);
@@ -238,6 +257,11 @@ export class ProjectWorkspaceService {
     return rel !== "" && !rel.startsWith("..") && !isAbsolute(rel);
   }
 
+  /** Runs one git call of a repo after the other git calls of the same repo (the later 'branch base' git config writes use it too). */
+  private withRepo<T>(repo: ProjectRepo, call: () => T): Promise<T> {
+    return this.repoLock.run(this.gitRoot(repo), async () => call());
+  }
+
   private gitRoot(repo: ProjectRepo): string {
     return repo.detected?.gitRoot ?? repo.path;
   }
@@ -259,10 +283,10 @@ export class ProjectWorkspaceService {
     const existed = existsSync(dest);
     let added: ReturnType<typeof addWorktree>;
     try {
-      added = addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git);
+      added = await this.withRepo(repo, () => addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git));
     } catch (error) {
       // git may stop half way: a folder this call made is removed (best effort, the original error wins)
-      if (!existed && existsSync(dest)) this.undoWorktree(project, repo, branch, dest, false);
+      if (!existed && existsSync(dest)) await this.undoWorktree(project, repo, branch, dest, false);
       throw error;
     }
     if (added.created) {
@@ -278,7 +302,7 @@ export class ProjectWorkspaceService {
       return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, hook };
     } catch (error) {
       // a worktree this call made does not stay when its setup fails; one that already existed is never touched
-      if (added.created) this.undoWorktree(project, repo, branch, dest, true);
+      if (added.created) await this.undoWorktree(project, repo, branch, dest, true);
       throw error;
     }
   }
@@ -288,13 +312,13 @@ export class ProjectWorkspaceService {
    * folder when this call made it and it is empty. A result with `created: false` existed before and stays. Cleanup errors are
    * swallowed so that the original error is the one the caller sees.
    */
-  private rollback(project: Project, chosen: readonly ProjectRepo[], results: readonly WorkspaceRepoResult[], root: string, folderMade: boolean): void {
+  private async rollback(project: Project, chosen: readonly ProjectRepo[], results: readonly WorkspaceRepoResult[], root: string, folderMade: boolean): Promise<void> {
     for (const result of [...results].reverse()) {
       if (!result.created) continue;
       const repo = chosen.find((one) => one.name === result.name);
       if (repo === undefined) continue;
       if (result.mode === "worktree") {
-        this.undoWorktree(project, repo, result.branch, result.path, true);
+        await this.undoWorktree(project, repo, result.branch, result.path, true);
       } else {
         try {
           unlinkFolder(result.path);
@@ -312,9 +336,9 @@ export class ProjectWorkspaceService {
     }
   }
 
-  private undoWorktree(project: Project, repo: ProjectRepo, branch: string | null, dest: string, emitted: boolean): void {
+  private async undoWorktree(project: Project, repo: ProjectRepo, branch: string | null, dest: string, emitted: boolean): Promise<void> {
     try {
-      removeWorktree(this.gitRoot(repo), dest, true, this.git);
+      await this.withRepo(repo, () => removeWorktree(this.gitRoot(repo), dest, true, this.git));
       if (emitted) this.emit("remove", project, repo, branch, dest);
     } catch {
       // best effort

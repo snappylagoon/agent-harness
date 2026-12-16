@@ -70,6 +70,16 @@ export type ImagesRequest = { readonly model: string; readonly prompt: string; r
 export type VideosRequest = { readonly model: string; readonly prompt: string; readonly [field: string]: unknown };
 export type SpeechRequest = { readonly model: string; readonly input: string; readonly voice?: string; readonly [field: string]: unknown };
 export type TranscriptionRequest = { readonly model: string; readonly [field: string]: unknown };
+/** An upload: the audio goes as a multipart `file` part; every other field is a text part (arrays as `name[]`, objects as JSON). */
+export type TranscriptionUpload = {
+  readonly model: string;
+  readonly file: Blob | Uint8Array | ArrayBuffer;
+  /** The file name of the part (default `audio`). */
+  readonly filename?: string;
+  /** The media type of the bytes (a Blob keeps its own when this is absent). */
+  readonly contentType?: string;
+  readonly [field: string]: unknown;
+};
 export type TranscriptionResult = { readonly text?: string; readonly [field: string]: unknown };
 export type ImagesResult = { readonly data?: readonly Record<string, unknown>[]; readonly [field: string]: unknown };
 /** A job (image or video): `status` tells when to stop polling. */
@@ -147,7 +157,7 @@ export type AiClient = {
     models(options?: AiCallOptions): Promise<AiResponse<ModelsList>>;
   };
   readonly transcriptions: {
-    create(request: TranscriptionRequest, options?: AiCallOptions): Promise<AiResponse<TranscriptionResult>>;
+    create(request: TranscriptionRequest | TranscriptionUpload, options?: AiCallOptions): Promise<AiResponse<TranscriptionResult>>;
     models(options?: AiCallOptions): Promise<AiResponse<ModelsList>>;
   };
   readonly models: {
@@ -228,6 +238,32 @@ async function* frames(response: Response, signal: AbortSignal | undefined): Asy
   }
 }
 
+const UPLOAD_PART_KEYS = new Set(["file", "filename", "contentType"]);
+
+const isUpload = (request: TranscriptionRequest | TranscriptionUpload): request is TranscriptionUpload => "file" in request;
+
+/** The multipart form of an upload: `file` with its name, then every other field as text (the shape the server's form reader expects). */
+function uploadForm(upload: TranscriptionUpload): FormData {
+  const form = new FormData();
+  const { file, filename, contentType } = upload;
+  const options: BlobPropertyBag = contentType === undefined ? {} : { type: contentType };
+  const blob = file instanceof Blob && contentType === undefined ? file : new Blob([file], options);
+  form.append("file", blob, filename ?? "audio");
+  for (const [key, value] of Object.entries(upload)) {
+    if (UPLOAD_PART_KEYS.has(key) || value === undefined || value === null) {
+      continue;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        form.append(`${key}[]`, String(item));
+      }
+    } else {
+      form.append(key, typeof value === "object" ? JSON.stringify(value) : String(value));
+    }
+  }
+  return form;
+}
+
 const sleep = (ms: number, signal: AbortSignal | undefined): Promise<void> =>
   new Promise((resolve, reject) => {
     if (signal?.aborted === true) {
@@ -264,7 +300,9 @@ export function createAiClient(options: AiClientOptions | (Omit<AiClientOptions,
     if (call?.signal !== undefined) {
       init.signal = call.signal;
     }
-    if (body !== undefined) {
+    if (body instanceof FormData) {
+      init.body = body; // fetch adds the multipart Content-Type with its boundary
+    } else if (body !== undefined) {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(body);
     }
@@ -366,7 +404,10 @@ export function createAiClient(options: AiClientOptions | (Omit<AiClientOptions,
       models: list(AI_PATH.video),
     },
     speech: { create: (request, call) => bytes("POST", AI_PATH.speech, request, call), models: list(AI_PATH.speech) },
-    transcriptions: { create: post<TranscriptionResult>(AI_PATH.transcription), models: list(AI_PATH.transcription) },
+    transcriptions: {
+      create: (request, call) => json<TranscriptionResult>("POST", AI_PATH.transcription, isUpload(request) ? uploadForm(request) : request, call),
+      models: list(AI_PATH.transcription),
+    },
     models: {
       list: (query, call) => {
         const modalities = query?.outputModalities;

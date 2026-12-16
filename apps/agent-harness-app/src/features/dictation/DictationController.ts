@@ -33,6 +33,8 @@ export interface DictationControllerDeps {
   source: AudioSource;
   language?: string;
   deviceId?: string;
+  /** Read at the start of each session (Settings > Voice): wins over `language` and `deviceId`, so a change applies to the next dictation. */
+  voice?: () => { language: string | undefined; deviceId: string | null };
   /** The final text of a finished recording. */
   onCommit(text: string): void;
   timers?: DictationTimers;
@@ -288,8 +290,11 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
   async function runStart(run: number): Promise<void> {
     const s: HostSession = { id: "", hostRun: run, seq: 0, queue: [], inflight: 0, closed: false, following: false, stream: null, waiters: [] };
     const stale = (): boolean => disposed || runOf(state) !== run || (state.phase !== DictationPhase.Preparing && state.phase !== DictationPhase.Stopping);
+    const voice = deps.voice?.();
+    const language = voice === undefined ? deps.language : voice.language;
+    const deviceId = voice === undefined ? deps.deviceId : (voice.deviceId ?? undefined);
     try {
-      const started = await deps.speech.start({ ...(deps.language === undefined ? {} : { language: deps.language }), run });
+      const started = await deps.speech.start({ ...(language === undefined ? {} : { language }), run });
       if (stale()) {
         void deps.speech.stop({ sessionId: started.sessionId, run, cancel: true }).catch(() => undefined);
         return;
@@ -320,7 +325,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       deps.source.onError(onSourceError),
     ];
     try {
-      await deps.source.start({ ...(deps.deviceId === undefined ? {} : { deviceId: deps.deviceId }) });
+      await deps.source.start({ ...(deviceId === undefined ? {} : { deviceId }) });
     } catch (caught) {
       if (disposed || runOf(state) !== run) return;
       const error = toSourceError(caught);

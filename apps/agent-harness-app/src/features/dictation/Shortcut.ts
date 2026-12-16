@@ -4,6 +4,10 @@
 
 export const PUSH_TO_TALK_HOLD_MS = 300;
 
+/** The person's choice (Settings > Voice): Auto reads the hold time, Toggle never stops on release, PushToTalk always does. */
+export const ShortcutBehaviour = { Auto: "auto", Toggle: "toggle", PushToTalk: "push_to_talk" } as const;
+export type ShortcutBehaviour = (typeof ShortcutBehaviour)[keyof typeof ShortcutBehaviour];
+
 export const ShortcutMode = { Idle: "idle", Pressed: "pressed", Toggled: "toggled", Releasing: "releasing" } as const;
 export type ShortcutState =
   | { mode: typeof ShortcutMode.Idle }
@@ -27,7 +31,7 @@ export const initialShortcut: ShortcutState = { mode: ShortcutMode.Idle };
 
 const stay = (state: ShortcutState): { state: ShortcutState; effect: ShortcutEffect } => ({ state, effect: ShortcutEffect.None });
 
-export function reduceShortcut(state: ShortcutState, event: ShortcutEvent): { state: ShortcutState; effect: ShortcutEffect } {
+export function reduceShortcut(state: ShortcutState, event: ShortcutEvent, behaviour: ShortcutBehaviour = ShortcutBehaviour.Auto): { state: ShortcutState; effect: ShortcutEffect } {
   switch (event.kind) {
     case ShortcutEventKind.Down:
       if (event.repeat) return stay(state);
@@ -36,7 +40,8 @@ export function reduceShortcut(state: ShortcutState, event: ShortcutEvent): { st
       return stay(state);
     case ShortcutEventKind.Up:
       if (state.mode === ShortcutMode.Pressed) {
-        return event.at - state.at >= PUSH_TO_TALK_HOLD_MS
+        const held = behaviour === ShortcutBehaviour.PushToTalk || (behaviour === ShortcutBehaviour.Auto && event.at - state.at >= PUSH_TO_TALK_HOLD_MS);
+        return held
           ? { state: { mode: ShortcutMode.Idle }, effect: ShortcutEffect.Stop }
           : stay({ mode: ShortcutMode.Toggled });
       }

@@ -19,12 +19,12 @@ describe("the options", () => {
       ["skills", "prompts", "tools", "mcp", "agents", "projects"],
       ["plugins", "extensions"],
       ["folders", "files", "webhooks"],
-      ["experimental"],
+      ["voice", "experimental"],
     ]);
   });
 
-  test("another caller is offered only Host and Experimental, and a group with nothing left is dropped", () => {
-    expect(ids(false)).toEqual(["host", "experimental"]);
+  test("another caller is offered only Host, Voice and Experimental, and a group with nothing left is dropped", () => {
+    expect(ids(false)).toEqual(["host", "voice", "experimental"]);
     expect(offered(false).map((group) => group.title)).toEqual(["General", "This app"]);
   });
 

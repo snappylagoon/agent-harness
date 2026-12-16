@@ -185,23 +185,16 @@ export function worktreeStatus(path: string, defaultBranch?: string | null, git:
 }
 
 /**
- * Removes the worktree (`force` also drops a dirty one), prunes, and deletes its branch only when merged (`git branch -d`). A
+ * Removes the worktree (`force` also drops a dirty one) and prunes. The branch is never touched here: `deleteBranchIfMerged` (BranchDelete.ts) decides, and the caller reads the branch tip before this call. A
  * folder that is already gone is a no-op: `worktree remove` is skipped, the stale entry is pruned and the call succeeds. When
- * `worktree remove` fails the error is rethrown: nothing is pruned and no branch is deleted. On Windows a file lock error is
+ * `worktree remove` fails the error is rethrown: nothing is pruned. On Windows a file lock error is
  * retried (3 attempts in all, with a back-off); any other error, and any error elsewhere, is thrown at once.
  */
 export function removeWorktree(repoPath: string, dest: string, force: boolean, git: GitRunner = runGit, options: RemoveWorktreeOptions = {}): void {
   const windows = (options.platform ?? process.platform) === "win32";
   const sleep = options.sleep ?? sleepSync;
   const attempts = options.attempts ?? REMOVE_LOCK_ATTEMPTS;
-  let branch: string | null = null;
   if (existsSync(dest)) {
-    try {
-      const name = git(["rev-parse", "--abbrev-ref", "HEAD"], dest);
-      branch = name === "HEAD" ? null : name;
-    } catch {
-      branch = null;
-    }
     for (let attempt = 1; ; attempt++) {
       try {
         git(["worktree", "remove", ...(force ? ["--force"] : []), dest], repoPath);
@@ -214,13 +207,6 @@ export function removeWorktree(repoPath: string, dest: string, force: boolean, g
     }
   }
   git(["worktree", "prune"], repoPath);
-  if (branch !== null) {
-    try {
-      git(["branch", "-d", branch], repoPath);
-    } catch {
-      // not merged (or checked out elsewhere): the branch stays
-    }
-  }
 }
 
 export type LinkMode = "linked" | "marker";

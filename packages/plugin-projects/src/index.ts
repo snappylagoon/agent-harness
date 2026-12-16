@@ -29,7 +29,9 @@ export {
 export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
 export { AT_RISK_LIMIT, ProtectedPathReason, atRiskFiles, preserveDetachedHead, protectedPathReason } from "./WorktreeSafety";
 export type { AtRiskOptions, AtRiskResult, ProtectedPathContext } from "./WorktreeSafety";
-export { BaseMissingError, recordedBase, resolveBase } from "./WorktreeBase";
+export { BaseMissingError, recordedBase, resolveBase, resolveRef } from "./WorktreeBase";
+export { branchTip, deleteBranchIfMerged } from "./BranchDelete";
+export type { BranchDeleteOutcome, IBranchDeleteOptions } from "./BranchDelete";
 export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";
 export {
   WORKTREE_COPY_MAX_BYTES,

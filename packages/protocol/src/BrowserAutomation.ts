@@ -203,7 +203,7 @@ export function browserProfileVerdict(profile: BrowserProfileLike, host: string)
   return named ? BrowserProfileVerdict.Denied : BrowserProfileVerdict.Allowed;
 }
 /** One attached access profile as the host resolved it: its identity and revision (for the request hash), its name (for the refusal text) and its list. Host-set, trusted, never a model argument. */
-export interface BrowserRestrictionProfile extends BrowserProfileLike { readonly id: string; readonly name: string; readonly revision: number }
+export interface BrowserRestrictionProfile extends BrowserProfileLike { readonly id: string; readonly name: string; readonly revision: string }
 /** The profiles in force for one browser action. Deny wins; a miss on any allow list refuses (intersection); an empty allow list refuses everything; no profiles allows. */
 export interface BrowserProfileRestriction { readonly profiles: readonly BrowserRestrictionProfile[] }
 export const BrowserRestrictionRule = { Deny: "deny", NotInAllowList: "not_in_allow_list" } as const;

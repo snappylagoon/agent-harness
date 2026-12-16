@@ -6,7 +6,7 @@ import { ANN, cleanup, startServer } from "../api/Support";
 afterEach(cleanup);
 
 type Mode = "allow_list" | "deny_list";
-const profile = (mode: Mode, patterns: string[], name = "P", revision = 1) => ({ id: `id_${name}`, name, revision, mode, patterns });
+const profile = (mode: Mode, patterns: string[], name = "P", revision = "r1") => ({ id: `id_${name}`, name, revision, mode, patterns });
 const restrict = (...profiles: ReturnType<typeof profile>[]): BrowserProfileRestriction => ({ profiles });
 
 test.each<[string, string, ReturnType<typeof profile>[] | undefined, string | undefined]>([

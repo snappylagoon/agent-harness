@@ -15,7 +15,7 @@ import { messageFor, reasonOf } from "./ViewerMessages";
 
 const CACHE_MS = 30_000;
 
-export function FilePane({ projectId, path }: { readonly projectId: string; readonly path: string }) {
+export function FilePane({ projectId, path, sessionId }: { readonly projectId: string; readonly path: string; readonly sessionId?: string }) {
   const client = useClient();
   const queries = useQueryClient();
   const [viewer, dispatch] = useReducer(viewerReducer, initialViewer);
@@ -25,7 +25,7 @@ export function FilePane({ projectId, path }: { readonly projectId: string; read
     const requestId = `view-${++requests.current}`;
     start(requestId);
     queries
-      .fetchQuery({ queryKey: keys.files.view(projectId, path), staleTime: CACHE_MS, retry: false, queryFn: () => client.files.view({ projectId, path }) })
+      .fetchQuery({ queryKey: keys.files.view(projectId, path, sessionId ?? null), staleTime: CACHE_MS, retry: false, queryFn: () => client.files.view({ projectId, path, ...(sessionId === undefined ? {} : { sessionId }) }) })
       .then(
         (file) => dispatch({ type: ViewerEventKind.Loaded, requestId, file: { path: file.path, content: file.content, size: file.size, mtimeMs: file.mtimeMs, truncated: file.truncated, encoding: file.encoding } }),
         (error: unknown) => dispatch({ type: ViewerEventKind.Failed, requestId, reason: reasonOf(error) }),
@@ -35,7 +35,7 @@ export function FilePane({ projectId, path }: { readonly projectId: string; read
     read((requestId) => dispatch({ type: ViewerEventKind.Open, path, requestId }));
     // the read is a function of the tab's file only
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projectId, path]);
+  }, [projectId, path, sessionId]);
 
   return (
     <div data-slot="file-viewer" data-path={path} className="flex min-h-0 min-w-0 flex-1 flex-col">

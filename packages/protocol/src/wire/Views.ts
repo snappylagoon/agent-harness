@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
+import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
 import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
 import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_STATES } from "./Issues";
@@ -561,6 +562,20 @@ export const WorkspaceCreatedRepo = z.object({
 
 /** The task folder `projects.workspaces.create` made or completed. */
 export const WorkspaceCreated = z.object({ name: str, path: str, repos: z.array(WorkspaceCreatedRepo) });
+
+/** One side of a lineage row: a task folder (`<project id>/<name>`) or a session. */
+export const LineageRef = z.object({ kind: z.enum(LINEAGE_KINDS), id: str });
+
+/** One lineage row: a parent made a child task folder. The parent need not exist any more. */
+export const WorkspaceLineage = z.object({
+  id: Id,
+  project_id: Id,
+  parent: LineageRef,
+  child: LineageRef,
+  origin: z.enum(LINEAGE_ORIGINS),
+  created_by: str,
+  created_at: ts,
+});
 
 // ── jobs, feedback, summaries, usage ────────────────────────────────────────────
 
@@ -1177,6 +1192,8 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   Workspace,
   WorkspaceCreatedRepo,
   WorkspaceCreated,
+  LineageRef,
+  WorkspaceLineage,
   Feedback,
   Tally,
   Summary,

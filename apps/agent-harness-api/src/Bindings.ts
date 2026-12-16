@@ -510,6 +510,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.workspaces.create": (c, p) =>
     c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, setup: p.setup }),
   "projects.workspaces.list": async (c, p) => pageOf(await c.host.listProjectWorkspaces({ caller: who(c), projectId: p.projectId })),
+  "projects.workspaces.status": async (c, p) => pageOf(await c.host.projectWorkspaceStatus({ caller: who(c), projectId: p.projectId, name: p.name, refresh: p.refresh })),
   "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
   // jobs
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),

@@ -47,6 +47,7 @@ export interface MessageValues {
   "app.composer.dictationDeviceLost": {  };
   "app.composer.dictationEngineFailed": {  };
   "app.composer.dictationEngineStopped": {  };
+  "app.composer.dictationEngineStoppedCause": { "cause": string | number };
   "app.composer.dictationInterrupted": {  };
   "app.composer.dictationLevel": {  };
   "app.composer.dictationMicDeniedLinux": {  };

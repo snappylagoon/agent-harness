@@ -163,6 +163,26 @@ describe("the real cause is shown, not a generic interruption", () => {
     expect(w.controller.getView().error).toBe(reason);
   });
 
+  test("an engine failure carries the engine's own message to the state", async () => {
+    const w = world(async () => {
+      throw new Error("no provider 'local' in the catalogue");
+    });
+    await listen(w);
+    await speakAndPause(w);
+    await until(() => w.controller.getState().phase === P.Error, "error");
+    expect(w.controller.getState()).toMatchObject({ phase: P.Error, reason: R.EngineStopped, detail: "no provider 'local' in the catalogue" });
+  });
+
+  test("a model that is gone has no cause line (its sentence says it all)", async () => {
+    const w = world(async () => {
+      throw new SpeechError(AiErrorCode.SpeechModelMissing, "gone");
+    });
+    await listen(w);
+    await speakAndPause(w);
+    await until(() => w.controller.getState().phase === P.Error, "error");
+    expect(w.controller.getState()).toMatchObject({ reason: R.ModelMissing, detail: null });
+  });
+
   test("a remote address that fails is a provider error", async () => {
     const service = new SpeechService({
       transcribe: async () => {

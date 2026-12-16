@@ -187,6 +187,10 @@
     "message": "The speech engine stopped. Try again, or pick a smaller model in Settings > Voice.",
     "comment": "Error toast when the local speech engine failed to load or crashed during a recording."
   },
+  "app.composer.dictationEngineStoppedCause": {
+    "message": "The speech engine stopped ({cause}). Try again, or pick a smaller model in Settings > Voice. The log is speech/host.log in the app data folder.",
+    "comment": "Error toast when the local speech engine failed; {cause} is the engine's own message (a sentence or fragment from the host), shown so the failure is never blind."
+  },
   "app.composer.dictationInterrupted": {
     "message": "Dictation was interrupted. Nothing was inserted.",
     "comment": "Error toast when the microphone was lost or the recording was cut off."

@@ -104,6 +104,7 @@ describe("what an event invalidates", () => {
     [EventType.AutomationGrantChanged, [keys.automation.all]],
     [EventType.AutomationArtifactChanged, [keys.automation.all]],
     [EventType.ToolGroupsChanged, [keys.commands.toolsAll, keys.commands.toolGroups]],
+    [EventType.BrowserProfilesChanged, [keys.commands.browserProfiles]],
   ] as const)("%s refreshes its owned snapshots", async (type, wanted) => {
     const { calls, put, start } = await world();
     await start();

@@ -168,3 +168,36 @@ describe("the demo's /compact, /export, /rename and $skill mentions", () => {
     expect(JSON.stringify(turn.messages)).not.toContain("[Skill:");
   });
 });
+
+describe("the demo's browser profiles", () => {
+  const put = { name: "Docs only", description: "d", mode: "allow_list" as const, patterns: [" Docs.Example.com ", "docs.example.com", "*.good.org"] };
+
+  test("put, list, get and delete", async () => {
+    const { client, failure } = await setup();
+    const { profile } = await client.browserProfiles.put(put);
+    expect(profile).toMatchObject({ id: "docs-only", name: "Docs only", mode: "allow_list", patterns: ["docs.example.com", "*.good.org"] });
+    expect(profile.revision).toHaveLength(12);
+    expect((await client.browserProfiles.list({})).items.map((item) => item.id)).toEqual(["docs-only"]);
+    expect((await client.browserProfiles.get({ profileId: "docs-only" })).profile.name).toBe("Docs only");
+    expect((await client.browserProfiles.get({ profileId: "Docs only" })).profile.id).toBe("docs-only");
+    expect((await client.browserProfiles.put({ ...put, profileId: "docs-only", name: "Renamed" })).profile).toMatchObject({ id: "docs-only", name: "Renamed" });
+    expect((await client.browserProfiles.delete({ profileId: "docs-only" })).removed).toBe(true);
+    expect((await failure(client.browserProfiles.get({ profileId: "docs-only" }))).code).toBe("browser_profile_not_found");
+    expect((await failure(client.browserProfiles.delete({ profileId: "docs-only" }))).code).toBe("browser_profile_not_found");
+  });
+
+  test.each([
+    ["a name that is taken", { ...put, profileId: "other" }, "browser_profile_name_taken"],
+    ["a pattern with a scheme", { ...put, name: "Other", patterns: ["https://a.com"] }, "browser_profile_invalid_pattern"],
+  ])("refused: %s", async (_what, params, code) => {
+    const { client, failure } = await setup();
+    await client.browserProfiles.put(put);
+    expect((await failure(client.browserProfiles.put(params))).code).toBe(code);
+  });
+
+  test("a caller without the operator scope is refused", async () => {
+    const { client } = createDemoBackend({ validate: true, operator: false });
+    const failure = await client.browserProfiles.put(put).then(() => undefined, (error: { code: string }) => error.code);
+    expect(failure).toBe("forbidden_scope");
+  });
+});

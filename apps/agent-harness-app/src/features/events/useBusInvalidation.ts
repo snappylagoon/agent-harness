@@ -62,6 +62,7 @@ export const INVALIDATES: Readonly<Record<string, readonly QueryKey[]>> = {
   [EventType.ApprovalSettled]: [keys.approvals.all, keys.sessions.all],
   [EventType.MemoryChanged]: [keys.memory.all],
   [EventType.ToolGroupsChanged]: [keys.commands.toolsAll, keys.commands.toolGroups],
+  [EventType.BrowserProfilesChanged]: [keys.commands.browserProfiles],
 };
 
 // the types to subscribe to: everything that invalidates, and the restart notice (which invalidates nothing itself)

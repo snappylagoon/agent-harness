@@ -6,6 +6,8 @@ import { SessionActionErrorCode } from "../../../../packages/core/src/Commands";
 import { SkillReferenceSource, SkillReferenceStatus } from "../../../../packages/core/src/SkillReferences";
 import { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "../../../../packages/core/src/ToolGroups";
 import { OPERATIONS } from "../../../../packages/core/src/operations/Names";
+import { BrowserProfileErrorCode, browserProfileSlug } from "../../../../packages/core/src/BrowserProfiles";
+import { parseBrowserProfilePatterns } from "@agent-harness/protocol/BrowserAutomation";
 import { createCommandFiles } from "./CommandFiles";
 import type { DemoContext } from "./Context";
 import { matchMembers } from "../features/settings/ToolGroupEditor";
@@ -271,8 +273,49 @@ export function createCommands(context: DemoContext, hooks: CommandsHooks, versi
     const own = [...custom].map(([id, group]) => view(id, group.name, group.description, ToolGroupKind.Custom, group.members, names.filter((name) => group.members.some((member) => matchMembers(member, [name]).length > 0))));
     return [...own, ...derived];
   };
+  // the person's browser access profiles (browser_profiles.put), host-wide, in memory
+  type DemoProfile = { name: string; description: string; mode: string; patterns: readonly string[]; createdAt: string; updatedAt: string };
+  const profiles = new Map<string, DemoProfile>();
+  const profileView = (id: string) => {
+    const { name, description, mode, patterns, createdAt, updatedAt } = profiles.get(id)!;
+    return { id, name, description, mode, patterns, revision: hashOf({ name, description, mode, patterns: [...patterns] }), createdAt, updatedAt };
+  };
+  const profileOf = (key: string): string => {
+    if (profiles.has(key)) return key;
+    const byName = [...profiles].find(([, profile]) => profile.name === key);
+    if (byName === undefined) {
+      throw fail(BrowserProfileErrorCode.NotFound, `no browser profile "${key}"`);
+    }
+    return byName[0];
+  };
   const script: Script = {
     ...files.script,
+    "browser_profiles.list": () => ({ items: [...profiles.keys()].map(profileView).sort((a, b) => a.name.localeCompare(b.name)), nextCursor: null }),
+    "browser_profiles.get": (params) => ({ profile: profileView(profileOf(String(params.profileId))) }),
+    "browser_profiles.put": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      const { profileId, name, description, mode, patterns } = params as { profileId?: string; name: string; description?: string; mode: string; patterns: string[] };
+      const id = profileId ?? browserProfileSlug(name);
+      const taken = [...profiles].some(([other, profile]) => other !== id && profile.name.toLowerCase() === name.trim().toLowerCase());
+      if (id === "" || taken) {
+        throw fail(BrowserProfileErrorCode.NameTaken, `a profile named "${name}" exists`);
+      }
+      const parsed = parseBrowserProfilePatterns(patterns);
+      if (!parsed.ok) {
+        throw fail(BrowserProfileErrorCode.InvalidPattern, `"${parsed.pattern}" is not a valid pattern (${parsed.problem})`);
+      }
+      const now = new Date().toISOString();
+      profiles.set(id, { name: name.trim(), description: description ?? "", mode, patterns: parsed.patterns, createdAt: profiles.get(id)?.createdAt ?? now, updatedAt: now });
+      return { profile: profileView(id) };
+    },
+    "browser_profiles.delete": (params) => {
+      if (!context.operator) {
+        throw fail(WireErrorCode.ForbiddenScope, "This needs the config:admin scope");
+      }
+      return { removed: profiles.delete(profileOf(String(params.profileId))) };
+    },
     "tool_groups.list": () => ({ items: toolGroupViews(), nextCursor: null }),
     "tool_groups.put": (params) => {
       if (!context.operator) {

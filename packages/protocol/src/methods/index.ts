@@ -28,6 +28,7 @@ import { prompts } from "./Prompts";
 import { search } from "./Search";
 import { sessions } from "./Sessions";
 import { subscriptions } from "./Subscriptions";
+import { speech } from "./Speech";
 import { terminals } from "./Terminals";
 import { toolGroups } from "./ToolGroups";
 import { traces } from "./Traces";
@@ -37,12 +38,12 @@ import { versions } from "./Versions";
 import { webhooks } from "./Webhooks";
 import { workspace } from "./Workspace";
 
-export { admin, agents, approvals, commands, config, events, files, jobs, issues, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, terminals, toolGroups, traces, turnChanges, turns, versions, webhooks, workspace };
+export { admin, agents, approvals, commands, config, events, files, jobs, issues, marketplace, mcp, memory, meta, modelCatalogue, models, notifications, operations, projects, prompts, search, sessions, subscriptions, speech, terminals, toolGroups, traces, turnChanges, turns, versions, webhooks, workspace };
 export { InboundHook, WebhookDelivery, WebhookDeliveryStatus, WebhookSubscription } from "./Webhooks";
 export { automation };
 
 /** The domains, in the order of the catalogue (section 4). `search` holds `history.*` and `memory.search`; `memory` the facts and admin. */
-export const DOMAINS = { browser, selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, traces, jobs, issues, terminals, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
+export const DOMAINS = { browser, selfEdit, automation, meta, sessions, turns, turnChanges, approvals, files, search, memory, models, modelCatalogue, operations, config, prompts, commands, agents, versions, marketplace, mcp, toolGroups, traces, jobs, issues, terminals, speech, projects, admin, subscriptions, events, notifications, webhooks, workspace } as const;
 
 /** Every method of the catalogue, by dotted name. */
 export const METHODS = {
@@ -72,6 +73,7 @@ export const METHODS = {
   ...jobs,
   ...issues,
   ...terminals,
+  ...speech,
   ...projects,
   ...admin,
   ...subscriptions,

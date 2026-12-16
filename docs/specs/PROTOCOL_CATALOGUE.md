@@ -1360,6 +1360,26 @@ A group is a name, a description and members (tool names or shell patterns over 
 
 **Gaps.** None: thin over the host (`listToolGroups`, `putToolGroup`, `deleteToolGroup`).
 
+### 4.30 Browser access profiles
+
+A profile is a name, a description, a mode (`allow_list` or `deny_list`) and domain patterns (docs/BROWSER_PROFILES.md). Host-wide rows of `browser_profiles`; only the host applies one, so no browser tool takes or returns a profile.
+
+| Method | Transport | REST | Host | Status | Access |
+|---|---|---|---|---|---|
+| `browser_profiles.list` | rest | `GET /api/v1/harness/browser-profiles` | NEW over the `browser_profiles` repository | NEW | any caller |
+| `browser_profiles.get` | rest | `GET /api/v1/harness/browser-profiles/{profile_id}` | NEW over the `browser_profiles` repository | NEW | any caller |
+| `browser_profiles.put` | rest | `PUT /api/v1/harness/browser-profiles` | NEW over the `browser_profiles` repository and the `browser_profile` version kind | NEW | tenant admin (configuration) |
+| `browser_profiles.delete` | rest | `DELETE /api/v1/harness/browser-profiles/{profile_id}` | NEW over the `browser_profiles` repository and the `browser_profile` version kind | NEW | tenant admin (configuration) |
+
+| Method | Params | Result | Errors | Notes |
+|---|---|---|---|---|
+| `browser_profiles.list` | none | `{ items: BrowserProfile[], next_cursor: null }`: `{ id, name, description, mode, patterns, revision, created_at, updated_at }` | none | by name |
+| `browser_profiles.get` | none (`profile_id` in the path) | `{ profile: BrowserProfile }` | `browser_profile_not_found` | the path value is an id, or a name when no profile has that id |
+| `browser_profiles.put` | `profile_id`; `name` *req*; `description`; `mode` *req*; `patterns` *req* | `{ profile: BrowserProfile }` | `browser_profile_name_taken`, `browser_profile_invalid_pattern`, `invalid_input` | creates or replaces one profile; the id is the slug of `name` unless `profile_id` names the profile to replace (a rename keeps its id); patterns are trimmed, lowercased and de-duplicated; records a `browser_profile` version |
+| `browser_profiles.delete` | none (`profile_id` in the path) | `{ removed: boolean }` | `browser_profile_not_found` | records a tombstone first |
+
+**Gaps.** None: thin over the host (`listBrowserProfiles`, `getBrowserProfile`, `putBrowserProfile`, `deleteBrowserProfile`).
+
 ## 5. The host gaps summary
 
 Every NEW or EXTEND host method P0 must build, in the order to build it (the order of the plan's screens: sessions and chat first). The types are the real input and output types of the service each is thin over (`packages/sessions/src/services`), with the changes stated. Each method takes the resolved `caller` and, once **G0** is built, the tenant; "thin" means `withEnv(env => service(env, { ...input, caller }))` plus the commit the service leaves to the caller. A method is tested through the host (AGENTS.md "short and focused": one contract test per operation).

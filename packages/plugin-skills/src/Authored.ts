@@ -35,13 +35,15 @@ const reason = (error: unknown): string => (error instanceof Error ? error.messa
 /** A front-matter value on one line, quoted so a colon or a quote in the text cannot change the document. */
 const quoted = (text: string): string => JSON.stringify(text.replace(/\s+/g, " ").trim());
 
-export function skillMarkdown(input: { readonly name: string; readonly description: string; readonly whenToUse: string; readonly loading: string; readonly body: string }): string {
+export function skillMarkdown(input: { readonly name: string; readonly description: string; readonly whenToUse: string; readonly loading: string; readonly body: string; readonly modelInvocable?: boolean; readonly userInvocable?: boolean }): string {
   return [
     "---",
     `name: ${input.name}`,
     `description: ${quoted(input.description)}`,
     ...(input.whenToUse === "" ? [] : [`when_to_use: ${quoted(input.whenToUse)}`]),
     `loading: ${input.loading}`,
+    ...(input.modelInvocable === false ? ["disable-model-invocation: true"] : []),
+    ...(input.userInvocable === false ? ["user-invocable: false"] : []),
     "---",
     input.body.endsWith("\n") ? input.body : `${input.body}\n`,
   ].join("\n");
@@ -178,6 +180,8 @@ export default definePlugin<ISkillsAuthoredOptions>({
             when_to_use: { type: "string", description: "When to use it: what the person asks for." },
             body: { type: "string", description: "The instructions, in markdown." },
             loading: { type: "string", enum: ["on_demand", "inline"], description: "`on_demand` (default) lists it and loads the body when used." },
+            disable_model_invocation: { type: "boolean", description: "True: only the person calls it (`/name`); you do not." },
+            user_invocable: { type: "boolean", description: "False: only you call it; the person has no `/name`." },
           },
           required: ["name", "description", "body"],
         },
@@ -199,7 +203,7 @@ export default definePlugin<ISkillsAuthoredOptions>({
           if (existsSync(folder) || ctx.skills.has(name)) {
             throw new Error(`a skill named ${name} exists; choose another name, nothing is replaced`);
           }
-          const { skill } = writeSkillFolder(directory, name, skillMarkdown({ name, description, whenToUse: str(input, "when_to_use"), loading, body }), {});
+          const { skill } = writeSkillFolder(directory, name, skillMarkdown({ name, description, whenToUse: str(input, "when_to_use"), loading, body, modelInvocable: input.disable_model_invocation !== true, userInvocable: input.user_invocable !== false }), {});
           register(skill);
           const versions = ctx.get("versions");
           if (versions !== undefined) {

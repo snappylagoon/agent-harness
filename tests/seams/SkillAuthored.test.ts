@@ -53,6 +53,15 @@ describe("skill_create", () => {
     expect(entry.unasked).toBeUndefined();
   });
 
+  test("disable_model_invocation writes the flag, and the skill is for the person only", async () => {
+    const directory = folder();
+    const kernel = await boot(directory);
+    await create(kernel, { ...GOOD, name: "wait-what", disable_model_invocation: true });
+    const text = readFileSync(join(directory, "wait-what", "SKILL.md"), "utf8");
+    expect(text).toContain("disable-model-invocation: true");
+    expect(text).not.toContain("user-invocable");
+  });
+
   test("writes the SKILL.md, registers the skill live, and it is back after a restart", async () => {
     const directory = folder();
     const kernel = await boot(directory);

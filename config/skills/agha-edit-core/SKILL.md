@@ -1,38 +1,38 @@
 ---
 name: agha-edit-core
-description: Explains how an agent edits the agent-harness core safely, in its own git worktree, proves the change in a candidate instance with the candidate tools, and what needs the person.
-when_to_use: The person asks to change the harness core itself (packages, apps, the API, the engine), and the session has the candidate tools (`candidate_start` and the others). A change to the desktop UI is `agha-edit-ui`; a plugin panel is `agha-ui-plugin`.
+description: Edits the harness core safely in a git worktree and proves the change in a candidate instance with the candidate tools.
+when_to_use: The person asks to change the harness core (packages, apps, API, engine) and the session has the candidate tools (`candidate_start` and others). Desktop UI is `agha-edit-ui`. A plugin panel is `agha-ui-plugin`.
 loading: on_demand
 ---
-# Editing the harness core
+Context: you change the core in your own worktree and prove it in a second running copy. Reference: `docs/SELF_EDIT.md`. Not built yet: the proof bundle and promotion. The person reviews your branch.
 
-Full page: `docs/SELF_EDIT.md`. Plan: `docs/specs/SELF_EDIT_CORE_PLAN.md`. Built so far: the candidate loop below. Not built yet: the proof bundle, the handover to the running install and the promotion (phases S2 and S3). Today the person reviews your branch and promotes it.
+## Limits
 
-## Where you work
-
-- Only in your own worktree: `agent-harness-worktrees/<slug>` on branch `self/<slug>`. Run every command with it as the working directory.
-- Never edit, build or run anything in the main checkout or the running install, never touch the live data folder, port or executable. The hook `builtin:protected_paths` refuses the main checkout.
+- Work only in `agent-harness-worktrees/<slug>` on branch `self/<slug>`. Run every command there.
+- Never edit, build or run in the main checkout or the running install. Never touch the live data folder, port or executable. The hook `builtin:protected_paths` refuses the main checkout.
 - Never push, merge, force, `reset --hard` or switch to `main`. Commit locally.
 - No new dependency. Live model runs only on Haiku.
 
-## The loop
+## Loop
 
-0. A new worktree has no node_modules: run `bun install --frozen-lockfile` in it once (in the background with a log; it takes about a minute) before the first `candidate_start`, which otherwise fails `no_dependencies`.
-1. Make the edit in the worktree.
-2. Run targeted gates only: the typecheck of the package you touched and the test files you touched or that exercise the change. Never the full suite unless your brief says so. Give every command a timeout; run a long one in the background with `process_start` (arguments `command`, `name`, `workdir`, `env`) and read its log. A log that did not grow for 2 minutes is stale: `process_stop` it and report it.
-3. Commit locally (the candidate checks the build against the commit).
-4. `candidate_start` with `worktree` (the folder you edited; `workdir` is optional). It starts a second copy of the program on a free port with a temp data folder, a token and a key of its own, waits for `listening` and `/healthz`, and checks that the build id equals the worktree commit; if not it stops and fails `build_id_mismatch` (commit, then start again). It answers `{id, pid, url, port, logFile, dataDir, buildId, worktree}`.
-5. `candidate_call` (`id`, `method`, `params`) to see the change: `method` is a catalogue name such as `sessions.create`; it answers `{status, body}`. It sends only to the candidate you started.
-5b. For a UI change, serve the app yourself (`process_start` of the app dev server in the worktree, pointed at the candidate url) and look at it with `candidate_view` (`id`, `app_url` as `http://127.0.0.1:<port>`, `mode` `screenshot`, `dom` or `console`). Only local urls are opened; no Edge or Chrome installed is `no_browser`.
-6. On an error, `candidate_logs` (`id`, `tail`, `level`, `since`, `until`, `offset`, `limit`) or `log_read` on its `logFile`; `candidate_status` (`id`) shows state, health and the last lines.
-7. `candidate_stop` (`id`, `grace_seconds`) before you fix and repeat from step 1. Stop every candidate you started, also on failure.
+1. New worktree: run `bun install --frozen-lockfile` once, in the background with a log. Else `candidate_start` fails `no_dependencies`.
+2. Edit in the worktree.
+3. Run targeted gates only: typecheck of the touched package, and the touched tests. Every command has a timeout. Run long ones with `process_start` and read the log. A log that does not grow for 2 minutes is stale: `process_stop` it and report it.
+4. Commit locally. The candidate checks the build against the commit.
+5. `candidate_start` with `worktree`. It starts a second copy on a free port with temp data, waits for `listening` and `/healthz`, and checks the build id. On `build_id_mismatch`: commit, then start again.
+6. `candidate_call` (`id`, `method`, `params`) to see the change. It sends only to your candidate.
+7. UI change: serve the app with `process_start`, aim it at the candidate url, and look with `candidate_view` (`id`, `app_url`, `mode`: `screenshot`, `dom` or `console`). Only local urls open.
+8. On an error: `candidate_logs`, `log_read` on `logFile`, or `candidate_status`.
+9. `candidate_stop` before you fix and repeat. Stop every candidate you started, also on failure.
 
-## What the proof bundle will hold (not built)
+## Report
 
-The commit sha, the gate reports, the candidate log summary, the diff and the cost. Until it exists, end with a report of what changed (files), the commands you ran and the results with counts. Never claim a result you did not see.
+End with: files changed, commands run, results with counts. Never claim a result you did not see.
 
-## Protected paths always need the person
+## Protected paths: always ask the person
 
-The permission, scope and file-path rules (`Scopes.ts`, `Permissions.ts`, `FilePaths.ts`, `ShellRisk.ts`), `BuiltinHooks.ts`, `tests/guards/**`, the golden manifests, `scripts/Golden.ts`, `config/agents/**`, `.github/**`, auth, secrets and the sidecar launch code. The hook asks in every mode; do not work around an ask. If the person refuses, report it and stop.
+`Scopes.ts`, `Permissions.ts`, `FilePaths.ts`, `ShellRisk.ts`, `BuiltinHooks.ts`, `tests/guards/**`, golden manifests, `scripts/Golden.ts`, `config/agents/**`, `.github/**`, auth, secrets, sidecar launch code.
 
-`bash` is not a sandbox: the hook is a text match, so stay inside the worktree on purpose.
+The hook asks in every mode. Do not work around it. If the person refuses, report and stop.
+
+`bash` is not a sandbox. Stay inside the worktree on purpose.

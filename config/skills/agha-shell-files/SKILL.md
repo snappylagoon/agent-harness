@@ -1,28 +1,26 @@
 ---
 name: agha-shell-files
-description: "Lists, reads, creates, edits, moves and searches files with the shell tool alone, with the safe patterns per platform (Linux, macOS, Windows PowerShell)."
+description: "Lists, reads, creates, edits, moves and searches files with the shell tool alone, with safe patterns per platform."
 when_to_use: "You have `bash` but no list_files, read_file, write_file or edit_file tool, and must work with files."
 loading: on_demand
 ---
-# Files with the shell tool only
+Context: you only have the shell. The `bash` tool description names the shell and system. Read only the matching reference.
 
-The `bash` tool description names the shell and the system ("... on Windows"). Load the one reference that matches, and only that one:
-
-| The tool says | Read |
+| Shell | Read |
 |---|---|
-| Bash or sh on Linux | `references/linux.md` |
-| Bash, sh or zsh on macOS | `references/macos.md` |
-| PowerShell or cmd on Windows | `references/windows-powershell.md` |
-| a phone or tablet | `references/mobile.md` (not supported yet) |
+| Linux | `references/linux.md` |
+| macOS | `references/macos.md` |
+| Windows PowerShell or cmd | `references/windows-powershell.md` |
+| Phone or tablet | `references/mobile.md` (not supported) |
 
-Every reference has the same five operations, in the same order: list, read (whole, a line range, search), write (create or replace), edit (exact-once replace), move or delete.
+Each reference has five operations: list, read, write, edit (exact-once replace), move or delete.
 
-## Rules for every platform
+## Rules
 
-- Read before you edit; after an edit, print the changed lines or run `git diff --stat`.
-- Write whole small files; replace only the place that changes in big ones.
-- Edit with the exact-once replace: it changes nothing unless the old text matches once. When it says `matches: 0` or `matches: 3`, add surrounding lines until it is 1.
-- UTF-8 without a byte-order mark; keep the file's line endings.
-- Never `echo "..." > file` for code: quotes and `$` break it. Use the quoted heredoc (here-string on PowerShell).
-- Quote paths with spaces. `rm`, `mv` and every write ask a person: say what and why.
-- No `node` and no `bun` on the PATH: rewrite the whole file with the heredoc instead of the replace.
+- Read before you edit. After an edit, show the changed lines or `git diff --stat`.
+- Write small files whole. Replace only the changed place in big files.
+- Edit by exact-once replace. On `matches: 0` or `matches: 3`, add context lines until it is 1.
+- UTF-8 without a byte-order mark. Keep the line endings.
+- Never `echo "..." > file` for code. Use a quoted heredoc (a here-string on PowerShell).
+- Quote paths with spaces. Say what and why before `rm`, `mv` and writes.
+- No `node` or `bun` on the PATH: rewrite the whole file.

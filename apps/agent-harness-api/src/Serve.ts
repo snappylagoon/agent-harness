@@ -202,6 +202,8 @@ export async function serve(argv: readonly string[], env: Record<string, string 
     ...(prompts === undefined ? {} : { promptsDir: resolve(prompts) }),
     ...(promptFile === undefined && promptDir === undefined ? {} : { systemPrompt: { ...(promptFile === undefined ? {} : { file: resolve(promptFile) }), ...(promptDir === undefined ? {} : { dir: resolve(promptDir) }) } }),
     ...(model === undefined ? {} : { agent: { model } }),
+    // dictation: the model is kept beside the data (the engine is the real driver; AGENT_HARNESS_SPEECH has no switch: `speech.status` says why not)
+    ...(dataDir === undefined ? {} : { speech: { dataDir } }),
     following: true,
     // a turn the engine starts (the result of a background delegate, delivered to its chat) is `pending` until something runs it: the server has no caller waiting on it
     loops: { turns: {} },

@@ -21,5 +21,5 @@ test.each(table)("%s", (_name, code, message, expected) => {
 });
 
 test("name taken says the folder exists", () => {
-  expect(TASK_FOLDER_REASON_MESSAGES.name_taken).toBe("A task folder with this name exists");
+  expect(TASK_FOLDER_REASON_MESSAGES.name_taken).toBe("A workspace with this name exists");
 });

@@ -52,14 +52,14 @@ const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>, do
       </ClientProvider>
     </QueryClientProvider>,
   );
-  await view.findByRole("button", { name: "New task folder" }, WAIT);
+  await view.findByRole("button", { name: "New workspace" }, WAIT);
   return { view, demo, calls, projectId: project.id };
 };
 
 const dialog = (): HTMLElement => document.querySelector<HTMLElement>('[role="dialog"]')!;
 
 const fillCreate = async (name: string, setup?: string) => {
-  const box = await within(dialog()).findByLabelText("Task folder name", {}, WAIT);
+  const box = await within(dialog()).findByLabelText("Workspace name", {}, WAIT);
   fireEvent.change(box, { target: { value: name } });
   if (setup !== undefined) fireEvent.change(within(dialog()).getByLabelText("Setup command"), { target: { value: setup } });
 };
@@ -83,30 +83,30 @@ export function workspaceDialogsTests(): void {
     resetLayouts();
   });
 
-  describe("the New task folder dialog", () => {
+  describe("the New workspace dialog", () => {
     test("a good name shows Done with the repo result", async () => {
       const { view } = await open();
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("fix-1");
       await submitCreate();
-      await within(dialog()).findByText(/Created task folder fix-1/, {}, WAIT);
+      await within(dialog()).findByText(/Created workspace fix-1/, {}, WAIT);
     });
 
     test("a refusal shows the mapped message in an alert", async () => {
       const { view } = await open(async (demo) => {
         demo.client.projects.workspaces.create = () => Promise.reject(Object.assign(new Error("raw"), { name: "AgentError", code: "worktree_path_too_long", details: null }));
       });
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("fix-1");
       await submitCreate();
       const alert = await within(dialog()).findByRole("alert", {}, WAIT);
       expect(alert.textContent?.length).toBeGreaterThan(0);
-      expect(within(dialog()).queryByText(/Created task folder/)).toBeNull();
+      expect(within(dialog()).queryByText(/Created workspace/)).toBeNull();
     });
 
     test("an invalid name shows the rule and keeps Create off", async () => {
       const { view } = await open();
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("a/b");
       expect((within(dialog()).getByRole("button", { name: "Create" }) as HTMLButtonElement).disabled).toBe(true);
       expect(dialog().textContent).toContain("path separator");
@@ -114,7 +114,7 @@ export function workspaceDialogsTests(): void {
 
     test("Approve shows only with a setup command", async () => {
       const { view } = await open();
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("fix-1");
       expect(within(dialog()).queryByLabelText("Approve setup command")).toBeNull();
       fireEvent.change(within(dialog()).getByLabelText("Setup command"), { target: { value: "bun install" } });
@@ -123,11 +123,11 @@ export function workspaceDialogsTests(): void {
 
     test("an approved setup is approved by the host, opens one terminal pane and types the command once", async () => {
       const { view, calls } = await open();
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("fix-1", "bun install");
       tick("Approve setup command");
       await submitCreate();
-      await within(dialog()).findByText(/Created task folder fix-1/, {}, WAIT);
+      await within(dialog()).findByText(/Created workspace fix-1/, {}, WAIT);
       expect(calls.approve).toBe(1);
       expect(calls.create).toBe(1);
       expect(calls.input.length).toBe(1);
@@ -136,7 +136,7 @@ export function workspaceDialogsTests(): void {
 
     test("an unticked Approve never opens a terminal", async () => {
       const { view, calls } = await open();
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("fix-1", "bun install");
       await submitCreate();
       await within(dialog()).findByText(/setup not run, it is not approved/, {}, WAIT);
@@ -147,7 +147,7 @@ export function workspaceDialogsTests(): void {
 
     test("with no dock the dialog says to open one and types nothing", async () => {
       const { view, calls } = await open(undefined, false);
-      fireEvent.click(view.getByRole("button", { name: "New task folder" }));
+      fireEvent.click(view.getByRole("button", { name: "New workspace" }));
       await fillCreate("fix-1", "bun install");
       tick("Approve setup command");
       await submitCreate();
@@ -161,7 +161,7 @@ export function workspaceDialogsTests(): void {
       const { view } = await open(async (demo, projectId) => {
         await demo.client.projects.workspaces.create({ projectId, name: "fix-1" });
       });
-      fireEvent.click(await view.findByRole("button", { name: "Remove task folder fix-1" }, WAIT));
+      fireEvent.click(await view.findByRole("button", { name: "Remove workspace fix-1" }, WAIT));
       expect(within(dialog()).queryByRole("switch", { name: "Force remove" })).toBeNull();
       fireEvent.click(within(dialog()).getByRole("button", { name: "Remove" }));
       await within(dialog()).findByText(/branch deleted/, {}, WAIT);
@@ -171,7 +171,7 @@ export function workspaceDialogsTests(): void {
       const { view } = await open(async (demo, projectId) => {
         await demo.client.projects.workspaces.create({ projectId, name: "dirty-1" });
       });
-      fireEvent.click(await view.findByRole("button", { name: "Remove task folder dirty-1" }, WAIT));
+      fireEvent.click(await view.findByRole("button", { name: "Remove workspace dirty-1" }, WAIT));
       expect(within(dialog()).getByText(/uncommitted changes/)).toBeTruthy();
       expect(within(dialog()).getByRole("switch", { name: "Force remove" })).toBeTruthy();
     });
@@ -180,7 +180,7 @@ export function workspaceDialogsTests(): void {
       const { view } = await open(async (demo, projectId) => {
         await demo.client.projects.workspaces.create({ projectId, name: "busy-1" });
       });
-      fireEvent.click(await view.findByRole("button", { name: "Remove task folder busy-1" }, WAIT));
+      fireEvent.click(await view.findByRole("button", { name: "Remove workspace busy-1" }, WAIT));
       expect(within(dialog()).queryByRole("switch", { name: "Force remove" })).toBeNull();
       fireEvent.click(within(dialog()).getByRole("button", { name: "Remove" }));
       await within(dialog()).findByRole("alert", {}, WAIT);

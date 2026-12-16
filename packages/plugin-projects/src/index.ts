@@ -13,6 +13,7 @@ export type { IProjectTypesOptions } from "./Detect";
 export {
   LINK_MARKER_SUFFIX,
   addWorktree,
+  externalWorktrees,
   linkFolder,
   linkTarget,
   listWorktrees,

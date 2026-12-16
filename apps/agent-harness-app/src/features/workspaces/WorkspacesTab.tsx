@@ -8,8 +8,8 @@ import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
 import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
 import { RemoveWorkspaceDialog } from "./RemoveWorkspaceDialog";
-import { workspaceRows } from "./WorkspaceRows";
-import type { WorkspaceListItem, WorkspaceRepoRow, WorkspaceRow, WorkspaceStatusItem } from "./WorkspaceRows";
+import { EXTERNAL_SECTION_HINT, EXTERNAL_SECTION_LABEL, externalRows, middleTruncate, workspaceRows, workspacesView } from "./WorkspaceRows";
+import type { ExternalRow, ExternalWorktreeItem, WorkspaceListItem, WorkspaceRepoRow, WorkspaceRow, WorkspaceStatusItem } from "./WorkspaceRows";
 import { WorkspacesEventKind, WorkspacesStatus, initialWorkspaces, reduceWorkspaces } from "./WorkspacesState";
 
 // The Workspaces tab of the right sidebar (docs/APP.md, "Right sidebar"): the task folders of the open project, with the New and Remove dialogs. The lists come from
@@ -44,7 +44,7 @@ function Row({ row, onRemove }: { readonly row: WorkspaceRow; readonly onRemove:
           <RepoChip key={repo.name} repo={repo} />
         ))}
       </span>
-      <span className="shrink-0 text-xs text-muted-foreground" title="Sessions in this task folder">
+      <span className="shrink-0 text-xs text-muted-foreground" title="Sessions in this workspace">
         {row.sessionCount}
       </span>
       <Button
@@ -52,11 +52,34 @@ function Row({ row, onRemove }: { readonly row: WorkspaceRow; readonly onRemove:
         variant="ghost"
         size="icon"
         className="h-(--chrome-control-height) w-(--chrome-control-height) shrink-0"
-        aria-label={`Remove task folder ${row.name}`}
+        aria-label={`Remove workspace ${row.name}`}
         onClick={() => onRemove(row.name)}
       >
         <Trash2 aria-hidden />
       </Button>
+    </li>
+  );
+}
+
+const PATH_MAX = 40;
+
+function ExternalItem({ row }: { readonly row: ExternalRow }) {
+  return (
+    <li role="listitem" data-external className="flex h-(--chrome-height) min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap px-2 text-sm">
+      <span className="min-w-0 shrink truncate font-medium" title={row.repo}>
+        {row.repo}
+      </span>
+      <span className="min-w-0 shrink truncate rounded-sm bg-muted px-1 text-xs leading-4" title={row.branchLabel}>
+        {row.branchLabel}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={row.path}>
+        {middleTruncate(row.path, PATH_MAX)}
+      </span>
+      {row.badges.map((badge) => (
+        <span key={badge} className={BADGE}>
+          {badge}
+        </span>
+      ))}
     </li>
   );
 }
@@ -89,6 +112,9 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
     [state, status.data],
   );
 
+  const external = useMemo(() => externalRows((list.data?.external ?? []) as readonly ExternalWorktreeItem[]), [list.data]);
+  const view = workspacesView(rows, external);
+
   const items = state.status === WorkspacesStatus.Ready ? state.items : [];
   const removing = dialog?.kind === "remove" ? items.find((item) => item.name === dialog.name) : undefined;
   const dialogs = (
@@ -100,7 +126,7 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
   const header = (
     <div className="flex h-(--chrome-height) shrink-0 items-center justify-end overflow-hidden whitespace-nowrap px-2">
       <Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height)" onClick={() => setDialog({ kind: "create" })}>
-        New task folder
+        New workspace
       </Button>
     </div>
   );
@@ -109,13 +135,13 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
     case WorkspacesStatus.Loading:
       return (
         <div role="status" className="p-3 text-sm text-muted-foreground">
-          Loading task folders
+          Loading workspaces
         </div>
       );
     case WorkspacesStatus.Error:
       return (
         <div role="alert" className="flex flex-col items-start gap-2 p-3 text-sm">
-          <span>Could not load the task folders: {state.error.message}</span>
+          <span>Could not load the workspaces: {state.error.message}</span>
           <Button
             type="button"
             variant="outline"
@@ -133,14 +159,31 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
       return (
         <>
           {header}
-          {rows.length === 0 ? (
-            <p className="p-3 text-sm text-muted-foreground">No task folders yet</p>
+          {view.kind === "empty" ? (
+            <p className="p-3 text-sm text-muted-foreground">No workspaces yet. A workspace is a git worktree with its own branch. An agent works there and does not touch your main checkout.</p>
           ) : (
-            <ul role="list" aria-label="Task folders" className="min-h-0 flex-1 overflow-auto">
-              {rows.map((row) => (
-                <Row key={row.name} row={row} onRemove={(name) => setDialog({ kind: "remove", name })} />
-              ))}
-            </ul>
+            <div className="min-h-0 flex-1 overflow-auto">
+              {view.managed.length === 0 ? null : (
+                <ul role="list" aria-label="Workspaces">
+                  {view.managed.map((row) => (
+                    <Row key={row.name} row={row} onRemove={(name) => setDialog({ kind: "remove", name })} />
+                  ))}
+                </ul>
+              )}
+              {view.external.length === 0 ? null : (
+                <section>
+                  <div className="flex h-(--chrome-height) items-center gap-2 overflow-hidden whitespace-nowrap px-2 text-sm">
+                    <span className="shrink-0 font-medium">{EXTERNAL_SECTION_LABEL}</span>
+                    <span className="min-w-0 truncate text-xs text-muted-foreground">{EXTERNAL_SECTION_HINT}</span>
+                  </div>
+                  <ul role="list" aria-label={EXTERNAL_SECTION_LABEL}>
+                    {view.external.map((row) => (
+                      <ExternalItem key={`${row.repo}|${row.path}`} row={row} />
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </div>
           )}
           {dialogs}
         </>

@@ -305,9 +305,24 @@ export const projects = methodsOf([
     method: "projects.workspaces.list",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces`, status: 200 },
-    summary: "The task folders of a project, read from disk and from git, with whether each is dirty, unmerged or in use by a session",
+    summary: "The task folders of a project, read from disk and from git, with whether each is dirty, unmerged or in use by a session; also the external git worktrees of its git repos",
     params: z.strictObject({ project_id: projectId }),
-    result: page(Workspace),
+    result: page(Workspace).extend({
+      external: z
+        .array(
+          z.strictObject({
+            repo: str.meta({ description: "The name of the project repo the worktree belongs to" }),
+            path: str.meta({ description: "The worktree folder, as git prints it" }),
+            branch: str.nullable().meta({ description: "The short branch name; null for a detached head" }),
+            head: str.meta({ description: "The commit the worktree has checked out; empty if git gave none" }),
+            detached: z.boolean().meta({ description: "True when the head is not on a branch" }),
+            locked: z.boolean().meta({ description: "True when git locked the worktree" }),
+            prunable: z.boolean().meta({ description: "True when the folder is gone and git can prune the entry" }),
+          }),
+        )
+        .meta({ description: "Git worktrees of the project's git repos that are not the main checkout and not under workspaces/" }),
+      warnings: z.array(z.string()).meta({ description: "One line for each repo whose worktrees could not be listed" }),
+    }),
     errors: ["project_not_found"],
     scope: Scope.ProjectsRead,
     host: "NEW",

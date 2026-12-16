@@ -1,5 +1,5 @@
 Feature: One embedding setting drives facts, turn edges and turn summaries
-  Found live: with only `memory.embedding` set, facts were embedded but no turn edge or summary was queued, so `session_search` in
+  Found live: with only `memory.embedding` set, facts were embedded but no turn edge or summary was queued, so `session` op `search` in
   `semantic` mode answered `{"semantic":true,"hits":[]}`. The host's one embedding now queues all three.
 
   Background:
@@ -22,7 +22,7 @@ Feature: One embedding setting drives facts, turn edges and turn summaries
     When the embedder drains every kind
     Then the tenant holds vectors of "edge" owners made by "fake:embed" of 1024 dimensions
     And the tenant holds vectors of "turn_summary" owners made by "fake:embed" of 1024 dimensions
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_deploys $twin_blue $twin_pipeline", "edge": "first" }
       """

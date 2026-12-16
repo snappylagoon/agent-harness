@@ -17,13 +17,13 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     When the embedder drains every kind
     Then the tenant holds 2 "given up" jobs for "edge"
     And the tenant holds no vector of "edge" owners made by "fake:embed" of 1024 dimensions
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "hybrid", "query": "blue pipeline", "edge": "first" }
       """
     Then the result at "semantic" is "false"
     And the hit 1 of the result is of the session "s1" at position 1
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "blue pipeline", "edge": "first" }
       """
@@ -34,7 +34,7 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     And the embedder drains every kind
     Then the tenant holds 0 "given up" jobs for "edge"
     And the tenant holds vectors of "edge" owners made by "fake:embed" of 1024 dimensions
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_deploys $twin_blue $twin_pipeline", "edge": "first" }
       """
@@ -51,14 +51,14 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     When the embedder drains every kind
     Then the tenant holds 1 "given up" jobs for "edge"
     And the tenant holds vectors of "edge" owners made by "fake:embed" of 1024 dimensions
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_alpha5 $twin_alpha6 $twin_alpha7", "edge": "first" }
       """
     Then the result at "semantic" is "true"
     And the hit 1 of the result is of the session "s1" at position 1
     And the hit 1 of the result has a relevance above 0.05
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_alpha390", "edge": "first" }
       """
@@ -67,7 +67,7 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     And the given up owners are queued again
     And the embedder drains every kind
     Then the tenant holds 0 "given up" jobs for "edge"
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_alpha390", "edge": "first" }
       """
@@ -85,7 +85,7 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     When the embedder drains every kind
     Then the tenant holds vectors of "edge" owners made by "fake:multi" of 1024 dimensions
     And the tenant holds no vector of "edge" owners made by "fake:embed" of 1024 dimensions
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_deploys $twin_blue $twin_pipeline", "edge": "first" }
       """
@@ -103,7 +103,7 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     And the embedder drains every kind
     Then the tenant holds vectors of "edge" owners made by "fake:narrow" of 256 dimensions
     And the tenant holds no vector of "edge" owners made by "fake:embed" of 1024 dimensions
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin256_deploys $twin256_blue $twin256_pipeline", "edge": "first" }
       """
@@ -119,7 +119,7 @@ Feature: The embedder's life, end to end: down, partial, up again, another model
     Then the last drain gave up on 0 owners
     And the last drain recorded 1 skipped parts
     And the tenant holds 0 "given up" jobs for "edge"
-    When "ann" of tenant "$TENANT" calls "session_search" with
+    When "ann" of tenant "$TENANT" calls "session" with
       """
       { "mode": "semantic", "query": "$twin_photo $twin_harbour", "edge": "first" }
       """

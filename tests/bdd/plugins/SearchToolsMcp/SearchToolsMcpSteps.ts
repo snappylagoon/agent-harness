@@ -87,7 +87,7 @@ steps.step("the tools plugin is mounted with the embedding {string}", async (wor
 });
 
 steps.step("the CLI listed the search tools {string}", (world: SearchMcpWorld, names: string) => {
-  const listed = world.report().tools.map((tool) => tool.name).filter((name) => /^(memory|session)_/.test(name)).sort();
+  const listed = world.report().tools.map((tool) => tool.name).filter((name) => /^(memory_|session$)/.test(name)).sort();
   expect(listed.join(", ")).toBe(names.split(",").map((one) => one.trim()).sort().join(", "));
 });
 

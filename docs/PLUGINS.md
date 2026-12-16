@@ -160,7 +160,7 @@ calling `kernel.sync(rows)` creates new rows, removes missing ones (and what the
 `options` or `enabled` changed, and re-imports one whose `module` changed. `kernel.watch({ config })` does that on every
 edit of the file. The shipped file is a working offline default (clock, MikroORM storage over a libSQL file, model catalogue, Bedrock and Ollama
 providers that build nothing until called, the scripted provider disabled, the harnesses (our own loop and `claude_code`, which can reach any model through the local model gateway, `docs/MODEL_GATEWAY.md`, experimental; `pi` and `codex` are experimental and not mounted, `config/plugins.experimental.yaml`) and the router, built-in tools,
-a skills folder, and the `memory` row, off until its tenant is yours: the four search tools `memory_search`, `memory_read`, `session_search` and `session_read`, registered once, with the explicit option `embedding: none | "<provider:model>"`, see docs/MEMORY.md); `bun examples/Kernel.ts [file] [--no-watch]` boots it with watching on and logs every reload and sync.
+a skills folder, and the `memory` row, off until its tenant is yours: the search tools `memory_search`, `memory_read` and `session` (ops `search` and `read`), registered once, with the explicit option `embedding: none | "<provider:model>"`, see docs/MEMORY.md); `bun examples/Kernel.ts [file] [--no-watch]` boots it with watching on and logs every reload and sync.
 
 ## The model plugins
 

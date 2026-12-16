@@ -1,4 +1,4 @@
-Feature: session_search can leave sessions out, so a model does not find the request it is serving
+Feature: session op search can leave sessions out, so a model does not find the request it is serving
   Live (docs/specs/reports/LIVE_BEDROCK_CHECK.md, defect 9): a keyword search for an earlier session returned the session in progress, its own
   prompt, as the first hit. The tool call does not carry the calling session's id (the invocation holds the call id, the tool,
   the input and the caller only), so the model names the sessions to leave out: `exclude_session_ids`. It only narrows: the
@@ -16,7 +16,7 @@ Feature: session_search can leave sessions out, so a model does not find the req
     And a turn 1 of "foreign" started at "2031-05-01T10:00:00Z" asks "conveyor in another tenant" and is answered "Ok."
 
   Scenario: without the argument the current session is a hit, as seen live
-    When "ann" of tenant "acme" calls "session_search" with
+    When "ann" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "conveyor", "sources": ["turn_edges"], "edge": "first", "timeline": "all" }
       """
@@ -24,7 +24,7 @@ Feature: session_search can leave sessions out, so a model does not find the req
     And the result text contains "$before"
 
   Scenario: the argument leaves the named session out and keeps the rest
-    When "ann" of tenant "acme" calls "session_search" with
+    When "ann" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "conveyor", "sources": ["turn_edges"], "edge": "first", "timeline": "all", "exclude_session_ids": ["$now"] }
       """
@@ -32,7 +32,7 @@ Feature: session_search can leave sessions out, so a model does not find the req
     And the result text contains "$before"
 
   Scenario: excluding never widens what the caller may see: another person's and another tenant's sessions stay hidden
-    When "ann" of tenant "acme" calls "session_search" with
+    When "ann" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "conveyor", "timeline": "all", "exclude_session_ids": ["$before"] }
       """
@@ -41,7 +41,7 @@ Feature: session_search can leave sessions out, so a model does not find the req
     And the result text does not contain "$before"
 
   Scenario: an unknown id in the list is harmless
-    When "ann" of tenant "acme" calls "session_search" with
+    When "ann" of tenant "acme" calls "session" with
       """
       { "mode": "keyword", "query": "conveyor", "timeline": "all", "exclude_session_ids": ["nothing-of-this-name"] }
       """

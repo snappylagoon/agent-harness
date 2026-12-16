@@ -30,7 +30,7 @@ const WINDOWS_DEVICE_NAME = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
 export const WORKSPACE_PATH_LIMIT = 240;
 
 export const NAME_RULE_MESSAGES = {
-  empty: "Give the task folder a name.",
+  empty: "Give the workspace a name.",
   edgeSpace: "The name cannot start or end with a space.",
   forbidden: "The name cannot have a path separator or one of : * ? \" < > |",
   dots: "The name cannot have '..' and cannot start or end with a dot.",

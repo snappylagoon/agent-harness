@@ -1,6 +1,6 @@
 # Replacing the composer (slot `chat.composer`, contract 6)
 
-Start with `ui_plugin_scaffold { template: "composer" }`: it writes a working minimal composer (`templates/composer/` here is the same example). The entry is a `module` in the slot `chat.composer` with `priority: -10`, `replaces: "app/composer"` and `requires.contract: 6`, `requires.scope: []`.
+Start with `ui_plugin_write { op: "scaffold", template: "composer" }`: it writes a working minimal composer (`templates/composer/` here is the same example). The entry is a `module` in the slot `chat.composer` with `priority: -10`, `replaces: "app/composer"` and `requires.contract: 6`, `requires.scope: []`.
 
 ## How the slot works
 
@@ -51,7 +51,7 @@ export default defineUiModule((api) => function Composer() {
 
 ## Verify
 
-1. `ui_plugin_validate` is `ok: true` (it builds and typechecks against the SDK).
-2. `ui_plugin_install` with `status: "preview"` answers `application: "applied"`.
+1. `ui_plugin_read` op `validate` is `ok: true` (it builds and typechecks against the SDK).
+2. `ui_plugin_write` op `install` with `status: "preview"` answers `application: "applied"`.
 3. The app updates by itself; the person opens a chat: the new box is there; typing, Send and (while a turn runs) Stop work.
-4. Disable the plugin (`ui_plugin_disable`): the built-in box returns with the same draft.
+4. Disable the plugin (`ui_plugin_write` op `disable`): the built-in box returns with the same draft.

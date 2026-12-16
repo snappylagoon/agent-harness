@@ -3,9 +3,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PREVIEW_PREFIX, PREVIEW_STALE, registerPreviewTool, runningPreviews, startPreview, stopPreview } from "@agent-harness/plugin-ui";
+import { PREVIEW_PREFIX, PREVIEW_STALE, previewHandler, runningPreviews, startPreview, stopPreview } from "@agent-harness/plugin-ui";
 import type { IPreviewDeps, IProcess, IProcessSpec } from "@agent-harness/plugin-ui";
-import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
 
 // Source preview (mode B) with a fake spawner: no process, no port, no network.
 
@@ -138,15 +137,12 @@ describe("startPreview", () => {
   });
 });
 
-describe("registerPreviewTool", () => {
-  test("registers ui_plugin_preview with write access and stops what it started", async () => {
+describe("previewHandler", () => {
+  test("starts a preview and stops what it started", async () => {
     const f = fake();
-    const registered: Record<string, Record<string, unknown>> = {};
-    registerPreviewTool({ tools: { register: (name, spec) => void (registered[name] = spec) } }, { workspace, deps: f.deps });
-    const tool = registered[UI_PLUGIN_TOOLS.preview] as { access: string; handler: (input: Record<string, unknown>) => Promise<string> };
-    expect(tool.access).toBe("write");
-    expect(JSON.parse(await tool.handler({ target: "app", folder })).processes).toHaveLength(2);
-    expect(await tool.handler({ target: "app", action: "stop" })).toContain("Stopped 1 preview");
+    const handler = previewHandler({ workspace, deps: f.deps });
+    expect(JSON.parse(await handler({ target: "app", folder })).processes).toHaveLength(2);
+    expect(await handler({ target: "app", action: "stop" })).toContain("Stopped 1 preview");
     expect(f.killed).toHaveLength(2);
   });
 });

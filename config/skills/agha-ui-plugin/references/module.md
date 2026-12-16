@@ -1,6 +1,6 @@
 # A code module (level 2)
 
-Start with `ui_plugin_scaffold { template: "module" }`. The folder holds `ui.plugin.json` (contract 5, one entry `<id>.panel` of kind `module`, `entry: "module.js"`, `requires.scope: []`), `package.json` and `src/index.tsx`; `templates/module/` here is the same example. Module entries need `requires.contract` 5 or higher (the host contract is now 6, add-only); a composer module that uses `api.composer` declares 6: `references/composer.md`.
+Start with `ui_plugin_write { op: "scaffold", template: "module" }`. The folder holds `ui.plugin.json` (contract 5, one entry `<id>.panel` of kind `module`, `entry: "module.js"`, `requires.scope: []`), `package.json` and `src/index.tsx`; `templates/module/` here is the same example. Module entries need `requires.contract` 5 or higher (the host contract is now 6, add-only); a composer module that uses `api.composer` declares 6: `references/composer.md`.
 
 ## Which slot
 
@@ -50,7 +50,7 @@ export default defineUiModule((api) => function Hello() {
 
 ## Build and check
 
-`ui_plugin_validate { folder }` builds `module.js` (and `module.css`) into the folder in a child `bun` process (60 s) and typechecks `src/` against the SDK. Fix every problem sentence and call again. If it says Bun is missing, tell the person; do not install it silently.
+`ui_plugin_read { op: "validate", folder }` builds `module.js` (and `module.css`) into the folder in a child `bun` process (60 s) and typechecks `src/` against the SDK. Fix every problem sentence and call again. If it says Bun is missing, tell the person; do not install it silently.
 
 ## Limits
 

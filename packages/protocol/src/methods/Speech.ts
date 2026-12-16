@@ -173,7 +173,7 @@ export const speech = methodsOf([
   defineMethod({
     method: "speech.audio",
     transport: "ws",
-    summary: "One frame of audio (100 ms, 16 kHz mono PCM16 little-endian, 3200 bytes, base64); at most 2 frames may be unacked, the ack carries the accepted `seq`",
+    summary: "One frame of audio (100 ms, 16 kHz mono PCM16 little-endian, 3200 bytes, base64); the ack carries the accepted `seq` and means the host holds the frame in its queue (at most 300 frames, 30 s); a full queue answers `speech_backpressure` and the same `seq` is sent again",
     params: z.strictObject({
       session_id: sessionId,
       run,
@@ -181,7 +181,7 @@ export const speech = methodsOf([
       pcm_b64: str.meta({ description: "PCM16 little-endian samples (Int16), base64; 3200 bytes for a 100 ms frame, at most 6400" }),
     }),
     result: z.object({ accepted_seq: int.min(0) }),
-    errors: ["speech_session_not_found", "speech_engine_failed", "invalid_input"],
+    errors: ["speech_session_not_found", "speech_engine_failed", "speech_backpressure", "invalid_input"],
     scope: Scope.SpeechWrite,
     ...NEW,
     idempotent: false,

@@ -202,6 +202,8 @@ export class DriverTranscriber implements LocalTranscriber, EngineControl {
       backend = await engine.load(path, { useGpu });
     } catch (error) {
       if (!wantGpu) {
+        // a failed load leaves its child running (the engine is dropped, not used again): end it, so a failure does not leak a process and its memory
+        await engine.unload().catch(() => undefined);
         throw error;
       }
       // the GPU did not load: the CPU does, and the reason is kept for the status

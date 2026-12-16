@@ -171,6 +171,9 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Commands"
   ],
+  "app.composer.dictationBackpressure": [
+    "The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice."
+  ],
   "app.composer.dictationCancel": [
     "Cancel dictation"
   ],
@@ -180,8 +183,14 @@ export const messages: Messages = {
   "app.composer.dictationCopyFailed": [
     "The dictated text could not be copied to the clipboard."
   ],
+  "app.composer.dictationDeviceLost": [
+    "The microphone was disconnected. Nothing was inserted."
+  ],
   "app.composer.dictationEngineFailed": [
     "Dictation could not start. Try again."
+  ],
+  "app.composer.dictationEngineStopped": [
+    "The speech engine stopped. Try again, or pick a smaller model in Settings > Voice."
   ],
   "app.composer.dictationInterrupted": [
     "Dictation was interrupted. Nothing was inserted."
@@ -209,6 +218,9 @@ export const messages: Messages = {
   ],
   "app.composer.dictationPreparing": [
     "Preparing the microphone"
+  ],
+  "app.composer.dictationRemoteFailed": [
+    "The remote speech service returned an error. Nothing was inserted."
   ],
   "app.composer.dictationRetry": [
     "Retry"

@@ -183,7 +183,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
         if (now.phase === DictationPhase.Error && now.run === state.run) controller.dismiss();
       };
       if (state.reason === DictationErrorReason.Transcription) notify().problem(text, { action: { label: t("app.composer.dictationRetry"), onClick: () => void controller.retry() }, onClose: close });
-      else if (state.reason === DictationErrorReason.ModelMissing && latest.current.options.onOpenSettings !== undefined) {
+      else if ((state.reason === DictationErrorReason.ModelMissing || state.reason === DictationErrorReason.EngineStopped) && latest.current.options.onOpenSettings !== undefined) {
         notify().problem(text, { action: { label: t("app.composer.dictationOpenSettings"), onClick: () => { latest.current.options.onOpenSettings?.(); close(); } } });
         close();
       } else {

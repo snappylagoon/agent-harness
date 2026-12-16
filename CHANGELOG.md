@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added an experimental CodeMirror message box for the composer, behind the app option "CodeMirror message box" (Settings, Experimental; the textarea stays the default), and the editor core it is built on (`features/editor`: `EditorCore`, profiles `composerProfile` and `markdownProfile`). An image attachment is a token `[Image #N]` in the text, drawn as a pill; a pill deleted by hand takes its attachment with it, and the sent text keeps the tokens. The code viewer and the editor share their colours (`features/editor/EditorTheme.ts`). docs/EDITOR.md.
+
 - Changed the composer to show image attachments as 60 px preview thumbnails with a round remove button on the top-right corner and their number (`#1`) at the bottom left; other files keep their chips. The remove button is now named "Remove attachment <name>" (new message `app.composer.removeAttachment`). docs/APP.md.
 
 - Changed the word "task folder" to "workspace" in the app, the demo, the messages and the docs (code names, error codes and wire methods keep their names: `TaskFolderPhase`, `task_folder_*`, `projects.workspaces.*`). Added `external` and `warnings` to the result of `projects.workspaces.list`: `external` holds the git worktrees of the project's repos that were made outside the project's `workspaces/` folder, `warnings` holds one line for each repo that could not be listed. The Workspaces tab shows the external worktrees as read-only rows under "Other worktrees". docs/PROJECTS.md, docs/PROTOCOL.md.

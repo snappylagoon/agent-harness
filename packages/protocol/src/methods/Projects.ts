@@ -253,7 +253,7 @@ export const projects = methodsOf([
       setup: str.optional().meta({ description: "A setup command run once in each worktree this call made; it is approved and run in the sandbox, and with no way to approve it is refused (reported per repo as `hook: refused`)" }),
     }),
     result: WorkspaceCreated,
-    errors: ["project_not_found", "project_forbidden", "project_repo_not_found", "workspace_name_invalid"],
+    errors: ["project_not_found", "project_forbidden", "project_repo_not_found", "workspace_name_invalid", "path_too_long"],
     scope: Scope.ProjectsWrite,
     host: "NEW",
     hostStatus: "NEW",

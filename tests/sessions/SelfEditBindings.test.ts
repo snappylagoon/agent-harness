@@ -1,9 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { trustedSecretFiles } from "../../packages/sessions/src/selfedit/SecretFiles";
 import type { SelfEditBindingsInput } from "@agent-harness/sessions/selfedit/Bindings";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { AiPermissionMode, AiTurnOutcome, AiToolAccess, BuiltinTool, builtinTools, aiToolCompleted, aiToolFailedWith, AiToolErrorKind } from "@agent-harness/agent";
 import type { AiApprover } from "@agent-harness/agent/tools/Approval";
@@ -29,7 +28,7 @@ import { seedSession, START } from "../db/support";
 import { currentSelfEditTestProcess } from "../support/SelfEditProcessSupport";
 import { sourceOf, ann } from "./ServicesCSupport";
 import { ScriptedGenerator, answer, toolCall } from "./SubAgentSupport";
-import { world, runGit, CANARY, cleanupSelfEditRunFixtures } from "./SelfEditRunsSupport";
+import { world, runGit, policyLeaseBinary, CANARY, cleanupSelfEditRunFixtures } from "./SelfEditRunsSupport";
 
 afterEach(cleanupSelfEditRunFixtures);
 
@@ -37,9 +36,7 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
   if (process.platform !== "win32") return;
   const beforeChild = mode.startsWith("policy_") || mode === "foreign_delegate";
   const began = Date.now(), progress = (step: string) => console.log(`[binding:${mode}] ${step} ${Math.round((Date.now() - began) / 1000)}s`);
-  const nativeRoot = mkdtempSync(join(tmpdir(), "selfedit-binding-native-")), binary = join(nativeRoot, "lease.exe");
-  const compile = Bun.spawnSync(["rustc", "--edition", "2021", "scripts/selfedit/PromotionLease.rs", "-o", binary], { timeout: 20000, stdout: "pipe", stderr: "pipe", windowsHide: true });
-  expect(compile.exitCode).toBe(0); progress("native-owner-ready");
+  const binary = policyLeaseBinary(); progress("native-owner-ready");
   const store = await openTestStore(), reader = await store.another(), validationReader = await store.another(), unit = await store.storage.unitOfWork();
   const seeded = await seedSession(unit, { ownerId: ann.id }); await unit.commit();
   const clock = new ManualClock(START);
@@ -195,5 +192,5 @@ test.each(["full_access", "missing_redactor", "failed_redactor", "foreign_delega
     expect(gateCall).toBeDefined(); expect(JSON.stringify(gateCall)).not.toContain(CANARY);
     if (mode === "full_access") expect(gateCall!.state).toBe(AiToolCallState.Succeeded);
     if (mode === "committed_cancel") { const pid = Number(readFileSync(join(receipt.rootPath, "descendant.pid"), "utf8")); let alive = true; try { process.kill(pid, 0); } catch { alive = false; } expect(alive).toBe(false); }
-  } finally { await observer.close(); await bus.close(); await unit.rollback(); await store.close(); rmSync(nativeRoot, { recursive: true }); }
+  } finally { await observer.close(); await bus.close(); await unit.rollback(); await store.close(); }
 }, 120000);

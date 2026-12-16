@@ -10,13 +10,10 @@ export const PATHSPEC_BATCH_CHARS = 24_000;
 
 export type BranchFileStatus = "added" | "modified" | "deleted" | "other";
 
-export interface IBranchDiffFile {
-  readonly path: string;
-  readonly status: BranchFileStatus;
-  /** Added and removed lines; null for a binary file. */
-  readonly added: number | null;
-  readonly removed: number | null;
-}
+/** Added and removed lines; both null for a binary file. */
+export type BranchLineCounts = { readonly added: number; readonly removed: number } | { readonly added: null; readonly removed: null };
+
+export type IBranchDiffFile = { readonly path: string; readonly status: BranchFileStatus } & BranchLineCounts;
 
 export interface IBranchDiff {
   /** The recorded base ref (or the fallback) the diff starts from. */
@@ -47,8 +44,8 @@ const GIT = ["--literal-pathspecs", "-c", "core.quotePath=false"];
 const DIFF = ["diff", "--no-renames", "--no-color", "--no-ext-diff"];
 
 /** Parses `git diff --numstat -z --no-renames`: entries `added<TAB>removed<TAB>path`, NUL separated. `-` counts mean binary (null). */
-export function parseNumstat(text: string): { path: string; added: number | null; removed: number | null }[] {
-  const out: { path: string; added: number | null; removed: number | null }[] = [];
+export function parseNumstat(text: string): ({ path: string } & BranchLineCounts)[] {
+  const out: ({ path: string } & BranchLineCounts)[] = [];
   for (const entry of text.split("\0")) {
     const first = entry.indexOf("\t");
     const second = first < 0 ? -1 : entry.indexOf("\t", first + 1);
@@ -56,7 +53,9 @@ export function parseNumstat(text: string): { path: string; added: number | null
     const path = entry.slice(second + 1);
     if (path === "") continue;
     const count = (raw: string): number | null => (raw === "-" || !/^\d+$/.test(raw) ? null : Number(raw));
-    out.push({ path, added: count(entry.slice(0, first)), removed: count(entry.slice(first + 1, second)) });
+    const added = count(entry.slice(0, first));
+    const removed = count(entry.slice(first + 1, second));
+    out.push(added === null || removed === null ? { path, added: null, removed: null } : { path, added, removed });
   }
   return out;
 }

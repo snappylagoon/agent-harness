@@ -11,8 +11,11 @@ import { dirname, resolve } from "node:path";
 export const SetupState = { None: "none", Approved: "approved", NeedsApproval: "needs_approval", Refused: "refused" } as const;
 export type SetupState = (typeof SetupState)[keyof typeof SetupState];
 
-/** The setup of one repo of a new task folder. `hash` and `command` are null for `none`. */
-export type WorkspaceSetup = { readonly state: SetupState; readonly command: string | null; readonly hash: string | null };
+/** The setup of one repo of a new task folder. `none` has no command, `refused` has no hash, the other states have both. */
+export type WorkspaceSetup =
+  | { readonly state: typeof SetupState.None; readonly command: null; readonly hash: null }
+  | { readonly state: typeof SetupState.Refused; readonly command: string | null; readonly hash: null }
+  | { readonly state: typeof SetupState.Approved | typeof SetupState.NeedsApproval; readonly command: string; readonly hash: string };
 
 /** The sha256 hex of the trimmed command text. */
 export function setupHash(command: string): string {

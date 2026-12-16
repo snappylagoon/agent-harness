@@ -15,18 +15,19 @@ import { SessionConflict, SessionForbidden, SessionNotFound, SessionRefused } fr
 import { SessionState, newSessionAgent } from "../records";
 import type { Session, SessionAgent } from "../records";
 import { browserRecordRevision } from "../BrowserProfileResolution";
+import { activeBindingOf } from "../EffectiveAgent";
 import { agentLayerWidenings } from "../SettingsGuard";
 import { agentLayerOf, effectiveConfig } from "../SettingsLadder";
 import { loadSession, requireState } from "./Support";
 import type { SessionEnv } from "./Support";
 
 export type GetSessionAgentInput = { readonly caller: AiCaller; readonly sessionId: string };
-/** The session's active primary binding, null while it runs as the host's one agent. */
+/** The agent the session runs as: its active primary binding, else its active delegate binding (a catalog sub-agent's session); null while it runs as the host's one agent. */
 export type GetSessionAgentOutput = { readonly binding: SessionAgent | null };
 
 export async function getSessionAgent(env: SessionEnv, input: GetSessionAgentInput): Promise<GetSessionAgentOutput> {
   const session = await loadSession(env, input.sessionId, input.caller);
-  return { binding: await env.uow.sessionAgents.active(session.id, AgentRole.Primary) };
+  return { binding: await activeBindingOf(env.uow, session.id) };
 }
 
 export async function listSessionAgentHistory(

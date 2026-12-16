@@ -36,7 +36,8 @@ test.each([
     const ui = render(<ClientProvider value={{ client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><MessageAttachmentCard attachment={{ fileId: file.id, name: file.name, mediaType }} /></QueryClientProvider></ClientProvider>);
     await waitFor(() => expect(ui.container.textContent).toContain(mediaType));
     await waitUntilGone(() => ui.container.querySelector("[role=status]"));
-    expect(ui.getByRole("link", { name: "Open file" })).toBeTruthy();
+    expect(ui.queryByText("Open file")).toBeNull();
+    expect(ui.getByRole("button", { name: "View metadata-fixture" })).toBeTruthy();
     expect(ui.container.querySelectorAll("img")).toHaveLength(image ? 1 : 0);
     expect(reads).toBe(image ? 1 : 0);
     ui.unmount();
@@ -88,6 +89,54 @@ test("attachment-only rows sit outside bubbles with square images and shadcn fil
   }
 });
 
+async function viewerFixture(name: string, bytes: Uint8Array, contentType: string) {
+  const demo = createDemoBackend();
+  const { session } = await demo.client.sessions.create({ title: "Viewer fixture" });
+  const file = await demo.client.files.attach({ sessionId: session.id, name }, bytes, { contentType });
+  const live = reduceFeed(emptyLiveTurn(), { e: { kind: FeedKind.messageAppended, seq: 1, message: { role: "user", content: [{ kind: "file", name: file.name, mediaType: file.mediaType, source: { kind: "stored_file", fileId: file.id } }] } } });
+  const originalCreate = URL.createObjectURL;
+  const originalRevoke = URL.revokeObjectURL;
+  URL.createObjectURL = () => "blob:viewer-fixture";
+  URL.revokeObjectURL = () => {};
+  const ui = render(<ClientProvider value={{ client: demo.client, mode: "demo", label: "Fixture" }}><QueryClientProvider client={createQueryClient()}><TurnMessages view={viewOfLive(live, "turn")} /></QueryClientProvider></ClientProvider>);
+  const done = async () => { ui.unmount(); URL.createObjectURL = originalCreate; URL.revokeObjectURL = originalRevoke; await demo.client.close(); };
+  return { ui, done };
+}
+
+test("an image attachment opens in a modal viewer from its thumbnail and closes with Escape", async () => {
+  const { ui, done } = await viewerFixture("viewer.png", new Uint8Array([137, 80, 78, 71]), "image/png");
+  try {
+    const thumbnail = await ui.findByRole("button", { name: "View viewer.png" });
+    expect(ui.queryByText("Open file")).toBeNull();
+    fireEvent.click(thumbnail);
+    const dialog = await ui.findByRole("dialog");
+    expect(dialog.querySelector("img")?.getAttribute("alt")).toBe("viewer.png");
+    expect(dialog.textContent).toContain("viewer.png");
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitUntilGone(() => document.querySelector("[role=dialog]"));
+  } finally { await done(); }
+});
+
+test("a PDF attachment opens in an embedded viewer and the close button closes it", async () => {
+  const { ui, done } = await viewerFixture("viewer.pdf", new Uint8Array([37, 80, 68, 70]), "application/pdf");
+  try {
+    fireEvent.click(await ui.findByRole("button", { name: "View viewer.pdf" }));
+    const dialog = await ui.findByRole("dialog");
+    await waitFor(() => expect(dialog.querySelector("iframe")?.getAttribute("src")).toBe("blob:viewer-fixture"));
+    fireEvent.click(ui.getByRole("button", { name: "Close" }));
+    await waitUntilGone(() => document.querySelector("[role=dialog]"));
+  } finally { await done(); }
+});
+
+test("another type of attachment offers a download in its modal", async () => {
+  const { ui, done } = await viewerFixture("viewer.zip", new Uint8Array([80, 75]), "application/zip");
+  try {
+    fireEvent.click(await ui.findByRole("button", { name: "View viewer.zip" }));
+    const link = await ui.findByRole("link", { name: "Download" });
+    expect(link.getAttribute("download")).toBe("viewer.zip");
+    expect(link.getAttribute("href")).toBe("blob:viewer-fixture");
+  } finally { await done(); }
+});
 test("assistant file messages render their own left-aligned top row", async () => {
   const demo = createDemoBackend();
   const { session } = await demo.client.sessions.create({ title: 'Assistant attachment' });

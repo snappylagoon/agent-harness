@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 
-import { COMPACT_BELOW, FOOTER_ROW, LABEL_HIDDEN, LabelTier } from "@agent-harness/app/features/chat/ComposerCompact";
+import { CHIP_HIDDEN, COMPACT_BELOW, FOOTER_END, FOOTER_ROW, FOOTER_START, LABEL_HIDDEN, LabelTier, WORD_SR_ONLY } from "@agent-harness/app/features/chat/ComposerCompact";
 
 // The collapse of the composer footer is pure CSS (container queries on `@container/chat`): what is testable here is the class each tier writes and the row that never wraps. Layout itself was measured in a browser (docs/APP.md).
 describe("the compact composer footer", () => {
   test.each([
+    [LabelTier.Tertiary, "@max-[52rem]/chat:hidden"],
     [LabelTier.Secondary, "@max-[44rem]/chat:hidden"],
     [LabelTier.Primary, "@max-[32rem]/chat:hidden"],
   ])("the %s labels hide with %s", (tier, expected) => {
@@ -15,8 +16,26 @@ describe("the compact composer footer", () => {
     expect(LABEL_HIDDEN[tier]).toBe(`@max-[${COMPACT_BELOW[tier]}]/chat:hidden`);
   });
 
-  test("the secondary labels go before the primary ones", () => {
-    expect(Number.parseFloat(COMPACT_BELOW[LabelTier.Secondary])).toBeGreaterThan(Number.parseFloat(COMPACT_BELOW[LabelTier.Primary]));
+  test("the tertiary labels go first, then the secondary, then the primary", () => {
+    const below = (tier: LabelTier): number => Number.parseFloat(COMPACT_BELOW[tier]);
+    expect(below(LabelTier.Tertiary)).toBeGreaterThan(below(LabelTier.Secondary));
+    expect(below(LabelTier.Secondary)).toBeGreaterThan(below(LabelTier.Primary));
+  });
+
+  test("the sub-agents word goes with the tertiary labels but stays in the accessible name", () => {
+    expect(WORD_SR_ONLY).toBe(`@max-[${COMPACT_BELOW[LabelTier.Tertiary]}]/chat:sr-only`);
+  });
+
+  test("the right group (the context ring, the model, the microphone, Send) never shrinks and the left group may", () => {
+    expect(FOOTER_END).toContain("shrink-0");
+    expect(FOOTER_END).toContain("ml-auto");
+    expect(FOOTER_START).toContain("min-w-0");
+    expect(FOOTER_START).toContain("flex-1");
+    expect(FOOTER_START).toContain("overflow-hidden");
+  });
+
+  test("whole chips leave the left group only under 26rem, and the sub-agents chip is never one of them", () => {
+    expect(CHIP_HIDDEN).toEqual({ folders: "@max-[26rem]/chat:hidden", taskFolder: "@max-[22rem]/chat:hidden", meter: "@max-[20rem]/chat:hidden" });
   });
 
   test("the row never wraps", () => {

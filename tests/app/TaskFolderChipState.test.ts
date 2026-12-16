@@ -91,12 +91,13 @@ describe("the task folder pick reducer", () => {
 });
 
 describe("the compact label rule", () => {
-  test("the chip uses the secondary tier and its hidden class", () => {
-    expect(TASK_FOLDER_LABEL_TIER).toBe(LabelTier.Secondary);
-    expect(LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]).toBe("@max-[44rem]/chat:hidden");
+  test("the chip uses the tertiary tier and its hidden class", () => {
+    expect(TASK_FOLDER_LABEL_TIER).toBe(LabelTier.Tertiary);
+    expect(LABEL_HIDDEN[TASK_FOLDER_LABEL_TIER]).toBe("@max-[52rem]/chat:hidden");
   });
 
   test("the thresholds are unchanged", () => {
+    expect(COMPACT_BELOW[LabelTier.Tertiary]).toBe("52rem");
     expect(COMPACT_BELOW[LabelTier.Secondary]).toBe("44rem");
     expect(COMPACT_BELOW[LabelTier.Primary]).toBe("32rem");
   });

@@ -151,7 +151,8 @@ export function rollup(views: readonly AgentView[]): AgentView | null {
 }
 
 /** "1 sub-agent", "2 sub-agents". */
-export const countLabel = (count: number): string => `${count} ${count === 1 ? "sub-agent" : "sub-agents"}`;
+export const subAgentNoun = (count: number): string => (count === 1 ? "sub-agent" : "sub-agents");
+export const countLabel = (count: number): string => `${count} ${subAgentNoun(count)}`;
 
 // ── order ────────────────────────────────────────────────────────────────────────
 

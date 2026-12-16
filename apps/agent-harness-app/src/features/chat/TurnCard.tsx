@@ -1,3 +1,4 @@
+import { Loader2Icon } from "lucide-react";
 import { memo, useEffect, useState } from "react";
 
 import { Badge } from "@/components/ui/badge";
@@ -95,17 +96,23 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
 
   // The answer's row, from the left: the built-in actions (versions, copy, rating, regenerate, branch, options, retry, stop: features/chat/TurnActionEntries.tsx)
   // and a plugin's after them, then what the turn is doing. The plain "answered" state says nothing the answer does not, so only the other states keep
-  // their Badge. Tokens, cost and the trace are in the options.
+  // their Badge (a running one has none). Tokens, cost and the trace are in the options.
+  // A running turn says nothing in words: until the first thing (text, reasoning or a tool call) shows, a spinner turns in the message body, where the
+  // content will appear (not in this row); then the content is the sign.
+  const started = view.parts.length > 0 || view.streaming !== "" || view.reasoning !== "";
+  const pending = view.state === TurnStage.Running && !started;
+  const state =
+    view.state === TurnStage.FinalAnswer || view.state === TurnStage.Running ? null : (
+      <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>
+        {badge.label}
+      </Badge>
+    );
   const footer = (
     <TooltipGroup>
       <RevealActions>
         <Slot slot={UiSlot.TurnAssistantActions} ctx={slotContext} />
       </RevealActions>
-      {view.state === TurnStage.FinalAnswer ? null : (
-        <Badge variant={badge.variant} data-slot="turn-state" data-state={view.state}>
-          {badge.label}
-        </Badge>
-      )}
+      {state}
       <Slot slot={UiSlot.TurnStateBadge} ctx={turnContext} />
       {terminal ? <TurnChip sessionId={sessionId} turnId={view.turnId} /> : null}
     </TooltipGroup>
@@ -124,7 +131,9 @@ function TurnCardView({ view, sessionId, cycles, isLast, busy, actions, traceTo 
     <article ref={articleRef} className="flex flex-col gap-3" data-turn={view.turnId} data-state={view.state}>
       <Slot slot={UiSlot.TurnBefore} ctx={turnContext} />
       <TurnSeparators separators={view.separators} modelName={modelName} />
-      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter} />
+      <TurnMessages view={view} sessionId={sessionId} sessionType={sessionType} userContent={editForm} footer={footer} userFooter={userFooter}>
+        {pending ? <Loader2Icon aria-label="Working" role="status" data-slot="turn-spinner" className="size-4 text-muted-foreground motion-safe:animate-spin" /> : null}
+      </TurnMessages>
       <Slot slot={UiSlot.TurnAfter} ctx={turnContext} />
     </article>
   );

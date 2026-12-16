@@ -5,6 +5,7 @@ import type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "@agent-harn
 import { StaticAgentSource } from "@agent-harness/sessions/Agents";
 import { effectiveAgentRef } from "@agent-harness/sessions/EffectiveAgent";
 import { newSessionAgent } from "@agent-harness/sessions/records/index";
+import { getSessionAgent } from "@agent-harness/sessions/services/SessionAgentBinding";
 import { createSessionEnv } from "@agent-harness/sessions/services/Support";
 import { SessionDelegateRunner } from "@agent-harness/sessions/services/SessionSubAgents";
 import { executeTurn, startTurn } from "@agent-harness/sessions/services/SessionTurns";
@@ -119,5 +120,22 @@ describe("effectiveAgentRef", () => {
       await uow.sessionAgents.add({ ...bound(role), sessionId: session.id });
     }
     expect(await effectiveAgentRef(uow, session.id, session.agentRef)).toBe(expected);
+  });
+});
+
+describe("getSessionAgent", () => {
+  test.each([
+    ["a primary binding", AgentRole.Primary, "reviewer"],
+    ["a sub-agent's delegate binding", AgentRole.Delegate, "reviewer"],
+    ["no binding", null, null],
+  ] as const)("with %s it names %s", async (_name, role, expected) => {
+    const { uow, clock } = fresh();
+    const { session } = await seedSession(uow, { ownerId: "ann" });
+    if (role !== null) {
+      await uow.sessionAgents.add({ ...newSessionAgent({ tenant: "default", sessionId: session.id, agentId: "reviewer", agentRevision: "r", role, definitionSnapshot: { definition: {} as never, instructions: "", skills: [] } }), sessionId: session.id });
+    }
+    await uow.commit();
+    const env = createSessionEnv({ uow, clock, heartbeatSeconds: 0 });
+    expect((await getSessionAgent(env, { caller: ann, sessionId: session.id })).binding?.agentId ?? null).toBe(expected);
   });
 });

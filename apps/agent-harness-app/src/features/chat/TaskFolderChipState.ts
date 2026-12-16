@@ -10,15 +10,15 @@ import type { WorkspaceListItem } from "../workspaces/WorkspaceRows";
 //   session started     : ProjectRoot (no folder), Folder (bound, ready), ReadOnly (bound, another session writes), Missing (bound folder gone)
 // The host has no method to rebind a started session, so Pick is only offered before the first turn; a started session can only Unbind (or Recreate a missing folder).
 
-/** The label tier of the chip text: it goes first when the chat column narrows (the same tier as the folders chip). */
-export const TASK_FOLDER_LABEL_TIER = LabelTier.Secondary;
+/** The label tier of the chip text: it goes first when the chat column narrows (with the sub-agents word, before the folders chip). */
+export const TASK_FOLDER_LABEL_TIER = LabelTier.Tertiary;
 
 /**
  * The size classes of the chip (written out in full so Tailwind finds them). The footer is one row at every width (`FOOTER_ROW`), so a long folder name is cut at a cap
  * that grows with the chat column, and the icon-only chip (under the label threshold) gets narrower in two steps: 24px, then 20px under 20rem. Proven in a real browser
  * at the column widths 280 to 1000 by `scripts/TaskFolderGeometry.ts`.
  */
-export const TASK_FOLDER_CHIP_SIZE = "max-w-32 @min-[56rem]/chat:max-w-56 @max-[44rem]/chat:w-6 @max-[44rem]/chat:px-0 @max-[20rem]/chat:w-5";
+export const TASK_FOLDER_CHIP_SIZE = "max-w-32 @min-[56rem]/chat:max-w-56 @max-[52rem]/chat:w-6 @max-[52rem]/chat:px-0 @max-[20rem]/chat:w-5 @max-[22rem]/chat:hidden";
 export const TASK_FOLDER_LABEL_CLASS = "min-w-0 truncate";
 
 export const PROJECT_ROOT_LABEL = "Project root";

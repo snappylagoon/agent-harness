@@ -107,6 +107,6 @@ describe("the restriction a session's layers make", () => {
     const s = await session(host, { agent: "agentab" });
     const binding = await host.withEnv((env) => env.uow.sessionAgents.active(s.id, AgentRole.Primary));
     const { restriction } = await resolve(host, s);
-    expect(binding?.definitionSnapshot.browserProfile).toEqual({ name: "Allow-AB", revision: restriction?.profiles[0]?.revision });
+    expect(binding?.definitionSnapshot.browserProfile).toEqual({ name: "Allow-AB", revision: restriction?.profiles[0]?.revision ?? null });
   });
 });

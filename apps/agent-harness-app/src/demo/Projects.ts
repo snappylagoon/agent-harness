@@ -2,6 +2,7 @@ import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { MethodResult } from "@agent-harness/client-sdk";
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { StatusFreshness } from "@agent-harness/protocol";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
@@ -23,6 +24,9 @@ const SECRET = /(^|[\\/])\.(ssh|aws|gnupg|kube|docker|git)([\\/]|$)/i;
 
 /** The projects base of the demo world. */
 export const DEMO_PROJECTS_BASE = String.raw`C:\Demo\projects`;
+
+/** The commit id every demo worktree reports as HEAD. */
+const DEMO_HEAD_ID = "0123456789abcdef0123456789abcdef01234567";
 
 /** The folder names the demo world takes for git working trees, besides any name that ends in `-git` or `repo`. */
 const GIT_NAMES: ReadonlySet<string> = new Set(["agent-harness", "atlas"]);
@@ -385,6 +389,25 @@ export function createProjects(context: DemoContext): DemoProjects {
         unmerged: false,
         sessions: [],
         phase: TaskFolderPhase.Ready,
+      }));
+      return { items, nextCursor: null };
+    },
+    // the git state of the fake worktrees: clean, level with the base, always live (`refresh` changes nothing in a world with no git)
+    "projects.workspaces.status": (params) => {
+      const { projectId, name } = params as { projectId: string; name?: string };
+      const project = find(projectId);
+      const all = workspaces.get(project.id) ?? [];
+      const chosen = name === undefined ? all : all.filter((one) => one.name === name);
+      if (name !== undefined && chosen.length === 0) {
+        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+      }
+      const items = chosen.map((one) => ({
+        name: one.name,
+        phase: TaskFolderPhase.Ready,
+        freshness: StatusFreshness.Live,
+        repos: one.repos
+          .filter((repo) => repo.kind === "git")
+          .map((repo) => ({ name: repo.name, branch: repo.branch, headId: DEMO_HEAD_ID, dirtyCount: 0, ahead: 0, behind: 0, base: "main" })),
       }));
       return { items, nextCursor: null };
     },

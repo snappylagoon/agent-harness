@@ -53390,6 +53390,277 @@
         }
       }
     },
+    "/api/v1/harness/projects/{project_id}/workspaces/status": {
+      "get": {
+        "operationId": "projects_workspaces_status",
+        "summary": "The git state of the task folders of a project (branch, head, dirty count, ahead and behind the base), from the host's watched snapshot; a change is announced by `task_folder.changed`",
+        "tags": [
+          "projects"
+        ],
+        "x-method": "projects.workspaces.status",
+        "x-transport": "rest",
+        "x-scope": "projects:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The project's id or its slug"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "One task folder; default all of them",
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "description": "Read git now and announce a change (the app sends it when its window gets focus); default: answer from the snapshot",
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "name": {
+                                "type": "string"
+                              },
+                              "phase": {
+                                "type": "string",
+                                "enum": [
+                                  "creating",
+                                  "ready",
+                                  "rolling_back",
+                                  "removing",
+                                  "missing"
+                                ]
+                              },
+                              "freshness": {
+                                "type": "string",
+                                "enum": [
+                                  "live",
+                                  "cached"
+                                ]
+                              },
+                              "repos": {
+                                "type": "array",
+                                "items": {
+                                  "type": "object",
+                                  "properties": {
+                                    "name": {
+                                      "type": "string",
+                                      "description": "The repo's name in the project"
+                                    },
+                                    "branch": {
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "head_id": {
+                                      "description": "The commit id of HEAD",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    },
+                                    "dirty_count": {
+                                      "type": "integer",
+                                      "minimum": 0,
+                                      "description": "Entries of `git status`, untracked files included"
+                                    },
+                                    "ahead": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Commits on HEAD that the base lacks"
+                                    },
+                                    "behind": {
+                                      "anyOf": [
+                                        {
+                                          "type": "integer",
+                                          "minimum": 0
+                                        },
+                                        {
+                                          "type": "null"
+                                        }
+                                      ],
+                                      "description": "Commits on the base that HEAD lacks"
+                                    },
+                                    "base": {
+                                      "description": "The branch recorded as the base when the worktree was made",
+                                      "type": [
+                                        "string",
+                                        "null"
+                                      ]
+                                    }
+                                  },
+                                  "required": [
+                                    "name",
+                                    "branch",
+                                    "head_id",
+                                    "dirty_count",
+                                    "ahead",
+                                    "behind",
+                                    "base"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "phase",
+                              "freshness",
+                              "repos"
+                            ],
+                            "additionalProperties": false
+                          }
+                        },
+                        "next_cursor": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "items",
+                        "next_cursor"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: project_not_found, worktree_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "project_not_found",
+              "worktree_not_found"
+            ]
+          },
+          "422": {
+            "description": "Error: workspace_name_invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "workspace_name_invalid"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/projects/{project_id}/workspaces/{name}": {
       "delete": {
         "operationId": "projects_workspaces_remove",

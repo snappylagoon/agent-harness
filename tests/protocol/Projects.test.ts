@@ -28,6 +28,7 @@ test.each([
   ["projects.workspaces.list", "GET", "/api/v1/harness/projects/{project_id}/workspaces", Scope.ProjectsRead],
   ["projects.workspaces.recreate", "POST", "/api/v1/harness/projects/{project_id}/workspaces/{name}/recreate", Scope.ProjectsWrite],
   ["projects.workspaces.lineage", "GET", "/api/v1/harness/projects/{project_id}/workspaces/lineage", Scope.ProjectsRead],
+  ["projects.workspaces.status", "GET", "/api/v1/harness/projects/{project_id}/workspaces/status", Scope.ProjectsRead],
   ["projects.workspaces.remove", "DELETE", "/api/v1/harness/projects/{project_id}/workspaces/{name}", Scope.ProjectsWrite],
 ])("%s is %s %s under %s", (method, verb, route, scope) => {
   const found = METHOD_LIST.find((one) => one.method === method);

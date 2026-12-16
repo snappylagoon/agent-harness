@@ -102,6 +102,7 @@ import {
   hostRemoveProject,
   hostRemoveProjectPerson,
   hostRemoveProjectRepo,
+  hostProjectWorkspaceStatus,
   hostRemoveProjectWorkspace,
   hostUpdateProject,
   projectsBaseOf,
@@ -109,6 +110,8 @@ import {
 import type { CallerInput as ProjectCaller } from "./methods/Projects";
 import type { LineageRecord } from "@agent-harness/sessions";
 import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceState } from "@agent-harness/sessions/services";
+import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
+import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
 import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
 import { liveTenant } from "@agent-harness/plugin-seams/Tenant";
@@ -913,6 +916,8 @@ export interface IHost {
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
   recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated>;
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
+  /** The git state of the task folders of a project (or of one: `name`): from the watched snapshot, or read now with `refresh`. A change is announced as `task_folder.changed`. */
+  projectWorkspaceStatus(input: ProjectCaller & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]>;
   /** The six aspects and their operations (ids, prompt ids, endpoint kinds, default chain, option schemas, prompt parameters), from the operations table. */
   operationCatalogue(): OperationCatalogue;
   /** The session's operation runs, newest first, narrowed by aspect, operation, status and turn; needs `view`. */
@@ -2181,6 +2186,7 @@ class Host implements IHost {
     this.advance("dispose");
     this.stopConfigHooks();
     this.stopUiWatch();
+    disposeStatusService(this);
     // the shells first: a pty must never outlive the host that started it
     await this.closeAllTerminals();
     await this.runner.stop();
@@ -2543,6 +2549,10 @@ class Host implements IHost {
 
   listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]> {
     return hostListWorkspaceLineage(this, input);
+  }
+
+  projectWorkspaceStatus(input: ProjectCaller & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]> {
+    return hostProjectWorkspaceStatus(this, input);
   }
 
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {

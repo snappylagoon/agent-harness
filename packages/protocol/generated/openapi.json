@@ -37042,7 +37042,7 @@
       },
       "put": {
         "operationId": "skills_put",
-        "summary": "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_create` is. A skill of another origin is refused",
+        "summary": "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_write` is. A skill of another origin is refused",
         "tags": [
           "skills"
         ],

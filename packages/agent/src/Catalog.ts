@@ -108,7 +108,7 @@ export function catalogText(toolset: AiToolSet, entries: readonly CatalogEntry[]
   const servers = [...new Set(onDemand.map((entry) => entry.server))].sort();
   const lines = [
     "Tools you can load. This catalog replaces any earlier one. A tool in your tool list is loaded. Load the others with " +
-      `\`${CATALOG_TOOLS.LoadTools}\` ({ server, tools }). See a server's tools with \`${CATALOG_TOOLS.ListMcps}\`. Find skills with \`${CATALOG_TOOLS.ListSkills}\`.`,
+      `\`${CATALOG_TOOLS.LoadTools}\` ({ server, tools }). See a server's tools with \`${CATALOG_TOOLS.ListMcps}\`. Find skills with \`skills\` op \`list\`.`,
   ];
   for (const server of servers) {
     lines.push("", `${server} (on demand):`);

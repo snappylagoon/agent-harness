@@ -336,7 +336,7 @@ export const commands = methodsOf([
     method: "skills.put",
     transport: "rest",
     rest: { verb: "PUT", route: `${HARNESS_PREFIX}/skills/{name}`, status: 200 },
-    summary: "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_create` is. A skill of another origin is refused",
+    summary: "Write a user-owned skill: its SKILL.md and the text files beside it, gated as `skill_write` is. A skill of another origin is refused",
     params: z.strictObject({
       name: str.min(1).meta({ description: "The skill's name (its folder)" }),
       skill_md: str.meta({ description: "The whole SKILL.md: front matter and body" }),

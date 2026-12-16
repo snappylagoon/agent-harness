@@ -9,7 +9,6 @@ import type { IAiHarness } from "@agent-harness/agent/harness/Port";
 import { aiAgentResponseOutputText } from "@agent-harness/agent/Response";
 import type { AiAgentResponse } from "@agent-harness/agent/Response";
 import { AiAnswerSchema } from "@agent-harness/core/ask/index";
-import { CATALOG_TOOLS } from "@agent-harness/core/CatalogNames";
 import { AiCallErrorKind } from "@agent-harness/core/Errors";
 import { aiCallError } from "@agent-harness/core/generation/index";
 import type { AiApprovalAsk } from "@agent-harness/core/ask/index";
@@ -263,7 +262,7 @@ describe("AiAgent: tools and approvals", () => {
     const agent = agentWith(generator, { skills: [skill], settings: { tools: { enabled: [] } } });
     const response = await agent.request("hi");
     expect(response.status).toBe("completed");
-    expect(chatToolNames(generator.requests[0]!)).toEqual([CATALOG_TOOLS.ListSkills, CATALOG_TOOLS.SkillResource, "skills"]);
+    expect(chatToolNames(generator.requests[0]!)).toEqual(["skills"]);
     expect(chatSystemText(generator.requests[0]!)).toContain("<name>billing</name>");
     expect(chatToolResults(generator.requests[1]!)[0]).toBe("Billing instructions.");
   });

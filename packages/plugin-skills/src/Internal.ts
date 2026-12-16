@@ -14,7 +14,7 @@ import aghaShellFiles from "../../../config/skills/agha-shell-files/SKILL.md" wi
 import aghaUiPlugin from "../../../config/skills/agha-ui-plugin/SKILL.md" with { type: "text" };
 import browserRequests from "../../../config/skills/browser-requests/SKILL.md" with { type: "text" };
 
-// The files a skill attaches (a JSON file imported as text is typed as JSON by tsc: cast where used) (`references/`, `templates/`), as text too: `skills` and `skill_resource` read them from `AiSkill.files`.
+// The files a skill attaches (a JSON file imported as text is typed as JSON by tsc: cast where used) (`references/`, `templates/`), as text too: `skills` (op `file`) read them from `AiSkill.files`.
 // `tests/agent/SkillFiles.test.ts` fails when a file of `config/skills/<name>` is missing here.
 import uiRefComposer from "../../../config/skills/agha-ui-plugin/references/composer.md" with { type: "text" };
 import uiRefModule from "../../../config/skills/agha-ui-plugin/references/module.md" with { type: "text" };

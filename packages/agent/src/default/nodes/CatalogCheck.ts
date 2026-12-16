@@ -36,7 +36,7 @@ export function skillsNote(skills: readonly AiSkill[]): string {
     "Skills that may fit this request:",
     ...lines,
     `Not loaded. Call \`${SKILLS_TOOL}\` with a name to load it. ` +
-      `\`${CATALOG_TOOLS.ListSkills}\` finds other skills. \`${CATALOG_TOOLS.ListMcps}\` lists an MCP server's tools.`,
+      `\`${SKILLS_TOOL}\` op \`list\` finds other skills. \`${CATALOG_TOOLS.ListMcps}\` lists an MCP server's tools.`,
   ].join("\n");
 }
 

@@ -349,7 +349,7 @@ export async function start(options: {
   });
 
   step.catalog?.bind(step.emit.conversationId, toolset, servers);
-  // `list_skills` reads the skills this transcript shows as taken, so it is right after a resume
+  // `skills` op `list` reads the skills this transcript shows as taken, so it is right after a resume
   step.skillsTaken?.bind(step.emit.conversationId, skillsLoadedIn([...history, user, ...tail]));
 
   // 7 · the turn, the system message, and the context, all through their constructors

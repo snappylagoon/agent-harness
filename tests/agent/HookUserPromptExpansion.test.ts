@@ -37,7 +37,7 @@ describe("user_prompt_expansion", () => {
     const { response, seen } = await run("billing");
     expect(response.status).toBe("completed");
     expect(seen).toHaveLength(1);
-    const body = `Billing instructions.\n\nFiles of this skill, for the code tools:\n- skills/billing/rates.md\n\nTo read one without a code tool, call \`${CATALOG_TOOLS.SkillResource}\` with this skill's name and the file's path.`;
+    const body = `Billing instructions.\n\nFiles of this skill, for the code tools:\n- skills/billing/rates.md\n\nTo read one without a code tool, call \`skills\` with op \`file\`, this skill's name and the file's path.`;
     expect(seen[0]).toMatchObject({
       event: "user_prompt_expansion",
       turn_id: response.id,

@@ -9,7 +9,6 @@ import { aiToolListEverything } from "@agent-harness/agent/tools/Contract";
 import type { IAiToolRuntime } from "@agent-harness/agent/tools/Contract";
 import { BuiltinTool, DEFAULT_BUILTIN_TOOLS } from "@agent-harness/agent";
 import { builtinTools } from "@agent-harness/agent/tools/Builtin";
-import { skillLookupRuntime } from "@agent-harness/agent/SkillResources";
 import { skillsRuntime } from "@agent-harness/agent/SkillsTool";
 import { searchModesOf } from "@agent-harness/sessions/search/Modes";
 import { searchToolSpecs } from "@agent-harness/sessions/SearchTools";
@@ -87,7 +86,6 @@ steps.step("every tool the registries and builtins register, and the search tool
   // what the agent package registers by itself, and the search tools as each embedding mode shows them
   found.push(...(await specsOf(builtinTools(root, { tools: [BuiltinTool.CurrentTime, ...DEFAULT_BUILTIN_TOOLS, ...FILES] }))));
   found.push(...(await specsOf(skillsRuntime([]))));
-  found.push(...(await specsOf(skillLookupRuntime([]))));
   const ask = askUserQuestionSpec();
   found.push({ tool: ask.tool.name, schema: ask.tool.inputSchema as Record<string, unknown> });
   for (const embedding of [null, { model: "fake:embed" }]) {

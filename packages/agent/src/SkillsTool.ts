@@ -15,7 +15,7 @@ import type { AiSkill } from "./skills/Skill";
 import { AiToolAccess } from "./tools/Contract";
 import { LocalRuntime } from "./tools/Local";
 import { CATALOG_TOOLS } from "@agent-harness/core";
-import { SkillsTaken, resourceCounts } from "./SkillResources";
+import { SkillsTaken, listSkillsText, resourceCounts, skillFileText } from "./SkillResources";
 
 export const SKILLS_TOOL = "skills";
 
@@ -92,7 +92,7 @@ export function availableSkills(skills: readonly AiSkill[]): string {
   const listed = lines.join("\n");
   return (
     `<available_skills>\n${listed}\n</available_skills>\n` +
-    `Before following a skill, call the \`${SKILLS_TOOL}\` tool with its name to load its full instructions. A skill that is not listed is found with \`${CATALOG_TOOLS.ListSkills}\`.`
+    `Before following a skill, call the \`${SKILLS_TOOL}\` tool with its name to load its full instructions. A skill that is not listed is found with \`${SKILLS_TOOL}\` op \`list\`.`
   );
 }
 
@@ -102,12 +102,31 @@ export function skillsRuntime(skills: readonly AiSkill[], taken: SkillsTaken = n
   const runtime = new LocalRuntime();
   runtime.tool({
     name: SKILLS_TOOL,
-    description: "Load a skill's full instructions by name, as listed in available_skills. Pass `arguments` if the skill takes some.",
+    description:
+      "Skills. `op` `load` (default): load the full instructions of `skill_name`, as listed in available_skills; pass `arguments` if the skill takes some. " +
+      "`list`: find skills (`query`, `offset`, `limit`). `file`: list the files of `skill_name`, or read one with `path` (`offset` for the next page).",
     access: AiToolAccess.Read,
     timeoutSeconds: 10,
     // `skill_name` is the model-facing name of the argument, as the Python tool declared it
-    input: z.object({ skill_name: z.string(), arguments: z.string().optional() }),
-    run: ({ skill_name: skillName, arguments: args }, context): string => {
+    input: z.object({
+      op: z.enum(["load", "list", "file"]).optional(),
+      skill_name: z.string().optional(),
+      arguments: z.string().optional(),
+      query: z.string().optional(),
+      path: z.string().optional(),
+      offset: z.number().int().min(0).optional(),
+      limit: z.number().int().min(1).optional(),
+    }),
+    run: ({ op, skill_name: skillName, arguments: args, query, path, offset, limit }, context): string => {
+      if (op === "list") {
+        return listSkillsText(skills, taken, context.conversationId, { query, offset, limit });
+      }
+      if (skillName === undefined || skillName === "") {
+        return `op '${op ?? "load"}' needs \`skill_name\`.`;
+      }
+      if (op === "file") {
+        return skillFileText(skills, skillName, path, offset);
+      }
       const skill = byName.get(skillName);
       if (skill === undefined) {
         const available = [...byName.keys()].sort().join(", ") || "none";
@@ -126,7 +145,7 @@ export function skillsRuntime(skills: readonly AiSkill[], taken: SkillsTaken = n
       const files = Object.keys(skill.files).sort();
       if (files.length > 0) {
         const listing = files.map((path) => `- ${skill.directory}/${path}`).join("\n");
-        body = `${body}\n\nFiles of this skill, for the code tools:\n${listing}\n\nTo read one without a code tool, call \`${CATALOG_TOOLS.SkillResource}\` with this skill's name and the file's path.`;
+        body = `${body}\n\nFiles of this skill, for the code tools:\n${listing}\n\nTo read one without a code tool, call \`${SKILLS_TOOL}\` with op \`file\`, this skill's name and the file's path.`;
       }
       return body;
     },

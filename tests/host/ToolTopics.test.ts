@@ -11,7 +11,7 @@ import { automationCatalogueDescriptions } from "@agent-harness/host/automation/
 import { MCP_INSTALL_TOOL } from "@agent-harness/plugin-mcp/Install";
 import { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL, MODEL_TEST_TOOL } from "@agent-harness/plugin-models/Tools";
 import { PROMPT_EDIT_TOOL, PROMPT_GET_TOOL } from "@agent-harness/plugin-prompts/Tools";
-import { SKILL_CREATE_TOOL } from "@agent-harness/plugin-skills/Authored";
+import { SKILL_WRITE_TOOL } from "@agent-harness/plugin-skills/Authored";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire/UiPlugin";
 import { FILE_LIST, FILE_READ } from "@agent-harness/sessions/FileTools";
 import { MEMORY_READ, SESSION_READ, SESSION_SEARCH } from "@agent-harness/sessions/SearchTools";
@@ -23,7 +23,7 @@ const REGISTERED: ReadonlyArray<readonly [ToolTopic, readonly string[]]> = [
   [ToolTopic.Shell, [BuiltinTool.Bash, BuiltinTool.LogRead, BuiltinTool.ProcessStart, BuiltinTool.ProcessStop, BuiltinTool.ProcessList, BuiltinTool.ProcessStatus, BuiltinTool.TerminalOpen, BuiltinTool.TerminalList, BuiltinTool.TerminalRead, BuiltinTool.TerminalSend, BuiltinTool.TerminalWait, BuiltinTool.TerminalRun]],
   [ToolTopic.Candidates, [BuiltinTool.CandidateStart, BuiltinTool.CandidateStop, BuiltinTool.CandidateStatus, BuiltinTool.CandidateLogs, BuiltinTool.CandidateCall, BuiltinTool.CandidateView]],
   [ToolTopic.Browser, [BuiltinTool.HttpGet, ...Object.keys(browserToolDescriptions)]],
-  [ToolTopic.Skills, [SKILLS_TOOL, SKILL_CREATE_TOOL]],
+  [ToolTopic.Skills, [SKILLS_TOOL, SKILL_WRITE_TOOL]],
   [ToolTopic.Agents, DELEGATE_TALK_TOOL_NAMES],
   [ToolTopic.Sessions, [SESSION_SEARCH, SESSION_READ]],
   [ToolTopic.Memory, [MEMORY_SEARCH, MEMORY_READ]],

@@ -146,7 +146,7 @@ describe("CatalogCheck: skills", () => {
     await ask(w);
     const [note = ""] = notes(w.generator.requests[1] as ChatRequest);
     expect(note).toContain("- pdf: Read and fill PDF forms when a PDF comes up");
-    expect(note).toContain("list_skills");
+    expect(note).toContain("op `list`");
     expect(texts(w.generator.requests[1] as ChatRequest).join("\n")).not.toContain(BODY);
   });
 

@@ -535,7 +535,7 @@ function liveHashOf(folder: string): string {
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
 
 /**
- * `skills.put`: write a user-owned skill (its `SKILL.md` and the text files beside it) through the writer `skill_create` uses; the files not named are removed.
+ * `skills.put`: write a user-owned skill (its `SKILL.md` and the text files beside it) through the writer `skill_write` uses; the files not named are removed.
  * A skill of another origin is refused (copy it to your own), a name off the rule is refused, a folder that does not load is put back and refused. It runs no
  * script: a dynamic `!command` in the body stays under the deployment's own `dynamicContext` policy when the skill is used. With `expectedRevision` a skill
  * that no longer hashes so is `version_conflict` and nothing is written. The write is recorded after it succeeded (best effort: the save stands when the history fails).

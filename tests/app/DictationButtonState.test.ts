@@ -27,7 +27,7 @@ describe("the button state, every combination", () => {
   const engines: Engine[] = ["available", "not_installed", "no_build"];
   const models = ["not_downloaded", "downloading", "ready", "failed"];
   const destinations = ["local", "remote_needs_consent", "remote"];
-  const want = (engine: Engine, model: string, destination: string): string => {
+  const want = (engine: Engine, model: string, destination: string): (typeof K)[keyof typeof K] => {
     if (destination === "remote_needs_consent") return K.SetupConsent;
     if (destination === "remote") return K.Ready;
     if (engine === "no_build") return K.Hidden;

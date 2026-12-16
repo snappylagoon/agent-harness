@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
-import { workspaceRows } from "@agent-harness/app/features/workspaces/WorkspaceRows";
-import type { WorkspaceListItem, WorkspaceStatusItem } from "@agent-harness/app/features/workspaces/WorkspaceRows";
+import { externalRows, middleTruncate, workspaceRows, workspacesView } from "@agent-harness/app/features/workspaces/WorkspaceRows";
+import type { ExternalWorktreeItem, WorkspaceListItem, WorkspaceStatusItem } from "@agent-harness/app/features/workspaces/WorkspaceRows";
 
 const item = (name: string, phase: TaskFolderPhase = TaskFolderPhase.Ready, sessions: string[] = []): WorkspaceListItem => ({
   name,
@@ -43,4 +43,44 @@ test("a missing status keeps the list values and has no badges", () => {
 test("rows sort by name and count the sessions", () => {
   const rows = workspaceRows([item("b", TaskFolderPhase.Ready, ["s1", "s2"]), item("a")], []);
   expect(rows.map((row) => [row.name, row.sessionCount])).toEqual([["a", 0], ["b", 2]]);
+});
+
+const ext = (over: Partial<ExternalWorktreeItem> = {}): ExternalWorktreeItem => ({
+  repo: "api", path: "/w/api-x", branch: "x", head: "abc", detached: false, locked: false, prunable: false, ...over,
+});
+
+test.each([
+  ["a branch", ext(), "x", ["external"]],
+  ["a detached HEAD", ext({ branch: null, detached: true }), "detached HEAD", ["external"]],
+  ["locked", ext({ locked: true }), "x", ["external", "locked"]],
+  ["locked and prunable", ext({ locked: true, prunable: true }), "x", ["external", "locked", "prunable"]],
+])("externalRows: %s", (_name, input, label, badges) => {
+  const [row] = externalRows([input]);
+  expect([row!.branchLabel, row!.badges]).toEqual([label, badges]);
+});
+
+test("externalRows sorts by repo, then path, and an empty input gives no rows", () => {
+  const rows = externalRows([ext({ repo: "web", path: "/b" }), ext({ repo: "api", path: "/z" }), ext({ repo: "api", path: "/a" })]);
+  expect(rows.map((row) => `${row.repo}${row.path}`)).toEqual(["api/a", "api/z", "web/b"]);
+  expect(externalRows([])).toEqual([]);
+});
+
+test.each([
+  ["short path stays", "/a/b", 10, "/a/b"],
+  ["exact length stays", "0123456789", 10, "0123456789"],
+  ["long path loses the middle", "/work/projects/shop-external/fix", 11, "/work\u2026l/fix"],
+  ["max below 2 stays", "/abc/def", 1, "/abc/def"],
+])("middleTruncate: %s", (_name, path, max, expected) => {
+  expect(middleTruncate(path, max)).toBe(expected);
+});
+
+test.each([
+  ["both empty", 0, 0, "empty"],
+  ["managed only", 1, 0, "rows"],
+  ["external only", 0, 1, "rows"],
+  ["both", 1, 1, "rows"],
+])("workspacesView: %s", (_name, managed, external, kind) => {
+  const m = Array.from({ length: managed }, (_, i) => workspaceRows([item(`w${i}`)], [])[0]!);
+  const e = externalRows(Array.from({ length: external }, () => ext()));
+  expect(workspacesView(m, e).kind).toBe(kind);
 });

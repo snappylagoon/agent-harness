@@ -1,0 +1,69 @@
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { CSSProperties, KeyboardEvent, ReactNode, UIEvent, WheelEvent } from "react";
+
+import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller } from "@/components/ui/message-scroller";
+import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
+
+// The chat transcript's scroller: the Message Scroller library plus the follow machine (`ScrollFollow.ts`). The machine decides when the view is pinned to the end
+// (`autoScroll`); this file only turns DOM events into its events. The library's own escape (a wheel, a touch or a key, ignored for 180ms after each pin, and undone
+// by any scroll that ends within 8px of the end) lost against streaming content.
+
+type Props = {
+  readonly className?: string;
+  readonly viewportClassName?: string;
+  readonly viewportStyle?: CSSProperties;
+  readonly buttonStyle?: CSSProperties;
+  readonly children: ReactNode;
+};
+
+const distanceOf = (viewport: HTMLElement): number => viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+const scrollableOf = (viewport: HTMLElement): boolean => viewport.scrollHeight - viewport.clientHeight > END_EDGE;
+
+export function TranscriptScroller({ className, viewportClassName, viewportStyle, buttonStyle, children }: Props) {
+  const [state, dispatch] = useReducer(reduceFollow, FOLLOWING);
+  const [jumps, setJumps] = useState(0);
+  const previousTop = useRef(0);
+
+  const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => dispatch({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable: scrollableOf(event.currentTarget) }), []);
+  const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => dispatch({ type: FollowEventType.Key, key: event.key, scrollable: scrollableOf(event.currentTarget) }), []);
+  const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
+    const top = event.currentTarget.scrollTop;
+    dispatch({ type: FollowEventType.Scrolled, previousTop: previousTop.current, top, distance: distanceOf(event.currentTarget) });
+    previousTop.current = top;
+  }, []);
+  const onPress = useCallback(() => {
+    dispatch({ type: FollowEventType.ScrollToEndPressed });
+    setJumps((count) => count + 1);
+  }, []);
+
+  return (
+    <MessageScrollerProvider autoScroll={followingOf(state)} defaultScrollPosition="end">
+      <MessageScroller className={className}>
+        <MessageScrollerViewport aria-live="polite" className={viewportClassName} style={viewportStyle} onWheel={onWheel} onKeyDown={onKeyDown} onScroll={onScroll}>
+          {children}
+        </MessageScrollerViewport>
+        <ScrollToEnd jumps={jumps} onPress={onPress} style={buttonStyle} />
+      </MessageScroller>
+    </MessageScrollerProvider>
+  );
+}
+
+/** The control: it follows again first (autoScroll true), and only then scrolls, smoothly, so the library pins the end it reaches. */
+function ScrollToEnd({ jumps, onPress, style }: { readonly jumps: number; readonly onPress: () => void; readonly style?: CSSProperties }) {
+  const { scrollToEnd } = useMessageScroller();
+  const done = useRef(0);
+  useEffect(() => {
+    if (jumps === done.current) return;
+    done.current = jumps;
+    scrollToEnd({ behavior: "smooth" });
+  }, [jumps, scrollToEnd]);
+  return (
+    <MessageScrollerButton
+      style={style}
+      onClick={(event) => {
+        event.preventDefault();
+        onPress();
+      }}
+    />
+  );
+}

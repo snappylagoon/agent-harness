@@ -15,7 +15,7 @@ export {
 } from "./Storage";
 export { SCHEMA_VERSION, SchemaTooNewError, preflightSchema, readSchemaVersion } from "./orm/mikro/SchemaVersion";
 export type { SchemaChangePlan } from "./orm/mikro/SchemaVersion";
-export { eventsCommitted, onEventsCommitted } from "./EventWake";
+export { eventsCommitted, onEventsCommitted, eventChannel } from "./EventWake";
 export { createStoredBus, StoredBus } from "./StoredBus";
 export type { EventUnit, StoredBusOptions } from "./StoredBus";
 export { WebhookDeliveryStatus } from "./Webhooks";

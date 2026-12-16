@@ -302,7 +302,7 @@ import type { TurnWakeups } from "@agent-harness/sessions/Wakeups";
 import { editMemory, getMemory, importMemories, listMemory, memoryMembers, readMemory, removeMemory, searchMemory } from "./methods/Memory";
 import type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
 import { createLabel, deleteLabel, listLabels, updateLabel } from "./methods/MemoryLabels";
-import { browserProfilesApplier, deleteBrowserProfile, getBrowserProfile, listBrowserProfiles, putBrowserProfile } from "./methods/BrowserProfiles";
+import { browserProfilesApplier, deleteBrowserProfile, getBrowserProfile, listBrowserProfiles, putBrowserProfile, sessionBrowserRestriction } from "./methods/BrowserProfiles";
 import type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
 import { deleteToolGroup, listToolGroups, putToolGroup } from "./methods/ToolGroups";
 import type { PutToolGroupInput, ToolGroupListed } from "./methods/ToolGroups";
@@ -1246,7 +1246,12 @@ export function registryAgentSource(
         { onSkip: onNoteSkipped },
       );
       const catalogue = options.services === undefined ? undefined : await automationCatalogueTools(session, options.services, tools);
-      const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools);
+      // the profiles the session's type, agent and own settings name, resolved here and handed to the tools as a trusted input (never a model argument)
+      const restriction = options.services === undefined || browser === undefined ? undefined : await options.services.run(
+        { sessionId: session.id, turnId: options.services.turnId, signal: AbortSignal.timeout(5000) },
+        (env) => sessionBrowserRestriction(env, session, (name, error) => onNoteSkipped?.(`browser_profile:${name}`, error)),
+      ).then((resolved) => resolved.restriction, (error: unknown) => { onNoteSkipped?.("browser_profile", error); return undefined; });
+      const visibleBrowser = options.services === undefined || browser === undefined ? undefined : await browserTools(session, options.services, browser, tools, restriction);
       const sources = [agent.turnTools, catalogue, visibleBrowser].filter((runtime): runtime is NonNullable<typeof runtime> => runtime !== undefined);
       const turnTools = sources.length === 0 ? undefined : sources.length === 1 ? sources[0] : new AiToolUnion(sources);
       const made = await registryAgent(root, {

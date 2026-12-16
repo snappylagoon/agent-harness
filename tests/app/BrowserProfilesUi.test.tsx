@@ -16,7 +16,7 @@ afterEach(() => cleanup());
 
 const body = () => within(document.body);
 
-const open = async (seed: readonly { name: string; description: string; mode: string; patterns: string[] }[] = []) => {
+const open = async (seed: readonly { name: string; description: string; mode: "allow_list" | "deny_list"; patterns: string[] }[] = []) => {
   const demo = createDemoBackend({ validate: true });
   for (const profile of seed) await demo.client.browserProfiles.put(profile);
   window.location.hash = "#/settings?tab=browser-profiles";

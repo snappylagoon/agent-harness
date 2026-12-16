@@ -10,6 +10,7 @@
     "./Bedrock": "./src/Bedrock.ts",
     "./Fake": "./src/Fake.ts",
     "./Google": "./src/Google.ts",
+    "./Local": "./src/Local.ts",
     "./Ollama": "./src/Ollama.ts",
     "./Openai": "./src/Openai.ts",
     "./Openrouter": "./src/Openrouter.ts",

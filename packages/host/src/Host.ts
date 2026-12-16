@@ -57,6 +57,8 @@ import { filesView } from "./methods/FilesView";
 import { filesFind } from "./methods/FilesFind";
 import { AttentionStamps, followAttention, type AttentionItem } from "./AttentionStamps";
 import { listAttentionOf, type ListAttentionInput } from "./methods/Attention";
+import { branchChangesDiff, branchChangesList } from "./methods/BranchChanges";
+import type { BranchChangesDiffOutput, BranchChangesListOutput } from "./methods/BranchChanges";
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "./methods/TurnChanges";
 import type { TurnChangesDiffInput, TurnChangesDiffOutput, TurnChangesInput, TurnChangesListOutput, TurnChangesUndoInput, TurnChangesUndoOutput } from "./methods/TurnChanges";
 import { createTurnSnapshots } from "./Snapshots";
@@ -1159,6 +1161,10 @@ export interface IHost {
   turnChangesDiff(input: TurnChangesDiffInput): Promise<TurnChangesDiffOutput>;
   /** Puts the files of a turn (or of it and every later one: `after`) back (`sessions.turn_changes.undo`). Needs the right to run the session; `turn_changes_conflict` writes nothing. */
   turnChangesUndo(input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput>;
+  /** What the branch of each repo of the session's task folder changed since its recorded base (`sessions.branch_changes.list`); `{ off }` when there is no task folder. */
+  branchChangesList(input: TurnChangesInput): Promise<BranchChangesListOutput>;
+  /** The diff of one file of the branch against its base (`sessions.branch_changes.diff`). */
+  branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput>;
   /** The MCP servers declared and their state (docs/MCP.md). Refused `mcp_not_configured` with no `mcp-servers` plugin. */
   listMcpServers(): { readonly items: readonly McpServerListed[] };
   /** Connect a declared server by its id, or a new http server by URL. A server that does not connect stays declared, `failed`, and the refusal says why. */
@@ -3229,6 +3235,14 @@ class Host implements IHost {
 
   turnChangesUndo(input: TurnChangesUndoInput): Promise<TurnChangesUndoOutput> {
     return turnChangesUndo(this, input);
+  }
+
+  branchChangesList(input: TurnChangesInput): Promise<BranchChangesListOutput> {
+    return branchChangesList(this, input);
+  }
+
+  branchChangesDiff(input: TurnChangesInput & { readonly path: string; readonly repo?: string | undefined }): Promise<BranchChangesDiffOutput> {
+    return branchChangesDiff(this, input);
   }
 
   /** The per-turn snapshots (null without the `snapshotsDir` option). */

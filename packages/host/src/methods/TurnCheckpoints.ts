@@ -1,7 +1,7 @@
 /**
  * Turn checkpoints of a session in a task folder (docs/CHANGES.md): one hidden-ref checkpoint per repo worktree after each turn, taken with
  * `plugin-projects/Checkpoints`. The user's index, HEAD and branches stay untouched. A turn's changes are the diff from the checkpoint before it
- * (the turn's own `.base` for the first turn) to its own. A session with no task folder keeps the hidden-repo snapshots of `Snapshots.ts`.
+ * (the turn's own `.base` for the first turn) to its own. A session with no task folder keeps the hidden-repo snapshots of `Snapshots.ts` for list and diff; it cannot undo (`TurnRestore.ts`).
  */
 
 import { basename } from "node:path";
@@ -25,7 +25,7 @@ export async function taskFolderRepos(host: TurnCheckpointHost, sessionId: strin
   return host.taskFolderRepos === undefined ? [] : await host.taskFolderRepos(sessionId);
 }
 
-const gitOf = (repo: string, options: TurnCheckpointOptions) => ({ repo, ...(options.run === undefined ? {} : { run: options.run }) });
+export const gitOf = (repo: string, options: TurnCheckpointOptions) => ({ repo, ...(options.run === undefined ? {} : { run: options.run }) });
 
 /**
  * The start of a turn: the first one of a session with no checkpoint takes `<turn>.base`, so turn 1 has a base. Later turns start from the end of the one before.
@@ -63,7 +63,7 @@ export function checkpointTurnEnd(repos: readonly string[], sessionId: string, t
 const STATUS: Record<string, SnapshotStatus> = { added: "added", modified: "modified", deleted: "deleted" };
 
 /** The path as the wire shows it: with several repos the repo name comes first. */
-const shown = (repos: readonly string[], repo: string, path: string): string => (repos.length > 1 ? `${basename(repo)}/${path}` : path);
+export const shown = (repos: readonly string[], repo: string, path: string): string => (repos.length > 1 ? `${basename(repo)}/${path}` : path);
 
 const statOf = (repos: readonly string[], repo: string, file: ICheckpointFile): SnapshotFileStat => ({
   path: shown(repos, repo, file.path),
@@ -73,7 +73,7 @@ const statOf = (repos: readonly string[], repo: string, file: ICheckpointFile): 
 });
 
 /** The ended turns of a repo in order, each with the checkpoint to compare from: the one before it (a `.base` is a start, never a turn). */
-function endedPairs(repo: string, sessionId: string, options: TurnCheckpointOptions): { readonly turnId: string; readonly from: ICheckpoint; readonly to: ICheckpoint }[] {
+export function endedPairs(repo: string, sessionId: string, options: TurnCheckpointOptions): { readonly turnId: string; readonly from: ICheckpoint; readonly to: ICheckpoint }[] {
   const all = listCheckpoints({ ...gitOf(repo, options), sessionId });
   const out: { turnId: string; from: ICheckpoint; to: ICheckpoint }[] = [];
   all.forEach((to, i) => {
@@ -105,7 +105,7 @@ export function turnChangesFromRefs(repos: readonly string[], sessionId: string,
 }
 
 /** One section per file of a unified patch, in the order git lists the files. */
-function parsePatch(text: string): { binary: boolean; hunks: SnapshotHunk[] }[] {
+export function parsePatch(text: string): { binary: boolean; hunks: SnapshotHunk[] }[] {
   const sections: { binary: boolean; hunks: SnapshotHunk[] }[] = [];
   for (const line of text.split("\n")) {
     if (line.startsWith("diff --git ")) {

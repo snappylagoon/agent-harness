@@ -49,3 +49,7 @@ export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";
 export { CHECKPOINT_REF_PREFIX, checkpointDiff, checkpointRef, encodeRefPart, listCheckpoints, removeCheckpoints, takeCheckpoint } from "./Checkpoints";
 export type { CheckpointFileStatus, ICheckpoint, ICheckpointDiff, ICheckpointFile, ITakenCheckpoint } from "./Checkpoints";
+export { BRANCH_DIFF_MAX_BYTES, BRANCH_DIFF_MAX_FILES, PATHSPEC_BATCH_CHARS, batchPathspecs, branchDiff, branchFileDiff, parseNameStatus, parseNumstat, resolveBranchBase } from "./BranchDiff";
+export type { BranchFileStatus, IBranchDiff, IBranchDiffFile, IBranchFilePatch } from "./BranchDiff";
+export { restoreFromCheckpoint } from "./CheckpointRestore";
+export type { CheckpointRestoreResult, IRestoredFile } from "./CheckpointRestore";

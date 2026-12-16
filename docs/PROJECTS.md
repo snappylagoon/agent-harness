@@ -209,6 +209,12 @@ The turn id is in the commit subject. A second call for the same turn returns th
 
 `listCheckpoints` answers the checkpoints of a session by `n`. `checkpointDiff` answers the changed files (path, status, added and removed lines) and the unified patch between two refs, from plain `git diff` without renames. `removeCheckpoints` deletes the refs of a session.
 
+### Branch diff and restore
+
+`BranchDiff.ts` shows what a branch changed since its base. The base is `git config branch.<name>.base` (the recorded base), then the default branch. When none resolves, it fails with `base_missing`. The diff runs from the merge base of that ref and the branch tip. `branchDiff` reads `--name-status` and `--numstat` only: it lists at most 500 files, and the rest are counted in `omitted` with `truncated: true`. `branchFileDiff` reads the patch of one file on demand and cuts it at a line boundary beyond 1 MB (`truncated`). A long list of paths goes to git in batches of about 24,000 characters (`batchPathspecs`), so the command line stays short on Windows.
+
+`CheckpointRestore.ts` puts the files changed between two checkpoints back to their state in the first one. It is all or nothing: a file that changed after the second checkpoint and is in the range gives `{ conflicts }` and nothing is written. A temporary index does the work, so the real index, HEAD and branches stay as they are. `dryRun` only checks. The host uses it for the undo of a turn (docs/CHANGES.md). A session that is not in a task folder cannot undo: it is refused with `task_folder_required` (HTTP 409).
+
 ## Methods
 
 All are REST methods under `/api/v1/harness` (not the model-call kinds), generated into the client SDK (`sdk.projects.*`) and checked in `docs/specs/PROTOCOL_CATALOGUE.md`; the full schemas are in `docs/PROTOCOL.md` and the catalogue. `{project_id}` is the id or the slug. Read methods need `projects:read`, the others `projects:write` except `projects.orchestrator.ensure`, which uses `sessions:write`; the access policy then decides per project (`project_not_found` for one the caller may not view, `project_forbidden` for one that may be viewed and not changed). Defined in `packages/protocol/src/methods/Projects.ts`, served by `packages/host/src/methods/Projects.ts` and `apps/agent-harness-api/src/Projects.ts`.

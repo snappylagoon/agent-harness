@@ -2,7 +2,7 @@
 
 A **browser access profile** is a name, a description, a **mode** and a list of **domain patterns**: a person's named allow list or deny list for the browser tools. Profiles are host-wide rows (no tenant). Only the host reads a profile; it is never in a `browser_*` input schema and never shown to the model.
 
-This page says what is built: the profile, its storage, the four methods, the event and the version history. The evaluation (what a profile does to `open`, `navigate` and a redirect) is planned for slice 2 of [the plan](specs/2026-12-16-browser-access-profiles-plan.md); no browser tool, skill text, system prompt or agent file changed.
+This page says what is built: the profile, its storage, the four methods, the event, the version history and the evaluation (what a profile does to `open`, `navigate` and a redirect). Attaching profiles to a session or project is a later slice of [the plan](specs/2026-12-16-browser-access-profiles-plan.md); no browser tool, skill text, system prompt or agent file changed.
 
 Not to be confused with `BrowserProfileMode` (`fresh` or `site`), the webview data profile of an `open` action. The profile here is `BrowserAccessProfileMode`.
 
@@ -38,6 +38,8 @@ The pattern validator and the matcher are pure functions of `packages/protocol/s
 
 Profiles are a version kind, `browser_profile` (key: the profile id; content `{ name, description, mode, patterns }`). Each `put` records a version. A `delete` records the current content (when not recorded yet) and then a tombstone, before the row is removed; when the history is kept and fails, the delete is refused with `version_record_failed`. A restore goes through the normal write path, so the validation runs again; restoring a tombstone deletes the profile. A host without a history store records nothing.
 
-## Evaluation (planned, slice 2)
+## Evaluation
 
-Not built yet. The order the plan fixes: the always-refused origin rules run first and a profile never widens them; a matching deny pattern refuses and wins over every grant; with an `allow_list` an origin that matches no pattern is refused; with a `deny_list` or no profile the profile refuses nothing else; then the existing consent grant matching runs unchanged. With no profile a public site is open as today.
+`prepareBrowserAction` takes an optional, host-set `restriction` (the attached profiles with their id, name, revision, mode and patterns; never a model argument). The order: the always-refused origin rules run first and a profile never widens them; a matching deny pattern refuses and wins over every grant (`approved_origins`, `any_public`, the implicit grant); with an `allow_list` an origin that matches no pattern is refused, and several allow lists must all match; an empty allow list refuses everything; then the existing consent grant matching runs unchanged (a profile never mints consent). With no restriction a public site is open as today.
+
+It is enforced at `open` (the requested origin), at `navigate` on an existing page (the target origin) and on the `opened` receipt (a redirect target the profile refuses is not committed, like the task allowlist). The restriction is stored on the action record; its profile ids and revisions are part of the request hash. A refusal carries `profile_refused` and names the profile and the rule (never the pattern list); the refusal text tells the model to change or detach the profile in Settings.

@@ -83,6 +83,43 @@ describe("one request per method", () => {
     expect(result.requestId).toBe("req-1");
   });
 
+  test("transcriptions.create with a plain request stays JSON", async () => {
+    const { sdk, seen } = client(() => jsonAnswer({ text: "x" }));
+    await sdk.transcriptions.create({ model: "m", language: "en" });
+    expect(seen[0]!.headers.get("Content-Type")).toBe("application/json");
+    expect(JSON.parse(seen[0]!.body as string)).toEqual({ model: "m", language: "en" });
+  });
+
+  const BYTES = new Uint8Array([1, 2, 3]);
+  const uploads = [
+    { name: "a Blob keeps its type and the default name", request: { model: "m", file: new Blob([BYTES], { type: "audio/wav" }) }, file: { name: "audio", type: "audio/wav" }, fields: [["model", "m"]] },
+    {
+      name: "bytes with a name, a type and the loose fields",
+      request: { model: "m", file: BYTES, filename: "a.webm", contentType: "audio/webm", language: "en", temperature: 0.2, stream: false, timestamp_granularities: ["word", "segment"], provider: { only: ["x"] } },
+      file: { name: "a.webm", type: "audio/webm" },
+      fields: [["model", "m"], ["language", "en"], ["temperature", "0.2"], ["stream", "false"], ["timestamp_granularities[]", "word"], ["timestamp_granularities[]", "segment"], ["provider", '{"only":["x"]}']],
+    },
+  ] as const;
+
+  test.each(uploads)("transcriptions.create upload: $name", async ({ request, file, fields }) => {
+    let sent: { init: RequestInit } | undefined;
+    const fetch = async (_input: string, init: RequestInit = {}): Promise<Response> => {
+      sent = { init };
+      return jsonAnswer({ text: "x" });
+    };
+    const sdk = createAiClient({ baseUrl: "http://host.test", token: "tok-1", fetch });
+    await sdk.transcriptions.create(request);
+    const headers = new Headers(sent!.init.headers);
+    expect(headers.get("Authorization")).toBe("Bearer tok-1");
+    expect(headers.has("Content-Type")).toBe(false);
+    const form = sent!.init.body as FormData;
+    expect(form).toBeInstanceOf(FormData);
+    const part = form.get("file") as File;
+    expect({ name: part.name, type: part.type, bytes: [...new Uint8Array(await part.arrayBuffer())] }).toEqual({ ...file, bytes: [1, 2, 3] });
+    expect([...form.entries()].filter(([key]) => key !== "file")).toEqual(fields.map(([key, value]) => [key, value]));
+    expect(new Response(form).headers.get("Content-Type")).toMatch(/^multipart\/form-data; boundary=/);
+  });
+
   test("speech returns the bytes and the media type", async () => {
     const { sdk } = client(() => new Response(new Uint8Array([1, 2, 3]), { headers: { "Content-Type": "audio/mpeg", [HEADER_GENERATION_ID]: "gen-2" } }));
     const { data, generationId } = await sdk.speech.create({ model: "m", input: "hi" });

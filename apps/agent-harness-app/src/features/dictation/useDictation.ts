@@ -161,7 +161,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
   const notified = useRef(0);
   useEffect(() => {
     if (controller === null) return;
-    return controller.subscribe(() => {
+    const onChange = (): void => {
       const state = controller.getState();
       if (state.phase !== DictationPhase.Error || state.run === notified.current) return;
       notified.current = state.run;
@@ -180,7 +180,10 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
         // No Retry here: a no-speech error clears itself, the others wait for the next start.
         if (state.reason !== DictationErrorReason.NoSpeech) close();
       }
-    });
+    };
+    // A passive effect can run after a fast start already failed (a click right after the button appears): look once now, `notified` keeps it to one toast.
+    onChange();
+    return controller.subscribe(onChange);
   }, [controller]);
 
   const begin = useCallback((): Promise<boolean> => {

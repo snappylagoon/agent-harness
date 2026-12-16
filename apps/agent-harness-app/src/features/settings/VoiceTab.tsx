@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { SpeechModelState } from "@agent-harness/core";
+import { SpeechModelState } from "@agent-harness/core/Speech";
 import type { Localization } from "@agent-harness/i18n";
 import { useLocalization } from "@agent-harness/i18n/react";
 import { useEffect, useState } from "react";

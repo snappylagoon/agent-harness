@@ -6,6 +6,7 @@ import { assertNever } from "@agent-harness/client-sdk";
 export const NO_SPEECH_CLEAR_MS = 2500;
 
 export const DictationPhase = { Idle: "idle", Preparing: "preparing", Listening: "listening", Stopping: "stopping", Error: "error" } as const;
+export type DictationPhase = (typeof DictationPhase)[keyof typeof DictationPhase];
 export const DictationErrorReason = {
   Microphone: "microphone",
   ModelMissing: "model_missing",

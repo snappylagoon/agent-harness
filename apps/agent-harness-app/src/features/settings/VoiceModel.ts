@@ -1,7 +1,8 @@
 // The pure parts of Settings > Voice: what the host's model status means for the download machine, the host's error codes as download failures,
 // the size of the model in words and the list of microphones.
 import type { AgentClient } from "@agent-harness/client-sdk";
-import { AiErrorCode, SpeechModelState } from "@agent-harness/core";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
+import { SpeechModelState } from "@agent-harness/core/Speech";
 
 import {
   ModelDownloadEventKind as K,

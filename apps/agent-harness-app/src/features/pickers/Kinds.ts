@@ -2,7 +2,9 @@ import { isRefusal } from "../../lib/Errors";
 import { disabledReason, originLabel } from "../chat/AgentPicker";
 import { useSkillList, useToolList } from "../chat/Menus";
 import { sessionSearchText } from "../palette/Palette";
-import { useAgentList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList } from "./Hooks";
+import { sortProfiles, modeLabel } from "../settings/BrowserProfiles";
+import type { ProfileRow } from "../settings/BrowserProfiles";
+import { useAgentList, useBrowserProfileList, useMcpServerList, usePromptList, useSessionList, useSessionTypeList } from "./Hooks";
 
 // What each kind of entity the picker can choose lists. A descriptor is a hook that answers `{items, status, hidden}` with rows already in the shape the
 // picker draws; the kind of a picker is fixed for its life, so calling the hook of its kind is a stable hook call.
@@ -17,8 +19,9 @@ import { useAgentList, useMcpServerList, usePromptList, useSessionList, useSessi
 //    the built-ins plus `<server>___<tool>` of the MCP servers, under the same ids an agent definition's `tools.enabled` names. No merge with
 //    `mcp.servers.list` is needed. There is no limit param: the render cap bounds the drawing.
 //  - session_types: `session_types.list` has no page: the types of the deployment (a few).
+//  - browser_profiles: `browser_profiles.list` has no page: the access profiles of the machine (a few). The id is the profile NAME: an agent and a settings layer name a profile, not an id.
 
-export const PICKER_KINDS = ["sessions", "agents", "prompts", "skills", "mcp", "tools", "session_types"] as const;
+export const PICKER_KINDS = ["sessions", "agents", "prompts", "skills", "mcp", "tools", "session_types", "browser_profiles"] as const;
 export type PickerKind = (typeof PICKER_KINDS)[number];
 
 export type PickerItem = {
@@ -47,6 +50,9 @@ function itemsOf<T>(query: Query<T>, row: (one: T) => PickerItem, hide: (error: 
 
 const joined = (...parts: readonly (string | null | undefined)[]): string => parts.filter((one) => one !== null && one !== undefined && one !== "").join(" ");
 const promptsOff = (error: unknown): boolean => isRefusal(error) || (typeof error === "object" && error !== null && (error as { code?: unknown }).code === "prompts_not_configured");
+
+/** The row of a browser profile: the name is the id (the association is by name), the mode is the badge, the patterns are searchable. */
+export const browserProfileItem = (row: ProfileRow): PickerItem => ({ id: row.name, label: row.name, description: row.description, badge: modeLabel(row.mode), searchText: joined(row.name, row.description, ...row.patterns) });
 
 export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
   sessions: {
@@ -84,5 +90,12 @@ export const KINDS: Readonly<Record<PickerKind, KindDescriptor>> = {
   session_types: {
     noun: "session type",
     useItems: () => itemsOf(useSessionTypeList(), (one) => ({ id: one.code, label: one.name, ...(one.description === null ? {} : { description: one.description }), searchText: joined(one.code, one.name, one.description) })),
+  },
+  browser_profiles: {
+    noun: "browser profile",
+    useItems: () => {
+      const query = useBrowserProfileList();
+      return itemsOf({ data: query.data === undefined ? undefined : sortProfiles(query.data), status: query.status, error: query.error }, browserProfileItem);
+    },
   },
 };

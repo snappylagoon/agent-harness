@@ -33,6 +33,7 @@ import type { BindingDeps } from "./http/Deps";
 import { OllamaBinding } from "./ollama/Binding";
 import { OpenAiBinding } from "./openai/Binding";
 import { OpenRouterBinding } from "./openrouter/Binding";
+import { TranscribeCppBinding } from "./transcribe-cpp/Binding";
 
 export const OLLAMA = ConverterProtocol.Ollama;
 export const BEDROCK_CONVERSE = ConverterProtocol.BedrockConverse;
@@ -40,6 +41,8 @@ export const OPENAI = ConverterProtocol.OpenAi;
 export const OPENROUTER = ConverterProtocol.OpenRouter;
 export const ANTHROPIC_MESSAGES = ConverterProtocol.AnthropicMessages;
 export const GEMINI_GENERATE_CONTENT = ConverterProtocol.GeminiGenerateContent;
+/** The local speech-to-text protocol: it serves transcription through a port, so it has no chat converter. */
+export const TRANSCRIBE_CPP = "transcribe_cpp";
 
 /** `deps` carries what a host adds beside the row: the secrets resolver the HTTP bindings read a `credentialRef` through, a `fetch`. */
 export type BindingFactory = (provider: AiProvider, clock: Clock, deps?: BindingDeps) => IAiBinding;
@@ -59,6 +62,7 @@ export const PROTOCOLS: Readonly<Record<string, BindingFactory>> = {
   [OPENROUTER]: (provider, clock, deps) => OpenRouterBinding.fromProvider(provider, { clock, ...deps }),
   [ANTHROPIC_MESSAGES]: (provider, clock, deps) => AnthropicBinding.fromProvider(provider, { clock, ...deps }),
   [GEMINI_GENERATE_CONTENT]: (provider, clock, deps) => GoogleBinding.fromProvider(provider, { clock, ...deps }),
+  [TRANSCRIBE_CPP]: (provider, _clock, deps) => TranscribeCppBinding.fromProvider(provider, deps),
 };
 
 function describeBedrock(provider: AiProvider, modelId: string): AiProviderModel | null {
@@ -159,6 +163,7 @@ export { GoogleBinding } from "./google/Binding";
 export { OllamaBinding } from "./ollama/Binding";
 export { OPENAI_BASE_URL, OpenAiBinding } from "./openai/Binding";
 export { OpenRouterBinding } from "./openrouter/Binding";
+export { TranscribeCppBinding } from "./transcribe-cpp/Binding";
 export { envSecretResolver, keySourceOf } from "./Credentials";
 export type { ApiKeySource, SecretResolver } from "./Credentials";
 export type { BindingDeps } from "./http/Deps";

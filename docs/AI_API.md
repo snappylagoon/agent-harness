@@ -52,7 +52,11 @@ One row per entry of `KINDS`. A path in the table is the suffix under `/api/v1/a
 | `realtime` | generation | `/api/v1/ai/realtime` | `ai:generation` | no | no | reserved | no schema fetched |
 | `moderation` | judgement | `/api/v1/ai/moderations` | `ai:judgement` | no | no | reserved | would be a kind over decisions; no decision yet |
 
-`GET /api/v1/ai/capabilities` returns this table as `{ kinds: [...] }` (id, category, paths, scope, implemented, stream, async, backends, blocker), so a client reads what is served instead of guessing. The `backends` column of that answer names the provider kinds that serve each implemented kind.
+`GET /api/v1/ai/capabilities` returns this table as `{ kinds: [...] }` (id, category, paths, scope, implemented, stream, async, backends, blocker), so a client reads what is served instead of guessing. The `backends` column of that answer names the provider kinds that serve each implemented kind. `transcription` is served by `openrouter`, `openai` and `transcribe_cpp` (local).
+
+### Local transcription
+
+The provider `local` (protocol `transcribe_cpp`, plugin `plugin-providers/Local`) serves the model `whisper-tiny` as `local:whisper-tiny`, for `POST /api/v1/ai/audio/transcriptions` (multipart or JSON with inline audio) and `AiClient.transcribeWire`. It runs on this machine through the `LocalTranscriber` port that the host provides; it costs nothing (the answer carries `usage.cost` 0). The audio must be PCM16 mono 16 kHz WAV; any other audio is refused with `unsupported_audio_format`. `response_format` is `json` or `verbose_json`. When the host provides no engine, or the engine or its model is not ready, the call answers `speech_not_available` with the reason; an engine failure answers `speech_engine_failed`. The provider serves no chat.
 
 ## Reserved kinds answer 501
 

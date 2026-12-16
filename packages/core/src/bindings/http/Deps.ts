@@ -2,6 +2,7 @@
 
 import type { Clock } from "../../Clock";
 import type { MediaResolver } from "../../converters/Converter";
+import type { LocalTranscriber } from "../../LocalTranscriber";
 import { AiProviderModelSchema } from "../../models/Catalogue";
 import type { AiProvider, AiProviderModel } from "../../models/Catalogue";
 import { keySourceOf } from "../Credentials";
@@ -13,6 +14,8 @@ export type BindingDeps = {
   readonly fetch?: FetchFunction;
   readonly clock?: Clock;
   readonly media?: MediaResolver;
+  /** The host's local speech-to-text engine, for the `transcribe_cpp` binding. A function finds it when a call needs it. */
+  readonly localTranscriber?: LocalTranscriber | (() => LocalTranscriber | undefined);
 };
 
 function record(value: unknown): Readonly<Record<string, unknown>> {

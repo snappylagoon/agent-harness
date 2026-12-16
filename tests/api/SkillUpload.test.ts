@@ -19,7 +19,7 @@ const dirs: string[] = [];
 
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const skillMd = (name: string): string => `---\ndescription: The ${name} skill\n---\nDo ${name}.`;
-const zipOf = (files: Record<string, string>): Uint8Array => zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, enc(text)])));
+const zipOf = (files: Record<string, string>): Uint8Array<ArrayBuffer> => new Uint8Array(zipSync(Object.fromEntries(Object.entries(files).map(([name, text]) => [name, enc(text)]))));
 
 /** The plugins file of the program under test: with the `marketplace` and `bundles` rows, or without them. */
 function plugins(withMarketplace = true): string {

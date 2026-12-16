@@ -5,6 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { LINEAGE_ORIGINS } from "../Lineage";
+import { TASK_FOLDER_ERROR_REASONS } from "../TaskFolderErrorReason";
 import { Id, Timestamp } from "../wire/Primitives";
 import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, LineageRef, SharedFolder, Workspace, WorkspaceCreated, WorkspaceLineage, WorkspaceStatus } from "../wire/Views";
 
@@ -12,6 +13,17 @@ const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
 const workspaceName = str.min(1).meta({ description: "The task folder's name: no path separator, no `..`" });
 const repoId = Id.meta({ description: "The repo's id or its name in the project" });
+
+/** What happened to the branch of one repo: deleted (proven merged) or kept, with the reason. */
+const WorkspaceBranchOutcome = z.union([
+  z.strictObject({ name: z.string().nullable(), deleted: z.literal(true) }),
+  z.strictObject({ name: z.string().nullable(), kept: z.literal(true), reason: z.enum(TASK_FOLDER_ERROR_REASONS) }),
+]);
+
+/** The result of `projects.workspaces.remove`: one entry per git repo whose worktree was removed. */
+const WorkspaceRemoved = z.strictObject({
+  repos: z.array(z.strictObject({ repo: z.string(), branch: WorkspaceBranchOutcome })),
+});
 
 export const projects = methodsOf([
   defineMethod({
@@ -323,9 +335,9 @@ export const projects = methodsOf([
     method: "projects.workspaces.remove",
     transport: "rest",
     rest: { verb: "DELETE", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/{name}`, status: 200 },
-    summary: "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused",
+    summary: "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused; each branch is deleted only when proven merged, otherwise kept and the result says why",
     params: z.strictObject({ project_id: projectId, name: workspaceName, force: z.boolean().optional().meta({ description: "Remove a dirty or unmerged folder too (never one a session works in)" }) }),
-    result: z.object({}),
+    result: WorkspaceRemoved,
     errors: ["project_not_found", "project_forbidden", "workspace_name_invalid", "worktree_not_found", "worktree_dirty", "worktree_unmerged", "worktree_at_risk", "protected_path", "worktree_in_use"],
     scope: Scope.ProjectsWrite,
     host: "NEW",

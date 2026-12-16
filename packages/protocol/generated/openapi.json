@@ -16100,6 +16100,178 @@
         }
       }
     },
+    "/api/v1/harness/sessions/attention": {
+      "get": {
+        "operationId": "sessions_attention",
+        "summary": "The attention tier of each session (needs input, recently done, working, stale, idle) for Smart sort",
+        "tags": [
+          "sessions"
+        ],
+        "x-method": "sessions.attention",
+        "x-transport": "rest",
+        "x-scope": "sessions:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "project_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          {
+            "name": "no_project",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "top_level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "items": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "session_id": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "tier": {
+                                "type": "string",
+                                "enum": [
+                                  "needs_input",
+                                  "recently_done",
+                                  "working",
+                                  "stale",
+                                  "idle"
+                                ],
+                                "description": "How much it asks for attention (docs/AGENT_SESSIONS.md, \"Attention tiers\"): needs_input, recently_done, working, stale or idle"
+                              },
+                              "stamped_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "When the host last wrote this tier; not rewritten for an unchanged tier within 10 seconds"
+                              },
+                              "last_activity_at": {
+                                "type": "string",
+                                "format": "date-time",
+                                "description": "The newest sign of life of the session"
+                              },
+                              "restored": {
+                                "type": "boolean",
+                                "description": "True until a live event confirmed the row after the host started"
+                              }
+                            },
+                            "required": [
+                              "session_id",
+                              "tier",
+                              "stamped_at",
+                              "last_activity_at",
+                              "restored"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "items"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
     "/api/v1/harness/sessions/{session_id}/seen": {
       "post": {
         "operationId": "sessions_mark_seen",

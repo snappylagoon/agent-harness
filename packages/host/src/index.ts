@@ -87,6 +87,8 @@ export { ChildEngine, ChildEngineDriver, ENGINE_DIR_ENV, BUN_BE_BUN_ENV } from "
 export type { ChildEngineDriverOptions, ChildEngineOptions } from "./speech/ChildEngine";
 export { ENGINE_TARGETS, MODEL_CATALOGUE, WHISPER_TINY, targetKey } from "./speech/Catalogue";
 export type { EngineTarget, ModelEntry } from "./speech/Catalogue";
+export { createLocalSpeech, speechDir } from "./speech/LocalSpeech";
+export type { LocalSpeech, LocalSpeechOptions } from "./speech/LocalSpeech";
 export { ModelManager } from "./speech/ModelManager";
 export type { ModelManagerOptions, ModelStatus } from "./speech/ModelManager";
 export { DownloadEventKind, DownloadFailure, initialDownload, reduceDownload } from "./speech/ModelDownloadState";

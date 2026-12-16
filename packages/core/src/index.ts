@@ -17,6 +17,7 @@ export { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, ToolTo
 export type { ToolTopicRow } from "./ToolGroups";
 export { BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileRevision, browserProfileSlug } from "./BrowserProfiles";
 export type { BrowserProfileContent } from "./BrowserProfiles";
+export type { BrowserProfileRestriction, BrowserRestrictionProfile } from "@agent-harness/protocol/BrowserAutomation";
 export { BROWSER_PROFILE_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
 export { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";
 export { AUTOMATION_CEILINGS, AutomationTarget, AutomationArtifactKind, ExecutorRefusalReason, automationOrigin, automationPolicyValid } from "@agent-harness/protocol/AutomationExecution";
@@ -69,7 +70,7 @@ export { PromptErrorCode } from "./PromptErrors";
 export { CommandFileErrorCode } from "./CommandFileErrors";
 export { InspectErrorCode } from "./Inspect";
 export { jsonCopy } from "./JsonCopy";
-export { BrowserActionKind, BrowserActionPhase, BrowserActionOutcome, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BrowserEngineKind, BrowserProfileMode, browserAllowedDomains, domainAllows, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, browserNavigationAuthority, navigationAllows, browserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
+export { BrowserActionKind, BrowserActionPhase, BrowserActionOutcome, BrowserReceiptKind, BrowserRefusalCode, BrowserUncertainCode, BrowserNavigationAuthorityKind, BrowserEngineKind, BrowserProfileMode, browserRestrictionVerdict, BrowserRestrictionRule, browserAllowedDomains, domainAllows, BROWSER_CONTROLLER_LIMITS, browserControllerRequest, browserActionReceipt, browserControllerIdentityMatches, browserNavigationAuthority, navigationAllows, browserControllerReference } from "@agent-harness/protocol/BrowserAutomation";
 export type { BrowserController, BrowserControllerIdentity, BrowserControllerRequest, BrowserAction, BrowserActionReceipt, BrowserSnapshotNode, BrowserCapture, BrowserCaptureRelease, BrowserControllerBootstrap, BrowserControllerReference, BrowserNavigationAuthority, BrowserCurrentPage, BrowserControllerRelay, BrowserControllerOperation } from "@agent-harness/protocol/BrowserAutomation";
 export { BrowserPageReleaseKind, browserPageRelease } from "@agent-harness/protocol/BrowserAutomation";
 export { BrowserConsentState } from "@agent-harness/protocol/BrowserAutomation";

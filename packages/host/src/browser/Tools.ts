@@ -70,7 +70,7 @@ export function browserRefusalText(error: unknown): string {
   const issues = error !== null && typeof error === "object" && "issues" in error && Array.isArray(error.issues) ? (error.issues as { path?: unknown[]; message?: string }[]) : null;
   if (issues?.[0]) rule = `invalid input ${(issues[0].path ?? []).join(".")}: ${issues[0].message ?? ""}`;
   rule = rule.replace(/^rule: /, "").slice(0, 240);
-  const hint = /grant|origin|consent/i.test(rule) ? "approve this exact origin in Automation scripts > Browser consent" : /controller|native/i.test(rule) ? "the app's native browser is not connected (the app was started without its native browser owner, as a plain dev run is); tell the person to start the desktop app normally (bun run app:desktop:local:run) and do not retry or switch to another route silently" : "take a fresh snapshot, or tell the person what was refused";
+  const hint = /profile_refused/.test(rule) ? "change or detach the profile in Settings; no other route is open for this origin" : /grant|origin|consent/i.test(rule) ? "approve this exact origin in Automation scripts > Browser consent" : /controller|native/i.test(rule) ? "the app's native browser is not connected (the app was started without its native browser owner, as a plain dev run is); tell the person to start the desktop app normally (bun run app:desktop:local:run) and do not retry or switch to another route silently" : "take a fresh snapshot, or tell the person what was refused";
   return `Visible browser request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
 /** The access of a browser tool: reading a page or a capture is `read`, every other action `write`. */

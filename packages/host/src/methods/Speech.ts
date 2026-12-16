@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { join, resolve } from "node:path";
 
 import { AiErrorCode, SPEECH_MAX_KEEP_LOADED_S, SpeechModelState, SPEECH_MAX_VOCABULARY, SPEECH_MAX_VOCABULARY_TERM, isAiCallError } from "@agent-harness/core";
 import type { AiCaller, LocalTranscriber, SpeechBackend, SpeechQuality } from "@agent-harness/core";
@@ -76,6 +77,23 @@ export type SpeechStatusView = {
   readonly destination: { readonly state: SpeechDestination; readonly model: string };
 };
 
+/** One line per session failure: to the host's stderr and, when the host has a data folder, appended to `<data>/speech/host.log` (a failure of the engine is otherwise invisible in the packaged app). */
+function speechLog(dataDir: string | undefined): (line: string) => void {
+  return (line) => {
+    console.warn(line);
+    if (dataDir === undefined) {
+      return;
+    }
+    try {
+      const folder = join(resolve(dataDir), "speech");
+      mkdirSync(folder, { recursive: true });
+      appendFileSync(join(folder, "host.log"), `${new Date().toISOString()} ${line}\n`);
+    } catch {
+      // a log that cannot be written must not fail a dictation
+    }
+  };
+}
+
 /** The model manager, consent store and session service of one host; made at the first speech call. */
 export class SpeechState {
   readonly models: ModelLibrary;
@@ -89,7 +107,7 @@ export class SpeechState {
     this.control = options.engine;
     this.models = options.models ?? new ModelLibrary({ dataDir: resolve(options.dataDir ?? "data") });
     this.consent = new ConsentStore(options.dataDir === undefined ? undefined : resolve(options.dataDir));
-    this.service = new SpeechService({ transcribe: deps.transcribe, ...(options.vad === undefined ? {} : { vad: options.vad }), ...(options.backlog === undefined ? {} : { backlog: options.backlog }) });
+    this.service = new SpeechService({ transcribe: deps.transcribe, log: speechLog(options.dataDir), ...(options.vad === undefined ? {} : { vad: options.vad }), ...(options.backlog === undefined ? {} : { backlog: options.backlog }) });
   }
 
   destination(address: string): SpeechDestination {

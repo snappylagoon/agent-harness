@@ -9,14 +9,10 @@
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 
-/** The engine package per `<platform>-<arch>`. The host Catalogue (`packages/host/src/speech/Catalogue.ts`, `ENGINE_TARGETS`) mirrors this table. */
-export const ENGINE_PACKAGES: Readonly<Record<string, string>> = {
-  "win32-x64": "@transcribe-cpp/win32-x64-cpu-vulkan",
-  "darwin-arm64": "@transcribe-cpp/darwin-arm64-metal",
-  "darwin-x64": "@transcribe-cpp/darwin-x64-cpu",
-  "linux-x64": "@transcribe-cpp/linux-x64-cpu-vulkan",
-  "linux-arm64": "@transcribe-cpp/linux-arm64-cpu-vulkan",
-};
+import { ENGINE_TARGETS } from "../packages/host/src/speech/Catalogue";
+
+/** The engine package per `<platform>-<arch>`: the host Catalogue's table (`ENGINE_TARGETS`), one home. */
+export const ENGINE_PACKAGES: Readonly<Record<string, string>> = Object.fromEntries(Object.entries(ENGINE_TARGETS).map(([key, target]) => [key, target.package]));
 
 export type EnginePackage = { readonly name: string; readonly dir: string };
 export type EnginePlan = { readonly target: string; readonly packages: readonly EnginePackage[] };

@@ -43,3 +43,5 @@ export type { ICopyOptions, ICopyResult, ILinkResult, IParsedInclude } from "./W
 export { KeyedLock } from "./KeyedLock";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";
+export { CHECKPOINT_REF_PREFIX, checkpointDiff, checkpointRef, encodeRefPart, listCheckpoints, removeCheckpoints, takeCheckpoint } from "./Checkpoints";
+export type { CheckpointFileStatus, ICheckpoint, ICheckpointDiff, ICheckpointFile, ITakenCheckpoint } from "./Checkpoints";

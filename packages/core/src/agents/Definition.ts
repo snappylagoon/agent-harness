@@ -97,6 +97,8 @@ export const AgentDefinitionSchema = z
     deny_commands: z.array(DenyCommandSchema).optional(),
     /** `read_only`: a shell call runs only when every command in it only reads. A guardrail, not a sandbox. */
     shell_profile: AgentShellProfileSchema.optional(),
+    /** The name of a browser access profile (docs/BROWSER_PROFILES.md) the host applies to every browser tool of this agent; the session type and the session add theirs, never remove one. Never shown to the model. */
+    browser_profile: z.string().trim().min(1).max(80).optional(),
   })
   .refine((file) => (file.instructions === undefined) !== (file.instructionsFile === undefined), {
     path: ["instructions"],

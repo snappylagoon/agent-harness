@@ -8,7 +8,7 @@ import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
 import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
-import type { ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { writerOf } from "../ProjectBinding";
@@ -22,7 +22,7 @@ import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
  * also given to the file tools through the list of workspace folders, when the host keeps one.
  */
 
-type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces">;
+type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces" | "listProjectExternalWorktrees">;
 
 /** The projects base: the host's option, else the environment variable, else `projects` in the working directory. Absolute. */
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
@@ -172,6 +172,10 @@ export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: Call
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
   return [...(await runWorkspaces(host, (service) => service.list(input.caller, input.projectId)))];
+}
+
+export async function hostListProjectExternalWorktrees(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
+  return await runWorkspaces(host, (service) => service.listExternal(input.caller, input.projectId));
 }
 
 export async function hostListWorkspaceLineage(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<LineageRecord[]> {

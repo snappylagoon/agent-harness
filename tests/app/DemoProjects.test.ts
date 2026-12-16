@@ -207,6 +207,14 @@ describe("demo missing task folder", () => {
     await client.turns.start({ sessionId, message: "hi" });
   });
 
+  test("sessions.project.get names the writer: the earliest open session of the task folder", async () => {
+    const { client, project, sessionId } = await bound();
+    const { session: later } = await client.sessions.create({ title: "t2", project: project.slug, workspace: "fix-1" });
+    expect((await client.sessions.project.get({ sessionId })).writer).toBe(sessionId);
+    expect((await client.sessions.project.get({ sessionId: later.id })).writer).toBe(sessionId);
+    expect((await client.sessions.project.unbind({ sessionId: later.id })).writer).toBeNull();
+  });
+
   test("recreate of an unknown name is worktree_not_found", async () => {
     const { client, project } = await bound();
     await expect(client.projects.workspaces.recreate({ projectId: project.id, name: "nope" })).rejects.toMatchObject({ code: "worktree_not_found" });

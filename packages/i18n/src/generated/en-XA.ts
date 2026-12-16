@@ -171,6 +171,9 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Côômmáánds"
   ],
+  "app.composer.dictationBackpressure": [
+    "Thëë spëëëëch ëëngïïnëë côôüüld nôôt këëëëp üüp wïïth thëë rëëcôôrdïïng. Try áágááïïn, ôôr pïïck áá fáástëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë."
+  ],
   "app.composer.dictationCancel": [
     "Cááncëël dïïctáátïïôôn"
   ],
@@ -180,8 +183,14 @@ export const messages: Messages = {
   "app.composer.dictationCopyFailed": [
     "Thëë dïïctáátëëd tëëxt côôüüld nôôt bëë côôpïïëëd tôô thëë clïïpbôôáárd."
   ],
+  "app.composer.dictationDeviceLost": [
+    "Thëë mïïcrôôphôônëë wáás dïïscôônnëëctëëd. Nôôthïïng wáás ïïnsëërtëëd."
+  ],
   "app.composer.dictationEngineFailed": [
     "Dïïctáátïïôôn côôüüld nôôt stáárt. Try áágááïïn."
+  ],
+  "app.composer.dictationEngineStopped": [
+    "Thëë spëëëëch ëëngïïnëë stôôppëëd. Try áágááïïn, ôôr pïïck áá smáállëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë."
   ],
   "app.composer.dictationInterrupted": [
     "Dïïctáátïïôôn wáás ïïntëërrüüptëëd. Nôôthïïng wáás ïïnsëërtëëd."
@@ -209,6 +218,9 @@ export const messages: Messages = {
   ],
   "app.composer.dictationPreparing": [
     "Prëëpáárïïng thëë mïïcrôôphôônëë"
+  ],
+  "app.composer.dictationRemoteFailed": [
+    "Thëë rëëmôôtëë spëëëëch sëërvïïcëë rëëtüürnëëd áán ëërrôôr. Nôôthïïng wáás ïïnsëërtëëd."
   ],
   "app.composer.dictationRetry": [
     "Rëëtry"

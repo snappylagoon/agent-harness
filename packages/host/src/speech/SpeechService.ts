@@ -1,4 +1,4 @@
-import { AiErrorCode, SPEECH_MAX_FRAMES_IN_FLIGHT, SpeechEventKind, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
+import { AiErrorCode, SPEECH_MAX_QUEUED_FRAMES, SpeechEventKind, newId, base64ToBytes, encodePcm16Wav, pcm16ToFloat32 } from "@agent-harness/core";
 
 import { DEFAULT_DICTATION_MODEL, SPEECH_FRAME_BYTES } from "./Destination";
 import { SpeechError } from "./Engine";
@@ -24,7 +24,15 @@ export type SpeechServiceOptions = {
   readonly vad?: () => Vad;
   /** Events kept per session for a late `speech.follow` (default 100). */
   readonly backlog?: number;
+  /** Where a session failure and the first refusal of a full queue are recorded, one line each, without audio or text (default: `console.warn`, the host's stderr). */
+  readonly log?: (line: string) => void;
+  /** The clock in milliseconds (default `Date.now`; tests give a fake one). */
+  readonly now?: () => number;
 };
+
+/** Where in a session a failure happened: a closed phrase on the way to the model (the first call of a session also loads the engine), the flush at stop, or the audio queue. */
+export const SpeechFailurePhase = { Transcribe: "transcribe", Flush: "flush", Queue: "queue" } as const;
+export type SpeechFailurePhase = (typeof SpeechFailurePhase)[keyof typeof SpeechFailurePhase];
 
 /** How a session ended: with the transcription failing, or otherwise (stopped, cancelled, closed). */
 const SessionEnd = { Failed: "failed", Over: "over" } as const;
@@ -36,7 +44,15 @@ class Session {
   readonly texts: string[] = [];
   readonly cutter: VadCutter;
   expectedSeq = 0;
-  inFlight = 0;
+  /** Frames accepted and not yet through the chain: the queue, bounded by `SPEECH_MAX_QUEUED_FRAMES`. */
+  queued = 0;
+  /** Frames accepted in all. */
+  accepted = 0;
+  /** Whether the full queue was already recorded in the log. */
+  refusalLogged = false;
+  /** What the chain is doing now, and since when (for the log of a failure). */
+  working: { readonly phase: SpeechFailurePhase; readonly since: number; readonly first: boolean } | null = null;
+  transcriptions = 0;
   discarded = false;
   /** `null` while the session is open: one value, so "failed" and "ended" cannot contradict each other. */
   end: SessionEnd | null = null;
@@ -53,6 +69,7 @@ class Session {
     readonly hints: string | null,
     vad: Vad,
     private readonly backlog: number,
+    readonly startedAt: number,
   ) {
     this.cutter = new VadCutter(vad);
   }
@@ -108,7 +125,7 @@ class Session {
 /**
  * The dictation session service (docs/DICTATION.md). One session at a time (`SessionState.ts`). Audio frames are processed in order through
  * a chain: each goes through the phrase cutter, and a closed phrase is sent as a WAV to the transcription model (`options.transcribe`) before the
- * next frame is looked at, so at most `SPEECH_MAX_FRAMES_IN_FLIGHT` unprocessed frames are accepted. A transcription failure ends the session
+ * next frame is looked at, so up to `SPEECH_MAX_QUEUED_FRAMES` unprocessed frames wait in the queue (more are refused with `speech_backpressure`, which is retryable). A transcription failure ends the session
  * with an `error` event; it never throws out of the chain. The engine and its lifetime belong to the `local` provider, not to this service.
  */
 export class SpeechService {
@@ -116,6 +133,24 @@ export class SpeechService {
   private session: Session | null = null;
 
   constructor(private readonly options: SpeechServiceOptions) {}
+
+  /** Frames of the open session that wait for the chain (0 without a session). */
+  get queued(): number {
+    return this.session?.queued ?? 0;
+  }
+
+  /** Frames the open session accepted in all (0 without a session). */
+  get framesAccepted(): number {
+    return this.session?.accepted ?? 0;
+  }
+
+  private now(): number {
+    return (this.options.now ?? Date.now)();
+  }
+
+  private log(line: string): void {
+    (this.options.log ?? ((text: string) => console.warn(text)))(line);
+  }
 
   get phase(): SessionState["phase"] {
     return this.state.phase;
@@ -140,11 +175,14 @@ export class SpeechService {
     this.step({ kind: SessionEventKind.Start, sessionId, run: input.run });
     const vocabulary = input.vocabulary ?? [];
     const cleanup = { removeFillers: input.removeFillers === true, vocabulary };
-    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), (this.options.vad ?? (() => new EnergyVad()))(), this.options.backlog ?? 100);
+    this.session = new Session(sessionId, input.run, input.language ?? null, input.model ?? DEFAULT_DICTATION_MODEL, cleanup, vocabularyHints(vocabulary), (this.options.vad ?? (() => new EnergyVad()))(), this.options.backlog ?? 100, this.now());
     return { sessionId, run: input.run };
   }
 
-  /** One frame in: refused unless it is the next `seq` of this session and run, and at most `SPEECH_MAX_FRAMES_IN_FLIGHT` are unprocessed. */
+  /**
+   * One frame in. The ack (`acceptedSeq`) means the frame is in the queue, not processed. Refused unless it is the next `seq` of this session and run;
+   * with `SPEECH_MAX_QUEUED_FRAMES` frames waiting it is refused with the retryable `speech_backpressure` and `seq` stays the same: the client sends it again.
+   */
   audio(input: { readonly sessionId: string; readonly run: number; readonly seq: number; readonly pcmB64: string }): { readonly acceptedSeq: number } {
     const session = this.known(input.sessionId, input.run);
     if (session.failed) {
@@ -156,8 +194,12 @@ export class SpeechService {
     if (input.seq !== session.expectedSeq) {
       throw new SpeechError(AiErrorCode.InvalidInput, `expected frame ${session.expectedSeq}, got ${input.seq}`);
     }
-    if (session.inFlight >= SPEECH_MAX_FRAMES_IN_FLIGHT) {
-      throw new SpeechError(AiErrorCode.InvalidInput, `at most ${SPEECH_MAX_FRAMES_IN_FLIGHT} frames may be unacked`);
+    if (session.queued >= SPEECH_MAX_QUEUED_FRAMES) {
+      if (!session.refusalLogged) {
+        session.refusalLogged = true;
+        this.log(this.line("queue full", session, { code: AiErrorCode.SpeechBackpressure, phase: SpeechFailurePhase.Queue, queued: session.queued }));
+      }
+      throw new SpeechError(AiErrorCode.SpeechBackpressure, `${SPEECH_MAX_QUEUED_FRAMES} frames are waiting; send frame ${input.seq} again shortly`);
     }
     const bytes = base64ToBytes(input.pcmB64);
     if (bytes.length === 0 || bytes.length % 2 !== 0 || bytes.length > 2 * SPEECH_FRAME_BYTES) {
@@ -165,14 +207,15 @@ export class SpeechService {
     }
     const frame = pcm16ToFloat32(new Int16Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.length)));
     session.expectedSeq += 1;
-    session.inFlight += 1;
+    session.queued += 1;
+    session.accepted += 1;
     this.enqueue(session, async () => {
       const phrase = session.cutter.push(frame);
       if (phrase !== null) {
-        await this.transcribe(session, phrase);
+        await this.transcribe(session, phrase, SpeechFailurePhase.Transcribe);
       }
     }, () => {
-      session.inFlight -= 1;
+      session.queued -= 1;
     });
     return { acceptedSeq: input.seq };
   }
@@ -196,7 +239,7 @@ export class SpeechService {
     this.enqueue(session, async () => {
       const rest = session.cutter.flush();
       if (rest !== null) {
-        await this.transcribe(session, rest);
+        await this.transcribe(session, rest, SpeechFailurePhase.Flush);
       }
       const text = cleanTranscript(session.texts.join(" "), session.cleanup);
       session.emit(text === "" ? { kind: SpeechEventKind.Empty, run: session.run } : { kind: SpeechEventKind.Final, run: session.run, text });
@@ -247,8 +290,11 @@ export class SpeechService {
     });
   }
 
-  private async transcribe(session: Session, phrase: Float32Array): Promise<void> {
+  private async transcribe(session: Session, phrase: Float32Array, phase: SpeechFailurePhase): Promise<void> {
+    session.working = { phase, since: this.now(), first: session.transcriptions === 0 };
+    session.transcriptions += 1;
     const heard = await this.options.transcribe(encodePcm16Wav(phrase), session.language, session.model, undefined, session.hints);
+    session.working = null;
     const text = cleanTranscript(heard.trim(), session.cleanup);
     if (session.discarded || text === "") {
       return;
@@ -263,9 +309,25 @@ export class SpeechService {
       return;
     }
     const code = error instanceof SpeechError ? error.code : AiErrorCode.SpeechEngineFailed;
+    const working = session.working;
+    const detail = error instanceof Error ? error.message.slice(0, 200) : String(error).slice(0, 200);
+    this.log(this.line("failed", session, {
+      code,
+      phase: working?.phase ?? SpeechFailurePhase.Queue,
+      // the first call of a session loads the engine too: a long call there is the load
+      first_call: working?.first ?? false,
+      call_ms: working === null ? 0 : this.now() - working.since,
+      detail,
+    }));
     this.step({ kind: SessionEventKind.Fail, sessionId: session.id, code });
     session.emit({ kind: SpeechEventKind.Error, run: session.run, code });
     this.finish(session, SessionEnd.Failed);
+  }
+
+  /** One log line: the facts of a session failure, never the audio or the text. */
+  private line(what: string, session: Session, facts: Record<string, string | number | boolean>): string {
+    const parts = Object.entries({ ...facts, model: session.model, session_ms: this.now() - session.startedAt, phrases: session.texts.length }).map(([key, value]) => `${key}=${typeof value === "string" ? JSON.stringify(value) : String(value)}`);
+    return `speech session ${session.id} ${what}: ${parts.join(" ")}`;
   }
 
   private finish(session: Session, end: SessionEnd = SessionEnd.Over): void {

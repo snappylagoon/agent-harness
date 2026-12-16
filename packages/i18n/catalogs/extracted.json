@@ -159,6 +159,10 @@
     "message": "Commands",
     "comment": "Composer submenu label and accessible group name."
   },
+  "app.composer.dictationBackpressure": {
+    "message": "The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice.",
+    "comment": "Error toast when the audio waited too long to be processed and the recording was ended."
+  },
   "app.composer.dictationCancel": {
     "message": "Cancel dictation",
     "comment": "Composer action accessible name that discards the recording."
@@ -171,9 +175,17 @@
     "message": "The dictated text could not be copied to the clipboard.",
     "comment": "Error toast when the clipboard fallback failed."
   },
+  "app.composer.dictationDeviceLost": {
+    "message": "The microphone was disconnected. Nothing was inserted.",
+    "comment": "Error toast when the microphone device disappeared during a recording."
+  },
   "app.composer.dictationEngineFailed": {
     "message": "Dictation could not start. Try again.",
     "comment": "Error toast when the speech engine failed to start."
+  },
+  "app.composer.dictationEngineStopped": {
+    "message": "The speech engine stopped. Try again, or pick a smaller model in Settings > Voice.",
+    "comment": "Error toast when the local speech engine failed to load or crashed during a recording."
   },
   "app.composer.dictationInterrupted": {
     "message": "Dictation was interrupted. Nothing was inserted.",
@@ -210,6 +222,10 @@
   "app.composer.dictationPreparing": {
     "message": "Preparing the microphone",
     "comment": "Composer microphone button accessible name while the recording starts."
+  },
+  "app.composer.dictationRemoteFailed": {
+    "message": "The remote speech service returned an error. Nothing was inserted.",
+    "comment": "Error toast when the remote transcription service failed."
   },
   "app.composer.dictationRetry": {
     "message": "Retry",

@@ -84,11 +84,11 @@ describe("on the demo engine", () => {
     expect(w.controller.getView()).toMatchObject({ phase: P.Error, error: R.Microphone });
   });
 
-  test("the device lost while listening interrupts", async () => {
+  test("the device lost while listening says the microphone was lost", async () => {
     const w = await demoWorld();
     await w.listen();
     w.source.emitError({ kind: AudioSourceErrorKind.DeviceLost, message: "unplugged" });
-    expect(w.controller.getView()).toMatchObject({ phase: P.Error, error: R.Interrupted });
+    expect(w.controller.getView()).toMatchObject({ phase: P.Error, error: R.DeviceLost });
     expect(w.commits).toEqual([]);
   });
 
@@ -216,7 +216,7 @@ describe("on a scripted host", () => {
   test("a failed transcription is retried on the same host session", async () => {
     const w = await scriptedWorld();
     await w.controller.stop();
-    w.speech.push({ kind: "error", run: 1, code: "speech_engine_failed" });
+    w.speech.push({ kind: "error", run: 1, code: "a_code_the_app_does_not_know" });
     await until(() => w.controller.getState().phase === P.Error, "error");
     expect(w.controller.getView()).toMatchObject({ error: R.Transcription, canRetry: true });
     await w.controller.retry();

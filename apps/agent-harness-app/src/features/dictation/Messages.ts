@@ -40,6 +40,10 @@ export function dictationErrorText(t: Translate, reason: DictationErrorReason, o
     case DictationErrorReason.ModelMissing: return t("app.composer.dictationModelMissing");
     case DictationErrorReason.Engine: return t("app.composer.dictationEngineFailed");
     case DictationErrorReason.Interrupted: return t("app.composer.dictationInterrupted");
+    case DictationErrorReason.DeviceLost: return t("app.composer.dictationDeviceLost");
+    case DictationErrorReason.EngineStopped: return t("app.composer.dictationEngineStopped");
+    case DictationErrorReason.Backpressure: return t("app.composer.dictationBackpressure");
+    case DictationErrorReason.Remote: return t("app.composer.dictationRemoteFailed");
     case DictationErrorReason.NoSpeech: return t("app.composer.dictationNoSpeech");
     case DictationErrorReason.Transcription: return t("app.composer.dictationTranscriptionFailed");
     default: return t("app.composer.dictationEngineFailed");

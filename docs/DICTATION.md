@@ -23,6 +23,36 @@ mic - AudioSource (web or cpal) - 100 ms PCM16 frames - ws speech.audio -> host 
 - **Host** (`packages/host/src/speech/`): `SpeechService` keeps the session (`SessionState`, a reducer) and the voice activity detector (`Vad`). The VAD hears every frame, so the live session stays on the host. For each phrase it builds a PCM16 mono 16 kHz WAV and calls `AiClient.transcribe` with the address of the session. The network cost with a remote address is the voiced phrases only.
 - **Constants** are in `packages/core/src/Speech.ts` (`SPEECH_FRAME_BYTES`, `SpeechEventKind`, `SpeechDestination`, `DEFAULT_DICTATION_MODEL`).
 
+## Backpressure of `speech.audio`
+
+One definition of "ack", one window. The ack of a frame (`{ accepted_seq }`) means the host holds the frame in its queue; it does not mean the frame was processed. The host queue is measured in audio time: at most `SPEECH_MAX_QUEUED_FRAMES` (300 frames, 30 s) accepted frames wait for the phrase cutter and the transcription. The first call of a session loads the engine (about 4 s for Parakeet), so the audio of the next seconds waits in the queue and the recording goes on.
+
+| Host queue | `speech.audio` (the next `seq`) | Effect |
+|---|---|---|
+| below the cap | accepted, ack at once | the frame is queued; `expectedSeq` rises |
+| at the cap | `speech_backpressure` (HTTP 429, retryable) | nothing is taken, `expectedSeq` is unchanged, the session goes on |
+| any, a seq that is not the next | `invalid_input` | not taken |
+| session failed or over | `speech_engine_failed` or `speech_session_not_found` | the session is over |
+
+The client (`features/dictation/FrameSender.ts`) owns the frames the host did not accept yet. It keeps at most 2 `speech.audio` calls in flight (a window of calls only; it says nothing of how much audio the host holds). On `speech_backpressure` it stops sending, waits for the calls in flight to answer (frames behind a refused one are refused too, because the host takes only the next `seq`), puts the refused frames back in front of the queue in order, waits `SPEECH_BACKPRESSURE_RETRY_MS` (100 ms) and sends again from the lowest refused `seq`. A refusal is never a session failure; nothing is dropped, merged or reordered. The buffer of the client is bounded too: more than `SPEECH_MAX_CLIENT_BUFFERED_FRAMES` (300, 30 s) not yet accepted ends the recording with the backpressure error (the engine did not keep up for a minute). Stop sends every queued frame, then `speech.stop`; cancel drops the buffer and tells the host to discard its queue; a resend timer that fires after a cancel or a new session does nothing (the sender is closed with its session). The sender's own transitions are in the table at the head of `FrameSender.ts`.
+
+## What the person sees when a session fails
+
+`speech.follow` sends an `error` event with the wire `code`; the controller maps it to a closed reason (`HostFailure` in `DictationState.ts`) and the toast says it (`features/dictation/Messages.ts`):
+
+| code or cause | reason | text |
+|---|---|---|
+| `speech_engine_failed`, `speech_not_available` (local address) | `engine_stopped` | The speech engine stopped. Try again, or pick a smaller model in Settings > Voice. (with Open settings) |
+| `speech_engine_failed` (remote address) | `remote` | The remote speech service returned an error. Nothing was inserted. |
+| `speech_model_missing` | `model_missing` | The speech model is not downloaded yet. |
+| the frames outgrew the buffer | `backpressure` | The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice. |
+| the microphone disappeared | `device_lost` | The microphone was disconnected. Nothing was inserted. |
+| the stream ended, any other code | `interrupted` (while stopping: `transcription`, with Retry) | Dictation was interrupted. Nothing was inserted. |
+
+## The log of a session failure
+
+The host writes one line to its stderr (`console.warn`, like the other host features) for each session failure and for the first full queue of a session: `speech session <id> failed: code="speech_engine_failed" phase="transcribe" first_call=true call_ms=4021 detail="..." model="local:parakeet-tdt-v3" session_ms=5120 phrases=0`. `phase` is `transcribe` (a phrase closed during the recording), `flush` (the rest at stop) or `queue`; `first_call=true` means the call also loaded the engine, so a failure there is a load failure. There is no audio and no transcript text in it; `detail` is the engine's own message, cut to 200 characters. A failed engine load ends its child process (a failure leaks none) and the next dictation starts a fresh one. Timeouts of the engine: a load may take 60 s and a transcription 30 s (`ChildEngine`); no RPC or socket timeout applies to `speech.audio`, which answers at once.
+
 ## The local binding and the port
 
 The binding `TranscribeCppBinding` (protocol `transcribe_cpp`, `packages/core/src/bindings/transcribe-cpp/`) lives in `core` and depends only on the `LocalTranscriber` port (`packages/core/src/LocalTranscriber.ts`: availability, and transcribe of PCM16 16 kHz with a language and an abort signal). So core stays browser-safe: nothing the app imports reaches `node:` or `bun:`. The provider `local` and one model per catalogue entry (`local:<model id>`, for example `local:parakeet-tdt-v3`, cost 0) are not in any yaml file: `withLocalSpeech` (`packages/core/src/models/LocalSpeech.ts`) builds them from the catalogue (`packages/core/src/SpeechCatalogue.ts`, the single source) and layers them into whichever model files are loaded (the shipped ones, a profile of `config/profiles/`, custom files), unless those define a provider `local` themselves. So `ai.transcriptions.models` lists every model by its address and name whatever the files are (the `pc-aws-sso` profile, copied before the provider existed, listed none, and Settings > Voice offered nothing; `tests/api/SpeechCatalogueFiles.test.ts` runs the shipped files and every profile), and `speech.status` says which are downloaded; a call for one that is not downloaded is `speech_not_available`. The port takes the model id (`availability(model)`, `transcribe(..., { model, prompt })`; the binding reads the id from the address and `prompt` from the multipart field of that name). The binding reads PCM16 mono 16 kHz WAV only (the codec is `core/Wav`); any other audio is `unsupported_audio_format`. With no engine, the call is `speech_not_available`.

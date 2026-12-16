@@ -148,6 +148,8 @@ export const AiErrorCode = {
   SpeechSessionBusy: "speech_session_busy",
   /** No dictation session with this id (it ended, or the `run` does not match). */
   SpeechSessionNotFound: "speech_session_not_found",
+  /** `speech.audio`: the host queue of unprocessed frames is full (`SPEECH_MAX_QUEUED_FRAMES`). Retryable: the frame was not taken; send the same `seq` again after a short wait. Not a session failure. */
+  SpeechBackpressure: "speech_backpressure",
   /** The model download failed (network, checksum or disk). */
   SpeechDownloadFailed: "speech_download_failed",
   /** The audio is not PCM16 mono 16 kHz WAV. */

@@ -172,6 +172,8 @@ export const AiErrorCode = {
   WorktreeInUse: "worktree_in_use",
   /** The session is bound to a task folder whose folder is gone. Data: `project` and `name`. Recreate the folder or unbind the session. */
   TaskFolderMissing: "task_folder_missing",
+  /** Another session is the writer of this task folder; data: the writer session id. Reads stay allowed. */
+  TaskFolderWriterBusy: "task_folder_writer_busy",
   /** No task folder with this name in the project. */
   WorktreeNotFound: "worktree_not_found",
   /** A branch of the task folder has commits no default branch or remote has: remove it with `force`. */

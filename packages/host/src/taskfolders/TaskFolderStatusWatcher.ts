@@ -67,6 +67,13 @@ export interface ITaskFolderStatusWatcherOptions {
   readonly suppressMs?: number;
 }
 
+/** Idle: no read runs. Reading: one read runs, and `rerun` holds the reason of the one more read that must follow it. */
+type Refresh =
+  | { readonly kind: "idle" }
+  | { readonly kind: "reading"; readonly running: Promise<TaskFolderStatus>; rerun: RefreshReason | null };
+
+const IDLE: Refresh = { kind: "idle" };
+
 interface Entry {
   readonly projectId: string;
   readonly name: string;
@@ -76,9 +83,7 @@ interface Entry {
   debounce: unknown;
   suppressTimer: unknown;
   snapshot: TaskFolderStatus | null;
-  /** The refresh that runs now, and whether one more must follow it. */
-  running: Promise<TaskFolderStatus> | null;
-  rerun: RefreshReason | null;
+  refresh: Refresh;
 }
 
 const keyOf = (projectId: string, name: string): string => `${projectId}\0${name}`;
@@ -112,7 +117,7 @@ export class TaskFolderStatusWatcher {
     const key = keyOf(projectId, name);
     const old = this.entries.get(key);
     if (old !== undefined) this.close(old);
-    const entry: Entry = { projectId, name, repos, phase, closers: [], debounce: null, suppressTimer: null, snapshot: old?.snapshot ?? null, running: null, rerun: null };
+    const entry: Entry = { projectId, name, repos, phase, closers: [], debounce: null, suppressTimer: null, snapshot: old?.snapshot ?? null, refresh: IDLE };
     this.entries.set(key, entry);
     const dirs = new Set(repos.flatMap((repo) => [repo.gitDir, ...(repo.commonDir === undefined ? [] : [repo.commonDir])]));
     for (const dir of dirs) entry.closers.push(this.watchDir(dir, () => this.onWatcherEvent(entry)));
@@ -152,9 +157,9 @@ export class TaskFolderStatusWatcher {
   async refresh(projectId: string, name: string, reason: RefreshReason): Promise<TaskFolderStatus | null> {
     const entry = this.entries.get(keyOf(projectId, name));
     if (entry === undefined || this.disposed) return null;
-    if (entry.running !== null) {
-      entry.rerun = reason;
-      await entry.running;
+    if (entry.refresh.kind === "reading") {
+      entry.refresh.rerun = reason;
+      await entry.refresh.running;
       return entry.snapshot;
     }
     return this.run(entry, reason);
@@ -169,13 +174,13 @@ export class TaskFolderStatusWatcher {
 
   private async run(entry: Entry, reason: RefreshReason): Promise<TaskFolderStatus> {
     const running = this.read(entry, reason);
-    entry.running = running;
+    const reading: Refresh = { kind: "reading", running, rerun: null };
+    entry.refresh = reading;
     try {
       return await running;
     } finally {
-      entry.running = null;
-      const again = entry.rerun;
-      entry.rerun = null;
+      entry.refresh = IDLE;
+      const again = reading.rerun;
       if (again !== null && !this.disposed && this.entries.get(keyOf(entry.projectId, entry.name)) === entry) void this.run(entry, again);
     }
   }

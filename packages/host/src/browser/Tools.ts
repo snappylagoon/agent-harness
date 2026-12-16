@@ -70,20 +70,25 @@ export function browserRefusalText(error: unknown): string {
   const issues = error !== null && typeof error === "object" && "issues" in error && Array.isArray(error.issues) ? (error.issues as { path?: unknown[]; message?: string }[]) : null;
   if (issues?.[0]) rule = `invalid input ${(issues[0].path ?? []).join(".")}: ${issues[0].message ?? ""}`;
   rule = rule.replace(/^rule: /, "").slice(0, 240);
-  const hint = /grant|origin|consent/i.test(rule) ? "approve this exact origin in Automation scripts > Browser consent" : /controller|native/i.test(rule) ? "the app's native browser is not connected; restart the app" : "take a fresh snapshot, or tell the person what was refused";
+  const hint = /grant|origin|consent/i.test(rule) ? "approve this exact origin in Automation scripts > Browser consent" : /controller|native/i.test(rule) ? "the app's native browser is not connected (the app was started without its native browser owner, as a plain dev run is); tell the person to start the desktop app normally (bun run app:desktop:local:run) and do not retry or switch to another route silently" : "take a fresh snapshot, or tell the person what was refused";
   return `Visible browser request refused or stopped: ${rule}. To continue: ${hint}. No successful action is implied.`;
 }
+/** The access of a browser tool: reading a page or a capture is `read`, every other action `write`. */
+export const browserToolAccess = (name: string): "read" | "write" => name === "browser_snapshot" || name === "browser_capture_get" ? "read" : "write";
+/** The browser tools as the catalogue lists them (`tools.list`): turn tools, built per turn, never in the registry. */
+export const browserToolCatalogue = (): readonly { readonly name: string; readonly description: string; readonly access: "read" | "write" }[] =>
+  Object.entries(browserToolDescriptions).map(([name, description]) => ({ name, description, access: browserToolAccess(name) }));
 /** One private runtime per active generation. Bus waits and native effects never hold the journal unit. */
 export async function browserTools(session: Session, services: TurnServices, port: BrowserToolsPort, only?: readonly string[]) {
   if (services.sessionId !== session.id) throw new Error("browser generation session mismatch");
   const controller = port.relay.authority().controller;
-  if (controller === null) return undefined;
+  // no controller: the tools are still offered and every call is refused loudly (the app was started without its native browser), never silently absent
   const ctx = new Context(); new ToolsRegistry(ctx);
   const active = new Map<string, AiCaller>();
   const scope = (signal: AbortSignal) => ({ sessionId: services.sessionId, turnId: services.turnId, signal });
   const check = () => {
     const current = port.relay.authority();
-    if (current.tenant !== session.tenant || current.controller?.controllerInstanceId !== controller.controllerInstanceId || current.controller.controllerEpoch !== controller.controllerEpoch) throw new Error("browser generation controller unavailable");
+    if (controller === null || current.tenant !== session.tenant || current.controller?.controllerInstanceId !== controller.controllerInstanceId || current.controller.controllerEpoch !== controller.controllerEpoch) throw new Error("browser generation controller unavailable");
   };
   const cancel = async (actionId: string, caller: AiCaller) => {
     await withTimeout(5, signal => services.run(scope(signal), env => cancelBrowserAction(env, { caller, actionId }, port.relay.authority())));
@@ -97,7 +102,7 @@ export async function browserTools(session: Session, services: TurnServices, por
   });
   const tools = Object.entries(browserToolDescriptions).filter(([name]) => only === undefined || only.includes(name)).map(([key, description]) => {
     const name = key as keyof typeof schemas;
-    return new HostedTool(AiToolSpecSchema.parse({ tool: { name, description, inputSchema: modelSchemaOf(schemas[name]) }, access: name === "browser_snapshot" || name === "browser_capture_get" ? "read" : "write", timeoutSeconds: 40 }), async (raw, caller, where) => {
+    return new HostedTool(AiToolSpecSchema.parse({ tool: { name, description, inputSchema: modelSchemaOf(schemas[name]) }, access: browserToolAccess(name), timeoutSeconds: 40 }), async (raw, caller, where) => {
       if (!caller || where.conversationId !== session.id.replaceAll("-", "")) return aiToolError(AiToolErrorKind.Denied, AiErrorCode.NoSession, "Browser generation binding unavailable", false);
       let actionId: string | null = null;
       try {

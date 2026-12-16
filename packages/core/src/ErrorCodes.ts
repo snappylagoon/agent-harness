@@ -172,8 +172,10 @@ export const AiErrorCode = {
   DelegateStoppedByPerson: "delegate_stopped_by_person",
   /** `ask_parent` was called in a session that is not a delegate's. */
   NotADelegate: "not_a_delegate",
-  /** A task folder (workspace) name is empty, has a path separator or `..`. */
+  /** A task folder (workspace) name is empty, has a path separator, `..`, an edge space or a Windows device name. */
   WorkspaceNameInvalid: "workspace_name_invalid",
+  /** A worktree path is longer than the Windows limit: pick a shorter task folder or repo name. */
+  PathTooLong: "path_too_long",
   /** The task folder has uncommitted files: remove it with `force`. */
   WorktreeDirty: "worktree_dirty",
   /** A setup hook was asked for and was not approved or no runner is wired: the worktree is kept. */

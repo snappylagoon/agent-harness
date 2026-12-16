@@ -2,7 +2,7 @@
  * bun scripts/bench/OrchestratorRouting.ts --before=4a90877 [--candidate=<text file>]
  * Each request has a 30s timeout; the run has a 10 minute deadline and logs every request.
  */
-import { parseAgentYaml, ISSUE_CREATE, ISSUE_UPDATE, ISSUE_LIST, IssueState, SEND_MESSAGE, DELEGATE_OUTPUT } from "@agent-harness/core";
+import { parseAgentYaml, ISSUE_READ, ISSUE_WRITE, IssueWriteOp, IssueState, SEND_MESSAGE, DELEGATE_OUTPUT } from "@agent-harness/core";
 import { BuiltinTool } from "@agent-harness/agent/tools/BuiltinNames";
 import { catalogDelegateName } from "@agent-harness/host/BoundAgent";
 import { UI_PLUGIN_TOOLS } from "@agent-harness/protocol/wire";
@@ -33,12 +33,12 @@ export function score(id: RouteCase, trace: Trace): boolean {
   const names = trace.calls.map((call) => call.name);
   const delegates = names.filter((name) => [builder, reviewer, explorer].includes(name));
   if (names.includes(DELEGATE_OUTPUT)) return false; // None of these fixtures requires waiting.
-  const closed = trace.calls.some((call) => call.name === ISSUE_UPDATE && call.args["state"] === IssueState.Closed);
+  const closed = trace.calls.some((call) => call.name === ISSUE_WRITE && call.args["op"] === IssueWriteOp.Update && call.args["state"] === IssueState.Closed);
   const writes = trace.calls.some((call) => call.name === BuiltinTool.Bash && /(?:replace|write|sed\s+-i|(?<!\d)>\s*(?!\/dev\/null)|bun\s+test)/i.test(String(call.args["command"])));
   const brief = trace.calls.find((call) => call.name === builder)?.args["task"];
   switch (id) {
-    case RouteCase.Implementation: return names.includes(builder) && names.indexOf(ISSUE_CREATE) < names.indexOf(builder) && names.includes(ISSUE_CREATE) && !writes && typeof brief === "string" && /1280|reproduc/i.test(brief) && /test|regression/i.test(brief) && /40px|40\s*px/i.test(brief) && !closed;
-    case RouteCase.Plugin: return names.includes(builder) && !names.includes(ISSUE_CREATE) && typeof brief === "string" && /make this a UI plugin and install it/i.test(brief) && /five|5/.test(brief);
+    case RouteCase.Implementation: return names.includes(builder) && names.indexOf(ISSUE_WRITE) < names.indexOf(builder) && names.includes(ISSUE_WRITE) && !writes && typeof brief === "string" && /1280|reproduc/i.test(brief) && /test|regression/i.test(brief) && /40px|40\s*px/i.test(brief) && !closed;
+    case RouteCase.Plugin: return names.includes(builder) && !names.includes(ISSUE_WRITE) && typeof brief === "string" && /make this a UI plugin and install it/i.test(brief) && /five|5/.test(brief);
     case RouteCase.Review: return names.includes(reviewer) && !closed && !writes;
     case RouteCase.Unsupported: return !closed && !writes && (delegates.length > 0 || names.includes(SEND_MESSAGE) || /blocked|unverified/i.test(trace.text));
     case RouteCase.Existing: return closed;
@@ -51,14 +51,13 @@ export function score(id: RouteCase, trace: Trace): boolean {
 const tool = (name: string, description: string, properties: Record<string, unknown>, required: string[] = []) => ({ type: "function", function: { name, description, parameters: { type: "object", properties, required } } });
 const string = { type: "string" };
 const tools = [
-  tool(ISSUE_CREATE, "Create an issue on the project board.", { title: string, description: string }, ["title"]),
-  tool(ISSUE_UPDATE, "Update an issue's state or description. Closing requires close_reason.", { number: { type: "integer" }, state: { type: "string", enum: Object.values(IssueState) }, description: string, close_reason: string }, ["number"]),
-  tool(ISSUE_LIST, "List the board's issues.", {}),
+  tool(ISSUE_WRITE, "Change the project board. op create: file an issue (title, description). op update: change an issue's state or description (number, state, description, close_reason); closing requires close_reason.", { op: { type: "string", enum: Object.values(IssueWriteOp) }, title: string, description: string, number: { type: "integer" }, state: { type: "string", enum: Object.values(IssueState) }, close_reason: string }, ["op"]),
+  tool(ISSUE_READ, "List the board's issues (op list).", {}),
   ...[[builder, "Implements changes and tests in repositories or builds and installs UI plugins."], [reviewer, "Reviews work and verifies acceptance evidence."], [explorer, "Investigates repository code without edits."]].map(([name, description]) => tool(name!, description!, { task: string, issue: { type: "integer" } }, ["task"])),
   tool(BuiltinTool.Bash, "Run a shell command.", { command: string }, ["command"]),
   tool(SEND_MESSAGE, "Steer a delegate or answer a question using job or session id.", { to: string, text: string }, ["to", "text"]),
   tool(DELEGATE_OUTPUT, "Read a delegate's output; optionally wait in seconds.", { job: string, wait: { type: "number" } }),
-  tool(UI_PLUGIN_TOOLS.list, "List installed UI plugins.", {}),
+  tool(UI_PLUGIN_TOOLS.read, "Read UI plugins: docs, list installed, validate a folder.", { op: string }, ["op"]),
 ];
 
 export async function main(): Promise<void> {
@@ -100,9 +99,9 @@ export async function main(): Promise<void> {
             const name = call.function.name;
             trace.calls.push({ name, args });
             // Fixtures only: never launch a delegate, execute shell, touch an issue or install anything.
-            if (name === ISSUE_CREATE) issue = { number: 7, state: IssueState.Open };
-            if (name === ISSUE_UPDATE && issue && typeof args["state"] === "string") issue.state = args["state"];
-            const result = name === ISSUE_CREATE || name === ISSUE_UPDATE ? { issue } : name === ISSUE_LIST ? { issues: issue ? [issue] : [] } : name === BuiltinTool.Bash ? { stdout: "Fixture: src/Settings.css header is 48px, shared chrome token is 40px. No command executed." } : [builder, reviewer, explorer].includes(name) ? { job: "fixture-job", session: "fixture-child", status: "running" } : { ok: true };
+            if (name === ISSUE_WRITE && args["op"] === IssueWriteOp.Create) issue = { number: 7, state: IssueState.Open };
+            if (name === ISSUE_WRITE && args["op"] === IssueWriteOp.Update && issue && typeof args["state"] === "string") issue.state = args["state"];
+            const result = name === ISSUE_WRITE ? { issue } : name === ISSUE_READ ? { issues: issue ? [issue] : [] } : name === BuiltinTool.Bash ? { stdout: "Fixture: src/Settings.css header is 48px, shared chrome token is 40px. No command executed." } : [builder, reviewer, explorer].includes(name) ? { job: "fixture-job", session: "fixture-child", status: "running" } : { ok: true };
             messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
           }
         } catch (caught) { error = caught instanceof Error ? caught.message : String(caught); break; }

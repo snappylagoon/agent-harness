@@ -81,7 +81,7 @@ steps.step("every tool the registries and builtins register, and the search tool
     found.push({ tool: id, schema: (kernel.root.tools.require(id).inputSchema ?? {}) as Record<string, unknown> });
   }
   // it did register the tools it is meant to guard
-  expect(registered).toEqual(expect.arrayContaining(["current_time", "read_file", "memory", "session_search", "session_read"]));
+  expect(registered).toEqual(expect.arrayContaining(["current_time", "read_file", "memory", "session"]));
 
   // what the agent package registers by itself, and the search tools as each embedding mode shows them
   found.push(...(await specsOf(builtinTools(root, { tools: [BuiltinTool.CurrentTime, ...DEFAULT_BUILTIN_TOOLS, ...FILES] }))));

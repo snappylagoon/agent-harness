@@ -35,7 +35,7 @@ const show: Command = {
   max: 1,
   client: true,
   flags: [],
-  examples: ["agha tools show session_search"],
+  examples: ["agha tools show session"],
   async run(ctx) {
     const { tool } = await ctx.client.tools.get({ name: ctx.args[0]! });
     ctx.print({ tool }, () =>

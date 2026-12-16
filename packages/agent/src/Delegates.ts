@@ -182,7 +182,7 @@ const TASK_PROPERTY = {
 const ISSUE_PROPERTY = {
   type: "integer",
   minimum: 1,
-  description: "The number of the issue this work is for (create it first with issue_create): the sub-agent is given it and the issue follows its work.",
+  description: "The number of the issue this work is for (create it first with issue_write, op create): the sub-agent is given it and the issue follows its work.",
 } as const;
 
 const TASK_FOLDER_PROPERTY = {
@@ -281,7 +281,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task: give the sub-agent a task, as text");
     }
     if (delegate.issue === "required" && issueNumberOf(call.input["issue"]) === null) {
-      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "issue: give the number of the issue this work is for (create it first with issue_create)");
+      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "issue: give the number of the issue this work is for (create it first with issue_write, op create)");
     }
     const folder = call.input["task_folder"];
     if (folder !== undefined && (typeof folder !== "string" || folder.trim() === "" || delegate.taskFolder === undefined)) {

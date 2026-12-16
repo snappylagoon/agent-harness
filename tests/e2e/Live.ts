@@ -252,9 +252,9 @@ export const waitActive = async (page: Page, app: AppClient, live: Live, label: 
 export async function assertLoop(app: AppClient, asks: readonly string[]): Promise<void> {
   const records = await toolRecords(app);
   const names = records.map((one) => one.name);
-  for (const required of ["ui_plugin_scaffold", "ui_plugin_validate", "ui_plugin_install"]) {
+  for (const required of ["ui_plugin_write", "ui_plugin_read"]) {
     assert(names.includes(required), `the session records have no ${required} call. The agent did: ${summary(records)}`);
   }
-  assert(asks.some((text) => text.includes("ui_plugin_install")), `no approval card asked for ui_plugin_install; the cards were: ${asks.join(" | ").slice(0, 400)}`);
+  assert(asks.some((text) => text.includes("ui_plugin_write")), `no approval card asked for ui_plugin_write; the cards were: ${asks.join(" | ").slice(0, 400)}`);
 }
 

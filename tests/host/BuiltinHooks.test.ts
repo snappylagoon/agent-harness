@@ -120,7 +120,7 @@ describe("the UI protected paths guard blocks a write into the live plugins fold
     ["edit_file with a ui-plugins segment", "edit_file", { path: "/data/ui-plugins/demo/ui.plugin.json" }, true],
     ["a shell command naming the folder", "bash", { command: `cp x.json "${live}/demo/"` }, true],
     ["a shell command run in the folder", "bash", { command: "ls", cwd: "/data/ui-plugins/demo" }, true],
-    ["the scaffold aimed at the folder", "ui_plugin_scaffold", { path: `${live}/new` }, true],
+    ["the scaffold aimed at the folder", "ui_plugin_write", { op: "scaffold", path: `${live}/new` }, true],
     ["write_file in a workspace", "write_file", { path: "work/demo/ui.plugin.json" }, false],
     ["file content that mentions the folder", "write_file", { path: "notes.md", content: `see ${live}/demo` }, false],
     ["a shell command elsewhere", "bash", { command: "ls work" }, false],
@@ -169,8 +169,8 @@ describe("registered on a dispatcher", () => {
     expect(BUILTIN_HOOKS.map((hook) => hook.id)).toContain(BUILTIN_HOOK_IDS.UiInstallGate);
   });
 
-  test("the install gate asks for ui_plugin_install and the protected paths guard blocks a write into the live folder", async () => {
-    const asked = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "ui_plugin_install", tool_input: { id: "demo" } } as never);
+  test("the install gate asks for ui_plugin_write op install and the protected paths guard blocks a write into the live folder", async () => {
+    const asked = await dispatcher.gate(HookEvent.PreToolUse, { ...base, event: "pre_tool_use", tool_name: "ui_plugin_write", tool_input: { op: "install", id: "demo" } } as never);
     expect(asked.decision).toBe(HookDecisionKind.Ask);
     const earlier = process.env[UI_PLUGINS_DIR_ENV];
     process.env[UI_PLUGINS_DIR_ENV] = "/srv/live-folder";

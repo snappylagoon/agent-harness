@@ -21,7 +21,7 @@ export function parsed(output: string): unknown {
 
 export function calledOf(world: ToolCallWorld): Called {
   if (world.called === null) {
-    throw new Error("no tool was called: add 'When \"ann\" of tenant \"acme\" calls \"session_search\" with'");
+    throw new Error("no tool was called: add 'When \"ann\" of tenant \"acme\" calls \"session\" with'");
   }
   return world.called;
 }

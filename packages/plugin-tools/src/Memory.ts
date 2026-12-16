@@ -17,7 +17,7 @@ import { turnUnitOf } from "@agent-harness/sessions";
 import type { IAiToolRuntime } from "@agent-harness/agent";
 
 /**
- * What a plugins file says to mount the search tools (`memory`, `session_search`, `session_read`):
+ * What a plugins file says to mount the search tools (`memory` and `session`, each with ops `search` and `read`):
  * the facts of one tenant, as far as `scope` lets the agent see them, and the turns of that tenant's sessions the caller may
  * view. The person a call is for is the caller of the tool call (the session's owner); a call only narrows what `scope` and the
  * deployment's access policy reach, never widens it, and the store filters by tenant, owner and visibility itself.

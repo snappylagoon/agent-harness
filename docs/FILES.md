@@ -1,6 +1,6 @@
 # Files
 
-Where the bytes of attachments live, and how a session keeps them. The plan is `docs/specs/FILES_AND_INGESTION_PLAN.md` (Part A). Built: the file store port and its three adapters, the `session_files` table (docs/STORAGE.md), the `files` seam and `createHost({ files })`, the service layer below, and (F2) the reference a message holds, the resolver and capability gate, the `file_list` and `file_read` tools, the copy on branching and the embedding of a stored image. (F4) Ingestion: an attached document is read into text units (pages, slides, sheets) that `session_search`, `session_read` and `file_read` find and cite, and that a model without document support receives as text (the last section). OCR and passing a PDF straight to a model that takes documents are not built (F5).
+Where the bytes of attachments live, and how a session keeps them. The plan is `docs/specs/FILES_AND_INGESTION_PLAN.md` (Part A). Built: the file store port and its three adapters, the `session_files` table (docs/STORAGE.md), the `files` seam and `createHost({ files })`, the service layer below, and (F2) the reference a message holds, the resolver and capability gate, the `file_list` and `file_read` tools, the copy on branching and the embedding of a stored image. (F4) Ingestion: an attached document is read into text units (pages, slides, sheets) that `session` (ops `search` and `read`) and `file_read` find and cite, and that a model without document support receives as text (the last section). OCR and passing a PDF straight to a model that takes documents are not built (F5).
 
 # File store
 
@@ -189,7 +189,7 @@ A `FileExtractionError` is never thrown out of the drain. `unsupported` ends `un
 
 `session_file_units` (docs/STORAGE.md; port `ISessionFileUnits`): `id`, `tenant`, `session_id`, `file_id`, `unit_index`, `kind`, `label`, `text`, `chars`, `extractor`, `extractor_version`, `created_at`. Units go with their file (`deleteSessionFile`, the blob collector's purge), with their session (`deleteSession`) and when the file is extracted again.
 
-Each unit is a vector owner of kind `file_unit` (owner id: the unit's id; docs/MEMORY.md): the embedder's drain chunks its label and text with the existing chunker for the model's limits and embeds it with the claim lease, the per-chunk retry and the attempt accounting of the other kinds, and a model change requeues it. With `embedding: none` the units are still stored and found by keyword, grep and glob. `session_search` returns them as a result kind (`file_unit`) next to turn edges and summaries; `session_read` has the scope `file_units`; `file_read` reads them (the tools table above, and docs/MEMORY.md).
+Each unit is a vector owner of kind `file_unit` (owner id: the unit's id; docs/MEMORY.md): the embedder's drain chunks its label and text with the existing chunker for the model's limits and embeds it with the claim lease, the per-chunk retry and the attempt accounting of the other kinds, and a model change requeues it. With `embedding: none` the units are still stored and found by keyword, grep and glob. `session` op `search` returns them as a result kind (`file_unit`) next to turn edges and summaries; `session` op `read` has the scope `file_units`; `file_read` reads them (the tools table above, and docs/MEMORY.md).
 
 ## A model that cannot take a document
 

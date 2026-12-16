@@ -1,6 +1,6 @@
 # A pane of the dock (slot `app.pane`, contract 7), and replacing a built-in pane (contract 8)
 
-Start with `ui_plugin_scaffold { template: "module" }`, then edit `ui.plugin.json`: the entry is a `module` in the slot `app.pane`, `requires.contract: 7` (a pane of its own) or `8` (a pane with `replaces`), `requires.scope: []`. A person opens a pane of its own from the command palette ("Open plugin pane: <title>").
+Start with `ui_plugin_write { op: "scaffold", template: "module" }`, then edit `ui.plugin.json`: the entry is a `module` in the slot `app.pane`, `requires.contract: 7` (a pane of its own) or `8` (a pane with `replaces`), `requires.scope: []`. A person opens a pane of its own from the command palette ("Open plugin pane: <title>").
 
 ## Replacing a built-in pane kind (`replaces`, contract 8)
 
@@ -39,4 +39,4 @@ export default defineUiModule((api) => function Pane() {
 
 ## Verify
 
-`ui_plugin_validate` is `ok: true`; `ui_plugin_install` with `status: "preview"` answers `application: "applied"`; the person sees the plugin in a pane of that kind; `ui_plugin_disable` brings the built-in back with the same address.
+`ui_plugin_read` op `validate` is `ok: true`; `ui_plugin_write` op `install` with `status: "preview"` answers `application: "applied"`; the person sees the plugin in a pane of that kind; `ui_plugin_write` op `disable` brings the built-in back with the same address.

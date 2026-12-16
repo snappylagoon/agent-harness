@@ -311,7 +311,7 @@ Checklist:
 | `packages/plugin-tools/src/Memory.ts` (the plugin that mounts the four tools) | 117 |
 | `packages/plugin-tools/src/Runtime.ts` | 55 |
 | `packages/plugin-tools/src/Builtin.ts`, `Delegates.ts`, `Local.ts`, `index.ts` | 32, 23, 26, 9 |
-| `packages/sessions/src/SearchTools.ts` (`memory`, `session_search`, `session_read`) | 294 |
+| `packages/sessions/src/SearchTools.ts` (`memory`, `session`) | 294 |
 | `packages/sessions/src/MemoryLookup.ts` | 196 |
 | `packages/sessions/src/MemoryQuery.ts` (the scope and access schemas) | - |
 | `packages/sessions/src/services/SessionMemoryRead.ts` | 144 |
@@ -319,7 +319,7 @@ Checklist:
 
 Look for: the plugin's options schema is strict; the tenant is the plugin's (or the `tenant` seam's), the caller is the tool call's, and
 **neither is a tool argument**; `scope` only narrows; `memory` op `read` re-checks tenant, scope and type visibility for the fact, every
-cluster member and every history version; `session_read` bounds its text; the embedding model comes from the `embedding` seam, not an
+cluster member and every history version; `session` op `read` bounds its text; the embedding model comes from the `embedding` seam, not an
 option, and a change of the seam re-applies the plugin; tool names and arguments are snake_case; errors reach the model as tool
 failures, never as a stack.
 

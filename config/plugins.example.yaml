@@ -43,7 +43,7 @@ plugins:
   #   options: { kind: local, directory: ./data/files }        # or { kind: memory }, or:
   #   # options: { kind: s3, bucket: my-bucket, endpoint: "https://minio.internal:9000", region: eu-west-1,
   #   #            accessKeyIdEnv: FILES_S3_KEY, secretAccessKeyEnv: FILES_S3_SECRET, prefix: attachments/ }   # env NAMES keep secrets out of this file
-  # - id: extractors                       # turns attached documents (text, Word, PowerPoint, Excel, PDF) into text units that session_search and file_read find; off: files are stored and not ingested
+  # - id: extractors                       # turns attached documents (text, Word, PowerPoint, Excel, PDF) into text units that `session` (op search) and file_read find; off: files are stored and not ingested
   #   module: ./packages/plugin-seams/src/Extractors.ts
   #   options: { defaults: true, limits: { timeoutMs: 30000 } }   # or createHost({ extractors: true })
   # - id: secrets                          # how secret:env:NAME and secret:file:/path references are resolved, and the redactor that scrubs resolved values from the feed, the trace and tool results (docs/SECRETS.md)

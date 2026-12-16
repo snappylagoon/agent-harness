@@ -9,9 +9,9 @@ A session with a working folder keeps a snapshot of it at the start and at the e
 The host takes them only when it is given `snapshotsDir`, in the background, never in the turn's path: `<turn id>.base` on `turn.started`, `<turn id>` on `turn.ended`, `turn.failed` and `turn.cancelled`, then the bus event `turn_changes.recorded`. A failure never fails the turn. Details and the git settings for Windows are in HOST.md.
 
 
-## Task folder sessions
+## Workspace sessions
 
-A session in a task folder does not use the hidden snapshot repository. The host takes one hidden-ref checkpoint of each repo worktree per turn, under `refs/agha/checkpoints/<session>/<n>` (the user's index, HEAD and branches are not touched; see [PROJECTS.md](PROJECTS.md) "Checkpoints"). A turn's changes are the diff from the checkpoint before it to its own, so a branch switch during a run shows in the next turn. The wire is the same. With several repos the paths start with the repo name. Undo works by checkpoint ref (see "Undo"). A session with no task folder cannot undo: it is refused with `task_folder_required`.
+A session in a workspace does not use the hidden snapshot repository. The host takes one hidden-ref checkpoint of each repo worktree per turn, under `refs/agha/checkpoints/<session>/<n>` (the user's index, HEAD and branches are not touched; see [PROJECTS.md](PROJECTS.md) "Checkpoints"). A turn's changes are the diff from the checkpoint before it to its own, so a branch switch during a run shows in the next turn. The wire is the same. With several repos the paths start with the repo name. Undo works by checkpoint ref (see "Undo"). A session with no workspace cannot undo: it is refused with `task_folder_required`.
 
 ## The feed, scopes and the watch kind
 
@@ -22,10 +22,10 @@ Five REST methods (`packages/protocol/src/methods/TurnChanges.ts`, bodies in `pa
 | `sessions.turn_changes.list` | `turn_changes:read` | Per ended turn, oldest first: files (`path`, `status`, `from`, `added`, `removed`) and totals |
 | `sessions.turn_changes.diff` | `turn_changes:read` | The unified hunks of one file (`path`) or all of a turn |
 | `sessions.turn_changes.undo` | `turn_changes:undo` | Put a turn's files back, or the turn and every later one (`after`) |
-| `sessions.branch_changes.list` | `turn_changes:read` | Per repo of the task folder: `repo` (folder name), `branch`, `base`, the files (`path`, `status`, `added`, `removed`), `truncated` and `omitted` |
+| `sessions.branch_changes.list` | `turn_changes:read` | Per repo of the workspace: `repo` (folder name), `branch`, `base`, the files (`path`, `status`, `added`, `removed`), `truncated` and `omitted` |
 | `sessions.branch_changes.diff` | `turn_changes:read` | The hunks of one file of the branch (`path`, `repo`?), with `binary` and `truncated` |
 
-The scopes are in `packages/protocol/src/Scopes.ts`. Each method answers `{ off: reason }` (a result, not an error) when there are no snapshots. Errors: `session_not_found`, `session_forbidden`, `turn_not_found`, and for undo `turn_changes_conflict` and `task_folder_required`. The branch methods answer `{ off: "no_folder" }` for a session that is not in a task folder.
+The scopes are in `packages/protocol/src/Scopes.ts`. Each method answers `{ off: reason }` (a result, not an error) when there are no snapshots. Errors: `session_not_found`, `session_forbidden`, `turn_not_found`, and for undo `turn_changes_conflict` and `task_folder_required`. The branch methods answer `{ off: "no_folder" }` for a session that is not in a workspace.
 
 The watch: `changes()` (`packages/host/src/methods/Changes.ts`) turns the bus event into the `DomainChange` kind `turn_changes` (`{ seq, sessionId, turnId, files }`), so a client refreshes without polling. The command line has `agha sessions turn-changes ls | diff | undo` and `agha sessions branch-changes <session>` and `agha sessions branch-changes diff <session> <path>` (`apps/agent-harness-cli/src/commands/TurnChanges.ts`, [CLI.md](CLI.md)).
 
@@ -35,7 +35,7 @@ The branch view is not per turn: it is what the branch of each repo worktree cha
 
 ## Undo
 
-Only a session in a task folder can undo. Any other session is refused with `task_folder_required` (409, `detail: {}`); the hidden snapshot repository no longer restores. An undo is all or nothing and file level, and it is one run of a small machine (`packages/host/src/methods/TurnRestore.ts`): asked, then checked, then written, or refused. For each repo it finds the checkpoint before the turn and, with `after`, the end checkpoint of the last turn, and puts the files back from the first one (files the turn added are deleted, the others are written back). It checks every repo before it writes any: a file the person changed since the range ended, in any repo, or a turn that is still running refuses the whole undo with `turn_changes_conflict` (409) and the paths in `detail.conflicts` (with several repos a path starts with the repo name). Nothing is merged. On success it publishes the audit event `turn_changes.undone` and answers `{ undone }`. The undo of the conversation only (a rewind) is another path and is not changed.
+Only a session in a workspace can undo. Any other session is refused with `task_folder_required` (409, `detail: {}`); the hidden snapshot repository no longer restores. An undo is all or nothing and file level, and it is one run of a small machine (`packages/host/src/methods/TurnRestore.ts`): asked, then checked, then written, or refused. For each repo it finds the checkpoint before the turn and, with `after`, the end checkpoint of the last turn, and puts the files back from the first one (files the turn added are deleted, the others are written back). It checks every repo before it writes any: a file the person changed since the range ended, in any repo, or a turn that is still running refuses the whole undo with `turn_changes_conflict` (409) and the paths in `detail.conflicts` (with several repos a path starts with the repo name). Nothing is merged. On success it publishes the audit event `turn_changes.undone` and answers `{ undone }`. The undo of the conversation only (a rewind) is another path and is not changed.
 
 ## In the app
 

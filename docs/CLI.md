@@ -56,7 +56,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions agent show <session-id>` | The catalogue agent a session is bound to |
 | `sessions agent bind <session-id> <agent>` | Bind a session to a catalogue agent from its next turn (the agent is its slug, or <bundle>:<slug>) |
 | `sessions agent unbind <session-id>` | End the binding: the session runs as the host's agent from its next turn |
-| `sessions project unbind <session-id>` | Clear the task folder of a session: it stays in its project and works in the project root from its next turn |
+| `sessions project unbind <session-id>` | Clear the workspace of a session: it stays in its project and works in the project root from its next turn |
 | `sessions agent history <session-id>` | Every agent binding of a session, newest first |
 | `sessions children <session-id>` | The sub-agent sessions a session started, oldest first, with the state of their work |
 | `sessions delegates [<session-id>]` | The delegates of a chat or of a whole project, oldest first, with the state of their work and their task |
@@ -66,7 +66,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions context <session-id>` | How much of the model's window the context of a timeline takes now, part by part (an estimate) |
 | `sessions usage <session-id>` | Turns, tokens and cost over every turn on every branch of a session |
 | `sessions workspace <session-id>` | The working folder of a session: where its file tools work |
-| `sessions project <session-id>` | The project a session works in and its task folder; the writer is shown when it is another session |
+| `sessions project <session-id>` | The project a session works in and its workspace; the writer is shown when it is another session |
 | `sessions timelines <session-id>` | The root timeline and each branch of a session, oldest first; * marks the active one |
 | `sessions regenerate <session-id> [turn-id]` | Run a turn again on a new timeline (the last turn by default) and follow it |
 | `sessions edit <session-id> <turn-id> <message\|->` | Replace the user message of a turn and run it again on a new timeline (the message is - for standard input) |
@@ -151,13 +151,13 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects people ls <project>` | The people with a role on a project (the owner is implicit and not listed) |
 | `projects people add <project> <person>` | Give a person a role on a project, or change theirs (owner, editor, viewer; default viewer) |
 | `projects people rm <project> <person>` | Take a person off a project (the owner cannot be removed) |
-| `projects workspaces create <project> <name>` | Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
+| `projects workspaces create <project> <name>` | Make a workspace: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
 | `projects workspaces setup approve <project> <repo> <command...>` | Approve a setup command for one repo of a project: its hash is stored, and a create with the same text reports it approved |
-| `projects workspaces recreate <project> <name>` | Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches |
-| `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty |
-| `projects workspaces lineage <project>` | The lineage rows of a project: which parent made which task folder, how, and who asked |
-| `projects workspaces status <project> [name]` | The git state of the task folders of a project: branch, head, dirty count, and commits ahead of and behind the base |
-| `projects workspaces rm <project> <name>` | Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
+| `projects workspaces recreate <project> <name>` | Bring back a workspace whose folder is gone: its worktrees are added again on their recorded branches |
+| `projects workspaces ls <project>` | The workspaces of a project, with their repos and whether they are dirty |
+| `projects workspaces lineage <project>` | The lineage rows of a project: which parent made which workspace, how, and who asked |
+| `projects workspaces status <project> [name]` | The git state of the workspaces of a project: branch, head, dirty count, and commits ahead of and behind the base |
+| `projects workspaces rm <project> <name>` | Remove a workspace and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
 | `marketplace ls` | The marketplaces added, their plugins, what is installed and the skill repositories imported |
 | `marketplace inspect <ref>` | What a plugin or skill repository would bring in, without bringing it in |
 | `marketplace add <ref>` | Add a marketplace, install a plugin (plugin@marketplace), or import a skill repository |
@@ -308,7 +308,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 
 **`run` and `chat`.** `run` creates a session (or uses `--session ID`), uploads each `--attach FILE`, sends the prompt and streams the answer to standard output; tool calls and approvals go to standard error, and `-` reads the prompt from standard input. `chat` is a line-by-line session with the same flags: `/exit` or the end of input leaves, `/session` shows the id. `agha run` sets `expand_commands`, so a prompt command typed there (`agha run "/review src"`) expands ([COMMANDS.md](COMMANDS.md)).
 
-Both take the settings of one turn: `--timeline ID` (send on that branch), `--model ADDRESS` and `--reasoning LEVEL` (the turn's `settings.generation.text.model` and `.reasoning`), `--set KEY=VALUE` (repeatable; the value is read as a number, a boolean, null or JSON when it is one, else as text, and a dotted key nests: `--set generation.text.temperature=0.2`; it is laid under `--model` and `--reasoning`), `--instructions TEXT`, `--idempotency-key KEY` (a retried command sends the message once) and `--metadata KEY=VALUE` (repeatable). A new session takes `--type`, `--title`, `--project ID_OR_SLUG` (the project it works in) and `--workspace FOLDER` (the task folder inside it; a usage error without `--project`), `--agent SLUG` (the catalogue binding) and `--agent-ref REF` (the legacy reference). `--continue` uses your most recent active session (`sessions.list`, one item; a usage error when there is none, and it conflicts with `--session`). `run` also takes `--detach` (start the turn, print its id and return: `--json` prints the `turns.start` result), `--output FILE` (the final answer text is also written to the file) and `--attach`. `--timeout SECONDS` cancels a turn that has not ended by then (exit 9).
+Both take the settings of one turn: `--timeline ID` (send on that branch), `--model ADDRESS` and `--reasoning LEVEL` (the turn's `settings.generation.text.model` and `.reasoning`), `--set KEY=VALUE` (repeatable; the value is read as a number, a boolean, null or JSON when it is one, else as text, and a dotted key nests: `--set generation.text.temperature=0.2`; it is laid under `--model` and `--reasoning`), `--instructions TEXT`, `--idempotency-key KEY` (a retried command sends the message once) and `--metadata KEY=VALUE` (repeatable). A new session takes `--type`, `--title`, `--project ID_OR_SLUG` (the project it works in) and `--workspace FOLDER` (the workspace inside it; a usage error without `--project`), `--agent SLUG` (the catalogue binding) and `--agent-ref REF` (the legacy reference). `--continue` uses your most recent active session (`sessions.list`, one item; a usage error when there is none, and it conflicts with `--session`). `run` also takes `--detach` (start the turn, print its id and return: `--json` prints the `turns.start` result), `--output FILE` (the final answer text is also written to the file) and `--attach`. `--timeout SECONDS` cancels a turn that has not ended by then (exit 9).
 
 **Approvals.** `--on-approval ask|yes|no|fail|wait` says what happens when a turn asks for a yes: `ask` prompts in the terminal; `yes` approves once (`--yes` is the shorthand); `no` denies with a reason and the turn goes on; `fail` denies, cancels the turn and exits with code 10; `wait` prints the id of the ask and keeps following until someone answers it elsewhere (bounded by `--timeout`). The default is `ask` when standard input is a terminal and `--no-input` is not given, else `fail`, so a script never hangs on a prompt nobody reads. A question of the agent can only be answered by a person: it is asked under `ask`, left to someone else under `wait`, and under `yes`, `no` or `fail` the turn is canceled and exits 10.
 

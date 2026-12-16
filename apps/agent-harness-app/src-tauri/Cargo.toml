@@ -25,9 +25,11 @@ tauri-plugin-updater = "2"
 serde = { version = "1", features = ["derive"] }
 # the updater plugin's config in tauri.conf.json makes `tauri::generate_context!` expand to code that names `serde_json`
 serde_json = "1"
+# Native dictation capture (src/audio_capture.rs): cpal reads the microphone, base64 encodes the PCM16 frames sent to the app.
+cpal = "=0.15.3"
+base64 = "=0.22.1"
 
 [target.'cfg(windows)'.dependencies]
-base64 = "=0.22.1"
 tokio = { version = "1", features = ["time"] }
 wry = "=0.58.2"
 webview2-com = "=0.39.1"

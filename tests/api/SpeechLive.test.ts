@@ -8,7 +8,7 @@ import type { LocalTranscriber } from "@agent-harness/core/LocalTranscriber";
 import { SPEECH_FRAME_BYTES } from "@agent-harness/core/Speech";
 import { bytesToBase64, decodeWav, float32ToPcm16 } from "@agent-harness/core/Wav";
 import { V1Path } from "@agent-harness/api/v1/Paths";
-import { WHISPER_TINY, createLocalSpeech } from "@agent-harness/host";
+import { MODEL_CATALOGUE, createLocalSpeech } from "@agent-harness/host";
 import { ModelLibrary } from "@agent-harness/host";
 import type { ModelManager } from "@agent-harness/host";
 import { HARNESS_PREFIX } from "@agent-harness/protocol";
@@ -20,6 +20,8 @@ import type { Running } from "./Support";
 // Opt-in: it runs only when AGENT_HARNESS_LIVE_SPEECH_SAMPLE names a 16 kHz mono PCM16 WAV of the JFK sample; the model download (one
 // free public file, with consent) is the only network use. A temp data folder, never the person's real one. Not a golden tier.
 //   AGENT_HARNESS_LIVE_SPEECH_SAMPLE=<path to jfk.wav> bun test tests/api/SpeechLive.test.ts
+// AGENT_HARNESS_LIVE_SPEECH_MODEL names the catalogue model to run (default whisper-tiny). Another sample is judged with AGENT_HARNESS_LIVE_SPEECH_REFERENCE
+// (the reference text) and AGENT_HARNESS_LIVE_SPEECH_PHRASE (a normalised phrase every text must contain, the session texts too).
 
 // The development lookup resolves from the working folder, and the engine packages are installed under packages/host (not hoisted), so the test resolves from there.
 const HOST_DIR = join(import.meta.dir, "..", "..", "packages", "host");
@@ -28,13 +30,17 @@ const fromHost = (name: string): string => {
   return Bun.resolveSync("transcribe-cpp", HOST_DIR);
 };
 const SAMPLE = process.env["AGENT_HARNESS_LIVE_SPEECH_SAMPLE"] ?? "";
-const live = SAMPLE !== "";
-const REFERENCE = "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.";
-const PHRASE = "ask not what your country can do for you";
+const JFK_REFERENCE = "And so my fellow Americans, ask not what your country can do for you, ask what you can do for your country.";
+const live = SAMPLE !== "" && MODEL_CATALOGUE.some((candidate) => candidate.id === (process.env["AGENT_HARNESS_LIVE_SPEECH_MODEL"] ?? "whisper-tiny"));
+const REFERENCE = process.env["AGENT_HARNESS_LIVE_SPEECH_REFERENCE"] ?? JFK_REFERENCE;
+const OWN_SAMPLE = REFERENCE !== JFK_REFERENCE;
+const PHRASE = process.env["AGENT_HARNESS_LIVE_SPEECH_PHRASE"] ?? "ask not what your country can do for you";
+const MODEL_ID = process.env["AGENT_HARNESS_LIVE_SPEECH_MODEL"] ?? "whisper-tiny";
+const MODEL_ENTRY = MODEL_CATALOGUE.find((candidate) => candidate.id === MODEL_ID)!;
 // A session cuts the audio at pauses (the 0.6 s hangover of the energy cutter): the clip is split inside "ask not | what your country", and the engine hears "ask not" alone as "As not!". The sessions are held to the same WER and to the second half of the phrase; the finding is in the report.
-const PHRASE_IN_SESSION = "what your country can do for you";
+const PHRASE_IN_SESSION = OWN_SAMPLE ? PHRASE : "what your country can do for you";
 const MAX_WER = 0.2;
-const MODEL = "local:whisper-tiny";
+const MODEL = `local:${MODEL_ID}`;
 const REMOTE = `hostb:${MODEL}`;
 const TOKEN = "agha_ann_secret";
 const TOKEN_ENV = "SPEECH_LIVE_B_TOKEN";
@@ -62,6 +68,17 @@ function wer(reference: string, hypothesis: string): number {
     }
   }
   return row[h.length]! / r.length;
+}
+
+/** Peak working set in MB of the engine child (a child process of this one), by PowerShell; null when none is found or the platform is not Windows. */
+function childPeakMb(): number | null {
+  if (process.platform !== "win32") {
+    return null;
+  }
+  const script = `$ids=(Get-CimInstance Win32_Process -Filter 'ParentProcessId=${process.pid}').ProcessId; ($ids | ForEach-Object { (Get-Process -Id $_ -ErrorAction SilentlyContinue).PeakWorkingSet64 } | Measure-Object -Maximum).Maximum`;
+  const out = Bun.spawnSync(["powershell", "-NoProfile", "-Command", script]).stdout.toString().trim();
+  const bytes = Number(out);
+  return out === "" || Number.isNaN(bytes) ? null : Math.round(bytes / 1_048_576);
 }
 
 const results: { path: string; text: string; wer: number; seconds: number }[] = [];
@@ -158,8 +175,9 @@ beforeAll(async () => {
   const shared = join(temp, "shared");
   mkdirSync(shared, { recursive: true });
   const first = createLocalSpeech({ dataDir: shared, child: { resolvePackage: fromHost } });
-  sharedModels = first.models.get(WHISPER_TINY.id);
-  log(`downloading ${WHISPER_TINY.fileName} (${WHISPER_TINY.sizeBytes} bytes) with consent into a temp folder`);
+  sharedModels = first.models.get(MODEL_ENTRY.id);
+  log(`downloading ${MODEL_ENTRY.fileName} (${MODEL_ENTRY.sizeBytes} bytes) with consent into a temp folder`);
+  const downloadStarted = performance.now();
   sharedModels.download(true);
   const guard = setTimeout(() => {
     log("STALE: the model download did not end in 8 minutes");
@@ -173,7 +191,8 @@ beforeAll(async () => {
   }
   clearTimeout(guard);
   await sharedModels.idle();
-  log(`model state: ${sharedModels.status().state}`);
+  const downloadSeconds = (performance.now() - downloadStarted) / 1000;
+  log(`model state: ${sharedModels.status().state}; download ${downloadSeconds.toFixed(1)}s, ${(MODEL_ENTRY.sizeBytes / 1_048_576 / downloadSeconds).toFixed(1)} MB/s (size and sha256 checked against the catalogue by the manager)`);
   expect(sharedModels.status().state).toBe(SpeechModelState.Ready);
 
   const second = createLocalSpeech({ dataDir: shared, child: { resolvePackage: fromHost } }); // host B's own engine child over the same verified file
@@ -184,7 +203,7 @@ beforeAll(async () => {
   // host A has no usable engine of its own: a transcriber that fails if it is ever called, so the text can only come from host B.
   process.env[TOKEN_ENV] = TOKEN;
   const aDir = join(temp, "a");
-  const ready = { ...WHISPER_TINY, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
+  const ready = { ...MODEL_ENTRY, fileName: "ready.gguf", revision: "r1", sizeBytes: 4 };
   mkdirSync(join(aDir, "speech", "models", ready.revision), { recursive: true });
   writeFileSync(join(aDir, "speech", "models", ready.revision, ready.fileName), "gguf");
   const never: LocalTranscriber = {
@@ -215,8 +234,10 @@ afterAll(async () => {
   for (const engine of engines) {
     await engine.dispose().catch(() => undefined);
   }
+  // a model file of 700 MB is not left behind: the child ended above, but Windows can hold its files a moment longer
+  await new Promise((resolve) => setTimeout(resolve, 1000));
   try {
-    rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    rmSync(temp, { recursive: true, force: true, maxRetries: 20, retryDelay: 500 });
   } catch {
     // a file the OS still holds is a temp file: left for it
   }
@@ -253,6 +274,21 @@ describe.skipIf(!live)("live dictation with the real engine and the pinned model
     judge("REST audio/transcriptions", ((await response.json()) as { text: string }).text, (performance.now() - at) / 1000);
   }, 300_000);
 
+  test("three warm runs of the whole file (the engine is loaded) and the peak memory of the engine child", async () => {
+    const data = bytesToBase64(new Uint8Array(readFileSync(SAMPLE)));
+    const seconds: number[] = [];
+    for (let run = 0; run < 3; run += 1) {
+      const at = performance.now();
+      const answer = await one.host.client.transcribeWire({ model: MODEL, input_audio: { data, format: "wav" } });
+      if (isAiCallError(answer)) {
+        throw new Error(`transcribeWire failed: ${answer.message}`);
+      }
+      seconds.push((performance.now() - at) / 1000);
+      expect(wer(REFERENCE, answer.result.text)).toBeLessThanOrEqual(MAX_WER);
+    }
+    log(`warm runs: ${seconds.map((value) => value.toFixed(2)).join(" s, ")} s; engine child peak working set ${childPeakMb()} MB`);
+  }, 300_000);
+
   test("a speech session fed 100 ms frames yields phrases and a final text", async () => {
     const at = performance.now();
     const { phrases, final } = await dictate(one, MODEL, 1);
@@ -261,7 +297,7 @@ describe.skipIf(!live)("live dictation with the real engine and the pinned model
     judge("speech.* session (local)", final, (performance.now() - at) / 1000, PHRASE_IN_SESSION);
   }, 300_000);
 
-  test("the two-host path: host A sends the phrases to host B's real engine", async () => {
+  test.skipIf(OWN_SAMPLE)("the two-host path: host A sends the phrases to host B's real engine", async () => {
     expect((await call(hostA, "POST", `${S}/consent`, { body: { model: REMOTE, granted: true } })).json.data.granted).toBe(true);
     const at = performance.now();
     const { phrases, final } = await dictate(hostA, REMOTE, 2);

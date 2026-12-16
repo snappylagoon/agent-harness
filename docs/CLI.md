@@ -65,6 +65,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions usage <session-id>` | Turns, tokens and cost over every turn on every branch of a session |
 | `sessions workspace <session-id>` | The working folder of a session: where its file tools work |
 | `sessions project <session-id>` | The project a session works in and its task folder |
+| `sessions project unbind <session-id>` | Clear the task folder of a session: it stays in its project and works in the project root from its next turn |
 | `sessions timelines <session-id>` | The root timeline and each branch of a session, oldest first; * marks the active one |
 | `sessions regenerate <session-id> [turn-id]` | Run a turn again on a new timeline (the last turn by default) and follow it |
 | `sessions edit <session-id> <turn-id> <message\|->` | Replace the user message of a turn and run it again on a new timeline (the message is - for standard input) |
@@ -151,6 +152,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects people rm <project> <person>` | Take a person off a project (the owner cannot be removed) |
 | `projects workspaces create <project> <name>` | Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
 | `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty |
+| `projects workspaces recreate <project> <name>` | Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches |
 | `projects workspaces rm <project> <name>` | Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
 | `marketplace ls` | The marketplaces added, their plugins, what is installed and the skill repositories imported |
 | `marketplace inspect <ref>` | What a plugin or skill repository would bring in, without bringing it in |

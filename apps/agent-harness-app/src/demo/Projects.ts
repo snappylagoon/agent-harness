@@ -1,6 +1,7 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
 import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
@@ -84,6 +85,8 @@ export function createProjects(context: DemoContext): DemoProjects {
   const people = new Map<string, Person[]>();
   const workspaces = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const bindings = new Map<string, { projectId: string; workspace: string | null }>();
+  // task folders removed from the demo: what `projects.workspaces.recreate` brings back
+  const vanished = new Map<string, { name: string; path: string; repos: MethodResult<"projects.workspaces.create">["repos"] }[]>();
   const kindOf = (project: Stored): Kind => project.pinned ?? (project.repos.some((repo) => repo.kind === "git") ? "coding" : "folder");
   const detail = (project: Stored): Detail => {
     const { pinned: _pinned, repos, ...rest } = project;
@@ -210,6 +213,14 @@ export function createProjects(context: DemoContext): DemoProjects {
   };
   context.sessionsOfProject = (projectId) => new Set([...bindings].filter(([, binding]) => binding.projectId === projectId).map(([sessionId]) => sessionId));
   context.isProjectBound = (sessionId) => bindings.has(sessionId);
+  context.assertTaskFolder = (sessionId) => {
+    const binding = bindings.get(sessionId);
+    if (binding === undefined || binding.workspace === null || (workspaces.get(binding.projectId) ?? []).some((one) => one.name === binding.workspace)) {
+      return;
+    }
+    const project = projects.find((one) => one.id === binding.projectId);
+    throw fail(AiErrorCode.TaskFolderMissing, `The task folder '${binding.workspace}' is missing: recreate or unbind`, { project: project?.slug ?? binding.projectId, name: binding.workspace });
+  };
   const script: Script = {
     "sessions.project.get": (params) => {
       const binding = bindings.get((params as { sessionId: string }).sessionId);
@@ -219,6 +230,14 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       const { repos: _repos, ...view } = detail(project);
       return { project: view, workspace: binding?.workspace ?? null };
+    },
+    "sessions.project.unbind": (params) => {
+      const sessionId = (params as { sessionId: string }).sessionId;
+      const binding = bindings.get(sessionId);
+      if (binding !== undefined) {
+        bindings.set(sessionId, { ...binding, workspace: null });
+      }
+      return (script["sessions.project.get"] as (input: unknown) => unknown)({ sessionId });
     },
     "projects.create":(params) => {
       const { name, repos } = params as { name: string; repos?: string[] };
@@ -370,7 +389,23 @@ export function createProjects(context: DemoContext): DemoProjects {
         throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
       }
       workspaces.set(projectId, all.filter((one) => one.name !== name));
+      vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);
       return {};
+    },
+    "projects.workspaces.recreate": (params) => {
+      const { projectId, name } = params as { projectId: string; name: string };
+      const project = find(projectId);
+      const live = (workspaces.get(project.id) ?? []).find((one) => one.name === name);
+      if (live !== undefined) {
+        return { ...live, repos: live.repos.map((repo) => ({ ...repo, created: false })) };
+      }
+      const gone = (vanished.get(project.id) ?? []).find((one) => one.name === name);
+      if (gone === undefined) {
+        throw fail("worktree_not_found", `No task folder '${name}' in the project ${project.slug}`);
+      }
+      vanished.set(project.id, (vanished.get(project.id) ?? []).filter((one) => one.name !== name));
+      workspaces.set(project.id, [...(workspaces.get(project.id) ?? []), gone]);
+      return { ...gone, repos: gone.repos.map((repo) => ({ ...repo, created: true })) };
     },
   };
   return { script, ensure, projectOf };

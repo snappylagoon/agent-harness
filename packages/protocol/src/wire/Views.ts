@@ -578,7 +578,13 @@ export const WorkspaceCreatedRepo = z.object({
   mode: z.enum(["worktree", "linked", "marker", "skipped"]),
   created: z.boolean().meta({ description: "false when it existed already (create makes only what is missing)" }),
   base: nstr.meta({ description: "The ref the new branch started from; null for a link, for a branch that existed, and for a worktree that existed" }),
-  hook: z.enum(["none", "ran", "refused"]).meta({ description: "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)" }),
+  setup: z
+    .object({
+      state: z.enum(["none", "approved", "needs_approval", "refused"]).meta({ description: "none: no setup command asked for, or the worktree existed. approved: its hash is approved, so the app may run it in a terminal pane. needs_approval: not approved yet (see projects.workspaces.setup_approve). refused: empty command, or this host cannot store approvals" }),
+      command: nstr.meta({ description: "The trimmed setup command; null for none" }),
+      hash: nstr.meta({ description: "The sha256 hex of the trimmed command; null for none and refused" }),
+    })
+    .meta({ description: "The setup command of the new worktree. The backend never runs it" }),
   warnings: z.array(str).meta({ description: "What the .worktreeinclude copy and the shared directory links could not do (a refused line, a missing folder, a failed link). They never fail the create" }),
 });
 

@@ -61,7 +61,7 @@ try {
       const proofRoot = join(deploymentRoot, "proofs"); mkdirSync(proofRoot);
       const workspace = <T>(git: import("@agent-harness/plugin-projects").GitRunner | undefined, action: (service: ProjectWorkspaceService) => Promise<T>) => host.withEnv(env => {
         const projects = new ProjectService({ uow: env.uow, tenant: host.tenant, access: env.access, clock: env.clock, base: host.projectsBase });
-        return action(new ProjectWorkspaceService({ uow: env.uow, tenant: host.tenant, access: env.access, clock: env.clock, projects, runGit: git, hooks: null, hookRunner: null }));
+        return action(new ProjectWorkspaceService({ uow: env.uow, tenant: host.tenant, access: env.access, clock: env.clock, projects, runGit: git, hooks: null }));
       });
       const preparation = new SelfEditPreparationAdapter({
         git: runGit,

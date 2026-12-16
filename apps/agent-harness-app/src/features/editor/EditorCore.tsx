@@ -20,6 +20,8 @@ export type EditorCoreProps = {
   readonly value: string;
   /** The document changed by the person (typing, paste, undo, `replaceRange`): the new text and the caret. */
   readonly onChange: (value: string, caret: number) => void;
+  /** The caret moved without a change of the text (a click or an arrow): the text and the caret. */
+  readonly onCaret?: (value: string, caret: number) => void;
   readonly profile: EditorProfile;
   /** The commands the host handles; read when a key is pressed, so a new object each render is fine. */
   readonly commands?: EditorCommands;
@@ -59,11 +61,11 @@ export function profileExtensions(profile: EditorProfile, commands: EditorComman
   ];
 }
 
-export function EditorCore({ value, onChange, profile, commands, extras, attributes, autoFocus, handleRef, className, style }: EditorCoreProps) {
+export function EditorCore({ value, onChange, onCaret, profile, commands, extras, attributes, autoFocus, handleRef, className, style }: EditorCoreProps) {
   const host = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
-  const latest = useRef({ onChange, commands });
-  latest.current = { onChange, commands };
+  const latest = useRef({ onChange, onCaret, commands });
+  latest.current = { onChange, onCaret, commands };
   const profileSlot = useRef(new Compartment());
   const languageSlot = useRef(new Compartment());
   const extrasSlot = useRef(new Compartment());
@@ -91,6 +93,7 @@ export function EditorCore({ value, onChange, profile, commands, extras, attribu
           extrasSlot.current.of(hostExtensions()),
           EditorView.updateListener.of((update) => {
             if (update.docChanged && !update.transactions.some((transaction) => transaction.annotation(External))) latest.current.onChange(update.state.doc.toString(), update.state.selection.main.head);
+            else if (update.selectionSet && !update.docChanged) latest.current.onCaret?.(update.state.doc.toString(), update.state.selection.main.head);
           }),
         ],
       }),

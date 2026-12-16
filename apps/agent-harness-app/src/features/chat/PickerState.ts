@@ -36,39 +36,46 @@ export const CLOSED: PickerState = { kind: PickerKind.Closed };
 
 // ── what the box holds ───────────────────────────────────────────────────────────
 
-/** A trigger found in the box at the caret. */
-export type Detected = { readonly trigger: PickerTrigger; readonly anchor: number; readonly scope: MentionScope; readonly query: string };
+/** A trigger found in the box at the caret: the token runs from `anchor` (its start) to `end` (the caret). */
+export type Detected = { readonly trigger: PickerTrigger; readonly anchor: number; readonly end: number; readonly scope: MentionScope; readonly query: string };
 
 const SKILL_WORD = /^\$([A-Za-z][\w:-]*)?$/;
 
 /**
- * The picker the text before the caret asks for. `/` as the very first character of the draft opens the commands and skills while the caret is
- * still in that first word (once a space comes the arguments are being typed). `$` followed by a letter, at the start of a word, opens the skills:
- * `$5` (an amount) and `a$b` (not a word start) do not. `@` at the start of any word opens the files and folders: `a@b` (an email) does not.
- * A scope prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query.
+ * The one place that says which picker the text before the caret asks for, for both message boxes. A trigger starts only at the start of a word (the
+ * start of the text, or after whitespace or a newline), so `https://x/skill:a`, `a/b:c`, `a@b` and `a$b` open nothing. The token runs from its start to
+ * the caret (no whitespace in it), and the text after the caret does not matter. `/` at the very start of the draft opens the commands and skills; a
+ * `/` later in the text opens the skills only (a command runs only from the start of a message). `$` followed by a letter opens the skills (`$5` does
+ * not). `@` opens the files and folders. A scope prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query.
  */
 export function detectTrigger(draft: string, caret: number): Detected | null {
-  const before = draft.slice(0, Math.max(0, Math.min(caret, draft.length)));
-  const wordStart = Math.max(before.lastIndexOf(" "), before.lastIndexOf("\n"), before.lastIndexOf("\t")) + 1;
+  const end = Math.max(0, Math.min(caret, draft.length));
+  const before = draft.slice(0, end);
+  const wordStart = before.search(/\S*$/);
   const word = before.slice(wordStart);
-  if (wordStart === 0 && word.startsWith(SLASH)) {
-    return { trigger: PickerTrigger.Commands, anchor: 0, ...parseMention(SLASH, word.slice(1)) };
+  if (word.startsWith(SLASH)) {
+    const parsed = parseMention(SLASH, word.slice(1));
+    return wordStart === 0 ? { trigger: PickerTrigger.Commands, anchor: 0, end, ...parsed } : { trigger: PickerTrigger.Skills, anchor: wordStart, end, scope: MentionScope.Skills, query: parsed.query };
   }
   if (word.startsWith(AT)) {
-    return { trigger: PickerTrigger.Mention, anchor: wordStart, ...parseMention(AT, word.slice(1)) };
+    return { trigger: PickerTrigger.Mention, anchor: wordStart, end, ...parseMention(AT, word.slice(1)) };
   }
   const skill = SKILL_WORD.exec(word);
   if (skill !== null && word.length >= 2) {
-    return { trigger: PickerTrigger.Skills, anchor: wordStart, scope: MentionScope.Skills, query: word.slice(1) };
+    return { trigger: PickerTrigger.Skills, anchor: wordStart, end, scope: MentionScope.Skills, query: word.slice(1) };
   }
   return null;
 }
 
-/** The draft after a choice: what ran from `anchor` to `caret` becomes `token`, and the caret goes after it. */
+/**
+ * The draft after a choice: what ran from `anchor` to `caret` becomes `token`, and the caret goes right after it. The text after the caret stays. A token
+ * that ends in a space does not add a second one when whitespace already follows the caret.
+ */
 export function insertToken(draft: string, anchor: number, caret: number, token: string): { readonly text: string; readonly caret: number } {
   const lead = anchor > 0 && !/\s/.test(draft[anchor - 1] ?? "") ? " " : "";
-  const text = `${draft.slice(0, anchor)}${lead}${token}${draft.slice(caret)}`;
-  return { text, caret: anchor + lead.length + token.length };
+  const tail = draft.slice(caret);
+  const text = /^\s/.test(tail) && token.endsWith(" ") ? token.slice(0, -1) : token;
+  return { text: `${draft.slice(0, anchor)}${lead}${text}${tail}`, caret: anchor + lead.length + text.length };
 }
 
 // ── events ───────────────────────────────────────────────────────────────────────
@@ -76,6 +83,8 @@ export function insertToken(draft: string, anchor: number, caret: number, token:
 export const PickerEventType = {
   /** The box changed: `draft` and the caret are what it holds now. */
   TextChanged: "textChanged",
+  /** Only the caret moved (a click, an arrow): an open or dismissed token is left or kept; a closed picker does not open. */
+  CaretMoved: "caretMoved",
   /** Ctrl+Shift+K: the skills, with a search box, inserting at the caret. */
   ShortcutOpened: "shortcutOpened",
   /** The search box of a shortcut picker changed. */
@@ -94,6 +103,7 @@ export type PickerEventType = (typeof PickerEventType)[keyof typeof PickerEventT
 
 export type PickerEvent =
   | { readonly type: typeof PickerEventType.TextChanged; readonly draft: string; readonly caret: number }
+  | { readonly type: typeof PickerEventType.CaretMoved; readonly draft: string; readonly caret: number }
   | { readonly type: typeof PickerEventType.ShortcutOpened; readonly caret: number }
   | { readonly type: typeof PickerEventType.Typed; readonly query: string }
   | { readonly type: typeof PickerEventType.Moved; readonly step: 1 | -1; readonly selectable: readonly boolean[] }
@@ -145,11 +155,22 @@ function textChanged(state: PickerState, draft: string, caret: number): PickerSt
   }
 }
 
+function caretMoved(state: PickerState, draft: string, caret: number): PickerState {
+  if (state.kind === PickerKind.Closed || (state.kind === PickerKind.Open && state.source === PickerSource.Shortcut)) {
+    return state;
+  }
+  const found = detectTrigger(draft, caret);
+  const same = found !== null && found.trigger === state.trigger && found.anchor === state.anchor;
+  return !same ? CLOSED : state.kind === PickerKind.Open ? textChanged(state, draft, caret) : state;
+}
+
 /** The picker after an event. Every event has an answer in every state; the ones that mean nothing there return the state as it was. */
 export function reducePicker(state: PickerState, event: PickerEvent): PickerState {
   switch (event.type) {
     case PickerEventType.TextChanged:
       return textChanged(state, event.draft, event.caret);
+    case PickerEventType.CaretMoved:
+      return caretMoved(state, event.draft, event.caret);
     case PickerEventType.ShortcutOpened:
       return state.kind === PickerKind.Open ? state : { kind: PickerKind.Open, trigger: PickerTrigger.Skills, source: PickerSource.Shortcut, anchor: event.caret, scope: MentionScope.Skills, query: "", index: 0 };
     case PickerEventType.Typed:

@@ -73,6 +73,10 @@ Rules in the composer, when the CodeMirror box is on:
 
 ## What it does not change
 
+The pickers read the text and the caret from the editor. `EditorCore` has an `onCaret(text, caret)` prop next to `onChange`: it is called when only the selection changed (a click or an arrow), so a picker whose token the caret left can close. A change of the text calls `onChange` only. The trigger rules are in `docs/APP.md` ("Triggers anywhere"); the same `detectTrigger` and `insertToken` serve the textarea.
+
+Every way to add an attachment goes through one function of the composer (`add`): drop, paste of files and images, the Attach files dialog of the plus menu, and the `/attach` command. An image gets its `[Image #N]` token at the caret of the CodeMirror box (at the end of the text while the editor is not yet loaded); a file that is not an image stays a chip without a token. With the default textarea box there is no token: the image is only a thumbnail. Tests: `tests/app/ComposerCodeMirror.test.tsx`.
+
 The textarea path is untouched and is the default. The pickers (`@`, `/` and `$`), paste of files and images, drop of files, Enter and Shift+Enter, the busy and read-only states, the draft kept by the host, the editing of a queued message and dictation work in both paths: they use the same `ComposerBoxHandle`. The accessible name is the textarea's ("Message"); the editable element has the role `textbox` and `aria-multiline`.
 
 Tests: `tests/app/AttachmentTokens.test.ts`, `tests/app/EditorCore.test.tsx`, `tests/app/ComposerCodeMirror.test.tsx`, `tests/app/ViewerImportGraph.test.ts`. Proof of the geometry: `docs/specs/reports/2026-12-16-codemirror-composer-proof.md`.

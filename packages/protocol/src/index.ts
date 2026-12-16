@@ -20,3 +20,4 @@ export { DEFAULT_PROJECT_AGENT } from "./wire/Projects";
 export * from "./Lineage";
 export * from "./StatusFreshness";
 export * from "./TaskFolderPhase";
+export * from "./TaskFolderErrorReason";

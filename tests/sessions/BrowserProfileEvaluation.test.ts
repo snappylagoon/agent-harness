@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { AiErrorCode, browserRestrictionVerdict, type BrowserNavigationAuthority, type BrowserProfileRestriction } from "@agent-harness/core";
+import { AiErrorCode, browserRestrictionVerdict, type BrowserNavigationAuthority, type BrowserRestrictionRule, type BrowserProfileRestriction } from "@agent-harness/core";
 import { authorizeBrowser, prepareBrowserAction, claimBrowserAction, acceptBrowserReceipt, type BrowserServiceAuthority } from "@agent-harness/sessions/services";
 import { browserRefusalText } from "@agent-harness/host/browser/Tools";
 import { ANN, cleanup, startServer } from "../api/Support";
@@ -9,7 +9,7 @@ type Mode = "allow_list" | "deny_list";
 const profile = (mode: Mode, patterns: string[], name = "P", revision = "r1") => ({ id: `id_${name}`, name, revision, mode, patterns });
 const restrict = (...profiles: ReturnType<typeof profile>[]): BrowserProfileRestriction => ({ profiles });
 
-test.each<[string, string, ReturnType<typeof profile>[] | undefined, string | undefined]>([
+test.each<[string, string, ReturnType<typeof profile>[] | undefined, BrowserRestrictionRule | undefined]>([
   ["absent restriction allows", "https://a.example", undefined, undefined],
   ["no profiles allows", "https://a.example", [], undefined],
   ["allow list hit", "https://a.example", [profile("allow_list", ["a.example"])], undefined],
@@ -102,10 +102,10 @@ test("an opened receipt at a deny-listed redirect target is not committed", { ti
 
 test("requestHash follows the profile revision; a same request id conflicts on a changed revision and is idempotent otherwise", { timeout: 30_000 }, async () => {
   const f = await setup();
-  const v1 = restrict(profile("deny_list", ["a.example"], "P", 1));
+  const v1 = restrict(profile("deny_list", ["a.example"], "P", "r1"));
   const first = await f.prepare({ action: open("https://b.example/"), implicitConsent: true, restriction: v1 });
   expect((await f.prepare({ action: open("https://b.example/"), implicitConsent: true, restriction: v1 })).id).toBe(first.id);
-  await expect(f.prepare({ action: open("https://b.example/"), implicitConsent: true, restriction: restrict(profile("deny_list", ["a.example"], "P", 2)) })).rejects.toMatchObject({ code: AiErrorCode.VersionConflict });
+  await expect(f.prepare({ action: open("https://b.example/"), implicitConsent: true, restriction: restrict(profile("deny_list", ["a.example"], "P", "r2")) })).rejects.toMatchObject({ code: AiErrorCode.VersionConflict });
 });
 
 test.each([

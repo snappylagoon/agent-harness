@@ -1,4 +1,4 @@
-import { GitBranchIcon, PencilIcon, RefreshCwIcon, RotateCcwIcon } from "lucide-react";
+import { PencilIcon, RefreshCwIcon, RotateCcwIcon, SplitIcon } from "lucide-react";
 
 import { isRetryable } from "../../feed/TurnStage";
 import type { TurnView } from "../../feed/TurnView";
@@ -65,7 +65,7 @@ export function registerTurnActions(registry: SlotRegistry): () => void {
       order: -40,
       render: (ctx) => {
         const messageId = ctx.row?.view.answerMessageId ?? null;
-        return ctx.row === undefined || messageId === null ? null : <MessageAction label="Branch from here" icon={<GitBranchIcon />} disabled={ctx.row.busy} onClick={() => ctx.row!.actions.onBranch(messageId)} />;
+        return ctx.row === undefined || messageId === null ? null : <MessageAction label="Branch from here" icon={<SplitIcon />} disabled={ctx.row.busy} onClick={() => ctx.row!.actions.onBranch(messageId)} />;
       },
     }),
     registry.register({ slot: assistant, id: "app/assistant-options", order: -30, render: (ctx) => (ctx.row === undefined ? null : options(ctx.row, ctx.sessionId, ctx.sessionType)) }),

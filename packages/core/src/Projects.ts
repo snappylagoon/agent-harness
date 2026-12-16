@@ -6,6 +6,9 @@
 /** The shipped catalogue agent used for project coordination. */
 export { DEFAULT_PROJECT_AGENT } from "@agent-harness/protocol";
 
+/** The name a project's Orchestrator session starts with. It is a placeholder, not a person's title: the first title a run makes replaces it. */
+export const PROJECT_ORCHESTRATOR_TITLE = "Orchestrator";
+
 /** What a project holds: a plain folder, or a folder with at least one git repository. Recomputed from the repos. */
 export const ProjectKind = { Folder: "folder", Coding: "coding" } as const;
 export type ProjectKind = (typeof ProjectKind)[keyof typeof ProjectKind];

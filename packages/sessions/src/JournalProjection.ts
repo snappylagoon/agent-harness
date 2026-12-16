@@ -19,7 +19,7 @@
 import { z } from "zod";
 
 import { givenStatements } from "@agent-harness/agent/records/Recall";
-import { REPO_PREFIX, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
+import { PROJECT_ORCHESTRATOR_TITLE, REPO_PREFIX, mergedTags, modelTags, normalTag, aiMessageText, OPERATIONS, normalStatement } from "@agent-harness/core";
 import { AiFactsSchema, AiTitleSchema, AiTurnSummarySchema } from "@agent-harness/core/operations/Results";
 import type { AiFact } from "@agent-harness/core/operations/Results";
 import { OperationDecidedBy, OperationRunStatus, OperationTrigger } from "@agent-harness/core/operations/Run";
@@ -104,7 +104,7 @@ export async function projectRun(scope: ProjectionScope, run: OperationRun): Pro
 }
 
 /**
- * Name the session: a run's title replaces a missing one, or one the first sentence made (that run's result address is
+ * Name the session: a run's title replaces a missing one, the Orchestrator's placeholder (`PROJECT_ORCHESTRATOR_TITLE`), or one the first sentence made (that run's result address is
  * `FIRST_SENTENCE`), and nothing else: another run's title and a person's rename stand. A manual run is a person's decision
  * (`/rename` with no title) and always replaces. It is stored through the host's screen (`redactedText`): redacted when there is
  * one, whole when not, not stored when the screen threw. The session row names the run (`title_run_id`).
@@ -120,11 +120,16 @@ async function title(scope: ProjectionScope, run: OperationRun, text: string): P
   if (session === null) {
     return {};
   }
-  if (run.trigger !== OperationTrigger.Manual && session.title !== null && !(await madeByFirstSentence(scope, session.titleRunId))) {
+  if (run.trigger !== OperationTrigger.Manual && session.title !== null && !placeholderTitle(session) && !(await madeByFirstSentence(scope, session.titleRunId))) {
     return {};
   }
   await scope.uow.sessions.setTitle(scope.sessionId, screened, run.id);
   return { titleSet: true };
+}
+
+/** The title a project's Orchestrator is created with and no run has set: a name to start from, not a title anyone chose, so a run's title replaces it. */
+function placeholderTitle(session: { readonly title: string | null; readonly titleRunId: string | null }): boolean {
+  return session.titleRunId === null && session.title === PROJECT_ORCHESTRATOR_TITLE;
 }
 
 /** Whether the run that set the title was the first sentence (a model's, a person's or an unknown run is final). */

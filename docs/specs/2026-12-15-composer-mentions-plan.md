@@ -1,6 +1,6 @@
 # Composer mentions: `/` commands and skills, `@` files and folders
 
-Status: proposed (15 Dec 2026), not built.
+Status: built (15 Dec 2026): s0 files.find, s1 pure app side, s2 wiring and UI.
 
 ## What the person asked for
 

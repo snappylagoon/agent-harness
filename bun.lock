@@ -706,6 +706,7 @@
         "@agent-harness/storage": "workspace:*",
         "@mikro-orm/postgresql": "^7.2.13",
         "@mikro-orm/sql": "7.2.13",
+        "pg": "8.23.1",
       },
       "devDependencies": {
         "@types/bun": "^1.4.5",

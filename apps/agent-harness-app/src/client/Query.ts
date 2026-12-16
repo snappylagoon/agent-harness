@@ -98,6 +98,8 @@ export const keys = {
     treeOf: (projectId: string) => ["files", "tree", projectId] as const,
     roots: (projectId: string) => ["files", "tree", projectId, "roots"] as const,
     folder: (projectId: string, path: string) => ["files", "tree", projectId, "folder", path] as const,
+    /** The composer's `@` search (`files.find`): the raw result of one query in one session, for one kind (null: both). Always fetched fresh (staleTime 0). */
+    find: (sessionId: string, kind: "file" | "folder" | null, query: string) => ["files", "find", sessionId, kind, query] as const,
     /** The file viewer (`files.view`): the text of one file of a project, and the prefix of all of a project's (a refresh invalidates it). */
     viewOf: (projectId: string) => ["files", "view", projectId] as const,
     view: (projectId: string, path: string) => ["files", "view", projectId, path] as const,

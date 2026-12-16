@@ -63,10 +63,10 @@ export function checkpointTurnEnd(repos: readonly string[], sessionId: string, t
 const STATUS: Record<string, SnapshotStatus> = { added: "added", modified: "modified", deleted: "deleted" };
 
 /** The path as the wire shows it: with several repos the repo name comes first. */
-export const shown = (repos: readonly string[], repo: string, path: string): string => (repos.length > 1 ? `${basename(repo)}/${path}` : path);
+export const repoLabelledPath = (repos: readonly string[], repo: string, path: string): string => (repos.length > 1 ? `${basename(repo)}/${path}` : path);
 
 const statOf = (repos: readonly string[], repo: string, file: ICheckpointFile): SnapshotFileStat => ({
-  path: shown(repos, repo, file.path),
+  path: repoLabelledPath(repos, repo, file.path),
   status: STATUS[file.status] ?? "modified",
   added: file.added,
   removed: file.removed,

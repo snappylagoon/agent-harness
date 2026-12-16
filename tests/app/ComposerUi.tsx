@@ -116,7 +116,7 @@ export function composerTests(): void {
       expect(readBox(ui.sessionId).files).toHaveLength(1);
       expect(ui.box.value).toBe("before after"); // Synthetic events do not perform native insertion.
       expect(ui.box.selectionStart).toBe(3);
-      fireEvent.click(ui.form.getByRole("button", { name: "Remove fixture.png" }));
+      fireEvent.click(ui.form.getByRole("button", { name: "Remove attachment fixture.png" }));
       expect(readBox(ui.sessionId).files).toHaveLength(0);
     });
 

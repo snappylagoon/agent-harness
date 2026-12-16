@@ -11,6 +11,7 @@ export { type Clock, type IClock, SystemClock, clockTimeZone, systemClock } from
 export { embeddingInputsOf } from "./EmbeddingInputs";
 export { AiErrorCode } from "./ErrorCodes";
 export { BINARY_SNIFF_BYTES, FILE_VIEW_DEFAULT_BYTES, FILE_VIEW_MAX_BYTES, LineEnding } from "./FileView";
+export { BROWSER_SKILL, BROWSER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./BrowserTools";
 export { SkillReferenceSource, SkillReferenceStatus } from "./SkillReferences";
 export { ToolGroupAccessId, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, isDerivedToolGroupId, toolGroupSlug } from "./ToolGroups";
 export { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";

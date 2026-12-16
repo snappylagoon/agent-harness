@@ -2,7 +2,7 @@ import { AiAgentConfigSchema, aiAgentConfigOverriddenBy, type AiAgentConfig, ope
 import { DEFAULT_FILE_MAX_BYTES } from "./files/FileStore";
 import type { SessionAgent } from "./records/SessionAgent";
 import { agentLayerWidenings } from "./SettingsGuard";
-import { OPERATIONS, diffDocuments } from "@agent-harness/core";
+import { OPERATIONS, SKILL_TURN_TOOLS, diffDocuments } from "@agent-harness/core";
 import { DEFAULT_MEMORY_KINDS, SessionConfigSchema, sessionConfigOverriddenBy } from "./records/Settings";
 import type {
   MemoryVisibility,
@@ -257,6 +257,16 @@ export function effectiveSessionConfig(
 }
 
 /**
+ * An agent that lists its tools by name and has a skill that brings turn tools (`SKILL_TURN_TOOLS`: the browser skill brings `browser_*`) is
+ * enabled for them too: loading the skill is enough to call them. An agent with no `skills` key has every skill.
+ */
+function withSkillTurnTools(enabled: readonly string[], skills: readonly unknown[] | undefined): string[] {
+  const named = skills === undefined ? null : new Set(skills.map((entry) => (typeof entry === "string" ? entry : (entry as { name?: string }).name)));
+  const brought = Object.entries(SKILL_TURN_TOOLS).filter(([skill]) => named === null || named.has(skill)).flatMap(([, tools]) => tools);
+  return [...new Set([...enabled, ...brought])];
+}
+
+/**
  * The agent layer of a binding: the sparse settings its definition sets (model, reasoning, loop budget, auto-approve level and
  * enabled tools), read from the snapshot taken at bind. Null while nothing is bound or the agent sets none of them.
  */
@@ -276,7 +286,7 @@ export function agentLayerOf(binding: SessionAgent | null | undefined): SessionC
     ...(Object.keys(text).length === 0 ? {} : { generation: { text } }),
     ...(definition.limits === undefined || Object.keys(definition.limits).length === 0 ? {} : { budget: { ...definition.limits } }),
     ...(definition.approvals?.autoApprove === undefined ? {} : { approvals: { autoApprove: definition.approvals.autoApprove } }),
-    ...(definition.tools?.enabled === undefined ? {} : { tools: { enabled: [...definition.tools.enabled] } }),
+    ...(definition.tools?.enabled === undefined ? {} : { tools: { enabled: withSkillTurnTools(definition.tools.enabled, definition.skills) } }),
     ...(permissions === undefined ? {} : { permissions }),
   };
   return Object.keys(agent).length === 0 ? null : SessionConfigSchema.parse({ agent });

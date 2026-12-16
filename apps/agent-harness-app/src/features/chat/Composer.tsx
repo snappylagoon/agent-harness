@@ -2,6 +2,7 @@ import { useLocalization } from "@agent-harness/i18n/react";
 import { useDisplayFormat } from "../localization/DisplayFormat";
 import { ArrowUpIcon, ArrowUpRightIcon, FileIcon, XIcon } from "lucide-react";
 import { Suspense, lazy, useCallback, useEffect, useReducer, useRef, useState } from "react";
+import type { ClipboardEvent, KeyboardEvent, RefObject } from "react";
 
 import { ProblemAlert } from "@/components/ProblemAlert";
 import { Attachment, AttachmentAction, AttachmentActions, AttachmentContent, AttachmentDescription, AttachmentGroup, AttachmentMedia, AttachmentTitle } from "@/components/ui/attachment";
@@ -26,9 +27,15 @@ import { ComposerMenu } from "./ComposerMenu";
 import { EditEventType, EditKind, EnterAction, PendingKind, PendingEventType, controlsOf, enterActionOf, phaseOf, reducePending, textAfterEnd } from "./ComposerState";
 import type { EditEvent } from "./ComposerState";
 import { usePane } from "../layout/PaneContext";
+import { reconcileEdit, removeAttachmentToken } from "../editor/AttachmentTokens";
+import type { ComposerBoxHandle } from "../editor/Controller";
+import { useFlag } from "../settings/Flags";
+import { imageNumbers, placeTokens } from "./ComposerTokens";
 import { DictationButton } from "../dictation/DictationButton";
 import { useDictation } from "../dictation/useDictation";
 import { FOOTER_END, FOOTER_ROW, FOOTER_START } from "./ComposerCompact";
+import { AttachmentThumbnail, useAttachmentUrls } from "./AttachmentPreview";
+import { PreviewShape, previewEntries } from "./AttachmentPreviewState";
 import { ContextMeter } from "./ContextMeter";
 import { FolderPathNotices } from "./FolderPathNotices";
 import { FoldersChip } from "./FoldersChip";
@@ -70,6 +77,8 @@ import { queueTiming, useQueue } from "./useQueue";
 
 // The dialogs a command can raise load when one does.
 const RunConfirm = lazy(() => import("./RunDialogs").then((module) => ({ default: module.RunConfirm })));
+// The CodeMirror message box (the `composerCodemirror` flag) loads when it is on; the textarea stays the default.
+const ComposerCodeMirror = lazy(() => import("./ComposerCodeMirror"));
 const HelpDialog = lazy(() => import("./RunDialogs").then((module) => ({ default: module.HelpDialog })));
 
 type Chip = { readonly id: string; readonly file: File };
@@ -127,6 +136,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     const files = (typeof next === "function" ? next(current.files.map((file) => ({ id: fileKey(file), file }))) : next).map((chip) => chip.file);
     writeBox(boxId, { ...current, files });
   };
+  const imageUrls = useAttachmentUrls(chips);
   const [pasteNotice, setPasteNotice] = useState<string | null>(null);
   // folder paths in what is pasted or sent are given to the model's file tools, with a notice and an undo (FolderPaths.ts)
   const folderPaths = useFolderPaths();
@@ -146,7 +156,8 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   const edit = useBoxEdit(boxId);
   const dispatchEdit = useCallback((event: EditEvent<ComposerStash>) => updateBoxEdit(boxId, event), [boxId]);
   const [banner, sendBanner] = useReducer(reduceBanner, NO_BANNER);
-  const box = useRef<HTMLTextAreaElement | null>(null);
+  const codemirror = useFlag("composerCodemirror");
+  const box = useRef<ComposerBoxHandle | null>(null);
   const activeBox = useRef(boxId);
   activeBox.current = boxId;
   useEffect(() => { dispatch({ type: PendingEventType.Failed }); }, [boxId]);
@@ -308,8 +319,29 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       notifyInfo(`This build cannot read a file from its path (${unreadable.join(", ")}). Drop the file on the message box instead.`);
     }
     const staged = files.map(stageFile);
+    const numbers = codemirror ? imageNumbers(readBox(boxId).files.length, staged) : [];
     setChips((current) => [...current, ...staged.map((file) => ({ id: fileKey(file), file }))]);
+    // an image gets its token at the caret of the CodeMirror box
+    const placed = placeTokens(box.current, readBox(boxId).draft, numbers);
+    if (placed !== null) setDraft(placed);
     if (editing !== null && files.length > 0) setPasteNotice("Files are kept with your normal draft when this queued-message edit ends; Save changes only its text.");
+  };
+
+  /** An attachment leaves the row; with the CodeMirror box its token leaves the text and the numbers above it move down. */
+  const removeChip = (id: string): void => {
+    const current = readBox(boxId);
+    const position = current.files.findIndex((file) => fileKey(file) === id);
+    if (position < 0) return;
+    writeBox(boxId, { draft: codemirror ? removeAttachmentToken(current.draft, position + 1) : current.draft, files: current.files.filter((_, at) => at !== position) });
+  };
+
+  /** The person changed the text of the CodeMirror box. A pill deleted by hand takes its attachment with it, and the numbers above it move down. */
+  const onEditorText = (text: string, caret: number): void => {
+    runner.clearFeedback();
+    const current = readBox(boxId);
+    const { text: next, removed } = reconcileEdit(current.draft, text, current.files.length);
+    if (removed.length > 0) writeBox(boxId, { draft: current.draft, files: current.files.filter((_, at) => !removed.includes(at)) });
+    picker.onText(next, caret);
   };
 
   const pick = async (): Promise<void> => {
@@ -378,6 +410,33 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   };
 
   const picker = usePicker({ sessionId, box, anchor, draft, setDraft, ...(sessionId === null ? {} : { run: (line: string) => void submit(line) }) });
+
+  const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
+
+  /** The keys the composer takes before the box does: an open picker, and Escape to cancel an edit. True when one was taken. */
+  const onBoxKey = (event: KeyboardEvent<HTMLElement>): boolean => {
+    if (picker.onKeyDown(event)) {
+      return true;
+    }
+    if (event.key === "Escape" && editing !== null) {
+      event.preventDefault();
+      void cancelEdit();
+      return true;
+    }
+    return false;
+  };
+
+  const handlePaste = (event: ClipboardEvent<HTMLElement>): void => {
+    if (readOnly || !event.clipboardData) return;
+    const decision = classifyPaste(snapshotPaste(event.clipboardData), readBox(boxId).files.map((file) => file.name), composing.current || editing !== null);
+    if (decision.kind === PasteDecisionKind.Attachments) {
+      event.preventDefault();
+      event.stopPropagation(); // the CodeMirror box must not insert it too
+    }
+    if (decision.files.length > 0) add(decision.files);
+    if (decision.notice !== null) setPasteNotice(decision.notice);
+    void folderPaths.link(event.clipboardData.getData("text/plain"), true);
+  };
 
   // The context menu above the box holds one thing at a time: a waiting ask, or the picker opened over it (ComposerContextMenuState).
   const [menu, sendMenu] = useReducer(reduceMenu, MENU_IDLE);
@@ -462,8 +521,10 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       >
         {chips.length === 0 ? null : (
           <InputGroupAddon align="block-start">
-            <AttachmentGroup aria-label={engine.t("app.composer.files")}>
-              {chips.map((chip) => (
+            <AttachmentGroup aria-label={engine.t("app.composer.files")} className="items-center pr-2 pt-2.5">
+              {previewEntries(chips).map(({ item: chip, index, shape }) => shape === PreviewShape.Thumbnail && imageUrls.has(chip.id) ? (
+                <AttachmentThumbnail key={chip.id} name={chip.file.name} url={imageUrls.get(chip.id)!} index={index} onRemove={() => removeChip(chip.id)} />
+              ) : (
                 <Attachment key={chip.id} size="sm" data-file={chip.file.name}>
                   <AttachmentMedia>
                     <FileIcon />
@@ -474,7 +535,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
                   </AttachmentContent>
                   <AttachmentActions>
                     {pastedTextOf(chip.file) === undefined ? null : <AttachmentAction aria-label={engine.t("app.composer.inspectFile", { name: chip.file.name })} onClick={() => setPreview({ kind: PreviewKind.Text, file: chip.file })}><FileIcon /></AttachmentAction>}
-                    <AttachmentAction aria-label={engine.t("app.composer.removeFile", { name: chip.file.name })} onClick={() => setChips((current) => current.filter((other) => other.id !== chip.id))}>
+                    <AttachmentAction aria-label={engine.t("app.composer.removeFile", { name: chip.file.name })} onClick={() => removeChip(chip.id)}>
                       <XIcon />
                     </AttachmentAction>
                   </AttachmentActions>
@@ -483,11 +544,39 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             </AttachmentGroup>
           </InputGroupAddon>
         )}
+        {codemirror ? (
+          <Suspense fallback={<div className="min-h-16 flex-1" />}>
+            <ComposerCodeMirror
+              value={draft}
+              onText={onEditorText}
+              onSubmit={() => void submit()}
+              placeholder={placeholder}
+              readOnly={readOnly}
+              label={engine.t("app.composer.message")}
+              autoFocus={!!autoFocus}
+              attachments={chips.length}
+              aria={picker.boxProps}
+              handleRef={box}
+              onKeyDownCapture={(event) => { if (onBoxKey(event)) event.stopPropagation(); }}
+              onPasteCapture={handlePaste}
+              onDropCapture={(event) => {
+                if (event.dataTransfer.files.length === 0) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setDragging(false);
+                add(Array.from(event.dataTransfer.files));
+              }}
+              onBlur={picker.onBlur}
+              onCompositionStart={() => { composing.current = true; }}
+              onCompositionEnd={() => { composing.current = false; }}
+            />
+          </Suspense>
+        ) : (
         <InputGroupTextarea
           aria-label={engine.t("app.composer.message")}
-          ref={box}
+          ref={box as RefObject<HTMLTextAreaElement | null>}
           {...(readOnly ? { "aria-disabled": true, readOnly: true } : {})}
-          placeholder={readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint")}
+          placeholder={placeholder}
           value={draft}
           rows={2}
           autoFocus={autoFocus}
@@ -499,23 +588,9 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
           onBlur={picker.onBlur}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}
-          onPaste={(event) => {
-            if (readOnly || !event.clipboardData) return;
-            const decision = classifyPaste(snapshotPaste(event.clipboardData), readBox(boxId).files.map((file) => file.name), composing.current || editing !== null);
-            if (decision.kind === PasteDecisionKind.Attachments) event.preventDefault();
-            if (decision.files.length > 0) add(decision.files);
-            if (decision.notice !== null) setPasteNotice(decision.notice);
-            void folderPaths.link(event.clipboardData.getData("text/plain"), true);
-          }}
+          onPaste={handlePaste}
           onKeyDown={(event) => {
-            if (picker.onKeyDown(event)) {
-              return;
-            }
-            if (event.key === "Escape" && editing !== null) {
-              event.preventDefault();
-              void cancelEdit();
-              return;
-            }
+            if (onBoxKey(event)) return;
             // Enter sends (or queues); Shift+Enter is a new line; Ctrl or Cmd+Enter is an alias. Never while an IME is composing (keyCode 229 is Safari's).
             if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing && event.keyCode !== 229) {
               event.preventDefault();
@@ -523,6 +598,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             }
           }}
         />
+        )}
         <InputGroupAddon align="block-end" className={FOOTER_ROW}>
           <div className={FOOTER_START}>
             <ComposerMenu sessionId={sessionId} plus={plus} onPlus={dispatchPlus} onChoose={chooseFromMenu} onAttachFiles={() => void pick()} onAddFolder={() => openModal(ComposerModalKind.Folders, true)} {...(onViewAttachments === undefined ? {} : { onViewAttachments })} />

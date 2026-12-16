@@ -7,6 +7,7 @@ import { useLocalization } from "@agent-harness/i18n/react";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 
 import { keys } from "../../client/Query";
+import type { ComposerBoxHandle } from "../editor/Controller";
 import { useClient } from "../../client/ClientProvider";
 import { notifyProblem, notifySuccess } from "../../lib/Toast";
 import { DICTATION_CHORD, chordOf } from "../layout/Keymap";
@@ -76,7 +77,7 @@ const DOWNLOAD_POLL_MS = 2000;
 
 const noSubscription = (): (() => void) => () => undefined;
 
-export function useDictation(sessionId: string | null, textareaRef: RefObject<HTMLTextAreaElement | null>, options: UseDictationOptions): DictationApi {
+export function useDictation(sessionId: string | null, textareaRef: RefObject<ComposerBoxHandle | null>, options: UseDictationOptions): DictationApi {
   const { engine } = useLocalization();
   const client = useClient();
   const model = useVoicePrefs().model;
@@ -223,7 +224,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
   const shortcut = useRef(initialShortcut);
   useEffect(() => {
     const box = textareaRef.current;
-    const host: HTMLElement | null = box === null ? null : (box.closest("form") ?? box);
+    const host = (box?.closest("form") ?? (box instanceof HTMLElement ? box : null)) as HTMLElement | null;
     if (controller === null || host === null) return;
     const now = (): number => latest.current.options.deps?.now?.() ?? Date.now();
     const feed = (event: ShortcutEvent): void => {

@@ -14,15 +14,22 @@ releaseDom();
 const maskOf = (...args: Parameters<typeof fadeMask>): string => fadeMask(...args) ?? "";
 afterEach(() => cleanup());
 
-/** A layout for the boxes: `scrollHeight`, `clientHeight` and `scrollTop` of every element, and the height of a header. */
-function withLayout(metrics: { scrollHeight: number; clientHeight: number; scrollTop: number; header?: number }, run: () => Promise<void>): Promise<void> {
+/** A layout for the boxes: `scrollHeight`, `clientHeight` and `scrollTop` of every element, and the height of a header cell (stuck at the top of the box unless `stuck` is false). */
+function withLayout(metrics: { scrollHeight: number; clientHeight: number; scrollTop: number; header?: number; stuck?: boolean }, run: () => Promise<void>): Promise<void> {
   const define = (name: string, value: (box: HTMLElement) => number) => Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return value(this); } });
   define("scrollHeight", () => metrics.scrollHeight);
   define("clientHeight", () => metrics.clientHeight);
   define("scrollTop", () => metrics.scrollTop);
-  define("offsetHeight", (box) => (box.dataset.slot === "table-header" ? (metrics.header ?? 0) : 0));
+  // the box starts at y 0; a header cell is stuck at its top (y 0) while `stuck`, and scrolled away above it otherwise
+  const rect = Element.prototype.getBoundingClientRect;
+  Element.prototype.getBoundingClientRect = function (this: Element) {
+    const height = this.tagName === "TH" ? (metrics.header ?? 0) : 0;
+    const top = this.tagName === "TH" && metrics.stuck === false ? -500 : 0;
+    return { x: 0, y: top, top, left: 0, right: 0, width: 0, height, bottom: top + height, toJSON: () => ({}) } as DOMRect;
+  };
   return run().finally(() => {
-    for (const name of ["scrollHeight", "clientHeight", "scrollTop", "offsetHeight"]) {
+    Element.prototype.getBoundingClientRect = rect;
+    for (const name of ["scrollHeight", "clientHeight", "scrollTop"]) {
       delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
     }
   });
@@ -52,6 +59,17 @@ describe("a table inside ScrollPages", () => {
     expect(box.className).toContain(className);
   });
 
+  test("the fade mask is on the viewport only, not on the frame that also holds the scrollbar", async () => {
+    await withLayout({ scrollHeight: 1000, clientHeight: 400, scrollTop: 300, header: 40 }, async () => {
+      const box = render(list).container.querySelector<HTMLElement>("[data-slot=scroll-pages]")!;
+      await waitFor(() => expect(box.style.maskImage).not.toBe(""));
+      const frame = box.closest("[data-slot=scroll-area]")!;
+      expect(box.parentElement).toBe(frame);
+      expect(box.querySelector("[data-slot=scroll-area-scrollbar]")).toBeNull();
+      expect(frame.hasAttribute("style") && frame.style.maskImage !== "").toBe(false);
+    });
+  });
+
   test("a Table outside ScrollPages keeps its own wrapper", () => {
     const view = render(<Table><TableBody /></Table>);
     expect(view.container.querySelector("[data-slot=table-container]")!.className).toContain("overflow-x-auto");
@@ -70,6 +88,13 @@ describe("a table inside ScrollPages", () => {
       await waitFor(() => expect(box.hasAttribute("data-fade-top")).toBe(true));
       await waitFor(() => expect(box.style.maskImage).toBe(maskOf({ top: true, bottom: true }, 24, 40)));
       expect(box.hasAttribute("data-scrolled")).toBe(true);
+    });
+  });
+
+  test("a header that is not stuck at the top takes no inset: the fade starts at the top edge", async () => {
+    await withLayout({ scrollHeight: 1000, clientHeight: 400, scrollTop: 300, header: 40, stuck: false }, async () => {
+      const box = render(list).container.querySelector<HTMLElement>("[data-slot=scroll-pages]")!;
+      await waitFor(() => expect(box.style.maskImage).toBe(maskOf({ top: true, bottom: true }, 24, 0)));
     });
   });
 

@@ -115,7 +115,7 @@ const ToolView = z.object({
   plugin: str.nullable(),
   server: str.nullable().meta({ description: "For a tool of an MCP server: the server's id; null for any other tool" }),
   tokens: Count.meta({ description: "A rough count of the tokens the tool's definition (name, description, input schema) adds to every request" }),
-  groups: z.array(str).meta({ description: "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones" }),
+  groups: z.array(str).meta({ description: "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones" }),
 });
 
 const ToolDetail = ToolView.extend({

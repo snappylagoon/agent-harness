@@ -12,7 +12,7 @@ const str = z.string();
 const ToolGroupKindWire = z.enum(["derived", "custom"]);
 
 const ToolGroupView = z.object({
-  id: str.meta({ description: "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`" }),
+  id: str.meta({ description: "A custom group's id is a slug of its name; a derived one starts with `topic:` or `mcp:`" }),
   name: str,
   description: str,
   kind: ToolGroupKindWire,
@@ -28,7 +28,7 @@ export const toolGroups = methodsOf([
     method: "tool_groups.list",
     transport: "rest",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/tool-groups`, status: 200 },
-    summary: "The tool groups, derived (a plugin, an MCP server, read, write) and custom, each resolved against the tools mounted now",
+    summary: "The tool groups, derived (by what a tool is for, and one per MCP server) and custom, each resolved against the tools mounted now",
     params: z.strictObject({ session_id: Id.optional().meta({ description: "With a session: `enabled_count` is for that session's tool list; the caller needs to view it" }) }),
     result: page(ToolGroupView),
     errors: ["session_not_found"],

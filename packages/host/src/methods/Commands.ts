@@ -678,7 +678,7 @@ export type ToolListed = {
   readonly server: string | null;
   /** A rough count of the tokens its definition adds to every request. */
   readonly tokens: number;
-  /** The ids of the tool groups it belongs to: the derived ones (plugin, MCP server, access) and the custom ones, sorted. */
+  /** The ids of the tool groups it belongs to: the derived ones (topic, MCP server) and the custom ones, sorted. */
   readonly groups: readonly string[];
 };
 

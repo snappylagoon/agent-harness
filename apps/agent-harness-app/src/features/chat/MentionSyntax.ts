@@ -11,7 +11,7 @@ export type MentionScope = (typeof MentionScope)[keyof typeof MentionScope];
 
 /** The prefixes (lower case, with the colon) after each sigil and the scope each one narrows to. */
 export const SCOPE_PREFIXES: Readonly<Record<Sigil, Readonly<Record<string, MentionScope>>>> = {
-  [SLASH]: { "skill:": MentionScope.Skills, "cmd:": MentionScope.Commands, "command:": MentionScope.Commands, "commands:": MentionScope.Commands },
+  [SLASH]: { "skill:": MentionScope.Skills, "skills:": MentionScope.Skills, "cmd:": MentionScope.Commands, "command:": MentionScope.Commands, "commands:": MentionScope.Commands },
   [AT]: { "file:": MentionScope.Files, "folder:": MentionScope.Folders },
 };
 

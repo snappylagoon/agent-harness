@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 
 import { setFlag } from "@agent-harness/app/features/settings/Flags";
 import { boxKey, readBox, writeBox } from "@agent-harness/app/modules/ComposerApi";
+import { setNative } from "@agent-harness/app/native/Native";
 import { act } from "react";
 
-import { cleanup, fireEvent, releaseDom, waitFor } from "./Dom";
-import { chat } from "./ComposerUi";
+import { cleanup, fireEvent, releaseDom, waitFor, within } from "./Dom";
+import { chat, paste } from "./ComposerUi";
 
 // The composer with the CodeMirror message box (the `composerCodemirror` flag): the keys and the attachment pills with their thumbnails.
 
@@ -88,4 +89,78 @@ test("deleting a pill by hand removes its attachment", async () => {
   fireEvent.keyDown(ui.content, { key: "Backspace" });
   await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["one.png"]));
   expect(draftOf(ui.sessionId)).toBe("[Image #1] ");
+});
+
+// Every way an attachment is added puts the token of an image into the CodeMirror text at the caret; a file that is not an image stays a chip.
+
+const textFile = (name: string) => new File([name], name, { type: "text/plain" });
+const picking = (files: readonly File[]) => setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => files });
+const openAttachMenu = async (ui: Awaited<ReturnType<typeof open>>) => {
+  const trigger = ui.form.getByRole("button", { name: "Add" });
+  trigger.focus();
+  fireEvent.click(trigger);
+  const menu = await waitFor(() => within(document.body).getByRole("menu"));
+  fireEvent.click(within(menu).getByRole("menuitem", { name: /^Attachments/ }));
+  const sub = await waitFor(() => within(document.body).getAllByRole("menu").at(-1)!);
+  fireEvent.click(within(sub).getByRole("menuitem", { name: "Attach files…" }));
+};
+
+type AddPath = { readonly name: string; readonly add: (ui: Awaited<ReturnType<typeof open>>, files: File[]) => Promise<void> | void };
+const PATHS: readonly AddPath[] = [
+  { name: "drop", add: (ui, files) => ui.drop(...files) },
+  { name: "paste of files", add: (ui, files) => void paste(ui.content, "", files) },
+  { name: "the Attach files dialog of the plus menu", add: async (ui, files) => { picking(files); await openAttachMenu(ui); } },
+  {
+    name: "the /attach command",
+    add: (ui, files) => {
+      picking(files);
+      act(() => writeBox(boxKey(ui.sessionId), { draft: "/attach", files: [] }));
+      fireEvent.keyDown(ui.content, { key: "Enter" });
+    },
+  },
+];
+
+for (const path of PATHS) {
+  test(`an image from ${path.name} gets its token in the text`, async () => {
+    const restore = setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => [] });
+    try {
+      const ui = await open();
+      await path.add(ui, [image("shot.png")]);
+      await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["shot.png"]));
+      await waitFor(() => expect(draftOf(ui.sessionId)).toContain("[Image #1]"));
+      await waitFor(() => expect(ui.content.querySelectorAll(".cm-attachment-pill")).toHaveLength(1));
+    } finally {
+      restore();
+    }
+  });
+
+  test(`a text file from ${path.name} is a chip and has no token`, async () => {
+    const restore = setNative({ notify: async () => undefined, openExternal: async () => undefined, openPath: async () => false, pickFiles: async () => [] });
+    try {
+      const ui = await open();
+      await path.add(ui, [textFile("notes.txt")]);
+      await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["notes.txt"]));
+      expect(draftOf(ui.sessionId)).not.toContain("[Image");
+    } finally {
+      restore();
+    }
+  });
+}
+
+test("a pasted image goes in at the caret, in the middle of the text", async () => {
+  const ui = await open();
+  act(() => writeBox(boxKey(ui.sessionId), { draft: "ab cd", files: [] }));
+  await waitFor(() => expect(ui.content.textContent).toBe("ab cd"));
+  const view = (ui.content as unknown as { cmTile?: { view: { dispatch(spec: unknown): void } }; cmView?: { view: { dispatch(spec: unknown): void } } });
+  act(() => (view.cmTile ?? view.cmView)!.view.dispatch({ selection: { anchor: 2 } }));
+  paste(ui.content, "", [image("one.png")]);
+  await waitFor(() => expect(draftOf(ui.sessionId)).toBe("ab [Image #1] cd"));
+});
+
+test("the default textarea box has no token: the image is only a thumbnail", async () => {
+  setFlag("composerCodemirror", false);
+  const ui = await chat(false);
+  fireEvent.drop(ui.box, { dataTransfer: { files: [image("one.png")] } });
+  await waitFor(() => expect(filesOf(ui.sessionId)).toEqual(["one.png"]));
+  expect(draftOf(ui.sessionId)).toBe("");
 });

@@ -63,6 +63,8 @@ export type UsePicker = {
   readonly onChange: (event: ChangeEvent<HTMLTextAreaElement>) => void;
   /** The same for a box that is not a textarea: the new text and the caret in it. */
   readonly onText: (text: string, caret: number) => void;
+  /** Only the caret moved (no text change): a picker whose token the caret left closes. */
+  readonly onCaret: (text: string, caret: number) => void;
   /** True when the picker took the key (the box then does nothing with it). */
   readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => boolean;
   readonly onBlur: () => void;
@@ -232,6 +234,7 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
     setDraft(text);
     dispatch({ type: PickerEventType.TextChanged, draft: text, caret });
   };
+  const onCaret = (text: string, caret: number): void => dispatch({ type: PickerEventType.CaretMoved, draft: text, caret });
   const onChange = (event: ChangeEvent<HTMLTextAreaElement>): void => onText(event.target.value, event.target.selectionStart);
 
   const boxProps: Record<string, string | boolean | undefined> =
@@ -266,5 +269,5 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       </Suspense>
     );
 
-  return { boxProps, onChange, onText, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
+  return { boxProps, onChange, onText, onCaret, onKeyDown, onBlur: () => dispatch({ type: PickerEventType.BoxBlurred }), close: () => dispatch({ type: PickerEventType.Chosen }), popover, open: open !== null };
 }

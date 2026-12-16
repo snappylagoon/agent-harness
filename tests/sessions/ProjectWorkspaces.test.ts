@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { HookDispatcher } from "@agent-harness/agent";
 import { AiErrorCode, TaskFolderPhase } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
-import { runGit } from "@agent-harness/plugin-projects";
+import { normalizePath, runGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
 import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { newSessionProject } from "@agent-harness/sessions/records/index";
@@ -74,11 +74,13 @@ function held(uow: ISessionUnitOfWork, hold: Promise<void>): ISessionUnitOfWork 
 async function world(repoNames: readonly string[], options: { approvals?: ISetupApprovalStore; hold?: Promise<void>; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
+  const onGitFail = { on: false };
   // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
   const gitCalls: string[] = [];
   const runGitFake: GitRunner = (args, cwd, opts) => {
     if (args[0] === "worktree" && (args[1] === "add" || args[1] === "remove")) gitCalls.push(`${args[1]} ${cwd?.split(/[\\/]/).pop()}`);
     options.onGit?.(args);
+    if (onGitFail.on && args[0] === "worktree" && args[1] === "list") throw new Error("git exploded\nmore");
     if (failAt.repo !== null && args[0] === "worktree" && args[1] === "add" && cwd?.endsWith(failAt.repo) === true) throw new Error("boom");
     return runGit(args, cwd, opts);
   };
@@ -93,7 +95,7 @@ async function world(repoNames: readonly string[], options: { approvals?: ISetup
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
   const service = new ProjectWorkspaceService({ uow: options.hold === undefined ? uow : held(uow, options.hold), access, tenant: "default", projects, clock, hooks, approvals: options.approvals ?? null, runGit: runGitFake, platform: options.platform });
-  return { service, uow, project, seen, failAt, gitCalls, paths };
+  return { service, uow, project, seen, failAt, gitCalls, paths, onGitFail };
 }
 
 describe("create rolls back what it made", () => {
@@ -127,6 +129,29 @@ describe("create rolls back what it made", () => {
     failAt.repo = null;
     const made = await service.create(ann, project.id, { name: "t1" });
     expect(made.repos.map((repo) => repo.created)).toEqual([true, true, true]);
+  });
+});
+
+describe("listExternal", () => {
+  test("only a worktree made outside workspaces/ is listed", async () => {
+    const { service, project, paths } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t1" });
+    const outside = join(scratch(), "outside");
+    runGit(["worktree", "add", "-q", "-b", "ext", outside], paths[0]);
+    const { external, warnings } = await service.listExternal(ann, project.id);
+    expect(external).toHaveLength(1);
+    expect(external[0]).toMatchObject({ repo: "a", branch: "ext", detached: false, locked: false, prunable: false });
+    expect(normalizePath(external[0]?.path ?? "")).toBe(normalizePath(outside));
+    expect(warnings).toEqual([]);
+  });
+
+  test("a repo whose git call fails gives one warning and no rows", async () => {
+    const { service, project, onGitFail } = await world(["a"]);
+    onGitFail.on = true;
+    const { external, warnings } = await service.listExternal(ann, project.id);
+    expect(external).toEqual([]);
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toStartWith("repo a: ");
   });
 });
 

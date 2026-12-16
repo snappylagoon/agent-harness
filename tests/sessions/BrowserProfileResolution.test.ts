@@ -1,9 +1,9 @@
 import { expect, test } from "bun:test";
-import { browserRestrictionVerdict } from "@agent-harness/core";
+import { type BrowserAccessProfileMode, browserRestrictionVerdict, type BrowserRestrictionRule } from "@agent-harness/core";
 import { browserProfileNames, resolveBrowserRestriction } from "@agent-harness/sessions/BrowserProfileResolution";
 import { newBrowserProfile } from "@agent-harness/sessions/records/index";
 
-const rec = (name: string, mode: string, patterns: string[]) => newBrowserProfile({ id: name.toLowerCase(), name, mode, patterns });
+const rec = (name: string, mode: BrowserAccessProfileMode, patterns: string[]) => newBrowserProfile({ id: name.toLowerCase(), name, mode, patterns });
 const PROFILES = [rec("Deny-A", "deny_list", ["a.example"]), rec("Deny-B", "deny_list", ["b.example"]), rec("Only-A", "allow_list", ["a.example", "c.example"]), rec("Only-B", "allow_list", ["b.example", "c.example"]), rec("Nothing", "allow_list", [])];
 const lookup = (name: string) => PROFILES.find((profile) => profile.name === name) ?? null;
 const layer = (name?: string) => (name === undefined ? undefined : { agent: { browser: { profile: name } } });
@@ -34,7 +34,7 @@ test("a found name reports its 12 hex revision", () => {
   expect(resolve("Deny-A").statuses[0]).toMatchObject({ layer: "type", status: "found", revision: expect.stringMatching(/^[0-9a-f]{12}$/) });
 });
 
-test.each<[string, string, [string?, string?, string?], string | undefined]>([
+test.each<[string, string, [string?, string?, string?], BrowserRestrictionRule | undefined]>([
   ["union of denies: the agent's", "https://a.example", ["Deny-B", "Deny-A"], "deny"],
   ["union of denies: the type's", "https://b.example", ["Deny-B", "Deny-A"], "deny"],
   ["intersection of allows: in both", "https://c.example", ["Only-A", "Only-B"], undefined],

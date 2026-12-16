@@ -102,7 +102,7 @@ async function writeBrowserProfile(host: IHost, input: WriteInput): Promise<Brow
     if (taken !== null && taken.id !== id) {
       throw new SessionConflict(BrowserProfileErrorCode.NameTaken, `a browser profile named '${name}' exists`);
     }
-    return await env.uow.browserProfiles.put(newBrowserProfile({ id, name, description, mode: input.mode, patterns: parsed.patterns }));
+    return await env.uow.browserProfiles.put(newBrowserProfile({ id, name, description, mode: input.mode as BrowserAccessProfileMode, patterns: parsed.patterns }));
   });
 }
 

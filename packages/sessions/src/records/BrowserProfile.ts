@@ -1,4 +1,4 @@
-import { newId } from "@agent-harness/core";
+import { BrowserAccessProfileMode, newId } from "@agent-harness/core";
 import type { Init } from "./Init";
 
 /**
@@ -11,8 +11,8 @@ export type BrowserProfileRecord = {
   /** Unique, compared as written. */
   name: string;
   description: string;
-  /** `BrowserAccessProfileMode` of core: `allow_list` or `deny_list`. */
-  mode: string;
+  /** `allow_list` or `deny_list`. */
+  mode: BrowserAccessProfileMode;
   /** Cleaned by the protocol's `parseBrowserProfilePatterns`: lowercase hosts, or `*.` plus a host. */
   patterns: readonly string[];
   createdAt: Date | null;
@@ -20,5 +20,5 @@ export type BrowserProfileRecord = {
 };
 
 export function newBrowserProfile(init: Init<BrowserProfileRecord, "id" | "name">): BrowserProfileRecord {
-  return { description: "", mode: "deny_list", patterns: [], createdAt: null, updatedAt: null, ...init, id: init.id ?? newId() };
+  return { description: "", mode: BrowserAccessProfileMode.DenyList, patterns: [], createdAt: null, updatedAt: null, ...init, id: init.id ?? newId() };
 }

@@ -1,4 +1,4 @@
-import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, Undo2Icon, WorkflowIcon } from "lucide-react";
+import { ArchiveIcon, CheckCheckIcon, CodeIcon, CopyIcon, ExternalLinkIcon, KanbanIcon, PencilIcon, SettingsIcon, SquareIcon, SquareSplitHorizontalIcon, Trash2Icon, RobotArmIcon, Undo2Icon } from "lucide-react";
 import type { HTMLAttributes, MouseEvent, ReactNode } from "react";
 import { Fragment, useState } from "react";
 
@@ -15,7 +15,7 @@ type View = { readonly label: string; readonly Icon: typeof SquareIcon; readonly
 export const ROW_ACTION_VIEW: Record<RowAction, View> = {
   [RowAction.Open]: { label: "Open", Icon: ExternalLinkIcon },
   [RowAction.OpenSplit]: { label: "Open in split", Icon: SquareSplitHorizontalIcon },
-  [RowAction.OpenParent]: { label: "Open orchestrator", Icon: WorkflowIcon },
+  [RowAction.OpenParent]: { label: "Open orchestrator", Icon: RobotArmIcon },
   [RowAction.OpenTasks]: { label: "Open tasks", Icon: KanbanIcon },
   [RowAction.Rename]: { label: "Rename", Icon: PencilIcon },
   [RowAction.Settings]: { label: "Settings", Icon: SettingsIcon },

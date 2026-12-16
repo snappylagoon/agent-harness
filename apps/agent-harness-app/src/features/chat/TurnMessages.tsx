@@ -19,7 +19,11 @@ import type { BashView } from "./Adapter";
 import { stepsHint } from "../settings/TypeSettings";
 import { Slot, SlotEntry, useSlot } from "../../slots/Slot";
 import { UiSlot } from "../../slots/Slots";
-import { delegationsOf, GroupKind } from "../subagents/Rows";
+import { agentLabel, delegationsOf, GroupKind, RowState, rowStateOf } from "../subagents/Rows";
+import { markOf, taskOf } from "../subagents/States";
+import { useDelegatesOfRoot } from "../subagents/useDelegates";
+import { taskLine } from "../sidebar/Agents";
+import { AgentAvatar } from "./AgentAvatar";
 import { entriesOfDelegations, entriesOfResults, SubAgentGroup } from "./SubAgentRows";
 import { QUESTION_TOOL } from "./ComposerContextMenuAsk";
 import { openedTerminal } from "../terminal/OpenedTerminal";
@@ -144,6 +148,31 @@ function blockMeta(block: AgentBlock): string[] {
   return [block.ending, block.job === null ? null : `job ${block.job}`, block.session === null ? null : `session ${block.session}`].filter((part): part is string => part !== null);
 }
 
+const PLAIN_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from a sub-agent", [AgentBlockKind.Result]: "Sub-agent result" };
+const NAMED_LABEL: Readonly<Record<AgentBlockKind, string>> = { [AgentBlockKind.Question]: "Question from", [AgentBlockKind.Result]: "Result from" };
+
+/** A block of an unknown sender (no session, or no chat to look it up in) or whose delegate is not listed: the generic robot and the plain label. */
+function PlainBlockBubble({ block }: { readonly block: AgentBlock }): ReactNode {
+  return <BlockBubble icon={agentIconOf(null)} label={PLAIN_LABEL[block.kind]} text={block.text} meta={blockMeta(block)} />;
+}
+
+/** The block of a sub-agent: its avatar (type and state) and its name in the label, read from the delegates of the chat tree by the block's session. */
+function NamedBlockBubble({ block, sessionId, session }: { readonly block: AgentBlock; readonly sessionId: string; readonly session: string }): ReactNode {
+  const delegates = useDelegatesOfRoot(sessionId).query.data ?? [];
+  const item = delegates.find((one) => one.id === session);
+  if (item === undefined) {
+    return <PlainBlockBubble block={block} />;
+  }
+  const mark = markOf({ state: item.agentState, cause: item.agentStateCause });
+  const task = item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
+  const label = [`${NAMED_LABEL[block.kind]} ${agentLabel(item.agentRef)}`, task].filter((part) => part !== "").join(" · ");
+  return <BlockBubble icon={agentIconOf(item.agentRef)} lead={<AgentAvatar agentRef={item.agentRef} mark={mark} failed={rowStateOf(mark) === RowState.Failed} />} label={label} text={block.text} meta={blockMeta(block)} />;
+}
+
+function AgentBlockBubble({ block, sessionId }: { readonly block: AgentBlock; readonly sessionId: string | undefined }): ReactNode {
+  return sessionId === undefined || sessionId === "" || block.session === null ? <PlainBlockBubble block={block} /> : <NamedBlockBubble block={block} sessionId={sessionId} session={block.session} />;
+}
+
 export type TurnMessagesProps = {
   readonly view: TurnView;
   /** Replaces the person's bubble (the edit form). */
@@ -187,7 +216,7 @@ export function TurnMessages({ view, userContent, children, footer, userFooter, 
             {agent.block === null ? null : (
               <MessageRow align="start">
                 <MessageContent>
-                  <BlockBubble icon={agentIconOf(null)} label={agent.block.kind === AgentBlockKind.Question ? "Question from a sub-agent" : "Sub-agent result"} text={agent.block.text} meta={blockMeta(agent.block)} />
+                  <AgentBlockBubble block={agent.block} sessionId={sessionId} />
                 </MessageContent>
               </MessageRow>
             )}

@@ -1,19 +1,19 @@
-import { PanelLeftIcon, PanelLeftOpenIcon, PanelRightIcon, PanelRightOpenIcon } from "lucide-react";
-
-// The icon of a sidebar toggle is derived from the sidebar's open state: closed, the panel icon whose chevron points the way the sidebar will open; open, the
-// plain panel icon with no chevron.
+// The icon of a sidebar toggle: a square with ONE inner bar on the side of its sidebar, nearly the height of the square. Closed, the bar is a thin line; open, it widens
+// to both sides into a thick solid bar of the same colour and height, as if the sidebar filled its side. The motion stops under reduced motion.
 
 export const SidebarSide = { Left: "left", Right: "right" } as const;
 export type SidebarSide = (typeof SidebarSide)[keyof typeof SidebarSide];
 
-const ICONS = {
-  [SidebarSide.Left]: { open: PanelLeftIcon, closed: PanelLeftOpenIcon },
-  [SidebarSide.Right]: { open: PanelRightIcon, closed: PanelRightOpenIcon },
-} as const;
+/** The x of the bar's left edge, so that it is centred 7.5 from its side of the square. */
+const BAR_X = { [SidebarSide.Left]: 6.5, [SidebarSide.Right]: 15.5 } as const;
 
 export function SidebarToggleIcon({ side, open }: { readonly side: SidebarSide; readonly open: boolean }) {
-  const Icon = ICONS[side][open ? "open" : "closed"];
-  return <Icon />;
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" data-slot="sidebar-toggle-icon" data-open={open}>
+      <rect x="3" y="3" width="18" height="18" rx="2" />
+      <rect x={BAR_X[side]} y="6" width="2" height="12" rx="1" fill="currentColor" stroke="none" className={`[transform-box:fill-box] origin-center transition-transform duration-200 ease-out motion-reduce:transition-none ${open ? "scale-x-[2.5]" : ""}`} />
+    </svg>
+  );
 }
 
 /** The width motion of a sidebar, the tokens of the left one (`--sidebar-*-duration` and `-ease` in theme/tokens.css); none under reduced motion. */

@@ -59,6 +59,32 @@ export function chatTests(): void {
     });
   });
 
+  describe("a sub-agent's block names its sender", () => {
+    const delegate = { id: "s1", agentRef: "explorer", agentState: "working", agentStateCause: null, title: "Find the file", task: "Find the file", parentSessionId: "root" };
+    const stub = {
+      sessions: {
+        get: async () => ({ session: { parentSessionId: null } }),
+        project: { get: async () => ({ project: null }) },
+        delegates: async () => ({ items: [delegate] }),
+      },
+    };
+    test.each([
+      ["delegate_question", "Which file?", "Question from Explorer"],
+      ["delegate_result", "It is a.ts", "Result from Explorer"],
+    ])("a %s block shows the avatar and the name of its session's agent", async (tag, body, label) => {
+      const view = viewOfLive(emptyLiveTurn(`<${tag} session="s1">\n${body}\n</${tag}>`, "t1"), "t1");
+      const ui = render(
+        <ClientProvider value={{ client: stub as never, mode: "browser", label: "stub" }}>
+          <QueryClientProvider client={createQueryClient()}>
+            <TurnMessages view={view} sessionId="root" />
+          </QueryClientProvider>
+        </ClientProvider>,
+      );
+      await waitFor(() => expect(ui.container.querySelector("[data-slot=agent-message-header] [data-slot=subagent-avatar]")).not.toBeNull());
+      expect(ui.container.querySelector("[data-slot=agent-message-header]")!.textContent).toContain(label);
+    });
+  });
+
   describe("a delegate's result", () => {
     const reported = (root: HTMLElement) => root.querySelector("[data-slot=subagent-row][data-merged]") as HTMLElement | null;
 

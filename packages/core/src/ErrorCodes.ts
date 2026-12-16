@@ -170,6 +170,8 @@ export const AiErrorCode = {
   WorktreeHookRefused: "worktree_hook_refused",
   /** A session that is not closed works in the task folder: never overridden by `force`. */
   WorktreeInUse: "worktree_in_use",
+  /** The session is bound to a task folder whose folder is gone. Data: `project` and `name`. Recreate the folder or unbind the session. */
+  TaskFolderMissing: "task_folder_missing",
   /** No task folder with this name in the project. */
   WorktreeNotFound: "worktree_not_found",
   /** A branch of the task folder has commits no default branch or remote has: remove it with `force`. */

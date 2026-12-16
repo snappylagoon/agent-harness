@@ -17,7 +17,7 @@ import { turnUnitOf } from "@agent-harness/sessions";
 import type { IAiToolRuntime } from "@agent-harness/agent";
 
 /**
- * What a plugins file says to mount the search tools (`memory_search`, `memory_read`, `session` with ops `search` and `read`):
+ * What a plugins file says to mount the search tools (`memory` and `session`, each with ops `search` and `read`):
  * the facts of one tenant, as far as `scope` lets the agent see them, and the turns of that tenant's sessions the caller may
  * view. The person a call is for is the caller of the tool call (the session's owner); a call only narrows what `scope` and the
  * deployment's access policy reach, never widens it, and the store filters by tenant, owner and visibility itself.
@@ -46,13 +46,13 @@ export const MemoryToolOptionsSchema = z.strictObject({
       teamRefs: z.array(z.string()).nullable().optional(),
     })
     .default(() => ({})),
-  /** The least relevance (0 to 1) a fact needs to come back from `memory_search` when the call names none; left out: 0.4 for words, and with an embedding the floor measured for that model (0.12 to 0.42, `search/RelevanceFloors.ts`). */
+  /** The least relevance (0 to 1) a fact needs to come back from `memory` (op `search`) when the call names none; left out: 0.4 for words, and with an embedding the floor measured for that model (0.12 to 0.42, `search/RelevanceFloors.ts`). */
   minRelevance: z.number().min(0).max(1).optional(),
   /** How long one search may take, in seconds (2 by default). */
   searchTimeoutSeconds: z.number().gt(0).max(60).optional(),
   /** How long a tool waits for its answer, in seconds (10 by default). */
   timeoutSeconds: z.number().gt(0).optional(),
-  /** Put before each tool's registry id (`memory_search` ...). */
+  /** Put before each tool's registry id (`memory` (op `search`) ...). */
   prefix: z.string().optional(),
 });
 export type MemoryToolOptions = z.input<typeof MemoryToolOptionsSchema>;
@@ -71,7 +71,7 @@ function storageOf(ctx: Context): IStorageSeam {
 }
 
 /**
- * Plugin `tools-memory`: the four search tools, registered once. It reads the storage seam as it is at each call (a swapped
+ * Plugin `tools-memory`: the search tools, registered once. It reads the storage seam as it is at each call (a swapped
  * store is followed), the model client from the registries as they are at each call, and logs the embedding mode it was given.
  */
 export default definePlugin<MemoryToolOptions>({

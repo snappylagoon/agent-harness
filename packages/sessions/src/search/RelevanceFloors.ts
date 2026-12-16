@@ -2,7 +2,7 @@
  * The default relevance floor of a meaning search, by embedding model. Cosine scores are not comparable across models: the
  * same right fact scored 0.19 on Titan v2, 0.39 on Cohere v3 and 0.53 on nomic, so one number drops the right answer on one
  * model and returns noise on another. Each constant below sits above the unrelated facts seen on that model and below the
- * right ones, from the two live checks (docs/specs/reports/LIVE_SEARCH_CHECK.md, docs/specs/reports/LIVE_BEDROCK_CHECK.md, `memory_search` rows).
+ * right ones, from the two live checks (docs/specs/reports/LIVE_SEARCH_CHECK.md, docs/specs/reports/LIVE_BEDROCK_CHECK.md, `memory` (op `search`) rows).
  *
  * A caller's `min_relevance`, or the plugin's `minRelevance`, always replaces the table. The model catalogue (M3) will carry
  * a floor per model; until then this table is the one place that knows them.

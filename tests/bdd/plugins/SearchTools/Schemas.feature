@@ -5,18 +5,17 @@ Feature: The search tools show only the search modes the host's embedding allows
 
   Scenario: with no embedding the schemas list keyword, grep and glob
     Given the host embeds with nothing
-    Then the tool "memory_search" of tenant "acme" lists the modes "keyword, grep, glob"
+    Then the tool "memory" of tenant "acme" lists the modes "keyword, grep, glob"
     And the tool "session" of tenant "acme" lists the modes "keyword, grep, glob"
 
   Scenario: with an embedding model the schemas list all five modes
     Given the host embeds with "fake:embed"
-    Then the tool "memory_search" of tenant "acme" lists the modes "hybrid, semantic, keyword, grep, glob"
+    Then the tool "memory" of tenant "acme" lists the modes "hybrid, semantic, keyword, grep, glob"
     And the tool "session" of tenant "acme" lists the modes "hybrid, semantic, keyword, grep, glob"
 
   Scenario: the arguments of each tool are its own and none names a tenant or a caller
     Given the host embeds with nothing
-    Then the tool "memory_search" of tenant "acme" has the arguments "mode, query, pattern, glob, kinds, since, limit, agent_refs, session_types, owner_ids, session_ids, tags, tags_mode, min_relevance"
-    And the tool "memory_read" of tenant "acme" has the arguments "id"
+    Then the tool "memory" of tenant "acme" has the arguments "op, id, mode, query, pattern, glob, kinds, since, limit, agent_refs, session_types, owner_ids, session_ids, tags, tags_mode, min_relevance"
     And the tool "session" of tenant "acme" has the arguments "op, mode, query, pattern, glob, sources, edge, session_types, labels, since, until, timeline, exclude_session_ids, limit, session_id, scopes, file_id, from_unit, to_unit, from_position, to_position, turn_ids, max_chars, cursor"
     And no tool of tenant "acme" has an argument for a tenant or a caller
 
@@ -29,7 +28,7 @@ Feature: The search tools show only the search modes the host's embedding allows
       """
     Then the call failed with "mode_unavailable"
     And the failure says "keyword, grep, glob"
-    When "ann" of tenant "acme" calls "memory_search" with
+    When "ann" of tenant "acme" calls "memory" with
       """
       { "mode": "hybrid", "query": "deploys" }
       """

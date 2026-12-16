@@ -101,29 +101,29 @@ Feature: Tenant and owner isolation holds through the tools after the whole path
     Then the result at "hits" has 1 items
 
   Scenario: facts are the tenant's too: found by every mode in one tenant only, and a guessed fact id of the other is not found
-    When "ann" of tenant "other-$TENANT" calls "memory_search" with
+    When "ann" of tenant "other-$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """
     Then the result at "facts" has 1 items
     And the id of the fact 1 of the result is kept as "bfact"
-    When "ann" of tenant "$TENANT" calls "memory_read" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
-      { "id": "$kept_bfact" }
+      { "op": "read", "id": "$kept_bfact" }
       """
     Then the call failed with "memory_not_found"
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "semantic", "query": "$twin_deploys $twin_blue $twin_pipeline" }
       """
     Then the result at "facts" has 1 items
     And the result text does not contain "$kept_bfact"
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "glob", "glob": "memory/facts/$kept_bfact" }
       """
     Then the result at "facts" has 0 items
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "grep", "pattern": "blue pipeline" }
       """
@@ -158,7 +158,7 @@ Feature: Tenant and owner isolation holds through the tools after the whole path
       { "op": "read", "session_id": "$sid_a1", "scopes": ["turn_edges"] }
       """
     Then the call failed with "session_not_found"
-    When "bob" of tenant "$TENANT" calls "memory_search" with
+    When "bob" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "semantic", "query": "$twin_blue $twin_pipeline" }
       """
@@ -230,7 +230,7 @@ Feature: Tenant and owner isolation holds through the tools after the whole path
       { "mode": "glob", "glob": "sessions/*/turns/*/*" }
       """
     Then the result at "hits" has 0 items
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "semantic", "query": "$twin_deploys $twin_blue $twin_pipeline" }
       """
@@ -240,7 +240,7 @@ Feature: Tenant and owner isolation holds through the tools after the whole path
       { "mode": "semantic", "query": "$twin_blue $twin_pipeline" }
       """
     Then the hit 1 of the result is of the session "b1" at position 1
-    When "ann" of tenant "other-$TENANT" calls "memory_search" with
+    When "ann" of tenant "other-$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "blue pipeline" }
       """

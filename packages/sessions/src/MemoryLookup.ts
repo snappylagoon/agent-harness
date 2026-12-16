@@ -18,10 +18,10 @@ import type { LookUpSessionMemoryInput } from "./services/SessionMemory";
 import { createSessionEnv } from "./services/Support";
 
 /**
- * The session side's answer to a turn's `memory_search` (specs/session-memory-search, A8): one function, for both paths.
+ * The session side's answer to a turn's `memory` (op `search`) (specs/session-memory-search, A8): one function, for both paths.
  *
  *     const lookup = memoryLookup(uow, session, spec.memoryAccess, host, { guard: journal.reading });
- *     new MemorySearchTool(lookup);              // in process (`SpecAgentSource`): the tool calls it directly
+ *     new MemoryTool(lookup);              // in process (`SpecAgentSource`): the tool calls it directly
  *     new RemoteAgent(..., { lookup });          // on a runtime: `RemoteAgent` calls it for each `turn.lookup`
  *
  * The rule is agent-kit's (`lookUpSessionMemory`): the session's tenant, its owner as the audience (never privileged), the
@@ -135,7 +135,7 @@ export function searchModeOf(asked: { mode: string | null; query: string | null;
 }
 
 /**
- * The lookup a turn of `session` answers its `memory_search` with: `{ facts: [...], semantic: boolean }`, or the call's
+ * The lookup a turn of `session` answers its `memory` (op `search`) with: `{ facts: [...], semantic: boolean }`, or the call's
  * error. `guard` (the journal's `reading`) runs it in turn with the turn's own writes.
  */
 export function memoryLookup(
@@ -158,7 +158,7 @@ export function memoryLookup(
 export type LookupUnit = { readonly uow: ISessionUnitOfWork; release(): Promise<void> };
 
 /**
- * The lookup of a deployment with no session to read it from (the registry's `memory_search`, configured in a plugins file):
+ * The lookup of a deployment with no session to read it from (the registry's `memory` (op `search`), configured in a plugins file):
  * `tenant` and `access` are the deployment's, and the person a search is for is the caller of the tool call, never anything
  * the model said. `open` gives the unit of work a search reads in, and `release` ends it (a store that gives a unit a
  * connection of its own needs it back; one that shares a unit leaves it be).

@@ -1,4 +1,4 @@
-Feature: memory_search has a relevance floor, and says what it left out
+Feature: memory (op search) has a relevance floor, and says what it left out
   Found live (docs/specs/reports/LIVE_SEARCH_CHECK.md, 1): unrelated facts came back at 0.32 to 0.40, and a query of common words matched a fact on one
   of them ("the database ran out of connections under load" found "Cap the batch concurrency ... under load" at 0.167). The words and
   meaning modes now drop a fact below `min_relevance` (default 0.4 for words, 0.42 with meaning, or the plugin's `minRelevance`), stop
@@ -29,7 +29,7 @@ Feature: memory_search has a relevance floor, and says what it left out
     And the session "s2" is told "How does the customer pay?"
 
   Scenario: a fact that shares one of three distinctive words with the query is left out, and the notice says so
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "the database ran out of connections under load" }
       """
@@ -37,7 +37,7 @@ Feature: memory_search has a relevance floor, and says what it left out
     And the result text contains "below the relevance floor 0.4"
 
   Scenario: the same query with a lower min_relevance finds it
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "the database ran out of connections under load", "min_relevance": 0.1 }
       """
@@ -45,7 +45,7 @@ Feature: memory_search has a relevance floor, and says what it left out
     And the fact 1 of the result says "Cap the batch concurrency at four workers under load for the nightly job"
 
   Scenario: a query of stop words and short words matches nothing, and says why
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "what is the of it" }
       """
@@ -53,7 +53,7 @@ Feature: memory_search has a relevance floor, and says what it left out
     And the result text contains "no distinctive words"
 
   Scenario: a query with most of its words in the fact is found, with no notice
-    When "ann" of tenant "$TENANT" calls "memory_search" with
+    When "ann" of tenant "$TENANT" calls "memory" with
       """
       { "mode": "keyword", "query": "customer invoices wire transfer" }
       """

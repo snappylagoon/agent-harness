@@ -1342,7 +1342,7 @@ Built S1 persists requests and verified lifecycle facts. Creating work returns `
 
 ### 4.29 Tool groups
 
-A group is a name, a description and members (tool names or shell patterns over tool names), resolved against the tools mounted now (docs/TOOL_GROUPS.md). The host derives groups from the registry (one per plugin `plugin:<id>`, one per MCP server `mcp:<server>`, `access:read` and `access:write`); a person's are custom, host-wide rows of `tool_groups`.
+A group is a name, a description and members (tool names or shell patterns over tool names), resolved against the tools mounted now (docs/TOOL_GROUPS.md). The host derives groups from the registry (one per topic a tool is for `topic:<topic>`, one per MCP server `mcp:<server>`; access is no group); a person's are custom, host-wide rows of `tool_groups`.
 
 | Method | Transport | REST | Host | Status | Access |
 |---|---|---|---|---|---|

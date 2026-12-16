@@ -1,6 +1,6 @@
 # Tool groups
 
-A **tool group** is a name, a description and a list of **members**. A member is a tool name or a shell pattern over tool names (`browser_*`, `docs___*`; the same `fnmatch` the permission rules use: `*`, `?`, `[seq]`, case-sensitive). Members are resolved against the tools mounted **now**, on every read, and never copied: a pattern keeps matching tools that appear later, such as those of a newly connected MCP server. A tool may be in any number of groups.
+A **tool group** is a name, a description and a list of **members**. A member is a tool name or a shell pattern over tool names (`browser_*`, `docs___*`; the same `fnmatch` the permission rules use: `*`, `?`, `[seq]`, case-sensitive). Members are resolved against the tools mounted **now**, on every read, and never copied: a pattern keeps matching tools that appear later, such as those of a newly connected MCP server. A tool may be in any number of groups: one derived and any number of custom ones.
 
 This page says what is built: the groups, their storage, the three host methods, the CLI, the Tools tab and the references of a skill to tools and MCP servers.
 
@@ -8,10 +8,32 @@ This page says what is built: the groups, their storage, the three host methods,
 
 | Kind | Made by | Members | Editable |
 |---|---|---|---|
-| `derived` | the host, from the registry | one group per plugin (`plugin:<id>`), one per MCP server (`mcp:<server>`), and `access:read` and `access:write` | no |
+| `derived` | the host, from the registry | one group per topic a tool is for (`topic:<topic>`), and one per MCP server (`mcp:<server>`, named after the server) | no |
 | `custom` | a person | their own names and patterns | yes: create, replace (a rename keeps the id), delete |
 
-A derived group has no row anywhere: it is built from `tool.plugin`, `tool.server` and `tool.access` on every call, and a group with no tool is left out. A tool of an MCP server is in its plugin's group and in `mcp:<server>` too. The ids of derived groups start with `plugin:`, `mcp:` or `access:`; a custom id is the slug of its name (lower case, other characters made one `-`), so the two cannot clash, and the host refuses to write or delete a derived id (`tool_group_derived`). The words (kinds, prefixes, `access:read` and `access:write`, the slug and the error codes) are in `packages/core/src/ToolGroups.ts`.
+A derived group has no row anywhere: it is built from the tools' names and `tool.server` on every call, and a group with no tool is left out. A tool is in **one** derived group: the group of its MCP server when it has one (`docs___search` is in `mcp:docs`), else the topic its name has in the table below. Access (read or write) is no group: it is the `access` of each tool and stays the separate All, Read, Write filter of the Tools tab. The plugin that registered a tool is no group either (`tools.list` still says it in `plugin`). The ids of derived groups start with `topic:` or `mcp:`; a custom id is the slug of its name (lower case, other characters made one `-`), so the two cannot clash, and the host refuses to write or delete a derived id (`tool_group_derived`). The words (kinds, prefixes, topics and their table, the slug and the error codes) are in `packages/core/src/ToolGroups.ts`: `TOOL_TOPICS` is the one home of the mapping and `toolTopicOf(name)` its one function (an exact name first, then a prefix such as `browser_`, so a tool added to a family needs no row).
+
+| Group (`topic:<id>`) | Tools |
+|---|---|
+| Files (`files`) | `list_files`, `read_file`, `write_file`, `edit_file`, `move_file`, `grep`, `glob`, `file_list`, `file_read` |
+| Shell (`shell`) | `bash`, `log_read`, `process_start`, `process_stop`, `process_list`, `process_status`, `terminal_open`, `terminal_list`, `terminal_read`, `terminal_send`, `terminal_wait`, `terminal_run` |
+| Candidates (`candidates`) | `candidate_start`, `candidate_stop`, `candidate_status`, `candidate_logs`, `candidate_call`, `candidate_view` |
+| Browser (`browser`) | `browser_*` (open, navigate, snapshot, click, type, screenshot, capture_get, close), `http_get` |
+| Skills (`skills`) | `skills`, `skill_create` |
+| Agents (`agents`) | `send_message`, `delegate_output`, `ask_parent` |
+| Sessions (`sessions`) | `session_search`, `session_read` |
+| Memory (`memory`) | `memory_search`, `memory_read` |
+| Issues (`issues`) | `issue_create`, `issue_update`, `issue_list`, `issue_comment` |
+| Models (`models`) | `model_catalogue`, `model_edit`, `model_test` |
+| Prompts (`prompts`) | `prompt_get`, `prompt_edit` |
+| UI plugins (`ui-plugins`) | `ui_plugin_*` (scaffold, docs, validate, install, list, disable, restore, preview) |
+| MCP setup (`mcp-setup`) | `mcp_install` |
+| Automation (`automation`) | `automation_script_create`, `automation_script_update`, `automation_script_get`, `automation_script_list` |
+| Questions (`questions`) | `ask_user_question` |
+| Utilities (`utilities`) | `current_time` |
+| Other (`other`) | a tool no row names (a plugin of the deployment's own, such as the tool of a sub-agent). A safety net: `tests/host/ToolTopics.test.ts` fails when a tool the product registers lands here |
+
+The groups are listed in this order, then one per MCP server by name. Adding a tool: add its name (or prefix) to its row; the test names every registered tool.
 
 Custom groups are **host-wide**: every person and project of the host sees the same ones. A name is unique (`tool_group_name_taken`).
 
@@ -44,7 +66,7 @@ Errors: `tool_group_not_found` (404), `tool_group_name_taken` (409), `tool_group
 
 A `put` or a `delete` that removed a row appends `tool_groups.changed` (`data`: `{ group_id }`) in the same transaction as the write (`packages/storage/src/orm/mikro/repositories/ToolGroups.ts`), so a rollback publishes nothing. The event has no session, so it carries no tenant; it is listed in the host-wide metadata types of `packages/host/src/methods/Events.ts` and reaches every caller. A client that shows tools or groups refreshes both on it.
 
-`tools.list` and `tools.get` give each tool `groups`: the ids of the groups it belongs to, the derived ones and the custom ones, sorted and unique (`groupIdsByTool` in `packages/host/src/methods/ToolGroupResolve.ts`, which also holds the pure `deriveToolGroups` and `resolveGroupMembers`).
+`tools.list` and `tools.get` give each tool `groups`: the ids of the groups it belongs to, its one derived group and the custom ones, sorted and unique (`groupIdsByTool` in `packages/host/src/methods/ToolGroupResolve.ts`, which also holds the pure `deriveToolGroups` and `resolveGroupMembers`).
 
 ## CLI
 

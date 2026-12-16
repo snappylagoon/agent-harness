@@ -7,7 +7,7 @@ const YES = flag("yes", "boolean", "Do not ask", { short: "y" });
 
 const ls: Command = {
   path: ["tool-groups", "ls"],
-  summary: "The tool groups (derived from the registry, and your own) with how many tools each resolves to now",
+  summary: "The tool groups (derived: by what a tool is for and one per MCP server; and your own) with how many tools each resolves to now",
   usage: "",
   min: 0,
   max: 0,

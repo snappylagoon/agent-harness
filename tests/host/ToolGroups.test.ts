@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { ToolGroupAccessId, ToolGroupErrorCode, toolGroupSlug } from "@agent-harness/core";
+import { ToolGroupErrorCode, toolGroupSlug } from "@agent-harness/core";
 import type { IHost } from "@agent-harness/host";
 import { deleteToolGroup, deriveToolGroups, listToolGroups, putToolGroup, resolveGroupMembers, resolveToolGroup } from "@agent-harness/host/methods/ToolGroups";
 import type { GroupedTool } from "@agent-harness/host/methods/ToolGroups";
@@ -38,19 +38,27 @@ describe("the derived groups", () => {
   const membersOf = (id: string) => groups.find((group) => group.id === id)?.members;
 
   test.each([
-    ["plugin:builtin", ["bash", "read_file"]],
-    ["plugin:browser", ["browser_open", "browser_read"]],
+    ["topic:shell", ["bash"]],
+    ["topic:files", ["read_file"]],
+    ["topic:browser", ["browser_open", "browser_read"]],
     ["mcp:docs", ["docs___search", "docs___edit"]],
     ["mcp:tickets", ["tickets___list"]],
-    [ToolGroupAccessId.Read, ["read_file", "browser_read", "docs___search", "tickets___list"]],
-    [ToolGroupAccessId.Write, ["bash", "browser_open", "docs___edit"]],
   ])("%s holds its tools", (id, members) => {
     expect(membersOf(id)).toEqual(members);
   });
 
-  test("a tool of an MCP server is in its plugin's group and its server's, and every id has a derived prefix", () => {
-    expect(membersOf("plugin:mcp-servers")).toContain("docs___edit");
-    expect(groups.every((group) => /^(plugin|mcp|access):/.test(group.id))).toBe(true);
+  test("a tool of an MCP server is in its server's group only, and access or plugin make no group", () => {
+    expect(groups.filter((group) => group.members.includes("docs___edit")).map((group) => group.id)).toEqual(["mcp:docs"]);
+    expect(groups.every((group) => /^(topic|mcp):/.test(group.id))).toBe(true);
+  });
+
+  test("the topics come in the table's order, then the servers by name", () => {
+    expect(groups.map((group) => group.id)).toEqual(["topic:files", "topic:shell", "topic:browser", "mcp:docs", "mcp:tickets"]);
+  });
+
+  test("a tool the table does not know is in Other, so it is never ungrouped", () => {
+    const withOwn = deriveToolGroups([...(TOOLS as readonly GroupedTool[]), { name: "my_own_tool", access: "read", plugin: "mine", server: null }]);
+    expect(withOwn.find((group) => group.id === "topic:other")?.members).toEqual(["my_own_tool"]);
   });
 });
 
@@ -114,6 +122,6 @@ describe("the methods", () => {
     await uow.toolGroups.put(newToolGroup({ id: "g", name: "G" }));
     expect(await deleteToolGroup(host, "g")).toEqual({ removed: true });
     expect(await code(deleteToolGroup(host, "g"))).toBe(ToolGroupErrorCode.NotFound);
-    expect(await code(deleteToolGroup(host, "access:read"))).toBe(ToolGroupErrorCode.Derived);
+    expect(await code(deleteToolGroup(host, "topic:files"))).toBe(ToolGroupErrorCode.Derived);
   });
 });

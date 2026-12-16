@@ -15,6 +15,9 @@ export { BROWSER_SKILL, BROWSER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./BrowserTo
 export { SkillReferenceSource, SkillReferenceStatus } from "./SkillReferences";
 export { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, ToolTopic, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "./ToolGroups";
 export type { ToolTopicRow } from "./ToolGroups";
+export { BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileRevision, browserProfileSlug } from "./BrowserProfiles";
+export type { BrowserProfileContent } from "./BrowserProfiles";
+export { BROWSER_PROFILE_LIMITS } from "@agent-harness/protocol/BrowserAutomation";
 export { AUTOMATION_DOCUMENT_KIND, AUTOMATION_SOURCE_MAX_BYTES, AutomationScriptState } from "@agent-harness/protocol";
 export { AUTOMATION_CEILINGS, AutomationTarget, AutomationArtifactKind, ExecutorRefusalReason, automationOrigin, automationPolicyValid } from "@agent-harness/protocol/AutomationExecution";
 export type { AutomationLimits, AutomationCapturePolicy, AutomationExecutionPolicy, ExecutorRequest, ExecutorIdentity, ExecutorResult, ExecutorHandle, ExecutorResources, ExecutorArtifactCandidate, ManagedExecutor, StopReceipt, StopReason, AssertionRecord } from "@agent-harness/protocol/AutomationExecution";

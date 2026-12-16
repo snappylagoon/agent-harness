@@ -115,7 +115,7 @@ export function EntityPicker(props: EntityPickerProps) {
       {chips}
       {single}
       {clearLabel !== undefined && !multiple && values.length > 0 && !disabled ? (
-        <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => props.multiple !== true && props.onChange("")}>
+        <Button type="button" variant="link" size="xs" className="h-auto w-fit p-0" onClick={() => props.onChange("")}>
           {clearLabel}
         </Button>
       ) : null}

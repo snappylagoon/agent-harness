@@ -5,7 +5,7 @@ import { Scope } from "../Scopes";
 import { HARNESS_PREFIX } from "../wire/Prefixes";
 import { page } from "../wire/Pagination";
 import { Id, Timestamp } from "../wire/Primitives";
-import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, SharedFolder, Workspace, WorkspaceCreated } from "../wire/Views";
+import { Project, ProjectDetail, ProjectKind, ProjectPerson, ProjectRepo, ProjectRole, ProjectSummary, Session, SharedFolder, Workspace, WorkspaceCreated, WorkspaceStatus } from "../wire/Views";
 
 const str = z.string();
 const projectId = Id.meta({ description: "The project's id or its slug" });
@@ -267,6 +267,23 @@ export const projects = methodsOf([
     params: z.strictObject({ project_id: projectId }),
     result: page(Workspace),
     errors: ["project_not_found"],
+    scope: Scope.ProjectsRead,
+    host: "NEW",
+    hostStatus: "NEW",
+    idempotent: true,
+  }),
+  defineMethod({
+    method: "projects.workspaces.status",
+    transport: "rest",
+    rest: { verb: "GET", route: `${HARNESS_PREFIX}/projects/{project_id}/workspaces/status`, status: 200 },
+    summary: "The git state of the task folders of a project (branch, head, dirty count, ahead and behind the base), from the host's watched snapshot; a change is announced by `task_folder.changed`",
+    params: z.strictObject({
+      project_id: projectId,
+      name: workspaceName.optional().meta({ description: "One task folder; default all of them" }),
+      refresh: z.boolean().optional().meta({ description: "Read git now and announce a change (the app sends it when its window gets focus); default: answer from the snapshot" }),
+    }),
+    result: page(WorkspaceStatus),
+    errors: ["project_not_found", "workspace_name_invalid", "worktree_not_found"],
     scope: Scope.ProjectsRead,
     host: "NEW",
     hostStatus: "NEW",

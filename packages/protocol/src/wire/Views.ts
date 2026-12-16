@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
+import { STATUS_FRESHNESSES } from "../StatusFreshness";
 import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
 import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_STATES } from "./Issues";
@@ -546,6 +547,25 @@ export const Workspace = z.object({
   unmerged: z.boolean(),
   sessions: z.array(Id).meta({ description: "The sessions bound to this folder that are not closed" }),
   phase: z.enum(TASK_FOLDER_PHASES).meta({ description: "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)" }),
+});
+
+/** The git state of one repo of a task folder. A null field is not known (detached HEAD, no base recorded, unborn branch). `ahead` and `behind` count commits against `base`, locally. */
+export const WorkspaceStatusRepo = z.object({
+  name: str.meta({ description: "The repo's name in the project" }),
+  branch: nstr,
+  head_id: nstr.meta({ description: "The commit id of HEAD" }),
+  dirty_count: Count.meta({ description: "Entries of `git status`, untracked files included" }),
+  ahead: Count.nullable().meta({ description: "Commits on HEAD that the base lacks" }),
+  behind: Count.nullable().meta({ description: "Commits on the base that HEAD lacks" }),
+  base: nstr.meta({ description: "The branch recorded as the base when the worktree was made" }),
+});
+
+/** The live git state of a task folder. `freshness`: `live` was just read, `cached` is the last value because git was busy or this is the stored snapshot. */
+export const WorkspaceStatus = z.object({
+  name: str,
+  phase: z.enum(TASK_FOLDER_PHASES),
+  freshness: z.enum(STATUS_FRESHNESSES),
+  repos: z.array(WorkspaceStatusRepo),
 });
 
 /** What `projects.workspaces.create` did for one repo. `mode`: `worktree` (git), `linked` (a junction or symlink), `marker` (a `.link.json` file when links are not allowed) or `skipped`. */

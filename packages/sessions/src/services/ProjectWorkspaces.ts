@@ -3,7 +3,7 @@
  * worktree per git repo (`<name>/<repo-name>/`) and a link to each folder repo. Nothing is stored: the folders on disk and
  * `git worktree list` are the state, and `session_projects.workspace` names the folder a session works in.
  *
- * `create` is idempotent and makes only what is missing; `remove` refuses a dirty folder, an unmerged branch and a folder a live
+ * `create` is idempotent and makes only what is missing; when a repo fails it undoes only what that call made and names the failed repo; `remove` refuses a dirty folder, an unmerged branch and a folder a live
  * session works in (`force` overrides the first two, never the third). Git is run through the injected runner. A setup hook runs
  * only through the injected `IWorktreeHookRunner` (which approves and sandboxes it): with no runner it is refused.
  */
@@ -114,6 +114,19 @@ export function workspaceFolderName(name: string): string {
   return trimmed;
 }
 
+/** The error of a failed repo with the repo name in its message; the class and the code stay. */
+function namedFailure(error: unknown, repo: string): unknown {
+  if (error instanceof Error) {
+    try {
+      error.message = `task folder: repo '${repo}' failed: ${error.message}`;
+    } catch {
+      // a frozen message: the error is thrown as it is
+    }
+    return error;
+  }
+  return new Error(`task folder: repo '${repo}' failed: ${String(error)}`);
+}
+
 export class ProjectWorkspaceService {
   private readonly clock: Clock;
   private readonly git: GitRunner;
@@ -138,16 +151,22 @@ export class ProjectWorkspaceService {
     const chosen = this.pick(project, all, input.repos);
     const branch = sanitizeBranchName(input.branch ?? name);
     const root = this.folderOf(project, name);
+    const folderMade = !existsSync(root);
     mkdirSync(root, { recursive: true });
     const results: WorkspaceRepoResult[] = [];
     for (const repo of chosen) {
       const dest = join(root, repo.name);
-      if (repo.kind === ProjectRepoKind.Git) {
-        results.push(await this.createWorktree(project, repo, dest, branch, input));
-      } else if (input.includeFolders ?? true) {
-        results.push(this.createLink(repo, dest));
-      } else {
-        results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
+      try {
+        if (repo.kind === ProjectRepoKind.Git) {
+          results.push(await this.createWorktree(project, repo, dest, branch, input));
+        } else if (input.includeFolders ?? true) {
+          results.push(this.createLink(repo, dest));
+        } else {
+          results.push({ name: repo.name, kind: repo.kind, path: dest, branch: null, mode: "skipped", created: false, hook: "none" });
+        }
+      } catch (error) {
+        this.rollback(project, chosen, results, root, folderMade);
+        throw namedFailure(error, repo.name);
       }
     }
     return { name, path: root, repos: results };
@@ -237,17 +256,69 @@ export class ProjectWorkspaceService {
   }
 
   private async createWorktree(project: Project, repo: ProjectRepo, dest: string, branch: string, input: CreateWorkspaceInput): Promise<WorkspaceRepoResult> {
-    const added = addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git);
+    const existed = existsSync(dest);
+    let added: ReturnType<typeof addWorktree>;
+    try {
+      added = addWorktree(this.gitRoot(repo), dest, branch, input.base, this.git);
+    } catch (error) {
+      // git may stop half way: a folder this call made is removed (best effort, the original error wins)
+      if (!existed && existsSync(dest)) this.undoWorktree(project, repo, branch, dest, false);
+      throw error;
+    }
     if (added.created) {
       this.emit("create", project, repo, branch, dest);
     }
-    const command = input.hooks?.[repo.name] ?? input.setup;
-    let hook: WorkspaceRepoResult["hook"] = "none";
-    if (command !== undefined && added.created) {
-      const runner = this.options.hookRunner ?? null;
-      hook = runner === null ? "refused" : await runner.run({ projectId: project.id, repo: repo.name, cwd: dest, command });
+    try {
+      const command = input.hooks?.[repo.name] ?? input.setup;
+      let hook: WorkspaceRepoResult["hook"] = "none";
+      if (command !== undefined && added.created) {
+        const runner = this.options.hookRunner ?? null;
+        hook = runner === null ? "refused" : await runner.run({ projectId: project.id, repo: repo.name, cwd: dest, command });
+      }
+      return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, hook };
+    } catch (error) {
+      // a worktree this call made does not stay when its setup fails; one that already existed is never touched
+      if (added.created) this.undoWorktree(project, repo, branch, dest, true);
+      throw error;
     }
-    return { name: repo.name, kind: repo.kind, path: dest, branch, mode: "worktree", created: added.created, hook };
+  }
+
+  /**
+   * Undo what a failed `create` made, in reverse order: the worktrees and links of the results with `created: true`, then the
+   * folder when this call made it and it is empty. A result with `created: false` existed before and stays. Cleanup errors are
+   * swallowed so that the original error is the one the caller sees.
+   */
+  private rollback(project: Project, chosen: readonly ProjectRepo[], results: readonly WorkspaceRepoResult[], root: string, folderMade: boolean): void {
+    for (const result of [...results].reverse()) {
+      if (!result.created) continue;
+      const repo = chosen.find((one) => one.name === result.name);
+      if (repo === undefined) continue;
+      if (result.mode === "worktree") {
+        this.undoWorktree(project, repo, result.branch, result.path, true);
+      } else {
+        try {
+          unlinkFolder(result.path);
+        } catch {
+          // best effort
+        }
+      }
+    }
+    try {
+      if (folderMade && readdirSync(root).length === 0 && this.inside(project, root)) {
+        rmdirSync(root);
+      }
+    } catch {
+      // best effort
+    }
+  }
+
+  private undoWorktree(project: Project, repo: ProjectRepo, branch: string | null, dest: string, emitted: boolean): void {
+    try {
+      removeWorktree(this.gitRoot(repo), dest, true, this.git);
+      if (emitted) this.emit("remove", project, repo, branch, dest);
+    } catch {
+      // best effort
+    }
   }
 
   private createLink(repo: ProjectRepo, dest: string): WorkspaceRepoResult {

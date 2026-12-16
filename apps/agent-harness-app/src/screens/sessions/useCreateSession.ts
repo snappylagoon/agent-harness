@@ -5,10 +5,11 @@ import { notifyError } from "../../lib/Toast";
 import { keys } from "../../client/Query";
 import { useSidebarProject } from "../../features/sidebar/CurrentProject";
 import { PermissionChoice, configOf, loadPermissionChoice } from "../../features/chat/PermissionMode";
+import { recordModel } from "../../features/chat/SessionModel";
 import { labelsForModel } from "../../features/chat/Settings";
 
 // Creating a session, in one place for the new-session dialog and the new-session landing: an optional agent reference (empty: the host's
-// default agent), an optional title, and the model and reasoning level as session labels (`labelsForModel`). The permission choice the person made last
+// default agent), an optional title, and the model and reasoning level as session labels (`labelsForModel`; with none chosen, the model the settings resolve: `recordModel`). The permission choice the person made last
 // (`PermissionMode.ts`) is written into the new session's settings. Refreshes the sessions list.
 
 export type NewSession = { readonly agent?: string; /** A catalogue agent to bind the new session to (`agents.list`); refused, no session is made. */ readonly catalogAgent?: string | null; readonly title?: string; readonly model?: string; readonly reasoning?: string; /** A project (its id) the session works in; left out, the sidebar's current project (none: a chat with no project). */ readonly project?: string; /** Reuse only when retrying the same creation attempt. */ readonly idempotencyKey?: string };
@@ -30,6 +31,8 @@ export function useCreateSession() {
     if (choice !== PermissionChoice.Ask) {
       await client.sessions.settings.update({ sessionId: created.session.id, config: configOf(choice) as never }).catch((error: unknown) => void notifyError(error));
     }
+    // a session made with no model choice still records the model it runs on, so its row and the other lists can name it (`SessionModel.ts`)
+    await recordModel(client, created.session).catch((error: unknown) => void notifyError(error));
     await queries.invalidateQueries({ queryKey: keys.sessions.all });
     return created;
   };

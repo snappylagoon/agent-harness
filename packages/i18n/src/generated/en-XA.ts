@@ -502,6 +502,144 @@ export const messages: Messages = {
   "app.sidebar.selectProjectHint": [
     "Sëëlëëct áá prôôjëëct, ôôr crëëáátëë ôônëë, tôô sëëëë ïïts chááts."
   ],
+  "app.voice.actionFailed": [
+    "Thëë hôôst rëëfüüsëëd thëë rëëqüüëëst. Try áágááïïn."
+  ],
+  "app.voice.availabilityTitle": [
+    "ÁÁvááïïláábïïlïïty"
+  ],
+  "app.voice.availableNative": [
+    "Dïïctáátïïôôn ïïs áávááïïlááblëë (náátïïvëë cááptüürëë)."
+  ],
+  "app.voice.availableWeb": [
+    "Dïïctáátïïôôn ïïs áávááïïlááblëë (wëëb cááptüürëë)."
+  ],
+  "app.voice.cancel": [
+    "Cááncëël dôôwnlôôáád"
+  ],
+  "app.voice.checking": [
+    "Chëëckïïng wháát thïïs dëëvïïcëë cáán dôô."
+  ],
+  "app.voice.consentBody": [
+    "Spëëëëch ïïs rëëcôôgnïïsëëd ôôn thïïs dëëvïïcëë áánd nôô ááüüdïïôô lëëáávëës ïït. Thëë ôônly nëëtwôôrk cááll ïïs dôôwnlôôáádïïng thëë spëëëëch môôdëël, áánd ôônly ááftëër yôôüü prëëss Dôôwnlôôáád. Nôôthïïng ïïs rëëcôôrdëëd bëëfôôrëë yôôüü prëëss thëë mïïcrôôphôônëë büüttôôn."
+  ],
+  "app.voice.consentTitle": [
+    "Prïïváácy"
+  ],
+  "app.voice.download": [
+    "Dôôwnlôôáád (",
+    [
+      "size"
+    ],
+    ")"
+  ],
+  "app.voice.failedChecksum": [
+    "Thëë dôôwnlôôáádëëd fïïlëë dïïd nôôt máátch ïïts chëëcksüüm, sôô ïït wáás dïïscáárdëëd. Try áágááïïn."
+  ],
+  "app.voice.failedDiskFull": [
+    "Thëërëë ïïs nôôt ëënôôüügh frëëëë dïïsk spáácëë fôôr thëë môôdëël."
+  ],
+  "app.voice.failedNetwork": [
+    "Thëë dôôwnlôôáád fááïïlëëd. Chëëck yôôüür côônnëëctïïôôn áánd try áágááïïn."
+  ],
+  "app.voice.failedUnknown": [
+    "Thëë dôôwnlôôáád fááïïlëëd. Try áágááïïn."
+  ],
+  "app.voice.hostUnavailable": [
+    "Thëë hôôst cáánnôôt dïïctáátëë ôôn thïïs dëëvïïcëë: ",
+    [
+      "reason"
+    ]
+  ],
+  "app.voice.hostUnavailableNoReason": [
+    "Thëë hôôst cáánnôôt dïïctáátëë ôôn thïïs dëëvïïcëë."
+  ],
+  "app.voice.language": [
+    "Láángüüáágëë"
+  ],
+  "app.voice.languageAuto": [
+    "ÁÁüütôômáátïïc"
+  ],
+  "app.voice.languageHelp": [
+    "Thëë láángüüáágëë yôôüü spëëáák. ÁÁüütôômáátïïc lëëts thëë ëëngïïnëë dëëtëëct ïït. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
+  ],
+  "app.voice.micGuidanceTitle": [
+    "ÏÏf thëë mïïcrôôphôônëë ïïs blôôckëëd"
+  ],
+  "app.voice.microphone": [
+    "Mïïcrôôphôônëë"
+  ],
+  "app.voice.microphoneDefault": [
+    "Systëëm dëëfááüült"
+  ],
+  "app.voice.microphoneHelp": [
+    "Lïïstïïng thëë mïïcrôôphôônëës dôôëës nôôt áásk fôôr pëërmïïssïïôôn. ÁÁ cháángëë áápplïïëës tôô thëë nëëxt dïïctáátïïôôn."
+  ],
+  "app.voice.microphoneMissing": [
+    "Sáávëëd mïïcrôôphôônëë (nôôt côônnëëctëëd)"
+  ],
+  "app.voice.microphoneNumbered": [
+    "Mïïcrôôphôônëë ",
+    [
+      "number"
+    ]
+  ],
+  "app.voice.modelDownloading": [
+    "Dôôwnlôôáádïïng thëë môôdëël, ",
+    [
+      "percent"
+    ],
+    "%"
+  ],
+  "app.voice.modelLicence": [
+    "Lïïcëëncëë"
+  ],
+  "app.voice.modelName": [
+    "Môôdëël"
+  ],
+  "app.voice.modelNotDownloaded": [
+    "Thëë môôdëël ïïs nôôt dôôwnlôôáádëëd yëët."
+  ],
+  "app.voice.modelReady": [
+    "Thëë môôdëël ïïs dôôwnlôôáádëëd áánd rëëáády."
+  ],
+  "app.voice.modelSize": [
+    "Sïïzëë"
+  ],
+  "app.voice.modelSource": [
+    "Sôôüürcëë"
+  ],
+  "app.voice.modelTitle": [
+    "Spëëëëch môôdëël"
+  ],
+  "app.voice.preferencesTitle": [
+    "Prëëfëërëëncëës"
+  ],
+  "app.voice.retry": [
+    "Rëëtry dôôwnlôôáád"
+  ],
+  "app.voice.shortcut": [
+    "Shôôrtcüüt (",
+    [
+      "chord"
+    ],
+    ")"
+  ],
+  "app.voice.shortcutAuto": [
+    "Tááp tôô stáárt áánd stôôp, hôôld tôô táálk"
+  ],
+  "app.voice.shortcutPushToTalk": [
+    "Hôôld tôô táálk, rëëlëëáásëë tôô stôôp"
+  ],
+  "app.voice.shortcutToggle": [
+    "Tááp tôô stáárt, tááp áágááïïn tôô stôôp"
+  ],
+  "app.voice.statusFailed": [
+    "Thëë hôôst dïïd nôôt áánswëër, sôô thïïs páágëë cáánnôôt sááy whëëthëër dïïctáátïïôôn ïïs áávááïïlááblëë."
+  ],
+  "app.voice.title": [
+    "Vôôïïcëë"
+  ],
   "common.actions.cancel": [
     "Cááncëël"
   ],

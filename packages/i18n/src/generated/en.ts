@@ -502,6 +502,144 @@ export const messages: Messages = {
   "app.sidebar.selectProjectHint": [
     "Select a project, or create one, to see its chats."
   ],
+  "app.voice.actionFailed": [
+    "The host refused the request. Try again."
+  ],
+  "app.voice.availabilityTitle": [
+    "Availability"
+  ],
+  "app.voice.availableNative": [
+    "Dictation is available (native capture)."
+  ],
+  "app.voice.availableWeb": [
+    "Dictation is available (web capture)."
+  ],
+  "app.voice.cancel": [
+    "Cancel download"
+  ],
+  "app.voice.checking": [
+    "Checking what this device can do."
+  ],
+  "app.voice.consentBody": [
+    "Speech is recognised on this device and no audio leaves it. The only network call is downloading the speech model, and only after you press Download. Nothing is recorded before you press the microphone button."
+  ],
+  "app.voice.consentTitle": [
+    "Privacy"
+  ],
+  "app.voice.download": [
+    "Download (",
+    [
+      "size"
+    ],
+    ")"
+  ],
+  "app.voice.failedChecksum": [
+    "The downloaded file did not match its checksum, so it was discarded. Try again."
+  ],
+  "app.voice.failedDiskFull": [
+    "There is not enough free disk space for the model."
+  ],
+  "app.voice.failedNetwork": [
+    "The download failed. Check your connection and try again."
+  ],
+  "app.voice.failedUnknown": [
+    "The download failed. Try again."
+  ],
+  "app.voice.hostUnavailable": [
+    "The host cannot dictate on this device: ",
+    [
+      "reason"
+    ]
+  ],
+  "app.voice.hostUnavailableNoReason": [
+    "The host cannot dictate on this device."
+  ],
+  "app.voice.language": [
+    "Language"
+  ],
+  "app.voice.languageAuto": [
+    "Automatic"
+  ],
+  "app.voice.languageHelp": [
+    "The language you speak. Automatic lets the engine detect it. A change applies to the next dictation."
+  ],
+  "app.voice.micGuidanceTitle": [
+    "If the microphone is blocked"
+  ],
+  "app.voice.microphone": [
+    "Microphone"
+  ],
+  "app.voice.microphoneDefault": [
+    "System default"
+  ],
+  "app.voice.microphoneHelp": [
+    "Listing the microphones does not ask for permission. A change applies to the next dictation."
+  ],
+  "app.voice.microphoneMissing": [
+    "Saved microphone (not connected)"
+  ],
+  "app.voice.microphoneNumbered": [
+    "Microphone ",
+    [
+      "number"
+    ]
+  ],
+  "app.voice.modelDownloading": [
+    "Downloading the model, ",
+    [
+      "percent"
+    ],
+    "%"
+  ],
+  "app.voice.modelLicence": [
+    "Licence"
+  ],
+  "app.voice.modelName": [
+    "Model"
+  ],
+  "app.voice.modelNotDownloaded": [
+    "The model is not downloaded yet."
+  ],
+  "app.voice.modelReady": [
+    "The model is downloaded and ready."
+  ],
+  "app.voice.modelSize": [
+    "Size"
+  ],
+  "app.voice.modelSource": [
+    "Source"
+  ],
+  "app.voice.modelTitle": [
+    "Speech model"
+  ],
+  "app.voice.preferencesTitle": [
+    "Preferences"
+  ],
+  "app.voice.retry": [
+    "Retry download"
+  ],
+  "app.voice.shortcut": [
+    "Shortcut (",
+    [
+      "chord"
+    ],
+    ")"
+  ],
+  "app.voice.shortcutAuto": [
+    "Tap to start and stop, hold to talk"
+  ],
+  "app.voice.shortcutPushToTalk": [
+    "Hold to talk, release to stop"
+  ],
+  "app.voice.shortcutToggle": [
+    "Tap to start, tap again to stop"
+  ],
+  "app.voice.statusFailed": [
+    "The host did not answer, so this page cannot say whether dictation is available."
+  ],
+  "app.voice.title": [
+    "Voice"
+  ],
   "common.actions.cancel": [
     "Cancel"
   ],

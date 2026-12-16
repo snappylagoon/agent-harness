@@ -1,5 +1,6 @@
 // The person's voice preferences (Settings > Voice): the language, the microphone and how the shortcut behaves. App-only, kept in the browser storage of this
 // window like the other app options; storage can be missing or hold junk, so every read is guarded and validated and the defaults apply.
+import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
 import { useSyncExternalStore } from "react";
 
 import { ShortcutBehaviour } from "./Shortcut";
@@ -14,9 +15,11 @@ export interface VoicePrefs {
   /** null: the system default microphone. */
   readonly deviceId: string | null;
   readonly shortcutMode: ShortcutBehaviour;
+  /** The transcription model address (provider:model) dictation uses; `speech.status` and `speech.start` take it. */
+  readonly model: string;
 }
 
-export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto };
+export const DEFAULT_VOICE_PREFS: VoicePrefs = { language: VOICE_LANGUAGE_AUTO, deviceId: null, shortcutMode: ShortcutBehaviour.Auto, model: DEFAULT_DICTATION_MODEL };
 
 export const VOICE_PREFS_KEY = "agent-harness-app.voice";
 
@@ -41,7 +44,8 @@ export function parseVoicePrefs(raw: string | null): VoicePrefs {
   const language = (VOICE_LANGUAGES as readonly unknown[]).includes(record.language) ? (record.language as VoiceLanguage) : DEFAULT_VOICE_PREFS.language;
   const deviceId = typeof record.deviceId === "string" && record.deviceId !== "" ? record.deviceId : null;
   const shortcutMode = typeof record.shortcutMode === "string" && SHORTCUT_BEHAVIOURS.includes(record.shortcutMode) ? (record.shortcutMode as ShortcutBehaviour) : DEFAULT_VOICE_PREFS.shortcutMode;
-  return { language, deviceId, shortcutMode };
+  const model = typeof record.model === "string" && record.model !== "" ? record.model : DEFAULT_VOICE_PREFS.model;
+  return { language, deviceId, shortcutMode, model };
 }
 
 function browserStore(): PrefsStore | null {

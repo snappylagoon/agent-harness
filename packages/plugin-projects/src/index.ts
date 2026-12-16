@@ -26,7 +26,9 @@ export {
   worktreeStatus,
   worktreesByBranch,
 } from "./Worktrees";
-export type { IAddedWorktree, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
+export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
+export { BaseMissingError, recordedBase, resolveBase } from "./WorktreeBase";
+export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";
 export { KeyedLock } from "./KeyedLock";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";

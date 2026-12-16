@@ -109,7 +109,7 @@ import {
 } from "./methods/Projects";
 import type { CallerInput as ProjectCaller } from "./methods/Projects";
 import type { LineageRecord } from "@agent-harness/sessions";
-import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceState } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
@@ -915,7 +915,7 @@ export interface IHost {
   listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]>;
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
   recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated>;
-  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
+  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved>;
   /** The git state of the task folders of a project (or of one: `name`): from the watched snapshot, or read now with `refresh`. A change is announced as `task_folder.changed`. */
   projectWorkspaceStatus(input: ProjectCaller & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]>;
   /** The six aspects and their operations (ids, prompt ids, endpoint kinds, default chain, option schemas, prompt parameters), from the operations table. */
@@ -2559,7 +2559,7 @@ class Host implements IHost {
     return hostProjectWorkspaceStatus(this, input);
   }
 
-  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
+  removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {
     return hostRemoveProjectWorkspace(this, input);
   }
 

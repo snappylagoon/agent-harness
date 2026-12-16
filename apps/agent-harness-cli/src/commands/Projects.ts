@@ -446,8 +446,8 @@ const workspacesRm: Command = {
   flags: [flag("force", "boolean", "Remove a dirty or unmerged folder too")],
   examples: ["agha projects workspaces rm shop fix-login --force"],
   async run(ctx) {
-    await ctx.client.projects.workspaces.remove({ projectId: ctx.args[0]!, name: ctx.args[1]!, ...(ctx.flags.bool("force") ? { force: true } : {}) });
-    ctx.print({}, () => `removed ${ctx.args[1]} from ${ctx.args[0]}`);
+    const removed = await ctx.client.projects.workspaces.remove({ projectId: ctx.args[0]!, name: ctx.args[1]!, ...(ctx.flags.bool("force") ? { force: true } : {}) });
+    ctx.print(removed, () => [`removed ${ctx.args[1]} from ${ctx.args[0]}`, ...removed.repos.map((one) => `branch ${one.branch.name ?? "(detached)"}: ${"deleted" in one.branch ? "deleted" : `kept (${one.branch.reason})`}`)].join("\n"));
   },
 };
 

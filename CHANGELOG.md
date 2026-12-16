@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- `projects.workspaces.remove` answers `{ repos: [{ repo, branch }] }` instead of `{}`: `branch` is `{ name, deleted: true }` when the branch was proven merged, else `{ name, kept: true, reason }`. `TaskFolderErrorReason` is exported by `@agent-harness/protocol` and core. The CLI prints the branch fate per repo (docs/PROJECTS.md).
 - `projects.workspaces.remove` refuses with `worktree_at_risk` (409) when a worktree holds ignored files the main checkout has no identical copy of (`force` overrides) and with `protected_path` (422) for a repo, drive root, parent of a repo, home or a folder that holds a worktree (`force` never overrides); a detached HEAD is kept as the branch `preserved/<name>`. New `AiErrorCode.WorktreeAtRisk` and `AiErrorCode.ProtectedPath`.
 - `projects.workspaces.create` copies the gitignored files of the repo's `.worktreeinclude` into a new worktree, takes `shared_directories` (linked: junction on Windows, symlink elsewhere; CLI `--share`) and returns `warnings` per repo. Problems are warnings and never fail the create (docs/PROJECTS.md).
 

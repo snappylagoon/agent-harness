@@ -56,6 +56,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions agent show <session-id>` | The catalogue agent a session is bound to |
 | `sessions agent bind <session-id> <agent>` | Bind a session to a catalogue agent from its next turn (the agent is its slug, or <bundle>:<slug>) |
 | `sessions agent unbind <session-id>` | End the binding: the session runs as the host's agent from its next turn |
+| `sessions project unbind <session-id>` | Clear the task folder of a session: it stays in its project and works in the project root from its next turn |
 | `sessions agent history <session-id>` | Every agent binding of a session, newest first |
 | `sessions children <session-id>` | The sub-agent sessions a session started, oldest first, with the state of their work |
 | `sessions delegates [<session-id>]` | The delegates of a chat or of a whole project, oldest first, with the state of their work and their task |
@@ -65,7 +66,6 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `sessions usage <session-id>` | Turns, tokens and cost over every turn on every branch of a session |
 | `sessions workspace <session-id>` | The working folder of a session: where its file tools work |
 | `sessions project <session-id>` | The project a session works in and its task folder |
-| `sessions project unbind <session-id>` | Clear the task folder of a session: it stays in its project and works in the project root from its next turn |
 | `sessions timelines <session-id>` | The root timeline and each branch of a session, oldest first; * marks the active one |
 | `sessions regenerate <session-id> [turn-id]` | Run a turn again on a new timeline (the last turn by default) and follow it |
 | `sessions edit <session-id> <turn-id> <message\|->` | Replace the user message of a turn and run it again on a new timeline (the message is - for standard input) |
@@ -151,10 +151,11 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects people add <project> <person>` | Give a person a role on a project, or change theirs (owner, editor, viewer; default viewer) |
 | `projects people rm <project> <person>` | Take a person off a project (the owner cannot be removed) |
 | `projects workspaces create <project> <name>` | Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
-| `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty |
+| `projects workspaces setup approve <project> <repo> <command...>` | Approve a setup command for one repo of a project: its hash is stored, and a create with the same text reports it approved |
 | `projects workspaces recreate <project> <name>` | Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches |
+| `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty |
 | `projects workspaces lineage <project>` | The lineage rows of a project: which parent made which task folder, how, and who asked |
-| `projects workspaces status <project> [name]` | The git state of the task folders: branch, head, dirty count, commits ahead and behind the base, and how fresh it is (`--refresh` reads git now) |
+| `projects workspaces status <project> [name]` | The git state of the task folders of a project: branch, head, dirty count, and commits ahead of and behind the base |
 | `projects workspaces rm <project> <name>` | Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
 | `marketplace ls` | The marketplaces added, their plugins, what is installed and the skill repositories imported |
 | `marketplace inspect <ref>` | What a plugin or skill repository would bring in, without bringing it in |

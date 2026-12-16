@@ -3,6 +3,8 @@ import { dirname, resolve } from "node:path";
 
 import { normalizePath, runGit } from "./Git";
 import type { GitRunner } from "./Git";
+import { recordedBase, resolveBase } from "./WorktreeBase";
+import type { IWorktreeBase } from "./WorktreeBase";
 
 /** The longest worktree path (the repo folder inside the task folder) allowed on Windows; the system limit is 260. */
 export const WORKTREE_PATH_LIMIT_WINDOWS = 240;
@@ -118,24 +120,41 @@ export interface IAddedWorktree {
   readonly branch: string;
   /** False when the branch was already checked out at `dest`. */
   readonly created: boolean;
+  /** The start of a new branch (pinned commit and recorded ref). Null when the branch existed or was already at `dest`. */
+  readonly base: IWorktreeBase | null;
+}
+
+export interface IAddWorktreeOptions {
+  /** The default branch of the repo: the start of a new branch when no `base` is given. One that does not resolve is ignored. */
+  readonly defaultBranch?: string | null;
 }
 
 /**
  * A worktree of `repoPath` at `dest` on `branch`. Idempotent: the branch already checked out at `dest` is returned as is. A branch
- * that exists is checked out; else it is created from `base` (default: the current head of the repo).
+ * that exists is checked out untouched. Else it is created at a pinned commit: `base`, then `options.defaultBranch`, then the head
+ * (see `resolveBase`), and `branch.<branch>.base` is written once. The write is not locked here: the caller holds the per-repo lock.
  */
-export function addWorktree(repoPath: string, dest: string, branch: string, base?: string, git: GitRunner = runGit): IAddedWorktree {
+export function addWorktree(
+  repoPath: string,
+  dest: string,
+  branch: string,
+  base?: string,
+  git: GitRunner = runGit,
+  options: IAddWorktreeOptions = {},
+): IAddedWorktree {
   const wanted = normalizePath(dest);
   const present = listWorktrees(repoPath, git).find((entry) => normalizePath(entry.path) === wanted && !entry.prunable);
   if (present !== undefined && present.branch === branch) {
-    return { path: dest, branch, created: false };
+    return { path: dest, branch, created: false, base: null };
   }
   if (branchExists(repoPath, branch, git)) {
     git(["worktree", "add", dest, branch], repoPath);
-  } else {
-    git(["worktree", "add", "-b", branch, dest, ...(base === undefined ? [] : [base])], repoPath);
+    return { path: dest, branch, created: true, base: null };
   }
-  return { path: dest, branch, created: true };
+  const start = resolveBase(repoPath, git, base, options.defaultBranch);
+  git(["worktree", "add", "-b", branch, dest, start.commit], repoPath);
+  git(["config", `branch.${branch}.base`, recordedBase(start)], repoPath);
+  return { path: dest, branch, created: true, base: start };
 }
 
 export interface IWorktreeStatus {

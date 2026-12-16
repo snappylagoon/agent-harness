@@ -175,6 +175,22 @@ describe("task folders", () => {
     expect(folder.repos[0]).toMatchObject({ mode: "worktree", created: true, hook: "refused" });
   });
 
+  test("a parent writes one lineage row with its origin, and the parent need not exist", async () => {
+    const { host, dir } = await open();
+    const id = (await host.createProject({ caller: ann, name: "Lineage", repos: [gitRepo(dir, "api")] })).project.id;
+    await host.createProjectWorkspace({ caller: ann, projectId: id, name: "none" });
+    await host.createProjectWorkspace({ caller: ann, projectId: id, name: "child", parent: { kind: "session", id: "gone" }, origin: "orchestrator" });
+    expect(await host.listWorkspaceLineage({ caller: ann, projectId: id })).toMatchObject([
+      { projectId: id, parentKind: "session", parentId: "gone", childKind: "task_folder", childId: `${id}/child`, origin: "orchestrator", createdBy: "ann" },
+    ]);
+  });
+
+  test("lineage of another caller's project is not found", async () => {
+    const { host } = await open();
+    const made = await host.createProject({ caller: ann, name: "Mine2" });
+    await expect(host.listWorkspaceLineage({ caller: bob, projectId: made.project.id })).rejects.toMatchObject({ code: "project_not_found" });
+  });
+
   test("another caller cannot make one", async () => {
     const { host } = await open();
     const made = await host.createProject({ caller: ann, name: "Mine" });

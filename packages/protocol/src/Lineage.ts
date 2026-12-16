@@ -17,3 +17,6 @@ export const LineageKind = {
   Session: "session",
 } as const;
 export type LineageKind = (typeof LineageKind)[keyof typeof LineageKind];
+
+export const LINEAGE_ORIGINS = Object.values(LineageOrigin) as [LineageOrigin, ...LineageOrigin[]];
+export const LINEAGE_KINDS = Object.values(LineageKind) as [LineageKind, ...LineageKind[]];

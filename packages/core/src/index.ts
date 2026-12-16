@@ -206,4 +206,4 @@ export * from "./selfedit/Discovery";
 
 export { aiMessagesOpenToolUseIds } from "./generation/index";
 export { BrowserHandoffReason } from "@agent-harness/protocol/BrowserHandoff";
-export { LineageKind, LineageOrigin } from "./Lineage";
+export { LineageKind, LineageOrigin } from "@agent-harness/protocol";

@@ -315,6 +315,7 @@ export const CASES: readonly Case[] = [
   { method: "projects.people.remove", params: () => ({ projectId: "nope", person: "bob" }), error: "project_not_found" },
   { method: "projects.workspaces.create", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
   { method: "projects.workspaces.list", params: () => ({ projectId: "nope" }), error: "project_not_found" },
+  { method: "projects.workspaces.lineage", params: () => ({ projectId: "nope" }), error: "project_not_found" },
   { method: "projects.workspaces.remove", params: () => ({ projectId: "nope", name: "task" }), error: "project_not_found" },
 
   // an issue needs a project: proven by its refusals (tests/host/Issues.test.ts proves the rest), and the board by the refusal of a project nobody has

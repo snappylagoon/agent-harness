@@ -1,4 +1,4 @@
-import { ProjectKind, ProjectRole } from "@agent-harness/protocol";
+import { LINEAGE_KINDS, LINEAGE_ORIGINS, LineageOrigin, ProjectKind, ProjectRole } from "@agent-harness/protocol";
 
 import { UsageError } from "../Args";
 import { flag } from "../Command";
@@ -39,6 +39,24 @@ const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
     workspaces.length,
     "task folders",
   );
+
+type LineageRow = { parent: { kind: string; id: string }; child: { kind: string; id: string }; origin: string; createdBy: string; createdAt: string };
+
+// One row per lineage row: the child task folder, the parent that made it, how, who asked, when.
+const lineageTable = (rows: readonly LineageRow[]): string =>
+  orNone(
+    renderTable(["child", "parent", "origin", "created by", "created at"], rows.map((r) => [r.child.id, `${r.parent.kind}:${r.parent.id}`, r.origin, r.createdBy, r.createdAt])),
+    rows.length,
+    "lineage rows",
+  );
+
+// `<kind>:<id>` as a lineage side; the id may hold colons.
+const parentOf = (text: string): { kind: (typeof LINEAGE_KINDS)[number]; id: string } => {
+  const at = text.indexOf(":");
+  const kind = LINEAGE_KINDS.find((k) => k === text.slice(0, at));
+  if (at < 1 || kind === undefined || at === text.length - 1) throw new UsageError(`--parent is <kind>:<id>, kind one of ${LINEAGE_KINDS.join(", ")}`);
+  return { kind, id: text.slice(at + 1) };
+};
 
 const projectPairs = (p: ProjectRow): string =>
   renderPairs([
@@ -314,6 +332,8 @@ const workspacesCreate: Command = {
     flag("branch", "string", "The branch of every worktree (default the name)", { value: "<branch>" }),
     flag("base", "string", "What a new branch starts from (default the head of the repo)", { value: "<ref>" }),
     flag("no-folders", "boolean", "Do not link the folder repos"),
+    flag("parent", "string", "What made this folder, <kind>:<id> (task_folder or session); writes a lineage row", { value: "<kind:id>" }),
+    flag("origin", "string", `How the folder came to be, for the lineage row (${LINEAGE_ORIGINS.join(", ")}; default ${LineageOrigin.Cli} with --parent)`, { value: "<origin>" }),
     flag("setup", "string", "A setup command to run in each new worktree (it needs approval; refused when none can be given)", { value: "<command>" }),
   ],
   examples: ["agha projects workspaces create shop fix-login --repo api --branch fix/login"],
@@ -322,6 +342,10 @@ const workspacesCreate: Command = {
     const branch = ctx.flags.string("branch");
     const base = ctx.flags.string("base");
     const setup = ctx.flags.string("setup");
+    const parentText = ctx.flags.string("parent");
+    const originText = ctx.flags.string("origin");
+    const origin = originText === undefined ? LineageOrigin.Cli : LINEAGE_ORIGINS.find((o) => o === originText);
+    if (origin === undefined) throw new UsageError(`--origin is one of ${LINEAGE_ORIGINS.join(", ")}`);
     const made = await ctx.client.projects.workspaces.create({
       projectId: ctx.args[0]!,
       name: ctx.args[1]!,
@@ -329,6 +353,7 @@ const workspacesCreate: Command = {
       ...(branch === undefined ? {} : { branch }),
       ...(base === undefined ? {} : { base }),
       ...(ctx.flags.bool("no-folders") ? { includeFolders: false } : {}),
+      ...(parentText === undefined ? {} : { parent: parentOf(parentText), origin }),
       ...(setup === undefined ? {} : { setup }),
     });
     ctx.print(made, () => workspacesTable([made]));
@@ -350,6 +375,21 @@ const workspacesLs: Command = {
   },
 };
 
+const workspacesLineage: Command = {
+  path: ["projects", "workspaces", "lineage"],
+  summary: "The lineage rows of a project: which parent made which task folder, how, and who asked",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces lineage shop"],
+  async run(ctx) {
+    const page = await ctx.client.projects.workspaces.lineage({ projectId: ctx.args[0]! });
+    ctx.print(page, () => lineageTable(page.items));
+  },
+};
+
 const workspacesRm: Command = {
   path: ["projects", "workspaces", "rm"],
   summary: "Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never)",
@@ -365,4 +405,4 @@ const workspacesRm: Command = {
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesLineage, workspacesRm];

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { MentionScope } from "@agent-harness/app/features/chat/MentionSyntax";
-import { fileRow, groupByKind, mergedRows, rowsForScope, showGroups } from "@agent-harness/app/features/chat/PickerEntries";
+import { fileRow, groupByKind, mergedRows, rowsForScope } from "@agent-harness/app/features/chat/PickerEntries";
 import type { FileHit, PickerRow } from "@agent-harness/app/features/chat/PickerEntries";
 
 const row = (kind: PickerRow["kind"], name: string): PickerRow => ({ id: `${kind}:${name}`, kind, name, namespace: null, description: "", hint: "", badge: "", origin: "", confirm: false, path: "", requiredArguments: 0, selectable: true, reason: null });
@@ -41,11 +41,7 @@ describe("groups", () => {
     expect(groupByKind([...files, ...skills]).map((group) => [group.label, group.rows.length])).toEqual([["Skills", 1], ["Files", 1], ["Folders", 1]]);
   });
 
-  test.each<[string, PickerRow[], boolean]>([
-    ["none", [], false],
-    ["one kind", commands, false],
-    ["two kinds", [...commands, ...skills], true],
-  ])("headings with %s: %p", (_what, rows, shown) => {
-    expect(showGroups(rows)).toBe(shown);
+  test("one kind is one group with its label", () => {
+    expect(groupByKind(skills).map((group) => group.label)).toEqual(["Skills"]);
   });
 });

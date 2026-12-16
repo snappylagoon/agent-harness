@@ -44,9 +44,9 @@ const SKILL_WORD = /^\$([A-Za-z][\w:-]*)?$/;
 /**
  * The one place that says which picker the text before the caret asks for, for both message boxes. A trigger starts only at the start of a word (the
  * start of the text, or after whitespace or a newline), so `https://x/skill:a`, `a/b:c`, `a@b` and `a$b` open nothing. The token runs from its start to
- * the caret (no whitespace in it), and the text after the caret does not matter. `/` at the very start of the draft opens the commands and skills; a
- * `/` later in the text opens the skills only (a command runs only from the start of a message). `$` followed by a letter opens the skills (`$5` does
- * not). `@` opens the files and folders. A scope prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query.
+ * the caret (no whitespace in it), and the text after the caret does not matter. `/` opens the commands and the skills, at the start of the draft and
+ * anywhere else in it (after a space or a newline). `$` followed by a letter opens the skills (`$5` does not). `@` opens the files and folders. A scope
+ * prefix (`/skill:`, `@folder:`) narrows the list and is not part of the query.
  */
 export function detectTrigger(draft: string, caret: number): Detected | null {
   const end = Math.max(0, Math.min(caret, draft.length));
@@ -54,8 +54,7 @@ export function detectTrigger(draft: string, caret: number): Detected | null {
   const wordStart = before.search(/\S*$/);
   const word = before.slice(wordStart);
   if (word.startsWith(SLASH)) {
-    const parsed = parseMention(SLASH, word.slice(1));
-    return wordStart === 0 ? { trigger: PickerTrigger.Commands, anchor: 0, end, ...parsed } : { trigger: PickerTrigger.Skills, anchor: wordStart, end, scope: MentionScope.Skills, query: parsed.query };
+    return { trigger: PickerTrigger.Commands, anchor: wordStart, end, ...parseMention(SLASH, word.slice(1)) };
   }
   if (word.startsWith(AT)) {
     return { trigger: PickerTrigger.Mention, anchor: wordStart, end, ...parseMention(AT, word.slice(1)) };
@@ -228,9 +227,16 @@ export const isSkillShortcut = (facts: KeyFacts): boolean => facts.key.toLowerCa
 
 // ── what a choice does ───────────────────────────────────────────────────────────
 
-/** A choice puts text in the box (`Insert`) or runs the command at once (`Run`). */
-export const ChoiceKind = { Insert: "insert", Run: "run" } as const;
-export type Choice = { readonly kind: typeof ChoiceKind.Insert; readonly token: string } | { readonly kind: typeof ChoiceKind.Run; readonly text: string };
+/**
+ * A choice puts text in the box (`Insert`), runs the command at once (`Run`; `inline` when the token was in the middle of the text: the token is then
+ * removed and the rest of the draft stays) or, for a command that needs arguments chosen in the middle of the text, makes it the first word of the
+ * draft (`Lead`: the token is removed and the rest of the draft becomes its arguments).
+ */
+export const ChoiceKind = { Insert: "insert", Run: "run", Lead: "lead" } as const;
+export type Choice =
+  | { readonly kind: typeof ChoiceKind.Insert; readonly token: string }
+  | { readonly kind: typeof ChoiceKind.Run; readonly text: string; readonly inline: boolean }
+  | { readonly kind: typeof ChoiceKind.Lead; readonly name: string };
 
 /** A row as a choice sees it. `kind` is what the row is (a command, a skill, a file or a folder); without it the trigger decides. */
 export type Pickable = { readonly name: string; readonly requiredArguments: number; readonly kind?: "command" | "skill" | "file" | "folder"; readonly path?: string };
@@ -239,8 +245,10 @@ export type Pickable = { readonly name: string; readonly requiredArguments: numb
  * What choosing a row does. A skill is always inserted as `$name ` (also from `/`). A command with arguments to give is inserted as `/name ` (the
  * picker shuts and the person types them); one without is run, with Enter (`how` is `Choose`); Tab (`Insert`) always inserts. Without a session
  * (the landing) nothing can run, so a command is inserted. A file or folder is inserted as `@path ` (absolute; quoted when it has whitespace).
+ * In the middle of the text (`leading` false) a command that needs nothing runs at once and its token is removed; one that needs arguments, or Tab,
+ * makes it the first word of the draft (a command line runs only from the start).
  */
-export function choiceOf(trigger: PickerTrigger, row: Pickable, how: typeof PickerKey.Choose | typeof PickerKey.Insert, canRun: boolean): Choice {
+export function choiceOf(trigger: PickerTrigger, row: Pickable, how: typeof PickerKey.Choose | typeof PickerKey.Insert, canRun: boolean, leading = true): Choice {
   switch (trigger) {
     case PickerTrigger.Skills:
       return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
@@ -250,10 +258,20 @@ export function choiceOf(trigger: PickerTrigger, row: Pickable, how: typeof Pick
       if (row.kind === "skill") {
         return { kind: ChoiceKind.Insert, token: `$${row.name} ` };
       }
-      return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}` } : { kind: ChoiceKind.Insert, token: `/${row.name} ` };
+      if (!leading) {
+        return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}`, inline: true } : { kind: ChoiceKind.Lead, name: row.name };
+      }
+      return how === PickerKey.Choose && canRun && row.requiredArguments === 0 ? { kind: ChoiceKind.Run, text: `/${row.name}`, inline: false } : { kind: ChoiceKind.Insert, token: `/${row.name} ` };
     default:
       return assertNever(trigger, "picker trigger");
   }
+}
+
+/** The draft without the token that ran from `anchor` to `caret`; one of two spaces around it goes, and the caret stays where the token was. */
+export function withoutToken(draft: string, anchor: number, caret: number): { readonly text: string; readonly caret: number } {
+  const before = draft.slice(0, anchor);
+  const after = draft.slice(caret);
+  return { text: `${before}${/\s$/.test(before) ? after.replace(/^[ \t]/, "") : after}`, caret: anchor };
 }
 
 /** The draft with `/name ` as its command: a line that already starts with `/word` has that word replaced, the rest (the arguments) kept. */

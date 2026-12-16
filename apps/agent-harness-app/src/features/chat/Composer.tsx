@@ -352,7 +352,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
   };
 
   /** Enter and Send, and a command chosen in a picker (`override`: its line). A command line runs as a send in flight; anything else is sent. */
-  const submit = async (override?: string): Promise<void> => {
+  const submit = async (override?: string, keepDraft = false): Promise<void> => {
     if (readOnly || (editing === null && blocked !== undefined)) {
       return;
     }
@@ -366,7 +366,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
       return;
     }
     picker.close();
-    const decision = decideLine(text, { hasSession: sessionId !== null, hasFiles: chips.length > 0 });
+    const decision = decideLine(text, { hasSession: sessionId !== null, hasFiles: !keepDraft && chips.length > 0 });
     if (decision.kind === LineKind.Run) {
       const before = readBox(boxId).draft;
       dispatch({ type: PendingEventType.BeginCommand });
@@ -378,7 +378,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
         if (activeBox.current === boxId) dispatch({ type: end === RunEnd.Done ? PendingEventType.Answered : PendingEventType.Failed });
       }
       if (end === RunEnd.Done) {
-        if (readBox(boxId).draft === before) {
+        if (!keepDraft && readBox(boxId).draft === before) {
           setDraft("");
         }
         return;
@@ -409,7 +409,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
     }
   };
 
-  const picker = usePicker({ sessionId, box, anchor, draft, setDraft, ...(sessionId === null ? {} : { run: (line: string) => void submit(line) }) });
+  const picker = usePicker({ sessionId, box, anchor, draft, setDraft, ...(sessionId === null ? {} : { run: (line: string, keepDraft: boolean) => void submit(line, keepDraft) }) });
 
   const placeholder = readOnly ? READ_ONLY_NOTE : editing !== null ? engine.t("app.composer.editHint") : running ? engine.t("app.composer.queueHint") : engine.t("app.composer.sendHint");
 

@@ -13,6 +13,7 @@ import {
   choiceOf,
   commandInDraft,
   detectTrigger,
+  withoutToken,
   insertToken,
   isSkillShortcut,
   pickerKeyOf,
@@ -34,21 +35,27 @@ describe("trigger detection", () => {
     ["the first word of a command", "/ren", 4, { trigger: "commands", anchor: 0, scope: "all", query: "ren" }],
     ["the caret inside the first word", "/rename x", 3, { trigger: "commands", anchor: 0, scope: "all", query: "re" }],
     ["arguments are being typed", "/rename ", 8, null],
-    ["a slash after a word opens the skills only", "a /b", 4, { trigger: "skills", anchor: 2, scope: "skills", query: "b" }],
-    ["a slash after a newline", "a\n/sk", 5, { trigger: "skills", anchor: 2, scope: "skills", query: "sk" }],
-    ["a slash in the middle of text, caret before the rest", "hello /sk world", 9, { trigger: "skills", anchor: 6, scope: "skills", query: "sk" }],
-    ["the skills prefix in the middle", "x /skills:pd", 12, { trigger: "skills", anchor: 2, scope: "skills", query: "pd" }],
-    ["a command prefix in the middle lists skills", "x /cmd:pd", 9, { trigger: "skills", anchor: 2, scope: "skills", query: "pd" }],
-    ["a slash with an empty query in the middle", "x /", 3, { trigger: "skills", anchor: 2, scope: "skills", query: "" }],
+    ["a slash after a word opens the commands and skills", "a /b", 4, { trigger: "commands", anchor: 2, scope: "all", query: "b" }],
+    ["a slash after a newline", "a\n/sk", 5, { trigger: "commands", anchor: 2, scope: "all", query: "sk" }],
+    ["a slash in the middle of text, caret before the rest", "hello /sk world", 9, { trigger: "commands", anchor: 6, scope: "all", query: "sk" }],
+    ["the skills prefix in the middle", "x /skills:pd", 12, { trigger: "commands", anchor: 2, scope: "skills", query: "pd" }],
+    ["a command prefix in the middle", "x /cmd:pd", 9, { trigger: "commands", anchor: 2, scope: "commands", query: "pd" }],
+    ["a slash with an empty query in the middle", "x /", 3, { trigger: "commands", anchor: 2, scope: "all", query: "" }],
+    ["a slash at the end of text typed by a person", "asd /", 5, { trigger: "commands", anchor: 4, scope: "all", query: "" }],
+    ["a slash, then more text after the caret", "asd / more", 5, { trigger: "commands", anchor: 4, scope: "all", query: "" }],
+    ["a dollar in the middle", "asd $", 5, null],
+    ["a dollar and a letter in the middle", "asd $a", 6, { trigger: "skills", anchor: 4, scope: "skills", query: "a" }],
+    ["an at sign in the middle", "asd @", 5, { trigger: "mention", anchor: 4, scope: "all", query: "" }],
     ["a url", "see https://x/skills:a", 22, null],
     ["a path with a colon", "a/b:c", 5, null],
     ["a path in a word", "see src/a/b", 11, null],
     ["a skill token, caret inside it", "x $abcd", 4, { trigger: "skills", anchor: 2, scope: "skills", query: "a" }],
-    ["two tokens: the caret is in the second", "$a and /b", 9, { trigger: "skills", anchor: 7, scope: "skills", query: "b" }],
+    ["two tokens: the caret is in the second", "$a and /b", 9, { trigger: "commands", anchor: 7, scope: "all", query: "b" }],
     ["two tokens: the caret is in the first", "$ab and /b", 3, { trigger: "skills", anchor: 0, scope: "skills", query: "ab" }],
+    ["two slash tokens: the caret is in the second", "/a and /b", 9, { trigger: "commands", anchor: 7, scope: "all", query: "b" }],
     ["the caret after the space that ends a token", "a /b c", 5, null],
-    ["unicode text before the token", "héllo wörld 日本 /sk", 18, { trigger: "skills", anchor: 15, scope: "skills", query: "sk" }],
-    ["a token right before an attachment pill", "look /sk [Image #1]", 8, { trigger: "skills", anchor: 5, scope: "skills", query: "sk" }],
+    ["unicode text before the token", "héllo wörld 日本 /sk", 18, { trigger: "commands", anchor: 15, scope: "all", query: "sk" }],
+    ["a token right before an attachment pill", "look /sk [Image #1]", 8, { trigger: "commands", anchor: 5, scope: "all", query: "sk" }],
     ["a slash glued to an attachment pill", "[Image #1]/sk", 13, null],
     ["a dollar and a letter", "$s", 2, { trigger: "skills", anchor: 0, scope: "skills", query: "s" }],
     ["a skill after words", "use $pdf-re", 11, { trigger: "skills", anchor: 4, scope: "skills", query: "pdf-re" }],
@@ -134,12 +141,12 @@ describe("the picker's transitions", () => {
     ["open: a query change within a scope resets the row", open("mention", "a", { scope: "files", index: 2 }), { type: PickerEventType.TextChanged, draft: "@file:ab", caret: 8 }, open("mention", "ab", { scope: "files" })],
     ["dismissed: the same mention token stays shut", dismissed("mention", 4), { type: PickerEventType.TextChanged, draft: "see @ab", caret: 7 }, dismissed("mention", 4)],
     ["open mid-text: the caret leaves the token, it closes", open("skills", "s", { anchor: 6 }), { type: PickerEventType.CaretMoved, draft: "hello /s world", caret: 3 }, CLOSED],
-    ["open mid-text: the caret moves inside the token, the query follows", open("skills", "sk", { anchor: 6, index: 1 }), { type: PickerEventType.CaretMoved, draft: "hello /sk world", caret: 8 }, open("skills", "s", { anchor: 6 })],
+    ["open mid-text: the caret moves inside the token, the query follows", open("commands", "sk", { anchor: 6, index: 1 }), { type: PickerEventType.CaretMoved, draft: "hello /sk world", caret: 8 }, open("commands", "s", { anchor: 6 })],
     ["closed: a caret move does not open a token", CLOSED, { type: PickerEventType.CaretMoved, draft: "hello /s", caret: 8 }, CLOSED],
-    ["dismissed: the caret stays in the token, it stays shut", dismissed("skills", 6), { type: PickerEventType.CaretMoved, draft: "hello /sk", caret: 9 }, dismissed("skills", 6)],
-    ["dismissed: the caret leaves the token, it closes", dismissed("skills", 6), { type: PickerEventType.CaretMoved, draft: "hello /sk", caret: 2 }, CLOSED],
-    ["typing in a second place opens it for that token", CLOSED, { type: PickerEventType.TextChanged, draft: "$a and /b", caret: 9 }, open("skills", "b", { anchor: 7 })],
-    ["dismissed: Esc on one token, a second token opens", dismissed("skills", 0), { type: PickerEventType.TextChanged, draft: "$a and /b", caret: 9 }, open("skills", "b", { anchor: 7 })],
+    ["dismissed: the caret stays in the token, it stays shut", dismissed("commands", 6), { type: PickerEventType.CaretMoved, draft: "hello /sk", caret: 9 }, dismissed("commands", 6)],
+    ["dismissed: the caret leaves the token, it closes", dismissed("commands", 6), { type: PickerEventType.CaretMoved, draft: "hello /sk", caret: 2 }, CLOSED],
+    ["typing in a second place opens it for that token", CLOSED, { type: PickerEventType.TextChanged, draft: "$a and /b", caret: 9 }, open("commands", "b", { anchor: 7 })],
+    ["dismissed: Esc on one token, a second token opens", dismissed("skills", 0), { type: PickerEventType.TextChanged, draft: "$a and /b", caret: 9 }, open("commands", "b", { anchor: 7 })],
     ["dismissed: arrows mean nothing", dismissed("commands"), { type: PickerEventType.Moved, step: 1, selectable: sel }, dismissed("commands")],
   ])("%s", (_what, state, event, next) => {
     expect(reducePicker(state, event)).toEqual(next);
@@ -197,19 +204,23 @@ describe("keys", () => {
 });
 
 describe("what a choice does", () => {
-  test.each<[string, PickerTrigger, Pickable, "choose" | "insert", boolean, Choice]>([
+  test.each<[string, PickerTrigger, Pickable, "choose" | "insert", boolean, Choice, boolean?]>([
     ["a skill is inserted", "skills", { name: "pdf-report", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Insert, token: "$pdf-report " }],
     ["a skill with Tab", "skills", { name: "pdf-report", requiredArguments: 0 }, "insert", true, { kind: ChoiceKind.Insert, token: "$pdf-report " }],
     ["a command with arguments to give is inserted", "commands", { name: "rename", requiredArguments: 1 }, "choose", true, { kind: ChoiceKind.Insert, token: "/rename " }],
-    ["a command with none runs on Enter", "commands", { name: "stop", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Run, text: "/stop" }],
+    ["a command with none runs on Enter", "commands", { name: "stop", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Run, text: "/stop", inline: false }],
+    ["in the middle, a command with none runs on Enter and keeps the rest", "commands", { name: "stop", requiredArguments: 0 }, "choose", true, { kind: ChoiceKind.Run, text: "/stop", inline: true }, false],
+    ["in the middle, a command with arguments leads the draft", "commands", { name: "rename", requiredArguments: 1 }, "choose", true, { kind: ChoiceKind.Lead, name: "rename" }, false],
+    ["in the middle, Tab leads the draft", "commands", { name: "stop", requiredArguments: 0 }, "insert", true, { kind: ChoiceKind.Lead, name: "stop" }, false],
+    ["in the middle, a skill is still inserted", "commands", { name: "pdf", requiredArguments: 0, kind: "skill" }, "choose", true, { kind: ChoiceKind.Insert, token: "$pdf " }, false],
     ["a command with none is inserted by Tab", "commands", { name: "stop", requiredArguments: 0 }, "insert", true, { kind: ChoiceKind.Insert, token: "/stop " }],
     ["without a session nothing runs", "commands", { name: "stop", requiredArguments: 0 }, "choose", false, { kind: ChoiceKind.Insert, token: "/stop " }],
     ["a skill from the slash list is inserted, never run", "commands", { name: "pdf", requiredArguments: 0, kind: "skill" }, "choose", true, { kind: ChoiceKind.Insert, token: "$pdf " }],
-    ["a command row from the slash list runs as before", "commands", { name: "stop", requiredArguments: 0, kind: "command" }, "choose", true, { kind: ChoiceKind.Run, text: "/stop" }],
+    ["a command row from the slash list runs as before", "commands", { name: "stop", requiredArguments: 0, kind: "command" }, "choose", true, { kind: ChoiceKind.Run, text: "/stop", inline: false }],
     ["a file is inserted by its absolute path", "mention", { name: "p.ts", requiredArguments: 0, kind: "file", path: "/w/src/p.ts" }, "choose", true, { kind: ChoiceKind.Insert, token: "@/w/src/p.ts " }],
     ["a path with a space is quoted", "mention", { name: "c.ts", requiredArguments: 0, kind: "folder", path: "C:/a b/c.ts" }, "insert", true, { kind: ChoiceKind.Insert, token: '@"C:/a b/c.ts" ' }],
-  ])("%s", (_what, trigger, row, how, canRun, expected) => {
-    expect(choiceOf(trigger, row, how, canRun)).toEqual(expected);
+  ])("%s", (_what, trigger, row, how, canRun, expected, leading = true) => {
+    expect(choiceOf(trigger, row, how, canRun, leading)).toEqual(expected);
   });
 
   test.each([
@@ -222,6 +233,15 @@ describe("what a choice does", () => {
     ["in the middle of a word: the rest follows the token", "a $sx", 2, 4, "$pdf ", "a $pdf x", 7],
   ])("insertion: %s", (_what, draft, anchor, caret, token, text, at) => {
     expect(insertToken(draft, anchor, caret, token)).toEqual({ text, caret: at });
+  });
+
+  test.each([
+    ["the token alone", "asd /", 4, 5, "asd ", 4],
+    ["a space on each side: one goes", "asd / more", 4, 5, "asd more", 4],
+    ["the token ends a word", "asd /st more", 4, 7, "asd more", 4],
+    ["at the start", "/st more", 0, 3, " more", 0],
+  ])("the token out of the draft: %s", (_what, draft, anchor, caret, text, at) => {
+    expect(withoutToken(draft, anchor, caret)).toEqual({ text, caret: at });
   });
 
   test.each([

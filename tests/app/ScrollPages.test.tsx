@@ -1,3 +1,6 @@
+// DomRegister installs happy-dom: it must be evaluated before Base UI (under ScrollPages) loads.
+import "./DomRegister";
+
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";

@@ -2,6 +2,8 @@
 
 Status: Plan (nothing built). Written 2026-12-16 against `dev` at `2ade9cad`. It compares how Orca and T3 Code manage git worktrees, lists what our app already has, and orders the work to close the gaps. The reference copies are in `references/orca` and `references/t3code` (not committed).
 
+Note: the UI word is now "workspace" (docs/specs/2026-12-16-workspaces-naming-and-detection.md). The plan text below keeps "task folder".
+
 ## Words used in this page
 
 - **Task folder**: `<project>/workspaces/<name>/`, one git worktree per git repo of the project (docs/PROJECTS.md, "Task folders and worktrees"). This page says "task folder" for it, because "workspace" has two other meanings in this repo (a project's tab scope, and a session's scratch folder).

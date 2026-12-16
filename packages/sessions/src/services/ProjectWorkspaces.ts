@@ -49,6 +49,19 @@ export interface IWorktreeHookRunner {
   run(input: { readonly projectId: string; readonly repo: string; readonly cwd: string; readonly command: string }): Promise<"ran" | "refused">;
 }
 
+/** What the service tells its `publish` port. The host maps a kind to its bus event type; sessions does not know the bus. */
+export const TaskFolderPublishKind = { Created: "created", Removed: "removed" } as const;
+export type TaskFolderPublishKind = (typeof TaskFolderPublishKind)[keyof typeof TaskFolderPublishKind];
+/** The payload of a publication: snake_case wire fields, always with `project_id` and `name`. */
+export type TaskFolderPublication = {
+  readonly project_id: string;
+  readonly name: string;
+  readonly repos?: readonly string[];
+  readonly branches?: Readonly<Record<string, string | null>>;
+  readonly phase?: TaskFolderPhase;
+};
+export type TaskFolderPublish = (kind: TaskFolderPublishKind, data: TaskFolderPublication) => Promise<void>;
+
 export type ProjectWorkspaceServiceOptions = {
   readonly uow: ISessionUnitOfWork;
   readonly access: IAccessPolicy;
@@ -64,6 +77,11 @@ export type ProjectWorkspaceServiceOptions = {
   /** The hook dispatcher for `worktree_create` and `worktree_remove`; none: no event. */
   readonly hooks?: HookDispatcher | null;
   readonly hookRunner?: IWorktreeHookRunner | null;
+  /**
+   * Tells the host a folder was made or removed. It is called after the disk and git work settled (there is no database transaction),
+   * never on failure or rollback, and a failure of the port never fails the operation.
+   */
+  readonly publish?: TaskFolderPublish;
 };
 
 export type CreateWorkspaceInput = {
@@ -172,11 +190,28 @@ export class ProjectWorkspaceService {
     const key = `${project.id}/${name}`;
     return await this.folderLock.run(key, async () => {
       try {
-        return await this.createLocked(project, name, input, key);
+        const made = await this.createLocked(project, name, input, key);
+        await this.announce(TaskFolderPublishKind.Created, {
+          project_id: project.id,
+          name,
+          repos: made.repos.map((repo) => repo.name),
+          branches: Object.fromEntries(made.repos.map((repo) => [repo.name, repo.branch])),
+          phase: TaskFolderPhase.Ready,
+        });
+        return made;
       } finally {
         this.phases.delete(key);
       }
     });
+  }
+
+  /** Publish through the port; a failure of the port is swallowed. */
+  private async announce(kind: TaskFolderPublishKind, data: TaskFolderPublication): Promise<void> {
+    try {
+      await this.options.publish?.(kind, data);
+    } catch {
+      // an announcement is best effort: the operation itself succeeded
+    }
   }
 
   /** Feed one event to the reducer for a key; `from` is the state when the map has none (disk says `ready`). */
@@ -268,18 +303,20 @@ export class ProjectWorkspaceService {
     const waited = this.folderLock.has(key);
     await this.folderLock.run(key, async () => {
       try {
-        await this.removeLocked(project, folder, waited, options, key);
+        if (await this.removeLocked(project, folder, waited, options, key)) {
+          await this.announce(TaskFolderPublishKind.Removed, { project_id: project.id, name: folder });
+        }
       } finally {
         this.phases.delete(key);
       }
     });
   }
 
-  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }, key: string): Promise<void> {
+  private async removeLocked(project: Project, folder: string, waited: boolean, options: { readonly force?: boolean }, key: string): Promise<boolean> {
     const root = this.folderOf(project, folder);
     if (!existsSync(root)) {
       // a call that waited behind another task of this folder finds it gone: that is a no-op
-      if (waited) return;
+      if (waited) return false;
       throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${folder}' in project '${project.slug}'`);
     }
     const repos = await this.options.uow.projects.listRepos(project.id);
@@ -293,6 +330,7 @@ export class ProjectWorkspaceService {
       throw error;
     }
     this.feed(key, { kind: TaskFolderEventKind.Removed });
+    return true;
   }
 
   private async removeGuarded(project: Project, folder: string, root: string, repos: readonly ProjectRepo[], state: WorkspaceState, options: { readonly force?: boolean }): Promise<void> {

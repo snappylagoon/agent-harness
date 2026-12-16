@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 
-import { AiErrorCode } from "@agent-harness/core";
+import { AiErrorCode, DEFAULT_LOCAL_SPEECH_MODEL_ID } from "@agent-harness/core";
 import { DriverTranscriber, FakeEngine, FakeEngineDriver } from "@agent-harness/host";
 import type { EngineAvailability } from "@agent-harness/host";
 
@@ -86,11 +86,11 @@ describe("DriverTranscriber over the fake driver", () => {
     expect([engine.loads, engine.unloads, engine.loadedPath]).toEqual([2, 1, "/models/whisper-large-v3-turbo.gguf"]);
   });
 
-  test("the model defaults to whisper-tiny and its availability asks that model's file", () => {
-    const paths = new Map([["whisper-tiny", "/t"], ["parakeet-tdt-v3", null]]);
+  test("the model defaults to the suggested one and its availability asks that model's file", () => {
+    const paths = new Map([[DEFAULT_LOCAL_SPEECH_MODEL_ID, "/t"], ["whisper-tiny", null]]);
     const transcriber = new DriverTranscriber(new FakeEngineDriver(new FakeEngine()), (id) => paths.get(id) ?? null);
     expect(transcriber.availability()).toEqual({ available: true });
-    expect(transcriber.availability("parakeet-tdt-v3")).toEqual({ available: false, reason: "the speech model is not downloaded" });
+    expect(transcriber.availability("whisper-tiny")).toEqual({ available: false, reason: "the speech model is not downloaded" });
   });
 
   test("a call for a model that is not downloaded is speech_model_missing", async () => {

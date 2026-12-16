@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core/ErrorCodes";
-import { SpeechModelState } from "@agent-harness/core/Speech";
+import { DEFAULT_LOCAL_SPEECH_MODEL_ID, SpeechModelState } from "@agent-harness/core/Speech";
 import { DriverTranscriber, FakeEngine, FakeEngineDriver } from "@agent-harness/host";
 import { PARAKEET_TDT_V3, WHISPER_TINY } from "@agent-harness/host/speech/Catalogue";
 import type { ModelEntry } from "@agent-harness/host/speech/Catalogue";
@@ -119,8 +119,9 @@ describe("the methods over the library", () => {
     expect(view.modelState.state).toBe(SpeechModelState.Ready);
     expect(view.availability.available).toBe(true);
     expect(view.backend).toEqual({ useGpu: false, active: null, gpuFallback: null });
-    expect(hostSpeechStatus(state, CALLER).model.id).toBe("whisper-tiny");
-    expect(hostSpeechStatus(state, { ...CALLER, model: "openai:whisper-1" }).model.id).toBe("whisper-tiny");
+    expect(hostSpeechStatus(state, CALLER).model.id).toBe(DEFAULT_LOCAL_SPEECH_MODEL_ID);
+    expect(hostSpeechStatus(state, { ...CALLER, model: "openai:whisper-1" }).model.id).toBe(DEFAULT_LOCAL_SPEECH_MODEL_ID);
+    expect(hostSpeechStatus(state, { ...CALLER, model: "local:whisper-tiny" }).model.id).toBe("whisper-tiny");
   });
 
   test.each([
@@ -134,7 +135,7 @@ describe("the methods over the library", () => {
   test("a download with no engine on the device is speech_not_available", () => {
     const dir = mkdtempSync(join(tmpdir(), "speech-methods-"));
     dirs.push(dir);
-    const library = new ModelLibrary({ dataDir: dir, entries: [ENTRY_A] });
+    const library = new ModelLibrary({ dataDir: dir, entries: [ENTRY_B] });
     const control = new DriverTranscriber(new FakeEngineDriver(new FakeEngine(), { available: false, reason: "no engine here" }), (id) => library.modelPath(id));
     const state = new SpeechState({ models: library, engine: control }, { transcriber: control, transcribe: async () => "" });
     expect(() => hostSpeechDownload(state, { ...CALLER, consent: true })).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechNotAvailable }));
@@ -159,12 +160,12 @@ describe("the methods over the library", () => {
   test("remove of a model that is downloading cancels it", async () => {
     const dir = mkdtempSync(join(tmpdir(), "speech-methods-"));
     dirs.push(dir);
-    const library = new ModelLibrary({ dataDir: dir, entries: [ENTRY_A], fetch: fetchOf({ "whisper-tiny": "hang" }) });
+    const library = new ModelLibrary({ dataDir: dir, entries: [ENTRY_B], fetch: fetchOf({ "parakeet-tdt-v3": "hang" }) });
     const control = new DriverTranscriber(new FakeEngineDriver(new FakeEngine()), (id) => library.modelPath(id));
     const state = new SpeechState({ models: library, engine: control }, { transcriber: control, transcribe: async () => "" });
     hostSpeechDownload(state, { ...CALLER, consent: true });
-    expect((await hostSpeechModelRemove(state, { ...CALLER, modelId: "whisper-tiny" })).state).toBe(SpeechModelState.NotDownloaded);
+    expect((await hostSpeechModelRemove(state, { ...CALLER, modelId: "parakeet-tdt-v3" })).state).toBe(SpeechModelState.NotDownloaded);
     await library.idle();
-    expect(library.get("whisper-tiny").status().state).toBe(SpeechModelState.NotDownloaded);
+    expect(library.get("parakeet-tdt-v3").status().state).toBe(SpeechModelState.NotDownloaded);
   });
 });

@@ -1,4 +1,4 @@
-import { modelFilePaths, readModelFiles, type ModelFiles } from "@agent-harness/core";
+import { modelFilePaths, readModelFiles, withLocalSpeech, type ModelFiles } from "@agent-harness/core";
 
 declare module "@deepseek-ai/cordis" {
   interface Events {
@@ -32,9 +32,9 @@ export function locateModelFiles(given: ModelFilePaths = {}): LocatedModelFiles 
   return paths.labs === null && paths.providers === null && paths.user === null ? null : paths;
 }
 
-/** The files, read and checked together (the user layer merged over the shipped ones); throws an error naming the file and the row when they do not add up. */
+/** The files, read and checked together (the user layer merged over the shipped ones), with the local speech provider layered in (`withLocalSpeech`); throws an error naming the file and the row when they do not add up. */
 export function readFiles(paths: LocatedModelFiles): ModelFiles {
-  return readModelFiles(paths);
+  return withLocalSpeech(readModelFiles(paths));
 }
 
 /** The paths a refusal names: every file that is named. */

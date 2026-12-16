@@ -6,7 +6,8 @@ import { useCallback, useEffect, useMemo, useReducer, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerItem, MessageScrollerProvider, MessageScrollerViewport } from "@/components/ui/message-scroller";
+import { MessageScrollerContent, MessageScrollerItem } from "@/components/ui/message-scroller";
+import { TranscriptScroller } from "../../features/chat/TranscriptScroller";
 import { useClient } from "../../client/ClientProvider";
 import { isLoaded, loadState } from "../../client/LoadState";
 import { keys } from "../../client/Query";
@@ -308,9 +309,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
       <div className="flex min-h-0 flex-1">
         {/* The chat column: the history scrolls under the composer (absolute at its bottom), so the scrollbar spans the whole column. */}
         <div className="chat-transcript-column relative flex min-w-0 flex-1 flex-col">
-        <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-          <MessageScroller className="min-w-0 flex-1">
-            <MessageScrollerViewport aria-live="polite" className={`pt-6 ${CHAT_GUTTERS}`} style={dockPadding(dock.height)}>
+        <TranscriptScroller className="min-w-0 flex-1" viewportClassName={`pt-6 ${CHAT_GUTTERS}`} viewportStyle={dockPadding(dock.height)} buttonStyle={{ bottom: dock.height + 16 }}>
               <MessageScrollerContent>
                 <ThreadNotice mode={mode} message={transcript.error === null ? "" : messageOf(transcript.error)} onRetry={() => void transcript.refetch()} />
                 <Slot slot={UiSlot.ChatThreadBefore} ctx={slotContext} />
@@ -350,10 +349,7 @@ export function ChatView({ sessionId, embedded = false, workspaceId = null, onSh
                 })}
                 <Slot slot={UiSlot.ChatThreadAfter} ctx={slotContext} />
               </MessageScrollerContent>
-            </MessageScrollerViewport>
-            <MessageScrollerButton style={{ bottom: dock.height + 16 }} />
-          </MessageScroller>
-        </MessageScrollerProvider>
+        </TranscriptScroller>
         {archived ? null : (
         <ComposerDock dockRef={dock.ref}>
           <ComposerSlot sessionId={sessionId} timelineId={activeTimeline} ask={openAskOf(open)} onAnswer={respond} sessionType={session.data?.session.sessionType ?? null} onStarted={(started) => settle(started, started.text)} onOpenSettings={() => openOverlay(Overlay.Settings)} lastTurnId={open?.turnId ?? null} onEditLast={() => setEditAsked((count) => count + 1)} contextWindow={contextWindow} labels={labels} running={running} onSend={(text, files) => send.mutateAsync({ text, files }).then(() => undefined)} onStop={() => open !== undefined && cancel.mutate(open.turnId)} onViewAttachments={() => openOverlay(Overlay.Attachments)} />

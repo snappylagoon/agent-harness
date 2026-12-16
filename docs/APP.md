@@ -164,6 +164,10 @@ A slot is a named place in the UI that takes contributions ([UI_SLOTS](specs/UI_
 | `key_value`, `table`, `markdown` | the note slots below | a block drawn as text where the slot stands |
 | `key_value`, `table`, `markdown` | `chat.turn.part.tool` (key: the tool name) | the Input and Output of that tool's call, replaced by this block (the first entry by order); the call's line and an approval card are never replaced |
 
+### The dictation button
+
+The composer footer has a microphone button before Send (`features/dictation/DictationButton.tsx`, fed by `useDictation`): it is drawn only when dictation can run on this device and host, records with Ctrl+Alt+V (tap toggles, hold is push to talk), and puts the text at the caret. States, failures and the native contract are in [DICTATION.md](DICTATION.md#composer).
+
 ### The composer's context menu (contract 3)
 
 `chat.composer.context_menu` is the place above the message box (`features/chat/ComposerContextMenu.tsx`). It shows one thing at a time (`features/chat/ComposerContextMenuState.ts`, a machine: `idle`, `picker`, `approval`, `question`): a waiting approval or question, else the picker (`/`, `$` and `@`). A waiting ask holds the menu (it is a protected surface); the picker may open over it while the person picks (so `/stop` stays reachable), the ask stays mounted but hidden, and it returns when the picker closes. The ask comes from the last turn's waiting tool call (`openAskOf`), and `features/chat/ComposerContextMenuAsk.ts` holds the machine of answering it (`editing`, `submitting`, `failed`: a failure keeps what was picked). Plugin entries of the slot (`markdown`, `key_value`, `table`, `button`; the session context) are drawn after the built-in content and never replace it. Files are named for the slot they sit in: `ComposerContextMenu*` for the menu, `TurnPartTool*` for the small versions in `chat.turn.part.tool`.

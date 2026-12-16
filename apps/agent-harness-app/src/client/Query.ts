@@ -41,6 +41,8 @@ export const keys = {
   },
   /** What the host says about itself (`meta.info`): the features a client reads (terminals). */
   meta: { info: ["meta", "info"] as const },
+  /** The host's dictation engine and model (`speech.status`): one raw shape, read by the composer's button and the Voice settings. */
+  speech: { status: ["speech", "status"] as const },
   models: ["models"] as const,
   /** The model catalogue's rows (`model_catalogue.read`): a successful edit reads them and `keys.models` again. */
   modelCatalogue: { all: ["model_catalogue"] as const },

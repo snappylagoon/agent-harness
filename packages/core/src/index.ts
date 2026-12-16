@@ -111,6 +111,7 @@ export { resolveAddress } from "./models/Lookup";
 export { repr } from "./Base";
 export type { JsonValue } from "./Base";
 export { enabledProviderModels, loadModelFiles } from "./models/File";
+export { LOCAL_SPEECH_PROVIDER_ID, withLocalSpeech } from "./models/LocalSpeech";
 export {
   AI_CATEGORIES,
   AI_SCOPES,

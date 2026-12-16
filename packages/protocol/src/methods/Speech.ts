@@ -21,7 +21,7 @@ const int = z.number().int();
 const sessionId = Id.meta({ description: "The dictation session's id (from `speech.start`)" });
 const run = int.min(0).meta({ description: "The client's run counter, echoed on every event of the session" });
 
-const modelAddress = str.min(1).meta({ description: "A transcription model address, provider:model (for example local:whisper-tiny)" });
+const modelAddress = str.min(1).meta({ description: "A transcription model address, provider:model (for example local:parakeet-tdt-v3)" });
 
 const NEW = { host: "NEW", hostStatus: "NEW" } as const;
 
@@ -104,7 +104,7 @@ export const speech = methodsOf([
     transport: "rest+ws",
     rest: { verb: "GET", route: `${HARNESS_PREFIX}/speech`, status: 200 },
     summary: "Whether the host has the local engine (platform, architecture, reason), the engine, every local model of the catalogue with its quality, languages, licence, source and download state, the model of the given address, the backend the engine runs on, and where the audio of the given model goes",
-    params: z.strictObject({ model: modelAddress.optional().meta({ description: "The model address to report the destination for (and `model` and `model_state` of); default local:whisper-tiny" }) }),
+    params: z.strictObject({ model: modelAddress.optional().meta({ description: "The model address to report the destination for (and `model` and `model_state` of); default local:parakeet-tdt-v3" }) }),
     result: SpeechStatus,
     errors: [],
     scope: Scope.SpeechRead,
@@ -118,7 +118,7 @@ export const speech = methodsOf([
     summary: "Download a local speech model of the catalogue, only with the person's consent (`consent: true`); a repeat while downloading or ready answers the current state. Downloads of different models run side by side",
     params: z.strictObject({
       consent: z.literal(true).meta({ description: "The person agreed to the download (size, licence and source shown)" }),
-      model_id: str.optional().meta({ description: "A model id from `speech.status`; default the pinned one (whisper-tiny)" }),
+      model_id: str.optional().meta({ description: "A model id from `speech.status`; default the suggested one (parakeet-tdt-v3)" }),
     }),
     result: SpeechModelStatus,
     errors: ["speech_not_available", "speech_consent_required", "speech_download_failed", "invalid_input"],
@@ -131,7 +131,7 @@ export const speech = methodsOf([
     transport: "rest+ws",
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/speech/download/cancel`, status: 200 },
     summary: "Cancel a running model download; the partial file is removed",
-    params: z.strictObject({ model_id: str.optional().meta({ description: "A model id from `speech.status`; default the pinned one (whisper-tiny)" }) }),
+    params: z.strictObject({ model_id: str.optional().meta({ description: "A model id from `speech.status`; default the suggested one (parakeet-tdt-v3)" }) }),
     result: SpeechModelStatus,
     errors: ["speech_not_available", "invalid_input"],
     scope: Scope.SpeechWrite,
@@ -156,7 +156,7 @@ export const speech = methodsOf([
     rest: { verb: "POST", route: `${HARNESS_PREFIX}/speech/sessions`, status: 200 },
     summary: "Open the dictation session (one at a time); refused for a remote model without consent, and for the local one unless the engine runs here and the model is ready. Follow it with `speech.follow`, feed it with `speech.audio`",
     params: z.strictObject({
-      model: modelAddress.optional().meta({ description: "The transcription model address; default local:whisper-tiny" }),
+      model: modelAddress.optional().meta({ description: "The transcription model address; default local:parakeet-tdt-v3" }),
       language: str.optional().meta({ description: "A language code (for example en); default the engine's own detection" }),
       run: run.default(0),
       remove_fillers: z.boolean().default(false).meta({ description: "Take um, uh, er and ah out of every phrase and of the final text" }),

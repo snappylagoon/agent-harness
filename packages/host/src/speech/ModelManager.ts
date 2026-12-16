@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, renameSync, rmSync, statSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { join } from "node:path";
 
-import { AiErrorCode, SpeechModelState } from "@agent-harness/core";
+import { AiErrorCode, SpeechModelState, assertNever } from "@agent-harness/core";
 
 import { SpeechError } from "./Engine";
 import { WHISPER_TINY } from "./Catalogue";
@@ -12,7 +12,10 @@ import { DownloadEventKind, DownloadFailure, initialDownload, reduceDownload } f
 import type { DownloadEvent, DownloadState } from "./ModelDownloadState";
 
 /** The model's state as the wire shows it (`SpeechModelStatus`). */
-export type ModelStatus = { readonly state: SpeechModelState; readonly percent: number | null; readonly error: string | null };
+export type ModelStatus =
+  | { readonly state: typeof SpeechModelState.NotDownloaded | typeof SpeechModelState.Ready; readonly percent: null; readonly error: null }
+  | { readonly state: typeof SpeechModelState.Downloading; readonly percent: number; readonly error: null }
+  | { readonly state: typeof SpeechModelState.Failed; readonly percent: null; readonly error: string };
 
 export type ModelManagerOptions = {
   /** The data folder; the model lives in `<dataDir>/speech/<revision>/<file>`. */
@@ -60,11 +63,17 @@ export class ModelManager {
 
   status(): ModelStatus {
     const state = this.state;
-    return {
-      state: state.phase,
-      percent: state.phase === SpeechModelState.Downloading ? state.percent : null,
-      error: state.phase === SpeechModelState.Failed ? AiErrorCode.SpeechDownloadFailed : null,
-    };
+    switch (state.phase) {
+      case SpeechModelState.Downloading:
+        return { state: state.phase, percent: state.percent, error: null };
+      case SpeechModelState.Failed:
+        return { state: state.phase, percent: null, error: AiErrorCode.SpeechDownloadFailed };
+      case SpeechModelState.NotDownloaded:
+      case SpeechModelState.Ready:
+        return { state: state.phase, percent: null, error: null };
+      default:
+        return assertNever(state);
+    }
   }
 
   /** The reason of a failed download, for the report; null otherwise. */

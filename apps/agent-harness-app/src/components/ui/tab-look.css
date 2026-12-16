@@ -226,9 +226,12 @@
   align-items: center;
 }
 
-/* Keep long titles from pushing the tab close target out of the strip. */
+/* Keep long titles from pushing the tab close target out of the strip.
+   A fixed cap, not min(20rem, 100%): a percentage cap counts as "none" when the
+   browser sizes the tab row, so the row kept the full title width and left a gap
+   before the "+" button. */
 .dock-theme .dv-tab {
-  max-width: min(20rem, 100%);
+  max-width: 20rem;
 }
 .dock-theme .dv-default-tab-content {
   min-width: 0;

@@ -162,6 +162,8 @@ export const AiErrorCode = {
   WorkspaceNameInvalid: "workspace_name_invalid",
   /** A worktree path is longer than the Windows limit: pick a shorter task folder or repo name. */
   PathTooLong: "path_too_long",
+  /** No base ref resolves to a commit: the repo has no default branch and no commit, or the named base is gone. */
+  BaseMissing: "base_missing",
   /** The task folder has uncommitted files: remove it with `force`. */
   WorktreeDirty: "worktree_dirty",
   /** A setup hook was asked for and was not approved or no runner is wired: the worktree is kept. */

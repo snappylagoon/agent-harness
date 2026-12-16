@@ -54,7 +54,7 @@ test("first child write and authorized test/commit run in the job worktree, then
   expect((await w.service.get(ann, w.job.jobId)).phase).toBe(SelfEditPhase.Reviewing);
   expect(readFileSync(join(receipt.rootPath, "result.txt"), "utf8")).toBe("job-owned write");
   expect(w.stopChecks()).toBeGreaterThan(0);
-}, 60000);
+}, 180000);
 
 test("final reviewer binds a fresh credential-free child to the exact detached merge trial", async () => {
   const w = await world(); const source = runGit(["rev-parse", "HEAD"], w.base);

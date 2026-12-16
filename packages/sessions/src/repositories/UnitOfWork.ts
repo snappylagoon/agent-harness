@@ -16,6 +16,7 @@ import type { ISecretKeys, ISecrets } from "./Secrets";
 import type { ISessionSearchRepository } from "./Search";
 import type { ISessionMemoryLabelRepository } from "./MemoryLabels";
 import type { IBrowserProfileRepository } from "./BrowserProfiles";
+import type { ILineageRepository } from "./Lineage";
 import type { IToolGroupRepository } from "./ToolGroups";
 import type { IDocumentVersionRepository } from "./DocumentVersions";
 import type { ISessionAgentRepository } from "./SessionAgents";
@@ -77,6 +78,8 @@ export interface ISessionUnitOfWork extends AsyncDisposable {
   readonly memoryLabels: ISessionMemoryLabelRepository;
   /** The custom tool groups (`tool_groups`), host-wide. */
   readonly toolGroups: IToolGroupRepository;
+  /** The lineage of task folders (`task_lineage`). */
+  readonly lineage: ILineageRepository;
   readonly browserProfiles: IBrowserProfileRepository;
   readonly sessions: ISessionRepository;
   readonly timelines: ISessionTimelineRepository;

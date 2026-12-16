@@ -14,6 +14,7 @@ import { workspacePath } from "../navigation/Routes";
 import { SETTINGS_PATH } from "../settings/SettingsNav";
 import { useSidebarProject } from "./CurrentProject";
 import { NewProjectDialog } from "./NewProjectDialog";
+import { useTaskFolderFocusRefresh } from "../projects/TaskFolderFocus";
 import { ProjectSettingsDialog } from "./ProjectSettingsDialog";
 import { REVEAL_CELL, REVEAL_ROW, useRowReveal } from "./RowReveal";
 import { Tip } from "./Tip";
@@ -33,6 +34,7 @@ export function ProjectSelector() {
   const [settingsFor, setSettingsFor] = useState<string | null>(null);
   const reveal = useRowReveal();
   const projectId = useSidebarProject();
+  useTaskFolderFocusRefresh(projectId);
   const projects = useQuery({ queryKey: keys.projects.list, queryFn: async () => (await client.projects.list({})).items, retry: false });
   const current = projects.data?.find((project) => project.id === projectId) ?? null;
   // The repo count is on the detail, as the old Projects segment read it.

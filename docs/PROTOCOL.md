@@ -61,7 +61,7 @@ A token carries scopes; the effective permission is the intersection of the scop
 | view, and a person | `feedback:write` | `turns.feedback.rate`, `edit`, `remove` |
 | view approvals | `approvals:read` | `approvals.list`, `waiting`, `watch` |
 | view files / run (files) | `files:read` / `files:write` | `files.list`, `get`, `read`, `units.read` (`files.view` and `files.find`, the file viewer's read and the name search of a granted folder, are open to any caller) / `files.attach`, `delete` |
-| view turn changes / undo them | `turn_changes:read` / `turn_changes:undo` | `sessions.turn_changes.list`, `diff` / `sessions.turn_changes.undo` |
+| view turn changes / undo them | `turn_changes:read` / `turn_changes:undo` | `sessions.turn_changes.list`, `diff`, `sessions.branch_changes.list`, `diff` / `sessions.turn_changes.undo` |
 | search_history, view; read_full | `history:read` | `history.search`, `history.read` |
 | search_memory, view (facts) | `memory:read` | `memory.search`, `memory.facts.list`, `get`, `history`, `members`; `memory.watch` |
 | admin (a session's facts) | `memory:write` | `memory.facts.add`, `edit`, `remove`, `import` |

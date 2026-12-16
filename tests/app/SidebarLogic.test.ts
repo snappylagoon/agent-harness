@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
-import { groupSessions, matchesQuery } from "@agent-harness/app/features/sidebar/Grouping";
-import type { SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
+import { AttentionTier } from "@agent-harness/client-sdk";
+import { SortMode, groupSessions, matchesQuery, rowTierLabel } from "@agent-harness/app/features/sidebar/Grouping";
+import type { AttentionItem, SessionRow } from "@agent-harness/app/features/sidebar/Grouping";
 import { formatShort } from "@agent-harness/app/lib/Format";
 
 // The sidebar's session list as data: the filter, the two groups, the order, the short time.
@@ -24,6 +25,41 @@ describe("groupSessions", () => {
     const groups = groupSessions(rows, waiting, query);
     expect(groups.attention.map((item) => item.id)).toEqual(attention);
     expect(groups.rest.map((item) => item.id)).toEqual(rest);
+  });
+});
+
+describe("groupSessions with Smart sort", () => {
+  const item = (sessionId: string, tier: AttentionTier, secondsAgo: number, restored = false): AttentionItem => ({ sessionId, tier, stampedAt: ago(0), lastActivityAt: ago(secondsAgo), restored });
+  const rows = [row("a", "Alpha", 10), row("b", "Beta", 20), row("c", "Gamma", 30), row("d", "Delta", 40), row("e", "Epsilon", 50), row("f", "Zeta", 5), row("g", "Eta", 60)];
+  const tiers = new Map([
+    item("a", AttentionTier.Idle, 100),
+    item("b", AttentionTier.NeedsInput, 500),
+    item("c", AttentionTier.Working, 50),
+    item("d", AttentionTier.Working, 20),
+    item("e", AttentionTier.RecentlyDone, 900),
+    item("g", AttentionTier.Stale, 10),
+  ].map((one) => [one.sessionId, one] as const));
+
+  test.each([
+    ["tier order, the newest activity first inside a tier, a row with no tier last", SortMode.Smart, new Set<string>(), [], ["b", "e", "d", "c", "g", "a", "f"]],
+    ["approvals stay first, then the tier order", SortMode.Smart, new Set(["a"]), ["a"], ["b", "e", "d", "c", "g", "f"]],
+    ["Recent keeps the order of the update time", SortMode.Recent, new Set<string>(), [], ["f", "a", "b", "c", "d", "e", "g"]],
+  ] as [string, SortMode, Set<string>, string[], string[]][])("%s", (_name, sort, waiting, attention, rest) => {
+    const groups = groupSessions(rows, waiting, "", { sort, tiers });
+    expect(groups.attention.map((one) => one.id)).toEqual(attention);
+    expect(groups.rest.map((one) => one.id)).toEqual(rest);
+  });
+
+  test("Smart without tiers yet keeps the Recent order", () => {
+    expect(groupSessions(rows, new Set(), "", { sort: SortMode.Smart }).rest.map((one) => one.id)).toEqual(["f", "a", "b", "c", "d", "e", "g"]);
+  });
+
+  test.each([
+    [item("a", AttentionTier.Working, 5), "Working"],
+    [item("a", AttentionTier.NeedsInput, 5, true), "Needs input · Unconfirmed"],
+    [item("a", AttentionTier.Stale, 5, true), "Stale · Unconfirmed"],
+  ] as [AttentionItem, string][])("the tier label of %#", (one, label) => {
+    expect(rowTierLabel(one)).toBe(label);
   });
 });
 

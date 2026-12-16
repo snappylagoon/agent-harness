@@ -29,6 +29,7 @@ import { createIssues } from "./Issues";
 import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
+import { createBranchChanges } from "./BranchChanges";
 import { createProjects } from "./Projects";
 import { createPrompts } from "./Prompts";
 import { createVersions } from "./Versions";
@@ -776,6 +777,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const context: DemoContext = {
     operator: options.operator !== false,
     delayMs,
+    publish,
     nextId,
     now,
     sessions,
@@ -883,10 +885,11 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     ...sessionAgents.script,
     ...createFolders(context, projects),
     ...projects.script,
+    ...createBranchChanges(context),
     ...createFileTree((projectId) => {
       const detail = (projects.script["projects.get"] as (input: { projectId: string }) => { rootPath: string; repos: { name: string; path: string }[] })({ projectId });
       return { root: detail.rootPath, repos: detail.repos };
-    }),
+    }, (sessionId) => context.taskFolderOf?.(sessionId)),
     "projects.summaries": () => {
       const list = projects.script["projects.list"] as () => { items: { id: string }[] };
       const detail = projects.script["projects.get"] as (input: { projectId: string }) => { repos: { name: string; path: string; kind: string }[] };
@@ -1074,6 +1077,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
       if (session.state === "closed") {
         throw fail("session_state", "an archived session takes no new turn; restore it first");
       }
+      context.assertTaskFolder?.(session.id);
       const typed = messageText(params.message);
       // a message the app sends with `expandCommands` has its `$skill` mentions appended, as the engine's gate does
       const text = params.expandCommands === true ? withSkillMentions(typed) : typed;

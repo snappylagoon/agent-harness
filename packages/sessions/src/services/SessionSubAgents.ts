@@ -36,6 +36,7 @@ import { requestCancel } from "./SessionCancel";
 import { EscalatingApprover, cancelApprovalsOf, chainOf, isEscalating } from "./SessionApprovals";
 import { catalogEntryOf } from "./SessionAgentBinding";
 import { createSession } from "./Sessions";
+import { makeDelegateTaskFolder } from "./TaskFolderMaker";
 import type { executeTurn, startTurn } from "./SessionTurns";
 import { sessionConfigOf } from "./SessionSettings";
 import { sessionUsage } from "../repositories/Turns";
@@ -159,6 +160,10 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       throw new SessionNotFound("session_not_found", `no session ${this.parentSessionId}`);
     }
     const caller: AiCaller = input.caller ?? AiCallerSchema.parse({ id: parent.ownerId });
+    // a task folder the lead asked for is made first: when it cannot be, nothing of the child exists
+    if (input.taskFolder !== undefined) {
+      await makeDelegateTaskFolder(this.env.taskFolders, caller, await this.env.uow.sessionProjects.get(this.parentSessionId), input.taskFolder, this.parentSessionId);
+    }
     // the nearest explicit approver wins: the lead's is lent (the escalating one a lead's own run was given is not explicit)
     const lent = isEscalating(this.explicit) ? null : this.explicit;
     const escalating =
@@ -227,7 +232,7 @@ export class SessionDelegateRunner implements IAiDelegateRunner {
       const inherited = await this.env.uow.sessionProjects.get(this.parentSessionId);
       if (this.binding && inherited?.projectId !== this.binding.projectId) throw new Error("Scoped child project differs from parent");
       if (inherited !== null) {
-        await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: this.binding?.workspaceId ?? inherited.workspace }));
+        await unit.sessionProjects.bind(newSessionProject({ sessionId: child.id, projectId: inherited.projectId, workspace: input.taskFolder ?? this.binding?.workspaceId ?? inherited.workspace }));
       }
       // The child's layer carries the effective parent grant and reference paths, including turn-only restrictions.
       const references = referencePathsOf(await sessionConfigOf(this.env, parent));

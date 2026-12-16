@@ -156,7 +156,7 @@ describe("task folders", () => {
     const made = await host.createProject({ caller: ann, name: "Tasks", repos: [gitRepo(dir, "api")] });
     const id = made.project.id;
     const folder = await host.createProjectWorkspace({ caller: ann, projectId: id, name: "fix login" });
-    expect(folder).toMatchObject({ name: "fix login", repos: [{ name: "api", mode: "worktree", branch: "fix-login", created: true, hook: "none" }] });
+    expect(folder).toMatchObject({ name: "fix login", repos: [{ name: "api", mode: "worktree", branch: "fix-login", created: true, setup: { state: "none", command: null, hash: null } }] });
     expect(folder.path).toBe(join(made.project.rootPath, "workspaces", "fix login"));
 
     writeFileSync(join(folder.repos[0]!.path, "notes.txt"), "x");
@@ -164,15 +164,44 @@ describe("task folders", () => {
     expect(listed).toMatchObject([{ name: "fix login", dirty: true, sessions: [], repos: [{ name: "api", branch: "fix-login", dirty: true }] }]);
 
     await expect(host.removeProjectWorkspace({ caller: ann, projectId: id, name: "fix login" })).rejects.toMatchObject({ code: "worktree_dirty" });
-    expect(await host.removeProjectWorkspace({ caller: ann, projectId: id, name: "fix login", force: true })).toEqual({});
+    expect(await host.removeProjectWorkspace({ caller: ann, projectId: id, name: "fix login", force: true })).toEqual({ repos: [{ repo: "api", branch: { name: "fix-login", deleted: true } }] });
     expect(await host.listProjectWorkspaces({ caller: ann, projectId: id })).toEqual([]);
   });
 
-  test("a setup command is refused (no way to approve it here) and the worktree is kept", async () => {
+  test("a forced remove keeps a branch with a commit the base lacks, and says why", async () => {
+    const { host, dir } = await open();
+    const made = await host.createProject({ caller: ann, name: "Keep", repos: [gitRepo(dir, "api")] });
+    const folder = await host.createProjectWorkspace({ caller: ann, projectId: made.project.id, name: "fix login" });
+    runGit(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work"], folder.repos[0]!.path);
+    expect(await host.removeProjectWorkspace({ caller: ann, projectId: made.project.id, name: "fix login", force: true })).toEqual({ repos: [{ repo: "api", branch: { name: "fix-login", kept: true, reason: "unmerged" } }] });
+  });
+
+  test("a setup command needs approval, then is approved after approve, and the worktree is kept", async () => {
     const { host, dir } = await open();
     const made = await host.createProject({ caller: ann, name: "Setup", repos: [gitRepo(dir, "api")] });
-    const folder = await host.createProjectWorkspace({ caller: ann, projectId: made.project.id, name: "t", setup: "echo hi" });
-    expect(folder.repos[0]).toMatchObject({ mode: "worktree", created: true, hook: "refused" });
+    const projectId = made.project.id;
+    const first = await host.createProjectWorkspace({ caller: ann, projectId, name: "t", setup: "echo hi" });
+    expect(first.repos[0]).toMatchObject({ mode: "worktree", created: true, setup: { state: "needs_approval", command: "echo hi" } });
+    const approved = await host.approveProjectWorkspaceSetup({ caller: ann, projectId, repo: "api", command: "echo hi" });
+    expect(first.repos[0]!.setup.hash).toBe(approved.hash);
+    const second = await host.createProjectWorkspace({ caller: ann, projectId, name: "t2", setup: "echo hi" });
+    expect(second.repos[0]?.setup.state).toBe("approved");
+  });
+
+  test("a parent writes one lineage row with its origin, and the parent need not exist", async () => {
+    const { host, dir } = await open();
+    const id = (await host.createProject({ caller: ann, name: "Lineage", repos: [gitRepo(dir, "api")] })).project.id;
+    await host.createProjectWorkspace({ caller: ann, projectId: id, name: "none" });
+    await host.createProjectWorkspace({ caller: ann, projectId: id, name: "child", parent: { kind: "session", id: "gone" }, origin: "orchestrator" });
+    expect(await host.listWorkspaceLineage({ caller: ann, projectId: id })).toMatchObject([
+      { projectId: id, parentKind: "session", parentId: "gone", childKind: "task_folder", childId: `${id}/child`, origin: "orchestrator", createdBy: "ann" },
+    ]);
+  });
+
+  test("lineage of another caller's project is not found", async () => {
+    const { host } = await open();
+    const made = await host.createProject({ caller: ann, name: "Mine2" });
+    await expect(host.listWorkspaceLineage({ caller: bob, projectId: made.project.id })).rejects.toMatchObject({ code: "project_not_found" });
   });
 
   test("another caller cannot make one", async () => {

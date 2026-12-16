@@ -26,7 +26,30 @@ export {
   worktreeStatus,
   worktreesByBranch,
 } from "./Worktrees";
-export type { IAddedWorktree, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
+export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
+export { AT_RISK_LIMIT, ProtectedPathReason, atRiskFiles, preserveDetachedHead, protectedPathReason } from "./WorktreeSafety";
+export type { AtRiskOptions, AtRiskResult, ProtectedPathContext } from "./WorktreeSafety";
+export { BaseMissingError, recordedBase, resolveBase, resolveRef } from "./WorktreeBase";
+export { branchTip, deleteBranchIfMerged } from "./BranchDelete";
+export type { BranchDeleteOutcome, IBranchDeleteOptions } from "./BranchDelete";
+export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";
+export {
+  WORKTREE_COPY_MAX_BYTES,
+  WORKTREE_COPY_MAX_FILES,
+  WORKTREE_INCLUDE_FILE,
+  WORKTREE_INCLUDE_MAX_BYTES,
+  WORKTREE_INCLUDE_MAX_ENTRIES,
+  copyWorktreeInclude,
+  linkSharedDirectories,
+  parseWorktreeInclude,
+} from "./WorktreeInclude";
+export type { ICopyOptions, ICopyResult, ILinkResult, IParsedInclude } from "./WorktreeInclude";
 export { KeyedLock } from "./KeyedLock";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";
+export { CHECKPOINT_REF_PREFIX, checkpointDiff, checkpointRef, encodeRefPart, listCheckpoints, removeCheckpoints, takeCheckpoint } from "./Checkpoints";
+export type { CheckpointFileStatus, ICheckpoint, ICheckpointDiff, ICheckpointFile, ITakenCheckpoint } from "./Checkpoints";
+export { BRANCH_DIFF_MAX_BYTES, BRANCH_DIFF_MAX_FILES, PATHSPEC_BATCH_CHARS, batchPathspecs, branchDiff, branchFileDiff, parseNameStatus, parseNumstat, resolveBranchBase } from "./BranchDiff";
+export type { BranchFileStatus, BranchLineCounts, IBranchDiff, IBranchDiffFile, IBranchFilePatch } from "./BranchDiff";
+export { restoreFromCheckpoint } from "./CheckpointRestore";
+export type { CheckpointRestoreResult, IRestoredFile } from "./CheckpointRestore";

@@ -2,7 +2,11 @@ import { z } from "zod";
 
 import { CALL_ERROR_KINDS, CAUSE_CATEGORIES, CAUSE_CODES } from "./Errors";
 import { Count, DateOnly, Id, Money, OpenMap, StringMap, Timestamp } from "./Primitives";
+import { AttentionTier } from "../AttentionTier";
 import { DelegateState, DelegateStateCause } from "../DelegateState";
+import { LINEAGE_KINDS, LINEAGE_ORIGINS } from "../Lineage";
+import { STATUS_FRESHNESSES } from "../StatusFreshness";
+import { TASK_FOLDER_PHASES } from "../TaskFolderPhase";
 import { DOCUMENT_KINDS, VERSION_SOURCES } from "../Versions";
 import { ISSUE_ACTOR_KINDS, ISSUE_CLOSE_REASONS, ISSUE_EVENT_KINDS, ISSUE_STATES } from "./Issues";
 import { FORGE_IDS, PROJECT_KINDS, PROJECT_REPO_KINDS, PROJECT_REPO_PROBES, PROJECT_REPO_SOURCES, PROJECT_ROLES } from "./Projects";
@@ -116,6 +120,15 @@ export const DelegateSession = SubAgentSession.extend({
   agent_state: z.enum(Object.values(DelegateState) as [DelegateState, ...DelegateState[]]).meta({ description: "How its work stands for the caller (docs/AGENT_SESSIONS.md, \"Agent states\"): working, blocked, done, idle or unknown" }),
   agent_state_cause: z.enum(Object.values(DelegateStateCause) as [DelegateStateCause, ...DelegateStateCause[]]).nullable().meta({ description: "Why `agent_state` is unknown; null for every other state" }),
   viewed_at: nts.meta({ description: "When the caller last opened it (`sessions.mark_seen`); null when never" }),
+});
+
+/** One row of `sessions.attention`: the tier of a session and when the host stamped it. */
+export const SessionAttention = z.object({
+  session_id: Id,
+  tier: z.enum(Object.values(AttentionTier) as [AttentionTier, ...AttentionTier[]]).meta({ description: "How much it asks for attention (docs/AGENT_SESSIONS.md, \"Attention tiers\"): needs_input, recently_done, working, stale or idle" }),
+  stamped_at: Timestamp.meta({ description: "When the host last wrote this tier; not rewritten for an unchanged tier within 10 seconds" }),
+  last_activity_at: Timestamp.meta({ description: "The newest sign of life of the session" }),
+  restored: z.boolean().meta({ description: "True until a live event confirmed the row after the host started" }),
 });
 
 export const TimelineView = z.object({
@@ -544,6 +557,26 @@ export const Workspace = z.object({
   dirty: z.boolean(),
   unmerged: z.boolean(),
   sessions: z.array(Id).meta({ description: "The sessions bound to this folder that are not closed" }),
+  phase: z.enum(TASK_FOLDER_PHASES).meta({ description: "The life phase: creating, ready, rolling_back, removing, or missing (a session is bound but the folder or its repos are gone)" }),
+});
+
+/** The git state of one repo of a task folder. A null field is not known (detached HEAD, no base recorded, unborn branch). `ahead` and `behind` count commits against `base`, locally. */
+export const WorkspaceStatusRepo = z.object({
+  name: str.meta({ description: "The repo's name in the project" }),
+  branch: nstr,
+  head_id: nstr.meta({ description: "The commit id of HEAD" }),
+  dirty_count: Count.meta({ description: "Entries of `git status`, untracked files included" }),
+  ahead: Count.nullable().meta({ description: "Commits on HEAD that the base lacks" }),
+  behind: Count.nullable().meta({ description: "Commits on the base that HEAD lacks" }),
+  base: nstr.meta({ description: "The branch recorded as the base when the worktree was made" }),
+});
+
+/** The live git state of a task folder. `freshness`: `live` was just read, `cached` is the last value because git was busy or this is the stored snapshot. */
+export const WorkspaceStatus = z.object({
+  name: str,
+  phase: z.enum(TASK_FOLDER_PHASES),
+  freshness: z.enum(STATUS_FRESHNESSES),
+  repos: z.array(WorkspaceStatusRepo),
 });
 
 /** What `projects.workspaces.create` did for one repo. `mode`: `worktree` (git), `linked` (a junction or symlink), `marker` (a `.link.json` file when links are not allowed) or `skipped`. */
@@ -554,11 +587,33 @@ export const WorkspaceCreatedRepo = z.object({
   branch: nstr,
   mode: z.enum(["worktree", "linked", "marker", "skipped"]),
   created: z.boolean().meta({ description: "false when it existed already (create makes only what is missing)" }),
-  hook: z.enum(["none", "ran", "refused"]).meta({ description: "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)" }),
+  base: nstr.meta({ description: "The ref the new branch started from; null for a link, for a branch that existed, and for a worktree that existed" }),
+  setup: z
+    .object({
+      state: z.enum(["none", "approved", "needs_approval", "refused"]).meta({ description: "none: no setup command asked for, or the worktree existed. approved: its hash is approved, so the app may run it in a terminal pane. needs_approval: not approved yet (see projects.workspaces.setup_approve). refused: empty command, or this host cannot store approvals" }),
+      command: nstr.meta({ description: "The trimmed setup command; null for none" }),
+      hash: nstr.meta({ description: "The sha256 hex of the trimmed command; null for none and refused" }),
+    })
+    .meta({ description: "The setup command of the new worktree. The backend never runs it" }),
+  warnings: z.array(str).meta({ description: "What the .worktreeinclude copy and the shared directory links could not do (a refused line, a missing folder, a failed link). They never fail the create" }),
 });
 
 /** The task folder `projects.workspaces.create` made or completed. */
 export const WorkspaceCreated = z.object({ name: str, path: str, repos: z.array(WorkspaceCreatedRepo) });
+
+/** One side of a lineage row: a task folder (`<project id>/<name>`) or a session. */
+export const LineageRef = z.object({ kind: z.enum(LINEAGE_KINDS), id: str });
+
+/** One lineage row: a parent made a child task folder. The parent need not exist any more. */
+export const WorkspaceLineage = z.object({
+  id: Id,
+  project_id: Id,
+  parent: LineageRef,
+  child: LineageRef,
+  origin: z.enum(LINEAGE_ORIGINS),
+  created_by: str,
+  created_at: ts,
+});
 
 // ── jobs, feedback, summaries, usage ────────────────────────────────────────────
 
@@ -656,8 +711,11 @@ export const ContextComponent = z.object({
  */
 export const SessionWorkspace = z.object({ path: nstr, exists: z.boolean() });
 
-/** The project a session works in, and the task folder inside it; `project` is null for a session bound to none. */
-export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr });
+/**
+ * The project a session works in, and the task folder inside it; `project` is null for a session bound to none. `writer` is the id of
+ * the session that may write in the task folder (the earliest bound session that is not closed); null with no task folder or no open writer.
+ */
+export const SessionProject = z.object({ project: Project.nullable(), workspace: nstr, writer: nstr });
 
 /**
  * CONTEXT SIZE NOW: the context a timeline would send next, part by part. `source` is `last_request` when the composition stored with
@@ -1175,6 +1233,8 @@ const NAMED: Readonly<Record<string, z.ZodType>> = {
   Workspace,
   WorkspaceCreatedRepo,
   WorkspaceCreated,
+  LineageRef,
+  WorkspaceLineage,
   Feedback,
   Tally,
   Summary,

@@ -494,6 +494,21 @@ const agentUnbind: Command = {
   },
 };
 
+const projectUnbind: Command = {
+  path: ["sessions", "project", "unbind"],
+  summary: "Clear the task folder of a session: it stays in its project and works in the project root from its next turn",
+  usage: "<session-id>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha sessions project unbind ses_1"],
+  async run(ctx) {
+    const got = await ctx.client.sessions.project.unbind({ sessionId: ctx.args[0]! });
+    ctx.print(got, () => `unbound the task folder of ${ctx.args[0]!}${got.project === null ? "" : ` (project ${got.project.slug})`}`);
+  },
+};
+
 const agentHistory: Command = {
   path: ["sessions", "agent", "history"],
   summary: "Every agent binding of a session, newest first",
@@ -558,6 +573,31 @@ const delegates: Command = {
         ),
         got.items.length,
         "delegates",
+      ),
+    );
+  },
+};
+
+const attention: Command = {
+  path: ["sessions", "attention"],
+  summary: "The attention tier of each session (needs_input, recently_done, working, stale, idle), as Smart sort orders them",
+  usage: "",
+  min: 0,
+  max: 0,
+  client: true,
+  flags: [flag("project", "string", "Only the sessions of this project (id)", { value: "<project-id>" })],
+  examples: ["agha sessions attention", "agha sessions attention --project prj_1 --json"],
+  async run(ctx) {
+    const project = ctx.flags.string("project");
+    const got = await ctx.client.sessions.attention(project === undefined ? {} : { projectId: project });
+    ctx.print(got, () =>
+      orNone(
+        renderTable(
+          ["session", "tier", "restored", "stamped", "last activity"],
+          got.items.map((i) => [i.sessionId, i.tier, i.restored ? "yes" : "no", i.stampedAt, i.lastActivityAt]),
+        ),
+        got.items.length,
+        "sessions",
       ),
     );
   },
@@ -693,6 +733,7 @@ const projectCommand: Command = {
         ["project", got.project === null ? null : `${got.project.slug} (${got.project.id})`],
         ["kind", got.project?.kind ?? null],
         ["workspace", got.workspace],
+        ["writer", got.writer !== null && got.writer !== ctx.args[0] ? got.writer : null],
       ]),
     );
   },
@@ -1052,9 +1093,11 @@ export const SESSION_COMMANDS: readonly Command[] = [
   agentShow,
   agentBind,
   agentUnbind,
+  projectUnbind,
   agentHistory,
   children,
   delegates,
+  attention,
   seen,
   summaries,
   context,

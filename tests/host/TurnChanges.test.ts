@@ -1,9 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { AiErrorCode } from "@agent-harness/core";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
@@ -13,7 +12,7 @@ import type { SnapshotOffReason, TurnSnapshots } from "@agent-harness/host/Snaps
 import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
 
-// `sessions.turn_changes.*` (F6b): the host side. A real host answers who may see and who may run the session; the folder and the snapshots are a temp folder
+// `sessions.turn_changes.*` (F6b): the host side. The undo of a task folder session is in tests/host/TurnRestore.test.ts. A real host answers who may see and who may run the session; the folder and the snapshots are a temp folder
 // and a temp store, never the person's own.
 
 const ann = AiCallerSchema.parse({ id: "ann" });
@@ -62,14 +61,13 @@ function world(folder: string | null = "work") {
     mkdirSync(join(work, path, ".."), { recursive: true });
     writeFileSync(join(work, path), text);
   };
-  const read = (path: string): string | null => (existsSync(join(work, path)) ? readFileSync(join(work, path), "utf8") : null);
   /** A turn: the base snapshot, the edit, the end snapshot. */
   const turn = async (id: string, edit: () => void): Promise<void> => {
     await snapshots.checkpoint(sessionId, work, baseSnapshotId(id));
     edit();
     await snapshots.checkpoint(sessionId, work, id);
   };
-  return { dir, work, snapshots, mine, put, read, turn };
+  return { dir, work, snapshots, mine, put, turn };
 }
 
 // read when used: the session is made in beforeAll
@@ -113,65 +111,6 @@ describe("list and diff", () => {
   });
 });
 
-describe("undo", () => {
-  test("the last turn is put back byte for byte: modified, added and deleted files", async () => {
-    const w = world();
-    w.put("keep.txt", "keep\r\n");
-    w.put("edit.txt", "before");
-    w.put("gone.txt", "was here");
-    await w.turn("t1", () => {
-      w.put("edit.txt", "after");
-      w.put("deep/dir/made.txt", "made");
-      rmSync(join(w.work, "gone.txt"));
-    });
-    expect(await turnChangesUndo(w.mine, { ...call, turnId: "t1" })).toMatchObject({ undone: expect.any(Array) });
-    expect([w.read("keep.txt"), w.read("edit.txt"), w.read("gone.txt"), w.read("deep/dir/made.txt")]).toEqual(["keep\r\n", "before", "was here", null]);
-    expect(existsSync(join(w.work, "deep"))).toBe(false);
-  });
-
-  test("a file changed since the turn ended refuses the undo and nothing is written", async () => {
-    const w = world();
-    w.put("a.txt", "a0");
-    w.put("b.txt", "b0");
-    await w.turn("t1", () => {
-      w.put("a.txt", "a1");
-      w.put("b.txt", "b1");
-    });
-    w.put("b.txt", "mine");
-    await expect(turnChangesUndo(w.mine, { ...call, turnId: "t1" })).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict, detail: { conflicts: ["b.txt"], overlap: [] } });
-    expect([w.read("a.txt"), w.read("b.txt")]).toEqual(["a1", "mine"]);
-  });
-
-  test("'after' puts back the turn and every later one; without it only the turn", async () => {
-    const w = world();
-    w.put("a.txt", "a0");
-    await w.turn("t1", () => w.put("a.txt", "a1"));
-    await w.turn("t2", () => w.put("a.txt", "a2"));
-    // t1 alone cannot be undone: the file is not what t1 left
-    await expect(turnChangesUndo(w.mine, { ...call, turnId: "t1" })).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict });
-    await turnChangesUndo(w.mine, { ...call, turnId: "t1", after: true });
-    expect(w.read("a.txt")).toBe("a0");
-  });
-
-  test("another session working in the same folder refuses", async () => {
-    const w = world();
-    w.put("a.txt", "a0");
-    await w.turn("t1", () => w.put("a.txt", "a1"));
-    await w.snapshots.checkpoint("other", w.work, "o1");
-    await expect(turnChangesUndo(w.mine, { ...call, turnId: "t1" })).rejects.toMatchObject({ code: AiErrorCode.TurnChangesConflict, detail: { overlap: ["other"] } });
-    expect(w.read("a.txt")).toBe("a1");
-  });
-
-  test("the undo is audited on the bus", async () => {
-    const w = world();
-    w.put("a.txt", "a0");
-    await w.turn("t1", () => w.put("a.txt", "a1"));
-    await turnChangesUndo(w.mine, { ...call, turnId: "t1" });
-    const heard = await (await host.bus()).read([EventType.TurnChangesUndone], 0, 10);
-    expect(heard.events.map((event) => event.data)).toContainEqual({ session_id: sessionId, turn_id: "t1", after: false, files: 1, caller: "ann", tenant: host.tenant });
-  });
-});
-
 describe("access and off", () => {
   test("a caller who cannot see the session gets session_not_found, for the list and the undo", async () => {
     const w = world();
@@ -186,7 +125,6 @@ describe("access and off", () => {
     const mine = make();
     expect(await turnChangesList(mine, call)).toEqual({ off: reason });
     expect(await turnChangesDiff(mine, { ...call, turnId: "t1" })).toEqual({ off: reason });
-    expect(await turnChangesUndo(mine, { ...call, turnId: "t1" })).toEqual({ off: reason });
   });
 });
 

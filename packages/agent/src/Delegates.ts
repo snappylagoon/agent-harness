@@ -111,6 +111,11 @@ export type AiDelegate = {
    */
   readonly issue?: "required";
   /**
+   * `optional`: the delegate's tool takes an optional `task_folder` (a name): the runner makes that task folder and the sub-agent works
+   * in it. Left out, the tool has no `task_folder` and the sub-agent works in the lead's folder.
+   */
+  readonly taskFolder?: "optional";
+  /**
    * Given, the delegate's tool takes an optional `model` (a `<provider>:<offering>` address of the catalogue) and this says why an address cannot be used
    * (null when it can): a refused model is a tool error the lead reads and retries. Left out, the tool has no `model`.
    */
@@ -118,6 +123,17 @@ export type AiDelegate = {
   readonly onEvent?: (event: AiAgentEvent, call: { readonly delegate: string; readonly callId: string }) => void;
   readonly onFinish?: (finish: AiDelegateFinish) => void;
 };
+
+/** A delegate that was refused before it began (a task folder that could not be made): the tool fails with `code`, and nothing of the sub-agent exists. */
+export class AiDelegateRefused extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "AiDelegateRefused";
+    this.code = code;
+  }
+}
 
 /** What a delegate's run ends with, and the session it ran in when a host gave it one (docs/JOBS_AND_SUBAGENT_SESSIONS.md). */
 export type AiDelegateRun = {
@@ -145,6 +161,8 @@ export interface IAiDelegateRunner {
     readonly instructions: string | undefined;
     /** The number of the issue the lead gave this delegate (a delegate with `issue: required`); the runner assigns it and moves it. */
     readonly issue?: number;
+    /** The name of a new task folder the sub-agent works in (a delegate with `taskFolder: optional`); the runner makes it before the child exists and throws `AiDelegateRefused` when it cannot. */
+    readonly taskFolder?: string;
     /** The model the lead chose for this delegate (already validated); absent: the child runs on the lead's own model. */
     readonly model?: string;
     readonly budget: { readonly maxSteps?: number; readonly maxSeconds?: number };
@@ -167,6 +185,11 @@ const ISSUE_PROPERTY = {
   description: "The number of the issue this work is for (create it first with issue_create): the sub-agent is given it and the issue follows its work.",
 } as const;
 
+const TASK_FOLDER_PROPERTY = {
+  type: "string",
+  description: "Optional: the name of a new task folder for this sub-agent to work in. Leave it out and the sub-agent works in your folder.",
+} as const;
+
 const MODEL_PROPERTY = {
   type: "string",
   description:
@@ -174,7 +197,7 @@ const MODEL_PROPERTY = {
 } as const;
 
 /** The input schema of a delegate's tool: `task`, `issue` when the delegate requires one, and an optional `model` when the delegate can check one. */
-export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateModel">): {
+export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateModel" | "taskFolder">): {
   readonly type: "object";
   readonly properties: Record<string, unknown>;
   readonly required: readonly string[];
@@ -183,7 +206,7 @@ export function delegateSchemaOf(delegate: Pick<AiDelegate, "issue" | "validateM
   const issue = delegate.issue === "required";
   return {
     type: "object",
-    properties: { task: TASK_PROPERTY, ...(issue ? { issue: ISSUE_PROPERTY } : {}), ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }) },
+    properties: { task: TASK_PROPERTY, ...(issue ? { issue: ISSUE_PROPERTY } : {}), ...(delegate.taskFolder === undefined ? {} : { task_folder: TASK_FOLDER_PROPERTY }), ...(delegate.validateModel === undefined ? {} : { model: MODEL_PROPERTY }) },
     required: issue ? ["task", "issue"] : ["task"],
     additionalProperties: false,
   };
@@ -260,6 +283,10 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     if (delegate.issue === "required" && issueNumberOf(call.input["issue"]) === null) {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "issue: give the number of the issue this work is for (create it first with issue_create)");
     }
+    const folder = call.input["task_folder"];
+    if (folder !== undefined && (typeof folder !== "string" || folder.trim() === "" || delegate.taskFolder === undefined)) {
+      return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "task_folder: give the name of a new task folder, or leave it out");
+    }
     const model = call.input["model"];
     if (model !== undefined && (typeof model !== "string" || model.trim() === "" || delegate.validateModel === undefined)) {
       return aiToolFailedWith(AiToolErrorKind.Input, "invalid_input", "model: give a <provider>:<offering> address of the model catalogue, or leave it out");
@@ -279,8 +306,14 @@ export class AiDelegateRuntime implements IAiToolRuntime {
       return await this.startJob(delegate, task, call, jobs);
     }
     // the lead being stopped stops the sub-agent: it must not go on, and above all not write, for a turn that was given up
-    const ran = await this.execute(delegate, task, call, call.signal);
-    return this.finish(delegate, call, ran);
+    try {
+      return this.finish(delegate, call, await this.execute(delegate, task, call, call.signal));
+    } catch (error) {
+      if (error instanceof AiDelegateRefused) {
+        return aiToolFailedWith(AiToolErrorKind.Target, error.code, `${delegate.name} was not started: ${error.message}`);
+      }
+      throw error;
+    }
   }
 
   /** Tell `onFinish`, and give the lead the run's end as the tool's outcome. */
@@ -316,11 +349,20 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     }
     const running = this.execute(delegate, task, call, controller.signal, (childSessionId) => sessionKnown(childSessionId));
     // a run that ends (or throws) before it names a session has none to name
+    let refused: AiDelegateRefused | null = null;
     const ended = running.then(
       () => sessionKnown(null),
-      () => sessionKnown(null),
+      (error: unknown) => {
+        // a refusal before the session: no job is started (the run's rejection is handled here)
+        refused = error instanceof AiDelegateRefused ? error : null;
+        sessionKnown(null);
+      },
     );
     const childSessionId = await known;
+    const refusal = refused as AiDelegateRefused | null;
+    if (refusal !== null) {
+      return aiToolFailedWith(AiToolErrorKind.Target, refusal.code, `${delegate.name} was not started: ${refusal.message}`);
+    }
     const record = await jobs.start({
       tool: delegate.name,
       callId: call.callId,
@@ -365,6 +407,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
     const budget = { ...(maxSteps === undefined ? {} : { maxSteps }), ...(seconds === undefined ? {} : { maxSeconds: seconds }) };
     const info = { delegate: delegate.name, callId: call.callId };
     const issue = delegate.issue === "required" ? issueNumberOf(call.input["issue"]) : null;
+    const folder = typeof call.input["task_folder"] === "string" ? call.input["task_folder"].trim() : null;
     const chosen = typeof call.input["model"] === "string" ? call.input["model"] : null;
     if (call.delegates !== undefined) {
       const controller = new AbortController();
@@ -385,6 +428,7 @@ export class AiDelegateRuntime implements IAiToolRuntime {
           signal: controller.signal,
           instructions: delegate.instructions,
           ...(issue === null ? {} : { issue }),
+          ...(folder === null ? {} : { taskFolder: folder }),
           ...(chosen === null ? {} : { model: chosen }),
           budget,
           ...(onSession !== undefined ? { onSession } : {}),

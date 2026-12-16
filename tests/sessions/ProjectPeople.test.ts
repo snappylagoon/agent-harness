@@ -95,7 +95,7 @@ describe("clone by url", () => {
     await service.removeRepo(ann, project.id, row.id);
     expect(existsSync(linked)).toBe(true);
     expect(await service.listRepos(ann, project.id)).toEqual([]);
-  });
+  }, 30_000); // Real git clones and removals are slower than the 5 s default on Windows.
 });
 
 describe("people and roles", () => {

@@ -1,10 +1,10 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import type { HookDispatcher } from "@agent-harness/agent";
-import { AiErrorCode } from "@agent-harness/core";
+import { AiErrorCode, TaskFolderPhase } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { runGit } from "@agent-harness/plugin-projects";
 import type { GitRunner } from "@agent-harness/plugin-projects";
@@ -12,7 +12,9 @@ import { OwnerOnly } from "@agent-harness/sessions/Access";
 import { newSessionProject } from "@agent-harness/sessions/records/index";
 import { ProjectService } from "@agent-harness/sessions/services/Projects";
 import { ProjectWorkspaceService } from "@agent-harness/sessions/services/ProjectWorkspaces";
-import type { IWorktreeHookRunner } from "@agent-harness/sessions/services/ProjectWorkspaces";
+import { MemorySetupApprovalStore, setupHash, SetupState } from "@agent-harness/sessions/services/SetupApprovals";
+import type { ISetupApprovalStore } from "@agent-harness/sessions/services/SetupApprovals";
+import type { ISessionUnitOfWork } from "@agent-harness/sessions/repositories/UnitOfWork";
 import { fresh, seedSession } from "../db/support";
 
 // Every test makes a store (its tables) and repos (a process each for git): about 2 s on a free machine, and more than bun's 5 s ceiling on a busy one.
@@ -51,13 +53,32 @@ const code = async (work: Promise<unknown>): Promise<string | null> => await wor
 
 type Seen = { event: string; payload: Record<string, unknown> };
 
-async function world(repoNames: readonly string[], options: { runner?: IWorktreeHookRunner; platform?: NodeJS.Platform } = {}) {
+/** The same unit of work, but the first `projects.listRepos` call waits for `hold` (the create has set its phase by then). */
+function held(uow: ISessionUnitOfWork, hold: Promise<void>): ISessionUnitOfWork {
+  let first = true;
+  const projects = new Proxy(uow.projects, {
+    get: (target, key) =>
+      key === "listRepos"
+        ? async (id: string) => {
+            if (first) {
+              first = false;
+              await hold;
+            }
+            return target.listRepos(id);
+          }
+        : Reflect.get(target, key),
+  });
+  return new Proxy(uow, { get: (target, key) => (key === "projects" ? projects : Reflect.get(target, key)) });
+}
+
+async function world(repoNames: readonly string[], options: { approvals?: ISetupApprovalStore; hold?: Promise<void>; platform?: NodeJS.Platform; onGit?: (args: readonly string[]) => void } = {}) {
   // `failAt` names the repo whose `git worktree add` fails (null: none)
   const failAt: { repo: string | null } = { repo: null };
   // `gitCalls` lists the `worktree add` and `worktree remove` calls by the repo folder name, in call order
   const gitCalls: string[] = [];
   const runGitFake: GitRunner = (args, cwd, opts) => {
     if (args[0] === "worktree" && (args[1] === "add" || args[1] === "remove")) gitCalls.push(`${args[1]} ${cwd?.split(/[\\/]/).pop()}`);
+    options.onGit?.(args);
     if (failAt.repo !== null && args[0] === "worktree" && args[1] === "add" && cwd?.endsWith(failAt.repo) === true) throw new Error("boom");
     return runGit(args, cwd, opts);
   };
@@ -71,8 +92,8 @@ async function world(repoNames: readonly string[], options: { runner?: IWorktree
   const { project } = await projects.create(ann, { name: "Demo", repos: paths });
   const seen: Seen[] = [];
   const hooks = { size: 1, emit: (event: string, payload: Record<string, unknown>) => void seen.push({ event, payload }) } as unknown as HookDispatcher;
-  const service = new ProjectWorkspaceService({ uow, access, tenant: "default", projects, clock, hooks, hookRunner: options.runner ?? null, runGit: runGitFake, platform: options.platform });
-  return { service, uow, project, seen, failAt, gitCalls };
+  const service = new ProjectWorkspaceService({ uow: options.hold === undefined ? uow : held(uow, options.hold), access, tenant: "default", projects, clock, hooks, approvals: options.approvals ?? null, runGit: runGitFake, platform: options.platform });
+  return { service, uow, project, seen, failAt, gitCalls, paths };
 }
 
 describe("create rolls back what it made", () => {
@@ -113,7 +134,7 @@ describe("create", () => {
   test("one repo: a plain worktree, and a second call creates nothing", async () => {
     const { service, project, seen } = await world(["a"]);
     const first = await service.create(ann, project.id, { name: "Fix login" });
-    expect(first.repos).toMatchObject([{ name: "a", mode: "worktree", created: true, branch: "Fix-login", hook: "none" }]);
+    expect(first.repos).toMatchObject([{ name: "a", mode: "worktree", created: true, branch: "Fix-login", setup: { state: "none", command: null, hash: null } }]);
     expect(existsSync(first.repos[0]?.path ?? "")).toBe(true);
     const second = await service.create(ann, project.id, { name: "Fix login" });
     expect(second.repos[0]?.created).toBe(false);
@@ -137,15 +158,49 @@ describe("create", () => {
     }
   });
 
-  test("a setup hook is refused with no runner, and run through a runner", async () => {
-    const refused = await world(["a"]);
-    const one = await refused.service.create(ann, refused.project.id, { name: "t", setup: "npm i" });
-    expect(one.repos[0]).toMatchObject({ hook: "refused", created: true });
-    const calls: string[] = [];
-    const ran = await world(["a"], { runner: { run: async (input) => (calls.push(`${input.repo}:${input.command}`), "ran") } });
-    const two = await ran.service.create(ann, ran.project.id, { name: "t", hooks: { a: "make" } });
-    expect(two.repos[0]?.hook).toBe("ran");
-    expect(calls).toEqual(["a:make"]);
+  const setupOf = async (approvals: ISetupApprovalStore | null, input: { setup?: string; hooks?: Record<string, string> }) => {
+    const one = await world(["a"], approvals === null ? {} : { approvals });
+    return (await one.service.create(ann, one.project.id, { name: "t", ...input })).repos[0]?.setup;
+  };
+
+  test.each([
+    ["no store", null, { setup: "npm i" }, { state: SetupState.Refused, command: "npm i", hash: null }],
+    ["an empty command", new MemorySetupApprovalStore(), { setup: "  " }, { state: SetupState.Refused, command: null, hash: null }],
+    ["no approval", new MemorySetupApprovalStore(), { hooks: { a: "make" } }, { state: SetupState.NeedsApproval, command: "make", hash: setupHash("make") }],
+    ["no command", new MemorySetupApprovalStore(), {}, { state: SetupState.None, command: null, hash: null }],
+  ])("setup with %s", async (_name, approvals, input, expected) => {
+    expect(await setupOf(approvals, input)).toEqual(expected);
+  });
+
+  test("an approved command is approved after create, and a changed text needs a new approval", async () => {
+    const approvals = new MemorySetupApprovalStore();
+    const one = await world(["a", "b"], { approvals });
+    expect(await one.service.approveSetup(ann, one.project.id, { repo: "a", command: " npm i " })).toEqual({ repo: "a", hash: setupHash("npm i") });
+    const made = await one.service.create(ann, one.project.id, { name: "t", setup: "npm i" });
+    expect(made.repos.map((repo) => repo.setup.state)).toEqual(["approved", "needs_approval"]);
+    const changed = await one.service.create(ann, one.project.id, { name: "t2", repos: ["a"], setup: "npm ci" });
+    expect(changed.repos[0]?.setup.state).toBe("needs_approval");
+  });
+
+  test("an approval of another project does not carry over", async () => {
+    const approvals = new MemorySetupApprovalStore();
+    approvals.add("other-project", "a", setupHash("npm i"));
+    expect((await setupOf(approvals, { setup: "npm i" }))?.state).toBe("needs_approval");
+  });
+
+  test.each([
+    ["an unknown repo", "zzz", "npm i", true, AiErrorCode.ProjectRepoNotFound],
+    ["an empty command", "a", " ", true, AiErrorCode.WorktreeHookRefused],
+    ["no store", "a", "npm i", false, AiErrorCode.WorktreeHookRefused],
+  ])("approve refuses %s", async (_name, repo, command, withStore, expected) => {
+    const one = await world(["a"], withStore ? { approvals: new MemorySetupApprovalStore() } : {});
+    expect(await code(one.service.approveSetup(ann, one.project.id, { repo, command }))).toBe(expected);
+  });
+
+  test("a caller that is not the owner cannot approve (the project is hidden from it)", async () => {
+    const one = await world(["a"], { approvals: new MemorySetupApprovalStore() });
+    const bob: AiCaller = { id: "bob", name: null, kind: "user" };
+    expect(await code(one.service.approveSetup(bob, one.project.id, { repo: "a", command: "make" }))).toBe(AiErrorCode.ProjectNotFound);
   });
 });
 
@@ -206,6 +261,55 @@ describe("list and remove", () => {
     await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
     await service.remove(ann, project.id, "t");
     expect(await service.list(ann, project.id)).toEqual([]);
+  });
+});
+
+describe("task folder phase", () => {
+  const phaseOf = async (service: ProjectWorkspaceService, projectId: string, name: string) => (await service.list(ann, projectId)).find((one) => one.name === name)?.phase;
+
+  test("a made folder is ready", async () => {
+    const { service, project } = await world(["a"]);
+    await service.create(ann, project.id, { name: "t" });
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Ready);
+  });
+
+  test("a folder is creating while a create is held (no directory of a repo yet is needed)", async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const { service, project } = await world(["a"], { hold: gate });
+    const creating = service.create(ann, project.id, { name: "t" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Creating);
+    release();
+    await creating;
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Ready);
+  });
+
+  test("a folder is removing while a remove runs, and ready again after a refused remove", async () => {
+    let during: unknown = null;
+    const ref: { service: ProjectWorkspaceService | null } = { service: null };
+    const { service, project } = await world(["a"], {
+      onGit: (args) => {
+        if (args[0] === "worktree" && args[1] === "remove") during = (ref.service as unknown as { phases: Map<string, string> }).phases.values().next().value;
+      },
+    });
+    ref.service = service;
+    const made = await service.create(ann, project.id, { name: "t" });
+    writeFileSync(join(made.repos[0]?.path ?? "", "x.txt"), "x");
+    expect(await code(service.remove(ann, project.id, "t"))).toBe(AiErrorCode.WorktreeDirty);
+    expect(await phaseOf(service, project.id, "t")).toBe(TaskFolderPhase.Ready);
+    await service.remove(ann, project.id, "t", { force: true });
+    expect(during).toBe(TaskFolderPhase.Removing);
+  });
+
+  test("a bound session whose folder was deleted is missing", async () => {
+    const { service, project, uow } = await world(["a"]);
+    const made = await service.create(ann, project.id, { name: "t" });
+    const { session } = await seedSession(uow);
+    await uow.sessionProjects.bind(newSessionProject({ sessionId: session.id, projectId: project.id, workspace: "t" }));
+    rmSync(made.path, { recursive: true, force: true });
+    const [one] = await service.list(ann, project.id);
+    expect(one).toMatchObject({ name: "t", phase: TaskFolderPhase.Missing, repos: [], sessions: [session.id] });
   });
 });
 
@@ -286,5 +390,73 @@ describe("worktree path length", () => {
   test("a path over 240 is not refused as too long on linux", async () => {
     const { service, project } = await world(["a"], { platform: "linux" });
     expect(await code(service.create(ann, project.id, { name: nameFor(project.rootPath, 245) }))).not.toBe(AiErrorCode.PathTooLong);
+  });
+});
+
+describe("create records the base", () => {
+  const configOf = (repo: string, branch: string): string | null => {
+    try {
+      return runGit(["config", "--get", `branch.${branch}.base`], repo).trim();
+    } catch {
+      return null;
+    }
+  };
+  const bases: readonly [string, string | undefined, string][] = [
+    ["the default", undefined, "main"],
+    ["an explicit base wins", "first-branch", "first-branch"],
+  ];
+  test.each(bases)("%s: base in the result and in the git config, a second call keeps it", async (_label, asked, expected) => {
+    const { service, project, paths } = await world(["a"]);
+    const repo = paths[0] ?? "";
+    if (asked !== undefined) runGit(["branch", asked], repo);
+    const first = await service.create(ann, project.id, { name: "t1", base: asked });
+    expect(first.repos[0]?.base).toBe(expected);
+    expect(configOf(repo, "t1")).toBe(expected);
+    const second = await service.create(ann, project.id, { name: "t1", base: "main" });
+    expect(second.repos[0]).toMatchObject({ created: false, base: null });
+    expect(configOf(repo, "t1")).toBe(expected);
+  });
+
+  test("a missing explicit base is refused with base_missing and leaves no folder", async () => {
+    const { service, project } = await world(["a"]);
+    expect(await code(service.create(ann, project.id, { name: "t1", base: "no-such-ref" }))).toBe(AiErrorCode.BaseMissing);
+    expect(existsSync(join(project.rootPath, "workspaces", "t1"))).toBe(false);
+  });
+});
+
+describe("create copies the include file and links shared directories", () => {
+  const prepare = (repo: string): void => {
+    writeFileSync(join(repo, ".gitignore"), "secret.env\ncache/\n");
+    writeFileSync(join(repo, "secret.env"), "TOKEN=1");
+    mkdirSync(join(repo, "cache"));
+    writeFileSync(join(repo, "cache", "a.txt"), "a");
+    writeFileSync(join(repo, ".worktreeinclude"), "secret.env\n*.log\n");
+  };
+
+  test("an included file is copied and a refused line is a warning of the repo", async () => {
+    const w = await world(["a"]);
+    prepare(w.paths[0]!);
+    const made = await w.service.create(ann, w.project.id, { name: "t" });
+    expect(readFileSync(join(made.repos[0]!.path, "secret.env"), "utf8")).toBe("TOKEN=1");
+    expect(made.repos[0]!.warnings.some((line) => line.includes("*.log") && line.includes("glob"))).toBe(true);
+  });
+
+  test("a shared directory is linked, and a missing one is a warning that does not fail the create", async () => {
+    const w = await world(["a"]);
+    prepare(w.paths[0]!);
+    const made = await w.service.create(ann, w.project.id, { name: "t", sharedDirectories: ["cache", "nodir"] });
+    expect(readFileSync(join(made.repos[0]!.path, "cache", "a.txt"), "utf8")).toBe("a");
+    expect(made.repos[0]!.created).toBe(true);
+    expect(made.repos[0]!.warnings.some((line) => line.startsWith("nodir:"))).toBe(true);
+  });
+
+  test("a worktree that existed gets neither, and a link or skipped result has no warnings", async () => {
+    const w = await world(["a", "plain"]);
+    await w.service.create(ann, w.project.id, { name: "t" });
+    prepare(w.paths[0]!);
+    const again = await w.service.create(ann, w.project.id, { name: "t", sharedDirectories: ["cache"] });
+    expect(again.repos.map((repo) => repo.warnings)).toEqual([[], []]);
+    expect(existsSync(join(again.repos[0]!.path, "secret.env"))).toBe(false);
+    expect(existsSync(join(again.repos[0]!.path, "cache"))).toBe(false);
   });
 });

@@ -1,14 +1,20 @@
-import { resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 
 import { WorkspaceAccess, workspaceFolderStore } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
 import type { AiCaller, ProjectKind, ProjectRole } from "@agent-harness/core";
 import { liveAccess } from "@agent-harness/plugin-seams/Access";
+import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
-import { ProjectService, ProjectWorkspaceService, getSessionProject } from "@agent-harness/sessions/services";
-import type { CreateWorkspaceInput, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
+import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
+import type { ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
+import { writerOf } from "../ProjectBinding";
+import { publishHostEvent } from "./Changes";
+import { statusServiceOf } from "./ProjectWorkspaceStatus";
+import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
 
 /**
  * The host's methods of projects (docs/PROJECTS.md): a named folder under the projects base that holds one or many repos. They are the
@@ -16,12 +22,27 @@ import type { IHost } from "../Host";
  * also given to the file tools through the list of workspace folders, when the host keeps one.
  */
 
-type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit">;
+type ProjectsHost = Pick<IHost, "kernel" | "tenant" | "withEnv" | "workspaceFoldersFile" | "projectsBase" | "projectsGit" | "bus" | "listProjectWorkspaces">;
 
 /** The projects base: the host's option, else the environment variable, else `projects` in the working directory. Absolute. */
 export function projectsBaseOf(option: string | undefined, env: NodeJS.ProcessEnv = process.env): string {
   const named = option ?? (env[PROJECTS_ENV] === "" ? undefined : env[PROJECTS_ENV]);
   return resolve(named ?? "projects");
+}
+
+const SETUP_APPROVALS_FILE = "workspace-setup-approvals.json";
+const memoryApprovals = new WeakMap<object, ISetupApprovalStore>();
+
+/** The approved setup commands: a JSON file next to the workspace folders file, else one in-memory store per host. */
+function approvalsOf(host: ProjectsHost): ISetupApprovalStore {
+  const file = host.workspaceFoldersFile;
+  if (file !== null) return setupApprovalStore(join(dirname(file), SETUP_APPROVALS_FILE));
+  let store = memoryApprovals.get(host.kernel);
+  if (store === undefined) {
+    store = new MemorySetupApprovalStore();
+    memoryApprovals.set(host.kernel, store);
+  }
+  return store;
 }
 
 /** What the file tools may reach: a repo is added with `ask` access (a write asks first), and taken away with the repo. */
@@ -42,8 +63,18 @@ async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Pro
 export type CallerInput = { readonly caller: AiCaller };
 
 /** The project a session works in and its task folder (`project` null when bound to none). */
-export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
-  return await host.withEnv((env) => getSessionProject(env, input));
+export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
+  return await host.withEnv(async (env) => await withWriter(env, await getSessionProject(env, input)));
+}
+
+/** What the project methods of a session answer: the binding and the writer of its task folder (null with no task folder or no open writer). */
+export type SessionProjectView = GetSessionProjectOutput & { readonly writer: string | null };
+
+async function withWriter(env: { readonly uow: ISessionUnitOfWork }, out: GetSessionProjectOutput): Promise<SessionProjectView> {
+  if (out.project === null || out.workspace === null) {
+    return { ...out, writer: null };
+  }
+  return { ...out, writer: await writerOf(env.uow, out.project.id, out.workspace) };
 }
 
 export async function hostCreateProject(host: ProjectsHost, input: CallerInput & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
@@ -110,32 +141,47 @@ export async function hostRedetectProjectRepo(host: ProjectsHost, input: CallerI
   return await run(host, (service) => service.redetect(input.caller, input.projectId, input.repoId));
 }
 
+const TASK_FOLDER_EVENT = { [TaskFolderPublishKind.Created]: EventType.TaskFolderCreated, [TaskFolderPublishKind.Removed]: EventType.TaskFolderRemoved } as const;
+
 /**
  * The task folders of a project (docs/PROJECTS.md, "Task folders and worktrees"): the `ProjectWorkspaceService` over the same project service.
- * A setup command needs an approval, and the host has no way to approve a command outside a turn, so no hook runner is wired: a `setup`
- * is refused per repo (`hook: refused`) and never run unguarded.
+ * A setup command is never run here. Each repo reports its `setup` as approved, needs_approval or refused, from the approval store
+ * (`approvalsOf`); the app runs an approved command in a terminal pane.
  */
 async function runWorkspaces<T>(host: ProjectsHost, work: (service: ProjectWorkspaceService) => Promise<T>): Promise<T> {
   const folders = registryOf(host);
   return await host.withEnv((env) => {
     const access = liveAccess(host.kernel.root);
     const projects = new ProjectService({ uow: env.uow, access, tenant: host.tenant, base: host.projectsBase, runGit: host.projectsGit, folders });
-    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks }));
+    const publish: TaskFolderPublish = (kind, data) => publishHostEvent(host, TASK_FOLDER_EVENT[kind], data.project_id, { ...data });
+    return work(new ProjectWorkspaceService({ uow: env.uow, access, tenant: host.tenant, projects, hooks: env.hooks, approvals: approvalsOf(host), publish }));
   });
 }
 
 export async function hostCreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated> {
   const { caller, projectId, ...rest } = input;
-  return await runWorkspaces(host, (service) => service.create(caller, projectId, rest));
+  const created = await runWorkspaces(host, (service) => service.create(caller, projectId, rest));
+  statusServiceOf(host).created(projectId, created);
+  return created;
+}
+
+/** The git state of the task folders of a project (one, or all), from the host's watched snapshot; `refresh` reads git now. */
+export async function hostProjectWorkspaceStatus(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name?: string | undefined; readonly refresh?: boolean | undefined }): Promise<WorkspaceStatusView[]> {
+  return await statusServiceOf(host).status(input);
 }
 
 export async function hostListProjectWorkspaces(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<WorkspaceState[]> {
   return [...(await runWorkspaces(host, (service) => service.list(input.caller, input.projectId)))];
 }
 
-export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
-  await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
-  return {};
+export async function hostListWorkspaceLineage(host: ProjectsHost, input: CallerInput & { readonly projectId: string }): Promise<LineageRecord[]> {
+  return [...(await runWorkspaces(host, (service) => service.lineage(input.caller, input.projectId)))];
+}
+
+export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {
+  const removed = await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
+  statusServiceOf(host).removed(input.projectId, input.name);
+  return removed;
 }
 
 /** The project a given folder is in: its id and kind (`workspace.folders.add` and `.list` carry it). */
@@ -162,4 +208,18 @@ export async function hostFolderProjects(host: ProjectsHost, input: CallerInput 
   } catch {
     return input.paths.map(() => null);
   }
+}
+
+/** Make a task folder that is gone again, on the branches it had. */
+export async function hostApproveProjectWorkspaceSetup(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {
+  return await runWorkspaces(host, (service) => service.approveSetup(input.caller, input.projectId, { repo: input.repo, command: input.command }));
+}
+
+export async function hostRecreateProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
+  return await runWorkspaces(host, (service) => service.recreate(input.caller, input.projectId, input.name));
+}
+
+/** Clear the task folder of a session: it works in the project root. The caller refreshes the host's folder map. */
+export async function hostUnbindSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
+  return await host.withEnv(async (env) => await withWriter(env, await unbindSessionWorkspace(env, input)));
 }

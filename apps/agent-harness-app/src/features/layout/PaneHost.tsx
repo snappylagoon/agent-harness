@@ -286,7 +286,7 @@ function Pane({ paneId, scope, titleOf }: { paneId: PaneId; scope: LayoutScope; 
   } else if (ref?.kind === PaneKind.Changes) {
     body = <ChangesPane sessionId={sessionId} />;
   } else if (ref?.kind === PaneKind.File) {
-    body = ref.projectId === undefined || ref.path === undefined ? null : <FilePane projectId={ref.projectId} path={ref.path} />;
+    body = ref.projectId === undefined || ref.path === undefined ? null : <FilePane projectId={ref.projectId} path={ref.path} {...(ref.sessionId === undefined ? {} : { sessionId: ref.sessionId })} />;
   } else if (ref?.kind === PaneKind.Terminal) {
     body = terminals ? <TerminalPane paneId={paneId} scope={scope} terminal={ref} /> : <p className="p-4 text-sm text-muted-foreground">This host does not run terminals.</p>;
   }

@@ -1,4 +1,4 @@
-import { ProjectKind, ProjectRole } from "@agent-harness/protocol";
+import { LINEAGE_KINDS, LINEAGE_ORIGINS, LineageOrigin, ProjectKind, ProjectRole } from "@agent-harness/protocol";
 
 import { UsageError } from "../Args";
 import { flag } from "../Command";
@@ -26,19 +26,37 @@ const reposTable = (repos: readonly RepoRow[]): string => {
   return [table, ...notes].join("\n");
 };
 
-type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean };
-type WorkspaceRow = { name: string; repos: readonly WorkspaceRepoRow[] };
+type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean; setup?: { state: string } };
+type WorkspaceRow = { name: string; phase?: string; repos: readonly WorkspaceRepoRow[] };
 
-// One row per repo of each task folder; `mode` is what create did, `dirty` what list found (each shown where the result has it).
+// One row per repo of each task folder; `mode` and `setup` are what create did, `dirty` what list found (each shown where the result has it).
 const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
   orNone(
     renderTable(
-      ["workspace", "repo", "kind", "branch", "mode", "path", "dirty"],
-      workspaces.flatMap((w) => w.repos.map((r) => [w.name, r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
+      ["workspace", "phase", "repo", "kind", "branch", "mode", "setup", "path", "dirty"],
+      workspaces.flatMap((w) => w.repos.map((r) => [w.name, w.phase ?? "-", r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.setup?.state ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
     ),
     workspaces.length,
     "task folders",
   );
+
+type LineageRow = { parent: { kind: string; id: string }; child: { kind: string; id: string }; origin: string; createdBy: string; createdAt: string };
+
+// One row per lineage row: the child task folder, the parent that made it, how, who asked, when.
+const lineageTable = (rows: readonly LineageRow[]): string =>
+  orNone(
+    renderTable(["child", "parent", "origin", "created by", "created at"], rows.map((r) => [r.child.id, `${r.parent.kind}:${r.parent.id}`, r.origin, r.createdBy, r.createdAt])),
+    rows.length,
+    "lineage rows",
+  );
+
+// `<kind>:<id>` as a lineage side; the id may hold colons.
+const parentOf = (text: string): { kind: (typeof LINEAGE_KINDS)[number]; id: string } => {
+  const at = text.indexOf(":");
+  const kind = LINEAGE_KINDS.find((k) => k === text.slice(0, at));
+  if (at < 1 || kind === undefined || at === text.length - 1) throw new UsageError(`--parent is <kind>:<id>, kind one of ${LINEAGE_KINDS.join(", ")}`);
+  return { kind, id: text.slice(at + 1) };
+};
 
 const projectPairs = (p: ProjectRow): string =>
   renderPairs([
@@ -314,7 +332,10 @@ const workspacesCreate: Command = {
     flag("branch", "string", "The branch of every worktree (default the name)", { value: "<branch>" }),
     flag("base", "string", "What a new branch starts from (default the head of the repo)", { value: "<ref>" }),
     flag("no-folders", "boolean", "Do not link the folder repos"),
-    flag("setup", "string", "A setup command to run in each new worktree (it needs approval; refused when none can be given)", { value: "<command>" }),
+    flag("parent", "string", "What made this folder, <kind>:<id> (task_folder or session); writes a lineage row", { value: "<kind:id>" }),
+    flag("origin", "string", `How the folder came to be, for the lineage row (${LINEAGE_ORIGINS.join(", ")}; default ${LineageOrigin.Cli} with --parent)`, { value: "<origin>" }),
+    flag("share", "list", "A gitignored folder of each repo to link into every new worktree (repeatable)", { value: "<dir>" }),
+    flag("setup", "string", "A setup command for each new worktree; the backend never runs it, each repo reports its state (none, approved, needs_approval, refused); approve it with `projects workspaces setup approve`", { value: "<command>" }),
   ],
   examples: ["agha projects workspaces create shop fix-login --repo api --branch fix/login"],
   async run(ctx) {
@@ -322,6 +343,11 @@ const workspacesCreate: Command = {
     const branch = ctx.flags.string("branch");
     const base = ctx.flags.string("base");
     const setup = ctx.flags.string("setup");
+    const parentText = ctx.flags.string("parent");
+    const originText = ctx.flags.string("origin");
+    const origin = originText === undefined ? LineageOrigin.Cli : LINEAGE_ORIGINS.find((o) => o === originText);
+    if (origin === undefined) throw new UsageError(`--origin is one of ${LINEAGE_ORIGINS.join(", ")}`);
+    const shared = ctx.flags.list("share");
     const made = await ctx.client.projects.workspaces.create({
       projectId: ctx.args[0]!,
       name: ctx.args[1]!,
@@ -329,8 +355,40 @@ const workspacesCreate: Command = {
       ...(branch === undefined ? {} : { branch }),
       ...(base === undefined ? {} : { base }),
       ...(ctx.flags.bool("no-folders") ? { includeFolders: false } : {}),
+      ...(parentText === undefined ? {} : { parent: parentOf(parentText), origin }),
       ...(setup === undefined ? {} : { setup }),
+      ...(shared.length === 0 ? {} : { sharedDirectories: shared }),
     });
+    ctx.print(made, () => workspacesTable([made]));
+  },
+};
+
+const workspacesSetupApprove: Command = {
+  path: ["projects", "workspaces", "setup", "approve"],
+  summary: "Approve a setup command for one repo of a project: its hash is stored, and a create with the same text reports it approved",
+  usage: "<project> <repo> <command...>",
+  min: 3,
+  max: Infinity,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces setup approve shop api bun install"],
+  async run(ctx) {
+    const approved = await ctx.client.projects.workspaces.setupApprove({ projectId: ctx.args[0]!, repo: ctx.args[1]!, command: ctx.args.slice(2).join(" ") });
+    ctx.print(approved, () => renderTable(["repo", "hash"], [[approved.repo, approved.hash]]));
+  },
+};
+
+const workspacesRecreate: Command = {
+  path: ["projects", "workspaces", "recreate"],
+  summary: "Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches",
+  usage: "<project> <name>",
+  min: 2,
+  max: 2,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces recreate shop fix-login"],
+  async run(ctx) {
+    const made = await ctx.client.projects.workspaces.recreate({ projectId: ctx.args[0]!, name: ctx.args[1]! });
     ctx.print(made, () => workspacesTable([made]));
   },
 };
@@ -350,6 +408,49 @@ const workspacesLs: Command = {
   },
 };
 
+const workspacesLineage: Command = {
+  path: ["projects", "workspaces", "lineage"],
+  summary: "The lineage rows of a project: which parent made which task folder, how, and who asked",
+  usage: "<project>",
+  min: 1,
+  max: 1,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces lineage shop"],
+  async run(ctx) {
+    const page = await ctx.client.projects.workspaces.lineage({ projectId: ctx.args[0]! });
+    ctx.print(page, () => lineageTable(page.items));
+  },
+};
+
+type StatusRow = { readonly name: string; readonly phase: string; readonly freshness: string; readonly repos: readonly { readonly name: string; readonly branch: string | null; readonly headId: string | null; readonly dirtyCount: number; readonly ahead: number | null; readonly behind: number | null }[] };
+
+const workspacesStatusTable = (folders: readonly StatusRow[]): string =>
+  orNone(
+    renderTable(
+      ["workspace", "phase", "repo", "branch", "head", "dirty", "ahead/behind", "freshness"],
+      folders.flatMap((f) => f.repos.map((r) => [f.name, f.phase, r.name, r.branch ?? "-", r.headId === null ? "-" : r.headId.slice(0, 8), r.dirtyCount, r.ahead === null || r.behind === null ? "-" : `${r.ahead}/${r.behind}`, f.freshness])),
+    ),
+    folders.length,
+    "task folders",
+  );
+
+const workspacesStatus: Command = {
+  path: ["projects", "workspaces", "status"],
+  summary: "The git state of the task folders of a project: branch, head, dirty count, and commits ahead of and behind the base",
+  usage: "<project> [name]",
+  min: 1,
+  max: 2,
+  client: true,
+  flags: [flag("refresh", "boolean", "Read git now instead of answering from the host snapshot")],
+  examples: ["agha projects workspaces status shop", "agha projects workspaces status shop fix-login --refresh"],
+  async run(ctx) {
+    const name = ctx.args[1];
+    const page = await ctx.client.projects.workspaces.status({ projectId: ctx.args[0]!, ...(name === undefined ? {} : { name }), ...(ctx.flags.bool("refresh") ? { refresh: true } : {}) });
+    ctx.print(page, () => workspacesStatusTable(page.items));
+  },
+};
+
 const workspacesRm: Command = {
   path: ["projects", "workspaces", "rm"],
   summary: "Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never)",
@@ -360,9 +461,9 @@ const workspacesRm: Command = {
   flags: [flag("force", "boolean", "Remove a dirty or unmerged folder too")],
   examples: ["agha projects workspaces rm shop fix-login --force"],
   async run(ctx) {
-    await ctx.client.projects.workspaces.remove({ projectId: ctx.args[0]!, name: ctx.args[1]!, ...(ctx.flags.bool("force") ? { force: true } : {}) });
-    ctx.print({}, () => `removed ${ctx.args[1]} from ${ctx.args[0]}`);
+    const removed = await ctx.client.projects.workspaces.remove({ projectId: ctx.args[0]!, name: ctx.args[1]!, ...(ctx.flags.bool("force") ? { force: true } : {}) });
+    ctx.print(removed, () => [`removed ${ctx.args[1]} from ${ctx.args[0]}`, ...removed.repos.map((one) => `branch ${one.branch.name ?? "(detached)"}: ${"deleted" in one.branch ? "deleted" : `kept (${one.branch.reason})`}`)].join("\n"));
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesSetupApprove, workspacesRecreate, workspacesLs, workspacesLineage, workspacesStatus, workspacesRm];

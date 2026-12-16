@@ -1,3 +1,4 @@
+import type { WriteGate } from "./WriterGate";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
@@ -242,6 +243,8 @@ export class ProcessRegistry {
 }
 
 export type ProcessToolOptions = {
+  /** The one-writer check (`WriterGate.ts`), run first by `process_start`. */
+  readonly gate?: WriteGate;
   readonly shell: ShellSpec;
   readonly checkouts?: (call: ToolCallContext) => readonly TaskCheckout[];
 };
@@ -276,6 +279,7 @@ export function registerProcessTools(runtime: LocalRuntime, workspaceOf: (contex
     input: z.object({ command: z.string().min(1), name: z.string().regex(NAME).optional(), workdir: z.string().optional(), env: z.record(z.string(), z.string()).optional() }),
     access: AiToolAccess.Delete,
     run: async ({ command, name, workdir, env }, context) => {
+      options.gate?.(context);
       const workspace = workspaceOf(context);
       const cwd = workdirOf(workspace, workdir, options.checkouts?.(toolCallContext(context.conversationId, context.caller)) ?? []);
       const extra = allowedEnv(env);

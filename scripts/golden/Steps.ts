@@ -15,8 +15,8 @@ import { DESKTOP_ID, runDesktopCheck } from "./DesktopCheck";
 
 // measured on this machine: tests/app 420 s (Ui.test.tsx alone 392 s), the bdd suite 230 s; each runs next to other steps
 export const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
-// `bun run test:unit` (3,765+ tests, the process-tools binding tests take 15 s or more each) passed with 0 failures and a growing log, but ran past 900 s next to other steps
-export const UNIT_TIMEOUT_MS = 30 * 60 * 1000;
+// `bun run test:unit` (3,765+ tests, the process-tools binding tests take 15 s or more each) passed with 0 failures and a growing log, but ran past 900 s next to other steps; a later run hit 1800 s at about 3,994 tests with the log still growing (tests took 20 to 28 s each under load)
+export const UNIT_TIMEOUT_MS = 60 * 60 * 1000;
 // the plain `bun test` (11,944 tests, 532 files, LIVE=0) took 1772 s alone on this machine and ran past 1800 s next to other steps, its log growing throughout (the 2 minute stale check still applies)
 export const FULL_TIMEOUT_MS = 75 * 60 * 1000;
 export const FLAGSHIP_TIMEOUT_MS = 20 * 60 * 1000;

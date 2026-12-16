@@ -346,3 +346,30 @@ describe("stopping the lead stops its delegates", () => {
     expect(saved).toEqual([]);
   });
 });
+
+describe("a delegate's task_folder argument", () => {
+  const offeredSchema = (generator: ScriptedGenerator) =>
+    (generator.requests[0]!.tools as { function: { name: string; parameters?: { properties: Record<string, unknown> } } }[]).find((one) => one.function.name === "builder")!.function.parameters!;
+
+  test.each([
+    ["with the flag", "optional" as const, true],
+    ["without the flag", undefined, false],
+  ])("the tool %s has task_folder: %p", async (_name, flag, has) => {
+    const generator = new ScriptedGenerator(answer("ok"));
+    const delegate = { name: "builder", description: "d", ...(flag === undefined ? {} : { taskFolder: flag }), agent: agent("builder", new ScriptedGenerator(answer("x"))) };
+    await ask(agent("lead", generator, { delegates: [delegate] }));
+    expect(Object.hasOwn(offeredSchema(generator).properties, "task_folder")).toBe(has);
+  });
+
+  test.each([
+    ["an empty name", "optional" as const, { task: "t", task_folder: " " }],
+    ["a name that is not text", "optional" as const, { task: "t", task_folder: 3 }],
+    ["a name for a delegate without the flag", undefined, { task: "t", task_folder: "x" }],
+  ])("%s never starts the delegate", async (_name, flag, input) => {
+    const child = new ScriptedGenerator(answer("never"));
+    const delegate = { name: "builder", description: "d", ...(flag === undefined ? {} : { taskFolder: flag }), agent: agent("builder", child) };
+    const lead = agent("lead", new ScriptedGenerator(toolCall("builder", { input }), answer("no")), { delegates: [delegate] });
+    expect((await ask(lead)).calls).toEqual([{ name: "builder", state: "failed" }]);
+    expect(child.calls).toBe(0);
+  });
+});

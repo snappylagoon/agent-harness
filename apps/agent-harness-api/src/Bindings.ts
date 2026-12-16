@@ -6,7 +6,7 @@ import { Scope, SearchMode, WireErrorCode, protocolRange } from "@agent-harness/
 
 import { ZIP_LIMITS } from "@agent-harness/plugin-marketplace";
 import { assigneeFilterOf, issuePage, issueView, offsetOf } from "./Issues";
-import { projectView } from "./Projects";
+import { lineageView, projectView } from "./Projects";
 import { activeView, bodyBytes, clusterView, commandRunView, mcpServerWire, queueItemView, contextView, dateOf, descriptionView, doctorView, fileUnitsView, importedView, memoryHitsView, messageOf, pageOf, sessionTraceView, traceSpansView, transcriptTurnView, turnCallsView } from "./Adapters";
 import { scopeAllows } from "./Auth";
 import { Download, Lines } from "./Context";
@@ -262,6 +262,9 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.regenerate": (c, p) => c.host.startRegenerate({ ...p, caller: who(c) } as never),
   "sessions.edit_and_regenerate": (c, p) => c.host.startEdit({ ...p, caller: who(c), message: messageOf(p.message) } as never),
   "sessions.delegates": async (c, p) => pageOf(await c.host.listDelegateSessions({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId })),
+  "sessions.attention": async (c, p) => ({
+    items: await c.host.listSessionAttention({ caller: who(c), projectId: p.projectId, noProject: p.noProject, topLevel: p.topLevel }),
+  }),
   "sessions.mark_seen": async (c, p) => {
     const seen = await c.host.markSessionSeen({ caller: who(c), sessionId: p.sessionId });
     return { sessionId: seen.sessionId, viewedAt: seen.viewedAt };
@@ -275,6 +278,7 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "sessions.summaries.list": (c, p) => c.host.listSummaries({ caller: who(c), sessionId: p.sessionId, timelineId: p.timelineId }),
   "sessions.workspace.get": (c, p) => c.host.sessionWorkspace({ caller: who(c), sessionId: p.sessionId }),
   "sessions.project.get": (c, p) => c.host.getSessionProject({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.project.unbind": (c, p) => c.host.unbindSessionProject({ caller: who(c), sessionId: p.sessionId }),
   "sessions.operations.list": async (c, p) => {
     const out = await c.host.listOperationRuns({ caller: who(c), sessionId: p.sessionId, aspect: p.aspect, operation: p.operation, status: p.status, turnId: p.turnId, limit: p.limit, before: beforeOf(p.cursor) });
     return { items: out.items, nextCursor: out.nextBefore === null ? null : out.nextBefore.toISOString() };
@@ -366,6 +370,8 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "files.find": (c, p) => c.host.filesFind({ caller: who(c), sessionId: p.sessionId, projectId: p.projectId, query: p.query, kind: p.kind, limit: p.limit }),
   "sessions.turn_changes.list": (c, p) => c.host.turnChangesList({ caller: who(c), sessionId: p.sessionId }),
   "sessions.turn_changes.diff": (c, p) => c.host.turnChangesDiff({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, path: p.path }),
+  "sessions.branch_changes.list": (c, p) => c.host.branchChangesList({ caller: who(c), sessionId: p.sessionId }),
+  "sessions.branch_changes.diff": (c, p) => c.host.branchChangesDiff({ caller: who(c), sessionId: p.sessionId, path: p.path, repo: p.repo }),
   "sessions.turn_changes.undo": (c, p) => c.host.turnChangesUndo({ caller: who(c), sessionId: p.sessionId, turnId: p.turnId, after: p.after }),
   "mcp.servers.list": (c) => pageOf(c.host.listMcpServers().items.map(mcpServerWire)),
   "mcp.servers.connect": (c, p) => c.host.connectMcpServer({ serverId: p.serverId, ...(p.url === undefined ? {} : { url: p.url }), ...(p.headers === undefined ? {} : { headers: p.headers }), trustAnnotations: p.trustAnnotations }).then(mcpServerWire),
@@ -509,8 +515,12 @@ export const HOST_BINDINGS: Readonly<Record<string, Binding>> = {
   "projects.people.add": (c, p) => c.host.addProjectPerson({ caller: who(c), projectId: p.projectId, person: p.person, role: p.role }),
   "projects.people.remove": (c, p) => c.host.removeProjectPerson({ caller: who(c), projectId: p.projectId, person: p.person }),
   "projects.workspaces.create": (c, p) =>
-    c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, setup: p.setup }),
+    c.host.createProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, repos: p.repos, branch: p.branch, base: p.base, includeFolders: p.includeFolders, parent: p.parent, origin: p.origin, setup: p.setup, sharedDirectories: p.sharedDirectories }),
   "projects.workspaces.list": async (c, p) => pageOf(await c.host.listProjectWorkspaces({ caller: who(c), projectId: p.projectId })),
+  "projects.workspaces.setup_approve": (c, p) => c.host.approveProjectWorkspaceSetup({ caller: who(c), projectId: p.projectId, repo: p.repo, command: p.command }),
+  "projects.workspaces.recreate": (c, p) => c.host.recreateProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name }),
+  "projects.workspaces.lineage": async (c, p) => pageOf((await c.host.listWorkspaceLineage({ caller: who(c), projectId: p.projectId })).map(lineageView)),
+  "projects.workspaces.status": async (c, p) => pageOf(await c.host.projectWorkspaceStatus({ caller: who(c), projectId: p.projectId, name: p.name, refresh: p.refresh })),
   "projects.workspaces.remove": (c, p) => c.host.removeProjectWorkspace({ caller: who(c), projectId: p.projectId, name: p.name, force: p.force }),
   // jobs
   "jobs.list": async (c, p) => pageOf(await c.host.listJobs({ caller: who(c), sessionId: p.sessionId, states: p.states, limit: p.limit })),

@@ -8,6 +8,7 @@ import type { Contribution, SlotRegistry } from "../../slots/Slots";
 import { SkillsTab } from "../../screens/settings/SkillsTab";
 import { ModelsTab } from "../models/ModelsTab";
 import { AgentsTab } from "./AgentsTab";
+import { BrowserProfilesTab } from "./BrowserProfilesTab";
 import { ExtensionsTab } from "./ExtensionsTab";
 import { FoldersTab } from "./FoldersTab";
 import { Experimental, FilesAndEmbedding, Host, SessionTypes } from "./HostTabs";
@@ -38,6 +39,7 @@ const RENDERS: Readonly<Record<string, (ctx: SettingsTabContext) => ReactNode>> 
   prompts: () => <PromptLibraryTab />,
   skills: () => <SkillsTab />,
   agents: () => <AgentsTab />,
+  "browser-profiles": () => <BrowserProfilesTab />,
   mcp: () => <McpServers />,
   tools: () => <ToolsTab />,
   models: () => <ModelsTab />,

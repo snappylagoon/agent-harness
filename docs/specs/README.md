@@ -165,3 +165,4 @@ A spec starts with a `Status:` line (proposed, decided, built, superseded) and t
 
 - [Native browser implementation evidence](reports/2026-12-13-full-browser-native-implementation.md) - actual product G1b/G2-G6 proofs, App integration, combined verification and exact capability limits.
 - [Workspaces: one name, and show every git worktree](2026-12-16-workspaces-naming-and-detection.md) - plan: rename task folder to workspace in the UI, list external git worktrees read-only, new empty state.
+- [Composer pills and automatic skill loading](2026-12-16-composer-pills-and-skill-loading-plan.md) - plan: one pill model for skills, @ files and images; a pick never sends; typed references on turns.start; the host loads a skill and its tools for the turn; current and target state machines.

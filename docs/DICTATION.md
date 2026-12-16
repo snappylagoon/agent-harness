@@ -87,7 +87,7 @@ A Linux build needs the ALSA development libraries for native capture; Windows n
 
 ## App
 
-Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download, the language, the microphone and the shortcut. The composer button shows when the destination is usable (local engine and model ready, or a consented remote address). The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
+Settings > Voice shows whether the local engine can run, the Transcription model picker (fed by `ai.transcriptions.models`), the line that says where the audio goes, the consent button for a remote address, the model download, the language, the microphone and the shortcut. The composer the button is one named state (`features/dictation/ButtonState.ts`, a pure decision with a table). Hidden: the host has not answered yet, the capability is not resolved or is unavailable for a microphone reason, or this OS and architecture have no engine build. Ready: the local engine and model are ready, or the address is remote and the person consented; the button records. Setup: the engine is missing from this install, the local model is not downloaded, is downloading or failed, or a remote address needs consent; the button is drawn quiet (a muted microphone with a tooltip that says what is missing, with the progress while downloading) and a click opens Settings > Voice and records nothing. The chord is Ctrl+Alt+V (a tap toggles, a hold is push to talk). See [APP.md](APP.md).
 
 ## Not yet proven (device gates)
 

@@ -213,6 +213,28 @@ export const messages: Messages = {
   "app.composer.dictationRetry": [
     "Rëëtry"
   ],
+  "app.composer.dictationSetupConsent": [
+    "Dïïctáátïïôôn: áállôôw thëë rëëmôôtëë spëëëëch môôdëël. ÔÔpëën Vôôïïcëë sëëttïïngs."
+  ],
+  "app.composer.dictationSetupDownloading": [
+    "Dïïctáátïïôôn: thëë spëëëëch môôdëël ïïs dôôwnlôôáádïïng, ",
+    [
+      "percent"
+    ],
+    "%. ÔÔpëën Vôôïïcëë sëëttïïngs."
+  ],
+  "app.composer.dictationSetupDownloadingUnknown": [
+    "Dïïctáátïïôôn: thëë spëëëëch môôdëël ïïs dôôwnlôôáádïïng. ÔÔpëën Vôôïïcëë sëëttïïngs."
+  ],
+  "app.composer.dictationSetupEngine": [
+    "Dïïctáátïïôôn: thëë spëëëëch ëëngïïnëë ïïs nôôt ïïnstáállëëd. ÔÔpëën Vôôïïcëë sëëttïïngs."
+  ],
+  "app.composer.dictationSetupFailed": [
+    "Dïïctáátïïôôn: thëë spëëëëch môôdëël dôôwnlôôáád fááïïlëëd. ÔÔpëën Vôôïïcëë sëëttïïngs."
+  ],
+  "app.composer.dictationSetupModel": [
+    "Dïïctáátïïôôn: dôôwnlôôáád thëë spëëëëch môôdëël. ÔÔpëën Vôôïïcëë sëëttïïngs."
+  ],
   "app.composer.dictationStart": [
     "Stáárt dïïctáátïïôôn"
   ],

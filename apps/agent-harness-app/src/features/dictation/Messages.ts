@@ -5,7 +5,7 @@ import type { Localization } from "@agent-harness/i18n";
 import { PermissionGuidance, UnavailableReason, permissionGuidanceFor, type DictationOs } from "./Capability";
 import { DictationErrorReason, DictationPhase } from "./DictationState";
 
-type Translate = Localization["t"];
+export type Translate = Localization["t"];
 
 /** Why dictation is not available here, in words. */
 export function unavailableReasonText(t: Translate, reason: UnavailableReason): string {

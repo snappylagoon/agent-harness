@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 
-import { AgentRole, AiCallerSchema, parseAgentYaml } from "@agent-harness/core";
+import { AgentRole, AiCallerSchema, browserProfileRevision, parseAgentYaml } from "@agent-harness/core";
 import type { AgentDefinition } from "@agent-harness/core";
 import type { AgentCatalogEntry, AgentMissing, IAgentCatalog } from "@agent-harness/sessions";
-import { SessionConfigSchema, SessionTurnState, newSessionAgent, newSessionSettings } from "@agent-harness/sessions/records/index";
+import { SessionConfigSchema, SessionTurnState, newBrowserProfile, newSessionAgent, newSessionSettings } from "@agent-harness/sessions/records/index";
 import type { SessionAgent, SessionConfig, SessionTypeSettings } from "@agent-harness/sessions/records/index";
 import { withLayerPermissions } from "@agent-harness/sessions/Runtime";
 import { agentLayerOf, effectiveSessionConfig } from "@agent-harness/sessions/SettingsLadder";
@@ -44,6 +44,7 @@ const AGENTS = {
   reviewer: { yaml: "version: 1\nagent: reviewer\ndescription: Reviews\ninstructions: Review.\nmodel: fake:careful\nlimits: { maxSteps: 4 }\n" },
   writer: { yaml: "version: 1\nagent: writer\ndescription: Writes\ninstructions: Write.\n" },
   needy: { yaml: "version: 1\nagent: needy\ndescription: Needs\ninstructions: Need.\nskills: [ghost]\n", missing: { skills: ["ghost"] } },
+  profiled: { yaml: "version: 1\nagent: profiled\ndescription: P\ninstructions: Go.\nbrowser_profile: Work sites\n" },
   wide: { yaml: "version: 1\nagent: wide\ndescription: Wide\ninstructions: Wide.\ntools: { enabled: [other_tool] }\n" },
 };
 
@@ -98,6 +99,23 @@ describe("binding", () => {
     await expect(bindSessionAgent(w.env, { caller: ann, sessionId: w.session.id, agentId: "wide" })).rejects.toMatchObject({ code: "session_settings_forbidden" });
   });
 
+  test.each([
+    ["the profile's revision", true],
+    ["a null revision for a name with no profile", false],
+  ])("the snapshot records the browser profile name and %s", async (_name, exists) => {
+    const w = await world();
+    const record = newBrowserProfile({ id: "work-sites", name: "Work sites", mode: "deny_list", patterns: ["a.example"] });
+    if (exists) await w.uow.browserProfiles.put(record);
+    const { binding } = await bindSessionAgent(w.env, { caller: ann, sessionId: w.session.id, agentId: "profiled" });
+    expect(binding.definitionSnapshot.browserProfile).toEqual({ name: "Work sites", revision: exists ? browserProfileRevision(record) : null });
+  });
+
+  test("an agent that names no profile records none", async () => {
+    const w = await world();
+    const { binding } = await bindSessionAgent(w.env, { caller: ann, sessionId: w.session.id, agentId: "writer" });
+    expect(binding.definitionSnapshot.browserProfile).toBeUndefined();
+  });
+
   test("a session made with an agent is bound at once", async () => {
     const w = await world();
     const made = await createSession(w.env, { caller: ann, agentRef: "agent", sessionType: "chat", agent: "writer" });
@@ -147,6 +165,14 @@ describe("the ladder: code default < type < agent < session", () => {
     const held = effectiveSessionConfig(typeLayer({}), own, agentLayerOf(bound(yaml)));
     const out = withLayerPermissions({ permissions: { denyCommands: ["git push*"], shellProfile: "read_only" } }, held);
     expect([[...(out.permissions?.denyCommands ?? [])].sort(), out.permissions?.shellProfile]).toEqual([["git push*", "rm *"], "read_only"]);
+  });
+
+  test("the agent's browser profile is in its layer, and the session's name wins the merged one", () => {
+    const yaml = "version: 1\nagent: p\ndescription: P\ninstructions: Go.\nbrowser_profile: Agent-one\n";
+    expect(agentLayerOf(bound(yaml))).toEqual(cfg({ agent: { browser: { profile: "Agent-one" } } }));
+    const own = newSessionSettings({ sessionId: "s", version: 1, config: cfg({ agent: { browser: { profile: "Mine" } } }) });
+    expect(effectiveSessionConfig(typeLayer({ agent: { browser: { profile: "Type-one" } } }), own, agentLayerOf(bound(yaml))).agent?.browser?.profile).toBe("Mine");
+    expect(effectiveSessionConfig(typeLayer({ agent: { browser: { profile: "Type-one" } } }), null, agentLayerOf(bound(yaml))).agent?.browser?.profile).toBe("Agent-one");
   });
 
   test("an agent that sets nothing of the ladder gives no layer", () => {

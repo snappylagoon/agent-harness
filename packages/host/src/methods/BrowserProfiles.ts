@@ -4,12 +4,14 @@
  * applies a profile (slice 2). Each put records a `browser_profile` version and each delete a tombstone first, so a profile can be restored.
  */
 
-import { AiErrorCode, BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileRevision, browserProfileSlug } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileRevision, browserProfileSlug } from "@agent-harness/core";
 import type { AiCaller, VersionSource } from "@agent-harness/core";
 import type { IVersionApplier } from "@agent-harness/kernel";
 import { BROWSER_PROFILE_LIMITS, BrowserProfilePatternProblem, parseBrowserProfilePatterns } from "@agent-harness/protocol/BrowserAutomation";
-import { newBrowserProfile } from "@agent-harness/sessions";
-import type { BrowserProfileRecord } from "@agent-harness/sessions";
+import { agentLayerOf, browserProfileNames, newBrowserProfile, resolveBrowserRestriction } from "@agent-harness/sessions";
+import type { BrowserProfileRecord, BrowserProfileStatus } from "@agent-harness/sessions";
+import type { BrowserProfileRestriction } from "@agent-harness/core";
+import type { SessionEnv } from "@agent-harness/sessions/services";
 import { SessionConflict, SessionNotFound, SessionRefused } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -156,4 +158,41 @@ export function browserProfilesApplier(host: IHost): IVersionApplier {
       await writeBrowserProfile(host, { profileId: key, name: String(content["name"] ?? ""), description: String(content["description"] ?? ""), mode: String(content["mode"] ?? ""), patterns });
     },
   };
+}
+
+/**
+ * The restriction the profiles named by a session's three layers (its type's settings, its bound agent, its own settings) make together, and what became
+ * of each name (`missing`: no profile has it now, so that layer adds nothing). Host-side only: the result is handed to the browser tools as a trusted
+ * input, never shown to the model. A lookup that fails is reported to `onError` and counts as missing, so a turn never breaks on it.
+ */
+export async function sessionBrowserRestriction(
+  env: SessionEnv,
+  session: { readonly id: string; readonly sessionType: string },
+  onError?: (name: string, error: unknown) => void,
+): Promise<{ readonly restriction: BrowserProfileRestriction | undefined; readonly statuses: readonly BrowserProfileStatus[] }> {
+  const [type, own, binding] = await Promise.all([
+    env.uow.sessionTypes.latestSettings(session.sessionType),
+    env.uow.sessionSettings.latest(session.id),
+    env.uow.sessionAgents.active(session.id, AgentRole.Primary),
+  ]);
+  const names = browserProfileNames(type?.config, agentLayerOf(binding), own?.config);
+  const found = new Map<string, BrowserProfileRecord | null>();
+  for (const { name } of names) {
+    if (found.has(name)) continue;
+    try {
+      found.set(name, await env.uow.browserProfiles.getByName(name));
+    } catch (error) {
+      onError?.(name, error);
+      found.set(name, null);
+    }
+  }
+  return resolveBrowserRestriction(names, (name) => found.get(name) ?? null);
+}
+
+/** The status of every browser profile name a session's layers set (`found` or `missing`), for the missing-name warning. */
+export async function browserProfileStatuses(host: IHost, sessionId: string): Promise<readonly BrowserProfileStatus[]> {
+  return await host.withEnv(async (env) => {
+    const session = await env.uow.sessions.get(sessionId);
+    return session === null ? [] : (await sessionBrowserRestriction(env, session)).statuses;
+  });
 }

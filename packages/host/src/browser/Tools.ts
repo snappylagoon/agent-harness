@@ -3,7 +3,7 @@ import { Context, ToolsRegistry } from "@agent-harness/kernel";
 import { HostedTool, AiToolSpecSchema, AiToolErrorKind, aiToolError, modelSchemaOf, AiToolUnion } from "@agent-harness/agent";
 import { RegistryToolRuntime } from "@agent-harness/plugin-agent";
 import { registerRuntime } from "@agent-harness/plugin-tools";
-import { AiErrorCode, withTimeout, type AiCaller } from "@agent-harness/core";
+import { AiErrorCode, withTimeout, type AiCaller, type BrowserProfileRestriction } from "@agent-harness/core";
 import { EventType, type Bus } from "@agent-harness/event-bus";
 import type { Session, TurnServices, BrowserActionRecord } from "@agent-harness/sessions";
 import { prepareBrowserAction, cancelBrowserAction, reconcileBrowserActions, getBrowserRecord, getBrowserCapture, browserCaptureId, defaultContentHash } from "@agent-harness/sessions/services";
@@ -79,7 +79,7 @@ export const browserToolAccess = (name: string): "read" | "write" => name === "b
 export const browserToolCatalogue = (): readonly { readonly name: string; readonly description: string; readonly access: "read" | "write" }[] =>
   Object.entries(browserToolDescriptions).map(([name, description]) => ({ name, description, access: browserToolAccess(name) }));
 /** One private runtime per active generation. Bus waits and native effects never hold the journal unit. */
-export async function browserTools(session: Session, services: TurnServices, port: BrowserToolsPort, only?: readonly string[]) {
+export async function browserTools(session: Session, services: TurnServices, port: BrowserToolsPort, only?: readonly string[], restriction?: BrowserProfileRestriction) {
   if (services.sessionId !== session.id) throw new Error("browser generation session mismatch");
   const controller = port.relay.authority().controller;
   // no controller: the tools are still offered and every call is refused loudly (the app was started without its native browser), never silently absent
@@ -116,7 +116,7 @@ export async function browserTools(session: Session, services: TurnServices, por
         const parsed = command(name, raw);
         if (port.secrets && parsed.action.kind === "type") port.secrets.resolve(parsed.action.text); // refuse unknown placeholders early; the real value is resolved only at relay dispatch
         const bus = await port.bus(), after = await bus.head();
-        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...parsed }, port.relay.authority()); });
+        const action = await services.run(scope(where.signal), env => { check(); return prepareBrowserAction(env, { caller, sessionId: session.id, requestId: defaultContentHash({ turnId: services.turnId, callId: where.callId }), implicitConsent: true, ...(restriction === undefined ? {} : { restriction }), ...parsed }, port.relay.authority()); });
         actionId = action.id; active.set(action.id, caller);
         let current = await read(action.id, caller, where.signal);
         if (current.state.phase !== "terminal") await withTimeout(32, async timeout => {

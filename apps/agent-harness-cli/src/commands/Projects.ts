@@ -350,6 +350,34 @@ const workspacesLs: Command = {
   },
 };
 
+type StatusRow = { readonly name: string; readonly phase: string; readonly freshness: string; readonly repos: readonly { readonly name: string; readonly branch: string | null; readonly headId: string | null; readonly dirtyCount: number; readonly ahead: number | null; readonly behind: number | null }[] };
+
+const workspacesStatusTable = (folders: readonly StatusRow[]): string =>
+  orNone(
+    renderTable(
+      ["workspace", "phase", "repo", "branch", "head", "dirty", "ahead/behind", "freshness"],
+      folders.flatMap((f) => f.repos.map((r) => [f.name, f.phase, r.name, r.branch ?? "-", r.headId === null ? "-" : r.headId.slice(0, 8), r.dirtyCount, r.ahead === null || r.behind === null ? "-" : `${r.ahead}/${r.behind}`, f.freshness])),
+    ),
+    folders.length,
+    "task folders",
+  );
+
+const workspacesStatus: Command = {
+  path: ["projects", "workspaces", "status"],
+  summary: "The git state of the task folders of a project: branch, head, dirty count, and commits ahead of and behind the base",
+  usage: "<project> [name]",
+  min: 1,
+  max: 2,
+  client: true,
+  flags: [flag("refresh", "boolean", "Read git now instead of answering from the host snapshot")],
+  examples: ["agha projects workspaces status shop", "agha projects workspaces status shop fix-login --refresh"],
+  async run(ctx) {
+    const name = ctx.args[1];
+    const page = await ctx.client.projects.workspaces.status({ projectId: ctx.args[0]!, ...(name === undefined ? {} : { name }), ...(ctx.flags.bool("refresh") ? { refresh: true } : {}) });
+    ctx.print(page, () => workspacesStatusTable(page.items));
+  },
+};
+
 const workspacesRm: Command = {
   path: ["projects", "workspaces", "rm"],
   summary: "Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never)",
@@ -365,4 +393,4 @@ const workspacesRm: Command = {
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesRm];
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesLs, workspacesStatus, workspacesRm];

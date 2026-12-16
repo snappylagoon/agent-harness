@@ -1,9 +1,8 @@
 import type { GitRunner } from "@agent-harness/plugin-projects";
+import { StatusFreshness } from "@agent-harness/protocol";
 import type { TaskFolderPhase } from "@agent-harness/protocol";
 
-/** How fresh a status is: `live` was just read, `cached` is the last value because git was busy. The wire reuses this enum. */
-export const StatusFreshness = { Live: "live", Cached: "cached" } as const;
-export type StatusFreshness = (typeof StatusFreshness)[keyof typeof StatusFreshness];
+export { StatusFreshness };
 
 /** The state of one repo in a task folder. `null` means "not known" (detached HEAD, no base recorded, base missing, unborn branch). */
 export interface TaskFolderRepoStatus {

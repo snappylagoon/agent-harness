@@ -186,7 +186,7 @@ export { mergePricing, resolve, strictCapabilities } from "./models/Catalogue";
 export type { AiLab, AiLabModel, AiProvider, AiProviderModel } from "./models/Catalogue";
 export type { UserFields } from "./models/Resolve";
 export type { AiPricing } from "./models/Pricing";
-export { BEDROCK_CONVERSE, OLLAMA } from "./bindings/index";
+export { BEDROCK_CONVERSE, OLLAMA, TRANSCRIBE_CPP } from "./bindings/index";
 export { normalStatement } from "./MemoryText";
 export { tagsMatch } from "./MemoryTags";
 export { agreementOf, calibrationBins, latencyAndCostOf } from "./operations/Calibration";

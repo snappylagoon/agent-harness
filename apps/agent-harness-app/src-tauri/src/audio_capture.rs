@@ -36,7 +36,6 @@ pub enum DictationNativeEvent {
 
 pub const ERR_PERMISSION_DENIED: &str = "permission_denied";
 pub const ERR_DEVICE_LOST: &str = "device_lost";
-pub const ERR_INTERRUPTED: &str = "interrupted";
 pub const ERR_FAILED: &str = "failed";
 
 // ---------------------------------------------------------------- pure part

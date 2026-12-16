@@ -27,6 +27,8 @@ export {
   worktreesByBranch,
 } from "./Worktrees";
 export type { IAddedWorktree, IAddWorktreeOptions, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
+export { AT_RISK_LIMIT, ProtectedPathReason, atRiskFiles, preserveDetachedHead, protectedPathReason } from "./WorktreeSafety";
+export type { AtRiskOptions, AtRiskResult, ProtectedPathContext } from "./WorktreeSafety";
 export { BaseMissingError, recordedBase, resolveBase } from "./WorktreeBase";
 export type { IWorktreeBase, WorktreeBaseSource } from "./WorktreeBase";
 export {

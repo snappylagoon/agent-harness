@@ -52,6 +52,7 @@ export type {
   SpeechRequest,
   TranscriptionRequest,
   TranscriptionResult,
+  TranscriptionUpload,
   VideosRequest,
   WaitOptions,
 } from "./Ai";

@@ -100,7 +100,7 @@ scripts and the live suite.
   `overrides` where a field has no endpoint spelling: `{ input: { modalities, limits, max_tokens, inputs_per_call, parameters, reasoning, ... },
   output: { modalities, max_tokens, dimensions, ... }, defaults: { max_output_tokens, temperature, top_p, reasoning, dimensions } }`. A field
   given both on the row and in `overrides` is an error.
-- **Provider**: `id, protocol (bedrock_converse, ollama, openai, openrouter, anthropic_messages, gemini_generate_content; the HTTP ones are in [CONVERTERS.md](CONVERTERS.md)), connection, credential_ref (a name, never a secret), model_source (catalogued |
+- **Provider**: `id, protocol (bedrock_converse, ollama, transcribe_cpp, openai, openrouter, anthropic_messages, gemini_generate_content; the HTTP ones are in [CONVERTERS.md](CONVERTERS.md)), connection, credential_ref (a name, never a secret), model_source (catalogued |
   discovered), model_defaults { context_length, max_completion_tokens, supported_parameters, overrides }, enabled, models`.
 - An unknown **field** is an error naming the file and the row, so a typo never drops a setting. An unknown **value** of an open enumeration
   (a modality, a parameter, an effort, a tokenizer, a quantization) is kept out of the capabilities and warned about, never fatal.
@@ -195,6 +195,8 @@ $env:AGENT_HARNESS_MODEL_PROFILE = "pc-aws-sso"; $env:AGENT_HARNESS_DEV_AWS_PROF
 Then build and run the managed desktop as before. The Bedrock models stay unreachable from an engine built without the second variable, which is the dev-only AWS restore described below.
 
 Local Ollama (`ollama` provider, `http://localhost:11434`; override with `OLLAMA_BASE_URL`) is in the shipped catalogue and in `pc-aws-sso` with `ollama:qwen3.5:9b` as its listed model (more are found by discovery; the desktop engine mounts the Ollama binding in `config/plugins.desktop.yaml`). Pull it first: `ollama pull qwen3.5:9b`.
+
+The `local` provider (protocol `transcribe_cpp`, no credential) serves one model, `local:whisper-tiny`, for the transcription kind only (audio in, text out); see "Local transcription" in [AI_API.md](AI_API.md). The host provides the engine; the plugin is `plugin-providers/Local`.
 
 In `pc-aws-sso` Claude Haiku 5.5 is the first Haiku of `bedrock-eu`; GLM 5.3 is `bedrock-eu:global.zai.glm-5.3` (the only GLM 5.3 profile in eu-west-1; GLM 5.4 also exists in the Bedrock listing but has no card here). Pick Haiku as `bedrock-eu:eu.anthropic.claude-haiku-5-5` (regional rate) or `bedrock-eu:global.anthropic.claude-haiku-5-5` (global rate, 10 percent cheaper). Haiku 4.5 is `bedrock-eu:eu.anthropic.claude-haiku-4-5-20251001-v1:0` and the `global.` twin. All four are priced from the AWS Price List API as read on 2026-12-14 (the profile's YAML comment names the source); a prompt over 100,000 tokens pays Haiku 5.5's long-context override.
 

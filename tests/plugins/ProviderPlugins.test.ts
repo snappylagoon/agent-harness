@@ -65,6 +65,7 @@ describe("the provider plugins", () => {
     ["Openrouter", "openrouter", "router", "{ title: \"App\" }"],
     ["Anthropic", "anthropic_messages", "claude-direct", "{}"],
     ["Google", "gemini_generate_content", "gemini-direct", "{}"],
+    ["Local", "transcribe_cpp", "local-stt", "{}"],
   ])("%s serves a row of protocol %s", async (module, protocol, id, connection) => {
     const row = `providers:\n  - { id: ${id}, protocol: ${protocol}, connection: ${connection}, credential_ref: "secret:env:KEY_FOR_TEST" }\n`;
     const kernel = await mountWith(row, `@agent-harness/plugin-providers/${module}`);

@@ -47,6 +47,8 @@ export const Scope = {
   /** A terminal is a shell: running one, typing into it and closing it. Never in an agent session token without a human approval. */
   TerminalsRun: "terminals:run",
   TerminalsRead: "terminals:read",
+  SpeechRead: "speech:read",
+  SpeechWrite: "speech:write",
   AdminOperator: "admin:operator",
   /** Calls of the model API: `/api/v1/*` and `/api/alpha/*` (docs/AUTH.md, "Model API seam"). A token without it and without `*` is refused `forbidden_scope`. */
   ModelsCall: "models:call",
@@ -93,6 +95,8 @@ export const SCOPE_TABLE: readonly { readonly access: string; readonly scope: Sc
   { access: "admin (the issue's project)", scope: Scope.IssuesWrite, methods: "issues.create, update, comment" },
   { access: "operator (a terminal is a shell: create, close, resize, type, attach, ack)", scope: Scope.TerminalsRun, methods: "terminals.create, update, close, resize, input, attach, ack" },
   { access: "operator (list and watch the terminals, the shells to pick from)", scope: Scope.TerminalsRead, methods: "terminals.list, get, watch, shells" },
+  { access: "none (the status of the dictation engine and model of the host)", scope: Scope.SpeechRead, methods: "speech.status" },
+  { access: "none (the caller dictates: download the local model with consent, consent to a remote model, start, audio, stop, follow)", scope: Scope.SpeechWrite, methods: "speech.download, download_cancel, consent, start, audio, stop, follow" },
   { access: "operator", scope: Scope.AdminOperator, methods: "admin.*, host.events; self_edit.create, cancel, retry" },
   { access: "any caller (a call of a model, spent from the token's limits)", scope: Scope.ModelsCall, methods: "/api/v1/chat/completions, /api/v1/responses, /api/v1/messages, /api/v1/embeddings, /api/v1/rerank, /api/v1/models, /api/v1/models/{author}/{slug}/endpoints, /api/v1/generation, /api/v1/generation/content, /api/v1/systemone, /api/alpha/decisions (HTTP routes, not catalogue methods)" },
 ];

@@ -27,7 +27,7 @@ function draw(rows: readonly PickerRow[], search: SearchView | null, onRetry: ()
       source: PickerSource.Typed,
       query: "",
       rows,
-      status: LoadState.Loaded,
+      lists: LoadState.Loaded,
       search,
       onRetry,
       selected: rows[0]?.id ?? "",

@@ -243,7 +243,7 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
           source={open.source}
           query={open.query}
           rows={rows}
-          status={status}
+          lists={status}
           search={open.trigger === PickerTrigger.Mention ? view : null}
           onRetry={() => step({ type: SearchEventType.Retry })}
           index={index}

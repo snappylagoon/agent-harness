@@ -26,7 +26,7 @@ export type ComposerContextMenuPickerProps = {
   readonly query: string;
   readonly rows: readonly PickerRow[];
   /** The load state of the in-memory `/` and `$` lists; the `@` list is drawn from `search`. */
-  readonly status: LoadState;
+  readonly lists: LoadState;
   /** The state of the file search behind `@` (from `searchView`); null for `/` and `$`. */
   readonly search: SearchView | null;
   /** Ask the search again after it failed. */
@@ -50,7 +50,7 @@ const WORD: Readonly<Record<PickerTrigger, { readonly plural: string; readonly o
   [PickerTrigger.Mention]: { plural: "files and folders", one: "file or folder", empty: "No file or folder matches." },
 };
 
-export default function ComposerContextMenuPicker({ anchor, trigger, source, query, rows, status, search, onRetry, index, popupId, onQuery, onChoose, onSearchKeyDown, onSearchBlur, onActive }: ComposerContextMenuPickerProps) {
+export default function ComposerContextMenuPicker({ anchor, trigger, source, query, rows, lists, search, onRetry, index, popupId, onQuery, onChoose, onSearchKeyDown, onSearchBlur, onActive }: ComposerContextMenuPickerProps) {
   const words = WORD[trigger];
   const list = useRef<HTMLDivElement | null>(null);
   const selected = index >= 0 ? (rows[index]?.id ?? "") : "";
@@ -66,7 +66,7 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
       onActive(item === undefined || item === "" || list.current === null ? null : { item, list: list.current.id });
     }, 0);
     return () => clearTimeout(timer);
-  }, [selected, rows, status, onActive]);
+  }, [selected, rows, lists, onActive]);
   useEffect(() => () => onActive(null), [onActive]);
 
   return (
@@ -88,7 +88,7 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
           }
         }}
       >
-        <PickerBody trigger={trigger} source={source} query={query} rows={rows} status={status} search={search} onRetry={onRetry} selected={selected} listRef={list} onQuery={onQuery} onChoose={onChoose} onSearchKeyDown={onSearchKeyDown} onSearchBlur={onSearchBlur} />
+        <PickerBody trigger={trigger} source={source} query={query} rows={rows} lists={lists} search={search} onRetry={onRetry} selected={selected} listRef={list} onQuery={onQuery} onChoose={onChoose} onSearchKeyDown={onSearchKeyDown} onSearchBlur={onSearchBlur} />
       </PopoverContent>
     </Popover>
   );
@@ -97,11 +97,11 @@ export default function ComposerContextMenuPicker({ anchor, trigger, source, que
 type Words = (typeof WORD)[PickerTrigger];
 
 /** The status rows of the in-memory lists (the rows themselves are drawn by `Rows`). */
-function LoadRows({ status, words }: { status: LoadState; words: Words }) {
-  if (status === LoadState.Loading) {
+function LoadRows({ lists, words }: { lists: LoadState; words: Words }) {
+  if (lists === LoadState.Loading) {
     return <StatusRow>{`Loading ${words.plural}`}</StatusRow>;
   }
-  return status === LoadState.Failed ? <AlertRow>{`The ${words.plural} could not be loaded.`}</AlertRow> : null;
+  return lists === LoadState.Failed ? <AlertRow>{`The ${words.plural} could not be loaded.`}</AlertRow> : null;
 }
 
 /** What the `@` search draws besides the results: the hint, the loading row, the empty message, the error with its retry. */
@@ -168,24 +168,24 @@ function Rows({ rows, onChoose, dimmed }: { rows: readonly PickerRow[]; onChoose
   return dimmed ? <div className="opacity-60">{body}</div> : <>{body}</>;
 }
 
-type PickerBodyProps = Pick<ComposerContextMenuPickerProps, "trigger" | "source" | "query" | "rows" | "status" | "search" | "onRetry" | "onQuery" | "onChoose" | "onSearchKeyDown" | "onSearchBlur"> & {
+type PickerBodyProps = Pick<ComposerContextMenuPickerProps, "trigger" | "source" | "query" | "rows" | "lists" | "search" | "onRetry" | "onQuery" | "onChoose" | "onSearchKeyDown" | "onSearchBlur"> & {
   /** The id of the highlighted row; empty when none. */
   readonly selected: string;
   readonly listRef: Ref<HTMLDivElement>;
 };
 
 /** The frame inside the popover: the optional search box, the list (rows or the state of the search) and the result count for a screen reader. Exported for its tests. */
-export function PickerBody({ trigger, source, query, rows, status, search, onRetry, selected, listRef, onQuery, onChoose, onSearchKeyDown, onSearchBlur }: PickerBodyProps) {
+export function PickerBody({ trigger, source, query, rows, lists, search, onRetry, selected, listRef, onQuery, onChoose, onSearchKeyDown, onSearchBlur }: PickerBodyProps) {
   const words = WORD[trigger];
   // The `@` list is drawn from the search view, the others from the load state.
-  const showRows = search === null ? isLoaded(status) : search.kind === SearchViewKind.Loading || search.kind === SearchViewKind.List;
-  const count = (search === null ? isLoaded(status) : search.kind === SearchViewKind.List) ? `${rows.length} ${rows.length === 1 ? words.one : words.plural}` : "";
+  const showRows = search === null ? isLoaded(lists) : search.kind === SearchViewKind.Loading || search.kind === SearchViewKind.List;
+  const count = (search === null ? isLoaded(lists) : search.kind === SearchViewKind.List) ? `${rows.length} ${rows.length === 1 ? words.one : words.plural}` : "";
   return (
     <Command shouldFilter={false} value={selected} onValueChange={() => undefined} loop={false} label={`Search ${words.plural}`} onKeyDown={onSearchKeyDown} className="rounded-lg!">
       {source === PickerSource.Shortcut ? <CommandInput value={query} onValueChange={onQuery} onBlur={onSearchBlur} placeholder={`Search ${words.plural}`} aria-label={`Search ${words.plural}`} autoFocus /> : null}
       <CommandList ref={listRef} label={LABEL[trigger]} className="[scrollbar-width:thin]! [&::-webkit-scrollbar]:block! [&::-webkit-scrollbar]:w-2 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border">
-        {search === null ? <LoadRows status={status} words={words} /> : null}
-        {search === null && isLoaded(status) && rows.length === 0 ? <CommandEmpty>{words.empty}</CommandEmpty> : null}
+        {search === null ? <LoadRows lists={lists} words={words} /> : null}
+        {search === null && isLoaded(lists) && rows.length === 0 ? <CommandEmpty>{words.empty}</CommandEmpty> : null}
         {showRows ? <Rows rows={rows} onChoose={onChoose} dimmed={search?.kind === SearchViewKind.Loading} /> : null}
         {search === null ? null : <SearchRows search={search} words={words} onRetry={onRetry} />}
       </CommandList>

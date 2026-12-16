@@ -37,6 +37,55 @@ export const messages: Messages = {
   "app.browserConsent.list": [
     "Session browser consent"
   ],
+  "app.browserConsent.loadDenyList": [
+    "A deny list has no consent equivalent: it only refuses sites. Choose an allow list."
+  ],
+  "app.browserConsent.loadNothing": [
+    "This allow list has no exact hosts to load: consent needs exact origins."
+  ],
+  "app.browserConsent.loadProfile": [
+    "Load allow list into origins"
+  ],
+  "app.browserConsent.loadSkipped": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " wildcard pattern was skipped: consent needs exact origins"
+        ],
+        "other": [
+          "#",
+          " wildcard patterns were skipped: consent needs exact origins"
+        ]
+      }
+    ]
+  ],
+  "app.browserConsent.loadTruncated": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "#",
+          " more was not loaded: a grant holds at most ",
+          [
+            "max"
+          ],
+          " origins"
+        ],
+        "other": [
+          "#",
+          " more were not loaded: a grant holds at most ",
+          [
+            "max"
+          ],
+          " origins"
+        ]
+      }
+    ]
+  ],
   "app.browserConsent.loading": [
     "Loading browser consent…"
   ],
@@ -64,6 +113,12 @@ export const messages: Messages = {
   ],
   "app.browserConsent.origins": [
     "Approved origins"
+  ],
+  "app.browserConsent.profile": [
+    "Access profile"
+  ],
+  "app.browserConsent.profileNone": [
+    "Choose a profile"
   ],
   "app.browserConsent.review": [
     "Review consent"

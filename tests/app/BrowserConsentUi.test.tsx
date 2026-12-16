@@ -4,6 +4,7 @@ import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
 import { createQueryClient, QueryClientProvider, keys } from "@agent-harness/app/client/Query";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { AutomationDialog } from "@agent-harness/app/features/automation/AutomationDialog";
+import { BrowserAccessProfileMode } from "../../packages/core/src/BrowserProfiles";
 import { createLocalClient, type AgentClient } from "@agent-harness/client-sdk";
 releaseDom();
 const clients: AgentClient[] = [];
@@ -20,7 +21,7 @@ async function setup(available = true, foreign = false) {
   }); clients.push(client, demo.client);
   const queries = createQueryClient();
   render(<ClientProvider value={{ client, mode: "demo", label: "Consent fixture" }}><QueryClientProvider client={queries}><AutomationDialog sessionId={session.id} onClose={() => {}} /></QueryClientProvider></ClientProvider>);
-  return { writes, session, queries, setForeign: () => { boundary = true; } };
+  return { demo, writes, session, queries, setForeign: () => { boundary = true; } };
 }
 test("person reviews exact origins with screenshot off, approves and revokes while dirty source survives tab changes", async () => {
   const f = await setup();
@@ -62,4 +63,21 @@ test("foreign refetch cannot reuse cached available consent to approve", async (
   await body().findByText(/Native browser control is unavailable/);
   expect((body().getByRole("button", { name: "Review consent" }) as HTMLButtonElement).disabled).toBe(true); expect(f.writes).toHaveLength(1);
   expect(body().queryByRole("button", { name: "Revoke consent" })).toBeNull();
+});
+test("loading an allow list fills the origins, shows the skipped wildcards and grants nothing", async () => {
+  const f = await setup(); await f.demo.client.browserProfiles.put({ name: "News", mode: BrowserAccessProfileMode.AllowList, patterns: ["news.example.com", "*.cdn.example.com"] });
+  fireEvent.click(body().getByRole("tab", { name: "Browser consent" }));
+  await body().findByRole("option", { name: "News" });
+  fireEvent.change(body().getByLabelText("Access profile"), { target: { value: "news" } });
+  fireEvent.click(body().getByRole("button", { name: "Load allow list into origins" }));
+  expect((body().getByLabelText("Approved origins") as HTMLTextAreaElement).value).toBe("https://news.example.com");
+  expect(body().getByText("1 wildcard pattern was skipped: consent needs exact origins")).toBeTruthy(); expect(f.writes).toEqual([]);
+});
+test("a deny list keeps the load action disabled with its reason", async () => {
+  const f = await setup(); await f.demo.client.browserProfiles.put({ name: "Blocked", mode: BrowserAccessProfileMode.DenyList, patterns: ["bad.example.com"] });
+  fireEvent.click(body().getByRole("tab", { name: "Browser consent" }));
+  await body().findByRole("option", { name: "Blocked" });
+  fireEvent.change(body().getByLabelText("Access profile"), { target: { value: "blocked" } });
+  expect((body().getByRole("button", { name: "Load allow list into origins" }) as HTMLButtonElement).disabled).toBe(true);
+  expect(body().getByText(/A deny list has no consent equivalent/)).toBeTruthy(); expect(f.writes).toEqual([]);
 });

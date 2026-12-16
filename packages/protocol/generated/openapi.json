@@ -38830,7 +38830,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A session: its roots are its working folder and the folders given to the file tools",
+              "description": "A session: its roots are its working folder and the folders given to the file tools. With project_id too, and the session in a task folder of that project, its roots are the worktrees of the task folder",
               "type": "string",
               "minLength": 1
             }
@@ -38840,7 +38840,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): its roots are its own root folder, then its repos",
+              "description": "A project (id or slug): its roots are its own root folder, then its repos. With session_id too, the session's task folder (if it has one in this project) decides the roots",
               "type": "string",
               "minLength": 1
             }
@@ -38894,6 +38894,13 @@
                                       "repo",
                                       "granted"
                                     ]
+                                  },
+                                  "branch": {
+                                    "description": "The branch of a task folder worktree; null when it cannot be read; left out for other roots",
+                                    "type": [
+                                      "string",
+                                      "null"
+                                    ]
                                   }
                                 },
                                 "required": [
@@ -38903,6 +38910,24 @@
                                 "additionalProperties": false
                               },
                               "description": "The granted roots, a folder once; empty when there are none (never the disk)"
+                            },
+                            "task_folder": {
+                              "description": "Present when the roots are those of the session's task folder",
+                              "type": "object",
+                              "properties": {
+                                "name": {
+                                  "type": "string"
+                                },
+                                "missing": {
+                                  "type": "boolean",
+                                  "description": "True when the task folder is gone from the disk (then roots is empty)"
+                                }
+                              },
+                              "required": [
+                                "name",
+                                "missing"
+                              ],
+                              "additionalProperties": false
                             }
                           },
                           "required": [
@@ -39062,7 +39087,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A session: the file must be inside its working folder or a folder given to the file tools",
+              "description": "A session: the file must be inside its working folder or a folder given to the file tools. With project_id too, a session in a task folder of that project reads the worktrees of the task folder",
               "type": "string",
               "minLength": 1
             }
@@ -39072,7 +39097,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): the file must be inside its own root folder or one of its repos",
+              "description": "A project (id or slug): the file must be inside its own root folder or one of its repos. With session_id too, the session's task folder decides",
               "type": "string",
               "minLength": 1
             }
@@ -39289,7 +39314,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A session: the search covers its working folder and the folders given to the file tools",
+              "description": "A session: the search covers its working folder and the folders given to the file tools. With project_id too, a session in a task folder of that project searches the worktrees of the task folder",
               "type": "string",
               "minLength": 1
             }
@@ -39299,7 +39324,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "A project (id or slug): the search covers its folder and its repos",
+              "description": "A project (id or slug): the search covers its folder and its repos. With session_id too, the session's task folder decides",
               "type": "string",
               "minLength": 1
             }

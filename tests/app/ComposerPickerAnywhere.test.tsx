@@ -79,26 +79,64 @@ async function typed(editor: Editor, text: string, caret: number) {
   return { ...ui, key: (name: string) => fireEvent.keyDown(area, { key: name }), moveCaret: (to: number) => act(() => { area.setSelectionRange(to, to); fireEvent.select(area); }), caret: () => area.selectionStart, text: () => area.value };
 }
 
-const options = () => within(body().getByRole("listbox", { name: "Skills" })).getAllByRole("option");
+const list = (name: "Commands" | "Skills") => body().getByRole("listbox", { name });
+const options = (name: "Commands" | "Skills" = "Commands") => within(list(name)).getAllByRole("option");
 const nameOf = (option: HTMLElement) => option.querySelector("span.font-mono")!.textContent!;
+/** The heading labels of the open list, and how many rows each section holds. */
+const sections = (name: "Commands" | "Skills") =>
+  [...list(name).querySelectorAll("[cmdk-group]")].map((group) => [group.querySelector("[cmdk-group-heading]")?.textContent, group.querySelectorAll("[cmdk-item]").length] as const);
 
 for (const editor of EDITORS) {
-  test(`${editor.name}: a slash in the middle of the text opens the skills, Enter picks one and the rest stays`, async () => {
-    const ui = await typed(editor, "hello /world", 7);
+  test(`${editor.name}: a slash in the middle of the text lists the commands and the skills, each under its heading`, async () => {
+    await typed(editor, "asd /", 5);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
-    const name = nameOf(options()[0]!);
+    const found = sections("Commands");
+    expect(found.map(([heading]) => heading)).toEqual(["Commands", "Skills"]);
+    expect(found.every(([, count]) => count > 0)).toBe(true);
+  });
+
+  test(`${editor.name}: a dollar lists the skills only, under one heading`, async () => {
+    await typed(editor, "asd $r", 6);
+    await waitFor(() => expect(options("Skills").length).toBeGreaterThan(0), { timeout: 3000 });
+    expect(sections("Skills").map(([heading]) => heading)).toEqual(["Skills"]);
+  });
+
+  test(`${editor.name}: a skill picked from a slash in the middle is inserted, Enter does not send, the rest stays`, async () => {
+    const ui = await typed(editor, "hello /release-notes world", 20);
+    await waitFor(() => expect(options().some((option) => nameOf(option) === "$release-notes")).toBe(true), { timeout: 3000 });
+    const at = options().findIndex((option) => nameOf(option) === "$release-notes");
+    for (let step = 0; step < at; step += 1) ui.key("ArrowDown");
     ui.key("Enter");
-    await waitFor(() => expect(ui.text()).toBe(`hello ${name} world`));
-    expect(ui.caret()).toBe(`hello ${name} `.length);
-    expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(0); // Enter picked: it did not send
-    expect(draftOf(ui.sessionId)).toBe(`hello ${name} world`);
+    await waitFor(() => expect(ui.text()).toBe("hello $release-notes world"));
+    expect(ui.caret()).toBe("hello $release-notes".length);
+    expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(0);
+    expect(draftOf(ui.sessionId)).toBe("hello $release-notes world");
+  });
+
+  test(`${editor.name}: a command picked from a slash in the middle runs at once and only its token goes`, async () => {
+    const ui = await typed(editor, "asd /pwd more", 8);
+    await waitFor(() => expect(nameOf(options()[0]!)).toBe("/pwd"), { timeout: 3000 });
+    ui.key("Enter");
+    await waitFor(() => body().getByText(new RegExp(`Agent Harness/${ui.sessionId}`)));
+    expect(ui.text()).toBe("asd more");
+    expect(ui.caret()).toBe(4);
+    expect(draftOf(ui.sessionId)).toBe("asd more");
+    expect((await ui.client.turns.list({ sessionId: ui.sessionId })).items).toHaveLength(0);
+  });
+
+  test(`${editor.name}: a command that needs arguments, picked in the middle, leads the text and takes the rest`, async () => {
+    const ui = await typed(editor, "asd /label", 10);
+    await waitFor(() => expect(nameOf(options()[0]!)).toBe("/label"), { timeout: 3000 });
+    ui.key("Enter");
+    await waitFor(() => expect(ui.text()).toBe("/label asd "));
+    expect(ui.caret()).toBe("/label ".length);
   });
 
   test(`${editor.name}: Escape closes the menu and keeps the text`, async () => {
     const ui = await typed(editor, "hello /world", 7);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
     ui.key("Escape");
-    await waitFor(() => expect(body().queryByRole("listbox", { name: "Skills" })).toBeNull());
+    await waitFor(() => expect(body().queryByRole("listbox", { name: "Commands" })).toBeNull());
     expect(ui.text()).toBe("hello /world");
   });
 }
@@ -108,7 +146,7 @@ for (const editor of EDITORS) {
     const ui = await typed(editor, "hello /world", 7);
     await waitFor(() => expect(options().length).toBeGreaterThan(0), { timeout: 3000 });
     ui.moveCaret(2);
-    await waitFor(() => expect(body().queryByRole("listbox", { name: "Skills" })).toBeNull());
+    await waitFor(() => expect(body().queryByRole("listbox", { name: "Commands" })).toBeNull());
     expect(ui.text()).toBe("hello /world");
   });
 }
@@ -116,6 +154,6 @@ for (const editor of EDITORS) {
 test("a URL does not open the menu", async () => {
   const ui = await typed(EDITORS[0]!, "see https://x/skills:a", 22);
   await new Promise((resolve) => setTimeout(resolve, 150));
-  expect(body().queryByRole("listbox", { name: "Skills" })).toBeNull();
+  expect(body().queryByRole("listbox")).toBeNull();
   expect(ui.text()).toBe("see https://x/skills:a");
 });

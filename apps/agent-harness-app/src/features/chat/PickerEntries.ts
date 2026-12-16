@@ -146,9 +146,6 @@ export function groupByKind(rows: readonly PickerRow[]): readonly { readonly kin
   return KIND_ORDER.map((kind) => ({ kind, label: KIND_GROUP_LABEL[kind], rows: rows.filter((row) => row.kind === kind) })).filter((group) => group.rows.length > 0);
 }
 
-/** Headings are worth drawing only when more than one kind is present. */
-export const showGroups = (rows: readonly PickerRow[]): boolean => new Set(rows.map((row) => row.kind)).size > 1;
-
 /** 0 the name starts with the query, 1 holds it, 2 the namespace does, 3 the description does; null no match. */
 function rank(row: PickerRow, query: string): number | null {
   const name = row.name.toLowerCase();

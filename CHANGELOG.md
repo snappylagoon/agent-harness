@@ -7,15 +7,10 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed the `/` menu of the composer: it lists the Commands and the Skills (two sections with their headings) at the start of the text and anywhere else in it; the rule "a `/` that is not at the start lists skills only" is removed. `$` lists the Skills only. Every section of a picker list shows its heading, also a list with one section (`showGroups` is removed from `features/chat/PickerEntries.ts`). A command picked from a `/` in the middle of the text runs at once and only its token is removed; a command that needs arguments, or Tab, moves `/name ` to the start of the text (`ChoiceKind.Lead`, `withoutToken` and the `leading` argument of `choiceOf` are new). Repaired `docs/APP.md` and this file, which an earlier edit had filled with a copy of themselves. docs/APP.md.
+
 - Changed the CodeMirror message box to be the default of the composer (the flag `composerCodemirror` now defaults to on; Settings turns it off for the plain textarea). The component tests start with the flag off through `pinFlagDefault`. docs/EDITOR.md.
-- Changed the composer pickers so that a trigger works anywhere in the text, in the textarea and in the CodeMirror box: `/` (skills only when it is not at the start of the message), `# Changelog
-
-All notable changes to the exported surface of the packages (entry paths, wire names, table names, config files) are listed here.
-The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions are git tags `v0.x.y` (docs/RELEASING.md).
-A breaking change to a public entry (docs/PUBLIC_API.md) is listed under "Changed (public API)"; a consumer pinned to a commit reads that heading between its pin and the commit it moves to.
-Nothing is tagged yet: everything below is Unreleased. The entries start from `d59f063` (the merge of live-fixes2).
-
- and `@` open the menu at the start of any word, a choice replaces only the token before the caret, and moving the caret out of the token closes the menu. Added the scope prefix `/skills:` (same as `/skill:`). Group headings in the cmdk lists (`components/ui/command.tsx`) are now sticky. `detectTrigger` returns `end` too, and `PickerEventType.CaretMoved` is new.
+- Changed the composer pickers so that a trigger works anywhere in the text, in the textarea and in the CodeMirror box: `/` (skills only when it is not at the start of the message), `$` and `@` open the menu at the start of any word, a choice replaces only the token before the caret, and moving the caret out of the token closes the menu. Added the scope prefix `/skills:` (same as `/skill:`). Group headings in the cmdk lists (`components/ui/command.tsx`) are now sticky. `detectTrigger` returns `end` too, and `PickerEventType.CaretMoved` is new.
 
 - Added an experimental CodeMirror message box for the composer, behind the app option "CodeMirror message box" (Settings, Experimental; the textarea stays the default), and the editor core it is built on (`features/editor`: `EditorCore`, profiles `composerProfile` and `markdownProfile`). An image attachment is a token `[Image #N]` in the text, drawn as a pill; a pill deleted by hand takes its attachment with it, and the sent text keeps the tokens. The code viewer and the editor share their colours (`features/editor/EditorTheme.ts`). docs/EDITOR.md.
 

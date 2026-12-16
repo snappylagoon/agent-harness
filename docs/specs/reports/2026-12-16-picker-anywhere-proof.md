@@ -63,3 +63,22 @@ Folder: `C:/Users/U005345/AppData/Roaming/orca/chat-scratch/172fe566707deb2f5c87
 ## Not covered
 
 Dark theme, a real IME, touch input, a screen reader, the menu placed at the caret (it stays above the composer), a drop of a file from the desktop (the tests cover the drop path).
+
+## Correction (2026-12-16, branch fix/slash-commands-and-skills)
+
+The rows "3 (the skills only; a mid-text "/" lists no commands)" above are wrong for the user's rule and are replaced. The rule now: "/" lists Commands and Skills at the start of the text and anywhere else; "$" lists Skills only. Every section shows its heading. The heading did not show because `showGroups` (`PickerEntries.ts`) drew headings only when more than one kind was in the list; a list with one kind (the old mid-text "/" and "$") had none. It is removed. The sticky heading CSS in `components/ui/command.tsx` was not the cause.
+
+Run: Vite dev server on port 14960 (stopped after), demo backend, a session made by sending "hi" (commands run only with a session), headless Edge 1400 x 900, playwright-core. Script and `result.json`: `slash-menu/proof.cjs` in the chat scratch folder. Same numbers in the CodeMirror box and the textarea. No page error.
+
+| Step | Result (both boxes) |
+|---|---|
+| "asd /" at the end | menu "Commands", headings Commands (30 rows) and Skills (3 rows) |
+| "asd / more", caret after the "/" | the same two headings, 30 and 3 rows; text kept, caret 5 |
+| "asd $r" | menu "Skills", one heading Skills (3 rows) |
+| Heading style | position sticky, top 0px, background oklch(1 0 0) (opaque), visible |
+| 40 ArrowDown presses over both sections | every highlighted row inside the list and below the stuck heading |
+| "asd /pwd more", Enter on /pwd | the command ran (its notice showed), text "asd more", caret 4, no message sent |
+| "asd /label", Enter on /label (needs arguments) | text "/label asd ", caret 7, nothing ran |
+| "asd /release-notes more", pick the skill | text "asd $release-notes more", caret 18, menu closed, nothing sent |
+
+Screenshots (folder `.../172fe566707deb2f5c878ccceb240a57/slash-menu/`): `1-cm-asd-slash.png`, `2-textarea-asd-slash.png`, `3-cm-dollar.png`.

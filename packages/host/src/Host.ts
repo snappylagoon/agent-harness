@@ -14,7 +14,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -455,6 +455,8 @@ export type HostOptions = {
   readonly access?: AccessOptions["policy"];
   /** Hides free text before it is stored; mounts the `screen` seam. Default: none (free text is dropped). */
   readonly screen?: (text: string) => string;
+  /** The local speech-to-text engine the `local` provider calls (`docs/AI_API.md`); mounts the `localTranscriber` seam. Disposed with the host (its `dispose`, when it has one, ends the engine child). Default: none (a local transcription answers `speech_not_available`). */
+  readonly localTranscriber?: LocalTranscriber;
   /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
   readonly hooks?: HookDispatcher | readonly HookInput[];
   /** A folder for the traces of turns; mounts the `traceStore` seam. Default: no trace. */
@@ -1520,6 +1522,7 @@ class Host implements IHost {
     await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
     await this.seam("access", "Access", { policy: given.access }, given.access !== undefined, given.access !== undefined);
     await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
+    await this.seam("localTranscriber", "LocalTranscriber", { transcriber: given.localTranscriber }, given.localTranscriber !== undefined, given.localTranscriber !== undefined);
     const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
     if (given.trace !== undefined && followingTrace !== undefined) {
       throw new Error("the trace store is set by the `trace` option and by `following.trace`: set it in one place");
@@ -2176,6 +2179,8 @@ class Host implements IHost {
     // the shells first: a pty must never outlive the host that started it
     await this.closeAllTerminals();
     await this.runner.stop();
+    // the engine child exits with the host: on Windows an update cannot replace files a running engine holds
+    await (this.options.localTranscriber as { dispose?: () => Promise<void> } | undefined)?.dispose?.().catch(() => undefined);
     // the follows end, and the turns running without a caller are let finish (a unit used after its store is closed fails)
     this.closing.abort();
     // the notification consumer works through units: it stops before the store drains

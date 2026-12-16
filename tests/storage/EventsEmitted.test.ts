@@ -7,6 +7,7 @@ import {
   newSessionApprovalAsk,
   newSessionJob,
   newSessionMemoryChange,
+  newBrowserProfile,
   newToolGroup,
   SessionApprovalState,
   SessionMoveKind,
@@ -187,6 +188,27 @@ describe("storage writes append their events", () => {
       expect(event.data).toEqual({ group_id: event.subject });
     }
     await store.storage.unitOfWork().then(async (fresh) => { await fresh.toolGroups.delete("web"); await fresh.commit(); });
+  });
+
+  const profile = () => newBrowserProfile({ id: "news", name: "News", mode: "allow_list", patterns: ["a.com"] });
+
+  test.each([
+    ["put creates", async (u: ISessionUnitOfWork) => void (await u.browserProfiles.put(profile())), 1],
+    ["put replaces with a change", async (u: ISessionUnitOfWork) => { await u.browserProfiles.put(profile()); await u.browserProfiles.put({ ...profile(), patterns: ["b.com"] }); }, 2],
+    ["put of identical content", async (u: ISessionUnitOfWork) => { await u.browserProfiles.put(profile()); await u.browserProfiles.put(profile()); }, 1],
+    ["delete of a row", async (u: ISessionUnitOfWork) => { await u.browserProfiles.put(profile()); await u.browserProfiles.delete("news"); }, 2],
+    ["delete of a missing id", async (u: ISessionUnitOfWork) => void (await u.browserProfiles.delete("missing")), 0],
+  ])("browser profile %s: browser_profiles.changed with the profile id only, %#", async (_name, run, count) => {
+    const { uow, head } = await open();
+    const before = await head();
+    await run(uow);
+    await uow.commit();
+    const found = (await eventsAfter(before)).filter((event) => event.type === EventType.BrowserProfilesChanged);
+    expect(found.length).toBe(count);
+    for (const event of found) {
+      expect(event.data).toEqual({ profile_id: event.subject });
+    }
+    await store.storage.unitOfWork().then(async (fresh) => { await fresh.browserProfiles.delete("news"); await fresh.commit(); });
   });
 
   test("a rolled back unit appends nothing", async () => {

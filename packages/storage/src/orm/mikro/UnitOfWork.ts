@@ -30,6 +30,7 @@ import type {
   ISessionViewRepository,
   ISessionProjectRepository,
   ISessionMemoryLabelRepository,
+  IBrowserProfileRepository,
   IToolGroupRepository,
   ISessionQueueLeaseRepository,
   ISessionSettingsRepository,
@@ -79,6 +80,7 @@ import { MikroProjectPersonRepository, MikroProjectRepository, MikroSessionProje
 import { MikroSessionAgentRepository } from "./repositories/SessionAgents";
 import { MikroSessionViewRepository } from "./repositories/SessionViews";
 import { MikroSessionMemoryLabelRepository } from "./repositories/MemoryLabels";
+import { MikroBrowserProfileRepository } from "./repositories/BrowserProfiles";
 import { MikroToolGroupRepository } from "./repositories/ToolGroups";
 import { MikroSessionQueueLeaseRepository } from "./repositories/QueueLeases";
 import { MikroSessionSettingsRepository } from "./repositories/SessionSettings";
@@ -107,6 +109,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
   /** The tenant's memory label registry. */
   readonly memoryLabels: ISessionMemoryLabelRepository;
   readonly toolGroups: IToolGroupRepository;
+  readonly browserProfiles: IBrowserProfileRepository;
   readonly sessionAgents: ISessionAgentRepository;
   readonly sessionViews: ISessionViewRepository;
   readonly projects: IProjectRepository;
@@ -187,6 +190,7 @@ export class MikroSessionUnitOfWork implements ISessionUnitOfWork {
     this.sessionSettings = new MikroSessionSettingsRepository(unit);
     this.memoryLabels = new MikroSessionMemoryLabelRepository(unit);
     this.toolGroups = new MikroToolGroupRepository(unit);
+    this.browserProfiles = new MikroBrowserProfileRepository(unit);
     this.sessionAgents = new MikroSessionAgentRepository(unit);
     this.sessionViews = new MikroSessionViewRepository(unit);
     this.projects = new MikroProjectRepository(unit);

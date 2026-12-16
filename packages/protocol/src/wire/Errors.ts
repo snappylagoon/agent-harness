@@ -66,7 +66,7 @@ const CONFLICT = [
   "session_state", "session_being_made", "session_type_exists", "session_type_in_use", "session_graph_fixed", "settings_version_conflict",
   "turn_in_flight", "turn_running", "turn_not_terminal", "turn_not_pending", "turn_not_waiting", "turn_closed", "turn_abandoned",
   "not_awaiting", "not_pending", "already_resolved", "ambiguous_ask", "external_ref_taken", "history_ambiguous", "history_incomplete",
-  "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "task_folder_missing",
+  "queue_locked", "queue_lease_lost", "queue_lease_expired", "request_not_queued", "memory_busy", "tool_group_name_taken", "browser_profile_name_taken", "memory_label_exists", "memory_label_system", "memory_label_in_use", "idempotency_key_taken", "session_busy", "marketplace_already", "marketplace_in_use", "mcp_server_exists", "agent_exists", "command_exists", "version_conflict", "project_conflict", "project_repo_duplicate", "project_slug_taken", "project_repo_dirty", "worktree_dirty", "worktree_in_use", "worktree_unmerged", "worktree_at_risk", "task_folder_missing",
   "issue_conflict", "issue_transition_invalid", "inbound_hook_exists", "turn_changes_conflict",
 ] as const;
 
@@ -86,7 +86,7 @@ const REFUSED = [
   "marketplace_invalid", "agent_unresolved", "agent_invalid", "prompt_invalid", "model_invalid", "command_invalid", "marketplace_needs_trust", "marketplace_pin_mismatch", "marketplace_unsupported_source", "marketplace_git_failed",
   "version_kind_unsupported", "version_content_too_large",
   "issue_invalid", "webhook_url_invalid", "inbound_hook_invalid", "no_session",
-  "terminal_cwd_invalid", "terminal_shell_not_found",
+  "terminal_cwd_invalid", "terminal_shell_not_found", "protected_path",
   "tool_group_derived", "browser_profile_invalid_pattern",
 ] as const;
 
@@ -159,7 +159,7 @@ export const AI_ERROR_CODES = [
   "unsupported_source", "unsupported_value",
   "version_conflict", "version_content_too_large", "version_kind_unsupported", "version_not_found", "version_record_failed", "versions_not_configured",
   "project_clone_failed", "project_conflict", "project_forbidden", "project_not_found", "project_owner_required", "project_path_invalid", "project_repo_dirty", "project_repo_duplicate", "project_repo_not_found", "project_slug_taken", "project_url_invalid",
-  "base_missing", "path_too_long", "task_folder_missing", "task_folder_writer_busy", "workspace_name_invalid", "worktree_dirty", "worktree_hook_refused", "worktree_in_use", "worktree_not_found", "worktree_unmerged",
+  "base_missing", "path_too_long", "task_folder_missing", "task_folder_writer_busy", "workspace_name_invalid", "worktree_dirty", "worktree_hook_refused", "worktree_in_use", "worktree_not_found", "worktree_unmerged", "worktree_at_risk", "protected_path",
   "daily_spend_reached", "generation_not_found", "kind_not_implemented", "model_not_allowed", "output_limit_exceeded", "rate_limited",
   "issue_conflict", "issue_invalid", "issue_not_found", "issue_transition_invalid",
   "webhook_not_found", "webhook_url_invalid", "inbound_hook_not_found", "inbound_hook_exists", "inbound_hook_invalid",

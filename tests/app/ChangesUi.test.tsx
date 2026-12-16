@@ -35,6 +35,8 @@ const TURNS = {
 };
 const DIFF = { turnId: "t2", files: [{ path: "src/b.ts", status: "modified", added: 1, removed: 1, binary: false, hunks: [{ header: "@@ -1 +1 @@", lines: [{ kind: "removed", text: "old line" }, { kind: "added", text: "new line" }] }] }] };
 
+const BRANCH = { repos: [{ repo: "web", branch: "feat", base: "main", files: [{ path: "src/b.ts", status: "modified", added: 1, removed: 1 }], truncated: true, omitted: 4 }] };
+
 type Fake = { client: AgentClient; calls: { method: string; params: unknown }[] };
 
 /** The three methods of the F6b wire; the host's answers are the arguments. */
@@ -44,8 +46,9 @@ function fake(list: unknown, undo: () => unknown = () => ({ undone: [{ path: "sr
     calls.push({ method, params });
     return answer();
   };
+  const branchChanges = { list: note("branchList", () => BRANCH), diff: note("branchDiff", () => ({ ...DIFF.files[0], repo: "web", truncated: false })) };
   const turnChanges = { list: note("list", () => list), diff: note("diff", () => DIFF), undo: note("undo", undo) };
-  return { client: { sessions: { turnChanges, watch: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => undefined) }), cursor: null }) }, events: { read: async () => ({ head: 0 }) } } as unknown as AgentClient, calls };
+  return { client: { sessions: { turnChanges, branchChanges, watch: () => ({ [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => undefined) }), cursor: null }) }, events: { read: async () => ({ head: 0 }) } } as unknown as AgentClient, calls };
 }
 
 const mount = (client: AgentClient, children: React.ReactNode) =>
@@ -189,5 +192,21 @@ describe("the chip on a TurnCard", () => {
     const chip = await found(ui.container, "[data-slot=turn-changes-chip]");
     expect(chip.textContent).toBe("2 files +1 -4");
     expect(ui.container.querySelectorAll("[data-slot=turn-changes-chip]")).toHaveLength(1);
+  });
+});
+
+describe("ChangesPane branch view", () => {
+  test("Turns is the default; the switch shows the branch files with the cut marker and opens one diff", async () => {
+    const { client, calls } = fake(TURNS);
+    const view = mount(client, <ChangesPane sessionId="s1" />);
+    await found(view.container, "[data-slot=changes-turn]");
+    expect(calls.some((call) => call.method === "branchList")).toBe(false);
+    fireEvent.click(within(view.container).getByRole("button", { name: "Branch" }));
+    const repo = await found(view.container, "[data-slot=branch-repo]");
+    expect(repo.textContent).toContain("1 of 5 files (list cut)");
+    expect(repo.textContent).toContain("4 files not shown");
+    fireEvent.click(within(repo).getByRole("button", { name: /src\/b\.ts/ }));
+    await found(view.container, "[data-slot=changes-diff]");
+    expect(calls.find((call) => call.method === "branchDiff")?.params).toEqual({ sessionId: "s1", path: "src/b.ts", repo: "web" });
   });
 });

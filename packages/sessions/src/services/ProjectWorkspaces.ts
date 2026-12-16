@@ -17,7 +17,7 @@ import { isAbsolute, join, relative, resolve } from "node:path";
 
 import type { HookDispatcher } from "@agent-harness/agent";
 import { AiErrorCode, ProjectRepoKind, systemClock, TaskFolderPhase } from "@agent-harness/core";
-import type { AiCaller, Clock } from "@agent-harness/core";
+import type { AiCaller, Clock, LineageKind, LineageOrigin } from "@agent-harness/core";
 import {
   addWorktree,
   KeyedLock,
@@ -37,10 +37,11 @@ import { ProjectAction } from "../Access";
 import type { IAccessPolicy } from "../Access";
 import { SessionConflict, SessionNotFound, SessionRefused } from "../Errors";
 import { emitWorktreeChange } from "../Hooks";
-import type { Project, ProjectRepo } from "../records";
+import type { LineageRecord, Project, ProjectRepo } from "../records";
 import { SessionState } from "../records/Session";
 import type { ISessionUnitOfWork } from "../repositories/UnitOfWork";
 import type { ProjectService } from "./Projects";
+import { readProjectLineage, writeFolderLineage } from "./WorkspaceLineage";
 import { reduceTaskFolder, TaskFolderEventKind } from "./TaskFolderState";
 import type { TaskFolderEvent } from "./TaskFolderState";
 
@@ -98,6 +99,10 @@ export type CreateWorkspaceInput = {
   readonly hooks?: Readonly<Record<string, string>>;
   /** One setup command for every git repo (a per-repo entry of `hooks` wins). */
   readonly setup?: string;
+  /** Who made this folder; with it, one lineage row is written after a successful create. */
+  readonly parent?: { readonly kind: LineageKind; readonly id: string };
+  /** How the folder came to be, for the lineage row; default manual. */
+  readonly origin?: LineageOrigin;
 };
 
 export type WorkspaceRepoMode = "worktree" | "linked" | "marker" | "skipped";
@@ -191,6 +196,7 @@ export class ProjectWorkspaceService {
     return await this.folderLock.run(key, async () => {
       try {
         const made = await this.createLocked(project, name, input, key);
+        await writeFolderLineage(this.options.uow, this.options.tenant, caller, project.id, key, input.parent, input.origin);
         await this.announce(TaskFolderPublishKind.Created, {
           project_id: project.id,
           name,
@@ -264,6 +270,12 @@ export class ProjectWorkspaceService {
         throw new SessionRefused(AiErrorCode.PathTooLong, `The worktree path '${dest}' is ${dest.length} characters long; the limit on Windows is ${WORKTREE_PATH_LIMIT_WINDOWS}. Use a shorter task folder name or a shorter project folder.`);
       }
     }
+  }
+
+  /** The lineage rows of a project, oldest first. */
+  async lineage(caller: AiCaller, projectId: string): Promise<readonly LineageRecord[]> {
+    const project = await this.options.projects.load(caller, projectId, ProjectAction.View);
+    return await readProjectLineage(this.options.uow, this.options.tenant, project.id);
   }
 
   async list(caller: AiCaller, projectId: string): Promise<readonly WorkspaceState[]> {

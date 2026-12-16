@@ -4,6 +4,7 @@ import { App } from "@agent-harness/app/App";
 import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
+import { resetSortMode } from "@agent-harness/app/features/sidebar/SortPref";
 import { routes } from "@agent-harness/app/routes";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
@@ -167,6 +168,28 @@ export function sidebarTests(): void {
       expect(within(list).getAllByText("Needs approval")).toHaveLength(1);
       expect(within(sidebar()).getByText("demo:fast")).toBeTruthy(); // the model label of Alpha
       expect(within(sidebar()).queryByText("Settled")).toBeNull();
+    });
+
+    test("the sort toggle orders the rows by attention and shows the tier", async () => {
+      const { connection, ids } = await seed();
+      await connection.client.turns.start({ sessionId: ids["Alpha"]!, message: "hello" });
+      await waitFor(async () => expect((await connection.client.sessions.attention({})).items.find((item) => item.sessionId === ids["Alpha"])?.tier).toBe("recently_done"));
+      await pause(5);
+      await connection.client.sessions.create({ title: "Gamma" });
+      try {
+        open("#/models", connection);
+        const list = await waitFor(() => within(sidebar()).getByRole("list", { name: "Sessions" }));
+        await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Gamma", "Alpha", "Beta"]));
+        const toggle = within(sidebar()).getByRole("button", { name: "Sort by attention" });
+        expect(toggle.getAttribute("aria-pressed")).toBe("false");
+        expect(list.querySelector("[data-attention-tier]")).toBeNull();
+        fireEvent.click(toggle);
+        expect(toggle.getAttribute("aria-pressed")).toBe("true");
+        await waitFor(() => expect(list.querySelectorAll("[data-attention-tier]").length).toBeGreaterThan(0));
+        await waitFor(() => expect(titles(list)).toEqual(["Waiting one", "Alpha", "Gamma", "Beta"]));
+      } finally {
+        resetSortMode();
+      }
     });
 
     test("with the dock on a waiting ask shows a dot on its row and the Needs you list, and the title counts it", async () => {

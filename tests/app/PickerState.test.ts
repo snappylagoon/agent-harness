@@ -34,8 +34,22 @@ describe("trigger detection", () => {
     ["the first word of a command", "/ren", 4, { trigger: "commands", anchor: 0, scope: "all", query: "ren" }],
     ["the caret inside the first word", "/rename x", 3, { trigger: "commands", anchor: 0, scope: "all", query: "re" }],
     ["arguments are being typed", "/rename ", 8, null],
-    ["a slash that is not first", "a /b", 4, null],
-    ["a path", "see /etc/hosts", 14, null],
+    ["a slash after a word opens the skills only", "a /b", 4, { trigger: "skills", anchor: 2, scope: "skills", query: "b" }],
+    ["a slash after a newline", "a\n/sk", 5, { trigger: "skills", anchor: 2, scope: "skills", query: "sk" }],
+    ["a slash in the middle of text, caret before the rest", "hello /sk world", 9, { trigger: "skills", anchor: 6, scope: "skills", query: "sk" }],
+    ["the skills prefix in the middle", "x /skills:pd", 12, { trigger: "skills", anchor: 2, scope: "skills", query: "pd" }],
+    ["a command prefix in the middle lists skills", "x /cmd:pd", 9, { trigger: "skills", anchor: 2, scope: "skills", query: "pd" }],
+    ["a slash with an empty query in the middle", "x /", 3, { trigger: "skills", anchor: 2, scope: "skills", query: "" }],
+    ["a url", "see https://x/skills:a", 22, null],
+    ["a path with a colon", "a/b:c", 5, null],
+    ["a path in a word", "see src/a/b", 11, null],
+    ["a skill token, caret inside it", "x $abcd", 4, { trigger: "skills", anchor: 2, scope: "skills", query: "a" }],
+    ["two tokens: the caret is in the second", "$a and /b", 9, { trigger: "skills", anchor: 7, scope: "skills", query: "b" }],
+    ["two tokens: the caret is in the first", "$ab and /b", 3, { trigger: "skills", anchor: 0, scope: "skills", query: "ab" }],
+    ["the caret after the space that ends a token", "a /b c", 5, null],
+    ["unicode text before the token", "héllo wörld 日本 /sk", 18, { trigger: "skills", anchor: 15, scope: "skills", query: "sk" }],
+    ["a token right before an attachment pill", "look /sk [Image #1]", 8, { trigger: "skills", anchor: 5, scope: "skills", query: "sk" }],
+    ["a slash glued to an attachment pill", "[Image #1]/sk", 13, null],
     ["a dollar and a letter", "$s", 2, { trigger: "skills", anchor: 0, scope: "skills", query: "s" }],
     ["a skill after words", "use $pdf-re", 11, { trigger: "skills", anchor: 4, scope: "skills", query: "pdf-re" }],
     ["a skill on a new line", "a\n$re", 5, { trigger: "skills", anchor: 2, scope: "skills", query: "re" }],
@@ -54,14 +68,14 @@ describe("trigger detection", () => {
     ["a file prefix", "@file:x", 7, { trigger: "mention", anchor: 0, scope: "files", query: "x" }],
     ["a folder prefix alone", "see @folder:", 12, { trigger: "mention", anchor: 4, scope: "folders", query: "" }],
     ["a skill prefix", "/skill:x", 8, { trigger: "commands", anchor: 0, scope: "skills", query: "x" }],
-    ["a cmd prefix", "/cmd:x", 7, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
+    ["a cmd prefix", "/cmd:x", 6, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
     ["a command prefix", "/command:x", 10, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
     ["a commands prefix", "/commands:x", 11, { trigger: "commands", anchor: 0, scope: "commands", query: "x" }],
     ["an unknown prefix is a plain query", "/foo:bar", 8, { trigger: "commands", anchor: 0, scope: "all", query: "foo:bar" }],
     ["an at word ended by a space", "@a ", 3, null],
     ["the caret inside an at word", "x @abc", 4, { trigger: "mention", anchor: 2, scope: "all", query: "a" }],
   ])("%s: %j at %p", (_what, draft, caret, expected) => {
-    expect(detectTrigger(draft, caret)).toEqual(expected);
+    expect(detectTrigger(draft, caret)).toEqual(expected === null ? null : { ...expected, end: caret });
   });
 
   test.each<[string, boolean]>([
@@ -119,6 +133,13 @@ describe("the picker's transitions", () => {
     ["open: the same scope and query change nothing", open("mention", "a", { scope: "files", index: 2 }), { type: PickerEventType.TextChanged, draft: "@file:a", caret: 7 }, open("mention", "a", { scope: "files", index: 2 })],
     ["open: a query change within a scope resets the row", open("mention", "a", { scope: "files", index: 2 }), { type: PickerEventType.TextChanged, draft: "@file:ab", caret: 8 }, open("mention", "ab", { scope: "files" })],
     ["dismissed: the same mention token stays shut", dismissed("mention", 4), { type: PickerEventType.TextChanged, draft: "see @ab", caret: 7 }, dismissed("mention", 4)],
+    ["open mid-text: the caret leaves the token, it closes", open("skills", "s", { anchor: 6 }), { type: PickerEventType.CaretMoved, draft: "hello /s world", caret: 3 }, CLOSED],
+    ["open mid-text: the caret moves inside the token, the query follows", open("skills", "sk", { anchor: 6, index: 1 }), { type: PickerEventType.CaretMoved, draft: "hello /sk world", caret: 8 }, open("skills", "s", { anchor: 6 })],
+    ["closed: a caret move does not open a token", CLOSED, { type: PickerEventType.CaretMoved, draft: "hello /s", caret: 8 }, CLOSED],
+    ["dismissed: the caret stays in the token, it stays shut", dismissed("skills", 6), { type: PickerEventType.CaretMoved, draft: "hello /sk", caret: 9 }, dismissed("skills", 6)],
+    ["dismissed: the caret leaves the token, it closes", dismissed("skills", 6), { type: PickerEventType.CaretMoved, draft: "hello /sk", caret: 2 }, CLOSED],
+    ["typing in a second place opens it for that token", CLOSED, { type: PickerEventType.TextChanged, draft: "$a and /b", caret: 9 }, open("skills", "b", { anchor: 7 })],
+    ["dismissed: Esc on one token, a second token opens", dismissed("skills", 0), { type: PickerEventType.TextChanged, draft: "$a and /b", caret: 9 }, open("skills", "b", { anchor: 7 })],
     ["dismissed: arrows mean nothing", dismissed("commands"), { type: PickerEventType.Moved, step: 1, selectable: sel }, dismissed("commands")],
   ])("%s", (_what, state, event, next) => {
     expect(reducePicker(state, event)).toEqual(next);
@@ -127,6 +148,7 @@ describe("the picker's transitions", () => {
   test("every event type has an answer in every state", () => {
     const events: PickerEvent[] = [
       { type: PickerEventType.TextChanged, draft: "/a", caret: 2 },
+      { type: PickerEventType.CaretMoved, draft: "/a", caret: 2 },
       { type: PickerEventType.ShortcutOpened, caret: 0 },
       { type: PickerEventType.Typed, query: "q" },
       { type: PickerEventType.Moved, step: 1, selectable: [true] },
@@ -191,10 +213,13 @@ describe("what a choice does", () => {
   });
 
   test.each([
-    ["a token replaces the word", "use $pd now", 4, 7, "$pdf-report ", "use $pdf-report  now", 16],
+    ["a token replaces the word", "use $pd now", 4, 7, "$pdf-report ", "use $pdf-report now", 15],
     ["a command replaces the first word", "/re", 0, 3, "/rename ", "/rename ", 8],
     ["at the caret of the shortcut, after a word", "hello", 5, 5, "$pdf ", "hello $pdf ", 11],
     ["at the start", "", 0, 0, "$pdf ", "$pdf ", 5],
+    ["in the middle: the rest stays, the caret is after the token", "hello $s world", 6, 8, "$pdf ", "hello $pdf world", 10],
+    ["in the middle, a space already follows: no second space", "a /s b", 2, 4, "$pdf ", "a $pdf b", 6],
+    ["in the middle of a word: the rest follows the token", "a $sx", 2, 4, "$pdf ", "a $pdf x", 7],
   ])("insertion: %s", (_what, draft, anchor, caret, token, text, at) => {
     expect(insertToken(draft, anchor, caret, token)).toEqual({ text, caret: at });
   });

@@ -12,6 +12,8 @@ export type ComposerCodeMirrorProps = {
   readonly value: string;
   /** The person changed the text. */
   readonly onText: (text: string, caret: number) => void;
+  /** The caret moved without a change of the text. */
+  readonly onCaret: (text: string, caret: number) => void;
   readonly onSubmit: () => void;
   readonly placeholder: string;
   readonly readOnly: boolean;
@@ -32,7 +34,7 @@ export type ComposerCodeMirrorProps = {
   readonly onCompositionEnd: ReactEventHandler<HTMLElement>;
 };
 
-export default function ComposerCodeMirror({ value, onText, onSubmit, placeholder, readOnly, label, autoFocus, attachments, aria, handleRef, onKeyDownCapture, onPasteCapture, onDropCapture, onBlur, onCompositionStart, onCompositionEnd }: ComposerCodeMirrorProps) {
+export default function ComposerCodeMirror({ value, onText, onCaret, onSubmit, placeholder, readOnly, label, autoFocus, attachments, aria, handleRef, onKeyDownCapture, onPasteCapture, onDropCapture, onBlur, onCompositionStart, onCompositionEnd }: ComposerCodeMirrorProps) {
   const profile = useMemo(() => composerProfile({ placeholder, readOnly }), [placeholder, readOnly]);
   const extras = useMemo(() => [attachmentCount.of(attachments)], [attachments]);
   const commands = useMemo(() => ({ onSubmit }), [onSubmit]);
@@ -53,7 +55,7 @@ export default function ComposerCodeMirror({ value, onText, onSubmit, placeholde
       onCompositionStart={onCompositionStart}
       onCompositionEnd={onCompositionEnd}
     >
-      <EditorCore value={value} onChange={onText} profile={profile} commands={commands} extras={extras} attributes={attributes} autoFocus={autoFocus} handleRef={handleRef} />
+      <EditorCore value={value} onChange={onText} onCaret={onCaret} profile={profile} commands={commands} extras={extras} attributes={attributes} autoFocus={autoFocus} handleRef={handleRef} />
     </div>
   );
 }

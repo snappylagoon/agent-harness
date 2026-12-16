@@ -549,6 +549,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             <ComposerCodeMirror
               value={draft}
               onText={onEditorText}
+              onCaret={picker.onCaret}
               onSubmit={() => void submit()}
               placeholder={placeholder}
               readOnly={readOnly}
@@ -585,6 +586,7 @@ export function Composer({ sessionId, timelineId = null, contextWindow = null, l
             runner.clearFeedback();
             picker.onChange(event);
           }}
+          onSelect={(event) => picker.onCaret(event.currentTarget.value, event.currentTarget.selectionStart)}
           onBlur={picker.onBlur}
           onCompositionStart={() => { composing.current = true; }}
           onCompositionEnd={() => { composing.current = false; }}

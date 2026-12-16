@@ -7,10 +7,11 @@ import { liveAccess } from "@agent-harness/plugin-seams/Access";
 import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
 import { MemorySetupApprovalStore, ProjectService, ProjectWorkspaceService, setupApprovalStore, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
-import type { LineageRecord } from "@agent-harness/sessions";
+import type { ISessionUnitOfWork, LineageRecord } from "@agent-harness/sessions";
 import type { ISetupApprovalStore, CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
+import { writerOf } from "../ProjectBinding";
 import { publishHostEvent } from "./Changes";
 import { statusServiceOf } from "./ProjectWorkspaceStatus";
 import type { WorkspaceStatusView } from "./ProjectWorkspaceStatus";
@@ -62,8 +63,18 @@ async function run<T>(host: ProjectsHost, work: (service: ProjectService) => Pro
 export type CallerInput = { readonly caller: AiCaller };
 
 /** The project a session works in and its task folder (`project` null when bound to none). */
-export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
-  return await host.withEnv((env) => getSessionProject(env, input));
+export async function hostGetSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
+  return await host.withEnv(async (env) => await withWriter(env, await getSessionProject(env, input)));
+}
+
+/** What the project methods of a session answer: the binding and the writer of its task folder (null with no task folder or no open writer). */
+export type SessionProjectView = GetSessionProjectOutput & { readonly writer: string | null };
+
+async function withWriter(env: { readonly uow: ISessionUnitOfWork }, out: GetSessionProjectOutput): Promise<SessionProjectView> {
+  if (out.project === null || out.workspace === null) {
+    return { ...out, writer: null };
+  }
+  return { ...out, writer: await writerOf(env.uow, out.project.id, out.workspace) };
 }
 
 export async function hostCreateProject(host: ProjectsHost, input: CallerInput & { readonly name: string; readonly repos?: readonly string[] }): Promise<ProjectView> {
@@ -209,6 +220,6 @@ export async function hostRecreateProjectWorkspace(host: ProjectsHost, input: Ca
 }
 
 /** Clear the task folder of a session: it works in the project root. The caller refreshes the host's folder map. */
-export async function hostUnbindSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
-  return await host.withEnv((env) => unbindSessionWorkspace(env, input));
+export async function hostUnbindSessionProject(host: Pick<IHost, "withEnv">, input: GetSessionProjectInput): Promise<SessionProjectView> {
+  return await host.withEnv(async (env) => await withWriter(env, await unbindSessionWorkspace(env, input)));
 }

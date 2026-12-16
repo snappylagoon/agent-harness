@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { SessionState } from "@agent-harness/sessions";
 import type { ISessionUnitOfWork, Session } from "@agent-harness/sessions";
-import { ProjectBindings, loadBinding } from "@agent-harness/host/ProjectBinding";
+import { ProjectBindings, loadBinding, writerOf } from "@agent-harness/host/ProjectBinding";
 import { mustRefuseWrite, taskFolderWriter } from "@agent-harness/host/TaskFolderWriter";
 
 // One writer per task folder: the earliest bound session that is not closed.
@@ -54,6 +54,19 @@ function fakeUow(rows: Row[]): ISessionUnitOfWork {
 
 const sessionOf = (row: Row): Session => ({ ...row, tenant: "t" }) as unknown as Session;
 const ctx = (sessionId: string) => ({ conversationId: "c", sessionId, caller: null });
+
+describe("writerOf (the writer sessions.project.get answers)", () => {
+  const row = (id: string, day: number, state: SessionState, workspace: string | null = "fix-1"): Row => ({ id, createdAt: at(day), state, workspace });
+  test.each([
+    ["one session: itself", [row("s1", 1, SessionState.Active)], "s1"],
+    ["two sessions: the earlier one", [row("s2", 2, SessionState.Active), row("s1", 1, SessionState.Active)], "s1"],
+    ["the earlier one closed: the later one", [row("s1", 1, SessionState.Closed), row("s2", 2, SessionState.Active)], "s2"],
+    ["another task folder does not count", [row("s1", 1, SessionState.Active, "other"), row("s2", 2, SessionState.Active)], "s2"],
+    ["all closed: none", [row("s1", 1, SessionState.Closed)], null],
+  ])("%s", async (_name, rows, expected) => {
+    expect(await writerOf(fakeUow(rows), "p1", "fix-1")).toBe(expected);
+  });
+});
 
 describe("the write refusal of a bound session", () => {
   const first: Row = { id: "s1", createdAt: at(1), state: SessionState.Active, workspace: "fix-1" };

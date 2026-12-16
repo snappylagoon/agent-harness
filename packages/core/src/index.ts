@@ -80,6 +80,7 @@ export { type IdFactory, newId, newShortId, sessionIdOfConversation } from "./Id
 export { COMMAND_NAME, CommandErrorCode, SKILL_MENTION_LIMITS, SessionActionErrorCode, commandInvocation, commandNameMatches, commandNameMatchesAny, skillMentions, skillMentionsWithArguments } from "./Commands";
 export { assertNever, ignoreUnknown } from "@agent-harness/protocol/Never";
 export { DelegateState, DelegateStateCause, STALE_LIMIT_SECONDS, WireTurnState, delegateState } from "@agent-harness/protocol";
+export { TaskFolderPhase, TASK_FOLDER_PHASES } from "@agent-harness/protocol";
 export type { DelegateMoment, DelegateStateInput, DelegateStateResult } from "@agent-harness/protocol";
 export { HostLoop } from "@agent-harness/protocol";
 export { LOCAL_HOSTS, LocalUrlReason, localUrl } from "@agent-harness/protocol/LocalUrl";

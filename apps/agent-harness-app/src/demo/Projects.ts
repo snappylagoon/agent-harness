@@ -1,6 +1,7 @@
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script } from "@agent-harness/client-sdk/testing";
 import type { MethodResult } from "@agent-harness/client-sdk";
+import { TaskFolderPhase } from "@agent-harness/protocol/TaskFolderPhase";
 
 import type { DemoContext } from "./Context";
 
@@ -357,6 +358,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         dirty: false,
         unmerged: false,
         sessions: [],
+        phase: TaskFolderPhase.Ready,
       }));
       return { items, nextCursor: null };
     },

@@ -27,14 +27,14 @@ const reposTable = (repos: readonly RepoRow[]): string => {
 };
 
 type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean };
-type WorkspaceRow = { name: string; repos: readonly WorkspaceRepoRow[] };
+type WorkspaceRow = { name: string; phase?: string; repos: readonly WorkspaceRepoRow[] };
 
 // One row per repo of each task folder; `mode` is what create did, `dirty` what list found (each shown where the result has it).
 const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
   orNone(
     renderTable(
-      ["workspace", "repo", "kind", "branch", "mode", "path", "dirty"],
-      workspaces.flatMap((w) => w.repos.map((r) => [w.name, r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
+      ["workspace", "phase", "repo", "kind", "branch", "mode", "path", "dirty"],
+      workspaces.flatMap((w) => w.repos.map((r) => [w.name, w.phase ?? "-", r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
     ),
     workspaces.length,
     "task folders",

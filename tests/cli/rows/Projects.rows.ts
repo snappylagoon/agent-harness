@@ -8,7 +8,7 @@ const detail = { ...project, repos: [repo] };
 const SHOWN = ["Shop", "shop", "coding", "api", "main"];
 
 const made = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", mode: "worktree", created: true, hook: "none" }] };
-const listed = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", dirty: true, unmerged: false }], dirty: true, unmerged: false, sessions: [] };
+const listed = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", dirty: true, unmerged: false }], dirty: true, unmerged: false, sessions: [], phase: "ready" };
 
 export const ROWS: readonly Row[] = [
   { name: "projects create", argv: ["projects", "create", "Shop", "--repo", "/work/api", "--repo", "/work/web"], script: { "projects.create": detail }, method: "projects.create", params: { name: "Shop", repos: ["/work/api", "/work/web"] }, human: SHOWN, json: { id: "prj_1", slug: "shop" } },
@@ -30,6 +30,6 @@ export const ROWS: readonly Row[] = [
   { name: "projects people add", argv: ["projects", "people", "add", "shop", "ana", "--role", "editor"], script: { "projects.people.add": person }, method: "projects.people.add", params: { project_id: "shop", person: "ana", role: "editor" }, human: ["ana", "editor"], json: { role: "editor" } },
   { name: "projects people rm", argv: ["projects", "people", "rm", "shop", "ana"], script: { "projects.people.remove": {} }, method: "projects.people.remove", params: { project_id: "shop", person: "ana" }, human: ["removed ana from shop"], json: {} },
   { name: "projects workspaces create", argv: ["projects", "workspaces", "create", "shop", "fix-login", "--repo", "api", "--branch", "fix-login", "--no-folders"], script: { "projects.workspaces.create": made }, method: "projects.workspaces.create", params: { project_id: "shop", name: "fix-login", repos: ["api"], branch: "fix-login", include_folders: false }, human: ["fix-login", "api", "worktree", "/base/shop/workspaces/fix-login/api"], json: { name: "fix-login", repos: [{ mode: "worktree" }] } },
-  { name: "projects workspaces ls", argv: ["projects", "workspaces", "ls", "shop"], script: { "projects.workspaces.list": { items: [listed], nextCursor: null } }, method: "projects.workspaces.list", params: { project_id: "shop" }, human: ["fix-login", "api", "git", "fix-login", "yes"], json: { items: [{ name: "fix-login", dirty: true }] } },
+  { name: "projects workspaces ls", argv: ["projects", "workspaces", "ls", "shop"], script: { "projects.workspaces.list": { items: [listed], nextCursor: null } }, method: "projects.workspaces.list", params: { project_id: "shop" }, human: ["fix-login", "ready", "api", "git", "fix-login", "yes"], json: { items: [{ name: "fix-login", dirty: true }] } },
   { name: "projects workspaces rm", argv: ["projects", "workspaces", "rm", "shop", "fix-login", "--force"], script: { "projects.workspaces.remove": {} }, method: "projects.workspaces.remove", params: { project_id: "shop", name: "fix-login", force: true }, human: ["removed fix-login from shop"], json: {} },
 ];

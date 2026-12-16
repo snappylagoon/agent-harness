@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
-  canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason as R, DictationEventKind as K, DictationPhase as P,
+  canCancel, canRetry, canStart, canStop, DictationEffectKind, DictationErrorReason as R, DictationEventKind as K, DictationPhase as P, HostFailure,
   initialDictation, isBusy, NO_SPEECH_CLEAR_MS, reduceDictation, type DictationEvent, type DictationState,
 } from "@agent-harness/app/features/dictation/DictationState";
 
@@ -22,7 +22,15 @@ describe("transition table", () => {
     ["Listening+Phrase", listening, ev(K.Phrase, { text: "b" }), { phase: P.Listening, run: 5, queuedPhrases: ["a", "b"] }],
     ["Listening+Stop", listening, ev(K.Stop), { phase: P.Stopping, run: 5, queuedPhrases: ["a"] }],
     ["Listening+Cancel", listening, { kind: K.Cancel }, { phase: P.Idle, lastRun: 5 }],
-    ["Listening+DeviceLost", listening, ev(K.DeviceLost), err(R.Interrupted)],
+    ["Listening+DeviceLost", listening, ev(K.DeviceLost), err(R.DeviceLost)],
+    ["Listening+HostFailed engine", listening, ev(K.HostFailed, { failure: HostFailure.EngineStopped }), err(R.EngineStopped)],
+    ["Listening+HostFailed model", listening, ev(K.HostFailed, { failure: HostFailure.ModelMissing }), err(R.ModelMissing)],
+    ["Listening+HostFailed backpressure", listening, ev(K.HostFailed, { failure: HostFailure.Backpressure }), err(R.Backpressure)],
+    ["Listening+HostFailed remote", listening, ev(K.HostFailed, { failure: HostFailure.Remote }), err(R.Remote)],
+    ["Listening+HostFailed unknown", listening, ev(K.HostFailed, { failure: HostFailure.Unknown }), err(R.Interrupted)],
+    ["Stopping+HostFailed engine", stopping, ev(K.HostFailed, { failure: HostFailure.EngineStopped }), err(R.EngineStopped)],
+    ["Stopping+HostFailed unknown", stopping, ev(K.HostFailed, { failure: HostFailure.Unknown }), err(R.Transcription, true)],
+    ["Stale HostFailed (other run) changes nothing", listening, { kind: K.HostFailed, run: 4, failure: HostFailure.EngineStopped }, listening],
     ["Listening+Interrupted", listening, ev(K.Interrupted), err(R.Interrupted)],
     ["Listening+SessionChanged", listening, ev(K.SessionChanged), err(R.Interrupted)],
     ["Stopping+Final", stopping, ev(K.Final, { text: "x" }), { phase: P.Idle, lastRun: 5 }],

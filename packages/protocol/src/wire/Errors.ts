@@ -96,7 +96,7 @@ const OVERRIDES: readonly (readonly [number, readonly string[]])[] = [
   [409, ["file_limit_reached", "terminal_not_shared"]],
   [413, ["file_too_large", "terminal_input_too_large"]],
   [415, ["file_unsupported", "unsupported_audio_format"]],
-  [429, ["queue_full", "limit_reached", "terminal_limit_reached"]],
+  [429, ["queue_full", "limit_reached", "terminal_limit_reached", "speech_backpressure"]],
   [501, ["files_not_configured", "trace_not_configured", "marketplace_not_configured", "mcp_not_configured", "workspace_folders_not_configured", "agents_not_configured", "prompts_not_configured", "models_not_configured", "commands_not_configured", "kind_not_implemented"]],
   [502, ["mcp_connect_failed", "speech_engine_failed", "speech_download_failed"]],
   [503, ["no_agent_source", "versions_not_configured", "version_record_failed", "terminals_not_configured", "speech_not_available"]],
@@ -165,7 +165,7 @@ export const AI_ERROR_CODES = [
   "issue_conflict", "issue_invalid", "issue_not_found", "issue_transition_invalid",
   "webhook_not_found", "webhook_url_invalid", "inbound_hook_not_found", "inbound_hook_exists", "inbound_hook_invalid",
   "terminal_not_found", "terminal_not_shared", "terminal_cwd_invalid", "terminal_shell_not_found", "terminal_limit_reached", "terminal_input_too_large", "terminals_not_configured", "turn_changes_conflict",
-  "speech_not_available", "speech_consent_required", "speech_model_missing", "speech_engine_failed", "speech_session_busy", "speech_session_not_found", "speech_download_failed", "unsupported_audio_format",
+  "speech_not_available", "speech_consent_required", "speech_model_missing", "speech_engine_failed", "speech_session_busy", "speech_session_not_found", "speech_download_failed", "speech_backpressure", "unsupported_audio_format",
 ] as const;
 
 /** `AiCauseCategory`. */

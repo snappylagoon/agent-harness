@@ -13,9 +13,29 @@ export const DictationErrorReason = {
   Engine: "engine",
   NoSpeech: "no_speech",
   Interrupted: "interrupted",
+  DeviceLost: "device_lost",
   Transcription: "transcription",
+  /** The host said the speech engine failed to load or stopped (`speech_engine_failed`, `speech_not_available`). */
+  EngineStopped: "engine_stopped",
+  /** The audio could not be handed to the host fast enough: its queue and the buffer of the client were both full. */
+  Backpressure: "backpressure",
+  /** The remote transcription service answered with an error. */
+  Remote: "remote",
 } as const;
 export type DictationErrorReason = (typeof DictationErrorReason)[keyof typeof DictationErrorReason];
+
+/** What the host (or the path to it) reported when a session failed: the closed set the app tells apart; the owner maps the wire `code` to one. */
+export const HostFailure = { EngineStopped: "engine_stopped", ModelMissing: "model_missing", Backpressure: "backpressure", Remote: "remote", Unknown: "unknown" } as const;
+export type HostFailure = (typeof HostFailure)[keyof typeof HostFailure];
+
+/** The reason a failure of the host shows while recording. `Unknown` is the old generic interruption. */
+const REASON_OF_FAILURE: Record<HostFailure, DictationErrorReason> = {
+  [HostFailure.EngineStopped]: DictationErrorReason.EngineStopped,
+  [HostFailure.ModelMissing]: DictationErrorReason.ModelMissing,
+  [HostFailure.Backpressure]: DictationErrorReason.Backpressure,
+  [HostFailure.Remote]: DictationErrorReason.Remote,
+  [HostFailure.Unknown]: DictationErrorReason.Interrupted,
+};
 
 export type DictationState =
   | { phase: typeof DictationPhase.Idle; lastRun: number }
@@ -35,6 +55,7 @@ export const DictationEventKind = {
   Cancel: "cancel",
   DeviceLost: "device_lost",
   Interrupted: "interrupted",
+  HostFailed: "host_failed",
   SessionChanged: "session_changed",
   Final: "final",
   Empty: "empty",
@@ -52,6 +73,7 @@ type RunKind =
 export type DictationEvent =
   | { kind: typeof K.Start | typeof K.Cancel | typeof K.Retry | typeof K.Dismiss }
   | { kind: RunKind; run: number }
+  | { kind: typeof K.HostFailed; run: number; failure: HostFailure }
   | { kind: typeof K.Phrase | typeof K.Final; run: number; text: string };
 
 export const DictationEffectKind = { Commit: "commit", ClearNoSpeechTimer: "clear_no_speech_timer", StartNoSpeechTimer: "start_no_speech_timer" } as const;
@@ -96,9 +118,10 @@ function onListening(state: Extract<DictationState, { phase: "listening" }>, eve
     case K.Phrase: return to({ ...state, queuedPhrases: [...state.queuedPhrases, event.text] });
     case K.Stop: return to({ phase: DictationPhase.Stopping, run: state.run, queuedPhrases: state.queuedPhrases });
     case K.Cancel: return to(idle(state.run));
-    case K.DeviceLost:
+    case K.DeviceLost: return to(fail(state.run, DictationErrorReason.DeviceLost));
     case K.Interrupted:
     case K.SessionChanged: return to(fail(state.run, DictationErrorReason.Interrupted));
+    case K.HostFailed: return to(fail(state.run, REASON_OF_FAILURE[event.failure]));
     default: return same(state);
   }
 }
@@ -108,6 +131,8 @@ function onStopping(state: Extract<DictationState, { phase: "stopping" }>, event
     case K.Final: return to(idle(state.run), [{ kind: DictationEffectKind.Commit, text: event.text, queued: state.queuedPhrases }]);
     case K.Empty: return to(fail(state.run, DictationErrorReason.NoSpeech), [{ kind: DictationEffectKind.StartNoSpeechTimer }]);
     case K.EngineFailed: return to(fail(state.run, DictationErrorReason.Transcription, true));
+    // an unknown failure while the host transcribes the rest may be a one-off: it can be retried; a named one says what to change instead
+    case K.HostFailed: return to(event.failure === HostFailure.Unknown ? fail(state.run, DictationErrorReason.Transcription, true) : fail(state.run, REASON_OF_FAILURE[event.failure]));
     default: return same(state);
   }
 }

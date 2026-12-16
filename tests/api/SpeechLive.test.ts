@@ -137,7 +137,7 @@ async function dictate(running: Running, model: string, run: number): Promise<{ 
   frames.send({ id: 1, method: "speech.follow", params: { session_id: sessionId } });
   const seen: any[] = [];
   for (const [seq, bytes] of sampleFrames().entries()) {
-    // A real engine is slower than the audio: at most SPEECH_MAX_FRAMES_IN_FLIGHT frames may be unacked, so a refused frame is sent again.
+    // A real engine is slower than the audio: the host queue is bounded (SPEECH_MAX_QUEUED_FRAMES), so a frame refused with speech_backpressure is sent again.
     for (let attempt = 0; ; attempt += 1) {
       const id = 1000 * (attempt + 1) + seq;
       frames.send({ id, method: "speech.audio", params: { session_id: sessionId, run, seq, pcm_b64: frame(bytes) } });
@@ -147,7 +147,7 @@ async function dictate(running: Running, model: string, run: number): Promise<{ 
       if (answer.error === undefined) {
         break;
       }
-      expect(String(answer.error.message)).toContain("unacked");
+      expect(answer.error.code).toBe("speech_backpressure");
       expect(attempt).toBeLessThan(2000);
       await new Promise((resolve) => setTimeout(resolve, 50));
     }

@@ -54,6 +54,8 @@ describe("DriverTranscriber over the fake driver", () => {
     const { engine, transcriber } = build(["ok"]);
     engine.loadError = "boom";
     await expect(transcriber.transcribe(PCM, null)).rejects.toMatchObject({ code: AiErrorCode.SpeechEngineFailed });
+    // the child of the failed load is ended, so a failure leaks no process
+    expect(engine.unloads).toBe(1);
     engine.loadError = null;
     expect(await transcriber.transcribe(PCM, null)).toBe("ok");
   });

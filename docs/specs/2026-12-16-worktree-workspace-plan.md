@@ -154,6 +154,7 @@ Each step is a vertical slice: code, tests, docs page and index lines. Scoped te
 
 - wt4a. Protected paths, at-risk ignored files (8 s deadline), detached HEAD preserve.
 - wt4b. Branch delete only when proven merged; `TaskFolderErrorReason` list in `core/src/ErrorCodes.ts` and the wire list.
+  Built: wt4b (compare-and-delete branch, `TaskFolderErrorReason`, remove answers the branch outcome per repo).
 
 **Phase 5: status stream** (needs phase 1)
 

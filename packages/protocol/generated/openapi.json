@@ -53671,7 +53671,7 @@
     "/api/v1/harness/projects/{project_id}/workspaces/{name}": {
       "delete": {
         "operationId": "projects_workspaces_remove",
-        "summary": "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused",
+        "summary": "Remove a task folder and its worktrees; a dirty folder, an unmerged branch or ignored files with no copy in the main checkout are refused unless forced; a folder a live session works in and a protected path are always refused; each branch is deleted only when proven merged, otherwise kept and the result says why",
         "tags": [
           "projects"
         ],
@@ -53728,7 +53728,90 @@
                     },
                     "data": {
                       "type": "object",
-                      "properties": {},
+                      "properties": {
+                        "repos": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "repo": {
+                                "type": "string"
+                              },
+                              "branch": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "deleted": {
+                                        "type": "boolean",
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "deleted"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "name": {
+                                        "type": [
+                                          "string",
+                                          "null"
+                                        ]
+                                      },
+                                      "kept": {
+                                        "type": "boolean",
+                                        "const": true
+                                      },
+                                      "reason": {
+                                        "type": "string",
+                                        "enum": [
+                                          "detached_head",
+                                          "head_moved",
+                                          "dirty",
+                                          "unmerged",
+                                          "in_use",
+                                          "locked",
+                                          "name_taken",
+                                          "path_too_long",
+                                          "hook_refused",
+                                          "base_missing",
+                                          "protected_path",
+                                          "writer_busy",
+                                          "folder_missing"
+                                        ]
+                                      }
+                                    },
+                                    "required": [
+                                      "name",
+                                      "kept",
+                                      "reason"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              }
+                            },
+                            "required": [
+                              "repo",
+                              "branch"
+                            ],
+                            "additionalProperties": false
+                          }
+                        }
+                      },
+                      "required": [
+                        "repos"
+                      ],
                       "additionalProperties": false
                     }
                   },

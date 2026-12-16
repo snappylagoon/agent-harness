@@ -421,7 +421,8 @@ export function createProjects(context: DemoContext): DemoProjects {
       }
       workspaces.set(projectId, all.filter((one) => one.name !== name));
       vanished.set(projectId, [...(vanished.get(projectId) ?? []).filter((one) => one.name !== name), ...all.filter((one) => one.name === name)]);
-      return {};
+      const gone = all.find((one) => one.name === name)!;
+      return { repos: gone.repos.filter((repo) => repo.kind === "git").map((repo) => ({ repo: repo.name, branch: { name: repo.branch, deleted: true } })) };
     },
     "projects.workspaces.recreate": (params) => {
       const { projectId, name } = params as { projectId: string; name: string };

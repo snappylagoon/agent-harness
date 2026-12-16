@@ -69,7 +69,7 @@ export const sessions = methodsOf([
       workspace: str.optional().meta({ description: "The task folder inside the project: a plain folder name (letters, digits, `-`, `_`, `.`); only with `project`" }),
     }),
     result: z.object({ session: Session, timeline: TimelineView, created: z.boolean() }),
-    errors: ["unknown_session_type", "session_being_made", "invalid_input", "agent_not_found", "agent_unresolved", "session_settings_forbidden", "project_not_found"],
+    errors: ["unknown_session_type", "session_being_made", "invalid_input", "agent_not_found", "agent_unresolved", "session_settings_forbidden", "project_not_found", "worktree_not_found"],
     scope: Scope.SessionsWrite,
     host: "createSession",
     hostStatus: "EXTEND",

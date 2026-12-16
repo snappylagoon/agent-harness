@@ -7,7 +7,7 @@ import ts from "typescript-ast";
 // App-owned extraction inputs: keep feature boundaries explicit instead of excluding
 // the whole app from migration checks. ICU compilation/coverage belongs to i18n.
 const directory = join(import.meta.dir, `../../apps/${HARNESS_NAME}-app/src/locales`);
-const namespaces = ["browser-consent", "composer", "format", "notifications", "projects", "settings", "shell", "sidebar", "voice"];
+const namespaces = ["browser-consent", "composer", "format", "notifications", "projects", "settings", "shell", "sidebar"];
 
 test("pilot extraction sources have one owner per ID and translator context", () => {
   expect(readdirSync(directory).filter((file) => file.endsWith(".messages.json")).sort()).toEqual(namespaces.map((name) => `${name}.messages.json`));

@@ -335,14 +335,6 @@ export const CASES: readonly Case[] = [
   { method: "terminals.update", params: () => ({ id: "nope", shared: true }), error: "terminals_not_configured" },
   { method: "terminals.shells", params: () => ({}), error: "terminals_not_configured" },
 
-  // speech (dictation): the world runs a fake engine and no network; the model is not downloaded, so a start is refused and no session exists
-  { method: "speech.status", params: () => ({}) },
-  { method: "speech.download", params: () => ({ consent: true }) },
-  { method: "speech.download_cancel", params: () => ({}) },
-  { method: "speech.start", params: () => ({ run: 1 }), error: "speech_model_missing" },
-  { method: "speech.audio", params: () => ({ sessionId: "nope", run: 1, seq: 0, pcmB64: "AAAA" }), error: "speech_session_not_found" },
-  { method: "speech.stop", params: () => ({ sessionId: "nope", run: 1 }), error: "speech_session_not_found" },
-
   // events, notifications and webhooks: the answers that need no state (an unknown id is proven by its coded refusal)
   { method: "events.read", params: () => ({ types: ["**"], limit: 5 }) },
   { method: "notifications.list", params: () => ({ limit: 5 }) },

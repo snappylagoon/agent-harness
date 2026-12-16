@@ -1,6 +1,6 @@
 # Protocol
 
-`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 271 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
+`@agent-harness/protocol` (`packages/protocol`) is the contract between a client and the host: the 182 methods of the API, their params and results as zod schemas, the error table, the WebSocket messages, the feed events, the case rule between the wire and the SDK, and two generators (an OpenAPI document and a JSON Schema bundle). The API server, the SDK, the CLI and the desktop app all derive from it, so they cannot drift ([specs/SDK_CLI_API_UI_PLAN.md](specs/SDK_CLI_API_UI_PLAN.md)).
 
 It is a **library**, not a server: it holds data and schemas. It depends on `zod` and nothing else, imports no Node module and no other package of the repository, so it bundles for a webview. A guard test (`tests/protocol/Guards.test.ts`) keeps it that way. The reference for what each method means is [specs/PROTOCOL_CATALOGUE.md](specs/PROTOCOL_CATALOGUE.md); a test reads that document and fails when the registry disagrees with it.
 
@@ -8,7 +8,7 @@ It is a **library**, not a server: it holds data and schemas. It depends on `zod
 
 | Where | Holds |
 |---|---|
-| `src/methods/` | One file per domain: `Meta`, `Sessions`, `Turns`, `Approvals`, `Files`, `Search`, `Memory`, `Models`, `ModelCatalogue` (`model_catalogue.read`, `apply`, `test`), `Operations` (`operations.catalogue`; the runs are `sessions.operations.*` in `Sessions`), `Config`, `Commands` (`commands.*`, `skills.list`, `tools.list`, `plugins.list`), `Marketplace` (`marketplace.*`), `Traces`, `Jobs`, `Admin`, `Subscriptions`, `Terminals`, `Speech`; `index.ts` is the registry (`METHODS`, `METHOD_LIST`, `DOMAINS`) |
+| `src/methods/` | One file per domain: `Meta`, `Sessions`, `Turns`, `Approvals`, `Files`, `Search`, `Memory`, `Models`, `ModelCatalogue` (`model_catalogue.read`, `apply`, `test`), `Operations` (`operations.catalogue`; the runs are `sessions.operations.*` in `Sessions`), `Config`, `Commands` (`commands.*`, `skills.list`, `tools.list`, `plugins.list`), `Marketplace` (`marketplace.*`), `Traces`, `Jobs`, `Admin`, `Subscriptions`; `index.ts` is the registry (`METHODS`, `METHOD_LIST`, `DOMAINS`) |
 | `src/Method.ts` | `defineMethod`, `methodsOf` and the `MethodDef` type |
 | `src/Scopes.ts` | The scope names and the table that maps the catalogue's access rules to them |
 | `src/wire/` | Ids, ISO timestamps, money, pagination (`cursor`, `limit`, `next_cursor`), the REST envelope, the error table with the HTTP status of every code, the protocol version and range, the shared views (`Session`, `Turn`, `File`, ...) and `verbatim` |
@@ -34,7 +34,7 @@ Every method is declared once with these members (a member the catalogue is sile
 | Member | Meaning |
 |---|---|
 | `method` | The dotted name, `sessions.create` |
-| `transport` | `rest`, `ws` or `rest+ws` (237, 14 and 20 methods) |
+| `transport` | `rest`, `ws` or `rest+ws` (171, 6 and 5 methods) |
 | `rest` | `{ verb, route, status }`; the route has `{param}` placeholders, each a member of `params`. Optional: `alt` (other routes of the method), `body: "raw"` (file upload), `response: "binary" \| "ndjson"`, `safe` (a `POST` that reads), `headers`, `query`. Absent for a `ws` method |
 | `summary` | One line |
 | `params` | A strict zod object in wire spelling (snake_case): the fields the catalogue lists, with their types, defaults and limits |
@@ -76,7 +76,6 @@ A token carries scopes; the effective permission is the intersection of the scop
 | view webhooks / change them (docs/EVENT_BUS.md) | `webhooks:read` / `webhooks:write` | `webhooks.list`, `deliveries`, `inbound_list` / `webhooks.create`, `update`, `delete`, `test`, `inbound_create`, `inbound_delete` |
 | view an issue / change one (docs/ISSUES.md) | `issues:read` / `issues:write` | `issues.get`, `list`, `events` / `issues.create`, `update`, `comment` |
 | run a terminal (a shell: open, type, resize, attach, close) / view terminals (docs/specs/DOCK_WORKSPACE_PLAN.md, 6 and 7) | `terminals:run` / `terminals:read` | `terminals.create`, `update`, `close`, `resize`, `input`, `attach`, `ack` / `terminals.list`, `get`, `watch`, `shells` |
-| dictation: the status of the engine and model / download the model with consent, start, send audio, stop, follow (docs/specs/2026-12-16-composer-dictation-plan.md) | `speech:read` / `speech:write` | `speech.status` / `speech.download`, `download_cancel`, `start`, `audio`, `stop`, `follow` |
 | operator | `admin:operator` | `admin.*`, `host.events` |
 | a call of a model (not a catalogue method) | `ai:generation`, `ai:judgement`, `ai:perception`, `ai:retrieval`, `ai:platform`, or `ai:*` for all (`models:call` still reaches every kind) | the HTTP routes under `/api/v1/ai`, one scope per kind category ([AI_API.md](AI_API.md)); else `forbidden_scope` ([AUTH.md](AUTH.md), "Model API seam") |
 
@@ -93,14 +92,6 @@ The stream is JSON on the existing WebSocket: `terminals.attach` pushes `{ kind:
 A `Terminal` says who opened it: `opener` (`user` or `agent`), `owner_session_id` (the chat of an agent-opened terminal) and `shared` (a terminal of the user the agent may read and type into). `terminals.update` (`PATCH /terminals/{id}`, `terminals:run`) sets `shared` and `title` and sends an `updated` change on `terminals.watch`; an agent-opened terminal is the agent's own and ignores `shared`.
 
 Error codes (in `AiErrorCode` and the error table): `terminal_not_found` (404), `terminal_not_shared` (409: the agent wrote into a terminal of the user that is not shared), `terminal_cwd_invalid` (422), `terminal_shell_not_found` (422), `terminal_limit_reached` (429), `terminal_input_too_large` (413), `terminals_not_configured` (503). The vocabularies and limits (`TerminalStatus`, `TerminalEventKind`, `TerminalCwdSource`, `TerminalIntent`, the limit constants) are in `packages/core/src/Terminals.ts`; the wire spells the closed sets in `src/wire/Terminals.ts` and `tests/protocol/Terminals.test.ts` keeps them equal.
-
-## Speech
-
-The `speech.*` methods are dictation into the composer (catalogue 4.27). The host runs the speech engine on the device; nothing goes to a cloud. `speech.status` (`speech:read`) answers `SpeechStatus`: `availability` (`available`, `reason`, `platform`, `arch`), the `engine`, the pinned `model` (`id`, `name`, `size_bytes`, `sha256`, `revision`, `licence`, `source_url`) and `model_state` (`state`: `not_downloaded`, `downloading`, `ready`, `failed`, with `percent` and `error`). `speech.download` takes `consent: true` (the schema rejects `false`); `speech.download_cancel` stops it.
-
-A session: `speech.start` (`language`, `run`) answers `{ session_id, run }` and is refused unless the model is ready; `speech.audio` (WebSocket only: `session_id`, `run`, `seq`, `pcm_b64`) sends 100 ms frames of 16 kHz mono Float32 and answers `{ accepted_seq }`, at most 2 frames unacked; `speech.follow` pushes `phrase`, `final`, `empty`, `error` and `ended` events, each with the client's `run`; `speech.stop` ends it (`cancel` discards). Constants are in `core/src/Speech.ts`.
-
-Error codes (in `AiErrorCode` and the error table): `speech_not_available` (503), `speech_consent_required` (422), `speech_model_missing` (422), `speech_engine_failed` (502), `speech_session_busy` (409), `speech_session_not_found` (404), `speech_download_failed` (502).
 
 ## Tool groups
 

@@ -194,7 +194,6 @@ export type { AgreementReport, CalibrationBin, CalibrationSample, LatencyAndCost
 export * from "./ai/schemas/Common";
 export * from "./ai/schemas/Vision";
 export * from "./Issues";
-export * from "./Speech";
 export * from "./Terminals";
 export * from "./Projects";
 export * from "./DelegateTalk";

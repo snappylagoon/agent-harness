@@ -164,8 +164,16 @@ describe("task folders", () => {
     expect(listed).toMatchObject([{ name: "fix login", dirty: true, sessions: [], repos: [{ name: "api", branch: "fix-login", dirty: true }] }]);
 
     await expect(host.removeProjectWorkspace({ caller: ann, projectId: id, name: "fix login" })).rejects.toMatchObject({ code: "worktree_dirty" });
-    expect(await host.removeProjectWorkspace({ caller: ann, projectId: id, name: "fix login", force: true })).toEqual({});
+    expect(await host.removeProjectWorkspace({ caller: ann, projectId: id, name: "fix login", force: true })).toEqual({ repos: [{ repo: "api", branch: { name: "fix-login", deleted: true } }] });
     expect(await host.listProjectWorkspaces({ caller: ann, projectId: id })).toEqual([]);
+  });
+
+  test("a forced remove keeps a branch with a commit the base lacks, and says why", async () => {
+    const { host, dir } = await open();
+    const made = await host.createProject({ caller: ann, name: "Keep", repos: [gitRepo(dir, "api")] });
+    const folder = await host.createProjectWorkspace({ caller: ann, projectId: made.project.id, name: "fix login" });
+    runGit(["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "work"], folder.repos[0]!.path);
+    expect(await host.removeProjectWorkspace({ caller: ann, projectId: made.project.id, name: "fix login", force: true })).toEqual({ repos: [{ repo: "api", branch: { name: "fix-login", kept: true, reason: "unmerged" } }] });
   });
 
   test("a setup command is refused (no way to approve it here) and the worktree is kept", async () => {

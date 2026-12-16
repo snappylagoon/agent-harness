@@ -188,7 +188,8 @@ describe("demo missing task folder", () => {
 
   test("a turn on a removed task folder is refused, with the project and the name", async () => {
     const { client, project, sessionId } = await bound();
-    await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    const removed = await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    expect(removed.repos.every((one) => "deleted" in one.branch)).toBe(true);
     await expect(client.turns.start({ sessionId, message: "hi" })).rejects.toMatchObject({ code: "task_folder_missing", details: { project: project.slug, name: "fix-1" } });
   });
 

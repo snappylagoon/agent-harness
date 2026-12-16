@@ -1,17 +1,30 @@
-import { DEFAULT_DICTATION_MODEL, SpeechDestination, SpeechEventKind, SpeechModelState, speechDestination } from "@agent-harness/core/Speech";
+import { DEFAULT_DICTATION_MODEL, SpeechDestination, SpeechEventKind, SpeechModelState, SpeechQuality, speechDestination } from "@agent-harness/core/Speech";
+import type { SpeechQuality as Quality } from "@agent-harness/core/Speech";
 import { fail } from "@agent-harness/client-sdk/testing";
 import type { Script, StreamScript } from "@agent-harness/client-sdk/testing";
 
 import type { DemoContext } from "./Context";
 
-// The dictation of the demo world, in memory with a scripted engine (what `speech.*` does on a host, docs/DICTATION.md; the audio frames carry PCM16 little-endian base64, the demo does not decode them): the model starts not downloaded;
-// `speech.download` starts it and every `speech.status` after that advances the download by half until it is ready (no timers, so a test sees each step);
+// The dictation of the demo world, in memory with a scripted engine (what `speech.*` does on a host, docs/DICTATION.md; the audio frames carry PCM16 little-endian base64, the demo does not decode them): four local models, each starting not downloaded;
+// `speech.download` starts one (default whisper-tiny) and every `speech.status` after that advances each running download by half until it is ready (no timers, so a test sees each step); `speech.model_remove` deletes a ready one;
 // `speech.start` is refused for a remote address without a `speech.consent` (speech_consent_required), for the local one until the model is ready, and while a session is open; the third audio frame of a session yields one scripted phrase, and
 // `speech.stop` sends its `final` (or `empty` when no frame was heard, or nothing with `cancel`) and then `ended`. Every event carries the client's run.
+
+const localId = (address: string): string => address.slice(address.indexOf(":") + 1);
 
 export const DEMO_PHRASE = "this is a scripted phrase";
 const PHRASE_AFTER_FRAMES = 3;
 const DOWNLOAD_STEP_PERCENT = 50;
+
+type DemoModel = { readonly id: string; readonly name: string; readonly description: string; readonly quality: Quality; readonly recommended: boolean; readonly languages: string[]; readonly sizeBytes: number; readonly licence: string };
+const EUROPEAN = ["bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it", "lv", "lt", "mt", "pl", "pt", "ro", "ru", "sk", "sl", "es", "sv", "uk"];
+const DEMO_MODELS: readonly DemoModel[] = [
+  { id: "parakeet-tdt-v3", name: "Parakeet TDT v3", description: "Accurate and fast in 25 European languages. The suggested model.", quality: SpeechQuality.Good, recommended: true, languages: EUROPEAN, sizeBytes: 739_508_576, licence: "CC-BY-4.0" },
+  { id: "whisper-large-v3-turbo", name: "Whisper Large v3 Turbo", description: "Accurate in about 100 languages. Large download; slow on a CPU.", quality: SpeechQuality.Good, recommended: false, languages: [...EUROPEAN, "zh", "ja", "ko", "ar", "hi", "tr"], sizeBytes: 886_381_760, licence: "Apache-2.0" },
+  { id: "parakeet-tdt-v2", name: "Parakeet TDT v2", description: "Accurate English only.", quality: SpeechQuality.Good, recommended: false, languages: ["en"], sizeBytes: 729_574_912, licence: "CC-BY-4.0" },
+  { id: "whisper-tiny", name: "Whisper Tiny", description: "Smallest and fastest. Many languages, but it makes many mistakes.", quality: SpeechQuality.Poor, recommended: false, languages: [...EUROPEAN, "zh", "ja", "ko", "ar", "hi", "tr"], sizeBytes: 45_981_088, licence: "Apache-2.0" },
+];
+type ModelState = { state: string; percent: number | null };
 
 type Event = { readonly kind: string; readonly run: number; readonly text?: string };
 type Session = { readonly id: string; readonly run: number; frames: number; expectedSeq: number; ended: boolean; events: { cursor: string; event: Event }[]; waiters: (() => void)[] };
@@ -19,14 +32,25 @@ type Session = { readonly id: string; readonly run: number; frames: number; expe
 export type DemoSpeech = { readonly script: Script; readonly streams: StreamScript };
 
 export function createSpeech(context: DemoContext): DemoSpeech {
-  let model: { state: string; percent: number | null } = { state: SpeechModelState.NotDownloaded, percent: null };
+  const models = new Map<string, ModelState>(DEMO_MODELS.map((entry) => [entry.id, { state: SpeechModelState.NotDownloaded, percent: null }]));
+  const modelIdOf = (params: Record<string, unknown>): string => (typeof params.modelId === "string" && params.modelId !== "" ? params.modelId : localId(DEFAULT_DICTATION_MODEL));
+  const stateOf = (id: string): ModelState => {
+    const found = models.get(id);
+    if (found === undefined) {
+      throw fail("invalid_input", `No speech model ${id}`);
+    }
+    return found;
+  };
   let session: Session | null = null;
   const sessions = new Map<string, Session>();
   const consented = new Set<string>();
   const isLocal = (address: string): boolean => address.split(":")[0] === "local";
   const addressOf = (params: Record<string, unknown>): string => (typeof params.model === "string" && params.model !== "" ? params.model : DEFAULT_DICTATION_MODEL);
 
-  const modelState = () => ({ state: model.state, percent: model.percent, error: null });
+  const status = (id: string) => {
+    const { state, percent } = stateOf(id);
+    return { state, percent, error: null, reason: null };
+  };
   const find = (id: string): Session => {
     const found = sessions.get(id);
     if (found === undefined) {
@@ -41,21 +65,27 @@ export function createSpeech(context: DemoContext): DemoSpeech {
     }
   };
   const advance = (): void => {
-    if (model.state === SpeechModelState.Downloading) {
-      const percent = (model.percent ?? 0) + DOWNLOAD_STEP_PERCENT;
-      model = percent >= 100 ? { state: SpeechModelState.Ready, percent: null } : { state: SpeechModelState.Downloading, percent };
+    for (const [id, model] of models) {
+      if (model.state === SpeechModelState.Downloading) {
+        const percent = (model.percent ?? 0) + DOWNLOAD_STEP_PERCENT;
+        models.set(id, percent >= 100 ? { state: SpeechModelState.Ready, percent: null } : { state: SpeechModelState.Downloading, percent });
+      }
     }
   };
+  const row = (entry: DemoModel) => ({ id: entry.id, name: entry.name, description: entry.description, quality: entry.quality, recommended: entry.recommended, languages: entry.languages, sizeBytes: entry.sizeBytes, sha256: "0".repeat(64), revision: "demo", licence: entry.licence, sourceUrl: `https://example.invalid/${entry.id}` });
 
   const script: Script = {
     "speech.status": (params) => {
       advance();
       const address = addressOf(params);
+      const asked = DEMO_MODELS.find((entry) => entry.id === localId(isLocal(address) ? address : DEFAULT_DICTATION_MODEL)) ?? DEMO_MODELS[3]!;
       return {
         availability: { available: true, reason: null, platform: "demo", arch: "demo" },
         engine: "demo (scripted)",
-        model: { id: "demo-model", name: "Demo speech model", sizeBytes: 45981088, sha256: "0".repeat(64), revision: "demo", licence: "MIT", sourceUrl: "https://example.invalid/demo-model" },
-        modelState: modelState(),
+        model: row(asked),
+        modelState: status(asked.id),
+        models: DEMO_MODELS.map((entry) => ({ ...row(entry), status: status(entry.id) })),
+        backend: { useGpu: false, active: null, gpuFallback: null },
         destination: { state: speechDestination({ local: isLocal(address), consented: consented.has(address) }), model: address },
       };
     },
@@ -68,17 +98,27 @@ export function createSpeech(context: DemoContext): DemoSpeech {
       }
       return { model: address, granted: isLocal(address) || consented.has(address) };
     },
-    "speech.download": () => {
+    "speech.download": (params) => {
+      const id = modelIdOf(params);
+      const model = stateOf(id);
       if (model.state === SpeechModelState.NotDownloaded || model.state === SpeechModelState.Failed) {
-        model = { state: SpeechModelState.Downloading, percent: 0 };
+        models.set(id, { state: SpeechModelState.Downloading, percent: 0 });
       }
-      return modelState();
+      return status(id);
     },
-    "speech.download_cancel": () => {
-      if (model.state === SpeechModelState.Downloading) {
-        model = { state: SpeechModelState.NotDownloaded, percent: null };
+    "speech.download_cancel": (params) => {
+      const id = modelIdOf(params);
+      if (stateOf(id).state === SpeechModelState.Downloading) {
+        models.set(id, { state: SpeechModelState.NotDownloaded, percent: null });
       }
-      return modelState();
+      return status(id);
+    },
+    "speech.model_remove": (params) => {
+      const id = modelIdOf(params);
+      if (stateOf(id).state !== SpeechModelState.NotDownloaded) {
+        models.set(id, { state: SpeechModelState.NotDownloaded, percent: null });
+      }
+      return status(id);
     },
     "speech.start": (params) => {
       const address = addressOf(params);
@@ -86,7 +126,7 @@ export function createSpeech(context: DemoContext): DemoSpeech {
       if (destination === SpeechDestination.RemoteNeedsConsent) {
         throw fail("speech_consent_required", `Consent is needed before audio goes to ${address}`);
       }
-      if (destination === SpeechDestination.Local && model.state !== SpeechModelState.Ready) {
+      if (destination === SpeechDestination.Local && stateOf(localId(address)).state !== SpeechModelState.Ready) {
         throw fail("speech_model_missing", "The speech model is not downloaded");
       }
       if (session !== null && !session.ended) {

@@ -170,6 +170,12 @@
       "params": "speech.download_cancel.params",
       "result": "speech.download_cancel.result"
     },
+    "speech.model_remove": {
+      "transport": "rest+ws",
+      "scope": "speech:write",
+      "params": "speech.model_remove.params",
+      "result": "speech.model_remove.result"
+    },
     "speech.start": {
       "transport": "rest+ws",
       "scope": "speech:write",
@@ -4645,7 +4651,7 @@
       "type": "object",
       "properties": {
         "model": {
-          "description": "The model address to report the destination for; default local:whisper-tiny",
+          "description": "The model address to report the destination for (and `model` and `model_state` of); default local:whisper-tiny",
           "type": "string",
           "minLength": 1
         }
@@ -4693,10 +4699,35 @@
           "type": "object",
           "properties": {
             "id": {
-              "type": "string"
+              "type": "string",
+              "description": "The catalogue id; the address of the model is local:<id>"
             },
             "name": {
               "type": "string"
+            },
+            "description": {
+              "type": "string",
+              "description": "One line for the model table"
+            },
+            "quality": {
+              "type": "string",
+              "enum": [
+                "poor",
+                "fair",
+                "good"
+              ],
+              "description": "How well it transcribes: poor, fair or good (the mean error rate of a bench, see docs/DICTATION.md)"
+            },
+            "recommended": {
+              "type": "boolean",
+              "description": "The model the app suggests (one in the list)"
+            },
+            "languages": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "description": "BCP-47 base codes the model transcribes, or [\"*\"] for any language. Language \"auto\" needs more than one"
             },
             "size_bytes": {
               "type": "integer",
@@ -4720,13 +4751,18 @@
           "required": [
             "id",
             "name",
+            "description",
+            "quality",
+            "recommended",
+            "languages",
             "size_bytes",
             "sha256",
             "revision",
             "licence",
             "source_url"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "The model of the asked address when it is a local catalogue model, else the pinned default (older callers; `models` has all)"
         },
         "model_state": {
           "type": "object",
@@ -4759,14 +4795,202 @@
                 "string",
                 "null"
               ]
+            },
+            "reason": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "network",
+                    "checksum",
+                    "disk_full",
+                    "unknown"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Why a failed download failed (network, checksum, disk_full, unknown), else null"
             }
           },
           "required": [
             "state",
             "percent",
-            "error"
+            "error",
+            "reason"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "Where `model` stands"
+        },
+        "models": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "description": "The catalogue id; the address of the model is local:<id>"
+              },
+              "name": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string",
+                "description": "One line for the model table"
+              },
+              "quality": {
+                "type": "string",
+                "enum": [
+                  "poor",
+                  "fair",
+                  "good"
+                ],
+                "description": "How well it transcribes: poor, fair or good (the mean error rate of a bench, see docs/DICTATION.md)"
+              },
+              "recommended": {
+                "type": "boolean",
+                "description": "The model the app suggests (one in the list)"
+              },
+              "languages": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "BCP-47 base codes the model transcribes, or [\"*\"] for any language. Language \"auto\" needs more than one"
+              },
+              "size_bytes": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "sha256": {
+                "type": "string",
+                "description": "The checksum the download is verified against"
+              },
+              "revision": {
+                "type": "string",
+                "description": "The pinned revision of the source"
+              },
+              "licence": {
+                "type": "string"
+              },
+              "source_url": {
+                "type": "string"
+              },
+              "status": {
+                "type": "object",
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": [
+                      "not_downloaded",
+                      "downloading",
+                      "ready",
+                      "failed"
+                    ]
+                  },
+                  "percent": {
+                    "anyOf": [
+                      {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "The download progress while `state` is downloading, else null"
+                  },
+                  "error": {
+                    "description": "The error code of a failed download, else null",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "network",
+                          "checksum",
+                          "disk_full",
+                          "unknown"
+                        ]
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Why a failed download failed (network, checksum, disk_full, unknown), else null"
+                  }
+                },
+                "required": [
+                  "state",
+                  "percent",
+                  "error",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "description",
+              "quality",
+              "recommended",
+              "languages",
+              "size_bytes",
+              "sha256",
+              "revision",
+              "licence",
+              "source_url",
+              "status"
+            ],
+            "additionalProperties": false
+          },
+          "description": "Every local model of the catalogue, in table order, each with its download state"
+        },
+        "backend": {
+          "type": "object",
+          "properties": {
+            "use_gpu": {
+              "type": "boolean",
+              "description": "The last session's `use_gpu`"
+            },
+            "active": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "cpu",
+                    "gpu"
+                  ]
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The backend of the loaded model; null while no model is loaded"
+            },
+            "gpu_fallback": {
+              "description": "Why the GPU was not used though asked (the GPU load failed and the CPU was used); null otherwise",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "use_gpu",
+            "active",
+            "gpu_fallback"
+          ],
+          "additionalProperties": false,
+          "description": "Where the local engine runs"
         },
         "destination": {
           "type": "object",
@@ -4797,6 +5021,8 @@
         "engine",
         "model",
         "model_state",
+        "models",
+        "backend",
         "destination"
       ],
       "additionalProperties": false
@@ -4810,7 +5036,7 @@
           "description": "The person agreed to the download (size, licence and source shown)"
         },
         "model_id": {
-          "description": "A model id from `speech.status`; default the pinned one",
+          "description": "A model id from `speech.status`; default the pinned one (whisper-tiny)",
           "type": "string"
         }
       },
@@ -4850,18 +5076,41 @@
             "string",
             "null"
           ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "network",
+                "checksum",
+                "disk_full",
+                "unknown"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why a failed download failed (network, checksum, disk_full, unknown), else null"
         }
       },
       "required": [
         "state",
         "percent",
-        "error"
+        "error",
+        "reason"
       ],
       "additionalProperties": false
     },
     "speech.download_cancel.params": {
       "type": "object",
-      "properties": {},
+      "properties": {
+        "model_id": {
+          "description": "A model id from `speech.status`; default the pinned one (whisper-tiny)",
+          "type": "string"
+        }
+      },
       "additionalProperties": false
     },
     "speech.download_cancel.result": {
@@ -4895,12 +5144,102 @@
             "string",
             "null"
           ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "network",
+                "checksum",
+                "disk_full",
+                "unknown"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why a failed download failed (network, checksum, disk_full, unknown), else null"
         }
       },
       "required": [
         "state",
         "percent",
-        "error"
+        "error",
+        "reason"
+      ],
+      "additionalProperties": false
+    },
+    "speech.model_remove.params": {
+      "type": "object",
+      "properties": {
+        "model_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A model id from `speech.status`"
+        }
+      },
+      "required": [
+        "model_id"
+      ],
+      "additionalProperties": false
+    },
+    "speech.model_remove.result": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_downloaded",
+            "downloading",
+            "ready",
+            "failed"
+          ]
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The download progress while `state` is downloading, else null"
+        },
+        "error": {
+          "description": "The error code of a failed download, else null",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "network",
+                "checksum",
+                "disk_full",
+                "unknown"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Why a failed download failed (network, checksum, disk_full, unknown), else null"
+        }
+      },
+      "required": [
+        "state",
+        "percent",
+        "error",
+        "reason"
       ],
       "additionalProperties": false
     },
@@ -4921,6 +5260,48 @@
           "type": "integer",
           "minimum": 0,
           "description": "The client's run counter, echoed on every event of the session"
+        },
+        "remove_fillers": {
+          "default": false,
+          "description": "Take um, uh, er and ah out of every phrase and of the final text",
+          "type": "boolean"
+        },
+        "vocabulary": {
+          "default": [],
+          "description": "Words and phrases the person wants spelled their way (at most 200)",
+          "maxItems": 200,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "term": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "The word or phrase as the person wants it written"
+              },
+              "heard_as": {
+                "description": "What the engine tends to write instead: whole-word, case-insensitive occurrences of it become the term. Absent: the term is only a spelling hint for the engine",
+                "type": "string",
+                "maxLength": 100
+              }
+            },
+            "required": [
+              "term"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "use_gpu": {
+          "default": false,
+          "description": "Try the GPU for a local model; on any load failure the CPU is used and `speech.status` `backend.gpu_fallback` says why. Absent means false",
+          "type": "boolean"
+        },
+        "keep_loaded_s": {
+          "description": "Seconds the local engine stays loaded while idle (host-wide, the last value wins); absent leaves the timer as it was (default 900)",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 86400
         }
       },
       "additionalProperties": false

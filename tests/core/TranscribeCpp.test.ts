@@ -13,19 +13,21 @@ import { localClient } from "./LocalClient";
 const ADDRESS = "local:whisper-tiny";
 
 class FakePort implements LocalTranscriber {
-  readonly seen: { pcm: Float32Array; language: string | null }[] = [];
+  readonly seen: { pcm: Float32Array; language: string | null; options: unknown; asked: string | undefined }[] = [];
   constructor(
     private readonly state: LocalAvailability = { available: true },
     private readonly fail: Error | null = null,
   ) {}
-  availability(): LocalAvailability {
+  asked: string | undefined;
+  availability(model?: string): LocalAvailability {
+    this.asked = model;
     return this.state;
   }
-  async transcribe(pcm: Float32Array, language: string | null): Promise<string> {
+  async transcribe(pcm: Float32Array, language: string | null, _signal?: AbortSignal, options?: unknown): Promise<string> {
     if (this.fail !== null) {
       throw this.fail;
     }
-    this.seen.push({ pcm, language });
+    this.seen.push({ pcm, language, options, asked: this.asked });
     return "hello world";
   }
 }
@@ -47,6 +49,16 @@ describe("the local transcription binding", () => {
     expect(answer.providerId).toBe("local");
     expect(Array.from(port.seen[0]!.pcm)).toEqual([0.5, -0.5]);
     expect(port.seen[0]!.language).toBe("pt");
+  });
+
+  test.each<{ name: string; address: string; fields: Record<string, string>; options: { model: string; prompt: string | undefined } }>([
+    { name: "the model id of the address and the prompt field", address: "local:parakeet-tdt-v3", fields: { prompt: "Kubernetes, Orca" }, options: { model: "parakeet-tdt-v3", prompt: "Kubernetes, Orca" } },
+    { name: "the model id and no prompt", address: "local:whisper-tiny", fields: {}, options: { model: "whisper-tiny", prompt: undefined } },
+  ])("the port is told $name", async ({ address, fields, options }) => {
+    const port = new FakePort();
+    await localClient(port).transcribeWire({ ...upload(encodePcm16Wav(new Int16Array([1])), fields), model: address });
+    expect(port.seen[0]!.options).toEqual(options);
+    expect(port.seen[0]!.asked).toBe(options.model);
   });
 
   test("a JSON request with inline audio is read the same way", async () => {

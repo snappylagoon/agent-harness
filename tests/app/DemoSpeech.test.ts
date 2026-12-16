@@ -55,3 +55,18 @@ test("status reports the destination; a remote address needs consent before star
   expect((await client.speech.status({ model: remote })).destination.state).toBe("remote");
   await client.speech.start({ model: remote, run: 1 });
 });
+
+test("the demo has four local models; downloads and removals act on one model each", async () => {
+  const { client } = createDemoBackend({ validate: true });
+  const first = await client.speech.status();
+  expect(first.models.map((model) => model.id)).toEqual(["parakeet-tdt-v3", "whisper-large-v3-turbo", "parakeet-tdt-v2", "whisper-tiny"]);
+  expect(first.models.filter((model) => model.recommended).map((model) => model.id)).toEqual(["parakeet-tdt-v3"]);
+  await client.speech.download({ consent: true, modelId: "parakeet-tdt-v3" });
+  const rows = Object.fromEntries((await client.speech.status()).models.map((model) => [model.id, model.status.state]));
+  expect(rows).toEqual({ "parakeet-tdt-v3": "downloading", "whisper-large-v3-turbo": "not_downloaded", "parakeet-tdt-v2": "not_downloaded", "whisper-tiny": "not_downloaded" });
+  await client.speech.status();
+  expect((await client.speech.status({ model: "local:parakeet-tdt-v3" })).modelState.state).toBe("ready");
+  await client.speech.start({ model: "local:parakeet-tdt-v3", run: 1 });
+  await expect(client.speech.modelRemove({ modelId: "nope" })).rejects.toMatchObject({ code: "invalid_input" });
+  expect((await client.speech.modelRemove({ modelId: "parakeet-tdt-v3" })).state).toBe("not_downloaded");
+});

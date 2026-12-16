@@ -11,11 +11,11 @@ import type { ModelEntry } from "./Catalogue";
 import { DownloadEventKind, DownloadFailure, initialDownload, reduceDownload } from "./ModelDownloadState";
 import type { DownloadEvent, DownloadState } from "./ModelDownloadState";
 
-/** The model's state as the wire shows it (`SpeechModelStatus`). */
+/** The model's state as the wire shows it (`SpeechModelStatus`): `reason` says why a failed download failed. */
 export type ModelStatus =
-  | { readonly state: typeof SpeechModelState.NotDownloaded | typeof SpeechModelState.Ready; readonly percent: null; readonly error: null }
-  | { readonly state: typeof SpeechModelState.Downloading; readonly percent: number; readonly error: null }
-  | { readonly state: typeof SpeechModelState.Failed; readonly percent: null; readonly error: string };
+  | { readonly state: typeof SpeechModelState.NotDownloaded | typeof SpeechModelState.Ready; readonly percent: null; readonly error: null; readonly reason: null }
+  | { readonly state: typeof SpeechModelState.Downloading; readonly percent: number; readonly error: null; readonly reason: null }
+  | { readonly state: typeof SpeechModelState.Failed; readonly percent: null; readonly error: string; readonly reason: DownloadFailure };
 
 export type ModelManagerOptions = {
   /** The data folder; the model lives in `<dataDir>/speech/models/<revision>/<file>`. */
@@ -26,7 +26,7 @@ export type ModelManagerOptions = {
 };
 
 /**
- * Downloads and keeps the pinned model. Nothing is fetched without `download(true)` (the person's consent). A download streams to
+ * Downloads and keeps one pinned model (the library, `ModelLibrary.ts`, holds one manager per catalogue model). Nothing is fetched without `download(true)` (the person's consent). A download streams to
  * `<file>.part<attempt>`, is checked for size and sha256, then renamed into place (atomic); a cancel or a failure removes the partial file.
  * The state is the pure reducer of `ModelDownloadState.ts`.
  */
@@ -65,12 +65,12 @@ export class ModelManager {
     const state = this.state;
     switch (state.phase) {
       case SpeechModelState.Downloading:
-        return { state: state.phase, percent: state.percent, error: null };
+        return { state: state.phase, percent: state.percent, error: null, reason: null };
       case SpeechModelState.Failed:
-        return { state: state.phase, percent: null, error: AiErrorCode.SpeechDownloadFailed };
+        return { state: state.phase, percent: null, error: AiErrorCode.SpeechDownloadFailed, reason: state.reason };
       case SpeechModelState.NotDownloaded:
       case SpeechModelState.Ready:
-        return { state: state.phase, percent: null, error: null };
+        return { state: state.phase, percent: null, error: null, reason: null };
       default:
         return assertNever(state);
     }
@@ -109,8 +109,11 @@ export class ModelManager {
     return this.status();
   }
 
-  /** Delete the model from disk. */
+  /** Delete the model from disk (a ready or failed model; a running download is cancelled first, so its part file is not pulled from under it). */
   remove(): ModelStatus {
+    if (this.state.phase === SpeechModelState.Downloading) {
+      return this.status();
+    }
     this.apply({ kind: DownloadEventKind.Remove });
     rmSync(this.folder(), { recursive: true, force: true });
     return this.status();

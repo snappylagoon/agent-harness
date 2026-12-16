@@ -14,6 +14,7 @@ import type { ChatRoute, ChatStreamItem, IAiBinding } from "../../Execution";
 import type { LocalTranscriber } from "../../LocalTranscriber";
 import { isTranscribeUpload } from "../../MediaKinds";
 import type { TranscribeRequest } from "../../MediaKinds";
+import { wireId } from "../../models/Cards";
 import type { AiProvider } from "../../models/Catalogue";
 import { UnsupportedAudioFormatError, base64ToBytes, decodeWav } from "../../Wav";
 import { requestError } from "../Errors";
@@ -47,12 +48,13 @@ export class TranscribeCppBinding implements IAiBinding {
     yield requestError(AiErrorCode.UnsupportedKind, CHAT_REFUSAL);
   }
 
-  async transcribe(request: TranscribeRequest, _route: ChatRoute, signal?: AbortSignal): Promise<STTResponse | AiCallError> {
+  async transcribe(request: TranscribeRequest, route: ChatRoute, signal?: AbortSignal): Promise<STTResponse | AiCallError> {
     const port = resolvePort(this.source);
     if (port === undefined) {
       return requestError(AiErrorCode.SpeechNotAvailable, "no local transcriber is available in this host");
     }
-    const availability = port.availability();
+    const model = wireId(route.resolved);
+    const availability = port.availability(model);
     if (!availability.available) {
       return requestError(AiErrorCode.SpeechNotAvailable, availability.reason);
     }
@@ -86,7 +88,7 @@ export class TranscribeCppBinding implements IAiBinding {
       return requestError(AiErrorCode.Canceled, "the transcription was canceled");
     }
     try {
-      const text = await port.transcribe(pcm, fields["language"] ?? null, signal);
+      const text = await port.transcribe(pcm, fields["language"] ?? null, signal, { model, prompt: fields["prompt"] });
       return { text, usage: { input_tokens: 0, output_tokens: 0, cost: 0 } };
     } catch (failure) {
       if (signal?.aborted || (failure instanceof Error && failure.name === "AbortError")) {

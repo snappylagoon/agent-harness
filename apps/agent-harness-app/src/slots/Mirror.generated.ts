@@ -367,6 +367,7 @@ export const METHOD_SCOPES: Readonly<Record<string, string>> = {
   "speech.status": "speech:read",
   "speech.download": "speech:write",
   "speech.download_cancel": "speech:write",
+  "speech.model_remove": "speech:write",
   "speech.start": "speech:write",
   "speech.audio": "speech:write",
   "speech.consent": "speech:write",

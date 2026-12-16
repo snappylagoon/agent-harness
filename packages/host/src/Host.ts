@@ -14,7 +14,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, ProjectRepoKind, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -3210,6 +3210,16 @@ class Host implements IHost {
     }
     return folder;
   }
+  /** The git worktrees of the session's repos when it is in a task folder (turn checkpoints, TurnCheckpoints.ts); empty when it is not. */
+  async taskFolderRepos(sessionId: string): Promise<readonly string[]> {
+    const session = await this.withEnv((env) => env.uow.sessions.get(sessionId));
+    const bound = session === null ? null : await this.bindings.refresh(session);
+    if (bound === null || bound.workspace === null) {
+      return [];
+    }
+    return bound.repos.flatMap((repo) => (repo.worktree !== null && repo.worktree !== undefined && repo.kind === ProjectRepoKind.Git ? [repo.worktree] : []));
+  }
+
   listUiSlots(): ReturnType<typeof listUiSlots> {
     return listUiSlots();
   }

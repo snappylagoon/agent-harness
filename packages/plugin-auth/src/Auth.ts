@@ -55,7 +55,12 @@ export type AuthInjected = {
 };
 
 /** What the plugin takes: row options (with what code injects), or (from the host's `auth` option) an `IAuth` already built, bare or as `{ auth }`. */
-export type AuthPluginOptions = (AuthOptions & AuthInjected) | IAuth | { readonly auth: IAuth };
+export type AuthPluginOptions = (AuthOptions & AuthInjected) | IAuth | { readonly auth: IAuth } | { readonly source: () => IAuth };
+
+/** A function that returns the `IAuth`: the form that survives the plugin loader of the compiled app (it copies option values, so an instance loses its methods). */
+function isSourced(options: AuthPluginOptions): options is { readonly source: () => IAuth } {
+  return typeof (options as { source?: unknown }).source === "function";
+}
 
 function isAuth(options: AuthPluginOptions): options is IAuth {
   return typeof (options as Partial<IAuth>).authenticate === "function";
@@ -124,6 +129,12 @@ export class AuthService extends Service implements IAuthService {
     super(ctx, "auth");
     this.clock = liveClock(ctx);
     const secrets = (): ISecretStore | null => ((ctx.get("secrets") as ISecretsService | undefined)?.store as ISecretStore | undefined) ?? null;
+    if (isSourced(options)) {
+      this.auth = options.source();
+      this.peppers = async () => [];
+      this.refs = [];
+      return;
+    }
     if (isAuth(options) || isWrapped(options)) {
       this.auth = isAuth(options) ? options : options.auth;
       this.peppers = async () => [];

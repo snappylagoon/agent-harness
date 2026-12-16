@@ -1353,26 +1353,26 @@ function dispatcherOf(hooks: HostOptions["hooks"], hostHooks: readonly HookInput
   return dispatcher;
 }
 
-/** The options of the `files` row for the host's option: a store instance is wrapped, since the kernel takes plain records only. */
+/** The options of the `files` row for the host's option: a store instance is passed as a function that returns it (the plugin loader of the compiled app copies option values: an instance would lose its methods). */
 function filesRow(files: HostOptions["files"]): Record<string, unknown> {
   if (files === undefined) {
     return {};
   }
-  return "put" in files && typeof files.put === "function" ? { store: files } : (files as Record<string, unknown>);
+  return "put" in files && typeof files.put === "function" ? { source: () => files } : (files as Record<string, unknown>);
 }
 
-/** The options of the `auth` row for the host's option: an `IAuth` is wrapped (the kernel takes plain records only). */
+/** The options of the `auth` row for the host's option: an `IAuth` is passed as a function that returns it (the loader copies option values). */
 function authRow(auth: HostOptions["auth"]): Record<string, unknown> {
   if (auth === undefined) {
     return {};
   }
-  return "authenticate" in auth && typeof auth.authenticate === "function" ? { auth } : (auth as Record<string, unknown>);
+  return "authenticate" in auth && typeof auth.authenticate === "function" ? { source: () => auth } : (auth as Record<string, unknown>);
 }
 
 /** The options of an `extractors` row, as a program gives them to the host: plain values, so they reach the plugin as they are. */
 export type HostExtractorsRow = { readonly defaults?: boolean; readonly workerUrl?: string; readonly limits?: Readonly<Record<string, number>> };
 
-/** The options of the `extractors` row for the host's option: `true` is the shipped set, a registry is wrapped (the kernel takes plain records only). */
+/** The options of the `extractors` row for the host's option: `true` is the shipped set, a registry is passed as a function that returns it (the loader copies option values). */
 function extractorsRow(extractors: HostOptions["extractors"]): Record<string, unknown> {
   if (extractors === undefined) {
     return {};
@@ -1380,15 +1380,15 @@ function extractorsRow(extractors: HostOptions["extractors"]): Record<string, un
   if (extractors === true) {
     return { defaults: true };
   }
-  return "register" in extractors ? { registry: extractors } : { ...extractors };
+  return "register" in extractors ? { source: () => extractors } : { ...extractors };
 }
 
-/** The options of the `secrets` row for the host's options: a store is wrapped, the development flag rides along (the kernel takes plain records only). */
+/** The options of the `secrets` row for the host's options: a store is passed as a function that returns it, the development flag rides along (the loader copies option values). */
 function secretsRow(secrets: HostOptions["secrets"], allowPlaintext: boolean): Record<string, unknown> {
   const given = secrets as Partial<ISecretStore> | undefined;
   const isStore = given !== undefined && typeof given.resolve === "function" && typeof given.schemes === "function";
   if (isStore) {
-    return { store: secrets, ...(allowPlaintext ? { allowPlaintext } : {}) };
+    return { source: () => secrets, ...(allowPlaintext ? { allowPlaintext } : {}) };
   }
   return { ...(secrets as Record<string, unknown> | undefined), ...(allowPlaintext ? { allowPlaintext } : {}) };
 }
@@ -1575,7 +1575,7 @@ class Host implements IHost {
     await this.seam("extractors", "Extractors", extractorsRow(given.extractors), given.extractors !== undefined, given.extractors !== undefined);
     const plaintext = given.allowPlaintextSecrets === true;
     await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
-    await this.seam("access", "Access", { policy: given.access }, given.access !== undefined, given.access !== undefined);
+    await this.seam("access", "Access", { source: () => given.access }, given.access !== undefined, given.access !== undefined);
     await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
     await this.seam("localTranscriber", "LocalTranscriber", { source: () => given.localTranscriber }, given.localTranscriber !== undefined, given.localTranscriber !== undefined);
     const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
@@ -1643,6 +1643,11 @@ class Host implements IHost {
     const id = `host-${key}`;
     await this.kernel.mount({ id, module: module.startsWith("@") ? module : `${plugins}/${module}`, options });
     this.mounted.push(id);
+    // a mount that fails records its error and does not throw: without this check a seam that failed (a bad option, a module missing from the compiled map) is only a seam that is absent
+    const failed = this.kernel.snapshot().plugins.find((plugin) => plugin.id === id)?.error;
+    if (failed !== undefined) {
+      throw new Error(`the \`${key}\` seam did not mount: ${failed}`);
+    }
   }
 
   private advance(event: HostPhaseEvent): void {

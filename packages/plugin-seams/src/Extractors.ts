@@ -39,7 +39,12 @@ export type ExtractorsOptions = z.input<typeof ExtractorsOptionsSchema>;
  * What the plugin takes: a row's options, or (from the host's `extractors` option) a registry that is already built, bare or as
  * `{ registry }`: an instance of a class cannot travel as a row's options (the kernel takes plain records).
  */
-export type ExtractorsPluginOptions = ExtractorsOptions | FileExtractors | { readonly registry: FileExtractors };
+export type ExtractorsPluginOptions = ExtractorsOptions | FileExtractors | { readonly registry: FileExtractors } | { readonly source: () => FileExtractors };
+
+/** A function that returns the registry: the form that survives the plugin loader of the compiled app (it copies option values, so an instance loses its prototype). */
+function isSourced(options: ExtractorsPluginOptions): options is { readonly source: () => FileExtractors } {
+  return typeof (options as { source?: unknown }).source === "function";
+}
 
 function isRegistry(options: ExtractorsPluginOptions): options is FileExtractors {
   return options instanceof FileExtractors;
@@ -51,6 +56,9 @@ function isWrapped(options: ExtractorsPluginOptions): options is { readonly regi
 
 /** The registry `options` describe, and whether it is the shipped set. */
 export function buildExtractors(options: ExtractorsPluginOptions): { readonly registry: FileExtractors; readonly kind: string } {
+  if (isSourced(options)) {
+    return { registry: options.source(), kind: "custom" };
+  }
   if (isRegistry(options)) {
     return { registry: options, kind: "custom" };
   }

@@ -1,6 +1,6 @@
 # Dictation: the speech engine and model on the host
 
-Dictation into the composer runs on the device: no cloud speech. The host owns the engine, the model download and the one dictation session; the
+Dictation into the composer runs on the device: no cloud speech. The host half, the composer and Settings > Voice are built; the real-device checks are pending (last section). The host owns the engine, the model download and the one dictation session; the
 `speech.*` methods are its wire (`docs/PROTOCOL.md`, domain `speech`). The plan is `docs/specs/2026-12-16-composer-dictation-plan.md`, the engine
 choice is `docs/specs/research/2026-12-16-dictation-engine-spike.md`. The code is `packages/host/src/speech/` and `packages/host/src/methods/Speech.ts`.
 
@@ -90,13 +90,43 @@ Sizes come from `--chrome-control-height`. A read-only pane (another pane has th
 
 **Insertion.** The caret is read when recording starts, every edit to the draft is logged, and the final text goes in at the mapped caret (`CommitTarget.ts`, `Commit.ts`). When the person moved to another session meanwhile, or cleared the box, the text goes to the clipboard and a toast says so (a failed copy says that instead).
 
-**Failures** are toasts (`lib/Toast.ts` `notifyProblem`), one per failed run: microphone denied (the guidance of the OS: Windows privacy settings, macOS privacy settings, the sound server on Linux), model missing (with an Open settings action: the composer has no download), engine failed, interrupted (device lost, session ended; nothing inserted), no speech (clears by itself after 2.5 s), transcription failed (with Retry).
+**Failures** are toasts (`lib/Toast.ts` `notifyProblem`), one per failed run: microphone denied (the guidance of the OS: Windows privacy settings, macOS privacy settings, the sound server on Linux), model missing (with an Open settings action: the composer has no download; the model is downloaded in [Settings > Voice](#settings--voice)), engine failed, interrupted (device lost, session ended; nothing inserted), no speech (clears by itself after 2.5 s), transcription failed (with Retry).
 
-**Capability.** `resolveDictation` (`CaptureFacts.ts`) chooses web capture, native capture or neither. When neither, or when the host has no engine (`speech.status` `availability.available` false, or the call failed), the button is not drawn. `unavailableReasonText(t, reason)` in `Messages.ts` is the text per `UnavailableReason` for the Settings page to show.
+**Capability.** `resolveDictation` (`CaptureFacts.ts`) chooses web capture, native capture or neither. When neither, or when the host has no engine (`speech.status` `availability.available` false, or the call failed), the button is not drawn. `unavailableReasonText(t, reason)` in `Messages.ts` is the text per `UnavailableReason`, shown by [Settings > Voice](#settings--voice).
 
 **Native capture contract** (the Tauri shell, `src-tauri`; the Rust side is unverified: no Rust toolchain was available to build it). Commands: `dictation_native_available` (returns a bool), `dictation_capture_start` (`{ deviceId, onFrame: Channel }`) and `dictation_capture_stop`. The channel carries snake_case messages: `{ kind: "frame", pcm_b64 }` (1600 samples, 16 kHz mono PCM16 little endian), `{ kind: "level", level }` and `{ kind: "error", error_kind, message }`. `NativeAudioSource.ts` is the page side; `useDictation` loads the Tauri bridge only when `__TAURI_INTERNALS__` exists.
 
 Tests: `tests/app/DictationButton.test.tsx` (the demo backend's scripted engine and a fake audio source).
+
+## Settings > Voice
+
+Tab `voice` of Settings, group This app (`features/settings/VoiceTab.tsx`, listed in `SETTINGS_TABS`). It is where the model is downloaded, the only place that does it. Preferences are app-only and live in `window.localStorage` through `features/dictation/VoicePrefs.ts` (guarded by try/catch, read with `useSyncExternalStore`); a change applies to the next dictation, not to one running. The page and the composer button share one query key, `keys.speech.status` (one raw shape; views are made with `select`).
+
+| Section | What it shows |
+|---|---|
+| Availability | Why dictation can or cannot run: the capability reason (`unavailableReasonText(t, reason)` of `Messages.ts`), the host's own reason from `speech.status` (`availability.reason`, platform and arch), and the guidance of the OS when the microphone is denied (`permissionGuidanceFor`) |
+| Consent | The text before any download: speech runs on this device, no audio leaves it, the only network call is the model download after the person presses Download, nothing is recorded before they press record. The model's name, size, licence and source (`speech.status` `model`) are shown |
+| Model | Download (sends `speech.download` with `consent: true`, only on that click), the percent while downloading, Cancel (`speech.download_cancel`) and Retry after a failure |
+| Language | The dictation language; Auto is the default (`language` of `speech.start`) |
+| Microphone | The system default or one device; the id is passed to the web and native sources as `deviceId` |
+| Shortcut mode | Auto (a tap toggles, a hold of 300 ms or more is push to talk), Toggle or Push to talk; the chord is `Ctrl+Alt+V` |
+
+**Download machine.** `ModelDownloadState.ts` (`reduceModelDownload`): phases NotDownloaded, Downloading, Ready, Failed, the same states as the host's `SpeechModelState` (`speech.status` `model_state.state`). Events: download, progress, completed, failed, cancel, retry and remove; a stale event (an old attempt) changes nothing. Failures are network, checksum, disk full and unknown, each with its own text. The page derives its buttons from the phase.
+
+**Consent rules.** The composer never downloads. The Voice page sends `consent: true` only from a click on Download, and Retry is a new click. Nothing is fetched on opening the page or on a reload, and the model is the only network call dictation makes.
+
+**Availability per platform.** The button is hidden (and the page says why) when:
+
+| Case | Reason shown |
+|---|---|
+| Windows arm64 | no speech engine is published for this processor |
+| Linux (WebKitGTK) without media streams and without native capture | the web view cannot open a microphone |
+| Insecure context (not https, localhost or the app origin) | the browser refuses microphone access |
+| The host has no engine, or `speech.status` failed | the host's `availability.reason` (for example "not installed") |
+
+On Windows x64, macOS and Linux with a working capture path, the button shows once the engine is available and the model is ready.
+
+Tests: `tests/app/VoicePrefs.test.ts` (the preferences and their storage), `tests/app/VoiceTab.test.tsx` (the page on the demo backend's scripted download).
 
 ## Pending real-device gates
 
@@ -112,4 +142,7 @@ These cannot be proven without hardware and are not claimed:
 - Windows: the WebView2 microphone permission is granted for the app origin only, never for others.
 - macOS: the WKWebView needs the microphone usage description in the plist and the audio-input entitlement; the native path needs the same for the app itself.
 - Linux: WebKitGTK media streams (`enable-media-stream`) for the web path; the cpal native path on PipeWire, PulseAudio, Flatpak and Snap (portal access).
+- Voice page, per OS (Windows x64, macOS arm64 and x64, Linux x64 and arm64): the device labels listed before the microphone permission is given (they may be empty until then), and the first-run consent flow (open Settings > Voice, Download, progress, Ready, then record in the composer) on Windows, macOS and Linux.
+- Voice page, native path: the device list of the cpal capture (Linux PipeWire, PulseAudio, Flatpak, Snap) and the chosen `deviceId` reaching the stream.
+- Voice page: the language list against the model's real languages (not checked on a device).
 - The native Rust commands (`dictation_native_available`, `dictation_capture_start`, `dictation_capture_stop`) are unverified (not compiled here).

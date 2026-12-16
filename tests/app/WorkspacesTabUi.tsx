@@ -1,0 +1,118 @@
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+
+import { App } from "@agent-harness/app/App";
+import type { Connection } from "@agent-harness/app/connection/Connect";
+import { createDemoBackend } from "@agent-harness/app/demo/Backend";
+import { resetRightSidebar } from "@agent-harness/app/features/surfaces/RightSidebarState";
+import { clearPluginState } from "@agent-harness/app/lib/PluginState";
+import { resetSession } from "@agent-harness/app/slots/Session";
+import { EventType } from "@agent-harness/event-bus";
+
+import { QueryClientProvider, createQueryClient, keys } from "@agent-harness/app/client/Query";
+import { ClientProvider } from "@agent-harness/app/client/ClientProvider";
+import { INVALIDATES } from "@agent-harness/app/features/events/useBusInvalidation";
+import { WorkspacesTab } from "@agent-harness/app/features/workspaces/WorkspacesTab";
+
+import { cleanup, fireEvent, render, waitFor, within } from "./Dom";
+
+// The Workspaces tab of the right sidebar on the demo host (`projects.workspaces.list`): the project's task folders, read-only, refreshed by the
+// task-folder events through the bus invalidation. Run by `WorkspacesTab.test.tsx`. happy-dom has no layout: structure and state only.
+
+const WAIT = { timeout: 5000 };
+const SHOP = String.raw`C:\Work\shop`;
+
+type Demo = ReturnType<typeof createDemoBackend>;
+
+const open = async (setup?: (demo: Demo, projectId: string) => Promise<void>) => {
+  const demo = createDemoBackend({ validate: true });
+  const connection: Connection = { mode: "demo", client: demo.client, label: "Demo data (in memory)", dispose: () => demo.client.close() };
+  const project = await demo.client.projects.create({ name: "Shop", repos: [SHOP] });
+  await setup?.(demo, project.id);
+  window.localStorage.setItem("agent-harness-app.sidebar.project", project.id);
+  window.location.hash = `#/projects/${project.id}`;
+  const view = render(<App connection={connection} />);
+  fireEvent.click(await view.findByRole("tab", { name: "Workspaces" }, WAIT));
+  return { view, demo, projectId: project.id };
+};
+
+const panel = (): HTMLElement => document.querySelector<HTMLElement>('[role="tabpanel"][aria-label="Workspaces"]')!;
+
+export function workspacesTabTests(): void {
+  beforeEach(() => {
+    window.location.hash = "";
+  });
+  afterEach(() => {
+    cleanup();
+    resetSession();
+    window.localStorage.clear();
+    clearPluginState("app", "sidebar-right");
+    resetRightSidebar();
+  });
+
+  describe("the Workspaces tab of the right sidebar", () => {
+    test("is selected after a click and shows the empty text with no task folder", async () => {
+      const { view } = await open();
+      expect(view.getByRole("tab", { name: "Workspaces" }).getAttribute("aria-selected")).toBe("true");
+      await within(panel()).findByText("No task folders yet", {}, WAIT);
+      expect(view.getByRole("tab", { name: "Files" }).getAttribute("aria-selected")).toBe("false");
+    });
+
+    test("shows the quiet loading region while the list is pending", async () => {
+      const { view } = await open(async (demo) => {
+        demo.client.projects.workspaces.list = () => new Promise(() => undefined);
+      });
+      await within(panel()).findByRole("status", {}, WAIT);
+      expect(view.queryByText("No task folders yet")).toBeNull();
+    });
+
+    test("shows a short message and Retry when the list fails, and Retry loads again", async () => {
+      let calls = 0;
+      const { demo } = await open(async (demo) => {
+        const real = demo.client.projects.workspaces.list.bind(demo.client.projects.workspaces);
+        demo.client.projects.workspaces.list = (params) => (++calls === 1 ? Promise.reject(new Error("host is down")) : real(params));
+      });
+      await within(panel()).findByText(/host is down/, {}, WAIT);
+      fireEvent.click(within(panel()).getByRole("button", { name: "Retry" }));
+      await within(panel()).findByText("No task folders yet", {}, WAIT);
+      expect(calls).toBe(2);
+      expect(demo).toBeDefined();
+    });
+
+    test("lists a task folder with its name, branch and session count", async () => {
+      await open(async (demo, projectId) => {
+        await demo.client.projects.workspaces.create({ projectId, name: "fix-1" });
+      });
+      const list = await within(panel()).findByRole("list", {}, WAIT);
+      const rows = within(list).getAllByRole("listitem");
+      expect(rows.length).toBe(1);
+      expect(within(rows[0]!).getByText("fix-1")).toBeTruthy();
+      expect(rows[0]!.textContent).toContain("fix-1");
+      expect(rows[0]!.textContent?.endsWith("0")).toBe(true);
+    });
+
+    test("an invalidation of the projects root, which the task-folder events cause, adds the new row", async () => {
+      const demo = createDemoBackend({ validate: true });
+      const project = await demo.client.projects.create({ name: "Shop", repos: [SHOP] });
+      const queries = createQueryClient();
+      const value = { client: demo.client, mode: "demo", label: "Demo" } as const;
+      const view = render(
+        <QueryClientProvider client={queries}>
+          <ClientProvider value={value}>
+            <WorkspacesTab projectId={project.id} />
+          </ClientProvider>
+        </QueryClientProvider>,
+      );
+      await view.findByText("No task folders yet", {}, WAIT);
+      await demo.client.projects.workspaces.create({ projectId: project.id, name: "late-1" });
+      await queries.invalidateQueries({ queryKey: keys.projects.all });
+      await waitFor(() => expect(view.getAllByRole("listitem").length).toBe(1), WAIT);
+      expect(view.getByText("late-1")).toBeTruthy();
+    }, 20000);
+
+    test.each([EventType.TaskFolderCreated, EventType.TaskFolderChanged, EventType.TaskFolderRemoved])("%s invalidates the keys of the tab", (type) => {
+      const roots = INVALIDATES[type]!.map((key) => key[0]);
+      expect(roots).toContain(keys.projects.workspaces("p")[0]);
+      expect(roots).toContain(keys.projects.workspaceStatus("p")[0]);
+    });
+  });
+}

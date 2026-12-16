@@ -8,7 +8,7 @@ import { EventType } from "@agent-harness/event-bus";
 import type { Project, ProjectPerson, ProjectRepo } from "@agent-harness/sessions";
 import { ProjectService, ProjectWorkspaceService, TaskFolderPublishKind, getSessionProject, unbindSessionWorkspace } from "@agent-harness/sessions/services";
 import type { LineageRecord } from "@agent-harness/sessions";
-import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, TaskFolderPublish, WorkspaceCreated, WorkspaceRemoved, WorkspaceState, GetSessionProjectInput, GetSessionProjectOutput, ProjectFolderRegistry, ProjectSummary, SharedFolder, ProjectView, UpdateProjectInput } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
 import { publishHostEvent } from "./Changes";
@@ -152,10 +152,10 @@ export async function hostListWorkspaceLineage(host: ProjectsHost, input: Caller
   return [...(await runWorkspaces(host, (service) => service.lineage(input.caller, input.projectId)))];
 }
 
-export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {
-  await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
+export async function hostRemoveProjectWorkspace(host: ProjectsHost, input: CallerInput & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<WorkspaceRemoved> {
+  const removed = await runWorkspaces(host, (service) => service.remove(input.caller, input.projectId, input.name, { force: input.force }));
   statusServiceOf(host).removed(input.projectId, input.name);
-  return {};
+  return removed;
 }
 
 /** The project a given folder is in: its id and kind (`workspace.folders.add` and `.list` carry it). */

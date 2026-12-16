@@ -15,7 +15,8 @@ export { BROWSER_SKILL, BROWSER_TOOL_NAMES, SKILL_TURN_TOOLS } from "./BrowserTo
 export { SkillReferenceSource, SkillReferenceStatus } from "./SkillReferences";
 export { TOOL_TOPICS, ToolGroupErrorCode, ToolGroupKind, ToolGroupPrefix, ToolTopic, isDerivedToolGroupId, toolGroupSlug, toolTopicOf } from "./ToolGroups";
 export type { ToolTopicRow } from "./ToolGroups";
-export { BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileRevision, browserProfileSlug } from "./BrowserProfiles";
+export { BrowserAccessProfileMode, BrowserProfileErrorCode, browserProfileSlug } from "./BrowserProfiles";
+export { browserProfileRevision } from "./BrowserProfileRevision";
 export type { BrowserProfileContent } from "./BrowserProfiles";
 export type { BrowserProfileRestriction, BrowserRestrictionProfile } from "@agent-harness/protocol/BrowserAutomation";
 export { BROWSER_PROFILE_LIMITS } from "@agent-harness/protocol/BrowserAutomation";

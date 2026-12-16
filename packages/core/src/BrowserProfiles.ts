@@ -2,9 +2,8 @@
  * Browser access profiles (docs/BROWSER_PROFILES.md): the wire words in one place. A profile is a name, a description and a list of
  * domain patterns with a mode (allow list or deny list); a person attaches it through the settings layers and the host applies it
  * to every browser tool. Not to be confused with `BrowserProfileMode` of the protocol (fresh or site: the webview data profile).
+ * The app imports this file, so it stays free of `node:` modules: the content revision, which hashes, is in `BrowserProfileRevision.ts`.
  */
-
-import { createHash } from "node:crypto";
 
 import { toolGroupSlug } from "./ToolGroups";
 
@@ -29,9 +28,3 @@ export type BrowserProfileContent = {
   readonly mode: BrowserAccessProfileMode;
   readonly patterns: readonly string[];
 };
-
-/** The content revision: 12 hex characters of the sha256 of the name, description, mode and patterns (in that key order). It does not move for anything else (id, times). */
-export function browserProfileRevision(profile: BrowserProfileContent): string {
-  const content = { name: profile.name, description: profile.description, mode: profile.mode, patterns: [...profile.patterns] };
-  return createHash("sha256").update(JSON.stringify(content)).digest("hex").slice(0, 12);
-}

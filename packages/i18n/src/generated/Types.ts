@@ -54,6 +54,12 @@ export interface MessageValues {
   "app.composer.dictationOpenSettings": {  };
   "app.composer.dictationPreparing": {  };
   "app.composer.dictationRetry": {  };
+  "app.composer.dictationSetupConsent": {  };
+  "app.composer.dictationSetupDownloading": { "percent": string | number };
+  "app.composer.dictationSetupDownloadingUnknown": {  };
+  "app.composer.dictationSetupEngine": {  };
+  "app.composer.dictationSetupFailed": {  };
+  "app.composer.dictationSetupModel": {  };
   "app.composer.dictationStart": {  };
   "app.composer.dictationStartTip": { "chord": string | number };
   "app.composer.dictationStop": {  };

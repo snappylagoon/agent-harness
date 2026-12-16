@@ -213,6 +213,28 @@ export const messages: Messages = {
   "app.composer.dictationRetry": [
     "Retry"
   ],
+  "app.composer.dictationSetupConsent": [
+    "Dictation: allow the remote speech model. Open Voice settings."
+  ],
+  "app.composer.dictationSetupDownloading": [
+    "Dictation: the speech model is downloading, ",
+    [
+      "percent"
+    ],
+    "%. Open Voice settings."
+  ],
+  "app.composer.dictationSetupDownloadingUnknown": [
+    "Dictation: the speech model is downloading. Open Voice settings."
+  ],
+  "app.composer.dictationSetupEngine": [
+    "Dictation: the speech engine is not installed. Open Voice settings."
+  ],
+  "app.composer.dictationSetupFailed": [
+    "Dictation: the speech model download failed. Open Voice settings."
+  ],
+  "app.composer.dictationSetupModel": [
+    "Dictation: download the speech model. Open Voice settings."
+  ],
   "app.composer.dictationStart": [
     "Start dictation"
   ],

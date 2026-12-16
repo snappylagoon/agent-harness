@@ -11,6 +11,7 @@ import { useClient } from "../../client/ClientProvider";
 import { notifyProblem, notifySuccess } from "../../lib/Toast";
 import { DICTATION_CHORD, chordOf } from "../layout/Keymap";
 import { createWebAudioSource, browserWebAudioDeps } from "./WebAudioSource";
+import { decideDictationButton, DictationButtonKind, type DictationButtonState } from "./ButtonState";
 import type { DictationCapability } from "./Capability";
 import { browserDictationEnv, osFromEnv, resolveDictation, type DictationEnv, type SourceFactories } from "./CaptureFacts";
 import { CommitOutcome, createCommitTarget, type CommitTarget } from "./CommitTarget";
@@ -51,25 +52,10 @@ export interface UseDictationOptions {
 
 export const IDLE_VIEW: DictationView = { phase: DictationPhase.Idle, level: 0, canStart: true, canStop: false, canCancel: false, canRetry: false, error: null };
 
-/** The part of `speech.status` the button depends on. */
-export interface DestinationFacts {
-  availability: { available: boolean };
-  modelState: { state: string };
-  destination: { state: string };
-}
-
-/**
- * Whether dictation to the chosen model can run now: the local engine is present and its model is ready, or the audio goes to a remote model the person allowed.
- * A remote model that still needs consent (given in Settings > Voice) or a local model that is not ready hides the button.
- */
-export function destinationUsable(status: DestinationFacts | undefined): boolean {
-  if (status === undefined) return false;
-  if (status.destination.state === SpeechDestination.Remote) return true;
-  return status.destination.state === SpeechDestination.Local && status.availability.available && status.modelState.state === SpeechModelState.Ready;
-}
-
 export interface DictationApi {
-  /** False: the button is not drawn (the capability says unavailable, the destination is not usable yet, or the answer is not in yet). */
+  /** What the button is (ButtonState.ts): hidden, a quiet setup button that opens Settings > Voice, or ready to dictate. */
+  button: DictationButtonState;
+  /** True only in the Ready state: the session machine can run. */
   available: boolean;
   capability: DictationCapability | null;
   view: DictationView;
@@ -85,13 +71,16 @@ export async function tauriBridge(): Promise<{ invoke: Invoke; makeChannel: Make
   return { invoke: core.invoke as Invoke, makeChannel: () => new core.Channel() as unknown as ReturnType<MakeChannel> };
 }
 
+/** While the model downloads, the status is asked again so the button's tip shows the progress. */
+const DOWNLOAD_POLL_MS = 2000;
+
 const noSubscription = (): (() => void) => () => undefined;
 
 export function useDictation(sessionId: string | null, textareaRef: RefObject<HTMLTextAreaElement | null>, options: UseDictationOptions): DictationApi {
   const { engine } = useLocalization();
   const client = useClient();
   const model = useVoicePrefs().model;
-  const status = useQuery({ queryKey: keys.speech.status(model), queryFn: () => client.speech.status({ model }), staleTime: 60_000, refetchOnWindowFocus: false, retry: false });
+  const status = useQuery({ queryKey: keys.speech.status(model), queryFn: () => client.speech.status({ model }), staleTime: 60_000, refetchOnWindowFocus: false, retry: false, refetchInterval: (query) => (query.state.data?.modelState.state === SpeechModelState.Downloading ? DOWNLOAD_POLL_MS : false) });
   const readOnly = options.readOnly === true;
 
   const latest = useRef({ sessionId, options, engine });
@@ -283,8 +272,10 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
     if (readOnly) void controller?.cancel();
   }, [readOnly, controller]);
 
-  return useMemo(
-    () => ({ available: controller !== null && destinationUsable(raw), capability: resolved?.capability ?? null, view, disabled: readOnly, toggle, cancel }),
-    [controller, resolved, raw, view, readOnly, toggle, cancel],
-  );
+  return useMemo(() => {
+    const decided = decideDictationButton(raw, resolved?.capability ?? null);
+    // Ready needs the session machine; without a controller the button stays hidden.
+    const button: DictationButtonState = decided.kind === DictationButtonKind.Ready && controller === null ? { kind: DictationButtonKind.Hidden } : decided;
+    return { button, available: button.kind === DictationButtonKind.Ready, capability: resolved?.capability ?? null, view, disabled: readOnly, toggle, cancel };
+  }, [controller, resolved, raw, view, readOnly, toggle, cancel]);
 }

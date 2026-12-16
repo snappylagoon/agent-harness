@@ -68,12 +68,14 @@ export function workspacesTabTests(): void {
 
     test("shows a short message and Retry when the list fails, and Retry loads again", async () => {
       let calls = 0;
+      let down = true; // an automatic refetch must not heal the list before the test sees the message
       const { demo } = await open(async (demo) => {
         const real = demo.client.projects.workspaces.list.bind(demo.client.projects.workspaces);
-        demo.client.projects.workspaces.list = (params) => (++calls === 1 ? Promise.reject(new Error("host is down")) : real(params));
+        demo.client.projects.workspaces.list = (params) => (++calls && down ? Promise.reject(new Error("host is down")) : real(params));
       });
       await within(panel()).findByText(/host is down/, {}, WAIT);
-      fireEvent.click(within(panel()).getByRole("button", { name: "Retry" }));
+      down = false;
+      fireEvent.click(await within(panel()).findByRole("button", { name: "Retry" }, WAIT));
       await within(panel()).findByText("No task folders yet", {}, WAIT);
       // A late invalidation (for example the project event) may add one more fetch; Retry must at least fetch again.
       expect(calls).toBeGreaterThanOrEqual(2);

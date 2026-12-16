@@ -3,8 +3,12 @@
  *
  * A project is named by its id or its slug and must be visible to the caller through the access policy (`project_not_found`
  * otherwise, as the project methods say). `workspace` is the task folder inside the project: a plain folder name that this code
- * never creates. The project is resolved before the session is made, so a refusal leaves nothing behind.
+ * never creates: it must already exist under `<project root>/workspaces` (`worktree_not_found` otherwise, checked after the
+ * project). The project is resolved before the session is made, so a refusal leaves nothing behind.
  */
+
+import { existsSync, statSync } from "node:fs";
+import { resolve } from "node:path";
 
 import { AiErrorCode } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
@@ -18,7 +22,7 @@ import type { SessionEnv } from "./Support";
 /** A task folder name: letters, digits, `-`, `_`, `.`; no separator, not `.` or `..`. */
 const WORKSPACE_NAME = /^[A-Za-z0-9_-][A-Za-z0-9._-]*$/;
 
-/** The project `ref` (id or slug) names, when the caller may view it; else `project_not_found`. Checks `workspace` too. */
+/** The project `ref` (id or slug) names, when the caller may view it; else `project_not_found`. Checks `workspace` too (a name, then the folder). */
 export async function resolveSessionProject(
   env: SessionEnv,
   caller: AiCaller,
@@ -34,8 +38,13 @@ export async function resolveSessionProject(
   if (project === null || !projectAllowed(env.access, caller, project, ProjectAction.View)) {
     throw new SessionNotFound(AiErrorCode.ProjectNotFound, `no project '${ref}'`);
   }
+  if (workspace !== undefined && !isDirectory(resolve(project.rootPath, "workspaces", workspace))) {
+    throw new SessionNotFound(AiErrorCode.WorktreeNotFound, `no task folder '${workspace}' in project '${project.slug}'`);
+  }
   return project;
 }
+
+const isDirectory = (path: string): boolean => existsSync(path) && statSync(path).isDirectory();
 
 /** Record the binding of the new `session` to `project`, in the caller's unit. */
 export async function bindProjectToSession(env: SessionEnv, session: Session, project: Project, workspace: string | undefined): Promise<void> {

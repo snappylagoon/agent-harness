@@ -13,6 +13,7 @@ export * from "./methods/index";
 export * from "./wire/index";
 export * from "./ws/index";
 export * from "./Never";
+export * from "./AttentionTier";
 export * from "./DelegateState";
 export * from "./DelegateResults";
 export * from "./Versions";

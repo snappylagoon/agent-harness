@@ -152,6 +152,22 @@ Each delegate of `sessions.delegates` also carries `agent_state`, `agent_state_c
 
 `agent_state_cause` says why a state is `unknown` (`no_turn`, `failed`, `exhausted`, `timed_out`, `canceled`, `stale`) and is null otherwise: a failed or canceled delegate is never shown as idle. "Viewed" is the table `session_views` (`tenant`, `session_id`, `viewer_id`, `viewed_at`; docs/STORAGE.md): `markSeen` (protocol `sessions.mark_seen`) stamps it with the server's clock for the caller and needs the right to view the session, so `done` turns `idle` for that person only. The viewer rows of every listed delegate are read in one query, so the listing stays a fixed number of queries.
 
+#### Attention tiers
+
+The session list also has a tier per session for Smart sort, from one pure function, `attentionTier` (`packages/protocol/src/AttentionTier.ts`). The host serves it as `sessions.attention`. Smart sort shows the tiers in this order, newest activity first inside a tier.
+
+| `tier` | When |
+|---|---|
+| `needs_input` | a pending approval, or turn `awaiting_approval` or `awaiting_input` |
+| `recently_done` | turn `final_answer`, not viewed since it ended, and it ended less than 30 minutes ago |
+| `working` | turn `pending`, `running` or `awaiting_tool` |
+| `stale` | a `running` or `awaiting_tool` turn with no activity for `STALE_LIMIT_SECONDS` (600); or a restored row quiet for `ATTENTION_DECAY_SECONDS` (1800) |
+| `idle` | everything else: no turn, a seen or old final answer, `failed`, `exhausted`, `timed_out`, `canceled` |
+
+A row is `restored` when the host read it from storage after a start and no live event has confirmed it yet. A restored row decays to `stale` once it has been quiet for 30 minutes (exactly 30:00 is stale, 29:59 is not). This also holds for a restored row that waits for input: the host cannot know the wait is still open. The first live event for the session clears `restored`.
+
+Each row has a stamp (`stamped_at`). `stampNext` keeps the old stamp when the tier is the same and the stamp is younger than 10 seconds (`ATTENTION_STAMP_MIN_SECONDS`). A changed tier is always stamped.
+
 Who answers a child's approval, in order:
 
 1. The **nearest explicit approver** (a live function the host gave a run) is lent down to delegates and grandchildren. No stored ask is made.

@@ -161,6 +161,47 @@ export function domainAllows(allowedDomains: readonly string[] | undefined, orig
   let host: string; try { host = new URL(origin).hostname.toLowerCase(); } catch { return false; }
   return allowedDomains.some(domain => domain.startsWith("*.") ? host.endsWith(domain.slice(1)) : host === domain);
 }
+/** The caps of a browser access profile (docs/BROWSER_PROFILES.md): the name and description are the host's to check, the pattern caps are `parseBrowserProfilePatterns`'s. */
+export const BROWSER_PROFILE_LIMITS = { nameChars: 80, descriptionChars: 300, patterns: 200, patternChars: 253 } as const;
+/** Why a profile pattern list is refused. */
+export const BrowserProfilePatternProblem = { Empty: "empty", TooLong: "too_long", Malformed: "malformed", TooMany: "too_many" } as const;
+export type BrowserProfilePatternProblem = (typeof BrowserProfilePatternProblem)[keyof typeof BrowserProfilePatternProblem];
+export type BrowserProfilePatternsResult =
+  | { readonly ok: true; readonly patterns: readonly string[] }
+  | { readonly ok: false; readonly problem: BrowserProfilePatternProblem; /** The entry at fault as written; empty for `too_many`. */ readonly pattern: string };
+/** Cleans a profile's pattern list: each entry trimmed and lowercased, repeats dropped (first kept), then held to the same form as a task allowlist entry (a hostname of two or more labels, or `*.` plus one; never an IP address, port, path, scheme, credentials or a bare `*`). Returns the cleaned list or the first problem. */
+export function parseBrowserProfilePatterns(value: readonly string[]): BrowserProfilePatternsResult {
+  const cleaned: string[] = [];
+  for (const raw of value) {
+    const pattern = raw.trim().toLowerCase();
+    if (pattern === "") return { ok: false, problem: BrowserProfilePatternProblem.Empty, pattern: raw };
+    if (pattern.length > BROWSER_PROFILE_LIMITS.patternChars) return { ok: false, problem: BrowserProfilePatternProblem.TooLong, pattern: raw };
+    if (!allowedDomain(pattern)) return { ok: false, problem: BrowserProfilePatternProblem.Malformed, pattern: raw };
+    if (!cleaned.includes(pattern)) cleaned.push(pattern);
+  }
+  if (cleaned.length > BROWSER_PROFILE_LIMITS.patterns) return { ok: false, problem: BrowserProfilePatternProblem.TooMany, pattern: "" };
+  return { ok: true, patterns: Object.freeze(cleaned) };
+}
+/** Whether a host (lowercase, no port) is named by a pattern: an exact host, or `*.x` for its subdomains at any depth, never the root `x`. */
+export function browserProfilePatternMatches(pattern: string, host: string): boolean {
+  const lowered = host.toLowerCase();
+  return pattern.startsWith("*.") ? lowered.endsWith(pattern.slice(1)) : lowered === pattern;
+}
+/** Whether any pattern names the host. */
+export function domainDenied(patterns: readonly string[], host: string): boolean {
+  return patterns.some(pattern => browserProfilePatternMatches(pattern, host));
+}
+/** What a profile says about a host. */
+export const BrowserProfileVerdict = { Allowed: "allowed", Denied: "denied", NotInAllowList: "not_in_allow_list" } as const;
+export type BrowserProfileVerdict = (typeof BrowserProfileVerdict)[keyof typeof BrowserProfileVerdict];
+/** The mode words of a profile, mirrored from `BrowserAccessProfileMode` of core (core depends on this package, not the other way). */
+export type BrowserProfileLike = { readonly mode: "allow_list" | "deny_list"; readonly patterns: readonly string[] };
+/** An allow list lets only its hosts through, a deny list refuses its hosts and lets the rest through. The always-refused origin rules run before this and are never widened by it. */
+export function browserProfileVerdict(profile: BrowserProfileLike, host: string): BrowserProfileVerdict {
+  const named = domainDenied(profile.patterns, host);
+  if (profile.mode === "allow_list") return named ? BrowserProfileVerdict.Allowed : BrowserProfileVerdict.NotInAllowList;
+  return named ? BrowserProfileVerdict.Denied : BrowserProfileVerdict.Allowed;
+}
 export function browserNavigationAuthority(value: unknown): BrowserNavigationAuthority {
   return fromWire(BrowserNavigationAuthorityWireSchema, BrowserNavigationAuthorityWireSchema.parse(toWire(BrowserNavigationAuthorityWireSchema, value))) as BrowserNavigationAuthority;
 }

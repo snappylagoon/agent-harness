@@ -20,6 +20,7 @@ export type { IExplained, IExplainInput, IExplainScope, IOffered, SettingLayer }
 export { PluginListStatus } from "./methods/Commands";
 export type { ConnectMcpInput, McpServerListed } from "./methods/Mcp";
 export type { CommandListed, CommandHolds, CommandRunOutput, ListCommandsInput, PluginListed, RunCommandInput, SkillListed, ToolListed } from "./methods/Commands";
+export type { BrowserProfileView, PutBrowserProfileInput } from "./methods/BrowserProfiles";
 export type { PutToolGroupInput, ToolGroupDefinition, ToolGroupListed } from "./methods/ToolGroups";
 export type { HostMemorySearch, MemorySearched, ReadMemoryInput } from "./methods/Memory";
 export type { ExportMemoriesHostInput, LiftTombstoneInput, ListTombstonesInput, MemoryEmbeddingStatusHostInput, TagMemoriesInput } from "./methods/MemoryAdmin";

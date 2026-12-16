@@ -29,7 +29,7 @@ export function dictationLabel(t: Translate, phase: DictationPhase): string {
 }
 
 /** The text of a failure; the microphone one carries the guidance of the person's OS. */
-export function dictationErrorText(t: Translate, reason: DictationErrorReason, os: DictationOs): string {
+export function dictationErrorText(t: Translate, reason: DictationErrorReason, os: DictationOs, detail: string | null = null): string {
   switch (reason) {
     case DictationErrorReason.Microphone: {
       const guidance = permissionGuidanceFor(os);
@@ -41,7 +41,7 @@ export function dictationErrorText(t: Translate, reason: DictationErrorReason, o
     case DictationErrorReason.Engine: return t("app.composer.dictationEngineFailed");
     case DictationErrorReason.Interrupted: return t("app.composer.dictationInterrupted");
     case DictationErrorReason.DeviceLost: return t("app.composer.dictationDeviceLost");
-    case DictationErrorReason.EngineStopped: return t("app.composer.dictationEngineStopped");
+    case DictationErrorReason.EngineStopped: return detail === null ? t("app.composer.dictationEngineStopped") : t("app.composer.dictationEngineStoppedCause", { cause: detail });
     case DictationErrorReason.Backpressure: return t("app.composer.dictationBackpressure");
     case DictationErrorReason.Remote: return t("app.composer.dictationRemoteFailed");
     case DictationErrorReason.NoSpeech: return t("app.composer.dictationNoSpeech");

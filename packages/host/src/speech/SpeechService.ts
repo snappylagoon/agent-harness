@@ -13,7 +13,7 @@ import type { Vad } from "./Vad";
 export type SpeechEvent =
   | { readonly kind: typeof SpeechEventKind.Phrase | typeof SpeechEventKind.Final; readonly run: number; readonly text: string }
   | { readonly kind: typeof SpeechEventKind.Empty | typeof SpeechEventKind.Ended; readonly run: number }
-  | { readonly kind: typeof SpeechEventKind.Error; readonly run: number; readonly code: string };
+  | { readonly kind: typeof SpeechEventKind.Error; readonly run: number; readonly code: string; /** The engine's own message, cut to 200 characters (the same text as the log line): so the person is never blind. */ readonly detail: string };
 
 export type SpeechStreamItem = { readonly seq: number; readonly event: SpeechEvent };
 
@@ -320,7 +320,7 @@ export class SpeechService {
       detail,
     }));
     this.step({ kind: SessionEventKind.Fail, sessionId: session.id, code });
-    session.emit({ kind: SpeechEventKind.Error, run: session.run, code });
+    session.emit({ kind: SpeechEventKind.Error, run: session.run, code, detail });
     this.finish(session, SessionEnd.Failed);
   }
 

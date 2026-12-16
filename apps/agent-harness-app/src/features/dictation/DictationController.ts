@@ -187,16 +187,16 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
   };
 
   /** A call or a host error mid-session: the failure the code stands for; a listening recording ends and tells the host to drop the session. */
-  function hostFailure(s: HostSession, code: string | null): void {
+  function hostFailure(s: HostSession, code: string | null, detail?: string): void {
     if (s !== session) return;
     const run = runOf(state);
     const failure = failureOf(code, isRemoteAddress(deps.model));
     if (state.phase === DictationPhase.Listening) {
       const hadSession = session;
       void stopSource();
-      dispatch({ kind: K.HostFailed, run, failure });
+      dispatch({ kind: K.HostFailed, run, failure, ...(detail === undefined ? {} : { detail }) });
       cancelHost(hadSession);
-    } else if (state.phase === DictationPhase.Stopping) dispatch({ kind: K.HostFailed, run, failure });
+    } else if (state.phase === DictationPhase.Stopping) dispatch({ kind: K.HostFailed, run, failure, ...(detail === undefined ? {} : { detail }) });
   }
 
   /** The sender gave up: the host refused a frame for good, or the frames it would not take outgrew the buffer. */
@@ -212,7 +212,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       s.stream = stream;
       for await (const raw of stream) {
         if (s.closed || s !== session) return;
-        onHostEvent(s, raw as { kind?: unknown; run?: unknown; text?: unknown; code?: unknown });
+        onHostEvent(s, raw as { kind?: unknown; run?: unknown; text?: unknown; code?: unknown; detail?: unknown });
       }
     } catch {
       if (!s.closed && s === session && state.phase === DictationPhase.Stopping) hostFailure(s, null);
@@ -221,7 +221,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
     }
   }
 
-  function onHostEvent(s: HostSession, event: { kind?: unknown; run?: unknown; text?: unknown; code?: unknown }): void {
+  function onHostEvent(s: HostSession, event: { kind?: unknown; run?: unknown; text?: unknown; code?: unknown; detail?: unknown }): void {
     if (event.run !== s.hostRun) return;
     const run = runOf(state);
     const text = typeof event.text === "string" ? event.text : "";
@@ -231,7 +231,7 @@ export function createDictationController(deps: DictationControllerDeps): Dictat
       case SpeechEventKind.Phrase: dispatch({ kind: K.Phrase, run, text }); return;
       case SpeechEventKind.Final: dispatch({ kind: K.Final, run, text }); return;
       case SpeechEventKind.Empty: dispatch({ kind: K.Empty, run }); return;
-      case SpeechEventKind.Error: hostFailure(s, typeof event.code === "string" ? event.code : null); return;
+      case SpeechEventKind.Error: hostFailure(s, typeof event.code === "string" ? event.code : null, typeof event.detail === "string" && event.detail !== "" ? event.detail : undefined); return;
       case SpeechEventKind.Ended:
         if (state.phase === DictationPhase.Listening) {
           void stopSource();

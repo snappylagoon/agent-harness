@@ -92,7 +92,7 @@ export const SpeechStreamEvent = z.union([
   z.object({ kind: z.literal("phrase"), run, text: str }),
   z.object({ kind: z.literal("final"), run, text: str }),
   z.object({ kind: z.literal("empty"), run }),
-  z.object({ kind: z.literal("error"), run, code: str }),
+  z.object({ kind: z.literal("error"), run, code: str, detail: str.optional().meta({ description: "The engine's own message, cut to 200 characters (the host log has the same line); a client may show it with the failure" }) }),
   z.object({ kind: z.literal("ended"), run }),
 ]);
 

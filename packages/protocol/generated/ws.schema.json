@@ -5580,6 +5580,10 @@
             },
             "code": {
               "type": "string"
+            },
+            "detail": {
+              "description": "The engine's own message, cut to 200 characters (the host log has the same line); a client may show it with the failure",
+              "type": "string"
             }
           },
           "required": [

@@ -115,7 +115,7 @@ describe("SpeechService", () => {
     const started = service.start({ run: 1 });
     await feed(service, started, "SS......");
     expect(await collect(service, started.sessionId)).toEqual([
-      { kind: SpeechEventKind.Error, run: 1, code: AiErrorCode.SpeechModelMissing },
+      { kind: SpeechEventKind.Error, run: 1, code: AiErrorCode.SpeechModelMissing, detail: "gone" },
       { kind: SpeechEventKind.Ended, run: 1 },
     ]);
     expect(() => service.audio({ sessionId: started.sessionId, run: 1, seq: 8, pcmB64: loud })).toThrow(expect.objectContaining({ code: AiErrorCode.SpeechEngineFailed }));
@@ -129,7 +129,7 @@ describe("SpeechService", () => {
     const { service } = setup([new Error("boom")]);
     const started = service.start({ run: 1 });
     await feed(service, started, "SS......");
-    expect((await collect(service, started.sessionId))[0]).toEqual({ kind: SpeechEventKind.Error, run: 1, code: AiErrorCode.SpeechEngineFailed });
+    expect((await collect(service, started.sessionId))[0]).toEqual({ kind: SpeechEventKind.Error, run: 1, code: AiErrorCode.SpeechEngineFailed, detail: "boom" });
   });
 
   test("a frame of another run is refused and changes nothing", async () => {

@@ -42,12 +42,14 @@ The client (`features/dictation/FrameSender.ts`) owns the frames the host did no
 
 | code or cause | reason | text |
 |---|---|---|
-| `speech_engine_failed`, `speech_not_available` (local address) | `engine_stopped` | The speech engine stopped. Try again, or pick a smaller model in Settings > Voice. (with Open settings) |
+| `speech_engine_failed`, `speech_not_available` (local address) | `engine_stopped` | The speech engine stopped (`<cause>`). Try again, or pick a smaller model in Settings > Voice. The log is speech/host.log in the app data folder. (with Open settings); with no cause the text is the plain "The speech engine stopped. Try again, or pick a smaller model in Settings > Voice." |
 | `speech_engine_failed` (remote address) | `remote` | The remote speech service returned an error. Nothing was inserted. |
 | `speech_model_missing` | `model_missing` | The speech model is not downloaded yet. |
 | the frames outgrew the buffer | `backpressure` | The speech engine could not keep up with the recording. Try again, or pick a faster model in Settings > Voice. |
 | the microphone disappeared | `device_lost` | The microphone was disconnected. Nothing was inserted. |
 | the stream ended, any other code | `interrupted` (while stopping: `transcription`, with Retry) | Dictation was interrupted. Nothing was inserted. |
+
+The `error` event also carries `detail`: the engine's own message, cut to 200 characters (the same text as the host log line, no audio and no transcript). The app shows it in the toast of an engine failure only (`DictationErrorReason.EngineStopped`), so the person is never blind: a remote address, a missing model and the other reasons have a sentence that says it all, and a provider's text is not shown.
 
 ## The log of a session failure
 
@@ -166,6 +168,8 @@ Automated tests use fakes. A person must still run these:
 - The compiled sidecar: the spike measured on Windows x64 that a child of the compiled program loads the engine from the resource folder; macOS and Linux are inferred. The sidecar entry still needs the plugin modules passed in (the gap in [APP.md](APP.md), "Building the sidecar").
 
 ## Live proof
+
+**In the UI, with a fake microphone.** `scripts/DictationLive.ts` (opt-in, not a test, not in a golden tier) drives the app in Edge (the WebView2 engine, `msedge` channel of Playwright) against a running host: it opens a new session, checks the mic button, presses it with a fake audio device that plays a wav (`--use-fake-device-for-media-stream --use-fake-ui-for-media-stream --use-file-for-fake-audio-capture`), checks that the transcript lands in the composer, and checks Settings > Voice (Parakeet TDT v3 listed, selected by default, selectable). `--scenario failure` expects the failure toast with its cause and the log path instead. It saves a screenshot per step and stops only its own browser. Setup (all in a temp folder, never your app data): build the host with `bun scripts/BuildSidecar.ts apps/agent-harness-api/src/Sidecar.ts <tmp>/host.exe --minify --worker packages/plugin-extractors/src/Worker.ts`; `bun scripts/PackageEngine.ts <tmp>/res`; copy a model into `<tmp>/data/speech/models/<revision>/`; start `host.exe` with `AGENT_HARNESS_DATA_DIR`, `AGENT_HARNESS_ENGINE_DIR=<tmp>/res/speech-engine/<platform>-<arch>`, `AGENT_HARNESS_LAUNCH_TOKEN=agha_launch_<16 to 128 letters or digits>`, `AGENT_HARNESS_PLUGINS=config/plugins.desktop.yaml`, `AGENT_HARNESS_MODEL_LABS` and `AGENT_HARNESS_MODEL_PROVIDERS` (config/model_*.yaml: a host with no model files has no `local` provider and answers "no provider 'local' in the catalogue"), `AGENT_HARNESS_CORS_ORIGINS=<app origin>` and `--port <free port>`; start the app with `AGENT_HARNESS_DEV_PORT=<free port> bun run dev` in `apps/agent-harness-app`; then `bun scripts/DictationLive.ts --app http://localhost:<dev port> --api http://127.0.0.1:<port> --token <the launch token> --wav <16 kHz mono wav> --shots <folder>`. It does not drive the Tauri shell (a second shell needs its own build and managed owner).
 
 The opt-in test `tests/api/SpeechLive.test.ts` runs the real engine and the pinned model on a sample file. It is skipped unless the env var `AGENT_HARNESS_LIVE_SPEECH_SAMPLE` names a PCM16 mono 16 kHz WAV. It uses a temporary data dir. It is outside the golden tiers. The result of the run: [specs/reports/2026-12-16-dictation-live-proof.md](specs/reports/2026-12-16-dictation-live-proof.md).
 

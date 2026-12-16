@@ -14,7 +14,7 @@ import type { EnsureProjectOrchestratorOutput } from "@agent-harness/sessions/se
 import { HookDispatcher } from "@agent-harness/agent";
 import type { HookInput } from "@agent-harness/agent";
 import { HookEvent, TurnHooks } from "@agent-harness/agent";
-import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type AgentTerminalPort } from "@agent-harness/core";
+import { AiCallerKind, AiCallerSchema, AiErrorCode, HostLoop, TerminalOpener, type McpLoading, type ProjectRole, type AgentDefinition, type AiCaller, type AiClient, type LocalTranscriber, type AgentTerminalPort } from "@agent-harness/core";
 import { SEAM_KEYS, bootHarness, liveClock, loadPluginsConfig } from "@agent-harness/kernel";
 import type { IKernel, IPluginRowInput } from "@agent-harness/kernel";
 import { registryAgent, registryPromptSource, type IRegistryAgentSpec } from "@agent-harness/plugin-agent";
@@ -31,6 +31,11 @@ import type { ExtractorsService } from "@agent-harness/plugin-seams/Extractors";
 import { liveFiles } from "@agent-harness/plugin-seams/Files";
 import type { FilesPluginOptions, FilesService } from "@agent-harness/plugin-seams/Files";
 import { forwardRegistryChanges } from "./ConfigHooks";
+import { SpeechState, hostSpeechAudio, hostSpeechConsent, hostSpeechDownload, hostSpeechDownloadCancel, hostSpeechFollow, hostSpeechStart, hostSpeechStatus, hostSpeechStop, transcribeWith } from "./methods/Speech";
+import type { SpeechOptions, SpeechStatusView } from "./methods/Speech";
+import { SpeechError } from "./speech/Engine";
+import type { ModelStatus } from "./speech/ModelManager";
+import type { SpeechStreamItem } from "./speech/SpeechService";
 import { getPrompt, listPrompts, promptsApplier, resetPrompt, setPrompt } from "./methods/Prompts";
 import type { PromptDetailed, PromptListed, PromptWrittenView } from "./methods/Prompts";
 import { modelCatalogueApply, modelCatalogueRead, modelCatalogueTest } from "./methods/ModelCatalogue";
@@ -455,6 +460,13 @@ export type HostOptions = {
   readonly access?: AccessOptions["policy"];
   /** Hides free text before it is stored; mounts the `screen` seam. Default: none (free text is dropped). */
   readonly screen?: (text: string) => string;
+  /** The local speech-to-text engine the `local` provider calls (`docs/AI_API.md`); mounts the `localTranscriber` seam. Disposed with the host (its `dispose`, when it has one, ends the engine child). Default: none (a local transcription answers `speech_not_available`). */
+  readonly localTranscriber?: LocalTranscriber;
+  /**
+   * Dictation (`speech.*`, docs/DICTATION.md): the model manager of the local model, the data folder of the consent list and the phrase cutter's timings. Each phrase goes
+   * through `AiClient.transcribe` to the model address of the session. Always present; `speech.status` says why dictation is not available.
+   */
+  readonly speech?: SpeechOptions;
   /** Hooks that react to, and at the guardrail points decide on, what every turn does (`docs/HOOKS.md`): a dispatcher you built and share, or the hooks to register on one. Default: none. */
   readonly hooks?: HookDispatcher | readonly HookInput[];
   /** A folder for the traces of turns; mounts the `traceStore` seam. Default: no trace. */
@@ -1096,6 +1108,20 @@ export interface IHost {
   putToolGroup(input: PutToolGroupInput): Promise<{ readonly group: ToolGroupListed }>;
   /** `tool_groups.delete`: remove a custom group; `tool_group_not_found` when there is none. */
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }>;
+  /** Dictation (docs/DICTATION.md): the local engine, the pinned model and its download, and where the audio of the asked model address goes (`destination`). */
+  speechStatus(input: { readonly caller: AiCaller; readonly model?: string | undefined }): SpeechStatusView;
+  /** Download the pinned local speech model. Without `consent: true`: `speech_consent_required`, nothing is fetched. */
+  speechDownload(input: { readonly caller: AiCaller; readonly consent: boolean; readonly modelId?: string | undefined }): ModelStatus;
+  speechDownloadCancel(input: { readonly caller: AiCaller }): ModelStatus;
+  /** Open the one dictation session on a model address (default the local one). `speech_consent_required` for a remote address without consent; `speech_not_available` or `speech_model_missing` for a local one that cannot run; `speech_session_busy` when one is open. */
+  speechStart(input: { readonly caller: AiCaller; readonly language?: string | undefined; readonly run?: number | undefined; readonly model?: string | undefined }): { readonly sessionId: string; readonly run: number };
+  /** One frame (100 ms, 16 kHz mono PCM16 little-endian, base64) in order; at most 2 unprocessed. */
+  speechAudio(input: { readonly caller: AiCaller; readonly sessionId: string; readonly run: number; readonly seq: number; readonly pcmB64: string }): { readonly acceptedSeq: number };
+  speechStop(input: { readonly caller: AiCaller; readonly sessionId: string; readonly run: number; readonly cancel?: boolean | undefined }): Promise<{ readonly stopped: boolean }>;
+  /** The events of a session as items (cursor = seq); ends after `ended`. */
+  speechFollow(input: { readonly caller: AiCaller; readonly sessionId: string; readonly after?: number | undefined; readonly signal?: AbortSignal | undefined }): AsyncGenerator<SpeechStreamItem, void, undefined>;
+  /** Store (`granted: true`) or withdraw the person's consent to send audio to a remote model address. A local address answers `granted: true`. */
+  speechConsent(input: { readonly caller: AiCaller; readonly model: string; readonly granted: boolean }): { readonly model: string; readonly granted: boolean };
   /** `browser_profiles.list`: the browser access profiles, by name (docs/BROWSER_PROFILES.md). */
   listBrowserProfiles(): Promise<{ readonly items: readonly BrowserProfileView[] }>;
   /** `browser_profiles.get`: one profile by id, or by name; `browser_profile_not_found` when there is none. */
@@ -1520,6 +1546,7 @@ class Host implements IHost {
     await this.seam("secrets", "@agent-harness/plugin-secrets", secretsRow(given.secrets, plaintext), given.secrets !== undefined || plaintext, given.secrets !== undefined || plaintext);
     await this.seam("access", "Access", { policy: given.access }, given.access !== undefined, given.access !== undefined);
     await this.seam("screen", "Screen", { text: given.screen }, given.screen !== undefined, given.screen !== undefined);
+    await this.seam("localTranscriber", "LocalTranscriber", { transcriber: given.localTranscriber }, given.localTranscriber !== undefined, given.localTranscriber !== undefined);
     const followingTrace = given.following === undefined || given.following === true ? undefined : given.following.trace;
     if (given.trace !== undefined && followingTrace !== undefined) {
       throw new Error("the trace store is set by the `trace` option and by `following.trace`: set it in one place");
@@ -2176,6 +2203,10 @@ class Host implements IHost {
     // the shells first: a pty must never outlive the host that started it
     await this.closeAllTerminals();
     await this.runner.stop();
+    // an open dictation session ends with the host
+    this.speechState?.service.close();
+    // the engine child exits with the host: on Windows an update cannot replace files a running engine holds
+    await (this.options.localTranscriber as { dispose?: () => Promise<void> } | undefined)?.dispose?.().catch(() => undefined);
     // the follows end, and the turns running without a caller are let finish (a unit used after its store is closed fails)
     this.closing.abort();
     // the notification consumer works through units: it stops before the store drains
@@ -3102,6 +3133,49 @@ class Host implements IHost {
 
   deleteToolGroup(groupId: string): Promise<{ readonly removed: boolean }> {
     return deleteToolGroup(this, groupId);
+  }
+
+  private speechState: SpeechState | null = null;
+
+  /** The state of dictation (made at first use). A phrase is one `transcribeWire` call of the host's own client. */
+  private speech(): SpeechState {
+    this.speechState ??= new SpeechState(this.options.speech ?? {}, {
+      transcriber: this.options.localTranscriber,
+      transcribe: (wav, language, model, signal) => this.withEnv((env) => transcribeWith(async (request, abort) => (env.client === null ? Promise.reject(new SpeechError(AiErrorCode.SpeechNotAvailable, "this host has no model client")) : env.client.transcribeWire(request as never, abort)), wav, language, model, signal)),
+    });
+    return this.speechState;
+  }
+
+  speechStatus(input: Parameters<IHost["speechStatus"]>[0]): SpeechStatusView {
+    return hostSpeechStatus(this.speech(), input);
+  }
+
+  speechDownload(input: Parameters<IHost["speechDownload"]>[0]): ModelStatus {
+    return hostSpeechDownload(this.speech(), input);
+  }
+
+  speechDownloadCancel(input: Parameters<IHost["speechDownloadCancel"]>[0]): ModelStatus {
+    return hostSpeechDownloadCancel(this.speech(), input);
+  }
+
+  speechStart(input: Parameters<IHost["speechStart"]>[0]): ReturnType<IHost["speechStart"]> {
+    return hostSpeechStart(this.speech(), input);
+  }
+
+  speechAudio(input: Parameters<IHost["speechAudio"]>[0]): ReturnType<IHost["speechAudio"]> {
+    return hostSpeechAudio(this.speech(), input);
+  }
+
+  speechStop(input: Parameters<IHost["speechStop"]>[0]): ReturnType<IHost["speechStop"]> {
+    return hostSpeechStop(this.speech(), input);
+  }
+
+  speechFollow(input: Parameters<IHost["speechFollow"]>[0]): ReturnType<IHost["speechFollow"]> {
+    return hostSpeechFollow(this.speech(), input);
+  }
+
+  speechConsent(input: Parameters<IHost["speechConsent"]>[0]): ReturnType<IHost["speechConsent"]> {
+    return hostSpeechConsent(this.speech(), input);
   }
 
   listBrowserProfiles(): Promise<{ readonly items: readonly BrowserProfileView[] }> {

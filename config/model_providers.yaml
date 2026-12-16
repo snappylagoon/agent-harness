@@ -25,3 +25,10 @@ providers:
     model_defaults: { max_completion_tokens: 8192, overrides: { defaults: { reasoning: none } } }
     models:
       - { id: "qwen3.5:9b", lab_model: qwen/qwen3.5-9b, key: qwen35Local }
+  # Speech-to-text on this machine, through the local engine of the host (no network, no credential). It serves transcription only:
+  # address local:whisper-tiny. Without an engine or the model, a call answers speech_not_available.
+  - id: local
+    protocol: transcribe_cpp
+    connection: {}
+    models:
+      - { id: whisper-tiny, lab_model: openai/whisper-tiny, key: whisperTinyLocal }

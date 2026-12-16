@@ -3,7 +3,7 @@ import { dirname, join, resolve } from "node:path";
 
 import { WORKSPACES_ENV } from "@agent-harness/agent";
 import { PROJECTS_ENV } from "@agent-harness/core";
-import { createHost } from "@agent-harness/host";
+import { ENGINE_DIR_ENV, createHost, createLocalSpeech } from "@agent-harness/host";
 import { COMMANDS_DIR_ENV } from "@agent-harness/plugin-commands";
 import { PROMPTS_DIR_ENV } from "@agent-harness/plugin-prompts";
 import type { HostExtractorsRow, HostOptions, IHost } from "@agent-harness/host";
@@ -185,7 +185,11 @@ export async function serve(argv: readonly string[], env: Record<string, string 
   const launch = (env[LAUNCH_TOKEN_ENV] ?? "") !== "";
   // a handover (docs/SELF_EDIT.md): the worker name of the process this one replaces, so its jobs become lost at start
   const previousWorker = (env["AGENT_HARNESS_PREVIOUS_WORKER"] ?? "") === "" ? undefined : env["AGENT_HARNESS_PREVIOUS_WORKER"];
+  // the local speech engine (bundled; its folder comes from the environment) and the local model on `<data>/speech`, downloaded only with consent; the engine goes to the host as `localTranscriber`, the model manager and the consent list in its `speech` option
+  const speech = createLocalSpeech({ dataDir: resolve(dataDir ?? "data"), ...(env[ENGINE_DIR_ENV] === undefined || env[ENGINE_DIR_ENV] === "" ? {} : { engineDir: env[ENGINE_DIR_ENV] }) });
   const options: HostOptions = {
+    localTranscriber: speech.transcriber,
+    speech: { models: speech.models, dataDir: resolve(dataDir ?? "data") },
     plugins,
     ...(previousWorker === undefined ? {} : { previousWorker }),
     ...(tenant === undefined ? {} : { tenant }),

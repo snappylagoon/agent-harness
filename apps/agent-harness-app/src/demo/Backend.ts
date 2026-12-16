@@ -26,6 +26,7 @@ import { createMcp } from "./Mcp";
 import { createModelCatalogue } from "./ModelCatalogue";
 import { createOperations } from "./Operations";
 import { createIssues } from "./Issues";
+import { createSpeech } from "./Speech";
 import { createTerminals } from "./Terminals";
 import { createWebhooks } from "./Webhooks";
 import { createProjects } from "./Projects";
@@ -858,6 +859,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
   const projects = createProjects(context);
   const projectOrchestrators = new Map<string, string>();
   const terminals = createTerminals(context);
+  const speech = createSpeech(context);
 
   const raw: Script = {
     ...createAutomation(context, publish),
@@ -915,6 +917,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
     },
     ...createIssues(context, projects),
     ...(options.terminals === false ? {} : terminals.script),
+    ...speech.script,
     ...createWebhooks(context),
     ...createPrompts(versions),
     ...createTraces(context),
@@ -1199,6 +1202,7 @@ export function createDemoBackend(options: DemoOptions = {}): DemoBackend {
 
   const streams: StreamScript = {
     ...(options.terminals === false ? {} : terminals.streams),
+    ...speech.streams,
     "ui.watch": (params, request) => demoBus.watch([EventType.UiPluginChanged], afterOf(params), request.signal, (event) => ({ revision: event.data.revision })),
     "events.subscribe": (params, request) => demoBus.watch(params.types as string[], afterOf(params), request.signal, (event) => toWire(event) as unknown as Record<string, unknown>),
     "sessions.watch": (params, request) =>

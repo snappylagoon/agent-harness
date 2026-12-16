@@ -323,7 +323,8 @@ export const AiToolCompletedSchema = z
     output: z.string(),
     provenance: AiToolProvenanceSchema.nullable().default(null),
     /** Files the model reads too (an image a tool looked at): said in the tool message after the result. */
-    files: z.array(AiFileSchema).readonly().default(() => []),
+    // lazy: the schema comes from the core barrel, which a bundle may not have run yet when this module is set up
+    files: z.array(z.lazy(() => AiFileSchema)).readonly().default(() => []),
   })
   .readonly();
 export type AiToolCompleted = z.infer<typeof AiToolCompletedSchema>;

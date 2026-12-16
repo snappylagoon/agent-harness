@@ -1,10 +1,16 @@
 import { Suspense, lazy, useCallback, useEffect, useId, useMemo, useReducer, useRef, useState } from "react";
 import type { ChangeEvent, KeyboardEvent, ReactNode, RefObject } from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
+
 import { assertNever } from "@agent-harness/client-sdk";
-import { useCommandList, useSkillList } from "./Menus";
-import { loadState } from "../../client/LoadState";
-import { commandRow, filterRows, skillRow } from "./PickerEntries";
+import { useClient } from "../../client/ClientProvider";
+import { findFiles, useCommandList, useSkillList } from "./Menus";
+import { LoadState, loadState } from "../../client/LoadState";
+import { EffectKind, IDLE, MENTION_WAIT_MS, SearchEventType, SearchKind, SearchViewKind, reduceSearch, searchView } from "./MentionSearchState";
+import type { SearchEvent, SearchState } from "./MentionSearchState";
+import { MentionScope } from "./MentionSyntax";
+import { RowKind, commandRow, fileRow, filterRows, mergedRows, rowsForScope, skillRow } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, insertToken, isSkillShortcut, pickerKeyOf, reducePicker, settleIndex } from "./PickerState";
 import type { KeyFacts } from "./PickerState";
@@ -13,6 +19,21 @@ import type { KeyFacts } from "./PickerState";
 // hands over before Enter is looked at, and the popover (a lazy chunk, drawn only while a picker is open).
 
 const ComposerContextMenuPicker = lazy(() => import("./ComposerContextMenuPicker"));
+
+const clearTimer = (timer: RefObject<ReturnType<typeof setTimeout> | null>): void => {
+  if (timer.current !== null) {
+    clearTimeout(timer.current);
+    timer.current = null;
+  }
+};
+
+/** The load state of the lists a picker shows together: loading if any is, failed if any failed, else loaded (empty when all are). */
+function listState(lists: readonly Parameters<typeof loadState>[0][]): LoadState {
+  const states = lists.map(loadState);
+  if (states.includes(LoadState.Loading)) return LoadState.Loading;
+  if (states.includes(LoadState.Failed)) return LoadState.Failed;
+  return lists.length > 0 && lists.every((list) => Array.isArray(list.data) && list.data.length === 0) ? LoadState.Empty : states.includes(LoadState.Refreshing) ? LoadState.Refreshing : LoadState.Ready;
+}
 
 const factsOf = (event: KeyboardEvent<HTMLElement>): KeyFacts => ({
   key: event.key,
@@ -52,18 +73,76 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
   const [state, dispatch] = useReducer(reducePicker, CLOSED);
   const [active, setActive] = useState<{ readonly item: string; readonly list: string } | null>(null);
   const popupId = useId();
+  const client = useClient();
+  const queries = useQueryClient();
+  const [search, setSearch] = useState<SearchState>(IDLE);
+  const searchRef = useRef<SearchState>(IDLE);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latest = useRef({ sessionId });
+  latest.current = { sessionId };
   const after = useRef<number | null>(null);
   const report = useCallback((ids: { readonly item: string; readonly list: string } | null): void => setActive((before) => (before?.item === ids?.item && before?.list === ids?.list ? before : ids)), []);
   const open = state.kind === PickerKind.Open ? state : null;
-  const commands = useCommandList(sessionId, open?.trigger === PickerTrigger.Commands);
-  const skills = useSkillList(open?.trigger === PickerTrigger.Skills);
-  const source = open?.trigger === PickerTrigger.Skills ? skills : commands;
+  // The `/` list holds the commands and the skills (`/skill:` and `/cmd:` narrow it); `$` and the shortcut hold the skills.
+  const wantsCommands = open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Skills;
+  const wantsSkills = open?.trigger === PickerTrigger.Skills || (open?.trigger === PickerTrigger.Commands && open.scope !== MentionScope.Commands);
+  const commands = useCommandList(sessionId, wantsCommands);
+  const skills = useSkillList(wantsSkills);
 
-  const all: readonly PickerRow[] = useMemo(() => (open?.trigger === PickerTrigger.Skills ? (skills.data ?? []).map(skillRow) : (commands.data ?? []).map(commandRow)), [open?.trigger, commands.data, skills.data]);
-  const rows = useMemo(() => filterRows(all, open?.query ?? ""), [all, open?.query]);
+  const all: readonly PickerRow[] = useMemo(
+    () => rowsForScope(MentionScope.All, { commands: wantsCommands ? (commands.data ?? []).map(commandRow) : [], skills: wantsSkills ? (skills.data ?? []).map(skillRow) : [], files: [] }),
+    [wantsCommands, wantsSkills, commands.data, skills.data],
+  );
+  const view = useMemo(() => searchView(search), [search]);
+  const hits = view.kind === SearchViewKind.List || view.kind === SearchViewKind.Loading ? view.items : null;
+  const rows = useMemo(() => (open?.trigger === PickerTrigger.Mention ? rowsForScope(open.scope, { commands: [], skills: [], files: (hits ?? []).map(fileRow) }) : open?.trigger === PickerTrigger.Commands ? mergedRows(filterRows(all.filter((row) => row.kind === RowKind.Command), open.query), filterRows(all.filter((row) => row.kind === RowKind.Skill), open.query)) : filterRows(all, open?.query ?? "")), [all, open?.trigger, open?.scope, open?.query, hits]);
   const selectable = useMemo(() => rows.map((row) => row.selectable), [rows]);
   const index = open === null ? -1 : settleIndex(open.index, selectable);
-  const status = loadState(source);
+  const status = listState(open?.trigger === PickerTrigger.Mention ? [] : [...(wantsCommands ? [commands] : []), ...(wantsSkills ? [skills] : [])]);
+
+  /** The one way the search moves: the reducer answers, the hook runs the effect (the wait timer, the request, a cancel). */
+  const step = useCallback(
+    (event: SearchEvent): void => {
+      const { state: next, effect } = reduceSearch(searchRef.current, event);
+      searchRef.current = next;
+      setSearch(next);
+      if (event.type === SearchEventType.QueryChanged || effect.kind === EffectKind.Cancel) {
+        clearTimer(timer);
+      }
+      if (event.type === SearchEventType.QueryChanged && next.kind === SearchKind.Waiting) {
+        const ticket = next.ticket;
+        timer.current = setTimeout(() => step({ type: SearchEventType.WaitElapsed, ticket }), MENTION_WAIT_MS);
+      }
+      if (effect.kind !== EffectKind.StartRequest) {
+        return;
+      }
+      const { ticket, query, scope } = effect;
+      const id = latest.current.sessionId;
+      if (id === null) {
+        step({ type: SearchEventType.Loaded, ticket, items: [] }); // no session, no folders to search
+        return;
+      }
+      const kind = scope === MentionScope.Files ? "file" : scope === MentionScope.Folders ? "folder" : null;
+      findFiles(queries, client, id, kind, query).then(
+        (found) => step({ type: SearchEventType.Loaded, ticket, items: found.items }),
+        (error: unknown) => step({ type: SearchEventType.Failed, ticket, error: error instanceof Error ? error.message : String(error) }),
+      );
+    },
+    [client, queries],
+  );
+
+  // The picker is the source of the search: a new `@` query starts a wait, anything else (or no picker) ends it.
+  const mention = open?.trigger === PickerTrigger.Mention ? open : null;
+  const mentionScope = mention?.scope;
+  const mentionQuery = mention?.query;
+  useEffect(() => {
+    if (mentionScope === undefined || mentionQuery === undefined) {
+      step({ type: SearchEventType.Closed });
+      return;
+    }
+    step({ type: SearchEventType.QueryChanged, query: mentionQuery, scope: mentionScope, listing: true });
+  }, [mentionScope, mentionQuery, step]);
+  useEffect(() => () => clearTimer(timer), []);
 
   // The caret goes after an inserted token once React has put the new text in the box.
   useEffect(() => {
@@ -164,7 +243,9 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
           source={open.source}
           query={open.query}
           rows={rows}
-          status={status}
+          lists={status}
+          search={open.trigger === PickerTrigger.Mention ? view : null}
+          onRetry={() => step({ type: SearchEventType.Retry })}
           index={index}
           popupId={popupId}
           onQuery={(query) => dispatch({ type: PickerEventType.Typed, query })}

@@ -14,9 +14,10 @@ import { createFakeAudioSource } from "@agent-harness/app/features/dictation/Fak
 import { AudioSourceFailure } from "@agent-harness/app/features/dictation/SourceFailure";
 import { DEFAULT_DICTATION_MODEL } from "@agent-harness/core/Speech";
 import { resetVoicePrefs, setVoicePrefs } from "@agent-harness/app/features/dictation/VoicePrefs";
-import { destinationUsable, useDictation, type DictationDeps } from "@agent-harness/app/features/dictation/useDictation";
+import { useDictation, type DictationDeps } from "@agent-harness/app/features/dictation/useDictation";
 import { PUSH_TO_TALK_HOLD_MS } from "@agent-harness/app/features/dictation/Shortcut";
 
+import { installNavigationHandler } from "@agent-harness/app/router/Router";
 import { cleanup, fireEvent, render, waitFor } from "./Dom";
 
 // The composer's microphone button on the demo backend's scripted engine and a fake audio source: states, text at the caret, the shortcut and each failure's toast.
@@ -119,32 +120,32 @@ describe("the button is drawn only when dictation can run", () => {
 const REMOTE = "openai:whisper-1";
 
 describe("the button follows where the audio goes", () => {
-  test.each([
-    { name: "a local engine with a ready model", available: true, destination: "local", model: "ready", want: true },
-    { name: "a local model that is not downloaded", available: true, destination: "local", model: "not_downloaded", want: false },
-    { name: "a local model that is downloading", available: true, destination: "local", model: "downloading", want: false },
-    { name: "a local address on a host without the engine", available: false, destination: "local", model: "ready", want: false },
-    { name: "a remote model that needs consent", available: true, destination: "remote_needs_consent", model: "ready", want: false },
-    { name: "a remote model that was allowed", available: false, destination: "remote", model: "not_downloaded", want: true },
-  ])("$name: usable is $want", ({ available, destination, model, want }) => {
-    expect(destinationUsable({ availability: { available }, modelState: { state: model }, destination: { state: destination } })).toBe(want);
-  });
-
-  test("no answer yet is not usable", () => {
-    expect(destinationUsable(undefined)).toBe(false);
-  });
-
-  test("a local model that is not downloaded hides the button", async () => {
+  test("a local model that is not downloaded draws the quiet setup button, and a click opens Settings > Voice without a session", async () => {
     const w = await world({ download: false });
-    await new Promise((done) => setTimeout(done, 100));
+    const setup = await waitFor(() => {
+      const found = document.querySelector("[data-setup]");
+      expect(found).not.toBeNull();
+      return found as HTMLElement;
+    });
+    expect(setup.getAttribute("data-setup")).toBe("setup_model");
+    expect(setup.getAttribute("aria-label")).toBe("Dictation: download the speech model. Open Voice settings.");
     expect(w.button()).toBeNull();
+    const opened: string[] = [];
+    const off = installNavigationHandler((path) => void opened.push(path));
+    try {
+      fireEvent.click(setup);
+    } finally {
+      off();
+    }
+    expect(opened).toEqual(["/settings?tab=voice"]);
+    expect(w.source.running).toBe(false);
+    expect(w.phase()).toBeNull();
   });
 
-  test("a remote model without consent hides it", async () => {
+  test("a remote model without consent draws the setup button for the consent", async () => {
     setVoicePrefs({ model: REMOTE }, null);
-    const w = await world({ download: false });
-    await new Promise((done) => setTimeout(done, 100));
-    expect(w.button()).toBeNull();
+    await world({ download: false });
+    await waitFor(() => expect(document.querySelector("[data-setup]")?.getAttribute("data-setup")).toBe("setup_consent"));
   });
 
   test("a remote model with consent draws it without the local model", async () => {

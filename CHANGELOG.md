@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Fixed the composer dictation button being absent until the speech model was downloaded: it is now one state (`features/dictation/ButtonState.ts`); with the engine but no model (or a remote address without consent) a quiet setup button is drawn whose tooltip says what is missing and whose click opens Settings > Voice (docs/DICTATION.md, docs/APP.md, "Dictation in the app").
 - Fixed the app's session list showing no model for new sessions (docs/APP.md, "Sidebar rows"): a session made with no model choice now records the label `model` with the model its settings resolve (`recordModel` in `features/chat/SessionModel.ts`), and a row with no label names that model from `sessions.settings.get` (`useRowModel`). No wire, protocol or storage change, no migration.
 - Added docs/DICTATION.md (the dictation path, the bundled engine, the model, destination and consent, remote addresses, platforms and the open device gates) and the opt-in live proof test `tests/api/SpeechLive.test.ts` (skipped unless `AGENT_HARNESS_LIVE_SPEECH_SAMPLE` names a WAV file).
 

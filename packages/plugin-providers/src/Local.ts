@@ -10,7 +10,7 @@ export type LocalOptions = z.input<typeof LocalOptionsSchema>;
 
 /**
  * The local speech-to-text binding as one `providers` entry per provider row with protocol `transcribe_cpp` (`local`, model
- * `whisper-tiny`). The engine is the host's: it provides the `localTranscriber` kernel service, read when a call needs it (it
+ * the models of the speech catalogue, built by `withLocalSpeech`). The engine is the host's: it provides the `localTranscriber` kernel service, read when a call needs it (it
  * may appear after this plugin applies). With no such service a call answers `speech_not_available`.
  */
 export default definePlugin<LocalOptions>({

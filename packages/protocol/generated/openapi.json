@@ -50293,7 +50293,7 @@
             "in": "query",
             "required": false,
             "schema": {
-              "description": "The model address to report the destination for (and `model` and `model_state` of); default local:whisper-tiny",
+              "description": "The model address to report the destination for (and `model` and `model_state` of); default local:parakeet-tdt-v3",
               "type": "string",
               "minLength": 1
             }
@@ -50777,7 +50777,7 @@
                     "description": "The person agreed to the download (size, licence and source shown)"
                   },
                   "model_id": {
-                    "description": "A model id from `speech.status`; default the pinned one (whisper-tiny)",
+                    "description": "A model id from `speech.status`; default the suggested one (parakeet-tdt-v3)",
                     "type": "string"
                   }
                 },
@@ -50988,7 +50988,7 @@
                 "type": "object",
                 "properties": {
                   "model_id": {
-                    "description": "A model id from `speech.status`; default the pinned one (whisper-tiny)",
+                    "description": "A model id from `speech.status`; default the suggested one (parakeet-tdt-v3)",
                     "type": "string"
                   }
                 },
@@ -51370,7 +51370,7 @@
                 "type": "object",
                 "properties": {
                   "model": {
-                    "description": "The transcription model address; default local:whisper-tiny",
+                    "description": "The transcription model address; default local:parakeet-tdt-v3",
                     "type": "string",
                     "minLength": 1
                   },
@@ -51609,7 +51609,7 @@
                   "model": {
                     "type": "string",
                     "minLength": 1,
-                    "description": "A transcription model address, provider:model (for example local:whisper-tiny)"
+                    "description": "A transcription model address, provider:model (for example local:parakeet-tdt-v3)"
                   },
                   "granted": {
                     "type": "boolean",

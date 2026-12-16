@@ -1,4 +1,6 @@
-import { SPEECH_BYTES_PER_SAMPLE, SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE } from "@agent-harness/core";
+import { DEFAULT_DICTATION_MODEL, SPEECH_BYTES_PER_SAMPLE, SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE } from "@agent-harness/core";
+
+export { DEFAULT_DICTATION_MODEL };
 
 /**
  * Where the audio of dictation goes (docs/specs/2026-12-16-dictation-transcription-client-plan.md, States and events). Pure.
@@ -6,9 +8,6 @@ import { SPEECH_BYTES_PER_SAMPLE, SPEECH_FRAME_MS, SPEECH_SAMPLE_RATE } from "@a
  */
 export const SpeechDestination = { Local: "local", RemoteNeedsConsent: "remote_needs_consent", Remote: "remote" } as const;
 export type SpeechDestination = (typeof SpeechDestination)[keyof typeof SpeechDestination];
-
-/** The address of the default transcription model (the app keeps `dictation.model` and passes it on). */
-export const DEFAULT_DICTATION_MODEL = "local:whisper-tiny";
 
 /** One frame: 100 ms of 16 kHz PCM16 = 1600 samples = 3200 bytes. */
 export const SPEECH_FRAME_BYTES = (SPEECH_SAMPLE_RATE * SPEECH_FRAME_MS * SPEECH_BYTES_PER_SAMPLE) / 1000;

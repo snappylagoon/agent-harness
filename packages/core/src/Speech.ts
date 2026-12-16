@@ -30,8 +30,11 @@ export const SpeechDestination = { Local: "local", RemoteNeedsConsent: "remote_n
 export type SpeechDestination = (typeof SpeechDestination)[keyof typeof SpeechDestination];
 export const SPEECH_DESTINATIONS = Object.values(SpeechDestination) as [SpeechDestination, ...SpeechDestination[]];
 
-/** The id of the local model dictation uses unless the app names another, and its address (`local:<id>`). */
-export const DEFAULT_LOCAL_SPEECH_MODEL_ID = "whisper-tiny";
+/**
+ * The id of the local model dictation uses unless the app names another, and its address (`local:<id>`): Parakeet TDT v3, the catalogue's `recommended` model
+ * (a test keeps the two equal). Whisper Tiny stays in the catalogue as the small option.
+ */
+export const DEFAULT_LOCAL_SPEECH_MODEL_ID = "parakeet-tdt-v3";
 export const DEFAULT_DICTATION_MODEL = `local:${DEFAULT_LOCAL_SPEECH_MODEL_ID}`;
 
 /** The destination of a dictation: local audio never leaves the device; remote audio needs a consent for that address. */

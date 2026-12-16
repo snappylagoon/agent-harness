@@ -40,7 +40,7 @@ describe("branchViewReducer", () => {
   });
 
   test("an off answer is a message", () => {
-    expect(branchViewReducer(loading(1), loaded(1, { off: "no_folder" }))).toMatchObject({ message: "This session has no task folder, so there is no branch to compare." });
+    expect(branchViewReducer(loading(1), loaded(1, { off: "no_folder" }))).toMatchObject({ message: "This session has no workspace, so there is no branch to compare." });
   });
 });
 
@@ -64,6 +64,6 @@ describe("a restore without a task folder", () => {
   test("is refused in words, and the conversation rewind stays possible", () => {
     const error = new AgentError({ code: AiErrorCode.TaskFolderRequired, message: "refused", status: 409 });
     expect(conflictMessage(error)).toBe(TASK_FOLDER_REQUIRED_TEXT);
-    expect(TASK_FOLDER_REQUIRED_TEXT).toBe("Restoring files needs a task folder; this session works in a shared folder");
+    expect(TASK_FOLDER_REQUIRED_TEXT).toBe("Restoring files needs a workspace; this session works in a shared folder");
   });
 });

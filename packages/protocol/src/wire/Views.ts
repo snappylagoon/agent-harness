@@ -558,6 +558,7 @@ export const WorkspaceCreatedRepo = z.object({
   created: z.boolean().meta({ description: "false when it existed already (create makes only what is missing)" }),
   base: nstr.meta({ description: "The ref the new branch started from; null for a link, for a branch that existed, and for a worktree that existed" }),
   hook: z.enum(["none", "ran", "refused"]).meta({ description: "The setup command: none asked for (or the worktree existed), ran, or refused (not approved, or no runner)" }),
+  warnings: z.array(str).meta({ description: "What the .worktreeinclude copy and the shared directory links could not do (a refused line, a missing folder, a failed link). They never fail the create" }),
 });
 
 /** The task folder `projects.workspaces.create` made or completed. */

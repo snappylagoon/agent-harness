@@ -7,7 +7,7 @@ const sharedFolder = { path: "/work/api", projects: [{ id: "prj_1", name: "Shop"
 const detail = { ...project, repos: [repo] };
 const SHOWN = ["Shop", "shop", "coding", "api", "main"];
 
-const made = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", mode: "worktree", created: true, hook: "none" }] };
+const made = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", mode: "worktree", created: true, hook: "none", warnings: [] }] };
 const listed = { name: "fix-login", path: "/base/shop/workspaces/fix-login", repos: [{ name: "api", kind: "git", path: "/base/shop/workspaces/fix-login/api", branch: "fix-login", dirty: true, unmerged: false }], dirty: true, unmerged: false, sessions: [], phase: "ready" };
 
 export const ROWS: readonly Row[] = [

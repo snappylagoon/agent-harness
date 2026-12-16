@@ -164,6 +164,7 @@ export type SessionHooks = {
   readonly projectBound: (context: ToolCallContext) => boolean;
   readonly checkoutsOf: (context: ToolCallContext) => readonly TaskCheckout[];
   readonly terminalsOf: (context: ToolCallContext) => AgentTerminalPort | null;
+  readonly writeRefusalOf: (context: ToolCallContext) => string | null;
 };
 
 /** `rows` with the project binding hooks as the `sessionFolder` and `sessionFolders` options of every built-in tools row that names neither them nor `root`. */
@@ -173,7 +174,7 @@ export function rowsWithSessionHooks(rows: readonly IPluginRowInput[], hooks: Se
     if (row.module !== BUILTIN_TOOLS_MODULE || "sessionFolder" in options || "sessionFolders" in options || "root" in options) {
       return row;
     }
-    return { ...row, options: { ...options, sessionFolder: hooks.folderOf, sessionFolders: hooks.foldersOf, projectBound: hooks.projectBound, sessionCheckouts: hooks.checkoutsOf, terminals: hooks.terminalsOf } };
+    return { ...row, options: { ...options, sessionFolder: hooks.folderOf, sessionFolders: hooks.foldersOf, projectBound: hooks.projectBound, sessionCheckouts: hooks.checkoutsOf, terminals: hooks.terminalsOf, sessionWriteRefusal: hooks.writeRefusalOf } };
   });
 }
 

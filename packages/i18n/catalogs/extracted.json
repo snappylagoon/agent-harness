@@ -131,6 +131,102 @@
     "message": "Commands",
     "comment": "Composer submenu label and accessible group name."
   },
+  "app.composer.dictationCancel": {
+    "message": "Cancel dictation",
+    "comment": "Composer action accessible name that discards the recording."
+  },
+  "app.composer.dictationCopied": {
+    "message": "The text was copied to the clipboard.",
+    "comment": "Toast when the dictated text could not go into the message box because the person changed session, so it was copied instead."
+  },
+  "app.composer.dictationCopyFailed": {
+    "message": "The dictated text could not be copied to the clipboard.",
+    "comment": "Error toast when the clipboard fallback failed."
+  },
+  "app.composer.dictationEngineFailed": {
+    "message": "Dictation could not start. Try again.",
+    "comment": "Error toast when the speech engine failed to start."
+  },
+  "app.composer.dictationInterrupted": {
+    "message": "Dictation was interrupted. Nothing was inserted.",
+    "comment": "Error toast when the microphone was lost or the recording was cut off."
+  },
+  "app.composer.dictationLevel": {
+    "message": "Microphone level",
+    "comment": "Accessible name of the level meter shown while recording."
+  },
+  "app.composer.dictationMicDeniedLinux": {
+    "message": "The microphone is not available. Check that your sound server (PipeWire or PulseAudio) is running and that this app may use it.",
+    "comment": "Error toast on Linux when the microphone cannot be opened."
+  },
+  "app.composer.dictationMicDeniedMacos": {
+    "message": "The microphone is blocked. Allow this app in System Settings, Privacy and Security, Microphone.",
+    "comment": "Error toast on macOS when the OS denied the microphone."
+  },
+  "app.composer.dictationMicDeniedWindows": {
+    "message": "The microphone is blocked. Allow microphone access for this app in Windows Settings, Privacy and security, Microphone.",
+    "comment": "Error toast on Windows when the OS denied the microphone."
+  },
+  "app.composer.dictationModelMissing": {
+    "message": "The speech model is not downloaded yet.",
+    "comment": "Error toast when dictation starts without its speech model."
+  },
+  "app.composer.dictationNoSpeech": {
+    "message": "No speech was heard.",
+    "comment": "Short message shown when the recording had no speech."
+  },
+  "app.composer.dictationOpenSettings": {
+    "message": "Open settings",
+    "comment": "Toast action that opens the settings to download the speech model."
+  },
+  "app.composer.dictationPreparing": {
+    "message": "Preparing the microphone",
+    "comment": "Composer microphone button accessible name while the recording starts."
+  },
+  "app.composer.dictationRetry": {
+    "message": "Retry",
+    "comment": "Toast action that tries the transcription again."
+  },
+  "app.composer.dictationStart": {
+    "message": "Start dictation",
+    "comment": "Composer microphone button accessible name when idle."
+  },
+  "app.composer.dictationStartTip": {
+    "message": "Dictate ({chord})",
+    "comment": "Tooltip of the microphone button; chord is the keyboard shortcut."
+  },
+  "app.composer.dictationStop": {
+    "message": "Stop dictation",
+    "comment": "Composer microphone button accessible name while recording."
+  },
+  "app.composer.dictationStopTip": {
+    "message": "Stop and insert the text ({chord}); Esc cancels",
+    "comment": "Tooltip of the microphone button while recording; chord is the keyboard shortcut."
+  },
+  "app.composer.dictationStopping": {
+    "message": "Transcribing",
+    "comment": "Composer microphone button accessible name while the speech is turned into text."
+  },
+  "app.composer.dictationTranscriptionFailed": {
+    "message": "The speech could not be turned into text.",
+    "comment": "Error toast when transcription failed; offers Retry."
+  },
+  "app.composer.dictationUnavailableInsecure": {
+    "message": "The microphone needs a secure connection (HTTPS or localhost).",
+    "comment": "Reason shown in settings when dictation is not available."
+  },
+  "app.composer.dictationUnavailableNoCapture": {
+    "message": "This app cannot capture the microphone here.",
+    "comment": "Reason shown in settings when dictation is not available."
+  },
+  "app.composer.dictationUnavailableNoEngine": {
+    "message": "No speech engine is available for this platform.",
+    "comment": "Reason shown in settings when dictation is not available."
+  },
+  "app.composer.dictationUnavailableUnsupportedPlatform": {
+    "message": "Dictation is not supported on this platform.",
+    "comment": "Reason shown in settings when dictation is not available."
+  },
   "app.composer.editHint": {
     "message": "Editing a queued message. Enter to save, Esc to cancel",
     "comment": "Queued edit placeholder."

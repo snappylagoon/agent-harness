@@ -17,6 +17,13 @@ describe("the module map of a compiled program", () => {
     expect(Object.keys(BUNDLED_MODULES)).toContain("storage-mikro-libsql");
   });
 
+  test("holds every seam the host mounts by name (a missing one made dictation fail in the packaged app only: the dynamic import works from the sources)", () => {
+    const host = readFileSync(join(import.meta.dir, "../../packages/host/src/Host.ts"), "utf8");
+    const seams = [...host.matchAll(/this\.seam\("\w+", "(\w+)"/g)].map((match) => match[1]!).filter((name) => name !== "Auth");
+    expect(seams.length).toBeGreaterThan(5);
+    expect(seams.filter((name) => BUNDLED_MODULES[`@agent-harness/plugin-seams/${name}`] === undefined)).toEqual([]);
+  });
+
   test("holds every module of config/plugins.desktop.yaml too (the desktop app's engine: the catalogue and Bedrock)", () => {
     const desktop = (Bun.YAML.parse(readFileSync(join(import.meta.dir, "../../config/plugins.desktop.yaml"), "utf8")) as { plugins: Row[] }).plugins;
     expect(desktop.map((row) => row.module).filter((module) => BUNDLED_MODULES[module] === undefined)).toEqual([]);

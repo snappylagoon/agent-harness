@@ -18,6 +18,8 @@ export type DemoContext = {
   taskFolderOf?: (sessionId: string) => { name: string; repos: { name: string; path: string; branch: string | null }[] | null } | undefined;
   /** Throws `task_folder_missing` when a session is bound to a task folder that is gone (a turn never falls back to the project root). Set by the projects part. */
   assertTaskFolder?: (sessionId: string) => void;
+  /** Publishes an event on the demo bus (the parts that change the world tell the views, as the host does). */
+  publish?: (type: string, subject: string | null, data: Record<string, unknown>) => void;
   readonly delayMs: number;
   nextId(prefix: string): string;
   now(): string;

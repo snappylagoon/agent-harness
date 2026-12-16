@@ -108,9 +108,9 @@ import {
   hostUpdateProject,
   projectsBaseOf,
 } from "./methods/Projects";
-import type { CallerInput as ProjectCaller } from "./methods/Projects";
+import type { CallerInput as ProjectCaller, SessionProjectView } from "./methods/Projects";
 import type { LineageRecord } from "@agent-harness/sessions";
-import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, GetSessionProjectInput, ProjectServiceOptions, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
@@ -810,8 +810,8 @@ export interface IHost {
    */
   sessionWorkspace(input: GetSessionInput): Promise<{ readonly path: string | null; readonly exists: boolean }>;
   /** The project the session works in and its task folder; `project` is null when it is bound to none. */
-  getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
-  unbindSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput>;
+  getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
+  unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView>;
   /** The file that keeps the folders given to the file tools (`workspaceFolders`), or null when the host keeps none. */
   readonly workspaceFoldersFile: string | null;
   /** The absolute projects base (`projects` option, `AGENT_HARNESS_PROJECTS_DIR`, else `projects` in the working directory). */
@@ -2371,11 +2371,11 @@ class Host implements IHost {
     return { path, exists: path !== null && existsSync(path) };
   }
 
-  getSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+  getSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView> {
     return hostGetSessionProject(this, input);
   }
 
-  async unbindSessionProject(input: GetSessionProjectInput): Promise<GetSessionProjectOutput> {
+  async unbindSessionProject(input: GetSessionProjectInput): Promise<SessionProjectView> {
     const out = await hostUnbindSessionProject(this, input);
     const { session } = await this.getSession({ caller: input.caller, sessionId: input.sessionId });
     await this.bindings.refresh(session);

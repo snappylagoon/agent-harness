@@ -244,7 +244,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `notifications list` | The inbox: unseen notifications of the sessions you can view (--all adds the seen ones), newest first, with the unseen count |
 | `notifications seen [id...]` | Mark notifications seen: the ids given, or --all (every window clears its badge) |
 | `notifications dismiss <id...>` | Dismiss notifications: they leave the inbox |
-| `speech status` | Whether this device can run the local engine (platform, engine, why not), the pinned local model with its size, licence and source, where the download stands, and where the audio of a model goes (`--model <address>`, default local:whisper-tiny) |
+| `speech status` (see [DICTATION.md](DICTATION.md)) | Whether this device can run the local engine (platform, engine, why not), the pinned local model with its size, licence and source, where the download stands, and where the audio of a model goes (`--model <address>`, default local:whisper-tiny) |
 | `speech download` | Download the pinned local speech model (needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state |
 | `speech download-cancel` | Cancel a running model download (the partial file is removed) |
 | `speech consent <address>` | Agree to send dictation audio to a remote transcription model (--revoke withdraws it); a local address always answers granted |

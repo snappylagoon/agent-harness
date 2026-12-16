@@ -22,9 +22,8 @@
  * only a whole failed batch is hidden.
  */
 
-import { AiMessageSchema, AiRole, aiMessageFromText } from "@agent-harness/core/Messages";
-import { AiToolResultSchema } from "@agent-harness/core/Messages";
-import type { AiExtension, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
+import { AiMessageSchema, AiRole, AiToolResultSchema, aiMessageFromText } from "@agent-harness/core/Messages";
+import type { AiExtension, AiFile, AiMessage, AiToolResult } from "@agent-harness/core/Messages";
 import { AiAskInputInvalid, answerResult, askUserQuestion } from "../../tools/Ask";
 import { AiToolCallState, aiToolCallErrorResult, aiToolCallMoved, aiToolCallRepairRequest } from "../../tools/Call";
 import type { AiToolCall } from "../../tools/Call";
@@ -85,6 +84,8 @@ export class RunTools extends AiNode {
     const now = aiGraphStepNow(step);
     const recorded: AiExtension[] = [];
     const results = new Map<string, AiToolResult>();
+    // the files a call's tool gave the model to read, said after the results
+    const files = new Map<string, readonly AiFile[]>();
     // each call as this node left it: what a repair reads
     const settled = new Map<string, AiToolCall>();
     const answers = answersOf(input.context.turn.messages);
@@ -163,6 +164,9 @@ export class RunTools extends AiNode {
           throw new Error("an ended call carries its result");
         }
         results.set(running.toolUseId, done.result);
+        if (answered.kind === "completed" && answered.files.length > 0) {
+          files.set(running.toolUseId, answered.files);
+        }
         settled.set(running.toolUseId, done);
         if (done.error !== null) {
           recorded.push(AiToolErroredSchema.parse({ toolUseId: done.toolUseId, error: done.error }));
@@ -190,7 +194,8 @@ export class RunTools extends AiNode {
       return found !== undefined ? [found] : [];
     });
     if (ordered.length > 0) {
-      messages.push(AiMessageSchema.parse({ id: resultId, role: AiRole.TOOL, content: ordered }));
+      const said = calls.flatMap((c) => files.get(c.toolUseId) ?? []);
+      messages.push(AiMessageSchema.parse({ id: resultId, role: AiRole.TOOL, content: [...ordered, ...said] }));
     }
     const request = batch.stopped ? null : await repairs(input.context, step, calls, settled, resultId, recorded);
     if (recorded.length > 0) {

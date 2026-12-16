@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { TimedOut, withTimeout } from "@agent-harness/core/Async";
-import type { AiCaller } from "@agent-harness/core";
+import type { AiCaller, AiFile } from "@agent-harness/core";
 import {
   AiToolAccess,
   AiToolApproval,
@@ -159,9 +159,20 @@ export function inputSchemaOf(schema: z.ZodType): Record<string, unknown> {
   return rest;
 }
 
+/** What a tool function returns when the model is to read files too (an image): the words, and the files said after them. */
+export class AiToolFiles {
+  constructor(
+    readonly text: string,
+    readonly files: readonly AiFile[],
+  ) {}
+}
+
 function output(result: unknown): string {
   if (typeof result === "string") {
     return result;
+  }
+  if (result instanceof AiToolFiles) {
+    return result.text;
   }
   const text = JSON.stringify(result, (_key, value: unknown) => (typeof value === "bigint" ? String(value) : value), 2);
   return text === undefined ? "null" : text;
@@ -252,7 +263,7 @@ export class LocalRuntime implements IAiToolRuntime {
       const result = await withTimeout(spec.timeoutSeconds, async (signal) =>
         registered.declaration.run(parsed.data as Record<string, unknown>, { signal, conversationId, caller }),
       );
-      return aiToolCompleted(output(result));
+      return aiToolCompleted(output(result), null, result instanceof AiToolFiles ? result.files : []);
     } catch (error) {
       if (error instanceof AiToolFailure) {
         return aiToolFailed(error.error);

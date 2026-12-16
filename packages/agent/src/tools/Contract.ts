@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { JsonValueSchema, repr } from "@agent-harness/core/Base";
 import { AiCallerSchema } from "@agent-harness/core/Caller";
+import { AiFileSchema } from "@agent-harness/core";
+import type { AiFile } from "@agent-harness/core";
 import { AiToolSchema } from "@agent-harness/core/ToolDefinition";
 import type { IAiDelegateRunner } from "../Delegates";
 import type { IAiJobHost } from "./Jobs";
@@ -320,6 +322,8 @@ export const AiToolCompletedSchema = z
     /** What the model reads. */
     output: z.string(),
     provenance: AiToolProvenanceSchema.nullable().default(null),
+    /** Files the model reads too (an image a tool looked at): said in the tool message after the result. */
+    files: z.array(AiFileSchema).readonly().default(() => []),
   })
   .readonly();
 export type AiToolCompleted = z.infer<typeof AiToolCompletedSchema>;
@@ -351,8 +355,8 @@ export const AiToolOutcomeSchema = z.discriminatedUnion("kind", [
 export type AiToolOutcome = AiToolCompleted | AiToolFailed | AiToolDeferred;
 
 /** A completed outcome. */
-export function aiToolCompleted(output: string, provenance: AiToolProvenance | null = null): AiToolCompleted {
-  return AiToolCompletedSchema.parse({ output, provenance });
+export function aiToolCompleted(output: string, provenance: AiToolProvenance | null = null, files: readonly AiFile[] = []): AiToolCompleted {
+  return AiToolCompletedSchema.parse({ output, provenance, files });
 }
 
 /** A failed outcome. */

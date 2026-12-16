@@ -56,6 +56,16 @@ describe("toChatRequest", () => {
     expect(request.value).toMatchObject({ model: "m", stream: true, max_completion_tokens: 100 });
   });
 
+  test("an image a tool returned, said after its result, reaches the provider as an image part of its tool message", () => {
+    const sent = toChatMessages([
+      message(AiRole.USER, [{ kind: "text", text: "look" }]),
+      assistant([{ kind: "tool_use", toolUseId: "t1", name: "view_image", input: { path: "a.png" } }]),
+      message(AiRole.TOOL, [{ kind: "tool_result", toolUseId: "t1", output: "a.png: image/png" }, { kind: "file", mediaType: "image/png", source: { kind: "bytes", data: new Uint8Array([1, 2, 3]) } }]),
+    ]);
+    if (!sent.ok) throw new Error(sent.error.message);
+    expect(sent.value[2]).toEqual({ role: "tool", tool_call_id: "t1", content: [{ type: "text", text: "a.png: image/png" }, { type: "image_url", image_url: { url: "data:image/png;base64,AQID" } }] });
+  });
+
   test("a stored file is refused: a resolver makes it bytes first", () => {
     const stored = message(AiRole.USER, [{ kind: "file", mediaType: "image/png", source: { kind: "stored_file", fileId: "f", sha256: "a".repeat(64) } }]);
     expect(toChatMessages([stored]).ok).toBe(false);

@@ -218,6 +218,7 @@ The `tools-builtin` plugin (`@agent-harness/plugin-tools/Builtin`, `builtinTools
 | `edit_file(path, old_text, new_text, replace_all)` | delete (it changes a file) | yes, each call, as `write_file` |
 | `move_file(from, to)` | delete (it removes the source) | yes, each call, as `write_file`; not when both paths are in a folder given with full access |
 | `list_files(path, pattern, recursive, limit)` | read | no |
+| `view_image(path)` | read | no (a PNG, JPEG, GIF or WebP of at most 5 MB; the model is shown the image itself, as a file part after the result) |
 | `grep(pattern, path, glob, ignore_case, context_lines, max_results, output)` | read | no |
 | `glob(pattern, path)` | read | no |
 | `http_get(url)` | read | yes, each call (https, allowed hosts only) |

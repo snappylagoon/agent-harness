@@ -82,7 +82,7 @@ plugins:
   # grep, glob) and http_get are still built: list them in `tools` to serve them. `root: .` instead would confine every session to one folder.
   - id: builtin
     module: ./packages/plugin-tools/src/Builtin.ts
-    options: { workspaces: ./workspaces, tools: [current_time, bash, list_files, read_file, write_file, edit_file] }
+    options: { workspaces: ./workspaces, tools: [current_time, bash, list_files, read_file, view_image, write_file, edit_file] }
 
   # Every folder with a SKILL.md under this directory becomes a skill; adding, editing or removing one is followed live.
   - id: skills

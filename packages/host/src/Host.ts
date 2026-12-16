@@ -89,6 +89,7 @@ import {
   hostCreateProjectWorkspace,
   hostGetProject,
   hostGetSessionProject,
+  hostApproveProjectWorkspaceSetup,
   hostRecreateProjectWorkspace,
   hostUnbindSessionProject,
   hostListProjectPeople,
@@ -914,6 +915,7 @@ export interface IHost {
   /** The lineage rows of a project, oldest first (`projects.workspaces.lineage`). */
   listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]>;
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
+  approveProjectWorkspaceSetup(input: ProjectCaller & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }>;
   recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated>;
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
   /** The git state of the task folders of a project (or of one: `name`): from the watched snapshot, or read now with `refresh`. A change is announced as `task_folder.changed`. */
@@ -2541,6 +2543,10 @@ class Host implements IHost {
 
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]> {
     return hostListProjectWorkspaces(this, input);
+  }
+
+  approveProjectWorkspaceSetup(input: ProjectCaller & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {
+    return hostApproveProjectWorkspaceSetup(this, input);
   }
 
   recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {

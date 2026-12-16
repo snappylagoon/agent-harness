@@ -59,6 +59,7 @@ import * as toolsLocal from "@agent-harness/plugin-tools/Local";
 import * as toolsMemory from "@agent-harness/plugin-tools/Memory";
 import * as toolsRuntime from "@agent-harness/plugin-tools/Runtime";
 import * as traceArchive from "@agent-harness/plugin-trace/Archive";
+import { WorkerId, findWorker } from "@agent-harness/core/Workers";
 import type { HostExtractorsRow } from "@agent-harness/host";
 import * as libsql from "storage-mikro-libsql";
 
@@ -131,12 +132,15 @@ export function isCompiled(url: string = import.meta.url): boolean {
 }
 
 /**
- * What a program gives `createHost` so a bundle works: the module map, and (compiled only) the shipped extractors run in the worker
- * that was built as the second entry, beside the executable. From the sources the host's own defaults apply.
+ * What a program gives `createHost` so a bundle works: the module map, and (in a bundle that shipped it) the extractors run in the worker
+ * that was built as an extra entry, beside the entry. From the sources the host's own defaults apply.
  */
 export function bundledOptions(): { readonly modules: Readonly<Record<string, object>>; readonly extractors?: HostExtractorsRow } {
-  if (!isCompiled()) {
+  // the worker registry (packages/core/src/Workers.ts) finds the extractor worker the build shipped beside the entry: `Worker.ts` in an
+  // executable, `Worker.js` beside a script bundle; from the sources nothing is beside this file, so the host's defaults apply
+  const worker = findWorker(WorkerId.Extractor, import.meta.url);
+  if (worker === null) {
     return { modules: BUNDLED_MODULES };
   }
-  return { modules: BUNDLED_MODULES, extractors: { defaults: true, workerUrl: new URL("./Worker.ts", import.meta.url).href } };
+  return { modules: BUNDLED_MODULES, extractors: { defaults: true, workerUrl: worker } };
 }

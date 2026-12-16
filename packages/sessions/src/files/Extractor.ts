@@ -10,6 +10,8 @@
  *   Worker that is terminated on overrun (`timeout`), so a hang or a crash ends only that file.
  */
 
+import { WorkerId, workerUrl as findWorkerUrl } from "@agent-harness/core/Workers";
+
 /** What a unit is: a PDF page, a presentation slide, a spreadsheet sheet, a document section, or a plain text part. */
 export type FileUnitKind = "page" | "slide" | "sheet" | "section" | "text";
 
@@ -216,7 +218,7 @@ type WorkerReply =
 
 function runInWorker(spec: IExtractorWorkerSpec, input: IFileInput, limits: IFileLimits, workerUrl?: string | URL): Promise<IExtraction> {
   return new Promise((resolve, reject) => {
-    const worker = new Worker(workerUrl === undefined ? new URL("./ExtractWorker.ts", import.meta.url).href : String(workerUrl));
+    const worker = new Worker(workerUrl === undefined ? findWorkerUrl(WorkerId.Extractor, import.meta.url) : String(workerUrl));
     let done = false;
     const finish = (settle: () => void): void => {
       if (!done) {

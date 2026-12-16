@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the speech surfaces to the transcription client (docs/API_SERVER.md, "Speech"): the API binds the eight `speech.*` methods (the new `speech.consent` and the `model` param of `speech.status` and `speech.start`; `speech.audio` carries PCM16 in `pcm_b64`) and passes the engine and `speech: { models, dataDir }` to the host; the CLI has `agha speech status [--model]`, `download --consent`, `download-cancel` and `consent <address> [--revoke]`; the conformance world has a fake engine port and a model manager with no network.
+
 - Added the host option `localTranscriber` (the `localTranscriber` seam, plugin `plugin-seams/LocalTranscriber`; disposed with the host) and `createLocalSpeech({ dataDir, engineDir? })` in `@agent-harness/host`; the API server now provides the local engine to the `local` provider (docs/HOST.md).
 
 - Added local transcription (docs/AI_API.md): the binding `TranscribeCppBinding` (protocol `transcribe_cpp`, `TRANSCRIBE_CPP` in `core/bindings`), the `LocalTranscriber` port (`BindingDeps.localTranscriber`), the provider `local` with the model `whisper-tiny` (`local:whisper-tiny`, audio in, text out, cost 0) in `config/model_providers.yaml` and `config/model_labs.yaml`, `transcribe_cpp` among the `transcription` backends of the kinds table, and the plugin `plugin-providers/Local` (enabled in `config/plugins*.yaml`). Only PCM16 mono 16 kHz WAV is read (`unsupported_audio_format`); with no engine the call answers `speech_not_available`.

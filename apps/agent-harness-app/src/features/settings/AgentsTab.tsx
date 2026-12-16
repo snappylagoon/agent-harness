@@ -283,6 +283,11 @@ function Editor({ agent, start, taken, onClose, onSaved }: { agent: AgentRow | n
                 <ModelPicker id="agent-model" ariaLabel="Model" variant="field" storageKey={FIELD_STORAGE_KEY} value={form.model} emptyLabel="The session's own model" disabled={view} onChange={(address) => set("model", address)} />
                 <FieldDescription>The model the agent asks for. Left empty, the session's own model is used.</FieldDescription>
               </Field>
+              <Field>
+                <FieldLabel htmlFor="agent-browser-profile">Browser profile</FieldLabel>
+                <EntityPicker allowUnknown clearLabel="No profile" kind="browser_profiles" id="agent-browser-profile" ariaLabel="Browser profile" placeholder="No profile" value={form.browserProfile === "" ? null : form.browserProfile} disabled={view} onChange={(name) => set("browserProfile", name)} />
+                <FieldDescription>Limits which sites the agent's browser may open. It narrows the session type's profile, never widens it. A name that does not exist adds no restriction.</FieldDescription>
+              </Field>
               {ENTITY_FIELDS.map((one) => (
                 <Field key={one.key}>
                   <FieldLabel htmlFor={`agent-${one.key}`}>{one.label}</FieldLabel>

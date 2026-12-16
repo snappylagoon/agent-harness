@@ -1,15 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useReducer } from "react";
+import { Trash2 } from "lucide-react";
+import { useEffect, useMemo, useReducer, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { messageOf } from "../../lib/Errors";
+import { CreateWorkspaceDialog } from "./CreateWorkspaceDialog";
+import { RemoveWorkspaceDialog } from "./RemoveWorkspaceDialog";
 import { workspaceRows } from "./WorkspaceRows";
 import type { WorkspaceListItem, WorkspaceRepoRow, WorkspaceRow, WorkspaceStatusItem } from "./WorkspaceRows";
 import { WorkspacesEventKind, WorkspacesStatus, initialWorkspaces, reduceWorkspaces } from "./WorkspacesState";
 
-// The Workspaces tab of the right sidebar (docs/APP.md, "Right sidebar"): the task folders of the open project, read-only. The lists come from
+// The Workspaces tab of the right sidebar (docs/APP.md, "Right sidebar"): the task folders of the open project, with the New and Remove dialogs. The lists come from
 // `projects.workspaces.list` and `projects.workspaces.status` through two queries under the `projects` root, so the bus invalidation
 // (`TaskFolderCreated`, `Changed`, `Removed`) refreshes them: this tab has no subscription and no timer. `WorkspacesState` (one reducer) holds the
 // load state; this component feeds it the result of the list query and draws it.
@@ -29,7 +32,7 @@ function RepoChip({ repo }: { readonly repo: WorkspaceRepoRow }) {
   );
 }
 
-function Row({ row }: { readonly row: WorkspaceRow }) {
+function Row({ row, onRemove }: { readonly row: WorkspaceRow; readonly onRemove: (name: string) => void }) {
   return (
     <li role="listitem" data-phase={row.phase} className="flex h-(--chrome-height) min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap px-2 text-sm">
       <span className="min-w-0 shrink truncate font-medium" title={row.name}>
@@ -44,6 +47,16 @@ function Row({ row }: { readonly row: WorkspaceRow }) {
       <span className="shrink-0 text-xs text-muted-foreground" title="Sessions in this task folder">
         {row.sessionCount}
       </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="h-(--chrome-control-height) w-(--chrome-control-height) shrink-0"
+        aria-label={`Remove task folder ${row.name}`}
+        onClick={() => onRemove(row.name)}
+      >
+        <Trash2 aria-hidden />
+      </Button>
     </li>
   );
 }
@@ -69,9 +82,27 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [list.dataUpdatedAt, list.errorUpdatedAt]);
 
+  const [dialog, setDialog] = useState<{ readonly kind: "create" } | { readonly kind: "remove"; readonly name: string } | null>(null);
+
   const rows = useMemo(
     () => (state.status === WorkspacesStatus.Ready ? workspaceRows(state.items, status.data?.items as readonly WorkspaceStatusItem[] | undefined) : []),
     [state, status.data],
+  );
+
+  const items = state.status === WorkspacesStatus.Ready ? state.items : [];
+  const removing = dialog?.kind === "remove" ? items.find((item) => item.name === dialog.name) : undefined;
+  const dialogs = (
+    <>
+      {dialog?.kind === "create" ? <CreateWorkspaceDialog projectId={projectId} taken={items.map((item) => item.name)} onClose={() => setDialog(null)} /> : null}
+      {removing === undefined ? null : <RemoveWorkspaceDialog projectId={projectId} item={removing} onClose={() => setDialog(null)} />}
+    </>
+  );
+  const header = (
+    <div className="flex h-(--chrome-height) shrink-0 items-center justify-end overflow-hidden whitespace-nowrap px-2">
+      <Button type="button" variant="outline" size="sm" className="h-(--chrome-control-height)" onClick={() => setDialog({ kind: "create" })}>
+        New task folder
+      </Button>
+    </div>
   );
 
   switch (state.status) {
@@ -99,14 +130,20 @@ export function WorkspacesTab({ projectId }: { readonly projectId: string }) {
         </div>
       );
     case WorkspacesStatus.Ready:
-      return rows.length === 0 ? (
-        <p className="p-3 text-sm text-muted-foreground">No task folders yet</p>
-      ) : (
-        <ul role="list" aria-label="Task folders" className="min-h-0 flex-1 overflow-auto">
-          {rows.map((row) => (
-            <Row key={row.name} row={row} />
-          ))}
-        </ul>
+      return (
+        <>
+          {header}
+          {rows.length === 0 ? (
+            <p className="p-3 text-sm text-muted-foreground">No task folders yet</p>
+          ) : (
+            <ul role="list" aria-label="Task folders" className="min-h-0 flex-1 overflow-auto">
+              {rows.map((row) => (
+                <Row key={row.name} row={row} onRemove={(name) => setDialog({ kind: "remove", name })} />
+              ))}
+            </ul>
+          )}
+          {dialogs}
+        </>
       );
   }
 }

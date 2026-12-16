@@ -5,7 +5,7 @@ export interface WorkspaceListItem {
   readonly name: string;
   readonly phase: TaskFolderPhase;
   readonly sessions: readonly string[];
-  readonly repos: readonly { readonly name: string; readonly branch: string | null; readonly dirty: boolean }[];
+  readonly repos: readonly { readonly name: string; readonly branch: string | null; readonly dirty: boolean; readonly unmerged?: boolean }[];
 }
 
 /** The parts of `projects.workspaces.status` the rows read. */

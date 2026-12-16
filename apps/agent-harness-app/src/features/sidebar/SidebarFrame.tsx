@@ -9,7 +9,7 @@ import { useResolvedSession } from "../navigation/WorkspaceNavigation";
 import { useSidebarProject } from "./CurrentProject";
 import { NavBar } from "./NavBar";
 import { ProjectSelector } from "./ProjectSelector";
-import { SessionList } from "./SessionList";
+import { SessionList, SortButton } from "./SessionList";
 
 // Chats and Projects share one scrolling session list; Projects adds its project selector.
 // Global navigation lives in ShellNavigation; the content footer keeps Options, Usage and Theme.
@@ -47,6 +47,7 @@ export function SidebarFrame({ routes }: { routes: readonly RouteDef[] }) {
               className="h-(--chrome-control-height) w-full rounded-lg border border-transparent bg-transparent pr-2 pl-8 text-sm outline-none placeholder:text-muted-foreground hover:bg-sidebar-accent focus-visible:border-sidebar-ring focus-visible:bg-sidebar-accent"
             />
           </label>
+          <SortButton />
         </div>
       </SidebarHeader>
       <div data-slot="sidebar-chats" className="min-h-0 flex-1 overflow-y-auto">

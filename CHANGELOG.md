@@ -7,6 +7,8 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Added composer dictation in the app: a microphone button in the composer (Ctrl+Alt+V, tap toggles, hold is push to talk) and Settings > Voice (tab `voice`: availability, consent, model download, language, microphone, shortcut mode; preferences in `window.localStorage`). The host half is the `speech.*` entry above (docs/DICTATION.md).
+
 - Added the speech surfaces: the API binds the seven `speech.*` methods (`apps/agent-harness-api/src/Speech.ts` for the `speech.follow` stream; `Serve.ts` passes the data folder to the host's `speech` option), the CLI `agha speech status|download --consent|download-cancel`, the demo world a scripted dictation (`demo/Speech.ts`), and the conformance suite a case per method (docs/API_SERVER.md, "Speech").
 
 - Added the speech contract (docs/PROTOCOL.md, "Speech"; catalogue 4.27): the methods `speech.status` (`GET /api/v1/harness/speech`, scope `speech:read`), `speech.download` (consent required), `speech.download_cancel`, `speech.start`, `speech.stop` (scope `speech:write`) and the WebSocket methods `speech.audio` and `speech.follow`; the error codes `speech_not_available`, `speech_consent_required`, `speech_model_missing`, `speech_engine_failed`, `speech_session_busy`, `speech_session_not_found`, `speech_download_failed`; `@agent-harness/core/Speech` (`SpeechModelState`, `SpeechEventKind`, `SPEECH_SAMPLE_RATE`, `SPEECH_FRAME_MS`, `SPEECH_MAX_FRAMES_IN_FLIGHT`, `SPEECH_IDLE_UNLOAD_MS`). The host, API and client follow.

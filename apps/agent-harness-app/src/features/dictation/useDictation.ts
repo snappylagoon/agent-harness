@@ -17,6 +17,7 @@ import { createDictationController, type DictationController, type DictationTime
 import { DictationErrorReason, DictationPhase } from "./DictationState";
 import { dictationErrorText } from "./Messages";
 import { createNativeAudioSource, nativeCaptureAvailable, type Invoke, type MakeChannel } from "./NativeAudioSource";
+import { currentVoicePrefs, languageForWire } from "./VoicePrefs";
 import { ShortcutEffect, ShortcutEventKind, ShortcutMode, initialShortcut, reduceShortcut, type ShortcutEvent } from "./Shortcut";
 
 /** What a test replaces: the environment facts, the capture sources, the toasts, the timers, the clock and the clipboard. All default to the real ones. */
@@ -60,7 +61,7 @@ export interface DictationApi {
   cancel(): Promise<void>;
 }
 
-async function tauriBridge(): Promise<{ invoke: Invoke; makeChannel: MakeChannel } | null> {
+export async function tauriBridge(): Promise<{ invoke: Invoke; makeChannel: MakeChannel } | null> {
   if (typeof window === "undefined" || !("__TAURI_INTERNALS__" in window)) return null;
   const core = await import("@tauri-apps/api/core");
   return { invoke: core.invoke as Invoke, makeChannel: () => new core.Channel() as unknown as ReturnType<MakeChannel> };
@@ -107,6 +108,10 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
       made = createDictationController({
         speech: client.speech as unknown as SpeechApi,
         source,
+        voice: () => {
+          const prefs = currentVoicePrefs();
+          return { language: languageForWire(prefs), deviceId: prefs.deviceId };
+        },
         ...(deps?.timers === undefined ? {} : { timers: deps.timers }),
         onCommit: (text) => void place(text),
       });
@@ -208,7 +213,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
     if (controller === null || host === null) return;
     const now = (): number => latest.current.options.deps?.now?.() ?? Date.now();
     const feed = (event: ShortcutEvent): void => {
-      const result = reduceShortcut(shortcut.current, event);
+      const result = reduceShortcut(shortcut.current, event, currentVoicePrefs().shortcutMode);
       shortcut.current = result.state;
       if (result.effect === ShortcutEffect.Start) {
         // A recording the button opened: the chord stops it instead.

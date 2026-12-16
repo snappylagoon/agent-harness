@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import {
-  initialShortcut, PUSH_TO_TALK_HOLD_MS, reduceShortcut, ShortcutEffect as E, ShortcutEventKind as K, ShortcutMode as M, type ShortcutEvent, type ShortcutState,
+  initialShortcut, PUSH_TO_TALK_HOLD_MS, reduceShortcut, ShortcutBehaviour as B, ShortcutEffect as E, ShortcutEventKind as K, ShortcutMode as M, type ShortcutEvent, type ShortcutState,
 } from "@agent-harness/app/features/dictation/Shortcut";
 
 const down = (at: number, repeat = false): ShortcutEvent => ({ kind: K.Down, at, repeat });
@@ -9,6 +9,18 @@ const up = (at: number): ShortcutEvent => ({ kind: K.Up, at });
 const pressed: ShortcutState = { mode: M.Pressed, at: 1000 };
 const toggled: ShortcutState = { mode: M.Toggled };
 const releasing: ShortcutState = { mode: M.Releasing };
+
+describe("the chosen behaviour decides what a release does", () => {
+  test.each<[string, typeof B[keyof typeof B], number, ShortcutState, string]>([
+    ["auto: a tap toggles", B.Auto, 10, toggled, E.None],
+    ["auto: a hold stops", B.Auto, PUSH_TO_TALK_HOLD_MS, initialShortcut, E.Stop],
+    ["toggle: a hold still toggles", B.Toggle, PUSH_TO_TALK_HOLD_MS * 10, toggled, E.None],
+    ["push to talk: a tap stops", B.PushToTalk, 10, initialShortcut, E.Stop],
+    ["push to talk: a hold stops", B.PushToTalk, PUSH_TO_TALK_HOLD_MS * 10, initialShortcut, E.Stop],
+  ])("%s", (_name, behaviour, held, next, effect) => {
+    expect(reduceShortcut(pressed, up(1000 + held), behaviour)).toEqual({ state: next, effect });
+  });
+});
 
 describe("transition table", () => {
   test.each<[string, ShortcutState, ShortcutEvent, ShortcutState, string]>([

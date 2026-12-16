@@ -24,5 +24,5 @@ export { abortableSleep } from "./Sleep";
 export type { Sleep } from "./Sleep";
 export { matchesAny, matchTopic } from "./Topic";
 export type { TopicFilter } from "./Topic";
-export { EventActorKind, EventType, externalEventType } from "./Types";
+export { EventType, externalEventType } from "./Types";
 export type { EventTypeName } from "./Types";

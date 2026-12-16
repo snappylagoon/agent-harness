@@ -5,7 +5,7 @@ import { newId } from "@agent-harness/core";
  * Data carries ids and small state only, in snake_case (the wire).
  */
 
-import { type EventActorKind, type EventTypeName } from "@agent-harness/event-bus";
+import { type EventTypeName } from "@agent-harness/event-bus";
 import { eventsCommitted } from "../../../EventWake";
 import type { MikroUnit } from "../Unit";
 import { MikroEventLog } from "./EventLog";
@@ -13,36 +13,18 @@ import { SessionEntity } from "../Entities";
 
 export const EVENT_SOURCE = "host";
 
-export interface EmitOptions {
-  /** The provenance tenant: when given, the session is not read. */
-  tenant?: string;
-  /** Who acted: written as `actor_id` and `actor_kind` in data, never otherwise. */
-  actor?: { id: string; kind: EventActorKind };
-}
-
-export async function emitEvent(
-  unit: MikroUnit,
-  type: EventTypeName,
-  subject: string | null,
-  data: Record<string, unknown>,
-  options?: EmitOptions,
-): Promise<void> {
+export async function emitEvent(unit: MikroUnit, type: EventTypeName, subject: string | null, data: Record<string, unknown>): Promise<void> {
   // Capture authority in the same transaction as the fact. Deletes supply the pre-delete identity themselves.
-  let provenance: Record<string, string> = {};
-  if (options?.tenant !== undefined) {
-    provenance = { tenant: options.tenant };
-  } else if (typeof data["session_id"] === "string") {
-    const session = await unit.one<{ tenant: string; ownerId: string }>(SessionEntity, { id: data["session_id"] });
-    if (session !== null) provenance = { tenant: session.tenant, owner_id: session.ownerId };
-  }
-  const actor = options?.actor === undefined ? {} : { actor_id: options.actor.id, actor_kind: options.actor.kind };
+  const session = typeof data["session_id"] === "string"
+    ? await unit.one<{ tenant: string; ownerId: string }>(SessionEntity, { id: data["session_id"] }) : null;
+  const provenance = session === null ? {} : { tenant: session.tenant, owner_id: session.ownerId };
   await new MikroEventLog(unit).append({
     id: newId(),
     type,
     source: EVENT_SOURCE,
     subject,
     time: unit.now().toISOString(),
-    data: { ...data, ...provenance, ...actor },
+    data: { ...data, ...provenance },
   });
   unit.afterCommit(eventsCommitted);
 }

@@ -21,8 +21,8 @@ import { agentIconOf, ROLE_ICON, AgentRole } from "../layout/TabIcons";
 import { BlockBubble } from "./MessageBubble";
 import { MarkIcon } from "../subagents/StateBadge";
 import { Mark, labelOf, markOf, taskOf } from "../subagents/States";
-import { GroupKind, GroupLayout, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, rowStateOf, summarise, timeOfDay } from "../subagents/Rows";
-import type { Delegation, Member } from "../subagents/Rows";
+import { BodyPart, GroupKind, GroupLayout, INITIAL_BODY_OPEN, RowState, currentTool, detailLine, finalMessage, formatElapsed, headerText, layoutOf, rowStateOf, singleHeaderText, summarise, timeOfDay, toggledBody } from "../subagents/Rows";
+import type { BodyOpen, Delegation, Member } from "../subagents/Rows";
 import { useDelegatesOfRoot } from "../subagents/useDelegates";
 import { chipGroups, entryOf, shortName } from "./Models";
 
@@ -123,7 +123,14 @@ function Card({ children }: { readonly children: ReactNode }): ReactNode {
   );
 }
 
-function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean }): ReactNode {
+/** The task title of a row: the delegate's own, else the first line of the task the lead gave. */
+function titleOf(entry: Entry, item: DelegateItem | undefined): string {
+  return item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
+}
+
+type BodyState = { readonly body: BodyOpen; readonly toggleBody: (part: BodyPart) => void };
+
+function ChildBody({ entry, item, state, open, body, toggleBody }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly state: RowState; readonly open: boolean } & BodyState): ReactNode {
   const turns = useChildTurns(entry.sessionId, open, state === RowState.Working);
   const model = useModelName(turns.at(-1)?.model ?? null);
   const working = state === RowState.Working;
@@ -143,8 +150,8 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   }
   return (
     <div className="flex flex-col gap-2">
-      <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} />
-      <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} />
+      <BlockBubble icon={ROLE_ICON[AgentRole.Orchestrator]} label="Input" text={prompt} meta={[]} open={body.input} onToggle={() => toggleBody(BodyPart.Input)} />
+      <BlockBubble icon={agentIconOf(item?.agentRef ?? entry.agentRef)} label={state === RowState.Failed ? "Error" : "Output"} variant={state === RowState.Failed ? "destructive" : "muted"} text={output === "" ? nothing : output} meta={[]} open={body.output} onToggle={() => toggleBody(BodyPart.Output)} />
       <span data-slot="subagent-detail" className="text-xs text-muted-foreground">
         {[detail, item?.endedAt == null ? "" : `Ended ${timeOfDay(item.endedAt)}`, took === null || Number.isNaN(took) ? "" : formatElapsed(took)].filter((part) => part !== "").join(" · ")}
       </span>
@@ -152,13 +159,13 @@ function ChildBody({ entry, item, state, open }: { readonly entry: Entry; readon
   );
 }
 
-function ChildRow({ entry, item, open, setOpen }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void }): ReactNode {
+function ChildRow({ entry, item, open, setOpen, body, toggleBody, headline }: { readonly entry: Entry; readonly item: DelegateItem | undefined; readonly open: boolean; readonly setOpen: (open: boolean) => void; /** The merged header of a lone reporter ("Agent builder has reported · ..."), instead of the task title. */ readonly headline: string | null } & BodyState): ReactNode {
   const dock = useFlag("dockEnabled");
   const { state, mark } = stateOf(entry, item);
-  const title = item === undefined ? taskLine(entry.task) : item.title !== null && item.title !== "" ? taskOf(item) : taskLine(item.task);
+  const title = headline ?? titleOf(entry, item);
   const toggle = (): void => setOpen(!open);
   return (
-    <Trace data-slot="subagent-row" data-state={state} data-session={entry.sessionId ?? undefined}>
+    <Trace data-slot="subagent-row" data-state={state} data-merged={headline === null ? undefined : "true"} data-session={entry.sessionId ?? undefined}>
       <TraceCollapsible open={open} onOpenChange={setOpen}>
         <div className="flex w-full min-w-0 items-center gap-1 text-sm text-muted-foreground">
           <button type="button" aria-expanded={open} onClick={toggle} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50">
@@ -178,7 +185,7 @@ function ChildRow({ entry, item, open, setOpen }: { readonly entry: Entry; reado
           <span data-slot="subagent-time" className="w-16 shrink-0 text-right text-xs tabular-nums">{timeOfDay(item?.startedAt ?? null)}</span>
         </div>
         <TraceCollapsibleContent className="flex flex-col gap-2">
-          <ChildBody entry={entry} item={item} state={state} open={open} />
+          <ChildBody entry={entry} item={item} state={state} open={open} body={body} toggleBody={toggleBody} />
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
@@ -194,18 +201,34 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
   const running = members.some((one) => one.state === RowState.Working);
   const summary = summarise(members, useNow(running));
   const dock = useFlag("dockEnabled");
-  // which rows are open lives here, not in each row, so a lone row that becomes one of two keeps its state
+  // which rows are open, and which of their Input and Output, lives here, not in each row, so a lone row that becomes one of two keeps its state
   const [opened, setOpened] = useState<Readonly<Record<string, boolean>>>({});
-  const row = ({ entry, item }: (typeof states)[number]): ReactNode => (
-    <ChildRow key={entry.key} entry={entry} item={item} open={opened[entry.key] === true} setOpen={(open) => setOpened((now) => ({ ...now, [entry.key]: open }))} />
+  const [bodies, setBodies] = useState<Readonly<Record<string, BodyOpen>>>({});
+  const layout = layoutOf(kind, entries.length);
+  const row = ({ entry, item }: (typeof states)[number], headline: string | null = null): ReactNode => (
+    <ChildRow
+      key={entry.key}
+      entry={entry}
+      item={item}
+      // the merged drawer of a lone reporter is open, as the reported group has always been
+      open={opened[entry.key] ?? headline !== null}
+      setOpen={(open) => setOpened((now) => ({ ...now, [entry.key]: open }))}
+      body={bodies[entry.key] ?? INITIAL_BODY_OPEN}
+      toggleBody={(part) => setBodies((now) => ({ ...now, [entry.key]: toggledBody(now[entry.key] ?? INITIAL_BODY_OPEN, part) }))}
+      headline={headline}
+    />
   );
   const ids = entries.flatMap((entry) => (entry.sessionId === null ? [] : [entry.sessionId]));
   if (entries.length === 0) {
     return null;
   }
-  const layout = layoutOf(kind, entries.length);
   if (layout === GroupLayout.Row) {
-    return <>{states.map(row)}</>;
+    return <>{states.map((one) => row(one))}</>;
+  }
+  if (layout === GroupLayout.Single) {
+    const only = states[0] as (typeof states)[number];
+    const task = titleOf(only.entry, only.item);
+    return row(only, singleHeaderText({ agentRef: only.item?.agentRef ?? only.entry.agentRef, state: stateOf(only.entry, only.item).state, summary, task: task === "" ? "Untitled task" : task }));
   }
   const header = (
     <TraceCollapsibleTrigger>
@@ -227,7 +250,7 @@ export function SubAgentGroup({ kind, entries, sessionId }: { readonly kind: Gro
           header
         )}
         <TraceCollapsibleContent className="flex flex-col gap-2">
-          {states.map(row)}
+          {states.map((one) => row(one))}
         </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>

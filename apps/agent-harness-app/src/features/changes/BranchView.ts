@@ -46,7 +46,7 @@ export type BranchEvent =
 export const INITIAL_BRANCH_VIEW: BranchViewModel = { state: BranchViewState.Loading, requestId: 0 };
 
 const BRANCH_OFF_TEXT: Readonly<Record<string, string>> = {
-  no_folder: "This session has no task folder, so there is no branch to compare.",
+  no_folder: "This session has no workspace, so there is no branch to compare.",
 };
 
 /** Why there is no branch list: the text for the `off` reason of the host. */

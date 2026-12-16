@@ -87,17 +87,17 @@ export function taskFolderChipView(input: TaskFolderChipInput): TaskFolderChipVi
   const { sessionId, project, workspace, writer, folders } = input;
   if (project === null) return null;
   const found = workspace === null ? undefined : folders.find((folder) => folder.name === workspace);
-  const view = (kind: TaskFolderChipKind, label: string, tip: string) => ({ kind, label, tip, ariaLabel: `Task folder: ${tip}`, actions: ACTIONS[kind] });
+  const view = (kind: TaskFolderChipKind, label: string, tip: string) => ({ kind, label, tip, ariaLabel: `Workspace: ${tip}`, actions: ACTIONS[kind] });
 
   if (sessionId === null) {
     if (workspace === null || found === undefined || found.phase === TaskFolderPhase.Missing) {
       return {
-        ...view(TaskFolderChipKind.Draft, PROJECT_ROOT_LABEL, `${project.name} project root. Pick a task folder for this session.`),
+        ...view(TaskFolderChipKind.Draft, PROJECT_ROOT_LABEL, `${project.name} project root. Pick a workspace for this session.`),
         kind: TaskFolderChipKind.Draft,
       };
     }
     return {
-      ...view(TaskFolderChipKind.DraftPicked, workspace, `Task folder ${workspace} in ${project.name}. Pick another.`),
+      ...view(TaskFolderChipKind.DraftPicked, workspace, `Workspace ${workspace} in ${project.name}. Pick another.`),
       kind: TaskFolderChipKind.DraftPicked,
       folder: workspace,
     };
@@ -108,20 +108,20 @@ export function taskFolderChipView(input: TaskFolderChipInput): TaskFolderChipVi
   }
   if (found === undefined || found.phase === TaskFolderPhase.Missing) {
     return {
-      ...view(TaskFolderChipKind.Missing, MISSING_LABEL, `Task folder ${workspace} is missing on disk. Recreate it or unbind this session.`),
+      ...view(TaskFolderChipKind.Missing, MISSING_LABEL, `Workspace ${workspace} is missing on disk. Recreate it or unbind this session.`),
       kind: TaskFolderChipKind.Missing,
       folder: workspace,
     };
   }
   if (writer !== null && writer !== sessionId) {
     return {
-      ...view(TaskFolderChipKind.ReadOnly, READ_ONLY_LABEL, `Task folder ${workspace} is written by another session. This session reads only.`),
+      ...view(TaskFolderChipKind.ReadOnly, READ_ONLY_LABEL, `Workspace ${workspace} is written by another session. This session reads only.`),
       kind: TaskFolderChipKind.ReadOnly,
       folder: workspace,
       writer,
     };
   }
-  return { ...view(TaskFolderChipKind.Folder, workspace, `This session works in task folder ${workspace}.`), kind: TaskFolderChipKind.Folder, folder: workspace };
+  return { ...view(TaskFolderChipKind.Folder, workspace, `This session works in workspace ${workspace}.`), kind: TaskFolderChipKind.Folder, folder: workspace };
 }
 
 // The pick of a new session.

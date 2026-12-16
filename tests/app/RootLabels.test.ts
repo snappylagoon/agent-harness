@@ -15,7 +15,7 @@ describe("explorer root labels", () => {
   test.each([
     ["no task folder", undefined, "This project has no folder to show."],
     ["task folder present", { name: "t1", missing: false }, "This project has no folder to show."],
-    ["task folder missing", { name: "t1", missing: true }, "The task folder t1 is missing."],
+    ["task folder missing", { name: "t1", missing: true }, "The workspace t1 is missing."],
   ])("empty text: %s", (_name, folder, text) => {
     expect(emptyRootsText(folder)).toBe(text);
   });

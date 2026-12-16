@@ -1,5 +1,5 @@
 import { useLocalization } from "@agent-harness/i18n/react";
-import { BoxIcon, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
+import { Layers2Icon, MessageCircle, SettingsIcon, SquarePenIcon } from "lucide-react";
 import type { ReactElement } from "react";
 import { useRef, useState } from "react";
 
@@ -54,7 +54,7 @@ export function ShellNavigation({ routes, home, width, onWidthChange }: { routes
         </header>
         <div className="flex min-h-0 flex-1 flex-col gap-1 px-1">
           {tip(newSessionLabel, <Link to={newSession.path} aria-label={newSessionLabel} data-new-session={newSession.kind} onClick={() => { setOpenMobile(false); focusComposer(); }} className={controlClass}><span className={iconClass}><SquarePenIcon aria-hidden="true" /></span>{label(newSessionLabel)}</Link>)}
-          {[{ path: CHATS_PATH, label: engine.t("app.shell.chats"), Icon: MessageCircle }, { path: PROJECTS_PATH, label: engine.t("app.shell.projects"), Icon: BoxIcon }].map((one) => {
+          {[{ path: CHATS_PATH, label: engine.t("app.shell.chats"), Icon: MessageCircle }, { path: PROJECTS_PATH, label: engine.t("app.shell.projects"), Icon: Layers2Icon }].map((one) => {
             const Icon = one.Icon;
             return <div key={one.path}>{tip(one.label, <Button variant="ghost" aria-label={one.label} aria-pressed={navigation?.state.phase === "ready" && (navigation.state.target === one.path || navigation.state.target.startsWith(`${one.path}/`) || navigation.state.target.startsWith(`${one.path}?`))} className={`${controlClass} justify-start gap-0 border-0 p-0`} onClick={() => {
               if (isMobile) keepSheetForNextArrivalAt(one.path);

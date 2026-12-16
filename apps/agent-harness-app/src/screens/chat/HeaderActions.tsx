@@ -2,6 +2,9 @@ import { PlusIcon, SettingsIcon } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { AttachmentsControl } from "../../features/attachments/AttachmentsControl";
+import { GLOBAL_WORKSPACE } from "../../features/navigation/Routes";
+import { NewSessionKind, newSessionPlan } from "../../features/navigation/NewSession";
+import { useResolvedWorkspace, useWorkspaceNavigation } from "../../features/navigation/WorkspaceNavigation";
 import { Tip } from "../../features/sidebar/Tip";
 import { Link } from "../../router/Router";
 import { UiSlot } from "../../slots/Slots";
@@ -17,6 +20,22 @@ export type HeaderApi = {
   readonly setAttachmentsOpen: (open: boolean) => void;
   readonly openSettings: () => void;
 };
+
+/** In a project, the button starts another Orchestrator session in that project (the rail's New session button does the same); elsewhere it opens the sessions page. */
+function NewSessionButton() {
+  const workspace = useResolvedWorkspace();
+  const navigation = useWorkspaceNavigation();
+  const plan = newSessionPlan(workspace?.scope ?? GLOBAL_WORKSPACE, navigation?.state.target ?? null);
+  const path = plan.kind === NewSessionKind.Orchestrator ? plan.path : SESSIONS_ROUTE;
+  return (
+    <Tip label="New session" side="bottom">
+      <Button size="sm" aria-label="New session" data-new-session={plan.kind} nativeButton={false} render={<Link to={path} />}>
+        <PlusIcon data-icon="inline-start" />
+        <span className="hidden @xl/chat:inline">New session</span>
+      </Button>
+    </Tip>
+  );
+}
 
 /** Put the header's built-in buttons into `registry`. Returns the remover of all of them. */
 export function registerHeaderActions(registry: SlotRegistry): () => void {
@@ -45,14 +64,7 @@ export function registerHeaderActions(registry: SlotRegistry): () => void {
       slot: UiSlot.ChatHeaderActions,
       id: "app/header-new-session",
       order: 1000,
-      render: () => (
-        <Tip label="New session" side="bottom">
-          <Button size="sm" aria-label="New session" nativeButton={false} render={<Link to={SESSIONS_ROUTE} />}>
-            <PlusIcon data-icon="inline-start" />
-            <span className="hidden @xl/chat:inline">New session</span>
-          </Button>
-        </Tip>
-      ),
+      render: () => <NewSessionButton />,
     }),
   ];
   return () => removers.forEach((remove) => remove());

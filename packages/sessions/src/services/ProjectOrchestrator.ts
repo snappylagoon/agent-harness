@@ -1,4 +1,4 @@
-import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT } from "@agent-harness/core";
+import { AgentRole, AiErrorCode, DEFAULT_PROJECT_AGENT, PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
 import type { AiCaller } from "@agent-harness/core";
 import { ProjectAction, projectAllowed } from "../Access";
 import { SessionConflict, SessionForbidden, SessionNotFound } from "../Errors";
@@ -36,7 +36,7 @@ export async function ensureProjectOrchestrator(env: SessionEnv, input: EnsurePr
   await catalogEntryOf(env, DEFAULT_PROJECT_AGENT);
   const made = await createSession(env, {
     caller: input.caller, tenant: input.tenant, agentRef: input.agentRef,
-    project: project.id, agent: DEFAULT_PROJECT_AGENT, title: "Orchestrator",
+    project: project.id, agent: DEFAULT_PROJECT_AGENT, title: PROJECT_ORCHESTRATOR_TITLE,
     idempotencyKey: JSON.stringify(["project_orchestrator", project.id, input.caller.id]),
   });
   // An old key is never permission to rebind, revive, or rename a user's session.

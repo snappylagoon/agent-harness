@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { boundedHistory } from "@agent-harness/agent/operations/History";
+import { PROJECT_ORCHESTRATOR_TITLE } from "@agent-harness/core";
 import { FIRST_SENTENCE } from "@agent-harness/core/operations/Title";
 import { OPERATION_IDS, OPERATIONS } from "@agent-harness/core/operations/Names";
 import type { OperationId } from "@agent-harness/core/operations/Names";
@@ -75,9 +76,12 @@ describe("the title and who may replace it", () => {
     ["a title the first sentence made is replaced", "first", "Model title"],
     ["a title another model run made stands", "model", "Old title"],
     ["a person's rename stands", "person", "Old title"],
+    ["the Orchestrator's placeholder, set by no run, is replaced", "placeholder", "Model title"],
   ] as const)("%s", async (_name, setBy, expected) => {
     const w = await world();
-    if (setBy !== null) {
+    if (setBy === "placeholder") {
+      await w.uow.sessions.setTitle(w.session.id, PROJECT_ORCHESTRATOR_TITLE, null);
+    } else if (setBy !== null) {
       const earlier =
         setBy === "person"
           ? await recordPersonRun(w.uow, { tenant: "acme", sessionId: w.session.id, timelineId: w.timeline.id, operation: id("title.generate"), result: { text: "Old title", address: OperationDecidedBy.Person }, at: START })

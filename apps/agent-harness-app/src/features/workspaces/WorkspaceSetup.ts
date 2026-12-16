@@ -1,10 +1,15 @@
+import type { AgentClient } from "@agent-harness/client-sdk";
+
+/** The setup of one repo in the `projects.workspaces.create` result, as the wire types it. */
+type CreatedSetup = Awaited<ReturnType<AgentClient["projects"]["workspaces"]["create"]>>["repos"][number]["setup"];
+
 /** The parts of the `projects.workspaces.create` result the setup plan reads. */
 export interface CreatedRepoLike {
   readonly name: string;
   readonly path: string;
   readonly mode: string;
   readonly created: boolean;
-  readonly setup: { readonly state: string; readonly command: string | null; readonly hash: string | null };
+  readonly setup: CreatedSetup;
 }
 export interface CreatedLike {
   readonly repos: readonly CreatedRepoLike[];

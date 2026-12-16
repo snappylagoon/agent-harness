@@ -66,6 +66,7 @@ The one bus invalidation path (`features/events/useBusInvalidation.ts`, `INVALID
 | Say or do | What the world does |
 |---|---|
 | attach a file | `pending`, then `extracting`, then `ready` in a few milliseconds; a name with "broken" fails (`screen_failed`), an image or archive is unsupported, over 1 MB is `file_too_large`; a form feed ends a page, a deck or sheet gives one unit per block |
+| `speech.*` | a scripted dictation (`demo/Speech.ts`): the model is not downloaded, `speech.download` starts it and each `speech.status` moves it on (downloading, ready); `speech.start` is refused (`speech_model_missing`) until ready and while a session is open (`speech_session_busy`); the third audio frame gives one phrase, `speech.stop` the final and `ended` |
 | a message with "remember: ..." | an extracted fact in the memory of the session |
 | a message with "delegate" | the lead starts a sub-agent: a child session (agent `researcher`) with its own turn, and its turn shows the delegating tool call (a "Started 1 subagent" row) |
 | "delegate a crew" (with "hold" or "fail") | three general-purpose sub-agents with a shell call each, scripted tokens and start times; "hold" leaves them working, "fail" makes the last one fail |

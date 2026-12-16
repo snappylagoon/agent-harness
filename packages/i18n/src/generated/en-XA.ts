@@ -116,6 +116,86 @@ export const messages: Messages = {
   "app.composer.commands": [
     "Côômmáánds"
   ],
+  "app.composer.dictationCancel": [
+    "Cááncëël dïïctáátïïôôn"
+  ],
+  "app.composer.dictationCopied": [
+    "Thëë tëëxt wáás côôpïïëëd tôô thëë clïïpbôôáárd."
+  ],
+  "app.composer.dictationCopyFailed": [
+    "Thëë dïïctáátëëd tëëxt côôüüld nôôt bëë côôpïïëëd tôô thëë clïïpbôôáárd."
+  ],
+  "app.composer.dictationEngineFailed": [
+    "Dïïctáátïïôôn côôüüld nôôt stáárt. Try áágááïïn."
+  ],
+  "app.composer.dictationInterrupted": [
+    "Dïïctáátïïôôn wáás ïïntëërrüüptëëd. Nôôthïïng wáás ïïnsëërtëëd."
+  ],
+  "app.composer.dictationLevel": [
+    "Mïïcrôôphôônëë lëëvëël"
+  ],
+  "app.composer.dictationMicDeniedLinux": [
+    "Thëë mïïcrôôphôônëë ïïs nôôt áávááïïlááblëë. Chëëck tháát yôôüür sôôüünd sëërvëër (PïïpëëWïïrëë ôôr PüülsëëÁÁüüdïïôô) ïïs rüünnïïng áánd tháát thïïs áápp mááy üüsëë ïït."
+  ],
+  "app.composer.dictationMicDeniedMacos": [
+    "Thëë mïïcrôôphôônëë ïïs blôôckëëd. ÁÁllôôw thïïs áápp ïïn Systëëm Sëëttïïngs, Prïïváácy áánd Sëëcüürïïty, Mïïcrôôphôônëë."
+  ],
+  "app.composer.dictationMicDeniedWindows": [
+    "Thëë mïïcrôôphôônëë ïïs blôôckëëd. ÁÁllôôw mïïcrôôphôônëë ááccëëss fôôr thïïs áápp ïïn Wïïndôôws Sëëttïïngs, Prïïváácy áánd sëëcüürïïty, Mïïcrôôphôônëë."
+  ],
+  "app.composer.dictationModelMissing": [
+    "Thëë spëëëëch môôdëël ïïs nôôt dôôwnlôôáádëëd yëët."
+  ],
+  "app.composer.dictationNoSpeech": [
+    "Nôô spëëëëch wáás hëëáárd."
+  ],
+  "app.composer.dictationOpenSettings": [
+    "ÔÔpëën sëëttïïngs"
+  ],
+  "app.composer.dictationPreparing": [
+    "Prëëpáárïïng thëë mïïcrôôphôônëë"
+  ],
+  "app.composer.dictationRetry": [
+    "Rëëtry"
+  ],
+  "app.composer.dictationStart": [
+    "Stáárt dïïctáátïïôôn"
+  ],
+  "app.composer.dictationStartTip": [
+    "Dïïctáátëë (",
+    [
+      "chord"
+    ],
+    ")"
+  ],
+  "app.composer.dictationStop": [
+    "Stôôp dïïctáátïïôôn"
+  ],
+  "app.composer.dictationStopTip": [
+    "Stôôp áánd ïïnsëërt thëë tëëxt (",
+    [
+      "chord"
+    ],
+    "); ËËsc cááncëëls"
+  ],
+  "app.composer.dictationStopping": [
+    "Tráánscrïïbïïng"
+  ],
+  "app.composer.dictationTranscriptionFailed": [
+    "Thëë spëëëëch côôüüld nôôt bëë tüürnëëd ïïntôô tëëxt."
+  ],
+  "app.composer.dictationUnavailableInsecure": [
+    "Thëë mïïcrôôphôônëë nëëëëds áá sëëcüürëë côônnëëctïïôôn (HTTPS ôôr lôôcáálhôôst)."
+  ],
+  "app.composer.dictationUnavailableNoCapture": [
+    "Thïïs áápp cáánnôôt cááptüürëë thëë mïïcrôôphôônëë hëërëë."
+  ],
+  "app.composer.dictationUnavailableNoEngine": [
+    "Nôô spëëëëch ëëngïïnëë ïïs áávááïïlááblëë fôôr thïïs pláátfôôrm."
+  ],
+  "app.composer.dictationUnavailableUnsupportedPlatform": [
+    "Dïïctáátïïôôn ïïs nôôt süüppôôrtëëd ôôn thïïs pláátfôôrm."
+  ],
   "app.composer.editHint": [
     "ËËdïïtïïng áá qüüëëüüëëd mëëssáágëë. ËËntëër tôô sáávëë, ËËsc tôô cááncëël"
   ],

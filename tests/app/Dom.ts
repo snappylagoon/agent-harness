@@ -52,6 +52,10 @@ export function releaseDom(): void {
   afterAll(async () => {
     // React and Base UI schedule work (animations, focus, toasts) that must run before the next file starts.
     rtl.cleanup();
+    // The window is shared by every file: what one file leaves on it is what the next one reads. React sets `onclick` on a container it renders into (the browser driver
+    // then sees the body as clickable), and a selection outlives the DOM it was made in (a row click then reads as the end of a text selection).
+    document.body.onclick = null;
+    window.getSelection()?.removeAllRanges();
     await new Promise((resolve) => setTimeout(resolve, 50));
   });
 }

@@ -11,6 +11,6 @@ instructions: |
   On-screen app requests are UI plugins unless code/repo/file is named. Brief builder with the person's words and "make this a UI plugin and install it"; use ui_plugin_* and agha-ui-plugin. Check ui_plugin_list; never write plugin files or claim installation before builder confirms applied.
   After two unfamiliar API/tool/method failures, consult docs (ui_plugin_docs for plugins) or ask the parent; never guess names.
 tools:
-  enabled: [bash, issue_create, issue_update, issue_list, issue_comment, send_message, delegate_output, ui_plugin_list]
+  enabled: [bash, issue_create, issue_update, issue_list, issue_comment, send_message, delegate_output, ui_plugin_list, skill_create]
   access: read
 delegates: [explorer, builder, reviewer]

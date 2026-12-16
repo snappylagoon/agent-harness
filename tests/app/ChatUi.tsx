@@ -156,9 +156,10 @@ export function chatTests(): void {
       await waitFor(() => ui.view.getByText("0% of 200000"));
       expect(ui.view.getByText("160")).toBeTruthy();
       // the calls the turn made: its one call, with the context it carried, the tokens and the cost
+      fireEvent.click(await waitFor(() => ui.view.getByRole("button", { name: "Model calls (1)" })));
       const calls = await waitFor(() => ui.view.getByRole("list", { name: "Model calls" }));
       expect(within(calls).getAllByRole("listitem")).toHaveLength(1);
-      expect(calls.textContent).toContain("120 context, 120 in, 40 out");
+      for (const figure of ["120 context", "120 in", "40 out"]) expect(within(calls).getByText(figure)).toBeTruthy();
       expect(calls.textContent).toContain("$0.0004");
     });
 

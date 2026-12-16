@@ -16,6 +16,9 @@ plugins:
     module: ./packages/plugin-providers/src/Openai.ts
   - id: openrouter
     module: ./packages/plugin-providers/src/Openrouter.ts
+  # Local speech-to-text (provider local, model whisper-tiny): the engine is the host's; without it a call answers speech_not_available.
+  - id: local
+    module: ./packages/plugin-providers/src/Local.ts
 
   # For tests and demos only: a scripted provider and its model `fake:scripted`; no network.
   - id: fake

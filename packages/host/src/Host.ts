@@ -105,6 +105,7 @@ import {
   hostUnbindSessionProject,
   hostListProjectPeople,
   hostListProjectRepos,
+  hostListProjectExternalWorktrees,
   hostListProjectWorkspaces,
   hostListWorkspaceLineage,
   hostListProjectSummaries,
@@ -121,7 +122,7 @@ import {
 } from "./methods/Projects";
 import type { CallerInput as ProjectCaller, SessionProjectView } from "./methods/Projects";
 import type { LineageRecord } from "@agent-harness/sessions";
-import type { CreateWorkspaceInput, GetSessionProjectInput, ProjectServiceOptions, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
+import type { CreateWorkspaceInput, GetSessionProjectInput, ProjectServiceOptions, ExternalWorktree, WorkspaceCreated, WorkspaceRemoved, WorkspaceState } from "@agent-harness/sessions/services";
 import { disposeStatusService } from "./methods/ProjectWorkspaceStatus";
 import type { WorkspaceStatusView } from "./methods/ProjectWorkspaceStatus";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
@@ -932,6 +933,8 @@ export interface IHost {
   createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated>;
   /** The task folders of the project, read from disk and git. */
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]>;
+  /** The git worktrees of the project's git repos that are not the main checkout and not under `workspaces/`; a repo that fails adds a warning. */
+  listProjectExternalWorktrees(input: ProjectCaller & { readonly projectId: string }): Promise<{ external: ExternalWorktree[]; warnings: string[] }>;
   /** The lineage rows of a project, oldest first (`projects.workspaces.lineage`). */
   listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]>;
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
@@ -2612,6 +2615,10 @@ class Host implements IHost {
 
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]> {
     return hostListProjectWorkspaces(this, input);
+  }
+
+  listProjectExternalWorktrees(input: ProjectCaller & { readonly projectId: string }): Promise<{ external: ExternalWorktree[]; warnings: string[] }> {
+    return hostListProjectExternalWorktrees(this, input);
   }
 
   approveProjectWorkspaceSetup(input: ProjectCaller & { readonly projectId: string; readonly repo: string; readonly command: string }): Promise<{ readonly repo: string; readonly hash: string }> {

@@ -1,6 +1,6 @@
 # Composer dictation: speech to text in the message box
 
-Status: proposed (16 Dec 2026), not built. Step d0 is a spike whose result decides the engine and the capture path on every platform; nothing after it starts before it is reported.
+Status: proposed (16 Dec 2026), not built. Step d0 is a spike whose result decides the engine and the capture path on every platform; nothing after it starts before it is reported. Spike reported: [research/2026-12-16-dictation-engine-spike.md](research/2026-12-16-dictation-engine-spike.md) (`transcribe-cpp` under Bun works on Windows x64; Windows arm64 has no prebuilt engine; Linux capture is native by default).
 
 ## Goal
 

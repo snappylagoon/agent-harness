@@ -39,6 +39,7 @@ export const SETTINGS_TABS: readonly SettingsOption[] = [
   { id: "folders", label: "Folders", about: "Folders for chats.", group: "Data", operator: true },
   { id: "files", label: "Files and embedding", about: "How files are read and how the engine searches by meaning.", group: "Data", operator: true },
   { id: "webhooks", label: "Webhooks", about: "Send the events of this engine to a URL, signed, with a history of what was delivered.", group: "Data", operator: true },
+  { id: "voice", label: "Voice", about: "Dictation in the message box: whether it can run here, the speech model on this device, the language, the microphone and the shortcut.", group: "This app", operator: false },
   { id: "experimental", label: "Experimental", about: "Options that belong to this app only, and the experimental parts the host loaded.", group: "This app", operator: false },
 ];
 

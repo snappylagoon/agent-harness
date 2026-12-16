@@ -29,7 +29,7 @@ const TABLE: ReadonlyArray<{ from: SessionState; after: readonly SessionState["p
 ];
 
 describe("session reducer", () => {
-  test.each(TABLE.flatMap(({ from, after }) => Object.entries(EVENTS).map(([name, event], index) => ({ name: `${from.phase} + ${name}`, from, event, phase: after[index] }))))("$name", ({ from, event, phase }) => {
+  test.each(TABLE.flatMap(({ from, after }) => Object.entries(EVENTS).map(([name, event], index) => ({ name: `${from.phase} + ${name}`, from, event, phase: after[index]! }))))("$name", ({ from, event, phase }) => {
     expect(reduceSession(from, event).phase).toBe(phase);
   });
 

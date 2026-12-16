@@ -33,7 +33,7 @@ export class DriverTranscriber implements LocalTranscriber {
   }
 
   async transcribe(pcm: Float32Array, language: string | null, signal?: AbortSignal): Promise<string> {
-    if (signal?.aborted === true) {
+    if (isAborted(signal)) {
       throw abortError();
     }
     let text: string;
@@ -45,7 +45,7 @@ export class DriverTranscriber implements LocalTranscriber {
         ? error
         : new SpeechError(AiErrorCode.SpeechEngineFailed, error instanceof Error ? error.message : String(error));
     }
-    if (signal?.aborted === true) {
+    if (isAborted(signal)) {
       throw abortError();
     }
     return text;
@@ -83,4 +83,9 @@ export class DriverTranscriber implements LocalTranscriber {
     });
     return loading;
   }
+}
+
+/** A function call, so the type checker does not keep the earlier narrowing of `signal.aborted` across the await. */
+function isAborted(signal: AbortSignal | undefined): boolean {
+  return signal?.aborted === true;
 }

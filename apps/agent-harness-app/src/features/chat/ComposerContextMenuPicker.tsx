@@ -10,7 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { LoadState, isLoaded } from "../../client/LoadState";
 import { SearchViewKind } from "./MentionSearchState";
 import type { SearchView } from "./MentionSearchState";
-import { groupByKind, showGroups } from "./PickerEntries";
+import { groupByKind } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
 import { RowView } from "./PickerRow";
 import { PickerSource, PickerTrigger } from "./PickerState";
@@ -158,13 +158,12 @@ function Rows({ rows, onChoose, dimmed }: { rows: readonly PickerRow[]; onChoose
       <RowView row={row} />
     </CommandItem>
   );
-  const body = showGroups(rows)
-    ? groupByKind(rows).map((group) => (
-        <CommandGroup key={group.kind} heading={group.label}>
-          {group.rows.map(item)}
-        </CommandGroup>
-      ))
-    : rows.map(item);
+  // Every section has its heading, also when the list has only one.
+  const body = groupByKind(rows).map((group) => (
+    <CommandGroup key={group.kind} heading={group.label}>
+      {group.rows.map(item)}
+    </CommandGroup>
+  ));
   return dimmed ? <div className="opacity-60">{body}</div> : <>{body}</>;
 }
 

@@ -14,7 +14,7 @@ import type { SearchEvent, SearchState } from "./MentionSearchState";
 import { MentionScope } from "./MentionSyntax";
 import { RowKind, commandRow, fileRow, filterRows, mergedRows, rowsForScope, skillRow } from "./PickerEntries";
 import type { PickerRow } from "./PickerEntries";
-import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, insertToken, isSkillShortcut, pickerKeyOf, reducePicker, settleIndex } from "./PickerState";
+import { CLOSED, ChoiceKind, PickerEventType, PickerKey, PickerKind, PickerSource, PickerTrigger, choiceOf, commandInDraft, insertToken, isSkillShortcut, pickerKeyOf, reducePicker, settleIndex, withoutToken } from "./PickerState";
 import type { KeyFacts } from "./PickerState";
 
 // The composer's `/` and `$` pickers wired to the box: the state machine (PickerState), the lists (loaded when a picker opens), the keys the box
@@ -53,8 +53,8 @@ export type UsePickerOptions = {
   readonly anchor: HTMLElement | null;
   readonly draft: string;
   readonly setDraft: (text: string) => void;
-  /** Run a command line now (the choice of a command that needs no arguments). Undefined: nothing runs here (the landing). */
-  readonly run?: (text: string) => void;
+  /** Run a command line now (the choice of a command that needs no arguments). `keepDraft`: the token was in the middle of the text, so the rest of the draft stays. Undefined: nothing runs here (the landing). */
+  readonly run?: (text: string, keepDraft: boolean) => void;
 };
 
 export type UsePicker = {
@@ -164,21 +164,36 @@ export function usePicker({ sessionId, box, anchor, draft, setDraft, run }: UseP
       if (open === null || !row.selectable) {
         return;
       }
-      const choice = choiceOf(open.trigger, row, how, run !== undefined);
+      // A command line runs only from the start of the message: a token with text before it is "in the middle".
+      const leading = open.source === PickerSource.Shortcut || draft.slice(0, open.anchor).trim() === "";
+      const caret = open.source === PickerSource.Shortcut ? open.anchor : (box.current?.selectionStart ?? draft.length);
+      const choice = choiceOf(open.trigger, row, how, run !== undefined, leading);
       dispatch({ type: PickerEventType.Chosen });
       switch (choice.kind) {
         case ChoiceKind.Insert: {
-          const caret = open.source === PickerSource.Shortcut ? open.anchor : (box.current?.selectionStart ?? draft.length);
           const next = insertToken(draft, open.anchor, caret, choice.token);
           after.current = next.caret;
           setDraft(next.text);
           box.current?.focus();
           return;
         }
-        case ChoiceKind.Run:
+        case ChoiceKind.Run: {
+          if (choice.inline) {
+            const rest = withoutToken(draft, open.anchor, caret);
+            after.current = rest.caret;
+            setDraft(rest.text);
+          }
           box.current?.focus();
-          run?.(choice.text);
+          run?.(choice.text, choice.inline);
           return;
+        }
+        case ChoiceKind.Lead: {
+          const next = commandInDraft(withoutToken(draft, open.anchor, caret).text, choice.name);
+          after.current = next.caret;
+          setDraft(next.text);
+          box.current?.focus();
+          return;
+        }
         default:
           return assertNever(choice, "picker choice");
       }

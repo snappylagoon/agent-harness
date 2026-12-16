@@ -151,6 +151,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects people rm <project> <person>` | Take a person off a project (the owner cannot be removed) |
 | `projects workspaces create <project> <name>` | Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
 | `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty |
+| `projects workspaces status <project> [name]` | The git state of the task folders: branch, head, dirty count, commits ahead and behind the base, and how fresh it is (`--refresh` reads git now) |
 | `projects workspaces rm <project> <name>` | Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
 | `marketplace ls` | The marketplaces added, their plugins, what is installed and the skill repositories imported |
 | `marketplace inspect <ref>` | What a plugin or skill repository would bring in, without bringing it in |

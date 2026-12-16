@@ -158,6 +158,7 @@ Each step is a vertical slice: code, tests, docs page and index lines. Scoped te
 **Phase 5: status stream** (needs phase 1)
 
 - wt5a. `workspaces.status` and the subscription, with watcher, focus, turn-end and own-write suppression. Test with a fake clock.
+  Built: wt5a (status method, watcher, focus, turn end, own-write suppression, demo host, app focus refresh).
 
 **Phase 6: app UI** (needs phases 1 and 5)
 

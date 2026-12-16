@@ -120,7 +120,10 @@ A task folder is `<project>/workspaces/<name>/`. It holds one git worktree per g
 |---|---|
 | `create(caller, projectId, { name, repos?, branch?, base?, includeFolders?, hooks?, setup? })` | the folder, a worktree per chosen git repo (default all) and a link per folder repo; answers the mode of each repo (`worktree`, `linked`, `marker`, `skipped`) |
 | `list(caller, projectId)` | the folders found on disk, each with its repos, the branch to path map of each repo, the dirty and unmerged flags, the live sessions bound to it and its `phase` (see "Lifecycle") |
+| `status(caller, projectId, { name?, refresh? })` | the git state of each repo of the folders: branch, head, dirty count, ahead and behind the base, and the folder's `phase` and `freshness` (see "Status stream") |
 | `remove(caller, projectId, name, { force? })` | removes the worktrees, the links and the empty folder |
+
+**Status stream.** The host keeps one status snapshot per task folder: for each git repo the branch, the head id, the dirty count (entries of `git status`, untracked files too), and `ahead` and `behind` against the base recorded in `branch.<b>.base` when the worktree was made. `ahead` and `behind` are local: they compare with the base branch in the same repo and never ask a remote (a remote count is not built). A null is not known (detached HEAD, no base). `freshness` is `live` when git was just read and `cached` when git was busy (`index.lock`) and the last value is shown. The host watches the git directory of each repo, not `HEAD` alone, because git writes `HEAD.lock` and renames it. A burst of changes is joined by a 100 ms debounce. Other triggers: the window gets focus (the app sends `refresh: true` after 250 ms of quiet), a turn ends in a session bound to the folder, and the folder's own writes (create, remove). An own write mutes the watcher for 500 ms and then makes exactly one refresh. When a snapshot differs from the last one, the host publishes `task_folder.changed` (`TaskFolderChanged`, which says only that the folder changed). The app refetches through its one bus invalidation. A refresh that finds no change publishes nothing.
 
 **Lifecycle.** The phase of a task folder is `TaskFolderPhase` (`creating`, `ready`, `rolling_back`, `removing`, `missing`). One pure reducer, `reduceTaskFolder` in `packages/sessions/src/services/TaskFolderState.ts`, moves it. The service feeds it events while a locked task runs.
 
@@ -186,6 +189,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.people.remove` | `DELETE /projects/{project_id}/people/{person}` | write | `project_owner_required` |
 | `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid`, `path_too_long` |
 | `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
+| `projects.workspaces.status` | `GET /projects/{project_id}/workspaces/status` | read | `project_not_found`, `workspace_name_invalid`, `worktree_not_found` |
 | `projects.workspaces.remove` | `DELETE /projects/{project_id}/workspaces/{name}` | write | `workspace_name_invalid`, `worktree_not_found`, `worktree_dirty`, `worktree_unmerged`, `worktree_in_use` |
 
 `projects.update` takes `expected_updated_at` (another write since then is `project_conflict`) and `kind` (null removes a pin). `projects.repos.add` takes exactly one of `path` and `url`, and an optional `name`. The app's project Add folder form offers the folders other projects share (`projects.folders.shared`) as a picker that fills the path. `projects.people.add` takes `person` and an optional `role`. The error `project_slug_taken` and the hook refusal `worktree_hook_refused` are also in the wire error list. A host with no project store answers 501. `sessions.create` (`project`, `workspace`) and `sessions.project.get` belong to the sessions methods (see "Binding to sessions").
@@ -216,6 +220,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects people rm <project> <person>` | take a person off |
 | `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--setup <cmd>]` | make a task folder |
 | `projects workspaces ls <project>` | the task folders, with their repos and dirty flags |
+| `projects workspaces status <project> [name] [--refresh]` | the git state of the task folders: branch, head, dirty count, ahead and behind the base |
 | `projects workspaces rm <project> <name> [--force]` | remove a task folder |
 
 ## App and demo

@@ -172,7 +172,7 @@ A session does not hold an agent id. The **binding** is a row of the table `sess
 
 | Method | Does |
 |---|---|
-| `sessions.agent.get` | the active primary binding, or `null` |
+| `sessions.agent.get` | the active primary binding, else the active delegate binding (a sub-agent's session), or `null` |
 | `sessions.agent.bind` (`agent`) | ends the active row and inserts the new one, in one unit of work; takes effect from the **next turn** |
 | `sessions.agent.unbind` | ends the active row; the session runs as the host's agent again |
 | `sessions.agent.history` | every row, newest first; a replaced binding stays |

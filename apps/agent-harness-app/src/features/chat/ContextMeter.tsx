@@ -10,6 +10,7 @@ import { useClient } from "../../client/ClientProvider";
 import { keys } from "../../client/Query";
 import { formatTokens, formatUsd, formatUsdShort } from "../../lib/Format";
 import { contextMeter } from "./Adapter";
+import { CHIP_HIDDEN } from "./ComposerCompact";
 import { RING_CIRCUMFERENCE, RING_RADIUS, RING_SIZE, RING_STROKE, ringColor, ringDashOffset, ringFraction, ringWarnT } from "./ContextRing";
 import type { ContextMeasure, ContextTone } from "./Adapter";
 
@@ -168,7 +169,7 @@ export function ContextMeter({ sessionId, timelineId, window, open, onOpenChange
   return (
     <HoverCard {...(open === undefined ? {} : { open })} {...(onOpenChange === undefined ? {} : { onOpenChange: (next: boolean) => onOpenChange(next) })}>
       <HoverCardTrigger
-        render={<button type="button" data-tone={meter.tone} aria-label={label} className="flex items-center rounded-full p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50" />}
+        render={<button type="button" data-tone={meter.tone} aria-label={label} className={`flex items-center rounded-full p-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 ${CHIP_HIDDEN.meter}`} />}
       >
         <svg data-slot="context-ring" width={RING_SIZE} height={RING_SIZE} viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`} aria-hidden="true" focusable="false">
           <circle cx={center} cy={center} r={RING_RADIUS} fill="none" strokeWidth={RING_STROKE} className="stroke-muted-foreground/25" />

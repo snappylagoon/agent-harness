@@ -38,13 +38,23 @@ export function permissionTests(): void {
   });
 
   describe("the permission selector", () => {
-    test("lists exactly three choices, a session starts with Always ask, and the trigger shows the mode name", async () => {
+    test("lists exactly three choices, a session starts with Always ask, and the trigger is the icon alone, named by the mode", async () => {
       const ui = await chat(false);
       expect(shownChoice(ui.form)).toBe(ASK!.label);
-      expect(trigger(ui.form).textContent).toBe(ASK!.label);
+      expect(trigger(ui.form).textContent).toBe("");
+      expect(trigger(ui.form).querySelector("svg")).not.toBeNull();
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));
       expect(within(menu).getAllByRole("menuitemradio").map((item) => item.textContent)).toEqual(PERMISSION_MODES.map((mode) => mode.label));
+    });
+
+    test("hovering the trigger shows a tooltip with the current mode's label", async () => {
+      const ui = await chat(false);
+      await pick(ui.form, labelOf(PermissionChoice.FullAccess));
+      await waitFor(() => expect(shownChoice(ui.form)).toBe(labelOf(PermissionChoice.FullAccess)));
+      fireEvent.pointerEnter(trigger(ui.form), { pointerType: "mouse" });
+      fireEvent.mouseEnter(trigger(ui.form));
+      await waitFor(() => expect(document.body.querySelector("[data-slot=tooltip-content]")?.textContent).toBe(labelOf(PermissionChoice.FullAccess)));
     });
 
     test.each(PERMISSION_MODES.map((mode) => [mode.label, mode.tooltip]))("the item %s shows its tooltip on hover or focus and names it as its description", async (label, tooltip) => {
@@ -65,7 +75,7 @@ export function permissionTests(): void {
         await pick(ui.form, label);
         await waitFor(() => expect(shownChoice(ui.form)).toBe(label));
       }
-      expect(trigger(ui.form).textContent).toBe(label);
+      expect(trigger(ui.form).textContent).toBe("");
       expect(trigger(ui.form).querySelector("svg")).not.toBeNull();
       fireEvent.click(trigger(ui.form));
       const menu = await waitFor(() => body().getByRole("menu"));

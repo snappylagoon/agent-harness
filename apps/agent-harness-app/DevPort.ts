@@ -22,7 +22,7 @@ export function tauriDevOverlay(port: number): { build: { devUrl: string }; app:
     build: { devUrl: `http://${origin}` },
     app: {
       security: {
-        devCsp: `default-src 'self'; script-src 'self' 'unsafe-inline' agh-ui: http://agh-ui.localhost; style-src 'self' 'unsafe-inline' agh-ui: http://agh-ui.localhost; img-src 'self' data: blob:; frame-src http://127.0.0.1:* http://localhost:*; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:* http://${origin} ws://${origin}`,
+        devCsp: `default-src 'self'; script-src 'self' 'unsafe-inline' agh-ui: http://agh-ui.localhost; style-src 'self' 'unsafe-inline' agh-ui: http://agh-ui.localhost; img-src 'self' data: blob:; frame-src http://127.0.0.1:* http://localhost:* blob:; connect-src 'self' ipc: http://ipc.localhost http://127.0.0.1:* ws://127.0.0.1:* http://${origin} ws://${origin}`,
       },
     },
   };

@@ -23,10 +23,12 @@ function directives(policy: string): Map<string, string> {
 const release = directives(conf.app.security.csp);
 const ORIGINS = `${UI_SCHEME}: ${UI_ORIGIN_WINDOWS}`;
 
-const FRAME_SRC = "http://127.0.0.1:* http://localhost:*";
+const LOOPBACK = "http://127.0.0.1:* http://localhost:*";
+// `blob:` lets the attachment viewer show a PDF from an object URL the page made itself (features/attachments/AttachmentViewer.tsx); script-src stays closed to blob:, so no page can run from one.
+const FRAME_SRC = `${LOOPBACK} blob:`;
 
 describe("the release CSP", () => {
-  test("frame-src is the two loopback hosts over http and nothing else (the Browser pane, docs/specs/DOCK_WORKSPACE_PLAN.md section 7)", () => {
+  test("frame-src is the two loopback hosts over http plus blob: and nothing else (the Browser pane, docs/specs/DOCK_WORKSPACE_PLAN.md section 7; the attachment PDF viewer)", () => {
     expect(release.get("frame-src")).toBe(FRAME_SRC);
   });
 
@@ -53,15 +55,15 @@ describe("the release CSP", () => {
     for (const [name, value] of release) expect(`${name}: ${value}`).not.toContain(source);
   });
 
-  test.each([["release",release],["dev",directives(conf.app.security.devCsp)]] as const)("%s confines blob URLs to images",(_name,policy)=>{
-    expect([...policy].filter(([,value])=>value.split(" ").includes("blob:")).map(([name])=>name)).toEqual(["img-src"]);
+  test.each([["release",release],["dev",directives(conf.app.security.devCsp)]] as const)("%s confines blob URLs to images and frames",(_name,policy)=>{
+    expect([...policy].filter(([,value])=>value.split(" ").includes("blob:")).map(([name])=>name).sort()).toEqual(["frame-src", "img-src"]);
   });
 
   test("the only wildcards are the loopback ports of connect-src and frame-src", () => {
     const wild = [...release].filter(([, value]) => value.includes("*")).map(([name]) => name);
     expect(wild.sort()).toEqual(["connect-src", "frame-src"]);
     expect(release.get("connect-src")?.split(" ").filter((s) => s.includes("*"))).toEqual(["http://127.0.0.1:*", "ws://127.0.0.1:*"]);
-    expect(release.get("frame-src")?.split(" ").filter((s) => s.includes("*"))).toEqual(FRAME_SRC.split(" "));
+    expect(release.get("frame-src")?.split(" ").filter((s) => s.includes("*"))).toEqual(LOOPBACK.split(" "));
   });
 });
 
@@ -72,10 +74,10 @@ describe("the dev CSP", () => {
     expect(dev.get("style-src")).toContain(ORIGINS);
   });
 
-  test("frame-src is the same two loopback hosts, with no other scheme or host", () => {
+  test("frame-src is the same two loopback hosts plus blob:, with no other scheme or host", () => {
     const dev = directives(conf.app.security.devCsp);
     expect(dev.get("frame-src")).toBe(FRAME_SRC);
-    for (const source of [...FRAME_SRC.split(" ")]) expect(source).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\*$/);
+    for (const source of LOOPBACK.split(" ")) expect(source).toMatch(/^http:\/\/(127\.0\.0\.1|localhost):\*$/);
   });
 });
 

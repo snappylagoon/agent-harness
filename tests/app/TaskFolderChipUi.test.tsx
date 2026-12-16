@@ -100,10 +100,10 @@ describe("the task folder chip", () => {
     expect(create.mock.calls[0]![0]).toMatchObject({ project: projectId, workspace: "fix-1" });
   }, 20000);
 
-  test("the label carries the Secondary compact class and the full text is in the accessible name", async () => {
+  test("the label carries the Tertiary compact class and the full text is in the accessible name", async () => {
     const { view } = await open((id) => `#/projects/${id}/new`);
     const chip = await waitChip(view.container);
-    expect(chip.querySelector("span")!.className).toContain(LABEL_HIDDEN[LabelTier.Secondary]);
+    expect(chip.querySelector("span")!.className).toContain(LABEL_HIDDEN[LabelTier.Tertiary]);
     expect(chip.getAttribute("aria-label")).toContain("Shop project root");
   });
 

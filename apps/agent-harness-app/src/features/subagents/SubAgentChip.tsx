@@ -3,9 +3,11 @@ import { Suspense, lazy, useEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { DelegateState, assertNever } from "@agent-harness/client-sdk";
+import { WORD_SR_ONLY } from "../chat/ComposerCompact";
+import { Tip } from "../sidebar/Tip";
 import { closeSubAgentMenu, openSubAgentMenu, useSubAgentMenuOpen } from "./OpenStore";
 import { MarkIcon } from "./StateBadge";
-import { Mark, countLabel, labelOf, markOf } from "./States";
+import { Mark, countLabel, labelOf, markOf, subAgentNoun } from "./States";
 import type { AgentView } from "./States";
 import { useSubAgents } from "./useSubAgents";
 
@@ -46,14 +48,19 @@ export function SubAgentChip({ sessionId }: { sessionId: string }) {
   if (found.state === null) {
     return null;
   }
+  // the word goes first when the column narrows (the count and the mark stay): it stays in the accessible name, and the tip says the whole text
+  const name = `${countLabel(count)}, ${labelOf(found.state)}`;
   return (
     <Popover open={open} onOpenChange={(next) => { navigated.current = false; if (next) openSubAgentMenu(); else closeSubAgentMenu(); }}>
-      <PopoverTrigger
-        render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state.state} className={toneOf(found.state)} />}>
-        <MarkIcon mark={markOf(found.state)} />
-        {countLabel(count)}
-        <span className="sr-only">{`, ${labelOf(found.state)}`}</span>
-      </PopoverTrigger>
+      <Tip label={name}>
+        <PopoverTrigger
+          render={<Button type="button" variant="ghost" size="xs" data-slot="sub-agent-chip" data-state={found.state.state} className={toneOf(found.state)} />}>
+          <MarkIcon mark={markOf(found.state)} />
+          <span>{count}</span>
+          <span className={WORD_SR_ONLY}>{` ${subAgentNoun(count)}`}</span>
+          <span className="sr-only">{`, ${labelOf(found.state)}`}</span>
+        </PopoverTrigger>
+      </Tip>
       <PopoverContent align="start" side="top" className="w-[28rem] max-w-[calc(100vw-2rem)]" aria-label="Sub-agents" finalFocus={() => !navigated.current}>
         <Suspense fallback={null}>
           <SubAgentMenu sessionId={sessionId} found={found} onNavigate={() => { navigated.current = true; closeSubAgentMenu(); }} />

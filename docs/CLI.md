@@ -244,9 +244,10 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `notifications list` | The inbox: unseen notifications of the sessions you can view (--all adds the seen ones), newest first, with the unseen count |
 | `notifications seen [id...]` | Mark notifications seen: the ids given, or --all (every window clears its badge) |
 | `notifications dismiss <id...>` | Dismiss notifications: they leave the inbox |
-| `speech status` (see [DICTATION.md](DICTATION.md)) | Whether this device can run the local engine (platform, engine, why not), the pinned local model with its size, licence and source, where the download stands, and where the audio of a model goes (`--model <address>`, default local:whisper-tiny) |
-| `speech download` | Download the pinned local speech model (needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state |
-| `speech download-cancel` | Cancel a running model download (the partial file is removed) |
+| `speech status` (see [DICTATION.md](DICTATION.md)) | Whether this device has the local engine (platform, engine, why not), the backend it runs on, the table of local models (quality, size, languages, download state, licence), and where the audio of a model goes (`--model <address>`, default local:whisper-tiny) |
+| `speech download [<model-id>]` | Download a local speech model (default whisper-tiny; needs --consent: it is fetched from the source `speech status` shows); a repeat answers the current state |
+| `speech download-cancel [<model-id>]` | Cancel a running model download (the partial file is removed) |
+| `speech remove <model-id>` | Delete a downloaded local speech model (a running download of it is cancelled instead) |
 | `speech consent <address>` | Agree to send dictation audio to a remote transcription model (--revoke withdraws it); a local address always answers granted |
 | `notifications settings` | Show the preferences per kind and channel; --set <kind>.<channel>=on\|off (repeatable) changes them |
 | `webhooks ls` | The webhook subscriptions (id, url, patterns, state). Needs the scope webhooks:read |

@@ -142,7 +142,7 @@ Title and one-line description of every golden id, from [tests/golden/support/Ti
 | G50 | Sidecar binary smoke | The compiled sidecar starts clean and answers its health check. |
 | G51 | Desktop clean start | The desktop app starts and its sidecar logs no errors. |
 | G60a | Projects session on two repos | A session in a two-repo project reads both repos and is told them once. |
-| G60b | Task folder work | Work lands in the task worktree on its branch; unsafe removal is refused. |
+| G60b | Workspace work | Work lands in the task worktree on its branch; unsafe removal is refused. |
 | G60c | Projects through the sidecar | CLI and REST make the same project; scope and roles are enforced. |
 | G61 | Environment and git notes | The model names the branch and the shell from the turn notes alone. |
 | G62 | Orchestrator issue flow | The orchestrator files an issue, delegates, the chat goes on, the result arrives. |
@@ -177,7 +177,7 @@ Live tier, lane parallel, in `tests/golden/projects` (G63 is in `ReadOnlyAgents.
 | Id | What it proves | Cost |
 |---|---|---|
 | G60a | a session bound to a two-repo project is told the project once (repos, branch, forge), reads both repos by absolute path with `bash`, and the second turn does not repeat the note | about 1 min, cents |
-| G60b | in a task folder the model's write lands in the worktree on the task branch and the linked checkout stays clean at the same HEAD; a path outside the folder is `outside_root`; `projects.workspaces.remove` refuses while a session is in the folder (`worktree_in_use`) and while it is dirty (`worktree_dirty`), then succeeds | about 2 min, cents |
+| G60b | in a workspace the model's write lands in the worktree on the task branch and the linked checkout stays clean at the same HEAD; a path outside the folder is `outside_root`; `projects.workspaces.remove` refuses while a session is in the folder (`worktree_in_use`) and while it is dirty (`worktree_dirty`), then succeeds | about 2 min, cents |
 | G60c | `agha projects create --json` and `POST /api/v1/harness/projects` on an isolated real sidecar give the same kind and repos; a token without `projects:read` gets `forbidden_scope`; a person added with `projects.people.add` opens the project and a viewer cannot write (`project_forbidden`); no model call | under 1 min, free |
 | G61 | a session on a project of one repo on a fresh branch, with the default settings, is told the environment and git notes once; the model names the branch and the shell from the notes alone with no tool call, and the second turn does not repeat either note | about 1 min, cents |
 | G62 | a project chat bound to the orchestrator is asked for one explorer job: it files an issue (`issue_create`), delegates with its number as `issue`, the delegate tool returns a handle at once and the turn ends, then the child's result moves the issue to `in_review` with a comment; a delegation with no issue is blocked by `builtin:issue_before_delegation` with the `issue_create` reason (decision check, no model) | about 3 min, cents |

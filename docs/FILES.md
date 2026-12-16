@@ -228,7 +228,7 @@ The read-only file viewer reads one file of a folder the explorer lists (`files.
 
 | | |
 |---|---|
-| Input | `session_id` and/or `project_id` (at least one; both: the session's task folder decides the roots), an absolute `path`, optional `max_bytes` |
+| Input | `session_id` and/or `project_id` (at least one; both: the session's workspace decides the roots), an absolute `path`, optional `max_bytes` |
 | Result | `{ path, content, size, mtime_ms, truncated, encoding, bom, line_ending }` |
 | Cap | `max_bytes` defaults to 1 MiB (`FILE_VIEW_DEFAULT_BYTES`); a larger value is clamped to 2 MiB (`FILE_VIEW_MAX_BYTES`); both live in `packages/protocol/src/FileView.ts` (re-exported by core) |
 | Over the cap | `file_too_large` (413) with `size` and `maxBytes`, never content, so `truncated` is always false |
@@ -249,7 +249,7 @@ The composer's `@` mention searches the granted folders by name. The method is `
 |---|---|
 | Input | `session_id` and/or `project_id` (at least one), `query`, optional `kind` (`file` or `folder`) and `limit` |
 | Result | `{ items: [{ name, path, dir, kind, root }], truncated }` |
-| Roots | those of `files.tree`: a session's workspace and shared folders; a project's folder, then its repos; with both ids and the session in a task folder of the project, the worktrees of that task folder (docs/PROJECTS.md, "Explorer roots"). A root inside an earlier one is walked once. No root is an empty list |
+| Roots | those of `files.tree`: a session's workspace and shared folders; a project's folder, then its repos; with both ids and the session in a workspace of the project, the worktrees of that workspace (docs/PROJECTS.md, "Explorer roots"). A root inside an earlier one is walked once. No root is an empty list |
 | Skipped | the folders `list_files` skips; a link is neither listed nor followed; each folder is proved inside its real root |
 | Ranking | without case: name starts with the query, then name contains it, then path contains it; shorter paths first. An empty query lists the shallowest entries |
 | Limit | `limit` defaults to 30 and is clamped to 100 |

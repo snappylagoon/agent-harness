@@ -77,7 +77,7 @@ import { queueTiming, useQueue } from "./useQueue";
 
 // The dialogs a command can raise load when one does.
 const RunConfirm = lazy(() => import("./RunDialogs").then((module) => ({ default: module.RunConfirm })));
-// The CodeMirror message box (the `composerCodemirror` flag) loads when it is on; the textarea stays the default.
+// The CodeMirror message box (the `composerCodemirror` flag) loads when it is on (the default); off keeps the textarea.
 const ComposerCodeMirror = lazy(() => import("./ComposerCodeMirror"));
 const HelpDialog = lazy(() => import("./RunDialogs").then((module) => ({ default: module.HelpDialog })));
 

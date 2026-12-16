@@ -24,7 +24,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Sessions (`sessions`) | `session_search`, `session_read` |
 | Memory (`memory`) | `memory_search`, `memory_read` |
 | Issues (`issues`) | `issue_create`, `issue_update`, `issue_list`, `issue_comment` |
-| Models (`models`) | `model_catalogue`, `model_edit`, `model_test` |
+| Models (`models`) | `model_catalogue`, `model_edit` |
 | Prompts (`prompts`) | `prompt_get`, `prompt_edit` |
 | UI plugins (`ui-plugins`) | `ui_plugin_*` (scaffold, docs, validate, install, list, disable, restore, preview) |
 | MCP setup (`mcp-setup`) | `mcp_install` |

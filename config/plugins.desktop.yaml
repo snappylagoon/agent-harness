@@ -16,7 +16,7 @@ plugins:
   - id: models
     module: "@agent-harness/plugin-models/Catalogue"
     options: { watch: true }
-  # the agent's tools for the catalogue: model_catalogue (read), model_edit and model_test (each asks every call; model_test never calls a model)
+  # the agent's tools for the catalogue: model_catalogue (read) and model_edit (op edit or test; asks every call; op test never calls a model)
   - id: models-tools
     module: "@agent-harness/plugin-models/Tools"
   - id: deepseek

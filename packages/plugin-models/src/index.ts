@@ -9,4 +9,4 @@ export { applyOps, CatalogueError, flatRows, looksLikeKey, readRows } from "./Ca
 export type { CatalogueFilter, CatalogueKind, CatalogueOp, CatalogueRow, CatalogueRows } from "./CatalogueEdit";
 export { testConnection } from "./ConnectionTest";
 export type { ConnectionCheck, ConnectionDeps, ConnectionTestResult } from "./ConnectionTest";
-export { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL, MODEL_TEST_TOOL } from "./Tools";
+export { MODEL_CATALOGUE_TOOL, MODEL_EDIT_TOOL } from "./Tools";

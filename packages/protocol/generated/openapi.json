@@ -110,6 +110,9 @@
       "name": "terminals"
     },
     {
+      "name": "speech"
+    },
+    {
       "name": "projects"
     },
     {
@@ -36917,7 +36920,7 @@
                               "items": {
                                 "type": "string"
                               },
-                              "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
+                              "description": "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones"
                             },
                             "input_schema": {
                               "type": "object",
@@ -37143,7 +37146,7 @@
                                 "items": {
                                   "type": "string"
                                 },
-                                "description": "The ids of the tool groups it belongs to: the derived ones (plugin:<id>, mcp:<server>, access:read or access:write) and the custom ones"
+                                "description": "The ids of the tool groups it belongs to: the derived ones (topic:<what it is for>, or mcp:<server> for a tool of an MCP server) and the custom ones"
                               }
                             },
                             "required": [
@@ -45834,7 +45837,7 @@
     "/api/v1/harness/tool-groups": {
       "get": {
         "operationId": "tool_groups_list",
-        "summary": "The tool groups, derived (a plugin, an MCP server, read, write) and custom, each resolved against the tools mounted now",
+        "summary": "The tool groups, derived (by what a tool is for, and one per MCP server) and custom, each resolved against the tools mounted now",
         "tags": [
           "tool_groups"
         ],
@@ -45880,7 +45883,7 @@
                             "properties": {
                               "id": {
                                 "type": "string",
-                                "description": "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`"
+                                "description": "A custom group's id is a slug of its name; a derived one starts with `topic:` or `mcp:`"
                               },
                               "name": {
                                 "type": "string"
@@ -46107,7 +46110,7 @@
                           "properties": {
                             "id": {
                               "type": "string",
-                              "description": "A custom group's id is a slug of its name; a derived one starts with `plugin:`, `mcp:` or `access:`"
+                              "description": "A custom group's id is a slug of its name; a derived one starts with `topic:` or `mcp:`"
                             },
                             "name": {
                               "type": "string"
@@ -49549,6 +49552,936 @@
             },
             "x-error-codes": [
               "terminals_not_configured"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/speech": {
+      "get": {
+        "operationId": "speech_status",
+        "summary": "Whether the host can dictate (platform, architecture, reason), the engine, the pinned model with its licence and source, and where the model stands",
+        "tags": [
+          "speech"
+        ],
+        "x-method": "speech.status",
+        "x-transport": "rest+ws",
+        "x-scope": "speech:read",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "availability": {
+                          "type": "object",
+                          "properties": {
+                            "available": {
+                              "type": "boolean"
+                            },
+                            "reason": {
+                              "description": "Why not, when `available` is false (for example no engine for this platform and architecture); null when available",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            },
+                            "platform": {
+                              "type": "string",
+                              "description": "The host's platform: win32, darwin or linux"
+                            },
+                            "arch": {
+                              "type": "string",
+                              "description": "The host's architecture: x64 or arm64"
+                            }
+                          },
+                          "required": [
+                            "available",
+                            "reason",
+                            "platform",
+                            "arch"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "engine": {
+                          "type": "string",
+                          "description": "The engine's name"
+                        },
+                        "model": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "name": {
+                              "type": "string"
+                            },
+                            "size_bytes": {
+                              "type": "integer",
+                              "minimum": 0
+                            },
+                            "sha256": {
+                              "type": "string",
+                              "description": "The checksum the download is verified against"
+                            },
+                            "revision": {
+                              "type": "string",
+                              "description": "The pinned revision of the source"
+                            },
+                            "licence": {
+                              "type": "string"
+                            },
+                            "source_url": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "name",
+                            "size_bytes",
+                            "sha256",
+                            "revision",
+                            "licence",
+                            "source_url"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "model_state": {
+                          "type": "object",
+                          "properties": {
+                            "state": {
+                              "type": "string",
+                              "enum": [
+                                "not_downloaded",
+                                "downloading",
+                                "ready",
+                                "failed"
+                              ]
+                            },
+                            "percent": {
+                              "anyOf": [
+                                {
+                                  "type": "number",
+                                  "minimum": 0,
+                                  "maximum": 100
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ],
+                              "description": "The download progress while `state` is downloading, else null"
+                            },
+                            "error": {
+                              "description": "The error code of a failed download, else null",
+                              "type": [
+                                "string",
+                                "null"
+                              ]
+                            }
+                          },
+                          "required": [
+                            "state",
+                            "percent",
+                            "error"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "availability",
+                        "engine",
+                        "model",
+                        "model_state"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/speech/download": {
+      "post": {
+        "operationId": "speech_download",
+        "summary": "Download the pinned speech model, only with the person's consent (`consent: true`); a repeat while downloading or ready answers the current state",
+        "tags": [
+          "speech"
+        ],
+        "x-method": "speech.download",
+        "x-transport": "rest+ws",
+        "x-scope": "speech:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "consent": {
+                    "type": "boolean",
+                    "const": true,
+                    "description": "The person agreed to the download (size, licence and source shown)"
+                  },
+                  "model_id": {
+                    "description": "A model id from `speech.status`; default the pinned one",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "consent"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "not_downloaded",
+                            "downloading",
+                            "ready",
+                            "failed"
+                          ]
+                        },
+                        "percent": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The download progress while `state` is downloading, else null"
+                        },
+                        "error": {
+                          "description": "The error code of a failed download, else null",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "percent",
+                        "error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, speech_consent_required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "speech_consent_required"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "502": {
+            "description": "Error: speech_download_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_download_failed"
+            ]
+          },
+          "503": {
+            "description": "Error: speech_not_available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_not_available"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/speech/download/cancel": {
+      "post": {
+        "operationId": "speech_download_cancel",
+        "summary": "Cancel a running model download; the partial file is removed",
+        "tags": [
+          "speech"
+        ],
+        "x-method": "speech.download_cancel",
+        "x-transport": "rest+ws",
+        "x-scope": "speech:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {},
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "state": {
+                          "type": "string",
+                          "enum": [
+                            "not_downloaded",
+                            "downloading",
+                            "ready",
+                            "failed"
+                          ]
+                        },
+                        "percent": {
+                          "anyOf": [
+                            {
+                              "type": "number",
+                              "minimum": 0,
+                              "maximum": 100
+                            },
+                            {
+                              "type": "null"
+                            }
+                          ],
+                          "description": "The download progress while `state` is downloading, else null"
+                        },
+                        "error": {
+                          "description": "The error code of a failed download, else null",
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "state",
+                        "percent",
+                        "error"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "503": {
+            "description": "Error: speech_not_available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_not_available"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/speech/sessions": {
+      "post": {
+        "operationId": "speech_start",
+        "summary": "Open the dictation session (one at a time); refused unless the model is ready. Follow it with `speech.follow`, feed it with `speech.audio`",
+        "tags": [
+          "speech"
+        ],
+        "x-method": "speech.start",
+        "x-transport": "rest+ws",
+        "x-scope": "speech:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": false,
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "language": {
+                    "description": "A language code (for example en); default the engine's own detection",
+                    "type": "string"
+                  },
+                  "run": {
+                    "default": 0,
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The client's run counter, echoed on every event of the session"
+                  }
+                },
+                "required": [],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "session_id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "run": {
+                          "type": "integer",
+                          "minimum": 0,
+                          "description": "The client's run counter, echoed on every event of the session"
+                        }
+                      },
+                      "required": [
+                        "session_id",
+                        "run"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "409": {
+            "description": "Error: speech_session_busy",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_session_busy"
+            ]
+          },
+          "422": {
+            "description": "Error: invalid_input, speech_model_missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_input",
+              "speech_model_missing"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "502": {
+            "description": "Error: speech_engine_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_engine_failed"
+            ]
+          },
+          "503": {
+            "description": "Error: speech_not_available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_not_available"
+            ]
+          }
+        }
+      }
+    },
+    "/api/v1/harness/speech/sessions/{session_id}/stop": {
+      "post": {
+        "operationId": "speech_stop",
+        "summary": "End the session: the last phrase is flushed and `final` follows; with `cancel` the audio is discarded and nothing is transcribed",
+        "tags": [
+          "speech"
+        ],
+        "x-method": "speech.stop",
+        "x-transport": "rest+ws",
+        "x-scope": "speech:write",
+        "x-host": "NEW",
+        "x-host-status": "NEW",
+        "x-idempotent": true,
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The dictation session's id (from `speech.start`)"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/ProtocolVersionHeader"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "run": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "description": "The client's run counter, echoed on every event of the session"
+                  },
+                  "cancel": {
+                    "description": "Discard what was not transcribed yet",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "run"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "stopped": {
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "stopped"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Error: invalid_params",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "invalid_params"
+            ]
+          },
+          "401": {
+            "description": "Error: unauthenticated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "unauthenticated"
+            ]
+          },
+          "403": {
+            "description": "Error: forbidden_scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "forbidden_scope"
+            ]
+          },
+          "404": {
+            "description": "Error: speech_session_not_found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_session_not_found"
+            ]
+          },
+          "500": {
+            "description": "Error: internal_error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "internal_error"
+            ]
+          },
+          "502": {
+            "description": "Error: speech_engine_failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "x-error-codes": [
+              "speech_engine_failed"
             ]
           }
         }
@@ -56693,6 +57626,13 @@
           "settings_version_not_found",
           "shutting_down",
           "skill_not_found",
+          "speech_consent_required",
+          "speech_download_failed",
+          "speech_engine_failed",
+          "speech_model_missing",
+          "speech_not_available",
+          "speech_session_busy",
+          "speech_session_not_found",
           "state_not_settable",
           "tenant_required",
           "terminal_cwd_invalid",

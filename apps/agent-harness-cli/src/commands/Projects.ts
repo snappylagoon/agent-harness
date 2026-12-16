@@ -26,15 +26,15 @@ const reposTable = (repos: readonly RepoRow[]): string => {
   return [table, ...notes].join("\n");
 };
 
-type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean };
+type WorkspaceRepoRow = { name: string; kind: string; path: string; branch: string | null; mode?: string; dirty?: boolean; setup?: { state: string } };
 type WorkspaceRow = { name: string; phase?: string; repos: readonly WorkspaceRepoRow[] };
 
-// One row per repo of each task folder; `mode` is what create did, `dirty` what list found (each shown where the result has it).
+// One row per repo of each task folder; `mode` and `setup` are what create did, `dirty` what list found (each shown where the result has it).
 const workspacesTable = (workspaces: readonly WorkspaceRow[]): string =>
   orNone(
     renderTable(
-      ["workspace", "phase", "repo", "kind", "branch", "mode", "path", "dirty"],
-      workspaces.flatMap((w) => w.repos.map((r) => [w.name, w.phase ?? "-", r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
+      ["workspace", "phase", "repo", "kind", "branch", "mode", "setup", "path", "dirty"],
+      workspaces.flatMap((w) => w.repos.map((r) => [w.name, w.phase ?? "-", r.name, r.kind, r.branch ?? "-", r.mode ?? "-", r.setup?.state ?? "-", r.path, r.dirty === undefined ? "-" : r.dirty ? "yes" : "no"])),
     ),
     workspaces.length,
     "task folders",
@@ -335,7 +335,7 @@ const workspacesCreate: Command = {
     flag("parent", "string", "What made this folder, <kind>:<id> (task_folder or session); writes a lineage row", { value: "<kind:id>" }),
     flag("origin", "string", `How the folder came to be, for the lineage row (${LINEAGE_ORIGINS.join(", ")}; default ${LineageOrigin.Cli} with --parent)`, { value: "<origin>" }),
     flag("share", "list", "A gitignored folder of each repo to link into every new worktree (repeatable)", { value: "<dir>" }),
-    flag("setup", "string", "A setup command to run in each new worktree (it needs approval; refused when none can be given)", { value: "<command>" }),
+    flag("setup", "string", "A setup command for each new worktree; the backend never runs it, each repo reports its state (none, approved, needs_approval, refused); approve it with `projects workspaces setup approve`", { value: "<command>" }),
   ],
   examples: ["agha projects workspaces create shop fix-login --repo api --branch fix/login"],
   async run(ctx) {
@@ -360,6 +360,21 @@ const workspacesCreate: Command = {
       ...(shared.length === 0 ? {} : { sharedDirectories: shared }),
     });
     ctx.print(made, () => workspacesTable([made]));
+  },
+};
+
+const workspacesSetupApprove: Command = {
+  path: ["projects", "workspaces", "setup", "approve"],
+  summary: "Approve a setup command for one repo of a project: its hash is stored, and a create with the same text reports it approved",
+  usage: "<project> <repo> <command...>",
+  min: 3,
+  max: Infinity,
+  client: true,
+  flags: [],
+  examples: ["agha projects workspaces setup approve shop api bun install"],
+  async run(ctx) {
+    const approved = await ctx.client.projects.workspaces.setupApprove({ projectId: ctx.args[0]!, repo: ctx.args[1]!, command: ctx.args.slice(2).join(" ") });
+    ctx.print(approved, () => renderTable(["repo", "hash"], [[approved.repo, approved.hash]]));
   },
 };
 
@@ -451,4 +466,4 @@ const workspacesRm: Command = {
   },
 };
 
-export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesRecreate, workspacesLs, workspacesLineage, workspacesStatus, workspacesRm];
+export const PROJECT_COMMANDS: readonly Command[] = [projectsCreate, projectsAdd, projectsLs, projectsShow, projectsUpdate, projectsRm, reposLs, foldersShared, reposAdd, reposRm, reposRedetect, peopleLs, peopleAdd, peopleRm, workspacesCreate, workspacesSetupApprove, workspacesRecreate, workspacesLs, workspacesLineage, workspacesStatus, workspacesRm];

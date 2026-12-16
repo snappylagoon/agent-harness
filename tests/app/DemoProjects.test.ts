@@ -176,3 +176,38 @@ describe("demo projects.folders.shared", () => {
     expect((await client.projects.folders.shared({ excludeProjectId: solo.id })).items).toHaveLength(1);
   });
 });
+
+describe("demo missing task folder", () => {
+  const bound = async () => {
+    const client = setup();
+    const project = await client.projects.create({ name: "Shop", repos: [GIT] });
+    await client.projects.workspaces.create({ projectId: project.id, name: "fix-1" });
+    const { session } = await client.sessions.create({ title: "t", project: project.slug, workspace: "fix-1" });
+    return { client, project, sessionId: session.id };
+  };
+
+  test("a turn on a removed task folder is refused, with the project and the name", async () => {
+    const { client, project, sessionId } = await bound();
+    await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    await expect(client.turns.start({ sessionId, message: "hi" })).rejects.toMatchObject({ code: "task_folder_missing", details: { project: project.slug, name: "fix-1" } });
+  });
+
+  test("recreate brings the folder back and the turn starts", async () => {
+    const { client, project, sessionId } = await bound();
+    await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    expect((await client.projects.workspaces.recreate({ projectId: project.id, name: "fix-1" })).name).toBe("fix-1");
+    await client.turns.start({ sessionId, message: "hi" });
+  });
+
+  test("unbind clears the task folder and the turn starts in the project root", async () => {
+    const { client, project, sessionId } = await bound();
+    await client.projects.workspaces.remove({ projectId: project.id, name: "fix-1" });
+    expect((await client.sessions.project.unbind({ sessionId })).workspace).toBeNull();
+    await client.turns.start({ sessionId, message: "hi" });
+  });
+
+  test("recreate of an unknown name is worktree_not_found", async () => {
+    const { client, project } = await bound();
+    await expect(client.projects.workspaces.recreate({ projectId: project.id, name: "nope" })).rejects.toMatchObject({ code: "worktree_not_found" });
+  });
+});

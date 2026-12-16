@@ -18,12 +18,15 @@ export {
   listWorktrees,
   parseWorktreeList,
   removeWorktree,
+  REMOVE_LOCK_ATTEMPTS,
+  REMOVE_LOCK_ERROR,
+  WORKTREE_PATH_LIMIT_WINDOWS,
   sanitizeBranchName,
   unlinkFolder,
   worktreeStatus,
   worktreesByBranch,
 } from "./Worktrees";
-export type { IAddedWorktree, IWorktreeEntry, IWorktreeStatus, LinkMode } from "./Worktrees";
+export type { IAddedWorktree, IWorktreeEntry, IWorktreeStatus, LinkMode, RemoveWorktreeOptions } from "./Worktrees";
 export { KeyedLock } from "./KeyedLock";
 export { parseCloneUrl, redactUrl } from "./CloneUrl";
 export type { ParsedCloneUrl } from "./CloneUrl";

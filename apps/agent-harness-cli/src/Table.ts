@@ -23,6 +23,7 @@ import { TOOL_COMMANDS } from "./commands/Tools";
 import { TOOL_GROUP_COMMANDS } from "./commands/ToolGroups";
 import { BROWSER_PROFILE_COMMANDS } from "./commands/BrowserProfiles";
 import { TRACE_COMMANDS } from "./commands/Trace";
+import { BRANCH_CHANGES_COMMANDS } from "./commands/BranchChanges";
 import { TURN_CHANGES_COMMANDS } from "./commands/TurnChanges";
 import { TURN_COMMANDS } from "./commands/Turns";
 import { TYPE_COMMANDS } from "./commands/Types";
@@ -74,6 +75,7 @@ export const COMMANDS: readonly Command[] = [
   ...TRACE_COMMANDS,
   ...TURN_COMMANDS,
   ...TURN_CHANGES_COMMANDS,
+  ...BRANCH_CHANGES_COMMANDS,
   ...TYPE_COMMANDS,
   ...UI_COMMANDS,
   ...USAGE_COMMANDS,

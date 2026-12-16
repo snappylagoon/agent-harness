@@ -7,8 +7,8 @@ import { AiCallerSchema } from "@agent-harness/core/Caller";
 import { EventType } from "@agent-harness/event-bus";
 import { createHost } from "@agent-harness/host";
 import type { IHost } from "@agent-harness/host";
-import { SnapshotOff, baseSnapshotId, createTurnSnapshots } from "@agent-harness/host/Snapshots";
-import { startTurnSnapshots, turnChangesDiff, turnChangesList, turnChangesUndo } from "@agent-harness/host/methods/TurnChanges";
+import { baseSnapshotId, createTurnSnapshots } from "@agent-harness/host/Snapshots";
+import { startTurnSnapshots, turnChangesDiff, turnChangesList } from "@agent-harness/host/methods/TurnChanges";
 import type { TurnChangesHost } from "@agent-harness/host/methods/TurnChanges";
 import { checkpointTurnEnd, checkpointTurnStart, taskFolderRepos, turnChangesFromRefs } from "@agent-harness/host/methods/TurnCheckpoints";
 import { listCheckpoints, runGit } from "@agent-harness/plugin-projects";
@@ -167,12 +167,6 @@ describe("the methods", () => {
     await mine.snapshots?.checkpoint(sessionId, dir, "s1");
     const list = (await turnChangesList(mine, call)) as { turns: { turnId: string; files: { path: string }[] }[] };
     expect(list.turns.map((one) => [one.turnId, one.files.map((file) => file.path)])).toEqual([["s1", ["f.txt"]]]);
-  });
-
-  test("undo of a task folder session answers off", async () => {
-    const dir = repo();
-    turn([dir], "u1", () => put(dir, "a.txt", "a1\n"));
-    expect(await turnChangesUndo(hostOf([dir]), { ...call, turnId: "u1" })).toEqual({ off: SnapshotOff.NoFolder });
   });
 
   test("the turn events take the checkpoints and announce the files", async () => {

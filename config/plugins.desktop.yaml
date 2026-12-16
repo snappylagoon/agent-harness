@@ -30,6 +30,9 @@ plugins:
   # Ollama: a binding for a provider row with protocol ollama (the local server; models are discovered). The shipped catalogue lists one, so it needs this row.
   - id: ollama
     module: "@agent-harness/plugin-providers/Ollama"
+  # Local: speech-to-text on this machine (provider local, model whisper-tiny); the engine is the host's, without it a call answers speech_not_available.
+  - id: local
+    module: "@agent-harness/plugin-providers/Local"
   - id: own
     module: "@agent-harness/plugin-harnesses/AgentHarness"
   - id: router

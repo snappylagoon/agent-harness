@@ -7,6 +7,7 @@ Nothing is tagged yet: everything below is Unreleased. The entries start from `d
 
 ## [Unreleased]
 
+- Changed the CodeMirror message box to be the default of the composer (the flag `composerCodemirror` now defaults to on; Settings turns it off for the plain textarea). The component tests start with the flag off through `pinFlagDefault`. docs/EDITOR.md.
 - Changed the composer pickers so that a trigger works anywhere in the text, in the textarea and in the CodeMirror box: `/` (skills only when it is not at the start of the message), `# Changelog
 
 All notable changes to the exported surface of the packages (entry paths, wire names, table names, config files) are listed here.

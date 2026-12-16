@@ -212,7 +212,7 @@ steps.step("the tool {string} of tenant {string} has the arguments {string}", as
 });
 
 steps.step("no tool of tenant {string} has an argument for a tenant or a caller", async (world: SearchToolsWorld, tenant: string) => {
-  for (const tool of ["memory_search", "memory_read", "session_search", "session_read"]) {
+  for (const tool of ["memory_search", "memory_read", "session"]) {
     const names = Object.keys((await world.specOf(tenant, tool))["properties"] as Record<string, unknown>);
     expect(names.filter((name) => /tenant|caller|owner$|user/.test(name))).toEqual([]);
   }

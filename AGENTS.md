@@ -7,7 +7,7 @@
 | Database tables, columns, indexes | snake_case | `session_turn_edges`, `turn_id`, `embedded_at` |
 | TypeScript record fields and functions | camelCase | `turnId`, `embeddedAt` |
 | TypeScript types, enums, classes | PascalCase | `SessionTurnEdge` |
-| Tool names, tool arguments, wire enum values | snake_case | `session_search`, `turn_edges`, `final_answer` |
+| Tool names, tool arguments, wire enum values | snake_case | `memory_search`, `turn_edges`, `final_answer` |
 | OpenRouter-shaped wire objects (`ChatRequest`, `ChatResult`, `ChatStreamChunk`, the inputs and outputs of the provider converters) | snake_case, also in TypeScript | `max_completion_tokens`, `tool_calls`, `reasoning_details`, `cache_control` |
 | Operation prompt ids (registry keys, `config/prompts/` file names, `AiPrompt.name`) | `op_` + the operation in snake_case | `op_summarize`, `op_turn_summary`, `op_memory_resolve` |
 

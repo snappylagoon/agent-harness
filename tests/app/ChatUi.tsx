@@ -68,10 +68,10 @@ export function chatTests(): void {
       const row = group.querySelector("[data-slot=subagent-row]") as HTMLElement;
       await waitFor(() => expect(row.getAttribute("data-state")).toBe("done"), { timeout: 8000 });
       expect(within(row).getByRole("button", { name: "Open sub-agent chat" })).toBeTruthy();
-      // one reporter: no drawer and no expander, a static caption, the task as Input and the final message as Output already shown
-      expect(group.getAttribute("data-layout")).toBe("captioned");
-      expect(within(row).queryByRole("button", { name: "Expand sub-agent" })).toBeNull();
-      expect(group.textContent).toContain("This agent reported");
+      // one reporter: the same drawer as many (a header that opens and closes), and its row expands like a tool call
+      expect(group.getAttribute("data-layout")).toBeNull();
+      fireEvent.click(within(row).getByRole("button", { name: "Expand sub-agent" }));
+      expect(group.textContent).toContain("1 subagent reported");
       await waitFor(() => expect(within(row).getByText("Output")).toBeTruthy(), { timeout: 5000 });
       expect(within(row).getByText("Input")).toBeTruthy();
       const turn = group.closest("article")!;

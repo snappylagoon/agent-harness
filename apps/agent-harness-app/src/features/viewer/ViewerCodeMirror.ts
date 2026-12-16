@@ -1,35 +1,21 @@
 // The only module that statically imports CodeMirror. It is reached through `CodeViewer`, which only `LazyCodeViewer` loads (dynamic import).
 // A read-only editor: line numbers, folding, search, bracket matching, syntax colours from the app's CSS variables (light and dark follow the theme).
 import { defaultKeymap } from "@codemirror/commands";
-import { bracketMatching, foldGutter, foldKeymap, HighlightStyle, syntaxHighlighting } from "@codemirror/language";
+import { bracketMatching, foldGutter, foldKeymap, syntaxHighlighting } from "@codemirror/language";
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { Compartment, EditorState } from "@codemirror/state";
 import { EditorView, keymap, lineNumbers } from "@codemirror/view";
-import { tags } from "@lezer/highlight";
 
+import { colorTheme, highlight } from "../editor/EditorTheme";
 import type { LanguageId } from "./Registry";
 import { hasLongLine, languageLoader } from "./ViewerLanguages";
 
 const theme = EditorView.theme({
-  "&": { color: "var(--foreground)", backgroundColor: "var(--background)", height: "100%", fontSize: "13px" },
+  "&": { backgroundColor: "var(--background)", height: "100%", fontSize: "13px" },
   ".cm-scroller": { fontFamily: "ui-monospace, Consolas, monospace", overflow: "auto" },
   ".cm-gutters": { backgroundColor: "var(--muted)", color: "var(--muted-foreground)", border: "none" },
   "&.cm-focused": { outline: "2px solid var(--ring)" },
-  ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 30%, transparent)",
-  },
-  ".cm-panels": { backgroundColor: "var(--popover)", color: "var(--popover-foreground)", borderColor: "var(--border)" },
 });
-
-const highlight = HighlightStyle.define([
-  { tag: tags.keyword, color: "var(--chart-1)" },
-  { tag: [tags.string, tags.special(tags.string)], color: "var(--chart-2)" },
-  { tag: [tags.number, tags.bool, tags.null], color: "var(--chart-3)" },
-  { tag: tags.comment, color: "var(--muted-foreground)", fontStyle: "italic" },
-  { tag: [tags.function(tags.variableName), tags.propertyName], color: "var(--chart-4)" },
-  { tag: [tags.typeName, tags.className], color: "var(--chart-5)" },
-  { tag: tags.heading, fontWeight: "bold" },
-]);
 
 export type ViewerEditor = {
   readonly view: EditorView;
@@ -54,6 +40,7 @@ export function createViewerEditor(parent: HTMLElement, content: string, languag
         highlightSelectionMatches(),
         keymap.of([...searchKeymap, ...foldKeymap, ...defaultKeymap]),
         syntaxHighlighting(highlight),
+        colorTheme,
         theme,
         languageSlot.of([]),
         wrapSlot.of([]), // wrap is off by default and never on for a document with a very long line

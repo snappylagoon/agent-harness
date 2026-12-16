@@ -7,7 +7,7 @@ import { basename } from "node:path";
 
 import type { AiCaller } from "@agent-harness/core";
 import { branchDiff, branchFileDiff, runGit } from "@agent-harness/plugin-projects";
-import type { BranchFileStatus, GitRunner } from "@agent-harness/plugin-projects";
+import type { BranchFileStatus, BranchLineCounts, GitRunner } from "@agent-harness/plugin-projects";
 import { SessionAction, loadSession } from "@agent-harness/sessions/services";
 
 import type { IHost } from "../Host";
@@ -18,7 +18,7 @@ import type { TurnCheckpointHost } from "./TurnCheckpoints";
 
 export type BranchChangesHost = Pick<IHost, "withEnv"> & TurnCheckpointHost;
 
-export type BranchChangeFile = { readonly path: string; readonly status: SnapshotStatus; readonly added: number | null; readonly removed: number | null };
+export type BranchChangeFile = { readonly path: string; readonly status: SnapshotStatus } & BranchLineCounts;
 export type BranchChangesRepo = {
   /** The folder name of the repo worktree. */
   readonly repo: string;

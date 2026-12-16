@@ -49,6 +49,34 @@ const str = (value: unknown): string => (typeof value === "string" ? value : "")
 
 const TURN_EVENTS: ReadonlySet<string> = new Set([EventType.TurnStarted, EventType.TurnEnded, EventType.TurnFailed, EventType.TurnCancelled, EventType.TurnWaiting]);
 
+type Transition = (entry: Entry, state: WireTurnState, at: Date) => void;
+
+const ended: Transition = (entry, state, at) => {
+  entry.turnState = state;
+  entry.endedAt = at;
+};
+
+/** The change one event makes to an entry. An event with no row (a session update) changes only the activity time. */
+const ON_EVENT: Readonly<Record<string, Transition>> = {
+  [EventType.TurnStarted]: (entry, state) => {
+    entry.turnState = state;
+    entry.endedAt = null;
+    entry.pendingApprovals = 0;
+  },
+  [EventType.TurnWaiting]: (entry, state) => {
+    entry.turnState = state;
+  },
+  [EventType.TurnEnded]: ended,
+  [EventType.TurnFailed]: ended,
+  [EventType.TurnCancelled]: ended,
+  [EventType.ApprovalAsked]: (entry) => {
+    entry.pendingApprovals += 1;
+  },
+  [EventType.ApprovalSettled]: (entry) => {
+    entry.pendingApprovals = Math.max(0, entry.pendingApprovals - 1);
+  },
+};
+
 /** The topics the stamper follows. */
 export const ATTENTION_TOPICS: readonly string[] = [
   EventType.TurnStarted,
@@ -95,30 +123,7 @@ export class AttentionStamps {
       this.entries.set(sessionId, entry);
     }
     const state = str(event.data["state"]) as WireTurnState;
-    switch (event.type) {
-      case EventType.TurnStarted:
-        entry.turnState = state;
-        entry.endedAt = null;
-        entry.pendingApprovals = 0;
-        break;
-      case EventType.TurnWaiting:
-        entry.turnState = state;
-        break;
-      case EventType.TurnEnded:
-      case EventType.TurnFailed:
-      case EventType.TurnCancelled:
-        entry.turnState = state;
-        entry.endedAt = at;
-        break;
-      case EventType.ApprovalAsked:
-        entry.pendingApprovals += 1;
-        break;
-      case EventType.ApprovalSettled:
-        entry.pendingApprovals = Math.max(0, entry.pendingApprovals - 1);
-        break;
-      default:
-        break;
-    }
+    ON_EVENT[event.type]?.(entry, state, at);
     entry.lastActivityAt = at;
     entry.restored = false;
     this.restamp(entry, null, at);

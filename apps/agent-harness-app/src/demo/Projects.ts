@@ -354,7 +354,7 @@ export function createProjects(context: DemoContext): DemoProjects {
     },
     // task folders: in memory, one fake worktree per git repo on the branch of the folder's name (nothing on disk)
     "projects.workspaces.create": (params) => {
-      const { projectId, name, repos, branch, base, parent, origin } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual" };
+      const { projectId, name, repos, branch, base, parent, origin } = params as { projectId: string; name: string; repos?: string[]; branch?: string; base?: string; parent?: { kind: "task_folder" | "session"; id: string }; origin?: "orchestrator" | "cli" | "manual"; sharedDirectories?: string[] };
       const project = find(projectId);
       if (name.trim() === "" || /[\\/]|\.\./.test(name)) {
         throw fail("workspace_name_invalid", `'${name}' is not a usable task folder name`);
@@ -370,6 +370,7 @@ export function createProjects(context: DemoContext): DemoProjects {
         created: true,
         base: repo.kind === "git" ? (base ?? "main") : null,
         hook: "none" as const,
+        warnings: [] as string[],
       }));
       workspaces.set(project.id, [...(workspaces.get(project.id) ?? []).filter((one) => one.name !== name), { name, path: root, repos: made }]);
       if (parent !== undefined) {

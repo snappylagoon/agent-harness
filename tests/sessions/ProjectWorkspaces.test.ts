@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -368,5 +368,42 @@ describe("create records the base", () => {
     const { service, project } = await world(["a"]);
     expect(await code(service.create(ann, project.id, { name: "t1", base: "no-such-ref" }))).toBe(AiErrorCode.BaseMissing);
     expect(existsSync(join(project.rootPath, "workspaces", "t1"))).toBe(false);
+  });
+});
+
+describe("create copies the include file and links shared directories", () => {
+  const prepare = (repo: string): void => {
+    writeFileSync(join(repo, ".gitignore"), "secret.env\ncache/\n");
+    writeFileSync(join(repo, "secret.env"), "TOKEN=1");
+    mkdirSync(join(repo, "cache"));
+    writeFileSync(join(repo, "cache", "a.txt"), "a");
+    writeFileSync(join(repo, ".worktreeinclude"), "secret.env\n*.log\n");
+  };
+
+  test("an included file is copied and a refused line is a warning of the repo", async () => {
+    const w = await world(["a"]);
+    prepare(w.paths[0]!);
+    const made = await w.service.create(ann, w.project.id, { name: "t" });
+    expect(readFileSync(join(made.repos[0]!.path, "secret.env"), "utf8")).toBe("TOKEN=1");
+    expect(made.repos[0]!.warnings.some((line) => line.includes("*.log") && line.includes("glob"))).toBe(true);
+  });
+
+  test("a shared directory is linked, and a missing one is a warning that does not fail the create", async () => {
+    const w = await world(["a"]);
+    prepare(w.paths[0]!);
+    const made = await w.service.create(ann, w.project.id, { name: "t", sharedDirectories: ["cache", "nodir"] });
+    expect(readFileSync(join(made.repos[0]!.path, "cache", "a.txt"), "utf8")).toBe("a");
+    expect(made.repos[0]!.created).toBe(true);
+    expect(made.repos[0]!.warnings.some((line) => line.startsWith("nodir:"))).toBe(true);
+  });
+
+  test("a worktree that existed gets neither, and a link or skipped result has no warnings", async () => {
+    const w = await world(["a", "plain"]);
+    await w.service.create(ann, w.project.id, { name: "t" });
+    prepare(w.paths[0]!);
+    const again = await w.service.create(ann, w.project.id, { name: "t", sharedDirectories: ["cache"] });
+    expect(again.repos.map((repo) => repo.warnings)).toEqual([[], []]);
+    expect(existsSync(join(again.repos[0]!.path, "secret.env"))).toBe(false);
+    expect(existsSync(join(again.repos[0]!.path, "cache"))).toBe(false);
   });
 });

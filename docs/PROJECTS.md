@@ -162,6 +162,10 @@ A stale event is dropped, not an error: `RepoReady`, `RepoFailed` and `AllReady`
 
 **Setup hook.** `hooks` (a command per repo name) or `setup` (one for every git repo) runs once in a worktree this call created, and only through the injected `IWorktreeHookRunner`, which asks for approval and runs the command in the sandbox. With no runner the hook is `refused` (`hook: "refused"` for that repo; the worktree is kept); the code `worktree_hook_refused` is the shared name for that refusal.
 
+**Include file and shared directories.** A worktree this call made also gets the files of `.worktreeinclude` and the shared directories. A worktree that existed gets neither. Both run after git made the worktree and before the setup hook, and both only warn: a problem never fails the create and never rolls it back. The warnings come back per repo in `warnings` (empty for a link, a skipped repo and an existing worktree).
+- `.worktreeinclude` is read from the root of the repo. One path per line, relative to the repo. Empty lines and lines that start with `#` are ignored. A glob, a `!` negation, an absolute path and a `..` are refused with a warning. An entry must be gitignored (`git check-ignore`) and inside the repo, else it is skipped with a warning. A folder is copied with its files. Limits: the file is at most 256 KB, at most 1000 entries, and the copy stops at 2 GiB or 50000 files (a warning says so).
+- `shared_directories` (CLI `--share <dir>`, repeatable; TypeScript `sharedDirectories`) names existing gitignored folders of the repo, for example `node_modules`. Each one is linked into the new worktree: a junction on Windows, a symlink elsewhere. A missing folder, one that is not gitignored, one outside the repo and one that already exists in the worktree are skipped with a warning. The link points at the folder of the repo, so a write through it changes the repo.
+
 **Folder repos and Windows.** A folder repo is linked with a directory symlink, or a junction on Windows (no privilege needed). When no link can be made a marker file `<repo-name>.link.json` with `{ "target": "..." }` is written next to it and the mode is `marker`. `remove` deletes the link or the marker only.
 
 **Events.** Each worktree made or removed fires `worktree_create` or `worktree_remove` (`docs/HOOKS.md`) with `path`, `project_id`, `repo` and `branch`; they have no session, so `session_id` and `turn_id` are null. No dispatcher, no event.
@@ -192,7 +196,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects.people.list` | `GET /projects/{project_id}/people` | read | |
 | `projects.people.add` | `POST /projects/{project_id}/people` | write | `project_owner_required` |
 | `projects.people.remove` | `DELETE /projects/{project_id}/people/{person}` | write | `project_owner_required` |
-| `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid`, `path_too_long`, `base_missing` |
+| `projects.workspaces.create` | `POST /projects/{project_id}/workspaces` | write | `project_repo_not_found`, `workspace_name_invalid`, `path_too_long`, `base_missing`; input `shared_directories`; result `warnings` per repo |
 | `projects.workspaces.list` | `GET /projects/{project_id}/workspaces` | read | |
 | `projects.workspaces.recreate` | `POST /projects/{project_id}/workspaces/{name}/recreate` | write | `project_not_found`, `project_forbidden`, `workspace_name_invalid`, `worktree_not_found`, `path_too_long` |
 | `sessions.project.unbind` | `DELETE /sessions/{session_id}/project` | `sessions:write` | `session_not_found` |
@@ -226,7 +230,7 @@ All are REST methods under `/api/v1/harness` (not the model-call kinds), generat
 | `projects people ls <project>` | the people with a role |
 | `projects people add <project> <person> [--role <role>]` | give or change a role (`owner`, `editor`, `viewer`; default `viewer`) |
 | `projects people rm <project> <person>` | take a person off |
-| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--parent <kind:id>] [--origin <origin>] [--setup <cmd>]` | make a task folder |
+| `projects workspaces create <project> <name> [--repo <repo>]... [--branch <b>] [--base <ref>] [--no-folders] [--share <dir>]... [--parent <kind:id>] [--origin <origin>] [--setup <cmd>]` | make a task folder |
 | `projects workspaces ls <project>` | the task folders, with their repos and dirty flags |
 | `projects workspaces recreate <project> <name>` | bring back a missing task folder |
 | `projects workspaces lineage <project>` | the lineage rows: child, parent, origin, who asked, when |

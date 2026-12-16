@@ -334,6 +334,7 @@ const workspacesCreate: Command = {
     flag("no-folders", "boolean", "Do not link the folder repos"),
     flag("parent", "string", "What made this folder, <kind>:<id> (task_folder or session); writes a lineage row", { value: "<kind:id>" }),
     flag("origin", "string", `How the folder came to be, for the lineage row (${LINEAGE_ORIGINS.join(", ")}; default ${LineageOrigin.Cli} with --parent)`, { value: "<origin>" }),
+    flag("share", "list", "A gitignored folder of each repo to link into every new worktree (repeatable)", { value: "<dir>" }),
     flag("setup", "string", "A setup command to run in each new worktree (it needs approval; refused when none can be given)", { value: "<command>" }),
   ],
   examples: ["agha projects workspaces create shop fix-login --repo api --branch fix/login"],
@@ -346,6 +347,7 @@ const workspacesCreate: Command = {
     const originText = ctx.flags.string("origin");
     const origin = originText === undefined ? LineageOrigin.Cli : LINEAGE_ORIGINS.find((o) => o === originText);
     if (origin === undefined) throw new UsageError(`--origin is one of ${LINEAGE_ORIGINS.join(", ")}`);
+    const shared = ctx.flags.list("share");
     const made = await ctx.client.projects.workspaces.create({
       projectId: ctx.args[0]!,
       name: ctx.args[1]!,
@@ -355,6 +357,7 @@ const workspacesCreate: Command = {
       ...(ctx.flags.bool("no-folders") ? { includeFolders: false } : {}),
       ...(parentText === undefined ? {} : { parent: parentOf(parentText), origin }),
       ...(setup === undefined ? {} : { setup }),
+      ...(shared.length === 0 ? {} : { sharedDirectories: shared }),
     });
     ctx.print(made, () => workspacesTable([made]));
   },

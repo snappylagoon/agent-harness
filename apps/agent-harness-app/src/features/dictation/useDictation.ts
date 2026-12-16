@@ -177,7 +177,7 @@ export function useDictation(sessionId: string | null, textareaRef: RefObject<HT
       if (state.phase !== DictationPhase.Error || state.run === notified.current) return;
       notified.current = state.run;
       const t = latest.current.engine.t;
-      const text = dictationErrorText(t, state.reason, osRef.current);
+      const text = dictationErrorText(t, state.reason, osRef.current, state.detail);
       const close = (): void => {
         const now = controller.getState();
         if (now.phase === DictationPhase.Error && now.run === state.run) controller.dismiss();

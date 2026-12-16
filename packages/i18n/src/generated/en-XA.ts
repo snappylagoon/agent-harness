@@ -192,6 +192,13 @@ export const messages: Messages = {
   "app.composer.dictationEngineStopped": [
     "Thëë spëëëëch ëëngïïnëë stôôppëëd. Try áágááïïn, ôôr pïïck áá smáállëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë."
   ],
+  "app.composer.dictationEngineStoppedCause": [
+    "Thëë spëëëëch ëëngïïnëë stôôppëëd (",
+    [
+      "cause"
+    ],
+    "). Try áágááïïn, ôôr pïïck áá smáállëër môôdëël ïïn Sëëttïïngs > Vôôïïcëë. Thëë lôôg ïïs spëëëëch/hôôst.lôôg ïïn thëë áápp dáátáá fôôldëër."
+  ],
   "app.composer.dictationInterrupted": [
     "Dïïctáátïïôôn wáás ïïntëërrüüptëëd. Nôôthïïng wáás ïïnsëërtëëd."
   ],

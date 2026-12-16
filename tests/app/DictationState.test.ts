@@ -8,7 +8,7 @@ const idle: DictationState = { phase: P.Idle, lastRun: 4 };
 const preparing: DictationState = { phase: P.Preparing, run: 5 };
 const listening: DictationState = { phase: P.Listening, run: 5, queuedPhrases: ["a"] };
 const stopping: DictationState = { phase: P.Stopping, run: 5, queuedPhrases: ["a", "b"] };
-const err = (reason: R, retryable = false): DictationState => ({ phase: P.Error, run: 5, reason, retryable });
+const err = (reason: R, retryable = false, detail: string | null = null): DictationState => ({ phase: P.Error, run: 5, reason, retryable, detail });
 const ev = (kind: DictationEvent["kind"], extra: object = {}) => ({ kind, run: 5, ...extra }) as DictationEvent;
 
 describe("transition table", () => {
@@ -24,6 +24,9 @@ describe("transition table", () => {
     ["Listening+Cancel", listening, { kind: K.Cancel }, { phase: P.Idle, lastRun: 5 }],
     ["Listening+DeviceLost", listening, ev(K.DeviceLost), err(R.DeviceLost)],
     ["Listening+HostFailed engine", listening, ev(K.HostFailed, { failure: HostFailure.EngineStopped }), err(R.EngineStopped)],
+    ["Listening+HostFailed engine with its cause", listening, ev(K.HostFailed, { failure: HostFailure.EngineStopped, detail: "no provider 'local'" }), err(R.EngineStopped, false, "no provider 'local'")],
+    ["Stopping+HostFailed engine with its cause", stopping, ev(K.HostFailed, { failure: HostFailure.EngineStopped, detail: "dll load failed" }), err(R.EngineStopped, false, "dll load failed")],
+    ["HostFailed remote drops the cause (a provider text is not shown)", listening, ev(K.HostFailed, { failure: HostFailure.Remote, detail: "http 500" }), err(R.Remote)],
     ["Listening+HostFailed model", listening, ev(K.HostFailed, { failure: HostFailure.ModelMissing }), err(R.ModelMissing)],
     ["Listening+HostFailed backpressure", listening, ev(K.HostFailed, { failure: HostFailure.Backpressure }), err(R.Backpressure)],
     ["Listening+HostFailed remote", listening, ev(K.HostFailed, { failure: HostFailure.Remote }), err(R.Remote)],

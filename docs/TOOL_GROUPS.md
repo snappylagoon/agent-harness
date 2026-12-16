@@ -26,7 +26,7 @@ A derived group has no row anywhere: it is built from the tools' names and `tool
 | Issues (`issues`) | `issue_read`, `issue_write` |
 | Models (`models`) | `model_catalogue`, `model_edit` |
 | Prompts (`prompts`) | `prompt_get`, `prompt_edit` |
-| UI plugins (`ui-plugins`) | `ui_plugin_*` (scaffold, docs, validate, install, list, disable, restore, preview) |
+| UI plugins (`ui-plugins`) | `ui_plugin_read` (ops docs, list, validate), `ui_plugin_write` (ops scaffold, install, disable, restore, preview) |
 | MCP setup (`mcp-setup`) | `mcp_install` |
 | Automation (`automation`) | `automation_script_create`, `automation_script_update`, `automation_script_get`, `automation_script_list` |
 | Questions (`questions`) | `ask_user_question` |

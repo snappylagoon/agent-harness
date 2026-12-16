@@ -79,7 +79,7 @@ describe("the shipped agents", () => {
     expect(agent("orchestrator").instructions!.trim().split(/\s+/).length).toBeLessThanOrEqual(200);
   });
 
-  test.each(files)("%s names only tools a default install mounts (bash, the five file tools, the issue tools, the delegate-talk tools, the ui_plugin_* tools and skill_write (the desktop app mounts it) and the process, log and candidate tools a self-editing agent selects by name), so the Agents tab shows nothing missing", (file) => {
+  test.each(files)("%s names only tools a default install mounts (bash, the five file tools, the issue tools, the delegate-talk tools, the ui_plugin_read and ui_plugin_write tools and skill_write (the desktop app mounts it) and the process, log and candidate tools a self-editing agent selects by name), so the Agents tab shows nothing missing", (file) => {
     const parsed = parseAgentYaml(readFileSync(join(FOLDER, file), "utf8"));
     const mounted: readonly string[] = [BuiltinTool.Bash, BuiltinTool.ListFiles, BuiltinTool.ReadFile, BuiltinTool.ViewImage, BuiltinTool.WriteFile, BuiltinTool.EditFile, SKILL_WRITE_TOOL, ...ISSUE_TOOL_NAMES, ...Object.values(UI_PLUGIN_TOOLS), ...PROCESS_TOOLS, ...CANDIDATE_TOOLS, "send_message", "delegate_output", "ask_parent", ASK_USER_QUESTION];
     expect((parsed.ok ? (parsed.definition.tools?.enabled ?? []) : []).filter((tool) => !mounted.includes(tool))).toEqual([]);

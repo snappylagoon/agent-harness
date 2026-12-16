@@ -57,7 +57,7 @@ const tools = [
   tool(BuiltinTool.Bash, "Run a shell command.", { command: string }, ["command"]),
   tool(SEND_MESSAGE, "Steer a delegate or answer a question using job or session id.", { to: string, text: string }, ["to", "text"]),
   tool(DELEGATE_OUTPUT, "Read a delegate's output; optionally wait in seconds.", { job: string, wait: { type: "number" } }),
-  tool(UI_PLUGIN_TOOLS.list, "List installed UI plugins.", {}),
+  tool(UI_PLUGIN_TOOLS.read, "Read UI plugins: docs, list installed, validate a folder.", { op: string }, ["op"]),
 ];
 
 export async function main(): Promise<void> {

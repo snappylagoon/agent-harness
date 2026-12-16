@@ -94,6 +94,7 @@ import {
   hostListProjectPeople,
   hostListProjectRepos,
   hostListProjectWorkspaces,
+  hostListWorkspaceLineage,
   hostListProjectSummaries,
   hostListSharedFolders,
   hostListProjects,
@@ -106,6 +107,7 @@ import {
   projectsBaseOf,
 } from "./methods/Projects";
 import type { CallerInput as ProjectCaller } from "./methods/Projects";
+import type { LineageRecord } from "@agent-harness/sessions";
 import type { CreateWorkspaceInput, GetSessionProjectInput, GetSessionProjectOutput, ProjectServiceOptions, WorkspaceCreated, WorkspaceState } from "@agent-harness/sessions/services";
 import { addWorkspaceFolder, listWorkspaceFolders, listWorkspaceFoldersWithProjects, removeWorkspaceFolder } from "./methods/WorkspaceFolders";
 import type { AddWorkspaceFolderInput, WorkspaceFolderWithProject } from "./methods/WorkspaceFolders";
@@ -906,6 +908,8 @@ export interface IHost {
   createProjectWorkspace(input: ProjectCaller & { readonly projectId: string } & CreateWorkspaceInput): Promise<WorkspaceCreated>;
   /** The task folders of the project, read from disk and git. */
   listProjectWorkspaces(input: ProjectCaller & { readonly projectId: string }): Promise<WorkspaceState[]>;
+  /** The lineage rows of a project, oldest first (`projects.workspaces.lineage`). */
+  listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]>;
   /** Remove a task folder: a dirty or unmerged one only with `force`, one a live session works in never. */
   recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated>;
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>>;
@@ -2535,6 +2539,10 @@ class Host implements IHost {
 
   recreateProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string }): Promise<WorkspaceCreated> {
     return hostRecreateProjectWorkspace(this, input);
+  }
+
+  listWorkspaceLineage(input: ProjectCaller & { readonly projectId: string }): Promise<LineageRecord[]> {
+    return hostListWorkspaceLineage(this, input);
   }
 
   removeProjectWorkspace(input: ProjectCaller & { readonly projectId: string; readonly name: string; readonly force?: boolean }): Promise<Record<string, never>> {

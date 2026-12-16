@@ -153,6 +153,7 @@ A flag beats the environment, which beats the profile. For the token the order i
 | `projects workspaces create <project> <name>` | Make a task folder: a git worktree per git repo (on a branch of the task's name) and a link to each folder repo |
 | `projects workspaces ls <project>` | The task folders of a project, with their repos and whether they are dirty |
 | `projects workspaces recreate <project> <name>` | Bring back a task folder whose folder is gone: its worktrees are added again on their recorded branches |
+| `projects workspaces lineage <project>` | The lineage rows of a project: which parent made which task folder, how, and who asked |
 | `projects workspaces rm <project> <name>` | Remove a task folder and its worktrees (a dirty or unmerged one only with --force; one a session works in never) |
 | `marketplace ls` | The marketplaces added, their plugins, what is installed and the skill repositories imported |
 | `marketplace inspect <ref>` | What a plugin or skill repository would bring in, without bringing it in |

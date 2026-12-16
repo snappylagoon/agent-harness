@@ -152,6 +152,55 @@
       "result": "terminals.watch.result",
       "event": "terminals.watch.event"
     },
+    "speech.status": {
+      "transport": "rest+ws",
+      "scope": "speech:read",
+      "params": "speech.status.params",
+      "result": "speech.status.result"
+    },
+    "speech.download": {
+      "transport": "rest+ws",
+      "scope": "speech:write",
+      "params": "speech.download.params",
+      "result": "speech.download.result"
+    },
+    "speech.download_cancel": {
+      "transport": "rest+ws",
+      "scope": "speech:write",
+      "params": "speech.download_cancel.params",
+      "result": "speech.download_cancel.result"
+    },
+    "speech.start": {
+      "transport": "rest+ws",
+      "scope": "speech:write",
+      "params": "speech.start.params",
+      "result": "speech.start.result"
+    },
+    "speech.audio": {
+      "transport": "ws",
+      "scope": "speech:write",
+      "params": "speech.audio.params",
+      "result": "speech.audio.result"
+    },
+    "speech.consent": {
+      "transport": "rest+ws",
+      "scope": "speech:write",
+      "params": "speech.consent.params",
+      "result": "speech.consent.result"
+    },
+    "speech.stop": {
+      "transport": "rest+ws",
+      "scope": "speech:write",
+      "params": "speech.stop.params",
+      "result": "speech.stop.result"
+    },
+    "speech.follow": {
+      "transport": "ws",
+      "scope": "speech:write",
+      "params": "speech.follow.params",
+      "result": "speech.follow.result",
+      "event": "speech.follow.event"
+    },
     "sessions.watch": {
       "transport": "ws",
       "scope": "sessions:read",
@@ -4587,6 +4636,594 @@
           "required": [
             "change",
             "terminal"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "speech.status.params": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The model address to report the destination for; default local:whisper-tiny",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "speech.status.result": {
+      "type": "object",
+      "properties": {
+        "availability": {
+          "type": "object",
+          "properties": {
+            "available": {
+              "type": "boolean"
+            },
+            "reason": {
+              "description": "Why not, when `available` is false (for example no engine for this platform and architecture); null when available",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "platform": {
+              "type": "string",
+              "description": "The host's platform: win32, darwin or linux"
+            },
+            "arch": {
+              "type": "string",
+              "description": "The host's architecture: x64 or arm64"
+            }
+          },
+          "required": [
+            "available",
+            "reason",
+            "platform",
+            "arch"
+          ],
+          "additionalProperties": false
+        },
+        "engine": {
+          "type": "string",
+          "description": "The engine's name"
+        },
+        "model": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "size_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "description": "The checksum the download is verified against"
+            },
+            "revision": {
+              "type": "string",
+              "description": "The pinned revision of the source"
+            },
+            "licence": {
+              "type": "string"
+            },
+            "source_url": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "size_bytes",
+            "sha256",
+            "revision",
+            "licence",
+            "source_url"
+          ],
+          "additionalProperties": false
+        },
+        "model_state": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "not_downloaded",
+                "downloading",
+                "ready",
+                "failed"
+              ]
+            },
+            "percent": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The download progress while `state` is downloading, else null"
+            },
+            "error": {
+              "description": "The error code of a failed download, else null",
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "state",
+            "percent",
+            "error"
+          ],
+          "additionalProperties": false
+        },
+        "destination": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "local",
+                "remote_needs_consent",
+                "remote"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "description": "The address of the model the destination is for"
+            }
+          },
+          "required": [
+            "state",
+            "model"
+          ],
+          "additionalProperties": false,
+          "description": "Where the audio of a dictation with this model goes: local, remote_needs_consent or remote"
+        }
+      },
+      "required": [
+        "availability",
+        "engine",
+        "model",
+        "model_state",
+        "destination"
+      ],
+      "additionalProperties": false
+    },
+    "speech.download.params": {
+      "type": "object",
+      "properties": {
+        "consent": {
+          "type": "boolean",
+          "const": true,
+          "description": "The person agreed to the download (size, licence and source shown)"
+        },
+        "model_id": {
+          "description": "A model id from `speech.status`; default the pinned one",
+          "type": "string"
+        }
+      },
+      "required": [
+        "consent"
+      ],
+      "additionalProperties": false
+    },
+    "speech.download.result": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_downloaded",
+            "downloading",
+            "ready",
+            "failed"
+          ]
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The download progress while `state` is downloading, else null"
+        },
+        "error": {
+          "description": "The error code of a failed download, else null",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "percent",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "speech.download_cancel.params": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "speech.download_cancel.result": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": [
+            "not_downloaded",
+            "downloading",
+            "ready",
+            "failed"
+          ]
+        },
+        "percent": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "The download progress while `state` is downloading, else null"
+        },
+        "error": {
+          "description": "The error code of a failed download, else null",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "state",
+        "percent",
+        "error"
+      ],
+      "additionalProperties": false
+    },
+    "speech.start.params": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "description": "The transcription model address; default local:whisper-tiny",
+          "type": "string",
+          "minLength": 1
+        },
+        "language": {
+          "description": "A language code (for example en); default the engine's own detection",
+          "type": "string"
+        },
+        "run": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "description": "The client's run counter, echoed on every event of the session"
+        }
+      },
+      "additionalProperties": false
+    },
+    "speech.start.result": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The client's run counter, echoed on every event of the session"
+        }
+      },
+      "required": [
+        "session_id",
+        "run"
+      ],
+      "additionalProperties": false
+    },
+    "speech.audio.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The dictation session's id (from `speech.start`)"
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The client's run counter, echoed on every event of the session"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The frame's number, rising by one"
+        },
+        "pcm_b64": {
+          "type": "string",
+          "description": "PCM16 little-endian samples (Int16), base64; 3200 bytes for a 100 ms frame, at most 6400"
+        }
+      },
+      "required": [
+        "session_id",
+        "run",
+        "seq",
+        "pcm_b64"
+      ],
+      "additionalProperties": false
+    },
+    "speech.audio.result": {
+      "type": "object",
+      "properties": {
+        "accepted_seq": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "accepted_seq"
+      ],
+      "additionalProperties": false
+    },
+    "speech.consent.params": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A transcription model address, provider:model (for example local:whisper-tiny)"
+        },
+        "granted": {
+          "type": "boolean",
+          "description": "True to allow sending audio to this address, false to withdraw"
+        }
+      },
+      "required": [
+        "model",
+        "granted"
+      ],
+      "additionalProperties": false
+    },
+    "speech.consent.result": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string"
+        },
+        "granted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "model",
+        "granted"
+      ],
+      "additionalProperties": false
+    },
+    "speech.stop.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The dictation session's id (from `speech.start`)"
+        },
+        "run": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The client's run counter, echoed on every event of the session"
+        },
+        "cancel": {
+          "description": "Discard what was not transcribed yet",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id",
+        "run"
+      ],
+      "additionalProperties": false
+    },
+    "speech.stop.result": {
+      "type": "object",
+      "properties": {
+        "stopped": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "stopped"
+      ],
+      "additionalProperties": false
+    },
+    "speech.follow.params": {
+      "type": "object",
+      "properties": {
+        "session_id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The dictation session's id (from `speech.start`)"
+        },
+        "after": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "session_id"
+      ],
+      "additionalProperties": false
+    },
+    "speech.follow.result": {
+      "type": "object",
+      "properties": {
+        "sub": {
+          "type": "string",
+          "minLength": 1
+        },
+        "cursor": {
+          "type": "string"
+        },
+        "replayed": {
+          "description": "Whether the subscription replayed history first (the watch subscriptions)",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "sub",
+        "cursor"
+      ],
+      "additionalProperties": false
+    },
+    "speech.follow.event": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "gap"
+            },
+            "floor": {
+              "type": "integer"
+            },
+            "head": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "kind",
+            "floor",
+            "head"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "phrase"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The client's run counter, echoed on every event of the session"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "run",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "final"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The client's run counter, echoed on every event of the session"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "run",
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "empty"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The client's run counter, echoed on every event of the session"
+            }
+          },
+          "required": [
+            "kind",
+            "run"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "error"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The client's run counter, echoed on every event of the session"
+            },
+            "code": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "kind",
+            "run",
+            "code"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "type": "string",
+              "const": "ended"
+            },
+            "run": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "The client's run counter, echoed on every event of the session"
+            }
+          },
+          "required": [
+            "kind",
+            "run"
           ],
           "additionalProperties": false
         }

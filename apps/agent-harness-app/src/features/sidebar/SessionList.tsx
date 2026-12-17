@@ -35,6 +35,7 @@ import type { RowAction } from "./RowMenu";
 import { rowActions, rowKind } from "./RowMenu";
 import { useScopedSessions } from "./ScopedSessions";
 import { Tip } from "./Tip";
+import { ModelText } from "../models/AiIcon";
 
 // The sidebar's middle: the sessions, most recent first, in one flat list. The ones that need a person (a pending approval) come first with their
 // own marking and no header. A row is the title, then the model and the time (no avatar). Each row has a "More options" button (it slides in and pushes the row's content aside on hover and keyboard focus, always there on touch; `RowReveal.ts`) with Rename, Settings and Archive, and the right mouse button (or the ContextMenu key) opens the row's context menu (`RowMenu.ts`). Archived
@@ -88,7 +89,7 @@ function Secondary({ row, tier }: { row: SessionRow; tier?: AttentionItem }) {
   return (
     <span className="flex items-baseline gap-2">
       {owner === null ? null : <span data-owner-label className="shrink-0 text-xs opacity-70">{owner}</span>}
-      <span className="min-w-0 flex-1 truncate text-xs opacity-70">{model ?? ""}</span>
+      <span className="min-w-0 flex-1 text-xs opacity-70"><ModelText address={model} /></span>
       {tier === undefined ? null : (
         <span data-attention-tier={tier.tier} data-restored={tier.restored ? "true" : undefined} className="max-w-[50%] shrink-0 truncate text-xs">
           {rowTierLabel(tier)}

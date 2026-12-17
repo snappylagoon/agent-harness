@@ -1,5 +1,5 @@
 import { newId } from "@agent-harness/core";
-import { ClosedReasonCode, HEADER_REQUEST_ID, SSE_PING_SECONDS, SSE_RETRY_MS, SseEventName, WireErrorCode, sseRoutes } from "@agent-harness/protocol";
+import { ClosedReasonCode, HEADER_REQUEST_ID, SSE_OPEN_COMMENT, SSE_PING_SECONDS, SSE_RETRY_MS, SseEventName, WireErrorCode, sseRoutes } from "@agent-harness/protocol";
 import type { ErrorBody } from "@agent-harness/protocol";
 
 import { authenticate, bearerToken, scopeAllows } from "./Auth";
@@ -141,7 +141,7 @@ export function sseResponse(input: SseResponseInput): Response {
     {
       start(controller) {
         out = controller;
-        write(`retry: ${options.retryMs}\n\n`);
+        write(`retry: ${options.retryMs}\n\n${SSE_OPEN_COMMENT}`);
         wrote = false;
         if (options.pingSeconds > 0) {
           handles.push(

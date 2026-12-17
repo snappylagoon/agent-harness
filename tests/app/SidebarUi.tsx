@@ -5,6 +5,7 @@ import type { Connection } from "@agent-harness/app/connection/Connect";
 import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import { resetFlags, setFlag } from "@agent-harness/app/features/settings/Flags";
 import { resetSortMode } from "@agent-harness/app/features/sidebar/SortPref";
+import { ProbeCounter, resizeProbe } from "@agent-harness/app/lib/ResizeProbe";
 import { routes } from "@agent-harness/app/routes";
 
 import { cleanup, fireEvent, render, waitFor, waitUntilGone, within } from "./Dom";
@@ -22,6 +23,7 @@ const open = (hash: string, connection = demoConnection()) => {
   return { view: render(<App connection={connection} />), connection };
 };
 
+const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Sessions `Alpha`, `Beta` and `Waiting one`, the last with a pending approval. */
@@ -122,7 +124,8 @@ export function sidebarTests(): void {
       fireEvent.pointerDown(handle(), { clientX: start, button: 0, pointerId: 1 });
       for (const [clientX, width] of [[99, "40"], [100, "160"], [999, "160"], [-100, "40"]] as const) {
         fireEvent.pointerMove(handle(), { clientX, pointerId: 1 });
-        expect(handle().getAttribute("aria-valuenow")).toBe(width);
+        await nextFrame();
+        await waitFor(() => expect(handle().getAttribute("aria-valuenow")).toBe(width));
       }
       fireEvent.pointerUp(handle(), { pointerId: 1 });
       expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("330");
@@ -135,8 +138,10 @@ export function sidebarTests(): void {
       await waitFor(() => handle());
       fireEvent.pointerDown(handle(), { clientX: start, button: 0, pointerId: 1 });
       fireEvent.pointerMove(handle(), { clientX: start === 40 ? 160 : 40, pointerId: 1 });
+      await nextFrame();
+      await waitFor(() => expect(handle().getAttribute("aria-valuenow")).toBe(String(start === 40 ? 160 : 40)));
       fireEvent.pointerCancel(handle(), { pointerId: 1 });
-      expect(handle().getAttribute("aria-valuenow")).toBe(String(start));
+      await waitFor(() => expect(handle().getAttribute("aria-valuenow")).toBe(String(start)));
       cleanup();
       open("#/models");
       expect(handle().getAttribute("aria-valuenow")).toBe(String(start));
@@ -316,6 +321,7 @@ export function sidebarTests(): void {
 
   describe("sidebar resize", () => {
     const rail = (): HTMLElement => document.querySelector<HTMLElement>("[data-slot=sidebar-rail]")!;
+    const gapWidth = (): string => document.querySelector<HTMLElement>("[data-slot=sidebar-gap]")!.style.width;
     const wrapperWidth = (): string => document.querySelector<HTMLElement>("[data-slot=sidebar-wrapper]")!.style.getPropertyValue("--sidebar-width");
     beforeEach(() => window.localStorage.clear());
 
@@ -333,14 +339,41 @@ export function sidebarTests(): void {
       await waitFor(() => rail());
       fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
       fireEvent.pointerMove(rail(), { clientX: 320, pointerId: 1 });
-      expect(wrapperWidth()).toBe("320px");
+      await nextFrame();
+      expect(gapWidth()).toBe("320px");
+      expect(wrapperWidth()).toBe("256px"); // the shared variable waits for the release
       fireEvent.pointerMove(rail(), { clientX: 2000, pointerId: 1 });
-      expect(wrapperWidth()).toBe("480px");
+      await nextFrame();
+      expect(gapWidth()).toBe("480px");
+      expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull();
       fireEvent.pointerMove(rail(), { clientX: 330, pointerId: 1 });
       fireEvent.pointerUp(rail(), { clientX: 330, pointerId: 1 });
       await waitFor(() => expect(rail().getAttribute("aria-valuenow")).toBe("330"));
       expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("330");
-      expect(document.querySelector("[data-resizing]")).toBeNull();
+      await waitFor(() => expect(document.querySelector("[data-resizing]")).toBeNull());
+    });
+
+    test("moves in one frame write the width once, render no sidebar, and commit once at release", async () => {
+      open("#/models");
+      await waitFor(() => rail());
+      const gap = document.querySelector<HTMLElement>("[data-slot=sidebar-gap]")!;
+      try {
+        resizeProbe.arm();
+        fireEvent.pointerDown(rail(), { clientX: 256, button: 0, pointerId: 1 });
+        for (const x of [260, 270, 280, 290, 300, 310]) fireEvent.pointerMove(rail(), { clientX: x, pointerId: 1 });
+        expect(gap.style.width).toBe(""); // nothing is written before the frame
+        await nextFrame();
+        expect(gap.style.width).toBe("310px"); // then one write, of the latest x (not of a step on the way)
+        expect(gapWidth()).toBe("310px");
+        const counters = resizeProbe.disarm().counters;
+        expect(counters[ProbeCounter.SidebarRender] ?? 0).toBe(0);
+        expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBeNull(); // the storage waits for the release
+        fireEvent.pointerUp(rail(), { clientX: 310, pointerId: 1 });
+        expect(window.localStorage.getItem("agent-harness-sidebar-width")).toBe("310");
+        expect(wrapperWidth()).toBe("310px");
+      } finally {
+        resizeProbe.disarm();
+      }
     });
 
     test("a stored width is the width at start, and a double click restores the default", async () => {

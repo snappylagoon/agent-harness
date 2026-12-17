@@ -44,6 +44,8 @@ const pointer = (target: EventTarget, type: string, x: number, y: number): void 
   act(() => void target.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true })));
 };
 
+const nextFrame = (): Promise<void> => new Promise((resolve) => requestAnimationFrame(() => resolve()));
+
 const chat = async (connection: Connection): Promise<string> => {
   const { session } = await connection.client.sessions.create({});
   return session.id;
@@ -172,13 +174,18 @@ export function surfacesTests(): void {
       await view.findByText("Hello side");
       pointer(handle(), "pointerdown", window.innerWidth - 320, 10);
       pointer(handle(), "pointermove", window.innerWidth - 400, 10);
+      await nextFrame();
       expect(width()).toBe(400);
-      expect(frame().className).not.toContain("transition-[width]");
+      expect(frame().style.width).toBe("400px");
+      expect(frame().hasAttribute("data-resizing")).toBe(true);
       pointer(handle(), "pointermove", window.innerWidth - 10, 10);
+      await nextFrame();
       expect(width()).toBe(240);
+      expect(readPluginState<{ width: number }>("app", "sidebar-right")?.width).not.toBe(240); // nothing is saved while the drag runs
       pointer(handle(), "pointerup", window.innerWidth - 10, 10);
       expect(width()).toBe(240);
-      expect(frame().className).toContain("transition-[width]");
+      await nextFrame();
+      expect(frame().hasAttribute("data-resizing")).toBe(false);
       expect(readPluginState<{ width: number }>("app", "sidebar-right")!.width).toBe(240);
     });
 

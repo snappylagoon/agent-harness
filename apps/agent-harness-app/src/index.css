@@ -60,10 +60,18 @@
     }
 }
 
-/* While the sidebar edge is dragged its width follows the pointer with no easing. */
+/* While a sidebar edge is dragged (the drag hook sets `data-resizing` on the left wrapper and on the right frame) its width follows the pointer with no
+   easing. The width is written on those nodes only, once per frame; the layer hints and the containment hold only for the drag, so a focus ring or a
+   popover is never clipped at rest. */
 [data-resizing] [data-slot="sidebar-gap"],
-[data-resizing] [data-slot="sidebar-container"] {
+[data-resizing] [data-slot="sidebar-container"],
+[data-slot="right-sidebar-frame"][data-resizing] {
   transition: none !important;
+  will-change: width;
+}
+[data-resizing] [data-slot="sidebar-body"],
+[data-slot="right-sidebar-frame"][data-resizing] > [data-slot="right-sidebar-clip"] {
+  contain: layout paint;
 }
 
 /* The close button of a toast sits inside its top-right corner (Sonner puts it on the top-left edge, half outside). The selectors are

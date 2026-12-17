@@ -29,6 +29,8 @@ export const EmbeddingSkipReason = {
   OverLimit: "over_limit",
   NoBytes: "no_bytes",
   EmptyText: "empty_text",
+  /** A skill body the host added (a text part with a `source`): not what was said, so it is not indexed. */
+  SkillBody: "skill_body",
   Reasoning: "reasoning",
   ToolUse: "tool_use",
   ToolResult: "tool_result",
@@ -110,7 +112,11 @@ export function embeddingInputsOf(
   message.content.forEach((part, partIndex) => {
     switch (part.kind) {
       case "text":
-        addText(part.text, partIndex, part.kind);
+        if (part.source !== undefined) {
+          skipped.push({ partIndex, kind: part.kind, reason: EmbeddingSkipReason.SkillBody });
+        } else {
+          addText(part.text, partIndex, part.kind);
+        }
         return;
       case "reasoning":
         skipped.push({ partIndex, kind: part.kind, reason: EmbeddingSkipReason.Reasoning });

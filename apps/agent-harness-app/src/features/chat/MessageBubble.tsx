@@ -41,7 +41,7 @@ function BubbleHeader({ icon: Icon, lead, label, open, onToggle }: { readonly ic
     return <div data-slot="agent-message-header" className={line}>{content}</div>;
   }
   return (
-    <button type="button" data-slot="agent-message-header" aria-expanded={open === true} onClick={onToggle} className={`${line} w-fit cursor-pointer rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`}>
+    <button type="button" data-slot="agent-message-header" aria-expanded={open === true} onClick={onToggle} className={`${line} w-full cursor-pointer rounded-md text-left outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50`}>
       {content}
     </button>
   );

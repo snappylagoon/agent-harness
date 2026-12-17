@@ -1,5 +1,5 @@
 import type { PluginDataFilter, PluginDataOrder } from "@agent-harness/core";
-import type { PluginCollectionRecord, PluginFileRecord, PluginMigrationRecord, PluginRecord } from "../records";
+import type { PluginCollectionRecord, PluginEventRecord, PluginFileRecord, PluginMigrationRecord, PluginRecord } from "../records";
 
 /** A collection without a scope: the budgets of `usage` count all its scopes. */
 export type PluginDataCollectionKey = Pick<PluginDataKey, "tenant" | "plugin" | "collection">;
@@ -23,6 +23,19 @@ export type PluginDataKey = {
   readonly scopeId: string;
 };
 
+/** What a write says about itself, for its change event. Every field is optional: a direct write has depth 0, no cause and no secret field. */
+export type PluginWriteMeta = {
+  readonly causedBy?: Record<string, unknown> | null;
+  readonly correlationId?: string | null;
+  /** How many reactions deep the write is; 0 for a direct write. */
+  readonly depth?: number;
+  readonly schemaVersion?: number;
+  /** Top-level fields the event carries as a redaction marker, never as a value. */
+  readonly secretFields?: readonly string[];
+  /** A `before` plus `after` over this many bytes of JSON is stored as null (ids and `changed` stay). Default 64 KiB. */
+  readonly maxPayloadBytes?: number;
+};
+
 /** `IPluginDataRepository`: the ledger of plugin collections and the document tier (`records/PluginData.ts`). */
 export interface IPluginDataRepository {
   getCollection(tenant: string, plugin: string, name: string): Promise<PluginCollectionRecord | null>;
@@ -37,7 +50,7 @@ export interface IPluginDataRepository {
   recordMigration(record: PluginMigrationRecord): Promise<PluginMigrationRecord>;
 
   /** Version 1. A live row with the id: null (a conflict). A soft-deleted row with the id is revived with its version plus 1. */
-  create(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null>;
+  create(key: PluginDataKey, id: string, data: Record<string, unknown>, meta?: PluginWriteMeta): Promise<PluginRecord | null>;
 
   /** Null when absent or soft-deleted. */
   get(key: PluginDataKey, id: string): Promise<PluginRecord | null>;
@@ -46,10 +59,10 @@ export interface IPluginDataRepository {
   list(key: PluginDataKey, options: { readonly limit: number; readonly afterId?: string }): Promise<readonly PluginRecord[]>;
 
   /** Compare-and-set on the version: the new record, or null when the row is gone or its version is not `expectedVersion`. */
-  update(key: PluginDataKey, id: string, data: Record<string, unknown>, expectedVersion: number): Promise<PluginRecord | null>;
+  update(key: PluginDataKey, id: string, data: Record<string, unknown>, expectedVersion: number, meta?: PluginWriteMeta): Promise<PluginRecord | null>;
 
   /** Soft delete (the version goes up by 1); whether a live row was there. */
-  delete(key: PluginDataKey, id: string): Promise<boolean>;
+  delete(key: PluginDataKey, id: string, meta?: PluginWriteMeta): Promise<boolean>;
 
   /**
    * Live rows of all the given scopes that match the filter, ordered by the order fields and then the id. The keys share one
@@ -66,7 +79,7 @@ export interface IPluginDataRepository {
   usage(key: PluginDataCollectionKey): Promise<{ readonly rows: number; readonly bytes: number }>;
 
   /** Create the row, or replace the data of the live or soft-deleted one (version plus 1); null when another writer won the race. */
-  upsert(key: PluginDataKey, id: string, data: Record<string, unknown>): Promise<PluginRecord | null>;
+  upsert(key: PluginDataKey, id: string, data: Record<string, unknown>, meta?: PluginWriteMeta): Promise<PluginRecord | null>;
 
   /** Insert the file's metadata row. The same key (record, field, hash) is a no-op that returns the stored row. */
   putFile(record: PluginFileRecord): Promise<PluginFileRecord>;
@@ -86,6 +99,19 @@ export interface IPluginDataRepository {
   /** The distinct hashes any metadata row of the collection still references: the mark phase of the sweep. */
   referencedHashes(key: PluginDataCollectionKey): Promise<ReadonlySet<string>>;
 
-  /** Hard-delete every row of the collection in all its scopes, with its file metadata rows (the purge of a removed collection); how many document rows went. */
+
+  /**
+   * The change events of the collection (all its scopes) after `afterSeq`, oldest first, at most `limit`. Raises
+   * `AiErrorCode.CursorExpired` when `afterSeq` is above 0 and below the lowest retained seq minus 1: events were pruned.
+   */
+  events(key: PluginDataCollectionKey, afterSeq: number, limit: number): Promise<readonly PluginEventRecord[]>;
+
+  /** The highest seq of the collection's events (0 when it has none): where a new reader starts. */
+  eventHead(key: PluginDataCollectionKey): Promise<number>;
+
+  /** Delete the events older than 7 days, and those beyond the newest 100000 of each tenant (`PLUGIN_EVENT_RETENTION`); how many went. */
+  pruneEvents(now: Date): Promise<number>;
+
+  /** Hard-delete every row, change event and file metadata row of the collection in all its scopes (the purge of a removed collection); how many rows went. */
   purge(key: PluginDataCollectionKey): Promise<number>;
 }

@@ -7,7 +7,7 @@ import { createDemoBackend } from "@agent-harness/app/demo/Backend";
 import type { DemoOptions } from "@agent-harness/app/demo/Backend";
 import { createEndpointRef } from "@agent-harness/client-sdk";
 import { createSwapChannel } from "@agent-harness/app/connection/Swap";
-import { INVALIDATES, TYPES, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
+import { INVALIDATES, PLUGIN_FAMILY_INVALIDATES, TYPES, invalidatesOf, busTiming, startBusInvalidation } from "@agent-harness/app/features/events/useBusInvalidation";
 import { keys } from "@agent-harness/app/client/Query";
 
 import { sleep, until } from "./CountingClient";
@@ -43,6 +43,15 @@ test("a task folder event refreshes the workspaces list and its status of every 
   for (const key of [keys.projects.workspaces("p1"), keys.projects.workspaceStatus("p1")]) {
     expect(heads.some((head) => JSON.stringify(key).startsWith(head))).toBe(true);
   }
+});
+test.each([
+  ["plugin.notes.note.create", PLUGIN_FAMILY_INVALIDATES],
+  [EventType.PluginEnabled, []],
+  [EventType.MemoryChanged, INVALIDATES[EventType.MemoryChanged]],
+  ["plugin.notes.note.delete", PLUGIN_FAMILY_INVALIDATES],
+] as const)("invalidatesOf %s", (type, expected) => {
+  expect(invalidatesOf(type)).toEqual(expected);
+  expect(TYPES).toContain("plugin.**");
 });
 const EVERYTHING = ids([keys.sessions.all, keys.approvals.all, keys.usage.all, keys.tree.all, keys.agents.all, keys.memory.all, keys.projects.all, keys.issues.all, keys.automation.all, keys.browser.all]);
 

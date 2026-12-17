@@ -43,6 +43,8 @@ const DEFAULT_GRACE_SECONDS = 86_400;
 const DEFAULT_GC_INTERVAL_SECONDS = 3_600;
 
 const DEFAULT_TENANT = "default";
+/** How often the retention of the change events runs: a bounded timer, never a tight loop. */
+export const EVENT_PRUNE_INTERVAL_MS = 60 * 60 * 1000;
 
 /** The checksum of what a schema version means: a plugin that edits its schema without a new `schema_version` is refused. */
 export function manifestChecksum(manifest: PluginCollectionManifest): string {
@@ -116,6 +118,29 @@ export class DataService extends Service implements IDataService {
       ...(options.maxRows === undefined ? {} : { maxRows: options.maxRows }),
       ...(options.maxBytes === undefined ? {} : { maxBytes: options.maxBytes }),
     };
+    this.now = () => clock.now();
+    (ctx as Context).effect(() => {
+      const timer = setInterval(() => void this.pruneEvents().catch(() => undefined), EVENT_PRUNE_INTERVAL_MS);
+      timer.unref();
+      return () => clearInterval(timer);
+    });
+  }
+
+  private readonly now: () => Date;
+
+  /** The retention of the change events (7 days, the newest 100000 per tenant); how many went. Runs on the timer; callable by hand. */
+  async pruneEvents(): Promise<number> {
+    const uow = await this.open();
+    try {
+      const removed = await uow.pluginData.pruneEvents(this.now());
+      await uow.commit();
+      return removed;
+    } catch (error) {
+      await uow.rollback();
+      throw error;
+    } finally {
+      await uow[Symbol.asyncDispose]();
+    }
   }
 
   private get tenant(): string {

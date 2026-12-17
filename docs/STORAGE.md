@@ -302,7 +302,7 @@ What the chat reads when a session opens is bounded by what it shows, not by how
 
 No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth)` and the turn tables are keyed by `turn_id`. The new reads use plain SQL and `IN` lists that MikroORM already issues, so they run on SQLite, libSQL and PostgreSQL alike.
 
-## Plugin data tables: `plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_files`
+## Plugin data tables: `plugin_collections`, `plugin_migrations`, `plugin_records`, `plugin_events`, `plugin_files`
 
 `MikroPluginDataRepository` (`repositories/PluginData.ts`; port `IPluginDataRepository`, `pluginData` on the unit of work; docs/PLUGIN_DATA.md): the ledger of the collections a plugin declares and the document tier. The entities are in `EntitiesPluginData.ts`. They are new tables, so `createSchema` makes them on libSQL, SQLite and PostgreSQL with no other DDL.
 
@@ -323,7 +323,9 @@ No index was missing: `session_timeline_turns` is unique on `(timeline_id, depth
 - **Checksum ledger.** `recordMigration` inserts one row per applied version. The same version with the same checksum is a no-op. Another checksum raises `AiErrorCode.ChecksumMismatch`.
 - **Indexed declared fields.** The document tier has one index, `ix_plugin_records_list`, for the listing order. A query on a declared field scans the rows of the scope for now. An expression index or a generated column belongs to the table tier (step p6). Capability note: no dialect-specific index is made in this tier.
 
-Test: `tests/storage/PluginData.test.ts`, on the store `STORAGE_URL` selects.
+`plugin_events` holds the change events (docs/PLUGIN_DATA.md, "Change events"). Primary key `seq` (autoincrement: AUTOINCREMENT on SQLite and libSQL, an identity sequence on PostgreSQL). Other columns: `id` (unique, `uq_plugin_events_id`), `tenant`, `plugin`, `collection`, `record_id`, `op`, `before`, `after`, `changed` (JSON, nullable), `version`, `schema_version`, `scope_kind`, `scope_id`, `occurred_at`, `caused_by` (JSON), `correlation_id`, `depth`. Index `ix_plugin_events_replay (tenant, plugin, collection, seq)`. `writeRecord` is the one writer: the record row, the event row and the bus row commit or roll back together. On PostgreSQL it takes `pg_advisory_xact_lock(7300301)` before the event insert. `events`, `eventHead` and `pruneEvents` (7 days, newest 100000 per tenant) are on the repository; `purge` also deletes the events.
+
+Test: `tests/storage/PluginData.test.ts` and `tests/storage/PluginEvents.test.ts`, on the store `STORAGE_URL` selects.
 
 ## Seen marker: `session_views`
 

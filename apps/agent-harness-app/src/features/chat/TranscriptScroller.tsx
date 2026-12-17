@@ -3,6 +3,7 @@ import type { CSSProperties, KeyboardEvent, MouseEvent, ReactNode, UIEvent, Whee
 
 import { MessageScroller, MessageScrollerButton, MessageScrollerProvider, MessageScrollerViewport, useMessageScroller } from "@/components/ui/message-scroller";
 import { TranscriptJumpProvider } from "./TranscriptJump";
+import { boxTakesWheel } from "../../lib/Clamp";
 import { END_EDGE, FOLLOWING, FollowEventType, followingOf, reduceFollow } from "./ScrollFollow";
 
 // The chat transcript's scroller: the Message Scroller library plus the follow machine (`ScrollFollow.ts`). The machine decides when the view is pinned to the end
@@ -30,7 +31,13 @@ export function TranscriptScroller({ className, viewportClassName, viewportStyle
   const previousTop = useRef(0);
   const viewport = useRef<HTMLDivElement | null>(null);
 
-  const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => dispatch({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable: scrollableOf(event.currentTarget) }), []);
+  // A wheel over an expanded message's own scroll box (`ClampedContent`) that still has room in that direction scrolls the box, not the chat: it is not the person leaving the end.
+  // At the box's end the wheel chains to the chat (the box does not trap it), and then it counts.
+  const onWheel = useCallback((event: WheelEvent<HTMLDivElement>) => {
+    const box = event.target instanceof Element ? event.target.closest("[data-scrolling]") : null;
+    if (box !== null && event.currentTarget.contains(box) && boxTakesWheel({ deltaY: event.deltaY, scrollTop: box.scrollTop, clientHeight: box.clientHeight, scrollHeight: box.scrollHeight })) return;
+    dispatch({ type: FollowEventType.Wheel, deltaY: event.deltaY, scrollable: scrollableOf(event.currentTarget) });
+  }, []);
   const onKeyDown = useCallback((event: KeyboardEvent<HTMLDivElement>) => dispatch({ type: FollowEventType.Key, key: event.key, scrollable: scrollableOf(event.currentTarget) }), []);
   const onScroll = useCallback((event: UIEvent<HTMLDivElement>) => {
     const top = event.currentTarget.scrollTop;
